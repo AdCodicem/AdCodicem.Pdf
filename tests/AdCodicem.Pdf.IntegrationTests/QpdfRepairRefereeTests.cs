@@ -16,13 +16,15 @@ namespace AdCodicem.Pdf.IntegrationTests;
 /// passes when it finds no error and does not rebuild the index, and its warnings are held to a baseline: the undamaged
 /// original's where the repair applied every remedy its plan holds, otherwise the damaged file's. Where qpdf reads the
 /// damaged file only by rebuilding its index, what it says of the structure it rebuilt is left out of the baseline: what
-/// remains is what it found in the objects, which the repair keeps or mends. With no original and content lost there is
-/// no ceiling: what the damage took is written null or kept cut short, and qpdf warns at every use of it, so its warnings
-/// follow the loss, which the report records.
+/// remains is what it found in the objects, which the repair keeps or mends. Where, besides, the report records content
+/// lost, what the damage took is written null or kept cut short, and qpdf may complain of it again where it is used, or
+/// read on past it into the bytes a conservative repair appended: its complaints are then counted once each, the offsets
+/// left out, and held to the baseline's about the objects with one more for each loss the report records.
 /// </para>
 /// <para>
 /// An error qpdf reports is allowed in one case: a page's content stream that does not decode, where the report records
-/// the stream data of that page as lost. The damage took that data, and a repair does not rewrite content.
+/// the stream data of that page as lost. The damage took that data, and a repair does not rewrite content. An exit code
+/// that says qpdf found an error, with no error line to tell which, fails.
 /// </para>
 /// <para>
 /// A conservative repair keeps the file's bytes: a remedy only a rebuild applies is left alone, and a stream the file was
@@ -50,7 +52,10 @@ public partial class QpdfRepairRefereeTests(RefereeContainer referee, RefereeOut
 
         if (RewriteRefereeTests.Rank(check) >= 2)
         {
-            ErrorsOutsideLostContent(said, report).Should().BeEmpty($"qpdf finds no error in {file} repaired ({mode}) but in content its report records as lost:\n{said}");
+            var errors = Errors(said);
+            errors.Should().NotBeEmpty($"qpdf says which error it finds in {file} repaired ({mode}) (exit code {check}):\n{said}");
+            errors.Where(error => !InLostContent(error, report)).Should().BeEmpty(
+                $"qpdf finds no error in {file} repaired ({mode}) but in content its report records as lost:\n{said}");
         }
 
         RefereeRepairs.QpdfReconstructed(said).Should().BeFalse($"qpdf reads {file} repaired ({mode}) through its own index:\n{said}");
@@ -61,26 +66,28 @@ public partial class QpdfRepairRefereeTests(RefereeContainer referee, RefereeOut
         var baseline = heldToTheOriginal ? entry.DerivedFrom!.File : file;
         var (_, baselineOut, baselineErr) = await referee.RunAsync("qpdf", "--check", RefereeContainer.PathInContainer(baseline));
         var saidOfBaseline = Said(baselineOut + baselineErr, RefereeContainer.PathInContainer(baseline));
-        int ceiling;
 
         if (!RefereeRepairs.QpdfReconstructed(saidOfBaseline))
         {
-            ceiling = RewriteRefereeTests.Warnings(saidOfBaseline);
+            RewriteRefereeTests.Warnings(said).Should().BeLessThanOrEqualTo(
+                RewriteRefereeTests.Warnings(saidOfBaseline), $"qpdf finds no more fault with {file} repaired ({mode}) than with {baseline}:\n{said}");
         }
         else if (!RepairedDocuments.LostContent(report))
         {
             // What qpdf says of the index it rebuilt is its recovery's, which the repair answers; what it says of the objects
             // is what the repair keeps or mends.
-            ceiling = ObjectWarnings(saidOfBaseline);
+            RewriteRefereeTests.Warnings(said).Should().BeLessThanOrEqualTo(
+                ObjectComplaints(saidOfBaseline).Count(), $"qpdf finds no more fault with {file} repaired ({mode}) than with the objects of {baseline}:\n{said}");
         }
         else
         {
-            // What the damage took is written null or kept cut short, and qpdf warns at every use of it: the warnings follow
-            // the loss the report records, with no baseline that counts them.
-            return;
+            // What the damage took is written null or kept cut short: qpdf may complain of it again where it is used, or read
+            // on past it into the bytes a conservative repair appended, so each complaint counts once, its offset left out,
+            // and each loss the report records allows one more.
+            Distinct(Complaints(said)).Should().BeLessThanOrEqualTo(
+                Distinct(ObjectComplaints(saidOfBaseline)) + report.Losses.Count,
+                $"qpdf finds no more fault with {file} repaired ({mode}) than with the objects of {baseline}, but for the {report.Losses.Count} losses its report records:\n{said}");
         }
-
-        RewriteRefereeTests.Warnings(said).Should().BeLessThanOrEqualTo(ceiling, $"qpdf finds no more fault with {file} repaired ({mode}) than with {baseline}:\n{said}");
     }
 
     [Theory]
@@ -110,35 +117,30 @@ public partial class QpdfRepairRefereeTests(RefereeContainer referee, RefereeOut
         RepairedDocuments.HoldsTheRecordedPages(file, mode, pages.Trim(), report);
     }
 
+    /// <summary>The error lines of what qpdf said.</summary>
+    private static List<string> Errors(string said) => [.. said.Split('\n').Where(line => line.StartsWith("ERROR:", StringComparison.Ordinal))];
+
     /// <summary>
-    /// The errors qpdf reports that are not about a page's content stream whose data the report records as lost: a page
+    /// Whether <paramref name="error"/> is about a page's content stream whose data the report records as lost: a page
     /// numbered from 1 in what qpdf says, from 0 in the loss.
     /// </summary>
-    private static List<string> ErrorsOutsideLostContent(string said, PdfRepairReport report)
+    private static bool InLostContent(string error, PdfRepairReport report)
     {
-        var outside = new List<string>();
-
-        foreach (var line in said.Split('\n'))
-        {
-            if (!line.StartsWith("ERROR:", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            var match = ContentStreamUndecodable().Match(line);
-
-            if (!match.Success || !report.Losses.Any(loss => loss.Kind == PdfRepairLossKind.StreamData && loss.PageIndex == int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture) - 1))
-            {
-                outside.Add(line);
-            }
-        }
-
-        return outside;
+        var match = ContentStreamUndecodable().Match(error);
+        return match.Success && report.Losses.Any(loss => loss.Kind == PdfRepairLossKind.StreamData && loss.PageIndex == int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture) - 1);
     }
 
+    /// <summary>The lines in which qpdf reports a fault, a warning or an error.</summary>
+    private static IEnumerable<string> Complaints(string said) => said.Split('\n').Where(line => RewriteRefereeTests.Warnings(line) > 0);
+
     /// <summary>The faults qpdf reports that are not about the cross-reference index or the trailer it rebuilt.</summary>
-    private static int ObjectWarnings(string said) =>
-        said.Split('\n').Count(line => RewriteRefereeTests.Warnings(line) > 0 && !RewriteRefereeTests.StructuralComplaint().IsMatch(line));
+    private static IEnumerable<string> ObjectComplaints(string said) => Complaints(said).Where(line => !RewriteRefereeTests.StructuralComplaint().IsMatch(line));
+
+    /// <summary>How many different complaints <paramref name="complaints"/> holds, each without the offset it names.</summary>
+    private static int Distinct(IEnumerable<string> complaints) => complaints.Select(line => Offset().Replace(line, string.Empty)).Distinct(StringComparer.Ordinal).Count();
+
+    [GeneratedRegex(",? offset [0-9]+", RegexOptions.CultureInvariant)]
+    private static partial Regex Offset();
 
     [GeneratedRegex("^ERROR: page ([0-9]+): content stream .*: errors while decoding content stream$", RegexOptions.CultureInvariant)]
     private static partial Regex ContentStreamUndecodable();

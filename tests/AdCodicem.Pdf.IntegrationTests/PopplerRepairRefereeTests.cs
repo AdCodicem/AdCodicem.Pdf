@@ -16,8 +16,8 @@ namespace AdCodicem.Pdf.IntegrationTests;
 /// reference named and the damage took —, the page draws less than the original did, and the report says so: the repaired
 /// text is then held to the original's with lines taken out, every line it extracts being one of the original's, in the
 /// original's order. A repair never invents content (ADR 62); it cannot bring back what the damage took either. Nor does it
-/// write a page blank quietly: the repaired text keeps at least <see cref="TextFloor"/> of the original's lines, or the
-/// report names a page whose content was lost.
+/// write a page blank quietly: page by page — <c>pdftotext</c> ends each with a form feed —, every page on which the
+/// original drew text keeps some, unless the report names that page in a loss.
 /// </para>
 /// <para>
 /// A conservative repair that leaves the page tree to a rebuild — its root lost with the damage — has no page poppler can
@@ -28,13 +28,6 @@ namespace AdCodicem.Pdf.IntegrationTests;
 public class PopplerRepairRefereeTests(RefereeContainer referee, RefereeOutput output)
 {
     private readonly PopplerReferee _poppler = new(referee);
-
-    /// <summary>
-    /// The share of the original's non-blank lines a repaired text keeps at least, where the report names no page whose
-    /// content was lost: half. Of the committed documents whose text survives a loss, the truncated invoice keeps 51 of its
-    /// 58 lines, the truncated FineReader guidance all of them.
-    /// </summary>
-    private const double TextFloor = 0.5;
 
     public static TheoryData<string, PdfRepairMode> DamagedDocuments => RepairedDocuments.Damaged();
 
@@ -109,17 +102,21 @@ public class PopplerRepairRefereeTests(RefereeContainer referee, RefereeOutput o
         var invented = LinesOutsideTheOriginal(text.Value!, expected.Value!);
         invented.Should().BeNull($"{file} repaired ({mode}) holds the text of {original}, but for what its report records as lost: {string.Join("; ", report.Losses)}");
 
-        if (!report.Losses.Any(loss => loss.PageIndex is not null))
+        var pages = text.Value!.Split('\f');
+        var originalPages = expected.Value!.Split('\f');
+
+        for (var page = 0; page < originalPages.Length; page++)
         {
-            var kept = NonBlankLines(text.Value!);
-            var of = NonBlankLines(expected.Value!);
-            ((double)kept).Should().BeGreaterThanOrEqualTo(
-                TextFloor * of,
-                $"{file} repaired ({mode}) keeps {kept} of the {of} lines of {original}, and its report names no page whose content was lost: {string.Join("; ", report.Losses)}");
+            if (HasText(originalPages[page]) && !(page < pages.Length && HasText(pages[page])))
+            {
+                report.Losses.Should().Contain(
+                    loss => loss.PageIndex == page,
+                    $"page {page + 1} of {file} repaired ({mode}) lost all the text {original} draws on it, and its report names the page: {string.Join("; ", report.Losses)}");
+            }
         }
     }
 
-    private static int NonBlankLines(string text) => text.Split('\n').Count(line => line.Trim('\f', '\r').Trim().Length > 0);
+    private static bool HasText(string page) => page.AsSpan().Trim().Length > 0;
 
     /// <summary>
     /// Whether the repair is a conservative one that left the page tree to a rebuild: poppler counts no page of it, and the

@@ -357,7 +357,8 @@ public sealed partial class CorpusRepairTests
 
     /// <summary>
     /// Applies <paramref name="plan"/>, or, where M04's write guard refuses a remedy that changes what a certification or a
-    /// field lock covers, applies it as a caller that insists, and holds the report to saying so.
+    /// field lock the manifest records covers (<see cref="Corpus.Locks"/>), applies it as a caller that insists, and holds
+    /// the report to saying so. A refusal where the manifest records no such lock fails.
     /// </summary>
     private static PdfRepairReport ApplyGuarded(PdfRepairer repairer, PdfRepairPlan plan, MemoryStream output, CorpusDocument entry)
     {
@@ -365,7 +366,7 @@ public sealed partial class CorpusRepairTests
         {
             return repairer.Apply(plan, output, cancellationToken: TestContext.Current.CancellationToken);
         }
-        catch (PdfSignatureInvalidationException)
+        catch (PdfSignatureInvalidationException) when (Corpus.Locks(entry))
         {
             var insisting = new PdfRepairer(repairer.Options with { AllowInvalidatingSignatures = true });
             output.SetLength(0);

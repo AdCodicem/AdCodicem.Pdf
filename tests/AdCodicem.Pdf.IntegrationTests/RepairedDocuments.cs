@@ -63,10 +63,11 @@ internal static class RepairedDocuments
         {
             return (written, repairer.Apply(plan, written, cancellationToken: TestContext.Current.CancellationToken));
         }
-        catch (PdfSignatureInvalidationException)
+        catch (PdfSignatureInvalidationException) when (Corpus.Locks(Corpus.Get(file)))
         {
-            // M04's write guard refused a remedy that changes what a certification or a field lock covers: the repair is
-            // judged as a caller that insists has it written, which the report then says.
+            // M04's write guard refused a remedy that changes what a certification or a field lock the manifest records
+            // covers: the repair is judged as a caller that insists has it written, which the report then says. Where the
+            // manifest records no such lock, the refusal is a failure.
             var insisting = new PdfRepairer(repairer.Options with { AllowInvalidatingSignatures = true });
             var report = insisting.Apply(plan, written, cancellationToken: TestContext.Current.CancellationToken);
             report.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteSignatureInvalidated, $"{file}: the signature the repair invalidates is reported");
@@ -88,19 +89,30 @@ internal static class RepairedDocuments
             return pages.Trim();
         }
 
-        using var repaired = PdfDocument.Open(written);
+        using var repaired = PdfDocument.Open(written, CorpusOptions.For(Corpus.Get(file)));
         return PageTreeWalk.Run(repaired).PageCount.ToString(CultureInfo.InvariantCulture);
     }
 
     /// <summary>
-    /// Holds a repair to the pages an independent tool counted in the damaged file, where the manifest records them and no
-    /// original exists: a repair may find pages the damaged tree lost, never drop one without the report naming the page.
+    /// Holds a repair with no original to compare it with to the pages an independent tool counted in the damaged file: a
+    /// repair may find pages the damaged tree lost, never drop one without the report naming the page; and where the tool
+    /// recovers no page count at all, the repair recovers at least one page.
     /// </summary>
     public static void HoldsTheRecordedPages(string file, PdfRepairMode mode, string counted, PdfRepairReport report)
     {
         var entry = Corpus.Get(file);
+        var pages = int.Parse(counted, CultureInfo.InvariantCulture);
 
-        if (entry.DerivedFrom is null && entry.Expect.Pages is { } recorded && int.Parse(counted, CultureInfo.InvariantCulture) < recorded)
+        if (entry.DerivedFrom is not null)
+        {
+            return;
+        }
+
+        if (entry.Expect.Pages is not { } recorded)
+        {
+            pages.Should().BeGreaterThanOrEqualTo(1, $"{file} repaired ({mode}) has a page, where no independent tool recovers a page count from it damaged");
+        }
+        else if (pages < recorded)
         {
             report.Losses.Should().Contain(
                 loss => loss.PageIndex != null,
