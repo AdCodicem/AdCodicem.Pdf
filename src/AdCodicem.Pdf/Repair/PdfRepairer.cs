@@ -600,9 +600,11 @@ public sealed class PdfRepairer : IPdfRepairer
                 continue;
             }
 
-            // Where the object lies: at its offset, or where its object stream does.
+            // Where the file holds the object: at its offset, or where its object stream lies, counted from the file's start
+            // as a revision's end is, an index's offsets being counted from the header.
             var stream = regular ? -1 : entry.ObjectStreamNumber;
-            long? position = regular ? entry.Offset : index.TryGet(stream, out var holder) && holder.Kind == XRefEntryKind.Regular ? holder.Offset : null;
+            long? offset = regular ? entry.Offset : index.TryGet(stream, out var holder) && holder.Kind == XRefEntryKind.Regular ? holder.Offset : null;
+            var position = offset + document.Reader.HeaderOffset;
 
             if (position < signedEnd)
             {

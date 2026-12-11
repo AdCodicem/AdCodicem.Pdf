@@ -315,6 +315,31 @@ public sealed class SignedRepairTests
         Encoding.Latin1.GetString(output.ToArray(), input.Length, (int)output.Length - input.Length).Should().NotContain("10 0 obj");
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(8)]
+    public void An_object_the_reader_cannot_produce_where_the_update_after_the_signed_revision_starts_is_dropped(int leading)
+    {
+        // Bytes before the header, where leading says so; then the signed revision, and an update whose first object, number
+        // 10, starts where the signed revision ends and leads to bytes that hold no object.
+        var unsigned = Encoding.Latin1.GetBytes(new string('x', leading) + Encoding.Latin1.GetString(SignedHistory.Signed()));
+        var signed = SignedFiles.Cover(unsigned, unsigned.Length);
+        var text = Encoding.Latin1.GetString(signed);
+        var previous = text[(text.LastIndexOf("startxref\n", StringComparison.Ordinal) + "startxref\n".Length)..].Split('\n')[0];
+        var update = new StringBuilder("%0 0 obj\n<< /A 1 >>\nendobj\n");
+        var table = signed.Length - leading + update.Length;
+        update.Append(CultureInfo.InvariantCulture, $"xref\n10 1\n{signed.Length - leading:D10} 00000 n \ntrailer\n<< /Size 11 /Root 1 0 R /Info 9 0 R /Prev {previous} >>\nstartxref\n{table}\n%%EOF\n");
+        var input = Encoding.Latin1.GetBytes(text + update);
+
+        var (report, repaired) = Repair(input);
+        using var disposal = repaired;
+
+        report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.ObjectContent)
+            .Which.Position.Should().Be(signed.Length, "the update after the signed revision starts where it ends, counted from the file's start");
+        repaired.GetObject(new Objects.PdfObjectId(10)).Should().BeOfType<Objects.PdfNull>();
+        CoversItsRevision(repaired, 0);
+    }
+
     [Fact]
     public void A_number_the_signed_revision_and_the_index_both_leave_free_is_not_listed_again()
     {

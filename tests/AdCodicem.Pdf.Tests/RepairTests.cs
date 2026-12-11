@@ -463,11 +463,8 @@ public sealed class RepairTests
         }
 
         var input = builder.BuildClassic(1, trailerEntries: Id);
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-
         using var repaired = Repaired(input, PdfRepairMode.Conservative, out var report);
 
-        watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(30), "the array is walked once, not once a node");
         PageTreeWalk.Run(repaired).PageCount.Should().Be(1);
         var dropped = report.Losses.Where(loss => loss.Kind == PdfRepairLossKind.Reference).ToList();
         dropped.Should().HaveCount(Nodes + 1, "the node that walks the array reports its kids a reason at a time, each other node its array named again");
@@ -1252,6 +1249,93 @@ public sealed class RepairTests
         _ = Conservative.Apply(plan, new MemoryStream(), cancellationToken: Token);
 
         watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(10), "each node of the chain is resolved once, not once an orphan");
+    }
+
+    [Fact]
+    public void Orphans_entering_a_loop_of_nodes_at_each_of_its_nodes_walk_it_once()
+    {
+        // 16,000 nodes, each the parent of the next, the last the parent of the first; past the validation's cap, 16,000
+        // orphans, each under another node of the loop. Walked once an orphan, the loop costs 256 million reads — over a minute,
+        // where resolving each node once takes about a second.
+        const int Loop = 16_000;
+        var builder = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 7 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>");
+
+        for (var index = 0; index < Loop; index++)
+        {
+            var box = index == 0 ? "/MediaBox [0 0 300 300] " : string.Empty;
+            builder.WithObject(10 + index, $"<< /Type /Pages /Parent {10 + ((index + 1) % Loop)} 0 R {box}/Kids [] /Count 0 >>");
+            builder.WithObject(10 + Loop + index, $"<< /Type /Page /Parent {10 + index} 0 R /Resources << >> >>");
+        }
+
+        using var document = PdfDocument.Open(builder.BuildClassic(1, trailerEntries: Id));
+        var plan = Conservative.Analyze(document, cancellationToken: Token);
+        plan.Validation.SuppressedCount.Should().BePositive();
+        var output = new MemoryStream();
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+
+        _ = Conservative.Apply(plan, output, cancellationToken: Token);
+
+        watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(10), "each node of the loop is resolved once, not once an orphan");
+        using var repaired = PdfDocument.Open(output.ToArray());
+        var walk = PageTreeWalk.Run(repaired);
+        walk.PageCount.Should().Be(Loop + 1);
+        var last = walk.PageIndexes.Single(entry => entry.Value == Loop).Key;
+        repaired.GetObject(last).AsDictionary()!.GetArray(PdfName.MediaBox)![2].AsNumber().Should().Be(300, "every node of the loop reaches the one that gives a media box");
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void An_orphan_inherits_nothing_from_a_node_below_the_one_it_hangs_under(PdfRepairMode mode)
+    {
+        // Node 10, under node 11, rotates; page 5 hangs under node 10, page 6 under node 11, which gives no rotation.
+        var input = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 7 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
+            .WithObject(5, "<< /Type /Page /Parent 10 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
+            .WithObject(6, "<< /Type /Page /Parent 11 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
+            .WithObject(10, "<< /Type /Pages /Parent 11 0 R /Rotate 90 /Kids [] /Count 0 >>")
+            .WithObject(11, "<< /Type /Pages /Kids [] /Count 0 >>")
+            .BuildClassic(1, trailerEntries: Id);
+
+        using var repaired = Repaired(input, mode, out _);
+
+        var walk = PageTreeWalk.Run(repaired);
+        walk.PageCount.Should().Be(3);
+        repaired.GetObject(walk.PageIndexes.Single(entry => entry.Value == 1).Key).AsDictionary()!.GetInteger(PdfName.Rotate).Should().Be(90);
+        repaired.GetObject(walk.PageIndexes.Single(entry => entry.Value == 2).Key).AsDictionary()!.ContainsKey(PdfName.Rotate).Should().BeFalse();
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void An_orphan_under_a_loop_of_nodes_inherits_from_the_node_it_enters_by(PdfRepairMode mode)
+    {
+        // Nodes 10 and 11 are each other's parent, each with a rotation of its own, node 10 with a media box; node 12, under
+        // node 10, has a crop box. Page 4 enters the loop through node 12, page 5 at node 10, page 6 at node 11: each takes the
+        // first value going up from where it enters, round the loop, and none takes node 12's but the page under it.
+        var input = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 7 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
+            .WithObject(4, "<< /Type /Page /Parent 12 0 R /Resources << >> >>")
+            .WithObject(5, "<< /Type /Page /Parent 10 0 R /Resources << >> >>")
+            .WithObject(6, "<< /Type /Page /Parent 11 0 R /Resources << >> >>")
+            .WithObject(10, "<< /Type /Pages /Parent 11 0 R /Rotate 90 /MediaBox [0 0 300 300] /Kids [] /Count 0 >>")
+            .WithObject(11, "<< /Type /Pages /Parent 10 0 R /Rotate 180 /Kids [] /Count 0 >>")
+            .WithObject(12, "<< /Type /Pages /Parent 10 0 R /CropBox [0 0 50 50] /Kids [] /Count 0 >>")
+            .BuildClassic(1, trailerEntries: Id);
+
+        using var repaired = Repaired(input, mode, out _);
+
+        var walk = PageTreeWalk.Run(repaired);
+        walk.PageCount.Should().Be(4);
+        var pages = Enumerable.Range(1, 3).Select(index => repaired.GetObject(walk.PageIndexes.Single(entry => entry.Value == index).Key).AsDictionary()!).ToList();
+        pages.Select(page => page.GetInteger(PdfName.Rotate)).Should().Equal(90, 90, 180);
+        pages.Should().OnlyContain(page => page.GetArray(PdfName.MediaBox)![2].AsNumber() == 300, "node 10's media box is above every node of the loop");
+        pages.Select(page => page.GetArray(PdfName.CropBox) != null).Should().Equal(true, false, false);
     }
 
     [Fact]

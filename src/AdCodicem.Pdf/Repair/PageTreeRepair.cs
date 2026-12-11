@@ -482,8 +482,9 @@ internal static class PageTreeRepair
     /// <summary>
     /// What each node of the tree as read gives its pages through inheritance — resources, media box, crop box, rotation —,
     /// each node resolved once: a page takes a key from the first of its parents, followed through <c>/Parent</c>, that gives
-    /// it. Many pages under one long chain walk it once, so that the work follows the nodes, not pages times depth; a chain
-    /// that loops ends where it closes.
+    /// it. Many pages under one long chain walk it once, so that the work follows the nodes, not pages times depth. A chain
+    /// that loops, which ISO 32000 forbids, gives each node of the loop the first value met going up from it, once round the
+    /// loop: an answer that depends on the node alone, not on where a page entered the loop, and so is kept like any other.
     /// </summary>
     private sealed class Inheritance(PdfDocument document)
     {
@@ -512,7 +513,7 @@ internal static class PageTreeRepair
 
         /// <summary>
         /// What the node <paramref name="start"/> gives, its own values or its parents', the token checked once an object read
-        /// up the chain.
+        /// up the chain. Each node met is resolved and kept, so that a node is read once a repair.
         /// </summary>
         private PdfObject?[] Of(PdfObjectId start, ref OperationMonitor monitor)
         {
@@ -520,7 +521,9 @@ internal static class PageTreeRepair
             var onPath = new HashSet<int>(SeededComparer.Instance);
             var above = Nothing;
             var id = start;
-            var looped = false;
+
+            // Where the loop starts on the path; past its end for none.
+            var loop = 0;
 
             // Up to a node already resolved, the top, or where the chain loops or names no dictionary.
             while (true)
@@ -533,7 +536,14 @@ internal static class PageTreeRepair
 
                 if (!onPath.Add(id.Number))
                 {
-                    looped = true;
+                    // The loop closes at a node of the path: the nodes from it on are the loop.
+                    loop = 0;
+
+                    while (path[loop].Number != id.Number)
+                    {
+                        loop++;
+                    }
+
                     break;
                 }
 
@@ -545,6 +555,7 @@ internal static class PageTreeRepair
                 }
 
                 path.Add((id.Number, node));
+                loop = path.Count;
 
                 if (node.GetRaw(PdfName.Parent) is not PdfReference parent)
                 {
@@ -554,9 +565,13 @@ internal static class PageTreeRepair
                 id = parent.Id;
             }
 
-            // Down again, each node resolved from its own values and what is above it. A chain that loops, which ISO 32000
-            // forbids, gives each node what lies above it from where it was entered: that answer is not kept for another entry.
-            for (var index = path.Count - 1; index >= 0; index--)
+            if (loop < path.Count)
+            {
+                above = Round(path, loop);
+            }
+
+            // Down again, each node below the loop or the top resolved from its own values and what is above it.
+            for (var index = loop - 1; index >= 0; index--)
             {
                 var (number, node) = path[index];
                 var given = new PdfObject?[Inherited.Length];
@@ -566,15 +581,41 @@ internal static class PageTreeRepair
                     given[key] = node.GetRaw(Inherited[key]) ?? above[key];
                 }
 
-                if (!looped)
-                {
-                    _given[number] = given;
-                }
-
+                _given[number] = given;
                 above = given;
             }
 
             return above;
+        }
+
+        /// <summary>
+        /// Resolves and keeps each node of the loop <paramref name="path"/> holds from <paramref name="loop"/> on, each giving a
+        /// key the first node that has it going up from itself; returns what the first of them gives. Twice round the loop,
+        /// from its top down, so that each node has seen every other: linear in its length.
+        /// </summary>
+        private PdfObject?[] Round(List<(int Number, PdfDictionary Node)> path, int loop)
+        {
+            var length = path.Count - loop;
+            var resolved = new PdfObject?[length][];
+            var next = new PdfObject?[Inherited.Length];
+
+            for (var step = (2 * length) - 1; step >= 0; step--)
+            {
+                var node = path[loop + (step % length)].Node;
+
+                for (var key = 0; key < Inherited.Length; key++)
+                {
+                    next[key] = node.GetRaw(Inherited[key]) ?? next[key];
+                }
+
+                if (step < length)
+                {
+                    resolved[step] = (PdfObject?[])next.Clone();
+                    _given[path[loop + step].Number] = resolved[step];
+                }
+            }
+
+            return resolved[0];
         }
     }
 
