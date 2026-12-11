@@ -41,7 +41,12 @@ public sealed class PdfRepairPlan
     /// <summary>
     /// Gets the validation of the structural profile the plan was made from. Its findings past
     /// <see cref="PdfValidatorOptions.FindingCapacity"/> are counted in <see cref="PdfValidationReport.SuppressedCount"/>,
-    /// not listed; a remedy that acts on the whole document — the index, the page tree — repairs those too.
+    /// not listed. A remedy that acts on the whole document, once a finding the plan lists asks for it, repairs some of those
+    /// too: the index written again drops every object the reader found it could not produce, and the page tree derived
+    /// again attaches every page nothing reaches, those the validation counted past its cap included, but for one whose
+    /// remedy the caller took out. A remedy for one
+    /// object — a reference nulled, a stream's length, an object reconstructed — needs its finding: one past the cap is left
+    /// to a repair of the repaired document, analyzed again.
     /// </summary>
     public PdfValidationReport Validation { get; }
 

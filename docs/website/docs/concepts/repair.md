@@ -63,7 +63,7 @@ repair is:
   reported as lost instead.
 - **Informational.** The finding reports no fault. A page that nothing in a sound page tree reaches is the usual case:
   an incremental update often takes a page out and leaves its object behind. It is attached again only where the page
-  tree is derived again anyway.
+  tree is derived again anyway — and then every such page is, those past the validation's cap of findings included.
 - **Needs a rebuild.** The remedy needs bytes to move, which a conservative repair cannot do (see below).
 - **Removed by the caller.** The caller took the remedy out of the plan.
 
@@ -120,7 +120,8 @@ keeps the signed revisions in the chain, so that every signature still covers th
 differs from the newest signed revision's own index;
 [`PdfRepairReport.Revision`](../reference/api/AdCodicem.Pdf.Repair.PdfRepairReport.md) says exactly what that section
 lists and what the repaired file's history then holds. An index fault written in the bytes of a signed revision, or of an
-older one, is left alone, since the chain has to keep it: only a rebuild mends it.
+older one, is left alone, since the chain has to keep it: only a rebuild mends it. A missing or malformed `/ID` needs no
+new index: every update's trailer carries an identifier, so the update that adds one keeps the file's history.
 
 ### Rebuild
 
@@ -132,8 +133,10 @@ is applied; but every byte offset changes.
 
 The report lists the remedies applied, the findings left alone with their reasons, the save's own diagnostics, and
 [what was lost](../reference/api/AdCodicem.Pdf.Repair.PdfRepairLoss.md): a stream's data cut short, an object read only
-up to its damage, references set to `null` because they named an object the file lacks, a duplicate definition dropped,
-unreferenced objects and leading bytes a rebuild left out. A loss that touches one page names it.
+up to its damage, an object the index lists that could not be read at all, dropped so that what referred to it reads
+`null`, references set to `null` because they named an object the file lacks, a duplicate definition dropped, the kids
+of a page tree that named no page or a page listed already, unreferenced objects and leading bytes a rebuild left out. A
+loss that touches one page names it: a kid the page tree loses is named by the page it held in the damaged tree.
 
 A page whose content could not be recovered is reported as such, never quietly written blank. A repair cannot bring back
 what the damage took; it can say exactly what that was.
