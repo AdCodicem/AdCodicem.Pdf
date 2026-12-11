@@ -618,7 +618,9 @@ public static class PdfDiagnosticCodes
 
     /// <summary>
     /// The chain of cross-reference sections is longer than
-    /// <see cref="Documents.PdfReaderLimits.MaxXRefSectionCount"/>, and the older sections were not read.
+    /// <see cref="Documents.PdfReaderLimits.MaxXRefSectionCount"/>, and the older sections were not read; or, in an index
+    /// the reader rebuilt, the rebuild's scan found more cross-reference streams than that bound, and what the older ones
+    /// free — the objects a later update deleted — was not applied: such an object reads as its definition.
     /// </summary>
     public const string LimitXRefSectionCount = "limit.xref-section-count";
 
