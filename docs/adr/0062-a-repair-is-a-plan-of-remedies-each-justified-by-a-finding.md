@@ -13,6 +13,9 @@ rather than a static class: `IPdfRepairer` and `PdfRepairer`, its options given 
 Amended on 2026-12-10, by the maintainer's decision, after [#801]: in a signed file, the conservative repair's cross-reference
 section lists only what differs from the signed revision.
 
+Amended on 2026-12-10, by the maintainer's decision, after [#817] and [#818]: in a plan made for a rebuild, `Without` refuses
+a remedy the full rewrite applies whatever the plan says; and `Analyze` refuses a document whose change set holds edits.
+
 ## Context
 
 M01 to M04 built the three things a repair is made of. The reader recovers what it can from a damaged file — it rebuilds
@@ -43,7 +46,13 @@ it changed something and what was lost.
 - **The plan is immutable, and the caller may narrow it.** `plan.Without(remedy)` gives a plan without that remedy, whose
   finding the report then lists as left alone at the caller's request. Nothing adds a remedy or changes one: a caller who
   wants another change makes it through the change set, outside repair. A plan applies to the document it was made from,
-  unchanged since: `Apply` refuses another document, or one whose change set moved after `Analyze`.
+  unchanged since: `Apply` refuses another document, or one whose change set moved after `Analyze`. `Analyze` refuses a
+  document whose change set holds edits, which the repair's save would write with no finding to justify them: the caller
+  saves them, and repairs the file saved ([#818]). A full rewrite writes every stream under the length of its data, the
+  header at the file's first byte, a fresh index and trailer, each object as the reader recovered it, and null for a
+  reference to nothing, whatever the plan says: in a plan made for a rebuild, each remedy it so applies is marked
+  `IsInevitable`, and `Without` refuses it with `ArgumentException`, so that only the page tree's remedies can be taken out;
+  a rebuild refuses a plan, made for a conservative repair, whose caller took one of them out ([#817]).
 - **Two modes, conservative by default.** `PdfRepairer.Options.Mode` is `PdfRepairMode.Conservative` or
   `PdfRepairMode.Rebuild`. Conservative writes an incremental update: the file's bytes are copied unchanged and the
   remedies follow as a new revision. When the index had to be rebuilt, its cross-reference section lists every object where
@@ -113,3 +122,5 @@ it changed something and what was lost.
 
 [#109]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/109
 [#801]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/801
+[#817]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/817
+[#818]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/818

@@ -78,8 +78,18 @@ rebuild the index, recompute `/Size`, adopt the catalog and derive `/ID` are tak
 again rewrites every node, so taking one of its remedies out takes out the others, and the pages it would have attached.
 `Without` says which go with which.
 
+What can be taken out depends on the mode. A conservative repair applies only what its plan holds. A rebuild writes the
+file anew, and the full rewrite writes every stream under the length of its data, the header at the file's first byte, a
+fresh index and trailer, each object as the reader recovered it, and null for each reference to nothing, whatever the plan
+says. Taking one of those remedies out of a rebuild's plan would make the report lie, so a plan made for a rebuild marks
+them [inevitable](../reference/api/AdCodicem.Pdf.Repair.PdfRepairRemedy.md), and `Without` refuses them: only the page
+tree's remedies can be left out of a rebuild. A rebuild refuses, for the same reason, a plan made for a conservative repair
+whose caller took one of them out.
+
 A plan applies to the document it was made from, as it stood then. A change made to the document afterwards makes the
-plan stale, and `Apply` refuses it.
+plan stale, and `Apply` refuses it. A change made before is refused too: `Analyze` refuses a document whose change set
+holds edits, since the repair's save would write them with no finding to justify them. A caller saves its edits, and
+repairs the file it saved.
 
 ## Two modes
 
@@ -127,6 +137,18 @@ unreferenced objects and leading bytes a rebuild left out. A loss that touches o
 
 A page whose content could not be recovered is reported as such, never quietly written blank. A repair cannot bring back
 what the damage took; it can say exactly what that was.
+
+A loss is what a repair did lose, not what the mode might: a conservative repair copies the file's bytes, so a duplicate
+definition the reader set aside is still in them, and is not reported as lost. What was lost is reckoned from the file
+before anything is written, so that a repair that fails or is canceled while reckoning it leaves the output untouched, and
+a file written always comes with its report.
+
+A report with nothing applied and nothing lost is
+[empty](../reference/api/AdCodicem.Pdf.Repair.PdfRepairReport.md), which does not make the file sound: a conservative repair
+whose every remedy needs a rebuild applies nothing. `LeavesFaults` says whether the repaired file still holds an error the
+repair could have answered or reported as gone — one only a rebuild applies, one whose content cannot be restored, one whose
+remedy the caller took out. A file that cannot be repaired fails loudly: one without a catalog has its fault reported as
+lost by a conservative repair, and a rebuild, which would write a file without one, refuses with `PdfWriteException`.
 
 ## Signed documents
 

@@ -16,7 +16,9 @@ public interface IPdfRepairer
     PdfRepairOptions Options { get; }
 
     /// <summary>Plans the repair of <paramref name="document"/>, and writes nothing.</summary>
-    /// <param name="document">A document the caller opened, and keeps: it is left open, and its change set is not touched.</param>
+    /// <param name="document">
+    /// A document the caller opened, and keeps, with no edit pending: it is left open, and its change set is not touched.
+    /// </param>
     /// <param name="progress">Where the analysis reports how far it has gone, or null.</param>
     /// <param name="cancellationToken">Cancels the analysis.</param>
     /// <returns>Each finding of the structural profile given one remedy, or the reason it is left alone.</returns>

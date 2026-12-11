@@ -745,8 +745,9 @@ namespace AdCodicem.Pdf.Repair
     {
         public string Description { get; }
         public AdCodicem.Pdf.Validation.PdfValidationFinding Finding { get; }
+        public bool IsInevitable { get; }
         public AdCodicem.Pdf.Repair.PdfRepairRemedyKind Kind { get; }
-        public string? Loss { get; }
+        public string? LossDescription { get; }
         public AdCodicem.Pdf.Objects.PdfObjectId? Object { get; }
         public bool RequiresRebuild { get; }
         public int? Revision { get; }
@@ -771,6 +772,7 @@ namespace AdCodicem.Pdf.Repair
         public long BytesWritten { get; }
         public AdCodicem.Pdf.Diagnostics.PdfDiagnostics Diagnostics { get; }
         public bool IsEmpty { get; }
+        public bool LeavesFaults { get; }
         public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Repair.PdfRepairExclusion> LeftAlone { get; }
         public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Repair.PdfRepairLoss> Losses { get; }
         public AdCodicem.Pdf.Repair.PdfRepairMode Mode { get; }
