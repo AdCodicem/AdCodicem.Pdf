@@ -282,24 +282,24 @@ internal static class PdfFilterPipeline
             var given = data;
             var silenced = false;
             var checksumHidden = false;
+            FlateDecoding? decodedBefore = null;
 
             if (hidden)
             {
                 hidden = false;
                 silenced = true;
                 var run = HiddenRunStart(data.Span, comments: step.Name != PdfName.ASCII85Decode);
-                byte[] whole = [];
-                var ending = FlateEnding.Whole;
+                var first = new FlateDecoding([], Repaired: false, FlateEnding.Whole, FaultAt: 0, LineEndingEdit.None, Limited: false);
                 var clean = false;
 
-                var bodyEnds = step.Name == PdfName.FlateDecode && FlateBodyEnds(data, maxLength, out whole, out ending, out clean);
-                produced += whole.Length;
+                var bodyEnds = step.Name == PdfName.FlateDecode && FlateBodyEnds(data, maxLength, out first, out clean);
 
                 if (bodyEnds)
                 {
                     if (clean)
                     {
-                        data = ApplyPredictor(whole, step, diagnostics, stream.Data.Position, cut: false, ended: true);
+                        produced += first.Decoded.Length;
+                        data = ApplyPredictor(first.Decoded, step, diagnostics, stream.Data.Position, cut: false, ended: true);
                         shared -= data.Length;
                         continue;
                     }
@@ -308,14 +308,18 @@ internal static class PdfFilterPipeline
                     // disagrees over the data as taken, and that no end-of-line edit repaired, is asked about: raw deflate
                     // has none, and a short one that agrees as far as it goes, or is missing, disagrees with nothing, so
                     // their data is not decoded a third time for an answer nothing reads.
-                    var asked = ending == FlateEnding.ChecksumMismatch && run < data.Length;
+                    var asked = first.Ending == FlateEnding.ChecksumMismatch && run < data.Length;
                     checksumHidden = asked && !ChecksumDisagrees(data[..run], maxLength);
 
-                    // That decoding again decodes about as much as the first.
-                    produced += asked ? whole.Length : 0;
+                    // That decoding again decodes about as much as the first. The step is given the data the first decoded,
+                    // whose outcome it takes rather than decoding it again — the line-ending search the first ran, up to
+                    // 64 decodings, run once (#828) —, and its output is counted as the step's.
+                    produced += asked ? first.Decoded.Length : 0;
+                    decodedBefore = first;
                 }
                 else
                 {
+                    produced += first.Decoded.Length;
                     data = data[..run];
 
                     // Data that is all the run decodes to nothing, which may lack all the run holds, but in ASCII85 or
@@ -338,6 +342,7 @@ internal static class PdfFilterPipeline
                 ref cut,
                 silenced,
                 checksumHidden,
+                decodedBefore,
                 discard && last,
                 ref limitReported,
                 out var dropped,
@@ -435,13 +440,15 @@ internal static class PdfFilterPipeline
     /// Decodes Flate data whose end a guard hides as the search took it, and determines whether its deflate body ends in it
     /// — its checksum whole, disagreeing, repaired or short —, the bound not reached: what it decoded to is then whole, and
     /// <paramref name="clean"/> says whether it is zlib data whose checksum agrees, with nothing to report;
-    /// <paramref name="ending"/> says how the data ended.
+    /// <paramref name="decoding"/> holds what the decoding gave, how the data ended among it.
     /// </summary>
-    private static bool FlateBodyEnds(ReadOnlyMemory<byte> data, int maxLength, out byte[] decoded, out FlateEnding ending, out bool clean)
+    private static bool FlateBodyEnds(ReadOnlyMemory<byte> data, int maxLength, out FlateDecoding decoding, out bool clean)
     {
-        var ended = FlateFilter.TryDecode(data, out decoded, out var repaired, out ending, out _, out var limited, maxLength) &&
-            !limited && ending is FlateEnding.Whole or FlateEnding.ChecksumMismatch or FlateEnding.ChecksumMissing
-                or FlateEnding.ChecksumPartial or FlateEnding.LineEndingRepaired;
+        var decoded = FlateFilter.TryDecode(
+            data, discard: false, out var output, out _, out var repaired, out var ending, out var faultAt, out var edit, out var limited, maxLength);
+        decoding = new FlateDecoding(output, repaired, ending, faultAt, edit, limited);
+        var ended = decoded && !limited && ending is FlateEnding.Whole or FlateEnding.ChecksumMismatch or FlateEnding.ChecksumMissing
+            or FlateEnding.ChecksumPartial or FlateEnding.LineEndingRepaired;
         clean = ended && !repaired && ending == FlateEnding.Whole;
         return ended;
     }
@@ -480,6 +487,10 @@ internal static class PdfFilterPipeline
     /// Whether a Flate checksum that disagrees does so only where it reaches into what a hidden length says is the data's
     /// or not, which says nothing of the file.
     /// </param>
+    /// <param name="decodedBefore">
+    /// What a Flate step's own data decoded to, as a hidden end's search decoded it (<see cref="FlateBodyEnds"/>), which
+    /// the step takes rather than decoding the same data again; null to decode it.
+    /// </param>
     /// <param name="discard">
     /// Whether the step is the last of a check's decoding (<see cref="Check"/>): Flate output that no predictor reads is then
     /// counted, not kept.
@@ -504,6 +515,7 @@ internal static class PdfFilterPipeline
         ref bool cut,
         bool silenced,
         bool checksumHidden,
+        FlateDecoding? decodedBefore,
         bool discard,
         ref bool limitReported,
         out int dropped,
@@ -525,18 +537,20 @@ internal static class PdfFilterPipeline
             // Only a last step's output that no predictor reads is counted rather than kept: a predictor's rows are judged on
             // what the filter decoded.
             var counted = discard && step.Parameters.Predictor <= 1;
+            byte[] decoded;
+            int length;
+            bool repaired;
+            FlateEnding ending;
+            int faultAt;
+            LineEndingEdit edit;
+            bool limited;
 
-            if (!FlateFilter.TryDecode(
-                    data,
-                    counted,
-                    out var decoded,
-                    out var length,
-                    out var repaired,
-                    out var ending,
-                    out var faultAt,
-                    out var edit,
-                    out var limited,
-                    maxLength))
+            if (decodedBefore is { } before)
+            {
+                (decoded, repaired, ending, faultAt, edit, limited) = before;
+                length = decoded.Length;
+            }
+            else if (!FlateFilter.TryDecode(data, counted, out decoded, out length, out repaired, out ending, out faultAt, out edit, out limited, maxLength))
             {
                 diagnostics?.RecordWarning(PdfDiagnosticCodes.FilterFailed, "A Flate stream could not be decoded.", position);
                 failed = true;
@@ -940,6 +954,15 @@ internal static class PdfFilterPipeline
     /// <param name="MaxLength">The most the output may hold.</param>
     /// <param name="Shared">Whether the bound the filters before the last share holds it to less than the bound itself.</param>
     private readonly record struct Bounds(int MaxLength, bool Shared);
+
+    /// <summary>What <see cref="FlateFilter.TryDecode(ReadOnlyMemory{byte}, bool, out byte[], out int, out bool, out FlateEnding, out int, out LineEndingEdit, out bool, int)"/> gave for data it decoded and kept.</summary>
+    /// <param name="Decoded">What the data decoded to.</param>
+    /// <param name="Repaired">Whether the data was not valid zlib data.</param>
+    /// <param name="Ending">How the data ended.</param>
+    /// <param name="FaultAt">Where the fault that ended it lies, for an ending that is one.</param>
+    /// <param name="Edit">The end-of-line edit that repaired the data, for that ending.</param>
+    /// <param name="Limited">Whether decoding stopped at the bound.</param>
+    private readonly record struct FlateDecoding(byte[] Decoded, bool Repaired, FlateEnding Ending, int FaultAt, LineEndingEdit Edit, bool Limited);
 
     /// <summary>
     /// Undoes the predictor of a Flate or LZW step, and reports what its data holds that the predictor's format does not

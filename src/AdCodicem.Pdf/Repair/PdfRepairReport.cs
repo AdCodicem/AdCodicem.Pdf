@@ -1,4 +1,5 @@
 using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.Validation;
 
 namespace AdCodicem.Pdf.Repair;
 
@@ -39,6 +40,13 @@ public sealed class PdfRepairReport
     public IReadOnlyList<PdfRepairExclusion> LeftAlone { get; }
 
     /// <summary>Gets what was lost: what the damage had already taken, and what the remedies gave up.</summary>
+    /// <remarks>
+    /// The references written null are counted, not listed one by one: each <see cref="PdfRepairRemedyKind.NullReference"/>
+    /// remedy is in <see cref="Applied"/> with the finding that names its reference, and a page one of them touches is named
+    /// by a loss of its own; then one loss of <see cref="PdfRepairLossKind.Reference"/> counts the references the remedies
+    /// wrote null, those to nothing an object written again held beside the one a finding names included, and, in a rebuild,
+    /// another, the save's, counts those the full rewrite left out, naming the first.
+    /// </remarks>
     public IReadOnlyList<PdfRepairLoss> Losses { get; }
 
     /// <summary>Gets what the save that wrote the repaired file reported.</summary>
@@ -70,4 +78,33 @@ public sealed class PdfRepairReport
 
     /// <summary>Gets a value indicating whether the repair applied no remedy and lost nothing.</summary>
     public bool IsEmpty => Applied.Count == 0 && Losses.Count == 0;
+
+    /// <summary>
+    /// Gets a value indicating whether the repaired file still holds a fault the repair could have answered or reported as
+    /// gone: a finding of <see cref="PdfValidationSeverity.Error"/> severity left alone because only a rebuild applies its
+    /// remedy (<see cref="PdfRepairExclusionReason.NeedsRebuild"/>), because what it reports cannot be restored
+    /// (<see cref="PdfRepairExclusionReason.NotRestorable"/>), or because the caller took its remedy out
+    /// (<see cref="PdfRepairExclusionReason.RemovedByCaller"/>).
+    /// </summary>
+    /// <remarks>
+    /// Independent of <see cref="IsEmpty"/>: a conservative repair whose every remedy needs a rebuild applies nothing and
+    /// loses nothing, and leaves its faults. A finding left alone as out of scope, as one whose remedy would invent content,
+    /// or as informational does not count, nor does one of <see cref="PdfValidationSeverity.Warning"/> severity.
+    /// </remarks>
+    public bool LeavesFaults
+    {
+        get
+        {
+            foreach (var exclusion in LeftAlone)
+            {
+                if (exclusion.Finding.Severity == PdfValidationSeverity.Error &&
+                    exclusion.Reason is PdfRepairExclusionReason.NeedsRebuild or PdfRepairExclusionReason.NotRestorable or PdfRepairExclusionReason.RemovedByCaller)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
 }

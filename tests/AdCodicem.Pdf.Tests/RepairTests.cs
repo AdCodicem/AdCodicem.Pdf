@@ -832,6 +832,8 @@ public sealed class RepairTests
         var conservative = Conservative.Apply(plan, kept, cancellationToken: Token);
         conservative.Applied.Should().BeEmpty();
         conservative.LeftAlone.Should().Contain(exclusion => exclusion.Reason == PdfRepairExclusionReason.NeedsRebuild);
+        conservative.Losses.Should().BeEmpty("a conservative repair drops no byte");
+        conservative.LeavesFaults.Should().BeFalse("a header after bytes of another kind is a warning, not an error");
         kept.ToArray().Should().Equal(input, "a conservative repair moves no byte");
 
         var rebuilt = new MemoryStream();
@@ -1049,7 +1051,38 @@ public sealed class RepairTests
     }
 
     [Fact]
-    public void A_repair_of_a_document_edited_before_the_analysis_keeps_the_edit()
+    public void A_document_with_edits_pending_is_refused_by_the_analysis()
+    {
+        var input = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> /Contents 4 0 R >>")
+            .WithObject(4, "<< /Length 2 /Extra 9 0 R >>\nstream\nBT ET\nendstream")
+            .BuildClassic(1, trailerEntries: Id);
+
+        using (var document = PdfDocument.Open(input))
+        {
+            var page = document.GetObject(new PdfObjectId(3, 0)).AsDictionary()!.Clone();
+            page.Set(PdfName.Get("Edited"), PdfBoolean.True);
+            document.SetObject(new PdfObjectId(3, 0), page);
+
+            FluentActions.Invoking(() => Conservative.Analyze(document, cancellationToken: Token))
+                .Should().Throw<InvalidOperationException>("the repair's save would write the edit, which no finding justifies")
+                .WithMessage("*edits not yet saved*");
+            document.Changes!.Count.Should().Be(1, "the caller's edit is still the document's");
+        }
+
+        using (var document = PdfDocument.Open(input))
+        {
+            document.SetInfo(new PdfDictionary());
+
+            FluentActions.Invoking(() => Rebuild.Analyze(document, cancellationToken: Token))
+                .Should().Throw<InvalidOperationException>("an information dictionary set is an edit too");
+        }
+    }
+
+    [Fact]
+    public void Two_remedies_on_one_object_both_land_in_what_is_written()
     {
         var input = new TestPdfBuilder()
             .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
@@ -1058,20 +1091,16 @@ public sealed class RepairTests
             .WithObject(4, "<< /Length 2 /Extra 9 0 R >>\nstream\nBT ET\nendstream")
             .BuildClassic(1, trailerEntries: Id);
         using var document = PdfDocument.Open(input);
-        var page = document.GetObject(new PdfObjectId(3, 0)).AsDictionary()!.Clone();
-        page.Set(PdfName.Get("Edited"), PdfBoolean.True);
-        document.SetObject(new PdfObjectId(3, 0), page);
 
-        var plan = Conservative.Analyze(document, cancellationToken: Token);
         var output = new MemoryStream();
-        var report = Conservative.Apply(plan, output, cancellationToken: Token);
+        var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), output, cancellationToken: Token);
 
         report.Applied.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.NullReference);
         report.Applied.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.RecomputeStreamLength, "both remedies act on the stream, the second on what the first wrote");
-        document.Changes!.Count.Should().Be(1, "the caller's edit is still the document's, and the repair's are gone");
+        (document.Changes?.IsEmpty ?? true).Should().BeTrue("the repair's edits are taken back");
         using var repaired = PdfDocument.Open(output.ToArray());
-        repaired.GetObject(new PdfObjectId(3, 0)).AsDictionary()!.ContainsKey(PdfName.Get("Edited")).Should().BeTrue("the save writes the caller's edits too");
         repaired.GetObject(new PdfObjectId(4, 0)).AsStream()!.Dictionary.ContainsKey(PdfName.Get("Extra")).Should().BeFalse();
+        repaired.GetObject(new PdfObjectId(4, 0)).AsStream()!.Dictionary.GetInteger(PdfName.Length).Should().Be(5);
     }
 
     [Fact]
@@ -1499,6 +1528,7 @@ public sealed class RepairTests
         }
 
         repaired.WasRepaired.Should().BeFalse("the repaired file opens without repair");
+        report.LeavesFaults.Should().BeFalse("the repair answered every finding");
         var again = new PdfRepairer(new PdfRepairOptions { Mode = mode }).Analyze(repaired, cancellationToken: Token);
         again.Remedies.Should().BeEmpty($"a repaired document needs no repair again: {string.Join("; ", again.Remedies)}");
         return report;

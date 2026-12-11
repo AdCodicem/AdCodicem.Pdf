@@ -42,9 +42,9 @@ public sealed class PdfRepairPlan
     /// Gets the validation of the structural profile the plan was made from. Its findings past
     /// <see cref="PdfValidatorOptions.FindingCapacity"/> are counted in <see cref="PdfValidationReport.SuppressedCount"/>,
     /// not listed. A remedy that acts on the whole document, once a finding the plan lists asks for it, repairs some of those
-    /// too: the index written again drops every
-    /// object the reader found it could not produce, and the page tree derived again attaches every page nothing reaches,
-    /// those the validation counted past its cap included, but for one whose remedy the caller took out. A remedy for one
+    /// too: the index written again drops every object the reader found it could not produce, and the page tree derived
+    /// again attaches every page nothing reaches, those the validation counted past its cap included, but for one whose
+    /// remedy the caller took out. A remedy for one
     /// object — a reference nulled, a stream's length, an object reconstructed — needs its finding: one past the cap is left
     /// to a repair of the repaired document, analyzed again.
     /// </summary>
@@ -83,11 +83,18 @@ public sealed class PdfRepairPlan
     /// <see cref="PdfRepairRemedy.RequiresRebuild"/>), it takes the tree's remedies out with it.
     /// </description></item>
     /// </list>
+    /// <para>
+    /// In a plan a <see cref="PdfRepairMode.Rebuild"/> repairer made, only the page tree's remedies can be taken out: the full
+    /// rewrite applies every other whatever the plan says, and each is marked <see cref="PdfRepairRemedy.IsInevitable"/>.
+    /// </para>
     /// </remarks>
     /// <param name="remedy">One of <see cref="Remedies"/>.</param>
     /// <returns>A new plan; this one is unchanged.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="remedy"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="remedy"/> is not one of this plan's remedies.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="remedy"/> is not one of this plan's remedies, or is one the plan's repair applies whatever the plan says
+    /// (<see cref="PdfRepairRemedy.IsInevitable"/>).
+    /// </exception>
     public PdfRepairPlan Without(PdfRepairRemedy remedy)
     {
         ArgumentNullException.ThrowIfNull(remedy);
@@ -101,6 +108,13 @@ public sealed class PdfRepairPlan
         if (!found)
         {
             throw new ArgumentException("The remedy is not one of this plan's: take it from the plan's Remedies.", nameof(remedy));
+        }
+
+        if (remedy.IsInevitable)
+        {
+            throw new ArgumentException(
+                "A rebuild applies this remedy whatever the plan says: only a conservative repair can leave its finding alone.",
+                nameof(remedy));
         }
 
         var remedies = new List<PdfRepairRemedy>(Remedies.Count);

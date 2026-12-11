@@ -104,6 +104,15 @@ internal static class RemedyCatalog
     /// <summary>Whether a remedy of <paramref name="kind"/> needs bytes of the file to move, which only a rebuild can do.</summary>
     public static bool NeedsRebuild(PdfRepairRemedyKind kind) => kind == PdfRepairRemedyKind.RewriteHeader;
 
+    /// <summary>
+    /// Whether a full rewrite applies a remedy of <paramref name="kind"/> whatever the plan says: it writes every stream under
+    /// the length of its data, the header at the file's first byte, a fresh index and trailer — its <c>/Size</c>, its
+    /// <c>/Root</c> as the reader found the catalog, an <c>/ID</c> —, each object as the reader recovered it, and null for a
+    /// reference to nothing. Only the page tree's remedies are its own to apply or not.
+    /// </summary>
+    public static bool RebuildApplies(PdfRepairRemedyKind kind) =>
+        kind is not (PdfRepairRemedyKind.RederivePageTree or PdfRepairRemedyKind.ReattachPage);
+
     /// <summary>What a remedy of <paramref name="kind"/> changes, for people.</summary>
     public static string Describe(PdfRepairRemedyKind kind) => kind switch
     {
@@ -123,7 +132,7 @@ internal static class RemedyCatalog
     public static string? LossOf(PdfRepairRemedyKind kind) => kind switch
     {
         PdfRepairRemedyKind.RewriteHeader => "The bytes before the header.",
-        PdfRepairRemedyKind.RebuildIndex => "Any definition of an object other than the one the reader kept, and each object in use the reader could not produce.",
+        PdfRepairRemedyKind.RebuildIndex => "In a rebuild, any definition of an object other than the one the reader kept; a conservative repair keeps them in the bytes it copies. In both, each object in use the reader could not produce.",
         PdfRepairRemedyKind.RederivePageTree => "The kids that name no page, or a page or a node the tree lists already, which readers count as pages.",
         PdfRepairRemedyKind.ReconstructObject => "Whatever the object held past where the reader could read it.",
         PdfRepairRemedyKind.NullReference => "The references themselves, which named nothing the file holds.",

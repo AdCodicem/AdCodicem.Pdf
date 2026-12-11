@@ -10,14 +10,21 @@ namespace AdCodicem.Pdf.Repair;
 public sealed class PdfRepairRemedy
 {
     internal PdfRepairRemedy(
-        PdfRepairRemedyKind kind, PdfValidationFinding finding, int? revision, string description, string? loss, bool requiresRebuild = false)
+        PdfRepairRemedyKind kind,
+        PdfValidationFinding finding,
+        int? revision,
+        string description,
+        string? lossDescription,
+        bool requiresRebuild = false,
+        bool forRebuild = false)
     {
         RequiresRebuild = requiresRebuild || RemedyCatalog.NeedsRebuild(kind);
+        IsInevitable = forRebuild && RemedyCatalog.RebuildApplies(kind);
         Kind = kind;
         Finding = finding;
         Revision = revision;
         Description = description;
-        Loss = loss;
+        LossDescription = lossDescription;
     }
 
     /// <summary>Gets what the remedy does.</summary>
@@ -54,11 +61,24 @@ public sealed class PdfRepairRemedy
     /// </summary>
     public bool RequiresRebuild { get; }
 
+    /// <summary>
+    /// Gets a value indicating whether the repair the plan was made for applies the remedy whatever the plan says, so that
+    /// <see cref="PdfRepairPlan.Without"/> refuses to take it out: true in a plan a <see cref="PdfRepairMode.Rebuild"/>
+    /// repairer made, for every remedy but the page tree's — the full rewrite writes every stream under the length of its
+    /// data, the header at the file's first byte, a fresh index and trailer, each object as the reader recovered it, and null
+    /// for a reference to nothing —; false in a plan a <see cref="PdfRepairMode.Conservative"/> repairer made, which applies
+    /// only what the plan holds.
+    /// </summary>
+    public bool IsInevitable { get; }
+
     /// <summary>Gets what the remedy will change, in English, for people: it may be reworded.</summary>
     public string Description { get; }
 
-    /// <summary>Gets what applying the remedy loses, in English, or null when it loses nothing.</summary>
-    public string? Loss { get; }
+    /// <summary>
+    /// Gets what applying the remedy loses, in English, for people, or null when it loses nothing: it may be reworded. What a
+    /// repair did lose is listed in <see cref="PdfRepairReport.Losses"/>.
+    /// </summary>
+    public string? LossDescription { get; }
 
     /// <inheritdoc/>
     public override string ToString() => $"{Kind} for {Finding.RuleId} at {Finding.Location}: {Description}";

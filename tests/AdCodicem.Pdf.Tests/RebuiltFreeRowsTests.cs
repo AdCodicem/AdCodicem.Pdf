@@ -345,7 +345,8 @@ public sealed class RebuiltFreeRowsTests
     [Theory]
     [InlineData(1, false)]
     [InlineData(2, true)]
-    public void Only_the_newest_streams_the_section_count_allows_are_read(int bound, bool freed)
+    [InlineData(3, true)]
+    public void Only_the_newest_streams_the_section_count_allows_are_read_and_the_guard_reports_the_cut(int bound, bool freed)
     {
         // The older update frees object 4; the newer one gives it no row.
         var file = new RevisionFile();
@@ -360,6 +361,51 @@ public sealed class RebuiltFreeRowsTests
 
         document.WasRepaired.Should().BeTrue();
         Text(document.Reader.GetObject(Four)).Should().Be(freed ? null : "old");
+        var reports = document.Diagnostics.Where(d => d.Code == PdfDiagnosticCodes.LimitXRefSectionCount).ToList();
+
+        if (bound < 3)
+        {
+            // The newest stream the guard leaves out, the original's where two are read, the freeing one's where one is.
+            var report = reports.Should().ContainSingle().Subject;
+            report.Position.Should().Be(bound == 1 ? freeing : original);
+            report.Message.Should().Be(
+                $"The rebuild's scan found more than {(bound == 1 ? "1 cross-reference stream" : "2 cross-reference streams")}; what the older ones free was not applied. Raise PdfReaderLimits.MaxXRefSectionCount to read past it.");
+        }
+        else
+        {
+            reports.Should().BeEmpty("every stream the scan found was read");
+        }
+
+        var open = () => PdfDocument.Open(file.Bytes, options with { ThrowOnLimit = true });
+
+        if (bound < 3)
+        {
+            open.Should().Throw<PdfLimitExceededException>().Which.Code.Should().Be(PdfDiagnosticCodes.LimitXRefSectionCount);
+        }
+        else
+        {
+            open.Should().NotThrow();
+        }
+    }
+
+    [Fact]
+    public void A_scanned_stream_that_does_not_read_whole_ends_the_reading_and_the_guard_reports_nothing()
+    {
+        // The newest stream's data lacks its rows: the reading ends there, and what the guard leaves out older is not what
+        // ended it.
+        var file = new RevisionFile();
+        file.Raw("4 0 obj\n(old)\nendobj\n");
+        var original = file.Stream(5, "/Root 1 0 R");
+        var freeing = file.Position;
+        file.Raw(XRefStream(6, $"/Prev {original}", "[4 1]", Rows((4, 0, 0, 1)), "startxref\n{at}\n%%EOF\n", freeing));
+        file.Raw(XRefStream(7, $"/Prev {freeing}", "[0 2]", Rows((0, 0, 0, 255)), "startxref\n999999\n%%EOF\n", file.Position));
+        var options = new PdfReaderOptions { Limits = new PdfReaderLimits { MaxXRefSectionCount = 1 } };
+
+        using var document = PdfDocument.Open(file.Bytes, options);
+
+        document.WasRepaired.Should().BeTrue();
+        Text(document.Reader.GetObject(Four)).Should().Be("old");
+        document.Diagnostics.Contains(PdfDiagnosticCodes.LimitXRefSectionCount).Should().BeFalse();
     }
 
     [Theory]
@@ -425,6 +471,50 @@ public sealed class RebuiltFreeRowsTests
 
         document.WasRepaired.Should().BeTrue();
         Text(document.Reader.GetObject(Four)).Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_section_counts_guard_reports_the_scanned_streams_it_leaves_out_only_where_they_may_free(bool hybrid)
+    {
+        // Two streams before the update's table, the older one freeing object 4; the table names the newer through /XRefStm
+        // in a hybrid file, where no scanned stream frees, so that the one the guard leaves out would free nothing either.
+        var file = new RevisionFile();
+        file.Raw("4 0 obj\n(old)\nendobj\n");
+        var original = file.Table("/Size 5 /Root 1 0 R");
+        var older = file.Position;
+        file.Raw(XRefStream(6, string.Empty, "[4 1]", Rows((4, 0, 0, 1)), string.Empty, older));
+        var stream = file.Position;
+        file.Raw(XRefStream(7, string.Empty, "[0 1]", Rows((0, 0, 0, 255)), string.Empty, stream));
+        file.Table(
+            $"/Size 8 /Root 1 0 R /Prev {original}" + (hybrid ? $" /XRefStm {stream}" : string.Empty),
+            subsections: "0 1\n0000000000 65535 f \n",
+            tail: "startxref\n999999\n%%EOF\n");
+        var options = new PdfReaderOptions { Limits = new PdfReaderLimits { MaxXRefSectionCount = 1 } };
+
+        using var document = PdfDocument.Open(file.Bytes, options);
+
+        document.WasRepaired.Should().BeTrue();
+        Text(document.Reader.GetObject(Four)).Should().Be("old");
+        document.Diagnostics.Contains(PdfDiagnosticCodes.LimitXRefSectionCount).Should().Be(!hybrid);
+    }
+
+    [Fact]
+    public void The_section_counts_guard_reports_a_scanned_stream_left_out_at_the_files_first_byte()
+    {
+        // A file with no header whose first object is the older stream: the one the guard leaves out lies at position 0.
+        var rest = new RevisionFile();
+        rest.Raw("4 0 obj\n(old)\nendobj\n");
+        rest.Raw(XRefStream(7, string.Empty, "[0 1]", Rows((0, 0, 0, 255)), "startxref\n999999\n%%EOF\n", 0));
+        var file = Encoding.Latin1.GetBytes(
+            XRefStream(6, string.Empty, "[4 1]", Rows((4, 0, 0, 1)), string.Empty, 0) + Encoding.Latin1.GetString(rest.Bytes)["%PDF-1.7\n".Length..]);
+        var options = new PdfReaderOptions { Limits = new PdfReaderLimits { MaxXRefSectionCount = 1 } };
+
+        using var document = PdfDocument.Open(file, options);
+
+        document.WasRepaired.Should().BeTrue();
+        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.LimitXRefSectionCount).Which.Position.Should().Be(0);
     }
 
     [Fact]

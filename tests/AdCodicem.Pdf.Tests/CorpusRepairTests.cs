@@ -19,6 +19,10 @@ public sealed partial class CorpusRepairTests
     public static TheoryData<string> DamagedDocuments =>
         [.. Corpus.PathsWhere(document => IsDamaged(document) && !document.Expect.Encrypted && document.Expect.CatalogRecoverable)];
 
+    /// <summary>The damaged documents whose catalog the reader cannot find: a repair fails loudly on them.</summary>
+    public static TheoryData<string> UnrecoverableDocuments =>
+        [.. Corpus.PathsWhere(document => IsDamaged(document) && !document.Expect.Encrypted && !document.Expect.CatalogRecoverable)];
+
     public static TheoryData<string> SignedDamagedDocuments =>
         [.. Corpus.PathsWhere(document => IsDamaged(document) && IsSigned(document))];
 
@@ -73,6 +77,19 @@ public sealed partial class CorpusRepairTests
             again.Remedies.Should().OnlyContain(
                 remedy => repairer.Options.Mode == PdfRepairMode.Conservative && remedy.RequiresRebuild,
                 $"{entry.Name} repaired ({repairer.Options.Mode}) needs no repair again");
+
+            // An error a rebuild would still answer is a fault the report flags; one it does not flag is none the repair
+            // could have answered.
+            if (again.Remedies.Any(remedy => remedy.Finding.Severity == PdfValidationSeverity.Error))
+            {
+                report.LeavesFaults.Should().BeTrue($"{entry.Name} repaired ({repairer.Options.Mode}) still needs a rebuild");
+            }
+
+            // A rebuild applies every remedy: where nothing is beyond restoring, it leaves no fault.
+            if (repairer.Options.Mode == PdfRepairMode.Rebuild && !plan.LeftAlone.Any(exclusion => exclusion.Reason == PdfRepairExclusionReason.NotRestorable))
+            {
+                report.LeavesFaults.Should().BeFalse($"{entry.Name} rebuilt has every finding answered");
+            }
         }
     }
 
@@ -256,6 +273,33 @@ public sealed partial class CorpusRepairTests
 
             report.Losses.Should().Contain(loss => loss.Kind == PdfRepairLossKind.StreamData, "the file was cut inside a stream");
             report.Losses.Should().Contain(loss => loss.Kind == PdfRepairLossKind.Reference, "the fonts the lost tail held are referred to");
+        }
+    }
+
+    [Theory(SkipTestWithoutData = true)]
+    [MemberData(nameof(UnrecoverableDocuments))]
+    public void A_document_whose_catalog_is_lost_fails_loudly(string file)
+    {
+        var entry = Corpus.Get(file);
+        var input = Corpus.Read(file);
+
+        foreach (var repairer in new[] { Rebuild, Conservative })
+        {
+            using var document = PdfDocument.Open(input, CorpusReadingTests.OptionsFor(entry));
+            var plan = repairer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken);
+            plan.LeftAlone.Should().Contain(
+                exclusion => exclusion.Finding.RuleId == PdfValidationRuleIds.FileRootInvalid && exclusion.Reason == PdfRepairExclusionReason.NotRestorable,
+                $"{entry.Name}: there is no catalog to adopt");
+
+            if (repairer.Options.Mode == PdfRepairMode.Rebuild)
+            {
+                FluentActions.Invoking(() => repairer.Apply(plan, new MemoryStream(), cancellationToken: TestContext.Current.CancellationToken))
+                    .Should().Throw<PdfWriteException>($"{entry.Name}: a rewrite refuses to write a file without a catalog");
+                continue;
+            }
+
+            var report = repairer.Apply(plan, new MemoryStream(), cancellationToken: TestContext.Current.CancellationToken);
+            report.LeavesFaults.Should().BeTrue($"{entry.Name} repaired conservatively still has no catalog");
         }
     }
 
