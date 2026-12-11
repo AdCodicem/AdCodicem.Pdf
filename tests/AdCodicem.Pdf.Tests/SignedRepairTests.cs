@@ -579,8 +579,8 @@ public sealed class SignedRepairTests
     public void A_member_the_signed_revision_places_in_an_object_stream_an_update_breaks_is_left_to_that_revision()
     {
         // The signed revision places objects 6 and 7 in an object stream; the update defines that stream again, its header
-        // ending after 6, the first of the 2 objects its /N declares. 6's row is the signed revision's: the update writes 6
-        // again no more than it drops 7 (#856).
+        // ending after 6, the first of the 2 objects its /N declares. The rows of 6 and 7 are the signed revision's, naming the
+        // broken stream: the update writes 6 again no more than it drops 7, and the stream's fault is left to a rebuild (#856).
         var built = SignedFiles.Builder().WithObject(5, SignedFiles.Dictionary()).WithObject(6, "<< /Extra true >>").WithObject(7, "<< /Extra 7 >>")
             .BuildWithXRefStream(1, compressedObjects: [6, 7]);
         var text = Encoding.Latin1.GetString(built);
@@ -592,12 +592,89 @@ public sealed class SignedRepairTests
 
         var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), output, cancellationToken: Token);
 
-        report.Applied.Should().Contain(remedy => remedy.Finding.RuleId == Validation.PdfValidationRuleIds.XRefObjectStreamBroken, "the broken stream is the update's");
+        report.Applied.Should().NotContain(remedy => remedy.Finding.RuleId == Validation.PdfValidationRuleIds.XRefObjectStreamBroken);
+        report.LeftAlone.Should().ContainSingle(exclusion => exclusion.Finding.RuleId == Validation.PdfValidationRuleIds.XRefObjectStreamBroken)
+            .Which.Reason.Should().Be(PdfRepairExclusionReason.NeedsRebuild, "the signed revision's rows go on naming the broken stream");
+        report.LeavesFaults.Should().BeTrue();
         report.Losses.Should().NotContain(loss => loss.Kind == PdfRepairLossKind.ObjectContent && loss.Description.Contains("dropped", StringComparison.Ordinal));
         var appended = Encoding.Latin1.GetString(output.ToArray(), input.Length, (int)output.Length - input.Length);
         System.Text.RegularExpressions.Regex.IsMatch(appended, "(?m)^6 0 obj").Should().BeFalse("object 6's row is the signed revision's");
         using var repaired = PdfDocument.Open(output.ToArray());
         CoversItsRevision(repaired, 0);
+        Conservative.Analyze(repaired, cancellationToken: Token).Remedies
+            .Should().Contain(remedy => remedy.Finding.RuleId == Validation.PdfValidationRuleIds.XRefObjectStreamBroken, "what the report leaves is still there");
+    }
+
+    [Fact]
+    public void Only_the_broken_object_stream_whose_members_the_signed_revision_places_is_left_to_that_revision()
+    {
+        // The update, indexed by its own cross-reference stream, breaks the signed revision's object stream and writes a
+        // second one, 30, whose header places 21 past its data: the signed revision's rows name only the first.
+        var built = SignedFiles.Builder().WithObject(5, SignedFiles.Dictionary()).WithObject(6, "<< /Extra true >>").WithObject(7, "<< /Extra 7 >>")
+            .BuildWithXRefStream(1, compressedObjects: [6, 7]);
+        var signed = SignedFiles.Cover(built, built.Length);
+        var holder = int.Parse(System.Text.RegularExpressions.Regex.Match(Encoding.Latin1.GetString(signed), @"(\d+) 0 obj\s*<<\s*/Type /ObjStm").Groups[1].Value, CultureInfo.InvariantCulture);
+        var input = StreamIndexedUpdate(signed, holder);
+        using var document = PdfDocument.Open(input);
+        var output = new MemoryStream();
+
+        var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), output, cancellationToken: Token);
+
+        report.Applied.Should().ContainSingle(remedy => remedy.Finding.RuleId == Validation.PdfValidationRuleIds.XRefObjectStreamBroken)
+            .Which.Object!.Value.Number.Should().Be(30, "no row of the signed revision names stream 30");
+        report.LeftAlone.Should().ContainSingle(exclusion => exclusion.Finding.RuleId == Validation.PdfValidationRuleIds.XRefObjectStreamBroken)
+            .Which.Remedy!.Object!.Value.Number.Should().Be(holder);
+        var appended = Encoding.Latin1.GetString(output.ToArray(), input.Length, (int)output.Length - input.Length);
+        System.Text.RegularExpressions.Regex.IsMatch(appended, "(?m)^20 0 obj").Should().BeTrue("the member of stream 30 is written again");
+        using var repaired = PdfDocument.Open(output.ToArray());
+        CoversItsRevision(repaired, 0);
+    }
+
+    [Fact]
+    public void Another_fault_of_an_object_stream_left_to_the_signed_revision_is_still_repaired()
+    {
+        // The update's row places the broken stream a byte past its header: that row is the update's, and the index written
+        // again places the stream where it is, whatever the signed revision's rows leave of its fault.
+        var built = SignedFiles.Builder().WithObject(5, SignedFiles.Dictionary()).WithObject(6, "<< /Extra true >>").WithObject(7, "<< /Extra 7 >>")
+            .BuildWithXRefStream(1, compressedObjects: [6, 7]);
+        var signed = SignedFiles.Cover(built, built.Length);
+        var holder = int.Parse(System.Text.RegularExpressions.Regex.Match(Encoding.Latin1.GetString(signed), @"(\d+) 0 obj\s*<<\s*/Type /ObjStm").Groups[1].Value, CultureInfo.InvariantCulture);
+        using var document = PdfDocument.Open(StreamIndexedUpdate(signed, holder, shift: 1));
+
+        var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), new MemoryStream(), cancellationToken: Token);
+
+        report.Applied.Should().ContainSingle(remedy => remedy.Finding.RuleId == Validation.PdfValidationRuleIds.XRefEntryUnconfirmed)
+            .Which.Object!.Value.Number.Should().Be(holder);
+        report.LeftAlone.Should().ContainSingle(exclusion => exclusion.Finding.RuleId == Validation.PdfValidationRuleIds.XRefObjectStreamBroken);
+    }
+
+    /// <summary>
+    /// <paramref name="signed"/>, then an update indexed by an uncompressed cross-reference stream, 31: object stream
+    /// <paramref name="holder"/> defined again, its header ending after 6, its row <paramref name="shift"/> bytes from it, and
+    /// object stream 30 holding 20 and 21, 21 past its data.
+    /// </summary>
+    private static byte[] StreamIndexedUpdate(byte[] signed, int holder, int shift = 0)
+    {
+        var text = new StringBuilder(Encoding.Latin1.GetString(signed));
+        var previous = text.ToString()[(text.ToString().LastIndexOf("startxref", StringComparison.Ordinal) + "startxref".Length)..].Trim();
+        previous = previous[..previous.IndexOfAny(['\r', '\n'])];
+        var held = text.Length;
+        text.Append(CultureInfo.InvariantCulture, $"{holder} 0 obj\n{SignedHistory.Stream("6 0 << /Extra false >>", "/Type /ObjStm /N 2 /First 4").Replace("\\n", "\n", StringComparison.Ordinal)}\nendobj\n");
+        var second = text.Length;
+        text.Append(CultureInfo.InvariantCulture, $"30 0 obj\n{SignedHistory.Stream("20 0 21 9999 << /D 1 >>", "/Type /ObjStm /N 2 /First 13").Replace("\\n", "\n", StringComparison.Ordinal)}\nendobj\n");
+        var at = text.Length;
+        var rows = new StringBuilder();
+        void Row(int type, long field, int index) =>
+            rows.Append((char)type).Append((char)(field >> 24 & 0xFF)).Append((char)(field >> 16 & 0xFF)).Append((char)(field >> 8 & 0xFF)).Append((char)(field & 0xFF))
+                .Append((char)(index >> 8 & 0xFF)).Append((char)(index & 0xFF));
+        Row(1, held + shift, 0);
+        Row(2, 30, 0);
+        Row(2, 30, 1);
+        Row(1, second, 0);
+        Row(1, at, 0);
+        text.Append(CultureInfo.InvariantCulture,
+            $"31 0 obj\n<< /Type /XRef /Size 32 /Root 1 0 R /Prev {previous} /W [1 4 2] /Index [{holder} 1 20 2 30 2] /Length {rows.Length} >>\nstream\n{rows}\nendstream\nendobj\nstartxref\n{at}\n%%EOF\n");
+        return Encoding.Latin1.GetBytes(text.ToString());
     }
 
     [Fact]

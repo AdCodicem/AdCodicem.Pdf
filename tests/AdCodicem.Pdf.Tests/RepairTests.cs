@@ -321,6 +321,129 @@ public sealed class RepairTests
         repaired.GetObject(new PdfObjectId(5, 0)).Should().BeOfType<PdfNull>();
     }
 
+    [Fact]
+    public void A_conservative_update_writes_its_changes_and_the_members_it_writes_again_in_number_order()
+    {
+        // The root's /Count lies; object stream 12 holds 7, 8 and 11, its header placing 11 past its data. The update writes
+        // the root, 7 and 8 again, and 11 as null.
+        var input = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 7 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
+            .WithObject(7, "<< /B 2 >>").WithObject(8, "<< /C 3 >>").WithObject(11, "<< /A 1 >>")
+            .BuildWithXRefStream(1, compressedObjects: [7, 8, 11], objectStreamHeader: header => header[..header.LastIndexOf("11 ", StringComparison.Ordinal)] + "11 9999 ");
+        using var document = PdfDocument.Open(input);
+        var output = new MemoryStream();
+
+        var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), output, cancellationToken: Token);
+
+        report.Applied.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree);
+        var appended = Encoding.Latin1.GetString(output.ToArray(), input.Length, (int)output.Length - input.Length);
+        var written = System.Text.RegularExpressions.Regex.Matches(appended, @"(?m)^(\d+) 0 obj").Select(match => int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture)).ToList();
+        written.Should().StartWith([2, 7, 8, 11], "the update writes its objects in the order of their numbers, its section last");
+    }
+
+    [Fact]
+    public void Members_a_rebuilt_index_records_out_of_number_order_are_written_again_in_number_order()
+    {
+        // Object 3's row leads to no object, so that the index is rebuilt; object stream 12 lists 8 before 7, then 11 past its
+        // data, which the rebuilt index records in that order.
+        var input = Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(Sound()
+            .WithObject(8, "<< /C 3 >>").WithObject(7, "<< /B 2 >>").WithObject(11, "<< /A 1 >>")
+            .BuildWithXRefStream(1, compressedObjects: [8, 7, 11], objectStreamHeader: header => header[..header.LastIndexOf("11 ", StringComparison.Ordinal)] + "11 9999 "))
+            .Replace("\n3 0 obj", "\n% x xxx", StringComparison.Ordinal));
+        using var document = PdfDocument.Open(input);
+        var output = new MemoryStream();
+
+        var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), output, cancellationToken: Token);
+
+        report.Applied.Should().Contain(remedy => remedy.Finding.RuleId == PdfValidationRuleIds.XRefObjectStreamBroken);
+        var appended = Encoding.Latin1.GetString(output.ToArray(), input.Length, (int)output.Length - input.Length);
+        var written = System.Text.RegularExpressions.Regex.Matches(appended, @"(?m)^(\d+) 0 obj").Select(match => int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture)).ToList();
+        written.Should().Contain([7, 8]).And.BeInAscendingOrder();
+        using var repaired = PdfDocument.Open(output.ToArray());
+
+        foreach (var number in new[] { 7, 8 })
+        {
+            repaired.Reader.Index.TryGet(number, out var entry).Should().BeTrue();
+            entry.Kind.Should().Be(XRefEntryKind.Regular);
+        }
+    }
+
+    [Theory]
+    [InlineData(10)]
+    [InlineData(20)]
+    public void A_member_of_a_broken_object_stream_a_limit_left_out_of_the_rebuilt_index_is_neither_dropped_nor_written_again(int entries)
+    {
+        // The rebuild reaches the limit before object stream 9: its members 7 and 8 are the guard's, not the file's (#856).
+        var input = UnindexedMembers();
+        using var document = PdfDocument.Open(input, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = entries } });
+        var output = new MemoryStream();
+
+        var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), output, cancellationToken: Token);
+
+        report.Applied.Should().Contain(remedy => remedy.Finding.RuleId == PdfValidationRuleIds.XRefObjectStreamBroken);
+        report.Losses.Should().NotContain(loss => loss.Kind == PdfRepairLossKind.ObjectContent);
+        var appended = Encoding.Latin1.GetString(output.ToArray(), input.Length, (int)output.Length - input.Length);
+        System.Text.RegularExpressions.Regex.IsMatch(appended, "(?m)^[78] 0 obj").Should().BeFalse("what the limit left out is not written");
+    }
+
+    /// <summary>
+    /// A file indexed by a cross-reference stream whose row for the page, object 3, leads to no object, so that a read rebuilds
+    /// the index; twenty objects no row indexes, written before object stream 9, which holds 7, 8 and 5, its header placing 5
+    /// past its data.
+    /// </summary>
+    private static byte[] UnindexedMembers()
+    {
+        var text = new StringBuilder("%PDF-1.5\n");
+        var rows = new (int Type, long Second, int Third)[11];
+        rows[0] = (0, 0, 65_535);
+
+        foreach (var (number, body) in new[]
+        {
+            (1, "<< /Type /Catalog /Pages 2 0 R /Extra [5 0 R 7 0 R 8 0 R] >>"),
+            (2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            (3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>"),
+        })
+        {
+            rows[number] = (1, text.Length, 0);
+            text.Append(CultureInfo.InvariantCulture, $"{(number == 3 ? "% x xxx" : $"{number} 0 obj")}\n{body}\nendobj\n");
+        }
+
+        for (var number = 20; number < 40; number++)
+        {
+            text.Append(CultureInfo.InvariantCulture, $"{number} 0 obj\n<< /Filler true >>\nendobj\n");
+        }
+
+        const string Contents = "<< /B 2 >>\n<< /C 3 >>\n<< /A 1 >>\n";
+        const string Header = "7 0 8 11 5 9999 ";
+        rows[7] = (2, 9, 0);
+        rows[8] = (2, 9, 1);
+        rows[5] = (2, 9, 2);
+        rows[9] = (1, text.Length, 0);
+        text.Append(CultureInfo.InvariantCulture, $"9 0 obj\n<< /Type /ObjStm /N 3 /First {Header.Length} /Length {Header.Length + Contents.Length} >>\nstream\n{Header}{Contents}\nendstream\nendobj\n");
+
+        var xref = text.Length;
+        rows[10] = (1, xref, 0);
+        var data = new StringBuilder();
+
+        foreach (var (type, second, third) in rows)
+        {
+            data.Append((char)type);
+
+            for (var shift = 24; shift >= 0; shift -= 8)
+            {
+                data.Append((char)((second >> shift) & 0xFF));
+            }
+
+            data.Append((char)((third >> 8) & 0xFF)).Append((char)(third & 0xFF));
+        }
+
+        text.Append(CultureInfo.InvariantCulture, $"10 0 obj\n<< /Type /XRef /W [1 4 2] /Size 11 /Root 1 0 R {Id} /Length {data.Length} >>\nstream\n")
+            .Append(data).Append(CultureInfo.InvariantCulture, $"\nendstream\nendobj\nstartxref\n{xref}\n%%EOF\n");
+        return Encoding.Latin1.GetBytes(text.ToString());
+    }
+
     [Theory]
     [InlineData(PdfRepairMode.Conservative, 40)]
     [InlineData(PdfRepairMode.Rebuild, 40)]
