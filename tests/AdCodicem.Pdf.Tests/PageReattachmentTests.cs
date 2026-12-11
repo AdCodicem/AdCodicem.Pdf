@@ -61,6 +61,33 @@ public sealed class PageReattachmentTests
         document.GetObject(new PdfObjectId(4, 0)).AsDictionary()!.ContainsKey(PdfName.Kids).Should().BeTrue("any other object reads as it is");
     }
 
+    [Fact]
+    public void The_document_reads_an_array_of_content_streams_a_page_attached_names_as_the_save_writes_it()
+    {
+        // Orphan 5 names array 10, an object of its own, which lists object 11, which the file lacks, then stream 9 (#859).
+        using var document = PdfDocument.Open(new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 7 /MediaBox [0 0 200 200] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /Resources << >> >>")
+            .WithObject(5, "<< /Type /Page /Parent 2 0 R /Resources << >> /Contents 10 0 R >>")
+            .WithObject(9, "<< /Length 0 >>\nstream\n\nendstream")
+            .WithObject(10, "[11 0 R 9 0 R]")
+            .BuildClassic(1, trailerEntries: Id));
+
+        Attach(document);
+
+        document.Changes!.Holds(10).Should().BeTrue("the array is written again from the file");
+        document.Changes.TryGet(10, out _).Should().BeFalse("it is held by number, not as a change");
+
+        foreach (var array in new[] { document.GetObject(new PdfObjectId(10, 0)), document.GetObject(10) })
+        {
+            array.Should().BeOfType<PdfArray>().Which.Should().ContainSingle("the reference to nothing is left out")
+                .Which.Should().BeOfType<PdfReference>().Which.Id.Number.Should().Be(9);
+        }
+
+        document.GetRecorded(new PdfObjectId(10, 0)).Should().BeOfType<PdfArray>().Which.Should().HaveCount(2, "the array is recorded as the file holds it");
+    }
+
     [Theory]
     [MemberData(nameof(SaveModes))]
     public void Each_save_writes_the_pages_attached_under_the_root_with_what_they_inherited(PdfSaveMode mode)

@@ -654,8 +654,8 @@ public sealed partial class PdfDocument : IDisposable
     /// A number the change set holds reads the change set's version (ADR 59), whatever the file holds under it: the value
     /// <see cref="SetObject"/> or <see cref="AddObject"/> gave, when <paramref name="id"/> names the generation it was given
     /// under, and null otherwise, or once <see cref="RemoveObject"/> removed it. Nothing is reported of either. While a repair
-    /// runs (<see cref="Repair.PdfRepairer"/>), a page it attaches again to the page tree, and the root it attaches it under,
-    /// read as its save writes them, a new copy at each read: a change made to the copy is kept only through
+    /// runs (<see cref="Repair.PdfRepairer"/>), a page it attaches again to the page tree, an array of content streams such a
+    /// page names, and the root it attaches it under, read as its save writes them, a new copy at each read: a change made to the copy is kept only through
     /// <see cref="SetObject"/>.
     /// </para>
     /// </remarks>
@@ -694,7 +694,8 @@ public sealed partial class PdfDocument : IDisposable
 
     /// <summary>
     /// <paramref name="value"/>, which object <paramref name="number"/> reads as recorded, as the save writes it: a page
-    /// <paramref name="reattachment"/> attaches written under its new parent, the root with a reference to each of them.
+    /// <paramref name="reattachment"/> attaches written under its new parent, an array of content streams one names without
+    /// its references to nothing, the root with a reference to each of the pages.
     /// </summary>
     private PdfObject AsWritten(PageReattachment reattachment, int number, PdfObject value)
     {
@@ -703,7 +704,7 @@ public sealed partial class PdfDocument : IDisposable
             return reattachment.ExpandedRoot();
         }
 
-        return value is PdfDictionary page && !_changes!.TryGet(number, out _) && reattachment.Rewrites(number) ? reattachment.Copy(number, page) : value;
+        return value is PdfDictionary or PdfArray && !_changes!.TryGet(number, out _) && reattachment.Rewrites(number) ? reattachment.Copy(number, value) : value;
     }
 
     /// <summary>
@@ -1073,6 +1074,17 @@ public sealed partial class PdfDocument : IDisposable
     internal void RestateObjects(int[] numbers)
     {
         StartEdit().Restate(numbers);
+        ChangeVersion++;
+    }
+
+    /// <summary>
+    /// Records the objects <paramref name="leftOut"/> holds as written by a full rewrite without the references to nothing of
+    /// their array of content streams, read as it comes to each (<see cref="PdfChangeSet.ContentsLeftOut"/>): a repair's own,
+    /// which holds no copy of them (#859).
+    /// </summary>
+    internal void LeaveOutOfContents(IContentsLeftOut leftOut)
+    {
+        StartEdit().LeaveOutOfContents(leftOut);
         ChangeVersion++;
     }
 

@@ -190,6 +190,15 @@ public sealed class RepairHostileTests
     /// </summary>
     private const double RestatedGrowth = 10;
 
+    /// <summary>The pages that name one array of content streams, holding as many items, whose finding falls past the cap.</summary>
+    private const int SharedContentsPages = 8_000;
+
+    /// <summary>
+    /// The most the repair of the pages sharing one array of content streams may grow, in processor time, from a quarter of
+    /// the pages to all of them: work that read the array once a page grows sixteen times.
+    /// </summary>
+    private const double SharedContentsGrowth = 10;
+
     public static TheoryData<PdfRepairMode> Modes => [PdfRepairMode.Conservative, PdfRepairMode.Rebuild];
 
     /// <summary>Orphans attached again under the root in each mode, and gathered under a new root by a rebuild.</summary>
@@ -408,6 +417,20 @@ public sealed class RepairHostileTests
 
     [Theory]
     [MemberData(nameof(Modes))]
+    public void Pages_sharing_one_array_of_content_streams_past_the_cap_four_times_as_many_take_less_than_ten_times_as_long(PdfRepairMode mode)
+    {
+        // Each page names the one array, which holds as many items as there are pages: the references to nothing in it are
+        // counted, and left out, once an array, not once a page that names it (#859).
+        var quarter = SharedContents(SharedContentsPages / 4);
+        _ = Fastest(quarter, mode);
+        var shorter = Fastest(quarter, mode);
+        var longer = Fastest(SharedContents(SharedContentsPages), mode);
+
+        (longer / shorter).Should().BeLessThan(SharedContentsGrowth, $"{SharedContentsPages} pages against {SharedContentsPages / 4} ({mode}): {longer.TotalMilliseconds:F0} ms against {shorter.TotalMilliseconds:F0} ms");
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
     public void A_page_of_many_entries_among_the_pages_attached_costs_what_it_holds_once(PdfRepairMode mode)
     {
         // A small page, then the large one, in the file's order and by number: each page after the large one put together
@@ -602,6 +625,35 @@ public sealed class RepairHostileTests
         for (var index = 0; index < orphans; index++)
         {
             builder.WithObject(10 + index, "<< /Type /Page /Parent 4 0 R /MediaBox [0 0 200 200] /Resources << >> >>");
+        }
+
+        return builder.BuildClassic(1, trailerEntries: Id);
+    }
+
+    /// <summary>
+    /// A document of <paramref name="pages"/> pages, objects 2,000 onward, each naming as its <c>/Contents</c> the one array
+    /// that follows them, which names object 9, which the file lacks, then stream 4 as many times as there are pages less
+    /// one. The 1,001 objects from 100, which array 5 the catalog names lists, each name an object the file lacks: their
+    /// findings fill the validation's cap before the array's.
+    /// </summary>
+    private static byte[] SharedContents(int pages)
+    {
+        var array = 2000 + pages;
+        var builder = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /Junk 5 0 R >>")
+            .WithObject(2, $"<< /Type /Pages /Kids [{string.Concat(Enumerable.Range(2000, pages).Select(number => $"{number} 0 R "))}] /Count {pages} >>")
+            .Stream(4, string.Empty, "BT ET")
+            .WithObject(5, $"[{string.Concat(Enumerable.Range(100, 1001).Select(number => $"{number} 0 R "))}]")
+            .WithObject(array, $"[9 0 R {string.Concat(Enumerable.Repeat("4 0 R ", pages - 1))}]");
+
+        for (var number = 100; number < 1101; number++)
+        {
+            builder.WithObject(number, $"<< /X {number + 50000} 0 R >>");
+        }
+
+        for (var index = 0; index < pages; index++)
+        {
+            builder.WithObject(2000 + index, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> /Contents {array} 0 R >>");
         }
 
         return builder.BuildClassic(1, trailerEntries: Id);

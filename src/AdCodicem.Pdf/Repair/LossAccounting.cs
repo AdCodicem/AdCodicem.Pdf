@@ -45,6 +45,15 @@ internal sealed class LossAccounting
     /// <summary>The reports of the document's diagnostics <see cref="Before"/> went through.</summary>
     private int _read;
 
+    /// <summary>
+    /// The pages the tree reaches whose array of content streams holds a reference to nothing, each with its index, in the
+    /// order of the indexes, noted where the validation counted references to nothing past its cap; null for none.
+    /// </summary>
+    private List<(PdfObjectId Page, int Index)>? _contentsPastTheCap;
+
+    /// <summary>The pages a loss of content was placed on by <see cref="LostContent"/>, which <see cref="After"/> places none on again.</summary>
+    private HashSet<int>? _pagesLost;
+
     private LossAccounting(bool rebuild) => _rebuild = rebuild;
 
     /// <summary>
@@ -63,6 +72,11 @@ internal sealed class LossAccounting
         accounting._read = accounting.Read(document, 0, ref monitor, placing: true);
 
         accounting.FindContentArrays(document, plan, ref monitor);
+
+        if (plan.Validation.SuppressedCount > 0 && plan.Validation.Contains(PdfValidationRuleIds.ObjectReferenceMissing))
+        {
+            accounting.FindContentsPastTheCap(document, plan, ref monitor);
+        }
 
         foreach (var exclusion in plan.LeftAlone)
         {
@@ -108,6 +122,89 @@ internal sealed class LossAccounting
     }
 
     /// <summary>
+    /// Gets the pages the tree reaches whose array of content streams — written in the page, or an object of its own the
+    /// page's <c>/Contents</c> names — holds a reference to nothing, as the file holds them, each with its index, where the
+    /// validation counted references to nothing past its cap: their findings, past it, may name no remedy, which the repair
+    /// answers whatever the plan says (#859). Empty otherwise.
+    /// </summary>
+    public IReadOnlyList<(PdfObjectId Page, int Index)> ContentsPastTheCap => _contentsPastTheCap ?? [];
+
+    /// <summary>Places on page <paramref name="page"/> the loss of what it drew with a reference to nothing, once a page.</summary>
+    public void LostContent(int page)
+    {
+        if ((_pagesLost ??= new(SeededComparer.Instance)).Add(page))
+        {
+            _losses.Add(PageLoss(page));
+        }
+    }
+
+    /// <summary>
+    /// Notes the pages <see cref="ContentsPastTheCap"/> gives, through the page tree's walk, bounded as a validation's is,
+    /// reading each page once and counting the references to nothing of the array its <c>/Contents</c> names once an array,
+    /// however many pages name it. A page whose array's finding the validation kept is not noted — the page itself for an
+    /// array it writes, the array for one of its own —: its remedy is the plan's to give, or the caller's to take out.
+    /// </summary>
+    private void FindContentsPastTheCap(PdfDocument document, PdfRepairPlan plan, ref OperationMonitor monitor)
+    {
+        var index = document.Reader.Index;
+        HashSet<int>? kept = null;
+
+        foreach (var finding in plan.Validation.Findings)
+        {
+            if (finding.RuleId == PdfValidationRuleIds.ObjectReferenceMissing && finding.Location.Object is { } holder)
+            {
+                _ = (kept ??= new(SeededComparer.Instance)).Add(holder.Number);
+            }
+        }
+
+        Dictionary<int, int>? counted = null;
+
+        foreach (var (number, page) in PageTreeWalk.Run(document).PageIndexes)
+        {
+            monitor.Check();
+
+            if (!index.TryGet(number, out var entry) || entry.Kind == XRefEntryKind.Free)
+            {
+                continue;
+            }
+
+            var id = new PdfObjectId(number, entry.Kind == XRefEntryKind.Regular ? entry.Generation : 0);
+
+            if (document.GetRecorded(id) is not PdfDictionary dictionary)
+            {
+                continue;
+            }
+
+            var dangling = 0;
+
+            if (dictionary.GetRaw(PdfName.Contents) is PdfArray contents)
+            {
+                dangling = kept?.Contains(number) == true ? 0 : ReferenceNulling.Dangling(document, contents);
+            }
+            else if (dictionary.GetRaw(PdfName.Contents) is PdfReference stored && kept?.Contains(stored.Id.Number) != true)
+            {
+                // An array many pages name is counted once.
+                counted ??= new(SeededComparer.Instance);
+
+                if (!counted.TryGetValue(stored.Id.Number, out dangling))
+                {
+                    dangling = !ReferenceNulling.Dangles(document, stored) && document.GetRecorded(stored.Id) is PdfArray array
+                        ? ReferenceNulling.Dangling(document, array)
+                        : 0;
+                    counted[stored.Id.Number] = dangling;
+                }
+            }
+
+            if (dangling > 0)
+            {
+                (_contentsPastTheCap ??= []).Add((id, page));
+            }
+        }
+
+        _contentsPastTheCap?.Sort(static (left, right) => left.Index.CompareTo(right.Index));
+    }
+
+    /// <summary>
     /// Whether <paramref name="array"/> may be an array of content streams: none of its references names an object the
     /// document reads that is no stream. Each item is read once, as the remedy reads it.
     /// </summary>
@@ -144,7 +241,8 @@ internal sealed class LossAccounting
 
         foreach (var remedy in applied)
         {
-            if (remedy.Kind == PdfRepairRemedyKind.NullReference && PageOf(remedy) is { } page && (pages ??= new(SeededComparer.Instance)).Add(page))
+            if (remedy.Kind == PdfRepairRemedyKind.NullReference && PageOf(remedy) is { } page && _pagesLost?.Contains(page) != true &&
+                (pages ??= new(SeededComparer.Instance)).Add(page))
             {
                 _losses.Add(PageLoss(page));
             }
