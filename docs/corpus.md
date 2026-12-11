@@ -287,12 +287,12 @@ store update modifies or deletes a `/VRI` entry — EU DSS's sheet, the NeoOffic
 **The damaged copies with a known original (M05)** live under `documents/damaged/`, so that a repair can be compared
 with the document it should give back rather than judged against qpdf alone. Beside the five copies of the Chromium
 invoice, `build_corpus.py` applies the same damage — no index, shifted offsets, a lost tail, a junk prefix, a lying
-`/Length` (`DAMAGES`), and a damage whose place is one file's (`SOURCE_DAMAGES`): 32 KiB zeroed inside an object stream's
-data, as a disk that lost sectors leaves them — to documents other producers wrote (`THIRD_PARTY_DAMAGES`): LibreOffice's invoice and report,
+`/Length` (`DAMAGES`) — to documents other producers wrote (`THIRD_PARTY_DAMAGES`): LibreOffice's invoice and report,
 ReportLab's invoice and form, qpdf's report packed into object streams, whose damage cuts the cross-reference stream
-from its object's header, the VA's developer guide, its block zeroed so that the qpdf referee holds on every pull
-request what the remote PDFBox copy holds only nightly, and vendored documents whose license asks nothing of a derivative — public-domain works and
-CC0 files, never a remote document. It also damages the signed twin after its signed revision (`SIGNED_DAMAGES`): an
+from its object's header, and vendored documents whose license asks nothing of a derivative — public-domain works and
+CC0 files, never a remote document. One damage is placed for one file alone (`SOURCE_DAMAGES`): the VA's developer
+guide has 32 KiB zeroed inside an object stream's data, as a disk that lost sectors leaves them, so that the qpdf
+referee holds on every pull request what the remote PDFBox copy holds only nightly. It also damages the signed twin after its signed revision (`SIGNED_DAMAGES`): an
 update appended after the signature, redefining `/Info`, whose `startxref` names its object rather than its table, and
 one whose `/Size` leaves the signature's objects past it; the signed revisions keep pyHanko's bytes, so that a repair
 that touches them breaks their own byte ranges. Each entry's `derivedFrom` names its original, its `pages` is what

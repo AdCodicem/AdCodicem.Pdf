@@ -143,7 +143,9 @@ stream's data, which each reader decodes its own way — but for a member a sign
 update keeps as written, still naming the broken stream: the report then leaves that stream's fault to a rebuild, and
 where that leaves no fault the index answers, no index is written at all, nor anything else no applied remedy asks for.
 A member one of the reader's limits cut short, or left out of the index, stays where its row places it, neither dropped
-nor written again: what the reader holds of it is the limit's, and a read with the limit lifted finds it whole. In a
+nor written again: what the reader holds of it is the limit's, and a read with the limit lifted finds it whole. Its row
+then still names the broken stream, so that the stream's index fault is answered for every member but that one; a
+repair under the lifted limit answers the rest. In a
 signed file the update
 keeps the signed revisions in the chain, so that every signature still covers the revision it signed, and lists only what
 differs from the newest signed revision's own index;

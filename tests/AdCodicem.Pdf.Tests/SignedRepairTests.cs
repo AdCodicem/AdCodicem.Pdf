@@ -650,17 +650,19 @@ public sealed class SignedRepairTests
         report.LeftAlone.Should().ContainSingle(exclusion => exclusion.Finding.RuleId == Validation.PdfValidationRuleIds.XRefObjectStreamBroken);
     }
 
-    [Fact]
-    public void A_member_an_update_places_in_an_object_stream_left_to_the_signed_revision_is_not_written_again()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_member_an_update_places_in_an_object_stream_left_to_the_signed_revision_is_not_written_again(bool unproduced)
     {
         // The update defines the signed revision's object stream again with 6 and a member of its own, 20, its header ending
         // before the third object its /N declares. The stream's fault is left to the signed revision, and no other remedy asks
-        // for the index: the repair writes nothing, 20 included (#863).
+        // for the index: the repair writes nothing, 20 included, nor 21, which the update's row places past the header (#863).
         var built = SignedFiles.Builder().WithObject(5, SignedFiles.Dictionary()).WithObject(6, "<< /Extra true >>").WithObject(7, "<< /Extra 7 >>")
             .BuildWithXRefStream(1, compressedObjects: [6, 7]);
         var signed = SignedFiles.Cover(built, built.Length);
         var holder = int.Parse(System.Text.RegularExpressions.Regex.Match(Encoding.Latin1.GetString(signed), @"(\d+) 0 obj\s*<<\s*/Type /ObjStm").Groups[1].Value, CultureInfo.InvariantCulture);
-        var input = MemberUpdate(signed, holder);
+        var input = MemberUpdate(signed, holder, unproduced: unproduced);
         using var document = PdfDocument.Open(input);
         var output = new MemoryStream();
 
@@ -669,6 +671,7 @@ public sealed class SignedRepairTests
         report.LeftAlone.Should().ContainSingle(exclusion => exclusion.Finding.RuleId == Validation.PdfValidationRuleIds.XRefObjectStreamBroken);
         report.Applied.Should().BeEmpty();
         report.Revision.Should().BeNull();
+        report.Losses.Should().NotContain(loss => loss.Description.Contains("dropped", StringComparison.Ordinal), "what the signed revision's stream holds is left to it");
         output.ToArray().Should().Equal(input, "nothing the report applies asks for a byte of its own");
     }
 
@@ -726,9 +729,10 @@ public sealed class SignedRepairTests
     /// <summary>
     /// <paramref name="signed"/>, then an update indexed by an uncompressed cross-reference stream, 31: object stream
     /// <paramref name="holder"/> defined again holding 6 and 20, its header ending before the third object its /N declares,
-    /// and 20's row naming it; with <paramref name="lying"/>, a stream, 21, whose /Length lies too.
+    /// and 20's row naming it; with <paramref name="lying"/>, a stream, 21, whose /Length lies too; with
+    /// <paramref name="unproduced"/>, a row placing 21 third in the stream, which its header does not list.
     /// </summary>
-    private static byte[] MemberUpdate(byte[] signed, int holder, bool lying = false)
+    private static byte[] MemberUpdate(byte[] signed, int holder, bool lying = false, bool unproduced = false)
     {
         var text = new StringBuilder(Encoding.Latin1.GetString(signed));
         var previous = text.ToString()[(text.ToString().LastIndexOf("startxref", StringComparison.Ordinal) + "startxref".Length)..].Trim();
@@ -764,10 +768,14 @@ public sealed class SignedRepairTests
         {
             Row(1, stream, 0);
         }
+        else if (unproduced)
+        {
+            Row(2, holder, 2);
+        }
 
         Row(1, at, 0);
         text.Append(CultureInfo.InvariantCulture,
-            $"31 0 obj\n<< /Type /XRef /Size 32 /Root 1 0 R /Prev {previous} /W [1 4 2] /Index [{(lying ? "1 1 " : string.Empty)}{holder} 1 20 {(lying ? 2 : 1)} 31 1] /Length {rows.Length} >>\nstream\n{rows}\nendstream\nendobj\nstartxref\n{at}\n%%EOF\n");
+            $"31 0 obj\n<< /Type /XRef /Size 32 /Root 1 0 R /Prev {previous} /W [1 4 2] /Index [{(lying ? "1 1 " : string.Empty)}{holder} 1 20 {(lying || unproduced ? 2 : 1)} 31 1] /Length {rows.Length} >>\nstream\n{rows}\nendstream\nendobj\nstartxref\n{at}\n%%EOF\n");
         return Encoding.Latin1.GetBytes(text.ToString());
     }
 

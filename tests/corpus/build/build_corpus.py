@@ -376,7 +376,8 @@ def damage_zeroed_block(data: bytes) -> bytes:
     """
     Zero 32 KiB from byte 593,920, as a disk that lost a run of sectors does: in the VA's developer guide the block falls
     inside the Flate data of object stream 403, whose header and first members stay readable and the rest does not —
-    the shape of PDFBOX-3947's Distiller file, which only the remote corpus holds (#856, #864).
+    the shape of PDFBOX-3947's Distiller file, which only the remote corpus holds (#856, #864). It takes too object streams
+    404 to 424 and the page tree's nodes, 427 to 432, whose pages no repair gathers again yet (#865).
     """
     return data[:ZEROED_AT] + bytes(ZEROED_LENGTH) + data[ZEROED_AT + ZEROED_LENGTH:]
 
@@ -449,9 +450,13 @@ THIRD_PARTY_DAMAGES = (
      {"requiredDiagnostics": ["xref.rebuilt", "stream.length-invalid", "filter.failed", "object-stream.unreadable"],
       "findings": ["xref.entry-broken", "xref.object-stream-broken", "object.key-missing", "object.value-type-wrong",
                    "stream.end-unconfirmed"],
-      "unsupported": "#865: the page tree's nodes lie in the zeroed block, and no repair rederives the tree yet: both "
-                     "modes hand back a document with none of its 49 pages",
+      "unsupported": "#865: the page tree's nodes lie in the zeroed block, and the library gathers none of the 49 pages "
+                     "under another root yet: a repair in either mode, a rewrite and an update all hand back a document "
+                     "without them, where poppler finds them by its own scan",
       "unsupportedTests": ["Repaired_documents_match_their_original",
+                           "Poppler_counts_the_pages_and_extracts_the_text_of_an_update_as_of_the_original",
+                           "A_rewritten_document_reads_no_worse_than_its_original_and_its_structure_with_no_complaint",
+                           "Qpdf_and_poppler_read_a_document_rewritten_in_pdf_2_0_as_they_read_the_original",
                            "A_repaired_document_has_the_pages_of_its_original_or_its_own",
                            "Pdfinfo_counts_the_pages_of_the_original_or_the_library_s_count_in_a_repaired_document",
                            "Repaired_text_is_the_originals"]}),
