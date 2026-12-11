@@ -85,11 +85,10 @@ public sealed partial class CorpusRepairTests
                 report.LeavesFaults.Should().BeTrue($"{entry.Name} repaired ({repairer.Options.Mode}) still needs a rebuild");
             }
 
-            if (!report.LeavesFaults)
+            // A rebuild applies every remedy: where nothing is beyond restoring, it leaves no fault.
+            if (repairer.Options.Mode == PdfRepairMode.Rebuild && !plan.LeftAlone.Any(exclusion => exclusion.Reason == PdfRepairExclusionReason.NotRestorable))
             {
-                report.LeftAlone.Should().NotContain(
-                    exclusion => exclusion.Finding.Severity == PdfValidationSeverity.Error && exclusion.Reason == PdfRepairExclusionReason.NotRestorable,
-                    $"{entry.Name} repaired ({repairer.Options.Mode}) reports no fault left");
+                report.LeavesFaults.Should().BeFalse($"{entry.Name} rebuilt has every finding answered");
             }
         }
     }
@@ -288,19 +287,19 @@ public sealed partial class CorpusRepairTests
         {
             using var document = PdfDocument.Open(input, CorpusReadingTests.OptionsFor(entry));
             var plan = repairer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken);
+            plan.LeftAlone.Should().Contain(
+                exclusion => exclusion.Finding.RuleId == PdfValidationRuleIds.FileRootInvalid && exclusion.Reason == PdfRepairExclusionReason.NotRestorable,
+                $"{entry.Name}: there is no catalog to adopt");
 
-            try
+            if (repairer.Options.Mode == PdfRepairMode.Rebuild)
             {
-                var report = repairer.Apply(plan, new MemoryStream(), cancellationToken: TestContext.Current.CancellationToken);
-                report.LeavesFaults.Should().BeTrue($"{entry.Name} repaired ({repairer.Options.Mode}) still has no catalog");
-                report.LeftAlone.Should().Contain(
-                    exclusion => exclusion.Finding.RuleId == PdfValidationRuleIds.FileRootInvalid && exclusion.Reason == PdfRepairExclusionReason.NotRestorable,
-                    $"{entry.Name}: there is no catalog to adopt");
+                FluentActions.Invoking(() => repairer.Apply(plan, new MemoryStream(), cancellationToken: TestContext.Current.CancellationToken))
+                    .Should().Throw<PdfWriteException>($"{entry.Name}: a rewrite refuses to write a file without a catalog");
+                continue;
             }
-            catch (PdfWriteException)
-            {
-                repairer.Options.Mode.Should().Be(PdfRepairMode.Rebuild, $"{entry.Name}: only a rewrite refuses to write a file without a catalog");
-            }
+
+            var report = repairer.Apply(plan, new MemoryStream(), cancellationToken: TestContext.Current.CancellationToken);
+            report.LeavesFaults.Should().BeTrue($"{entry.Name} repaired conservatively still has no catalog");
         }
     }
 

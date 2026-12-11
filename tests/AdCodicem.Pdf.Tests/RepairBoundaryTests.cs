@@ -178,6 +178,30 @@ public sealed class RepairBoundaryTests
         unindexedPlan.LeftAlone.Should().ContainSingle(exclusion => exclusion.Reason == PdfRepairExclusionReason.NotRestorable);
     }
 
+    [Theory]
+    [InlineData("page", PdfRepairMode.Conservative)]
+    [InlineData("page", PdfRepairMode.Rebuild)]
+    [InlineData("other", PdfRepairMode.Conservative)]
+    [InlineData("other", PdfRepairMode.Rebuild)]
+    public void A_root_naming_a_dictionary_that_is_no_catalog_is_not_adopted(string root, PdfRepairMode mode)
+    {
+        // The file holds no catalog for the reader's search to find: /Root names a page, or a dictionary of no known type.
+        var builder = new TestPdfBuilder()
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>");
+        var input = root == "page" ? builder.BuildClassic(3, trailerEntries: Id) : builder.WithObject(5, "<< /Foo 1 >>").BuildClassic(5, trailerEntries: Id);
+        using var document = PdfDocument.Open(input);
+        var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
+
+        var plan = repairer.Analyze(document, cancellationToken: Token);
+        var report = repairer.Apply(plan, new MemoryStream(), cancellationToken: Token);
+
+        plan.Remedies.Should().NotContain(remedy => remedy.Kind == PdfRepairRemedyKind.AdoptCatalog, "there is no catalog to adopt");
+        report.LeftAlone.Should().ContainSingle(exclusion => exclusion.Finding.RuleId == PdfValidationRuleIds.FileRootInvalid)
+            .Which.Reason.Should().Be(PdfRepairExclusionReason.NotRestorable);
+        report.LeavesFaults.Should().BeTrue("the repaired file still has no catalog");
+    }
+
     [Fact]
     public void A_conservative_repair_reports_no_lost_definition_where_it_drops_none()
     {

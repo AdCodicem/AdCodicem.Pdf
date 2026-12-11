@@ -179,10 +179,11 @@ public sealed class PdfRepairer : IPdfRepairer
                 continue;
             }
 
-            if (kind == PdfRepairRemedyKind.AdoptCatalog && document.Catalog is null)
+            if (kind == PdfRepairRemedyKind.AdoptCatalog && !document.Reader.HasCatalog)
             {
-                // No catalog to adopt: the trailer names none, and the reader's scan found none. Nothing a structural change
-                // brings back, and a file without one is no PDF: reported as lost, the repair leaving its fault.
+                // No catalog to adopt: the trailer's /Root leads to no dictionary of the catalog's type or that gives /Pages —
+                // nothing, a page, any other dictionary —, and the reader's search, which would have set /Root to one, found
+                // none. Nothing a structural change brings back: reported as lost, the repair leaving its fault.
                 leftAlone.Add(new PdfRepairExclusion(finding, PdfRepairExclusionReason.NotRestorable));
                 continue;
             }

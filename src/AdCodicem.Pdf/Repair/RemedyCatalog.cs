@@ -132,7 +132,7 @@ internal static class RemedyCatalog
     public static string? LossOf(PdfRepairRemedyKind kind) => kind switch
     {
         PdfRepairRemedyKind.RewriteHeader => "The bytes before the header.",
-        PdfRepairRemedyKind.RebuildIndex => "Any definition of an object other than the one the reader kept.",
+        PdfRepairRemedyKind.RebuildIndex => "In a rebuild, any definition of an object other than the one the reader kept; a conservative repair keeps them in the bytes it copies.",
         PdfRepairRemedyKind.ReconstructObject => "Whatever the object held past where the reader could read it.",
         PdfRepairRemedyKind.NullReference => "The references themselves, which named nothing the file holds.",
         _ => null,

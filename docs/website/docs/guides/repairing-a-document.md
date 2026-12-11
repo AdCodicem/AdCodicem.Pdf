@@ -88,9 +88,20 @@ rebuilding repairer made, those remedies are marked `IsInevitable`, and `Without
 the page tree's remedies can be left out of a rebuild. Check before narrowing:
 
 ```csharp
-if (!remedy.IsInevitable)
+PdfRepairRemedy? optional = null;
+
+foreach (var remedy in plan.Remedies)
 {
-    plan = plan.Without(remedy);
+    if (remedy.Kind == PdfRepairRemedyKind.ReattachPage && !remedy.IsInevitable)
+    {
+        optional = remedy;
+        break;
+    }
+}
+
+if (optional is not null)
+{
+    plan = plan.Without(optional);  // after the loop: the remedy comes from the plan being narrowed
 }
 ```
 

@@ -158,8 +158,8 @@ internal sealed class LossAccounting
             if (kind is { } lost)
             {
                 var position = report.Position < 0 ? (long?)null : report.Position;
-                var contents = placing ? Contents(document, ref monitor) : _contents;
-                var page = position is { } at ? contents?.PageAt(at) : null;
+                // Only a loss with a place in the file is placed on a page: one without, a redefinition among them, walks nothing.
+                var page = position is { } at ? (placing ? Contents(document, ref monitor) : _contents)?.PageAt(at) : null;
                 _losses.Add(new PdfRepairLoss(lost, report.Message, position, page));
             }
         }

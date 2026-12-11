@@ -13,7 +13,7 @@ public enum PdfRepairRemedyKind
     /// The cross-reference index is written again from the objects actually present, where the reader found them, with a
     /// trailer of its own: a missing or wrong <c>startxref</c>, a section that cannot be read or found, an entry that
     /// misplaces its object. Where two definitions of an object were found, the one the reader kept — the last — is
-    /// written, and the other is recorded as lost.
+    /// written, and, by a rebuild, the other is recorded as lost; a conservative repair keeps it in the bytes it copies.
     /// </summary>
     RebuildIndex,
 
