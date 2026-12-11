@@ -49,6 +49,21 @@ The rule runs the other way too: a change no finding justifies is not made. The 
 change. A damage the validator does not report cannot be repaired until a rule reports it, which is why each remedy
 added later comes with its rule ([Validation rules](../reference/validation-rules.md)).
 
+### Findings past the validation's cap
+
+A validation keeps a bounded number of findings, and counts the rest
+([`FindingCapacity`](../reference/api/AdCodicem.Pdf.Validation.PdfValidatorOptions.md)). A file damaged everywhere can
+have more findings than the plan sees one by one. Two remedies act on the whole document, and so are planned from the
+rules the validation counted, whether or not it kept their findings: writing the index again, and deriving the page tree
+again. A file whose thousand dangling references come before a page tree that lies about its count still gets its tree
+derived again. Such a remedy names a finding of its rule made from the count, with no place in the file.
+
+A remedy for one object needs its finding: a reference nulled, a stream's length, an object reconstructed. One whose
+finding lies past the cap is not applied. The plan's validation says how many findings it did not keep, and a repair of
+the repaired document applies the rest.
+[`PdfRepairPlan.Validation`](../reference/api/AdCodicem.Pdf.Repair.PdfRepairPlan.md) says which remedies reach past the
+cap.
+
 ### What a repair leaves alone, and why
 
 A finding without a remedy is listed with its

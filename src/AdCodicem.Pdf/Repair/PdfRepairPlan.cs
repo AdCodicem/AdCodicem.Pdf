@@ -32,7 +32,10 @@ public sealed class PdfRepairPlan
         LeftAlone = leftAlone;
     }
 
-    /// <summary>Gets the remedies the plan will apply, in the order of the findings that justify them.</summary>
+    /// <summary>
+    /// Gets the remedies the plan will apply, in the order of the findings that justify them; those planned from the
+    /// validation's count of a rule, whose findings it did not keep, come last (<see cref="Validation"/>).
+    /// </summary>
     public IReadOnlyList<PdfRepairRemedy> Remedies { get; }
 
     /// <summary>Gets the findings the plan leaves alone, each with its reason, in the order the validation gave them.</summary>
@@ -41,13 +44,24 @@ public sealed class PdfRepairPlan
     /// <summary>
     /// Gets the validation of the structural profile the plan was made from. Its findings past
     /// <see cref="PdfValidatorOptions.FindingCapacity"/> are counted in <see cref="PdfValidationReport.SuppressedCount"/>,
-    /// not listed. A remedy that acts on the whole document, once a finding the plan lists asks for it, repairs some of those
-    /// too: the index written again drops every object the reader found it could not produce, and the page tree derived
-    /// again attaches every page nothing reaches, those the validation counted past its cap included, but for one whose
-    /// remedy the caller took out. A remedy for one
-    /// object — a reference nulled, a stream's length, an object reconstructed — needs its finding: one past the cap is left
-    /// to a repair of the repaired document, analyzed again.
+    /// not listed.
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A remedy that acts on the whole document — <see cref="PdfRepairRemedyKind.RebuildIndex"/>,
+    /// <see cref="PdfRepairRemedyKind.RederivePageTree"/> — is planned from the rules the validation counted
+    /// (<see cref="PdfValidationReport.Contains"/>), whether it kept their findings or not: where it kept none of a rule that
+    /// asks for one, the remedy names a finding of that rule made from the count, which locates nothing and is not among the
+    /// validation's findings. Such a remedy repairs the findings past the cap too: the index written again drops every
+    /// object the reader found it could not produce, and the page tree derived again attaches every page nothing reaches,
+    /// those the validation counted past its cap included, but for one whose remedy the caller took out.
+    /// </para>
+    /// <para>
+    /// A remedy for one object — a reference nulled, a stream's length, an object reconstructed — needs its finding: one
+    /// past the cap is not planned, and is left to a repair of the repaired document, analyzed again, which a
+    /// <see cref="PdfValidationReport.SuppressedCount"/> above zero signals.
+    /// </para>
+    /// </remarks>
     public PdfValidationReport Validation { get; }
 
     /// <summary>Gets a value indicating whether the plan holds no remedy: applying it conservatively changes nothing.</summary>

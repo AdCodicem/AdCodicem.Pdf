@@ -789,6 +789,119 @@ public sealed class RepairTests
         PageTreeWalk.Run(repaired).PageCount.Should().Be(2, "a page whose remedy is applied is attached");
     }
 
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void A_page_tree_whose_every_finding_lies_past_the_cap_is_derived_again(PdfRepairMode mode)
+    {
+        // More references to nothing than the validation keeps findings, which the profile judges before the page tree: the
+        // lying /Count, and the page nothing reaches, are counted past the cap, and kept by no finding.
+        var references = new PdfValidatorOptions().FindingCapacity + 10;
+        var builder = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /Extra [" + string.Join(' ', Enumerable.Range(10, references).Select(number => $"{number} 0 R")) + "] >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 7 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
+            .WithObject(4, "<< /Type /Pages /Kids [] /Count 0 >>")
+            .WithObject(5, "<< /Type /Page /Parent 4 0 R /MediaBox [0 0 200 200] /Resources << >> >>");
+
+        for (var index = 0; index < references; index++)
+        {
+            builder.WithObject(10 + index, $"[{10_000 + index} 0 R]");
+        }
+
+        var input = builder.BuildClassic(1, trailerEntries: Id);
+        using var document = PdfDocument.Open(input);
+        var plan = new PdfRepairer(new PdfRepairOptions { Mode = mode }).Analyze(document, cancellationToken: Token);
+        plan.Validation.SuppressedCount.Should().BePositive("the references to nothing outnumber the room for findings");
+        plan.Validation.Contains(PdfValidationRuleIds.PageTreeCountMismatch).Should().BeTrue();
+        plan.Validation.Findings.Should().NotContain(finding => finding.RuleId.StartsWith("page-tree.", StringComparison.Ordinal));
+        var derived = plan.Remedies.Should().ContainSingle(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree).Subject;
+        derived.Finding.RuleId.Should().Be(PdfValidationRuleIds.PageTreeCountMismatch);
+        derived.Finding.Location.IsDocument.Should().BeTrue("the count places no finding");
+        derived.IsInevitable.Should().BeFalse("only the page tree's remedies are the plan's to apply or not");
+        plan.Remedies[^1].Should().BeSameAs(derived, "a remedy planned from a count lands after those the findings kept justify");
+
+        using var repaired = Repaired(input, mode, out var report);
+
+        report.Applied.Should().ContainSingle(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree);
+        var walk = PageTreeWalk.Run(repaired);
+        walk.PageCount.Should().Be(2, "every page the file holds is reachable, the one counted past the cap included");
+        repaired.Trailer.GetDictionary(PdfName.Root).GetDictionary(PdfName.Pages).GetInteger(PdfName.Count)
+            .Should().Be(2, "the tree's /Count is derived again");
+        new PdfValidator(new PdfValidatorOptions { Profile = ValidationProfile.Structural }).Validate(repaired)
+            .Findings.Should().NotContain(finding => finding.RuleId.StartsWith("page-tree.", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void An_index_whose_every_finding_lies_past_the_cap_is_written_again(PdfRepairMode mode)
+    {
+        // More updates, each giving a /Size too high, than the validation keeps findings, then one whose /Size leaves objects
+        // in use above it: the sizes too high, judged first, keep every finding, and the one too low is counted past the cap.
+        var updates = new PdfValidatorOptions().FindingCapacity + 1;
+        var input = new MemoryStream();
+        input.Write(Sound().BuildClassic(1, trailerEntries: Id));
+
+        for (var update = 0; update <= updates; update++)
+        {
+            var previous = StartXRefOf(input.ToArray());
+            var position = input.Position;
+            input.Write(Encoding.ASCII.GetBytes("3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>\nendobj\n"));
+            var section = input.Position;
+            input.Write(Encoding.ASCII.GetBytes(string.Create(
+                CultureInfo.InvariantCulture,
+                $"xref\n3 1\n{position:D10} 00000 n \ntrailer\n<< /Size {(update < updates ? 50 : 3)} /Root 1 0 R /Prev {previous} {Id} >>\nstartxref\n{section}\n%%EOF\n")));
+        }
+
+        using var document = PdfDocument.Open(input.ToArray());
+        var plan = new PdfRepairer(new PdfRepairOptions { Mode = mode }).Analyze(document, cancellationToken: Token);
+        plan.Validation.SuppressedCount.Should().BePositive("the sizes too high outnumber the room for findings");
+        plan.Validation.Contains(PdfValidationRuleIds.XRefObjectPastSize).Should().BeTrue();
+        plan.Validation.Findings.Should().OnlyContain(finding => finding.RuleId == PdfValidationRuleIds.FileSizeWrong);
+        var written = plan.Remedies.Should().ContainSingle(remedy => remedy.Kind == PdfRepairRemedyKind.RebuildIndex).Subject;
+        written.Finding.RuleId.Should().Be(PdfValidationRuleIds.XRefObjectPastSize);
+        written.RequiresRebuild.Should().BeFalse("no signature covers a revision");
+
+        using var repaired = Repaired(input.ToArray(), mode, out var report);
+
+        report.Applied.Should().ContainSingle(remedy => remedy.Kind == PdfRepairRemedyKind.RebuildIndex);
+        new PdfValidator(new PdfValidatorOptions { Profile = ValidationProfile.Structural }).Validate(repaired)
+            .Contains(PdfValidationRuleIds.XRefObjectPastSize).Should().BeFalse("the index is written again, under a /Size that counts every object");
+    }
+
+    private static long StartXRefOf(byte[] file)
+    {
+        var text = Encoding.Latin1.GetString(file);
+        var start = text.LastIndexOf("startxref\n", StringComparison.Ordinal) + "startxref\n".Length;
+        return long.Parse(text.AsSpan(start, text.IndexOf('\n', start) - start), CultureInfo.InvariantCulture);
+    }
+
+    [Fact]
+    public void A_page_tree_remedy_planned_from_a_count_goes_with_the_caller_taking_it_out()
+    {
+        var references = new PdfValidatorOptions().FindingCapacity + 10;
+        var builder = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /Extra [" + string.Join(' ', Enumerable.Range(10, references).Select(number => $"{number} 0 R")) + "] >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 7 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>");
+
+        for (var index = 0; index < references; index++)
+        {
+            builder.WithObject(10 + index, $"[{10_000 + index} 0 R]");
+        }
+
+        var input = builder.BuildClassic(1, trailerEntries: Id);
+        using var document = PdfDocument.Open(input);
+        var plan = Conservative.Analyze(document, cancellationToken: Token);
+        var narrowed = plan.Without(plan.Remedies.Single(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree));
+        var output = new MemoryStream();
+
+        _ = Conservative.Apply(narrowed, output, cancellationToken: Token);
+
+        using var repaired = PdfDocument.Open(output.ToArray());
+        new PdfValidator(new PdfValidatorOptions { Profile = ValidationProfile.Structural }).Validate(repaired)
+            .Contains(PdfValidationRuleIds.PageTreeCountMismatch).Should().BeTrue("the caller took the tree's remedy out");
+    }
+
     [Fact]
     public void A_page_nothing_reaches_is_not_attached_past_the_cap_of_findings_the_orphan_rule_made_none_of()
     {

@@ -217,8 +217,40 @@ public sealed class PdfRepairer : IPdfRepairer
             remedies.Add(new PdfRepairRemedy(kind, finding, revision, RemedyCatalog.Describe(kind), RemedyCatalog.LossOf(kind), signedFault, rebuild));
         }
 
+        PlanPastTheCap(validation, remedies, rebuild);
         LeaveOrphansOfASoundTree(remedies, leftAlone);
         return new PdfRepairPlan(document, version, validation, remedies.AsReadOnly(), leftAlone.AsReadOnly(), signed);
+    }
+
+    /// <summary>
+    /// Plans each remedy that acts on the whole document (<see cref="RemedyCatalog.ActsOnWholeDocument"/>) that a rule the
+    /// validation counted asks for, where none of the findings it kept did: every finding of that rule lies past the cap, as
+    /// the page tree's do behind a thousand references to nothing, which the profile judges first (#832). The remedy names a
+    /// finding of the rule that locates nothing, made from the count, and lands after those the kept findings justify.
+    /// </summary>
+    /// <remarks>
+    /// A remedy for one object needs its finding, and is not planned from a count: a repair of the repaired document, analyzed
+    /// again, applies it. The index written again from a count is not judged a signed revision's fault: no finding places it,
+    /// as none places a kept finding located by its object alone.
+    /// </remarks>
+    private static void PlanPastTheCap(PdfValidationReport validation, List<PdfRepairRemedy> remedies, bool rebuild)
+    {
+        foreach (var rule in ValidationProfile.Structural.Rules)
+        {
+            if (!validation.Contains(rule.Id) || !RemedyCatalog.TryGetRemedy(rule.Id, out var kind, out _) ||
+                !RemedyCatalog.ActsOnWholeDocument(kind) || Contains(remedies, kind))
+            {
+                continue;
+            }
+
+            var finding = new PdfValidationFinding(
+                rule.Id,
+                rule.Severity,
+                default,
+                "The validation counted findings of this rule past the findings it keeps: the remedy acts on the whole document, whichever objects they concern.",
+                null);
+            remedies.Add(new PdfRepairRemedy(kind, finding, null, RemedyCatalog.Describe(kind), RemedyCatalog.LossOf(kind), forRebuild: rebuild));
+        }
     }
 
     /// <summary>
