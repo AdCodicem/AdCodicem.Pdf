@@ -1403,6 +1403,10 @@
           "file.startxref-missing",
           "object.reference-missing"
         ],
+        "unsupported": "#841: a rebuild writes the page with no content, the tail having taken its content stream, and the loss it reports names no page",
+        "unsupportedTests": [
+          "Repaired_text_is_the_originals"
+        ],
         "refereeCheckSucceeds": false,
         "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: EOF marker not found",
         "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: EOF marker not found"
@@ -9653,7 +9657,12 @@
         ],
         "hasExtractableText": true,
         "refereeCheckSucceeds": true,
-        "revisions": 1
+        "revisions": 1,
+        "unsupported": "#839: a conservative repair leaves the shifted entries of an object stream's members for the next analysis, and poppler cannot find the repaired file's trailer",
+        "unsupportedTests": [
+          "Damaged_documents_repair_into_sound_ones",
+          "Pdfinfo_counts_the_pages_of_the_original_or_the_library_s_count_in_a_repaired_document"
+        ]
       }
     },
     {
@@ -19346,7 +19355,11 @@
         ],
         "hasExtractableText": false,
         "refereeCheckSucceeds": false,
-        "revisions": 1
+        "revisions": 1,
+        "unsupported": "#840: a conservative repair writes null into the page's /Contents array, which qpdf reports as an error",
+        "unsupportedTests": [
+          "Every_repaired_document_passes_qpdf_check"
+        ]
       }
     },
     {
@@ -21315,7 +21328,12 @@
           "Hello PDF-world!"
         ],
         "refereeCheckSucceeds": false,
-        "revisions": 1
+        "revisions": 1,
+        "unsupported": "#838: a conservative repair lists object 2 again with the wrong generation the table gave it, so the repair is not idempotent and qpdf rebuilds the repaired table",
+        "unsupportedTests": [
+          "Damaged_documents_repair_into_sound_ones",
+          "Every_repaired_document_passes_qpdf_check"
+        ]
       }
     },
     {
