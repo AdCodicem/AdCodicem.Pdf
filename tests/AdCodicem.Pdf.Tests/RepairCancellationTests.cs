@@ -199,11 +199,74 @@ public sealed class RepairCancellationTests
         met.Should().BeTrue("the loop over the remedies that null references checks the token once a remedy");
     }
 
+    [Theory]
+    [InlineData(PdfRepairMode.Conservative)]
+    [InlineData(PdfRepairMode.Rebuild)]
+    public void The_loops_over_the_pages_whose_content_arrays_fall_past_the_cap_check_the_token(PdfRepairMode mode)
+    {
+        var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
+        using var document = PdfDocument.Open(Input("past-the-cap"));
+        var plan = repairer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken);
+        plan.Validation.SuppressedCount.Should().BePositive();
+        _ = Applied(repairer, plan, default);
+        var checks = document.Reader.LastOperationChecks;
+        var sites = new HashSet<string>(StringComparer.Ordinal);
+
+        // Every check of the application in turn: the method of the accounting or of the nulling that threw, where one did.
+        for (var cancelAt = 1L; cancelAt <= checks; cancelAt++)
+        {
+            try
+            {
+                _ = Applied(repairer, plan, new OperationMonitor(null, default, cancelAt));
+            }
+            catch (OperationCanceledException canceled)
+            {
+                foreach (var frame in new System.Diagnostics.StackTrace(canceled).GetFrames())
+                {
+                    if (frame.GetMethod() is { DeclaringType: { } type } method && type != typeof(OperationMonitor))
+                    {
+                        if (type == typeof(LossAccounting) || type == typeof(ReferenceNulling))
+                        {
+                            _ = sites.Add(method.Name);
+                        }
+
+                        break;
+                    }
+                }
+            }
+        }
+
+        sites.Should().Contain(["FindContentsPastTheCap", "LeaveOutPastTheCap"], "each loop over the pages past the cap checks the token once a page");
+    }
+
     private static byte[] Applied(PdfRepairer repairer, PdfRepairPlan plan, OperationMonitor monitor)
     {
         var output = new MemoryStream();
         _ = repairer.ApplyUnder(plan, monitor, (document, options, saving) => document.SaveUnder(output, options, saving));
         return output.ToArray();
+    }
+
+    /// <summary>
+    /// Pages 2000 and 2001 name object 9, which the file lacks, in an array of content streams they hold or in array 2002;
+    /// the 1,001 objects from 100, each naming an object the file lacks, fill the validation's cap before them.
+    /// </summary>
+    private static byte[] PastTheCap()
+    {
+        var builder = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /Junk 5 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [2000 0 R 2001 0 R] /Count 2 >>")
+            .Stream(4, string.Empty, "BT ET")
+            .WithObject(5, $"[{string.Concat(Enumerable.Range(100, 1001).Select(number => $"{number} 0 R "))}]")
+            .WithObject(2000, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> /Contents [9 0 R 4 0 R] >>")
+            .WithObject(2001, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> /Contents 2002 0 R >>")
+            .WithObject(2002, "[9 0 R 4 0 R]");
+
+        for (var number = 100; number < 1101; number++)
+        {
+            builder.WithObject(number, $"<< /X {number + 50000} 0 R >>");
+        }
+
+        return builder.BuildClassic(1, trailerEntries: Id);
     }
 
     private static byte[] Input(string name) => name switch
@@ -221,6 +284,7 @@ public sealed class RepairCancellationTests
             .WithObject(5, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
             .BuildClassic(1, trailerEntries: Id),
         "orphans" => WithOrphans(2),
+        "past-the-cap" => PastTheCap(),
         "lost-root" => new TestPdfBuilder()
             .WithObject(1, "<< /Type /Catalog /Pages 9 0 R >>")
             .WithObject(3, "<< /Type /Page /Parent 9 0 R /MediaBox [0 0 200 200] /Resources << >> >>")

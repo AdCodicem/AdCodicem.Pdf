@@ -100,7 +100,7 @@ internal static class ReferenceNulling
     internal static void LeaveOutPastTheCap(PdfDocument document, LossAccounting losses, bool rebuild, ref int nulled, ref OperationMonitor monitor)
     {
         List<int>? numbers = null;
-        HashSet<int>? arrays = null;
+        Dictionary<int, bool>? arrays = null;
 
         foreach (var (id, index) in losses.ContentsPastTheCap)
         {
@@ -117,15 +117,17 @@ internal static class ReferenceNulling
             {
                 lost = LeaveOut(document, id, page, contents, rebuild, ref numbers, ref nulled);
             }
-            else if (page.GetRaw(PdfName.Contents) is PdfReference stored && document.GetRecorded(stored.Id) is PdfArray array)
+            else if (page.GetRaw(PdfName.Contents) is PdfReference stored)
             {
-                // An array many pages name is left out of once, and each page that names it has lost what it named.
+                // An array many pages name is left out of once, and each page that names it has lost what it named. One the
+                // pages a repair attaches name is the reattachment's to write, which left it out and counted it already.
                 arrays ??= new(SeededComparer.Instance);
-                lost = arrays.Contains(stored.Id.Number) || LeaveOut(document, stored.Id, array, array, rebuild, ref numbers, ref nulled);
 
-                if (lost)
+                if (!arrays.TryGetValue(stored.Id.Number, out lost))
                 {
-                    _ = arrays.Add(stored.Id.Number);
+                    lost = document.Changes?.Reattachment?.Rewrites(stored.Id.Number) == true ||
+                        (document.GetRecorded(stored.Id) is PdfArray array && LeaveOut(document, stored.Id, array, array, rebuild, ref numbers, ref nulled));
+                    arrays[stored.Id.Number] = lost;
                 }
             }
 

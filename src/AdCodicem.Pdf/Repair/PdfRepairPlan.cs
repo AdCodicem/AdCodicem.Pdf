@@ -60,7 +60,11 @@ public sealed class PdfRepairPlan
     /// <para>
     /// A remedy for one object — a reference nulled, a stream's length, an object reconstructed — needs its finding: one
     /// past the cap is not planned, and is left to a repair of the repaired document, analyzed again, which a
-    /// <see cref="PdfValidationReport.SuppressedCount"/> above zero signals.
+    /// <see cref="PdfValidationReport.SuppressedCount"/> above zero signals. A reference to nothing in the array of content
+    /// streams of a page the tree reaches is the exception (#859): where the validation counted references to nothing past
+    /// its cap, the repair leaves it out of the array whatever the plan says — in the edit another remedy records, in both
+    /// modes, or in the object a rebuild writes again — and reports the page's content lost; one whose finding the
+    /// validation kept is left to the plan's remedy, or to the caller who took it out.
     /// </para>
     /// </remarks>
     public PdfValidationReport Validation { get; }

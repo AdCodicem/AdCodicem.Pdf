@@ -2660,20 +2660,36 @@ public sealed class RepairTests
         repaired.Catalog!.GetDictionary(PdfName.Get("Other"))!.GetArray(PdfName.Contents)!.Should().HaveCount(2, "only the pages of the tree are left out of");
     }
 
-    [Fact]
-    public void A_conservative_repair_within_the_cap_leaves_in_a_page_rewritten_the_reference_whose_remedy_the_caller_took_out()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_conservative_repair_leaves_in_a_page_rewritten_the_reference_whose_kept_finding_s_remedy_the_caller_took_out(bool pastTheCap)
     {
         // Page 3 lacks endobj and draws with object 11, which the file lacks: the findings are kept, and the caller takes the
         // page's NullReference out of the plan. The update writes the page again as recovered, the reference kept: only the
-        // plan's remedies are applied, and the pages past the cap alone are left out of whatever the plan says (#859).
-        var input = Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(new TestPdfBuilder()
-            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+        // plan's remedies are applied, and the pages past the cap alone are left out of whatever the plan says (#859) — where
+        // the 999 names holding a null character that array 20 lists push a finding past the cap, too.
+        var builder = new TestPdfBuilder()
+            .WithObject(1, pastTheCap ? "<< /Type /Catalog /Pages 2 0 R /Junk 20 0 R >>" : "<< /Type /Catalog /Pages 2 0 R >>")
             .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
             .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> /Contents [11 0 R 4 0 R] >>")
-            .Stream(4, string.Empty, "BT ET")
-            .BuildClassic(1, trailerEntries: Id)).Replace("[11 0 R 4 0 R] >>\nendobj", "[11 0 R 4 0 R] >>\n      ", StringComparison.Ordinal));
+            .Stream(4, string.Empty, "BT ET");
+
+        if (pastTheCap)
+        {
+            builder.WithObject(20, $"[{string.Concat(Enumerable.Range(100, 999).Select(number => $"{number} 0 R "))}]");
+
+            for (var number = 100; number < 1099; number++)
+            {
+                builder.WithObject(number, "<< /A#00 1 >>");
+            }
+        }
+
+        var input = Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(builder.BuildClassic(1, trailerEntries: Id))
+            .Replace("[11 0 R 4 0 R] >>\nendobj", "[11 0 R 4 0 R] >>\n      ", StringComparison.Ordinal));
         using var document = PdfDocument.Open(input);
         var plan = Conservative.Analyze(document, cancellationToken: Token);
+        plan.Validation.SuppressedCount.Should().Be(pastTheCap ? 1 : 0);
         plan = plan.Without(plan.Remedies.Single(remedy => remedy.Kind == PdfRepairRemedyKind.NullReference));
         var output = new MemoryStream();
 
@@ -2700,12 +2716,13 @@ public sealed class RepairTests
     }
 
     [Fact]
-    public void A_stored_content_array_rewritten_past_the_cap_is_left_out_of_and_its_page_reported_lost_once()
+    public void A_stored_content_array_whose_finding_the_validation_kept_keeps_the_reference_whose_remedy_the_caller_took_out_when_findings_fall_past_the_cap()
     {
         // Page 3 names a font and, in array 8, a content stream the file lacks; the array lacks endobj. The findings on both
         // are kept, and the 998 names holding a null character that array 20 lists fill the cap, the last one past it. The
-        // caller takes the array's NullReference out of the plan: the update rewrites the array as recovered, and, findings
-        // having fallen past the cap, the reference is left out of it all the same, the page reported lost once (#859).
+        // caller takes the array's NullReference out of the plan: the update rewrites the array as recovered, the reference
+        // kept though findings fell past the cap, whose pass leaves alone an array whose finding was kept (#859). The page is
+        // reported lost once, for its font.
         var names = string.Concat(Enumerable.Range(100, 998).Select(number => $"{number} 0 R "));
         var builder = new TestPdfBuilder()
             .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /Junk 20 0 R >>")
@@ -2733,7 +2750,51 @@ public sealed class RepairTests
         report.Applied.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.ReconstructObject && remedy.Object!.Value.Number == 8);
         report.Losses.Where(loss => loss.PageIndex != null).Select(loss => loss.PageIndex).Should().Equal([0], "the page is named once");
         using var repaired = PdfDocument.Open(output.ToArray());
+        ContentsOfFirstPage(repaired).Should().HaveCount(2, "the caller took the array's remedy out");
+    }
+
+    [Theory]
+    [InlineData(PdfRepairMode.Conservative)]
+    [InlineData(PdfRepairMode.Rebuild)]
+    public void A_stored_content_array_a_page_of_the_tree_and_a_page_attached_name_past_the_cap_is_left_out_of_once_both_pages_reported_lost(PdfRepairMode mode)
+    {
+        // Page 7003 and orphan 7010 both name array 7007, past the cap: the reattachment writes the array left out of, and
+        // counts its reference once; the pass past the cap reports the tree's page lost without counting it again, in both
+        // modes, the update included, which writes the array the reattachment gives.
+        var input = ContentsPastTheCap(stored: true, shared: false, damage: "orphan");
+
+        using var repaired = Repaired(input, mode, out var report);
+
+        report.Losses.Where(loss => loss.PageIndex != null).Select(loss => loss.PageIndex).Should().Equal([0, 1]);
+        // The update counts the references its remedies wrote null with it, the 1,000 the validation kept findings of.
+        report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.Reference &&
+            loss.Description.StartsWith(mode == PdfRepairMode.Rebuild ? "1 reference to " : "1001 references to ", StringComparison.Ordinal));
         ContentsOfFirstPage(repaired).Should().ContainSingle().Which.Should().BeOfType<PdfReference>().Which.Resolved().Should().BeOfType<PdfStream>();
+    }
+
+    [Fact]
+    public void A_rebuild_reports_once_a_page_whose_font_a_remedy_writes_null_and_whose_stored_content_array_falls_past_the_cap()
+    {
+        // Page 3 names font 99, which the file lacks, a finding kept, and array 7007, whose finding falls past the cap: the
+        // font's remedy and the array left out each place a loss on the page, said once.
+        var input = ContentsPastTheCap(stored: true, shared: false, damage: "font");
+
+        using var repaired = Repaired(input, PdfRepairMode.Rebuild, out var report);
+
+        report.Losses.Where(loss => loss.PageIndex != null).Select(loss => loss.PageIndex).Should().Equal([0]);
+        ContentsOfFirstPage(repaired).Should().ContainSingle();
+    }
+
+    [Fact]
+    public void A_rebuild_leaves_out_of_a_page_past_the_cap_the_tree_reaches_after_one_its_index_places_under_another_generation()
+    {
+        // The tree's first page, 7004, is under generation 1 in the file and 0 in its index: the pass skips it and goes on to
+        // page 7003, the second, whose reference to nothing the full rewrite leaves out (#859).
+        var input = ContentsPastTheCap(stored: false, shared: false, damage: "generation");
+
+        using var repaired = Repaired(input, PdfRepairMode.Rebuild, out var report);
+
+        report.Losses.Where(loss => loss.PageIndex != null).Select(loss => loss.PageIndex).Should().Equal([1]);
     }
 
     /// <summary>The array of content streams the first page of <paramref name="document"/> draws with.</summary>
@@ -2751,7 +2812,10 @@ public sealed class RepairTests
     /// is <c>offset</c>. Page 3, which draws with object 12, which the file lacks, is the tree's second where
     /// <paramref name="early"/>: its finding is within the cap. Page 7003 lies in an object stream where
     /// <paramref name="compressed"/>. Object 7021, which the catalog names and which is no page, holds a <c>/Contents</c> array
-    /// naming object 13, which the file lacks.
+    /// naming object 13, which the file lacks. Where <paramref name="damage"/> is <c>orphan</c>, page 7010, which the tree does
+    /// not reach though its count holds it, names array 7007 too; where it is <c>font</c>, page 3, the tree's only one, names array 7007 and a font
+    /// the file lacks, whose finding is within the cap; where it is <c>generation</c>, the tree's first page is 7004, which
+    /// the file holds under generation 1 and its index under generation 0.
     /// </summary>
     private static byte[] ContentsPastTheCap(bool stored, bool shared, string damage = "none", bool early = false, bool compressed = false)
     {
@@ -2759,7 +2823,10 @@ public sealed class RepairTests
         var builder = new TestPdfBuilder()
             .WithObject(1, "<< /Type /Catalog /Junk 20 0 R /Pages 2 0 R /Other 7021 0 R >>")
             .WithObject(2, shared ? "<< /Type /Pages /Kids [7003 0 R 7006 0 R] /Count 2 >>"
-                : early ? "<< /Type /Pages /Kids [7003 0 R 3 0 R] /Count 2 >>" : "<< /Type /Pages /Kids [7003 0 R] /Count 1 >>")
+                : early ? "<< /Type /Pages /Kids [7003 0 R 3 0 R] /Count 2 >>"
+                : damage == "font" ? "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"
+                : damage == "orphan" ? "<< /Type /Pages /Kids [7003 0 R] /Count 2 >>"
+                : damage == "generation" ? "<< /Type /Pages /Kids [7004 1 R 7003 0 R] /Count 2 >>" : "<< /Type /Pages /Kids [7003 0 R] /Count 1 >>")
             .WithObject(7003, $"<< /Type /Page /Parent {(damage == "parent" ? 1 : 2)} 0 R /MediaBox [0 0 200 200] /Resources << >> /Contents {(stored ? "7007 0 R" : "[11 0 R 4 0 R]")} >>")
             .Stream(4, string.Empty, "BT ET")
             .WithObject(7007, "[11 0 R 4 0 R]")
@@ -2776,12 +2843,30 @@ public sealed class RepairTests
             builder.WithObject(7006, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> /Contents 7007 0 R >>");
         }
 
+        switch (damage)
+        {
+            case "orphan":
+                builder.WithObject(7010, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> /Contents 7007 0 R >>");
+                break;
+            case "font":
+                builder.WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /Font << /F1 99 0 R >> >> /Contents 7007 0 R >>");
+                break;
+            case "generation":
+                builder.WithObject(7004, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> /Contents [14 0 R 4 0 R] >>");
+                break;
+        }
+
         for (var number = 100; number < 1200; number++)
         {
             builder.WithObject(number, $"<< /X {number + 5000} 0 R >>");
         }
 
         var bytes = compressed ? builder.BuildWithXRefStream(1, compressedObjects: [7003]) : builder.BuildClassic(1, trailerEntries: Id);
+
+        if (damage == "generation")
+        {
+            return Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(bytes).Replace("\n7004 0 obj", "\n7004 1 obj", StringComparison.Ordinal));
+        }
 
         if (damage != "offset")
         {

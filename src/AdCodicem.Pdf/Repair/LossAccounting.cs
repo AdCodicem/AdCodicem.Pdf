@@ -75,7 +75,7 @@ internal sealed class LossAccounting
 
         if (plan.Validation.SuppressedCount > 0 && plan.Validation.Contains(PdfValidationRuleIds.ObjectReferenceMissing))
         {
-            accounting.FindContentsPastTheCap(document, ref monitor);
+            accounting.FindContentsPastTheCap(document, plan, ref monitor);
         }
 
         foreach (var exclusion in plan.LeftAlone)
@@ -140,11 +140,24 @@ internal sealed class LossAccounting
 
     /// <summary>
     /// Notes the pages <see cref="ContentsPastTheCap"/> gives, through the page tree's walk, bounded as a validation's is,
-    /// reading each page and the array its <c>/Contents</c> names once.
+    /// reading each page once and counting the references to nothing of the array its <c>/Contents</c> names once an array,
+    /// however many pages name it. A page whose array's finding the validation kept is not noted — the page itself for an
+    /// array it writes, the array for one of its own —: its remedy is the plan's to give, or the caller's to take out.
     /// </summary>
-    private void FindContentsPastTheCap(PdfDocument document, ref OperationMonitor monitor)
+    private void FindContentsPastTheCap(PdfDocument document, PdfRepairPlan plan, ref OperationMonitor monitor)
     {
         var index = document.Reader.Index;
+        HashSet<int>? kept = null;
+
+        foreach (var finding in plan.Validation.Findings)
+        {
+            if (finding.RuleId == PdfValidationRuleIds.ObjectReferenceMissing && finding.Location.Object is { } holder)
+            {
+                _ = (kept ??= new(SeededComparer.Instance)).Add(holder.Number);
+            }
+        }
+
+        Dictionary<int, int>? counted = null;
 
         foreach (var (number, page) in PageTreeWalk.Run(document).PageIndexes)
         {
@@ -157,19 +170,32 @@ internal sealed class LossAccounting
 
             var id = new PdfObjectId(number, entry.Kind == XRefEntryKind.Regular ? entry.Generation : 0);
 
-            if (document.GetObject(id) is not PdfDictionary dictionary)
+            if (document.GetRecorded(id) is not PdfDictionary dictionary)
             {
                 continue;
             }
 
-            var contents = dictionary.GetRaw(PdfName.Contents);
+            var dangling = 0;
 
-            if (contents is PdfReference stored && !ReferenceNulling.Dangles(document, stored))
+            if (dictionary.GetRaw(PdfName.Contents) is PdfArray contents)
             {
-                contents = document.GetObject(stored.Id);
+                dangling = kept?.Contains(number) == true ? 0 : ReferenceNulling.Dangling(document, contents);
+            }
+            else if (dictionary.GetRaw(PdfName.Contents) is PdfReference stored && kept?.Contains(stored.Id.Number) != true)
+            {
+                // An array many pages name is counted once.
+                counted ??= new(SeededComparer.Instance);
+
+                if (!counted.TryGetValue(stored.Id.Number, out dangling))
+                {
+                    dangling = !ReferenceNulling.Dangles(document, stored) && document.GetRecorded(stored.Id) is PdfArray array
+                        ? ReferenceNulling.Dangling(document, array)
+                        : 0;
+                    counted[stored.Id.Number] = dangling;
+                }
             }
 
-            if (contents is PdfArray array && ReferenceNulling.Dangling(document, array) > 0)
+            if (dangling > 0)
             {
                 (_contentsPastTheCap ??= []).Add((id, page));
             }
