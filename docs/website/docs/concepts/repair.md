@@ -137,7 +137,11 @@ the original's bytes, and a tool that reads them, as qpdf does, still warns abou
 When the index has to be written again, the update appends a cross-reference section of its own, which names each
 object it lists at the first byte of its header, though the file's own index named the white space before it — but the
 rows of a signed revision, which it keeps as they are written, and, in a file whose white space runs on past twice its
-length of reading, a header too far to reach. In a signed file it
+length of reading, a header too far to reach. What it read of an object stream the damage left readable only in part
+is written again in the update, each member an object of its own, so that no row it writes sends a reader into the broken
+stream's data, which each reader decodes its own way — but for a member a signed revision places, whose row the
+update keeps as written, still naming the broken stream: the report then leaves that stream's fault to a rebuild. In a
+signed file it
 keeps the signed revisions in the chain, so that every signature still covers the revision it signed, and lists only what
 differs from the newest signed revision's own index;
 [`PdfRepairReport.Revision`](../reference/api/AdCodicem.Pdf.Repair.PdfRepairReport.md) says exactly what that section

@@ -597,6 +597,11 @@ internal sealed class UpdateWriter : IPdfReferenceMap
             }
         }
 
+        foreach (var number in changes?.Restated ?? [])
+        {
+            _writer.Declare(new PdfObjectId(number, 0));
+        }
+
         if (catalogId.Number > 0 && changes?.Holds(catalogId.Number) != true)
         {
             _writer.Declare(catalogId);
@@ -775,15 +780,20 @@ internal sealed class UpdateWriter : IPdfReferenceMap
         var changed = changes?.Changes() ?? [];
         var reattachment = changes?.Reattachment;
         var attached = 0;
+        var restated = changes?.Restated ?? [];
+        var stated = 0;
 
-        // The changes and the pages attached again, which no change records, merged in the order of their numbers.
-        for (var next = 0; next < changed.Length || (reattachment is not null && attached < reattachment.Rewritten.Length);)
+        // The changes, the pages attached again and the objects written again as the file holds them, which no change
+        // records, merged in the order of their numbers: each read from the file as the writer comes to it (#856).
+        for (var next = 0; next < changed.Length || (reattachment is not null && attached < reattachment.Rewritten.Length) || stated < restated.Length;)
         {
             PdfObjectId id;
             PdfObject? value;
+            var changeNumber = next < changed.Length ? changed[next].Id.Number : int.MaxValue;
+            var restatedNumber = stated < restated.Length ? restated[stated] : int.MaxValue;
 
             if (reattachment is not null && attached < reattachment.Rewritten.Length &&
-                (next == changed.Length || reattachment.Rewritten[attached].Number < changed[next].Id.Number))
+                reattachment.Rewritten[attached].Number < Math.Min(changeNumber, restatedNumber))
             {
                 id = reattachment.Rewritten[attached++];
 
@@ -794,6 +804,11 @@ internal sealed class UpdateWriter : IPdfReferenceMap
 
                 value = _document.GetRecorded(id);
                 value = value is PdfDictionary page ? reattachment.Written(id.Number, page) : value;
+            }
+            else if (restatedNumber < changeNumber)
+            {
+                id = new PdfObjectId(restated[stated++], 0);
+                value = _document.GetRecorded(id);
             }
             else
             {
