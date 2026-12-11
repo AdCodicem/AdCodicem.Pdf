@@ -425,6 +425,15 @@ public sealed class PdfRepairer : IPdfRepairer
 
             monitor.End(done);
             _ = PageTreeRepair.Apply(document, applied, Removed(plan), OrphansPastTheCap(plan.Validation), treeLosses, ref nulled, ref monitor);
+
+            if (!conservative)
+            {
+                // The full rewrite writes an array's reference to nothing as one to a null object, which the array of content
+                // streams a page lists, streams only, cannot hold (#840): those are left out first, once the page tree took
+                // what it reads of the pages — the version the change set holds is the one changed.
+                LeaveOutOfContents(document, applied, ref nulled, ref monitor);
+            }
+
             var history = conservative ? document.GetRevisionsUnder(monitor) : null;
             var options = new PdfSaveOptions
             {
@@ -754,6 +763,24 @@ public sealed class PdfRepairer : IPdfRepairer
             {
                 throw new InvalidOperationException(
                     $"The plan leaves out at the caller's request a remedy a rebuild applies whatever the plan says ({removed.Kind}): analyze the document with this repairer, whose plan keeps it, or repair conservatively.");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Records in the change set, for a rebuild, each object a <see cref="PdfRepairRemedyKind.NullReference"/> remedy names
+    /// whose array of content streams holds references to nothing, with them left out.
+    /// </summary>
+    private static void LeaveOutOfContents(PdfDocument document, List<PdfRepairRemedy> applied, ref int nulled, ref OperationMonitor monitor)
+    {
+        foreach (var remedy in applied)
+        {
+            monitor.Check();
+
+            if (remedy is { Kind: PdfRepairRemedyKind.NullReference, Object: { } holder } &&
+                ReferenceNulling.LeaveOutOfContents(document, document.GetObject(holder), ref nulled) is { } written)
+            {
+                document.SetObject(holder, written);
             }
         }
     }

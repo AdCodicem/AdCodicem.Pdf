@@ -173,6 +173,32 @@ public sealed class RepairCancellationTests
         sites.Select(site => site.Method).Should().Equal(loops, $"each loop over objects checks the token once an object ({name})");
     }
 
+    [Fact]
+    public void A_rebuild_checks_the_token_while_it_leaves_references_to_nothing_out_of_content_arrays()
+    {
+        var repairer = new PdfRepairer(new PdfRepairOptions { Mode = PdfRepairMode.Rebuild });
+        using var document = PdfDocument.Open(Input("dangling"));
+        var plan = repairer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken);
+        _ = Applied(repairer, plan, default);
+        var checks = document.Reader.LastOperationChecks;
+        var met = false;
+
+        for (var cancelAt = 1L; cancelAt <= checks && !met; cancelAt++)
+        {
+            try
+            {
+                _ = Applied(repairer, plan, new OperationMonitor(null, default, cancelAt));
+            }
+            catch (OperationCanceledException canceled)
+            {
+                met = new System.Diagnostics.StackTrace(canceled).GetFrames()
+                    .Any(frame => frame.GetMethod() is { Name: "LeaveOutOfContents", DeclaringType: { } type } && type == typeof(PdfRepairer));
+            }
+        }
+
+        met.Should().BeTrue("the loop over the remedies that null references checks the token once a remedy");
+    }
+
     private static byte[] Applied(PdfRepairer repairer, PdfRepairPlan plan, OperationMonitor monitor)
     {
         var output = new MemoryStream();

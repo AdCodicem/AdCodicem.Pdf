@@ -46,6 +46,31 @@ internal static class ReferenceNulling
     }
 
     /// <summary>
+    /// The remedy in a rebuild, whose full rewrite takes the other dangling references out itself: gives
+    /// <paramref name="value"/>, a dictionary whose <c>/Contents</c> is an array holding references to nothing, as a writable
+    /// copy with them left out; or null when it holds none. Counts in <paramref name="nulled"/> each reference left out.
+    /// </summary>
+    internal static PdfDictionary? LeaveOutOfContents(PdfDocument document, PdfObject value, ref int nulled)
+    {
+        if (value is not PdfDictionary page || page.GetRaw(PdfName.Contents) is not PdfArray contents)
+        {
+            return null;
+        }
+
+        for (var index = 0; index < contents.Count; index++)
+        {
+            if (contents[index] is PdfReference reference && Dangles(document, reference))
+            {
+                var copy = page.Clone();
+                LeaveOut(document, (PdfArray)copy.GetRaw(PdfName.Contents)!, ref nulled);
+                return copy;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Whether <paramref name="reference"/> names nothing the document can read: an object the file lacks, one under another
     /// generation, or one the reader could not produce. The object is read before its presence is asked, as the full rewrite
     /// asks it (invariant 6).
@@ -137,15 +162,37 @@ internal static class ReferenceNulling
     }
 
     /// <summary>Takes out of a page's content array each reference that dangles.</summary>
+    /// <remarks>
+    /// Compacted in place: each item kept is moved once, to the next place free, and the tail is cut from its end, so that the
+    /// work is linear in the items — taking each out where it lies would move every item after it, quadratic in a file's
+    /// array of references to nothing. The loop reads only the array the parser built, held already, no object of the file
+    /// but each item's, read once by <see cref="Dangles"/>.
+    /// </remarks>
     private static void LeaveOut(PdfDocument document, PdfArray contents, ref int nulled)
     {
-        for (var index = contents.Count - 1; index >= 0; index--)
+        var kept = 0;
+
+        for (var index = 0; index < contents.Count; index++)
         {
-            if (contents[index] is PdfReference reference && Dangles(document, reference))
+            var item = contents[index];
+
+            if (item is PdfReference reference && Dangles(document, reference))
             {
-                contents.RemoveAt(index);
                 nulled++;
+                continue;
             }
+
+            if (kept != index)
+            {
+                contents.Set(kept, item);
+            }
+
+            kept++;
+        }
+
+        for (var index = contents.Count - 1; index >= kept; index--)
+        {
+            contents.RemoveAt(index);
         }
     }
 

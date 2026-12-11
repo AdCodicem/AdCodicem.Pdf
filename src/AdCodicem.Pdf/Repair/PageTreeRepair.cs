@@ -128,7 +128,7 @@ internal static class PageTreeRepair
 
             copy.Set(PdfName.Parent, rootReference);
 
-            if (DrawsWithNothing(document, page))
+            if (DrawsWithNothing(document, copy))
             {
                 losses.Add(LossAccounting.PageLoss(kids.Count));
             }
@@ -145,8 +145,9 @@ internal static class PageTreeRepair
     }
 
     /// <summary>
-    /// Whether <paramref name="page"/> draws with a reference to nothing: its <c>/Contents</c> — a stream, or an array of them,
-    /// written in the page or an object of its own — or its <c>/Resources</c> as the page writes them.
+    /// Whether <paramref name="page"/>, as the new root writes it — what it inherited given it —, draws with a reference to
+    /// nothing: its <c>/Contents</c> — a stream, or an array of them, written in the page or an object of its own — or its
+    /// <c>/Resources</c> — written in the page, inherited, or an object of its own.
     /// </summary>
     private static bool DrawsWithNothing(PdfDocument document, PdfDictionary page)
     {
@@ -157,8 +158,15 @@ internal static class PageTreeRepair
             contents = array;
         }
 
+        var resources = page.GetRaw(PdfName.Resources);
+
+        if (resources is PdfReference named && !ReferenceNulling.Dangles(document, named) && document.GetObject(named.Id) is PdfDictionary dictionary)
+        {
+            resources = dictionary;
+        }
+
         return (contents is not null && ReferenceNulling.Holds(document, contents)) ||
-            (page.GetRaw(PdfName.Resources) is { } resources && ReferenceNulling.Holds(document, resources));
+            (resources is not null && ReferenceNulling.Holds(document, resources));
     }
 
     /// <summary>

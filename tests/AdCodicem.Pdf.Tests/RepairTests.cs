@@ -1691,19 +1691,87 @@ public sealed class RepairTests
         }
     }
 
-    [Fact]
-    public void A_page_content_array_naming_nothing_drawable_leaves_the_reference_out_rather_than_writing_null()
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void A_page_content_array_naming_nothing_drawable_leaves_the_reference_out_rather_than_writing_null(PdfRepairMode mode)
     {
         var input = TwoPages("[9 0 R 4 0 R 9 0 R]").BuildClassic(1, trailerEntries: Id);
 
-        var report = RepairsExactly(input, PdfRepairRemedyKind.NullReference, PdfRepairMode.Conservative);
-        using var repaired = Repaired(input, PdfRepairMode.Conservative, out _);
+        var report = RepairsExactly(input, PdfRepairRemedyKind.NullReference, mode);
+        using var repaired = Repaired(input, mode, out _);
 
-        var contents = repaired.GetObject(5).AsDictionary()!.GetRaw(PdfName.Contents).Should().BeOfType<PdfArray>().Which;
-        contents.Should().ContainSingle("the array of content streams lists streams only, which readers hold it to (#840)")
-            .Which.Should().BeOfType<PdfReference>().Which.Id.Number.Should().Be(4);
+        var second = repaired.Catalog.GetDictionary(PdfName.Pages).GetArray(PdfName.Kids)![1].AsDictionary()!;
+        var contents = second.GetRaw(PdfName.Contents).Should().BeOfType<PdfArray>().Which;
+        contents.Should().ContainSingle($"the array of content streams lists streams only, which readers hold it to (#840, {mode})")
+            .Which.Should().BeOfType<PdfReference>().Which.Resolve().Should().BeOfType<PdfStream>();
         report.Losses.Should().Contain(loss => loss.Kind == PdfRepairLossKind.Reference && loss.PageIndex == 1);
         report.Losses.Should().Contain(loss => loss.Kind == PdfRepairLossKind.Reference && loss.PageIndex == null && loss.Description.StartsWith("2 references", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_rebuild_leaves_out_of_a_content_array_only_what_dangles_and_changes_no_page_that_holds_none()
+    {
+        using var document = PdfDocument.Open(Sound().BuildClassic(1, trailerEntries: Id));
+        var kept = new PdfReference(new PdfObjectId(4, 0), document.ObjectSource);
+        var missing = new PdfReference(new PdfObjectId(9, 0), document.ObjectSource);
+        var sound = new PdfDictionary();
+        sound.Set(PdfName.Contents, new PdfArray { kept, kept });
+        var dangling = new PdfDictionary();
+        dangling.Set(PdfName.Contents, new PdfArray { kept, missing });
+        dangling.Set(PdfName.Get("Other"), missing);
+        var nulled = 0;
+
+        ReferenceNulling.LeaveOutOfContents(document, sound, ref nulled).Should().BeNull("the array holds no reference to nothing");
+        ReferenceNulling.LeaveOutOfContents(document, new PdfArray { missing }, ref nulled).Should().BeNull("only a dictionary's /Contents is a page's");
+        ReferenceNulling.LeaveOutOfContents(document, kept, ref nulled).Should().BeNull();
+        nulled.Should().Be(0);
+
+        var written = ReferenceNulling.LeaveOutOfContents(document, dangling, ref nulled).Should().NotBeNull().And.NotBeSameAs(dangling).And.Subject.Should().BeOfType<PdfDictionary>().Which;
+        written.GetRaw(PdfName.Contents).Should().BeOfType<PdfArray>().Which.Should().Equal(kept);
+        written.GetRaw(PdfName.Get("Other")).Should().BeSameAs(missing, "the full rewrite takes the other references out itself");
+        dangling.GetRaw(PdfName.Contents).Should().BeOfType<PdfArray>().Which.Should().HaveCount(2, "the value given is copied, not changed");
+        nulled.Should().Be(1);
+
+        var first = new PdfDictionary();
+        first.Set(PdfName.Contents, new PdfArray { missing, kept });
+        ReferenceNulling.LeaveOutOfContents(document, first, ref nulled).Should().BeOfType<PdfDictionary>("the array's first item dangles")
+            .Which.GetRaw(PdfName.Contents).Should().BeOfType<PdfArray>().Which.Should().Equal(kept);
+        nulled.Should().Be(2);
+    }
+
+    [Fact]
+    public void Leaving_references_out_of_a_content_array_is_linear_in_its_items()
+    {
+        // Half a million references to nothing before as many to a stream: taken out one by one where they lie, each moved
+        // every item after it — about ten seconds at this size —; compacted, each item kept moves once.
+        const int Half = 250_000;
+        using var document = PdfDocument.Open(Sound().BuildClassic(1, trailerEntries: Id));
+        var missing = new PdfReference(new PdfObjectId(9, 0), document.ObjectSource);
+        var kept = new PdfReference(new PdfObjectId(4, 0), document.ObjectSource);
+        var contents = new PdfArray(2 * Half);
+
+        for (var index = 0; index < Half; index++)
+        {
+            contents.Add(missing);
+        }
+
+        for (var index = 0; index < Half; index++)
+        {
+            contents.Add(kept);
+        }
+
+        var page = new PdfDictionary();
+        page.Set(PdfName.Contents, contents);
+        var nulled = 0;
+
+        var started = ThreadCpuTime.Used;
+        var written = (PdfDictionary)ReferenceNulling.Null(document, page, ref nulled);
+        var used = ThreadCpuTime.Used - started;
+
+        nulled.Should().Be(Half);
+        var left = written.GetRaw(PdfName.Contents).Should().BeOfType<PdfArray>().Which;
+        left.Should().HaveCount(Half).And.OnlyContain(item => ReferenceEquals(item, kept), "the items kept keep their order");
+        used.Should().BeLessThan(TimeSpan.FromSeconds(2), "each item kept moves once");
     }
 
     [Fact]
@@ -1725,21 +1793,28 @@ public sealed class RepairTests
     }
 
     [Theory]
-    [InlineData("/Resources << >> /Contents 9 0 R", 1)]
-    [InlineData("/Resources << /Font << /F1 9 0 R >> >>", 1)]
+    [InlineData("/Resources << >> /Contents 11 0 R", 1)]
+    [InlineData("/Resources << /Font << /F1 11 0 R >> >>", 1)]
     [InlineData("/Resources << >> /Contents 6 0 R", 1)]
+    [InlineData("/Resources 7 0 R", 1)]
+    [InlineData("/Resources 11 0 R", 1)]
+    [InlineData("", 1, 10)]
+    [InlineData("/Resources << >>", null, 10)]
     [InlineData("/Resources << >> /Contents 4 0 R", null)]
     [InlineData("/Resources << >>", null)]
     [InlineData("", null)]
-    public void A_page_a_lost_root_gathers_that_draws_with_nothing_is_reported_at_its_new_index(string entries, int? page)
+    public void A_page_a_lost_root_gathers_that_draws_with_nothing_is_reported_at_its_new_index(string entries, int? page, int parent = 9)
     {
-        // Object 6 is an array of content streams of its own, whose second part names nothing.
+        // The root, 9, is lost. Object 6 is an array of content streams of its own whose second part names nothing, object 7
+        // resources of their own whose font names nothing, and node 10, under the lost root, gives its pages such a font.
         var input = new TestPdfBuilder()
             .WithObject(1, "<< /Type /Catalog /Pages 9 0 R >>")
             .WithObject(3, "<< /Type /Page /Parent 9 0 R /MediaBox [0 0 200 200] /Resources << >> /Contents 4 0 R >>")
             .Stream(4, string.Empty, "BT ET")
-            .WithObject(5, $"<< /Type /Page /Parent 9 0 R /MediaBox [0 0 200 200] {entries} >>")
+            .WithObject(5, $"<< /Type /Page /Parent {parent} 0 R /MediaBox [0 0 200 200] {entries} >>")
             .WithObject(6, "[4 0 R 8 0 R]")
+            .WithObject(7, "<< /Font << /F1 8 0 R >> >>")
+            .WithObject(10, "<< /Type /Pages /Parent 9 0 R /Kids [5 0 R] /Count 1 /Resources << /Font << /F1 8 0 R >> >> >>")
             .BuildClassic(1, trailerEntries: Id);
         using var document = PdfDocument.Open(input);
 
@@ -1748,6 +1823,27 @@ public sealed class RepairTests
         report.Applied.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree);
         report.Losses.Where(loss => loss.PageIndex != null).Select(loss => loss.PageIndex).Should().Equal(
             page is null ? [] : [page], "a page written with what it drew lost is named, also once the tree is derived again (#841)");
+    }
+
+    [Fact]
+    public void A_conservative_repair_leaves_a_lost_root_s_pages_to_a_rebuild_and_names_none_of_them()
+    {
+        // The shape of #841: the root, 9, is lost, and page 5 draws with a content stream, 11, the file lacks. Only a rebuild
+        // gathers the pages under a new root, so a conservative repair places no page loss on a tree it does not write.
+        var input = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 9 0 R >>")
+            .WithObject(3, "<< /Type /Page /Parent 9 0 R /MediaBox [0 0 200 200] /Resources << >> /Contents 4 0 R >>")
+            .Stream(4, string.Empty, "BT ET")
+            .WithObject(5, "<< /Type /Page /Parent 9 0 R /MediaBox [0 0 200 200] /Resources << >> /Contents 11 0 R >>")
+            .BuildClassic(1, trailerEntries: Id);
+        using var document = PdfDocument.Open(input);
+
+        var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), new MemoryStream(), cancellationToken: Token);
+
+        report.Applied.Should().NotContain(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree);
+        report.LeftAlone.Should().Contain(exclusion =>
+            exclusion.Reason == PdfRepairExclusionReason.NeedsRebuild && exclusion.Remedy!.Kind == PdfRepairRemedyKind.RederivePageTree);
+        report.Losses.Should().NotContain(loss => loss.PageIndex != null, "no tree written gives the pages an index");
     }
 
     /// <summary>Rewrites the first two numbers of an object stream's header, <c>2 0 3 57 </c>, the other way round.</summary>

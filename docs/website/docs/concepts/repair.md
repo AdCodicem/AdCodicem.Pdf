@@ -135,7 +135,7 @@ The report lists the remedies applied, the findings left alone with their reason
 [what was lost](../reference/api/AdCodicem.Pdf.Repair.PdfRepairLoss.md): a stream's data cut short, an object read only
 up to its damage, an object the index lists that could not be read at all, dropped so that what referred to it reads
 `null`, references set to `null` because they named an object the file lacks — or left out, from a dictionary and from
-the array of content streams a page lists, which holds streams only —, a duplicate definition dropped, the pages readers
+the array of content streams a page's dictionary holds, which lists streams only, in either mode —, a duplicate definition dropped, the pages readers
 counted that the page tree dropped — kids that named no page, or a page listed already, a loss of their own kind, `Page` —,
 unreferenced objects and leading bytes a rebuild left out. A loss that
 touches one page names it: a kid the page tree loses is named by the page it held in the damaged tree, and a page that

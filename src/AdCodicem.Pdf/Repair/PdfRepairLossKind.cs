@@ -16,7 +16,7 @@ public enum PdfRepairLossKind
 
     /// <summary>
     /// References named an object the file lacks or could not read, and were written <c>null</c>, or left out of a
-    /// dictionary or of a page's array of content streams.
+    /// dictionary or of the array of content streams a page's dictionary holds.
     /// </summary>
     Reference,
 

@@ -131,7 +131,7 @@ internal sealed class LossAccounting
     /// <summary>The loss of what page <paramref name="page"/> drew with a reference to nothing, said once a page.</summary>
     internal static PdfRepairLoss PageLoss(int page) => new(
         PdfRepairLossKind.Reference,
-        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Page {page + 1} named an object the file lacks or could not read — its content, or a resource it draws with —: the reference was written null, and what it named is not on the page."),
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Page {page + 1} named an object the file lacks or could not read — its content, or a resource it draws with —: the reference was left out or written null, and what it named is not on the page."),
         null,
         page);
 
