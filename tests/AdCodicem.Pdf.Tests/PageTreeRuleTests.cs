@@ -1222,6 +1222,129 @@ public class PageTreeRuleTests
         report.Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse("what the guard hid may delete the page");
     }
 
+    [Fact]
+    public void A_page_an_update_the_section_count_left_unread_deleted_is_not_orphaned_in_a_scan_s_index()
+    {
+        // Cross-reference streams only: the second revision drops page 4 from the tree and frees it, the third is unrelated,
+        // and startxref names nothing, so the index is rebuilt from the scan. Past a guard that reads one stream, the
+        // rebuild does not apply what the second frees, and the rule judges nothing.
+        var file = new RevisionFile(objects: false);
+        file.Raw("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>\nendobj\n" +
+            "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>\nendobj\n" +
+            "4 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>\nendobj\n");
+        var original = file.Stream(5, "/Root 1 0 R");
+        file.Raw("2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
+        var freeing = file.Position;
+        file.Raw(RebuiltFreeRowsTests.XRefStream(6, $"/Prev {original}", "[4 1]", RebuiltFreeRowsTests.Rows((4, 0, 0, 1)), "startxref\n{at}\n%%EOF\n", freeing));
+        file.Raw(RebuiltFreeRowsTests.XRefStream(7, $"/Prev {freeing}", "[0 1]", RebuiltFreeRowsTests.Rows((0, 0, 0, 255)), "startxref\n999999\n%%EOF\n", file.Position));
+        using var whole = PdfDocument.Open(file.Bytes);
+        using var cut = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 1 } });
+
+        whole.WasRepaired.Should().BeTrue();
+        new PdfValidator().Validate(whole).Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse("the update deleted the page");
+        var report = new PdfValidator().Validate(cut);
+        cut.Reader.Index.TryGet(4, out var entry).Should().BeTrue();
+        entry.Kind.Should().Be(XRefEntryKind.Regular, "the guard left out the stream that frees it");
+        cut.Reader.FreeingIncomplete.Should().BeTrue();
+        cut.Reader.ChainStoppedByGuard.Should().BeFalse();
+        cut.Reader.ObjectsLeftOutByGuard.Should().BeFalse();
+        report.Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse("what the guard left out deletes the page");
+    }
+
+    [Fact]
+    public void A_page_an_update_whose_stream_lacks_rows_deleted_is_not_orphaned_in_a_scan_s_index()
+    {
+        // As above, but the second revision's stream declares rows for objects 4 and 5 and holds one: it does not read whole,
+        // frees nothing, and ends the reading, so what it deletes is not known, and the rule judges nothing.
+        var file = new RevisionFile(objects: false);
+        file.Raw("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>\nendobj\n" +
+            "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>\nendobj\n" +
+            "4 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>\nendobj\n");
+        var original = file.Stream(5, "/Root 1 0 R");
+        file.Raw("2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
+        var freeing = file.Position;
+        file.Raw(RebuiltFreeRowsTests.XRefStream(6, $"/Prev {original}", "[4 2]", RebuiltFreeRowsTests.Rows((4, 0, 0, 1)), "startxref\n999999\n%%EOF\n", freeing));
+        using var document = PdfDocument.Open(file.Bytes);
+
+        var report = new PdfValidator().Validate(document);
+
+        document.WasRepaired.Should().BeTrue();
+        document.Reader.Index.TryGet(4, out var entry).Should().BeTrue();
+        entry.Kind.Should().Be(XRefEntryKind.Regular, "a stream that does not read whole frees nothing");
+        document.Reader.FreeingIncomplete.Should().BeTrue();
+        report.Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse("what the stream deletes is not known");
+    }
+
+    [Fact]
+    public void A_page_a_classic_update_deleted_is_not_orphaned_in_an_index_a_scan_made_of_several_tables()
+    {
+        // The update drops page 4 from the tree and frees it in a classic table, and startxref names nothing: the scan records
+        // no start for a table, so the rebuilt index holds page 4 in use, and the rule cannot tell it from one nothing
+        // deleted. Read through the chain, the update frees it.
+        var file = new RevisionFile(objects: false);
+        file.Raw("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>\nendobj\n" +
+            "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>\nendobj\n" +
+            "4 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>\nendobj\n");
+        var original = file.Table("/Size 5 /Root 1 0 R");
+        file.Raw("2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
+        file.Table(
+            $"/Size 5 /Root 1 0 R /Prev {original}",
+            tail: "startxref\n999999\n%%EOF\n",
+            subsections: "0 1\n0000000000 65535 f \n2 1\n{two}\n4 1\n0000000000 00001 f \n");
+        var text = System.Text.Encoding.Latin1.GetString(file.Bytes);
+        var two = text.LastIndexOf("\n2 0 obj", StringComparison.Ordinal) + 1;
+        file.Patch("{two}", $"{two:D10} 00000 n ");
+        var bytes = file.Bytes;
+        using var rebuilt = PdfDocument.Open(bytes);
+        using var chained = PdfDocument.Open(System.Text.Encoding.Latin1.GetBytes(
+            System.Text.Encoding.Latin1.GetString(bytes).Replace("startxref\n999999", $"startxref\n{text.LastIndexOf("xref\n0 1", StringComparison.Ordinal)}", StringComparison.Ordinal)));
+
+        rebuilt.Reader.ChainIndex.Should().BeNull();
+        rebuilt.Reader.ScannedTrailerKeywords.Should().HaveCount(2);
+        rebuilt.Reader.Index.TryGet(4, out var entry).Should().BeTrue();
+        entry.Kind.Should().Be(XRefEntryKind.Regular, "the scan records no start for a table, which frees nothing");
+        new PdfValidator().Validate(rebuilt).Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse("what the table deletes is not known");
+        chained.Reader.ChainIndex.Should().NotBeNull();
+        new PdfValidator().Validate(chained).Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse("the table frees the page");
+    }
+
+    [Fact]
+    public void A_page_nothing_reaches_is_not_judged_where_a_guard_cut_the_first_section()
+    {
+        // startxref names white space that runs past MaxTrailerLength before the table: the guard cuts the first section the
+        // chain reads, which ends nothing the chain had begun, and page 4, which nothing reaches, is not judged.
+        var file = new RevisionFile();
+        file.Raw("4 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>\nendobj\n");
+        var blank = file.Position;
+        file.Raw(new string(' ', 70_000) + "\n");
+        file.Table("/Size 5 /Root 1 0 R", tail: "startxref\n{blank}\n%%EOF\n");
+        file.Patch("{blank}", blank.ToString(CultureInfo.InvariantCulture));
+        using var document = PdfDocument.Open(file.Bytes);
+
+        var report = new PdfValidator().Validate(document);
+
+        document.Reader.Structure.Sections.Should().Contain(section => section.CutByLimit);
+        report.Contains(PdfValidationRuleIds.XRefCheckedInPart).Should().BeTrue();
+        report.Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_page_nothing_reaches_is_orphaned_in_an_index_a_scan_made_of_one_table()
+    {
+        // One revision, its startxref naming nothing: the scan met one trailer, no update can have deleted anything, and page
+        // 4, which nothing reaches, is orphaned.
+        var file = new RevisionFile(objects: false);
+        file.Raw("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n" +
+            "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>\nendobj\n" +
+            "4 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>\nendobj\n");
+        file.Table("/Size 5 /Root 1 0 R", tail: "startxref\n999999\n%%EOF\n");
+        using var document = PdfDocument.Open(file.Bytes);
+
+        document.Reader.ChainIndex.Should().BeNull();
+        document.Reader.ScannedTrailerKeywords.Should().ContainSingle();
+        OrphanNumbers(new PdfValidator().Validate(document)).Should().Equal(4);
+    }
+
     /// <summary>
     /// <paramref name="file"/> with an update that frees object <paramref name="freed"/>, if any, and defines an object 8
     /// whose entry leads to bytes that hold no object, which has the reader rebuild its index.

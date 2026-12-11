@@ -668,7 +668,7 @@ public sealed class RebuiltFreeRowsTests
     }
 
     /// <summary>Writes cross-reference stream <paramref name="number"/>, of <paramref name="widths"/>, its rows <paramref name="rows"/>.</summary>
-    private static string XRefStream(int number, string entries, string index, string rows, string tail, long at, string widths = "[1 2 1]") =>
+    internal static string XRefStream(int number, string entries, string index, string rows, string tail, long at, string widths = "[1 2 1]") =>
         $"{number} 0 obj\n<< /Type /XRef /W {widths} /Index {index} /Size {number + 1} /Root 1 0 R {entries} /Length {rows.Length} >>\nstream\n{rows}\nendstream\nendobj\n"
         + tail.Replace("{at}", at.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
 
@@ -694,7 +694,7 @@ public sealed class RebuiltFreeRowsTests
     }
 
     /// <summary>Gives the bytes of <c>/W [1 2 1]</c> rows: a type, a two-byte field and a one-byte field each.</summary>
-    private static string Rows(params (int Number, int Type, long Second, int Third)[] rows)
+    internal static string Rows(params (int Number, int Type, long Second, int Third)[] rows)
     {
         var text = new StringBuilder();
 

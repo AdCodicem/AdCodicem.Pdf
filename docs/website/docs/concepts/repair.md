@@ -84,7 +84,9 @@ repair is:
   keeps what it inherited from the nodes above it: a light value, a media box or a rotation, is written into it, and one
   that weighs, a resources dictionary naming many fonts, once, as an object of its own that every page taking it names.
   Such a page is found in a damaged index too — one the reader rebuilt, or one an object stream it could read only in
-  part leaves — among the objects that index holds, and one an update deleted is not among them.
+  part leaves — among the objects that index holds, and one an update deleted is not among them. Where the rebuild cannot
+  tell what an update deleted, none is looked for: where the scan met more than one classic trailer, with no chain to
+  read their tables through, or where a section that frees could not be read again whole.
 
 Where the damage to the index took part of the page tree with it — its root, a node, or a node's array of kids, whose
 entry leads to nothing the reader can read — no rule of the tree's own says so: what lay below is unknown to the walk.

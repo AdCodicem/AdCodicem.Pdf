@@ -30,7 +30,10 @@ namespace AdCodicem.Pdf.Validation.Rules;
 /// a limit cut or hid, the index full, an object stream cut before its members, an entry left unchecked, or a node, a page,
 /// an array of kids or the catalog a limit cut —, nor in an encrypted document, whose object streams it cannot read: a page
 /// the tree seems not to list may lie below what is hidden, and one the index seems to hold may be one an update the guard
-/// hid deleted.
+/// hid deleted. Nor does it inspect an index a rebuild made without knowing all that the updates deleted: one that could
+/// not apply all that the sections it read again free — a section that did not read whole, or streams the section count's
+/// guard left out —, or one made without the chain whose scan met more than one <c>trailer</c> keyword, where a classic
+/// table frees nothing. An object the index seems to hold may be one such an update deleted.
 /// </para>
 /// </remarks>
 internal sealed class PageTreePageOrphanedRule : IValidationRule
@@ -46,7 +49,7 @@ internal sealed class PageTreePageOrphanedRule : IValidationRule
     {
         var tree = context.PageTree;
 
-        if (tree.CutByGuard || HiddenByGuard(context))
+        if (tree.CutByGuard || HiddenByGuard(context) || DeletionsUnknown(context))
         {
             return;
         }
@@ -183,5 +186,17 @@ internal sealed class PageTreePageOrphanedRule : IValidationRule
         // What the probe counted, not what it wrote (#168): an object stream an encrypted document holds, which the reader
         // does not decrypt, may hold the nodes that list the pages.
         return context.Probe.NotChecked.Total != 0;
+    }
+
+    /// <summary>
+    /// Determines whether the index is one a rebuild made without knowing all that the updates deleted: one that could not
+    /// apply all that the sections it read again free (<see cref="IO.PdfFileReader.FreeingIncomplete"/>), or one made without
+    /// the chain whose scan met more than one <c>trailer</c> keyword — a classic table an update wrote frees nothing there, the
+    /// scan recording no start for it. An object an update deleted may stand in use in either.
+    /// </summary>
+    private static bool DeletionsUnknown(ValidationContext context)
+    {
+        var reader = context.Document.Reader;
+        return reader.FreeingIncomplete || (reader.ChainIndex is null && reader.ScannedTrailerKeywords.Count > 1);
     }
 }
