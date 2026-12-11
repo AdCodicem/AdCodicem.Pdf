@@ -803,7 +803,7 @@ internal sealed class UpdateWriter : IPdfReferenceMap
                 }
 
                 value = _document.GetRecorded(id);
-                value = value is PdfDictionary page ? reattachment.Written(page) : value;
+                value = value is PdfDictionary page ? reattachment.Written(id.Number, page) : value;
             }
             else if (restatedNumber < changeNumber)
             {
@@ -819,7 +819,8 @@ internal sealed class UpdateWriter : IPdfReferenceMap
                     continue;
                 }
 
-                (id, value) = (change.Id, change.Value!);
+                // A value a repair reserved a number for is read from the node that gives it, as its turn comes.
+                (id, value) = (change.Id, reattachment?.Shared(change.Id.Number) ?? change.Value!);
             }
 
             var written = id == catalogId ? catalog : null;

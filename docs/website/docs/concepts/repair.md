@@ -80,7 +80,9 @@ repair is:
   reported as lost instead.
 - **Informational.** The finding reports no fault. A page that nothing in a sound page tree reaches is the usual case:
   an incremental update often takes a page out and leaves its object behind. It is attached again only where the page
-  tree is derived again anyway — and then every such page is, those past the validation's cap of findings included.
+  tree is derived again anyway — and then every such page is, those past the validation's cap of findings included. It
+  keeps what it inherited from the nodes above it: a light value, a media box or a rotation, is written into it, and one
+  that weighs, a resources dictionary naming many fonts, once, as an object of its own that every page taking it names.
 - **Needs a rebuild.** The remedy needs bytes to move, which a conservative repair cannot do (see below).
 - **Removed by the caller.** The caller took the remedy out of the plan.
 
@@ -163,7 +165,7 @@ The report lists the remedies applied, the findings left alone with their reason
 up to its damage, an object the index lists that could not be read at all, dropped so that what referred to it reads
 `null`, references set to `null` because they named an object the file lacks — or left out, from a dictionary and from
 a page's array of content streams, which lists streams only, whether the page's dictionary holds it or names it as an
-object of its own, in either mode —, a duplicate definition dropped, the pages readers
+object of its own, in either mode, a page the tree derived again attaches or gathers included —, a duplicate definition dropped, the pages readers
 counted that the page tree dropped — kids that named no page, or a page listed already, a loss of their own kind, `Page` —,
 unreferenced objects and leading bytes a rebuild left out. A loss that
 touches one page names it: a kid the page tree loses is named by the page it held in the damaged tree, and a page that
