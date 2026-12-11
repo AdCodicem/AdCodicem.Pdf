@@ -91,7 +91,8 @@ internal sealed class LossAccounting
     /// array a page's <c>/Contents</c> names, with the first page that draws with it, as a content stream pages share names
     /// the first: the finding is the array's, which no page locates. The pages' contents are read only when a remedy names an
     /// array that may list content streams — one that names an object the file holds that is no stream, as a stored
-    /// <c>/Annots</c> or <c>/Fields</c> does, is not one.
+    /// <c>/Annots</c> or <c>/Fields</c> does, is not one, though a page's <c>/Contents</c> name it: its references to nothing
+    /// are written null, as in any array, and the item that is no stream stays as the file wrote it.
     /// </summary>
     private void FindContentArrays(PdfDocument document, PdfRepairPlan plan, ref OperationMonitor monitor)
     {

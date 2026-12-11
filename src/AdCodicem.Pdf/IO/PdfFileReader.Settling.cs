@@ -443,7 +443,7 @@ internal sealed partial class PdfFileReader
     /// otherwise: one the reader found, which names the header it found; or one where no header of the object starts as a
     /// load reads it, which the validator judges under another rule, or that <paramref name="reading"/> is too spent to
     /// decide. The header is read as <see cref="PlaceHeader"/> reads it at the offset, and nothing is looked for near it. An
-    /// entry before the header never reaches it: the section refuses one first.
+    /// entry before the header is one the reader found, which returns its own offset at once.
     /// </summary>
     internal long HeaderStartOf(int number, XRefEntry entry, HeaderReading reading)
     {
