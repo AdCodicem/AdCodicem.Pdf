@@ -793,7 +793,7 @@ internal sealed class UpdateWriter : IPdfReferenceMap
                 }
 
                 value = _document.GetRecorded(id);
-                value = value is PdfDictionary page ? reattachment.Written(page) : value;
+                value = value is PdfDictionary page ? reattachment.Written(id.Number, page) : value;
             }
             else
             {

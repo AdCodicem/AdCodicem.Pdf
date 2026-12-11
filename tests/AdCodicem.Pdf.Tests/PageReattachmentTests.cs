@@ -415,6 +415,35 @@ public sealed class PageReattachmentTests
     }
 
     [Fact]
+    public void A_page_attached_as_an_edit_is_attached_without_the_content_stream_it_names_that_the_file_lacks()
+    {
+        // Orphan 5 draws with object 11, which the file lacks, then with stream 4; an edit recorded over it before the tree
+        // repair, as another remedy records one, is what is attached, the reference to nothing left out of it (#851).
+        var input = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 7 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
+            .Stream(4, string.Empty, "BT ET")
+            .WithObject(5, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> /Contents [11 0 R 4 0 R] >>")
+            .BuildClassic(1, trailerEntries: Id);
+        using var document = PdfDocument.Open(input);
+        var plan = new PdfRepairer().Analyze(document, cancellationToken: Token);
+        var page = new PdfObjectId(5, 0);
+        document.SetObject(page, document.GetObject(page).AsDictionary()!.Clone());
+        var losses = new List<PdfRepairLoss>();
+        var nulled = 0;
+        var monitor = default(OperationMonitor);
+
+        PageTreeRepair.Apply(document, plan.Remedies, [], everyOrphan: false, losses, ref nulled, ref monitor).Should().BeTrue();
+
+        nulled.Should().Be(1);
+        losses.Select(loss => loss.PageIndex).Should().Equal([1], "the page draws with what it lost, at the index it gets");
+        document.Changes!.Reattachment!.Rewrites(5).Should().BeFalse("the edit is attached, not the page as the file holds it");
+        document.GetObject(page).AsDictionary()!.GetArray(PdfName.Contents)!.Should().ContainSingle()
+            .Which.Should().BeOfType<PdfReference>().Which.Id.Number.Should().Be(4);
+    }
+
+    [Fact]
     public void A_tree_derived_again_with_no_page_left_to_attach_records_no_reattachment()
     {
         // The root's /Count lies and nothing else is wrong: told to attach every orphan, the repair finds none.

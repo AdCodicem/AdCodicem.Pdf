@@ -4,12 +4,14 @@ namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
 /// The pages a repair attaches again at the page tree root's end (ADR 62), held in a change set as their object numbers
-/// rather than as a copy of each (#849): the save writes each page as it comes to it, its <c>/Parent</c> the root and the
-/// attributes it inherited written into it, and the root's <c>/Kids</c> followed by a reference to each.
+/// rather than as a copy of each (#849): the save writes each page as it comes to it, its <c>/Parent</c> the root, the
+/// attributes it inherited written into it, the references to nothing its array of content streams held left out (#851), and
+/// the root's <c>/Kids</c> followed by a reference to each.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Its memory is two arrays of identifiers, eight bytes each a page, and what <see cref="IPageInheritance"/> keeps — never a
+/// Its memory is two arrays of identifiers, eight bytes each a page, the numbers of the pages whose array of content streams
+/// held a reference to nothing, four bytes each, and what <see cref="IPageAttachment"/> keeps — never a
 /// page: a page is read from the file when it is written, put together in a dictionary the writers take empty for each,
 /// and let go for a new one when its room far exceeds the page (<see cref="Written"/>, <see cref="PageScratch"/>), so that
 /// what a save holds of the pages follows the heaviest of them, not their number, and each page costs what it holds.
@@ -32,7 +34,10 @@ internal sealed class PageReattachment
     /// <summary>The pages written from the file as they are attached, by object number: those no other edit records.</summary>
     private readonly PdfObjectId[] _rewritten;
 
-    private readonly IPageInheritance _inheritance;
+    /// <summary>The pages of <see cref="_rewritten"/> whose <c>/Contents</c> array holds a reference to nothing, by number.</summary>
+    private readonly int[] _leftOut;
+
+    private readonly IPageAttachment _attachment;
 
     /// <summary>The dictionary each page is written through, taken empty for each (<see cref="Written"/>).</summary>
     private readonly PageScratch _scratch = new();
@@ -43,20 +48,26 @@ internal sealed class PageReattachment
     /// <param name="kids">The root's <c>/Kids</c>, which the pages attached continue.</param>
     /// <param name="attached">Every page attached, in the order of the file.</param>
     /// <param name="rewritten">The pages written from the file, ordered by number, each of <paramref name="attached"/>.</param>
-    /// <param name="inheritance">What gives each page the attributes its own parents gave it.</param>
+    /// <param name="leftOut">
+    /// The numbers, ascending, of the pages of <paramref name="rewritten"/> whose <c>/Contents</c> is an array holding a reference
+    /// to nothing, which each is written without.
+    /// </param>
+    /// <param name="attachment">What gives each page the attributes its own parents gave it, and leaves its references to nothing out.</param>
     /// <param name="firstUtf8">
     /// The first page of <paramref name="rewritten"/>, by number, that written holds a UTF-8 text string, which a save's
     /// version follows; null for none.
     /// </param>
     public PageReattachment(
-        PdfReference parent, PdfDictionary root, PdfArray kids, PdfObjectId[] attached, PdfObjectId[] rewritten, IPageInheritance inheritance, PdfObjectId? firstUtf8)
+        PdfReference parent, PdfDictionary root, PdfArray kids, PdfObjectId[] attached, PdfObjectId[] rewritten, int[] leftOut, IPageAttachment attachment,
+        PdfObjectId? firstUtf8)
     {
         Parent = parent;
         Root = root;
         Kids = kids;
         _attached = attached;
         _rewritten = rewritten;
-        _inheritance = inheritance;
+        _leftOut = leftOut;
+        _attachment = attachment;
         FirstUtf8 = firstUtf8;
     }
 
@@ -114,22 +125,23 @@ internal sealed class PageReattachment
     }
 
     /// <summary>
-    /// Gives <paramref name="page"/>, as the file holds it, as the save writes it: its entries in their order, the attributes
-    /// it inherited that it lacks after them, and <see cref="Parent"/> as its <c>/Parent</c>. The dictionary is the one each
-    /// call fills again, valid until the next.
+    /// Gives <paramref name="page"/>, object <paramref name="number"/> as the file holds it, as the save writes it: its entries
+    /// in their order, its <c>/Contents</c> array without the references to nothing it held, the attributes it inherited that
+    /// it lacks after them, and <see cref="Parent"/> as its <c>/Parent</c>. The dictionary is the one each call fills again,
+    /// valid until the next.
     /// </summary>
-    public PdfDictionary Written(PdfDictionary page)
+    public PdfDictionary Written(int number, PdfDictionary page)
     {
         var written = _scratch.Take(Room(page));
-        Fill(page, written);
+        Fill(number, page, written);
         return written;
     }
 
     /// <summary>Gives <paramref name="page"/> as <see cref="Written"/> does, into a new dictionary of its own.</summary>
-    public PdfDictionary Copy(PdfDictionary page)
+    public PdfDictionary Copy(int number, PdfDictionary page)
     {
         var copy = new PdfDictionary(Room(page));
-        Fill(page, copy);
+        Fill(number, page, copy);
         return copy;
     }
 
@@ -160,14 +172,19 @@ internal sealed class PageReattachment
         return root;
     }
 
-    private void Fill(PdfDictionary page, PdfDictionary written)
+    private void Fill(int number, PdfDictionary page, PdfDictionary written)
     {
         foreach (var (key, value) in page)
         {
             written.Set(key, value);
         }
 
-        _inheritance.Give(page, written);
+        if (Array.BinarySearch(_leftOut, number) >= 0 && page.GetRaw(PdfName.Contents) is PdfArray contents)
+        {
+            written.Set(PdfName.Contents, _attachment.LeaveOut(contents));
+        }
+
+        _attachment.Give(page, written);
         written.Set(PdfName.Parent, Parent);
     }
 }

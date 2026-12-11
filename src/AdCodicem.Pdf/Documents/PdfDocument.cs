@@ -703,7 +703,7 @@ public sealed partial class PdfDocument : IDisposable
             return reattachment.ExpandedRoot();
         }
 
-        return value is PdfDictionary page && !_changes!.TryGet(number, out _) && reattachment.Rewrites(number) ? reattachment.Copy(page) : value;
+        return value is PdfDictionary page && !_changes!.TryGet(number, out _) && reattachment.Rewrites(number) ? reattachment.Copy(number, page) : value;
     }
 
     /// <summary>

@@ -136,6 +136,26 @@ public sealed class RepairHostileTests
     /// </summary>
     private static readonly TimeSpan ChainTime = TimeSpan.FromMilliseconds(1500);
 
+    /// <summary>The orphans under the node whose resources, written in it, weigh.</summary>
+    private const int HeavyOrphans = 20_000;
+
+    /// <summary>The fonts the node's resources name, some 300 KB written.</summary>
+    private const int HeavyFonts = 20_000;
+
+    /// <summary>
+    /// The most the repaired file may weigh, against the file repaired, for orphans under a node whose resources weigh: 1.3
+    /// times measured on 2026-12-11 for a rebuild, 2.3 for an update, which copies the file. A copy of the resources in each
+    /// orphan writes some 6 GB, 3,000 times the file.
+    /// </summary>
+    private const double HeavyGrowth = 4;
+
+    /// <summary>
+    /// The processor time the application of a repair of <see cref="HeavyOrphans"/> orphans under a node whose resources
+    /// weigh may take: 0.5 to 0.8 s measured on 2026-12-11; the resources looked through for a reference to nothing once a
+    /// page rather than once a repair took 9 to 11 s.
+    /// </summary>
+    private static readonly TimeSpan HeavyTime = TimeSpan.FromSeconds(5);
+
     public static TheoryData<PdfRepairMode> Modes => [PdfRepairMode.Conservative, PdfRepairMode.Rebuild];
 
     /// <summary>Orphans attached again under the root in each mode, and gathered under a new root by a rebuild.</summary>
@@ -365,6 +385,37 @@ public sealed class RepairHostileTests
         walk.PageCount.Should().Be(ChainPages + 1);
         saved.GetObject(walk.PageIndexes.Single(entry => entry.Value == ChainPages).Key).AsDictionary()!.GetInteger(PdfName.Rotate)
             .Should().Be(90, "the chain's top node gives its rotation to the last page");
+    }
+
+    [Theory]
+    [MemberData(nameof(HeldOrphanCases))]
+    public void Orphans_under_a_node_whose_resources_weigh_name_one_copy_of_them_whatever_their_number(bool lostRoot, PdfRepairMode mode)
+    {
+        var fonts = string.Concat(Enumerable.Range(0, HeavyFonts).Select(index => $"/F{index} 3 0 R "));
+        var builder = new TestPdfBuilder()
+            .WithObject(1, lostRoot ? "<< /Type /Catalog /Pages 9 0 R >>" : "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 7 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
+            .WithObject(4, $"<< /Type /Pages /Kids [] /Count 0 /Resources << /Font << {fonts}>> >> >>");
+
+        for (var index = 0; index < HeavyOrphans; index++)
+        {
+            builder.WithObject(10 + index, "<< /Type /Page /Parent 4 0 R /MediaBox [0 0 200 200] >>");
+        }
+
+        var input = builder.BuildClassic(1, trailerEntries: Id);
+        using var document = PdfDocument.Open(input);
+        var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
+
+        var plan = repairer.Analyze(document, cancellationToken: Token);
+
+        var (_, time, report) = Measured(() => repairer.Apply(plan, Stream.Null, cancellationToken: Token));
+
+        report.Applied.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree);
+        report.Losses.Should().NotContain(loss => loss.PageIndex != null, "the pages draw with all they inherited");
+        time.Should().BeLessThan(HeavyTime, $"the resources the {HeavyOrphans:N0} pages ({(lostRoot ? "lost root" : "orphans")}, {mode}) name are looked through once");
+        ((double)report.BytesWritten / input.Length).Should().BeLessThan(
+            HeavyGrowth, $"the {HeavyOrphans:N0} pages ({(lostRoot ? "lost root" : "orphans")}, {mode}) name the resources they inherit, written once (#853)");
     }
 
     /// <summary>

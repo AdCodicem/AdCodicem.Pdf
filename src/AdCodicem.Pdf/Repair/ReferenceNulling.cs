@@ -58,7 +58,7 @@ internal static class ReferenceNulling
             return null;
         }
 
-        if (!HoldsDangling(document, contents))
+        if (Dangling(document, contents) == 0)
         {
             return null;
         }
@@ -75,7 +75,7 @@ internal static class ReferenceNulling
     /// </summary>
     internal static PdfArray? LeaveOutOfContentArray(PdfDocument document, PdfArray contents, ref int nulled)
     {
-        if (!HoldsDangling(document, contents))
+        if (Dangling(document, contents) == 0)
         {
             return null;
         }
@@ -85,18 +85,20 @@ internal static class ReferenceNulling
         return copy;
     }
 
-    /// <summary>Whether an item of <paramref name="contents"/> is a reference that names nothing the document can read.</summary>
-    private static bool HoldsDangling(PdfDocument document, PdfArray contents)
+    /// <summary>The items of <paramref name="contents"/> that are references naming nothing the document can read.</summary>
+    internal static int Dangling(PdfDocument document, PdfArray contents)
     {
+        var dangling = 0;
+
         for (var index = 0; index < contents.Count; index++)
         {
             if (contents[index] is PdfReference reference && Dangles(document, reference))
             {
-                return true;
+                dangling++;
             }
         }
 
-        return false;
+        return dangling;
     }
 
     /// <summary>
