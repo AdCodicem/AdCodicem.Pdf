@@ -4359,15 +4359,16 @@ public class ObjectRuleTests
         // recursion goes, some 110 KB on first run, with no probe on the way, past the end of the stack: the process ended.
         // They ask the thread for room before each level: the first load of each walk reads as null, object 100 the first,
         // which stream 3's /Length names; the document reports it once, however many walks and validations are cut there
-        // (#312).
+        // (#312). The orphan rule, which reads every object the rebuilt index holds, would load the chains before the walks.
         var file = StartxrefAtTheHeader(DeepStack(60, 60, 61));
+        var validator = WithoutOrphanRule.Validator;
 
         var (first, second, cuts) = Stacks.Run(Stacks.Large, () =>
         {
             using var document = PdfDocument.Open(file);
-            new PdfValidator().Validate(document);
-            var first = NearTheProbe(-40, () => new PdfValidator().Validate(document));
-            var second = NearTheProbe(-40, () => new PdfValidator().Validate(document));
+            validator.Validate(document);
+            var first = NearTheProbe(-40, () => validator.Validate(document));
+            var second = NearTheProbe(-40, () => validator.Validate(document));
             return (first, second, WalkCuts(document));
         });
 

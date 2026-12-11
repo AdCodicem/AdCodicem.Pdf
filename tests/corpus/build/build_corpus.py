@@ -427,16 +427,20 @@ THIRD_PARTY_DAMAGES = (
     # The cut falls inside the /Info dictionary's /Author string, past the last stream: what ends there is a string,
     # and the dictionary around it, never closed.
     # The tail took the page's content stream: a rebuild writes the page blank, and the loss it reports names the page.
+    # It took the page tree's root too, which the catalog's /Pages names: the page it listed is orphaned.
     ("documents/form/reportlab-subscription-form.pdf", "truncated-tail", "MIT (derived from our own document)",
-     {"requiredDiagnostics": ["xref.rebuilt", "syntax.truncated-object"]}),
+     {"requiredDiagnostics": ["xref.rebuilt", "syntax.truncated-object"],
+      "findings": ["file.eof-missing", "file.startxref-missing", "object.reference-missing", "page-tree.page-orphaned"]}),
     ("documents/report/qpdf-objstm-report.pdf", "no-xref", "MIT (derived from our own document)", {}),
     ("vendor/us-federal/indesign-irs-pub1-russian.pdf", "junk-prefix",
      "Public domain (derived from a US federal government work, 17 U.S.C. 105)", {}),
     # The cut falls inside the dictionary of a CCITT image, before its stream keyword: no stream runs past the end of the
-    # file, and what ends there is a dictionary never closed.
+    # file, and what ends there is a dictionary never closed. It takes the page tree's root, which the catalog's /Pages
+    # names: the pages it listed are orphaned.
     ("vendor/us-federal/finereader8-frb-sr0115-examiner-guidance.pdf", "truncated-tail",
      "Public domain (derived from a document of the Board of Governors of the Federal Reserve System)",
-     {"requiredDiagnostics": ["xref.rebuilt", "syntax.truncated-object"]}),
+     {"requiredDiagnostics": ["xref.rebuilt", "syntax.truncated-object"],
+      "findings": ["file.eof-missing", "file.startxref-missing", "object.reference-missing", "page-tree.page-orphaned"]}),
     ("vendor/opf-format-corpus/reader10-openoffice32-annotated-object-streams.pdf", "shifted-offsets",
      "CC0 1.0 (derived from an Open Preservation Foundation format-corpus document)", {}),
     ("vendor/opf-format-corpus/calibre090-podofo-lorem-ipsum-ebook.pdf", "lying-length",
@@ -449,17 +453,13 @@ THIRD_PARTY_DAMAGES = (
      "Public domain (derived from a US federal government work, 17 U.S.C. 105)",
      {"requiredDiagnostics": ["xref.rebuilt", "stream.length-invalid", "filter.failed", "object-stream.unreadable"],
       "findings": ["xref.entry-broken", "xref.object-stream-broken", "object.key-missing", "object.value-type-wrong",
-                   "stream.end-unconfirmed"],
-      "unsupported": "#865: the page tree's nodes lie in the zeroed block, and the library gathers none of the 49 pages "
-                     "under another root yet: a repair in either mode, a rewrite and an update all hand back a document "
-                     "without them, where poppler finds them by its own scan",
-      "unsupportedTests": ["Repaired_documents_match_their_original",
-                           "Poppler_counts_the_pages_and_extracts_the_text_of_an_update_as_of_the_original",
+                   "page-tree.page-orphaned", "stream.end-unconfirmed"],
+      "unsupported": "#869: the page tree's nodes lie in the zeroed block, and a plain rewrite or update writes what the "
+                     "reader reads, a catalog whose /Pages names nothing, where poppler finds the 49 pages by its own scan; "
+                     "a repair gathers them under a new root (#865)",
+      "unsupportedTests": ["Poppler_counts_the_pages_and_extracts_the_text_of_an_update_as_of_the_original",
                            "A_rewritten_document_reads_no_worse_than_its_original_and_its_structure_with_no_complaint",
-                           "Qpdf_and_poppler_read_a_document_rewritten_in_pdf_2_0_as_they_read_the_original",
-                           "A_repaired_document_has_the_pages_of_its_original_or_its_own",
-                           "Pdfinfo_counts_the_pages_of_the_original_or_the_library_s_count_in_a_repaired_document",
-                           "Repaired_text_is_the_originals"]}),
+                           "Qpdf_and_poppler_read_a_document_rewritten_in_pdf_2_0_as_they_read_the_original"]}),
 )
 
 

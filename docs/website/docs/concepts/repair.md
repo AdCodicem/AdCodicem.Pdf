@@ -83,6 +83,15 @@ repair is:
   tree is derived again anyway — and then every such page is, those past the validation's cap of findings included. It
   keeps what it inherited from the nodes above it: a light value, a media box or a rotation, is written into it, and one
   that weighs, a resources dictionary naming many fonts, once, as an object of its own that every page taking it names.
+  Such a page is found in a damaged index too — one the reader rebuilt, or one an object stream it could read only in
+  part leaves — among the objects that index holds, and one an update deleted is not among them.
+
+Where the damage to the index took part of the page tree with it — its root, a node, or a node's array of kids, whose
+entry leads to nothing the reader can read — no rule of the tree's own says so: what lay below is unknown to the walk.
+The pages it listed are found nonetheless, as pages nothing reaches, and the tree is derived again: the first of their
+findings justifies it, and the plan attaches every one of them. Beside a lost node, the tree keeps its root and its
+shape, the kid that named nothing reported as a lost page, and the pages are attached at its end, in either mode. Beside
+a lost root, they are gathered under a new one, which only a rebuild does.
 - **Needs a rebuild.** The remedy needs bytes to move, which a conservative repair cannot do (see below).
 - **Removed by the caller.** The caller took the remedy out of the plan.
 
@@ -130,8 +139,8 @@ Two guarantees follow from it:
 
 The price is what an update cannot do. A remedy that needs bytes to move — junk before the header, a header that does not
 start the file — cannot land in an update: the report leaves its finding alone and says that a rebuild would apply it.
-The same holds where the page tree's root is lost with the damage: only a rebuild, which writes each object afresh,
-gathers the pages it held. And the damaged bytes stay where they were: a stream the file was cut inside is still cut in
+The same holds where the page tree's root is lost with the damage, the file lacking it or its index leading to nothing
+there: only a rebuild, which writes each object afresh, gathers the pages it held. And the damaged bytes stay where they were: a stream the file was cut inside is still cut in
 the original's bytes, and a tool that reads them, as qpdf does, still warns about it.
 
 When the index has to be written again, the update appends a cross-reference section of its own, which names each

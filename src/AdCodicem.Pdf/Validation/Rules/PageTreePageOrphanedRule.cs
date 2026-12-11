@@ -17,11 +17,20 @@ namespace AdCodicem.Pdf.Validation.Rules;
 /// one.
 /// </para>
 /// <para>
-/// It inspects every object the file's index holds in use — those an object stream holds together, stream by stream —, but
-/// those one of the reader's limits cut, and reads no content. It does so only where that index is
-/// sound and whole — the chain read to its end, every entry leading to its object, every object stream readable, the
-/// page tree read whole —: elsewhere loading an object may rebuild the index and bring back what an update deleted,
-/// and a page the tree seems not to list may lie below a node the reader could not produce.
+/// It inspects every object the index the reader reads with holds in use — those an object stream holds together, stream
+/// by stream —, but those one of the reader's limits cut, and reads no content, nor any other object: the chain's index, as
+/// the reader corrected it, or the one a rebuild made by scanning the file, which the reader settles before the first rule
+/// and no read changes since. Reading an object no index holds could bring back what an update deleted; a rebuild frees
+/// what the sections it can trust freed, though its scan found the object again (#866). A page the tree does not list
+/// because the index lost what listed it — the root, a node, or a node's array of kids — is reported so, and the repair
+/// gathers it again (#865).
+/// </para>
+/// <para>
+/// It inspects nothing where a guard kept part of the index or of the tree from the reader — the chain cut short, a section
+/// a limit cut or hid, the index full, an object stream cut before its members, an entry left unchecked, or a node, a page,
+/// an array of kids or the catalog a limit cut —, nor in an encrypted document, whose object streams it cannot read: a page
+/// the tree seems not to list may lie below what is hidden, and one the index seems to hold may be one an update the guard
+/// hid deleted.
 /// </para>
 /// </remarks>
 internal sealed class PageTreePageOrphanedRule : IValidationRule
@@ -37,12 +46,12 @@ internal sealed class PageTreePageOrphanedRule : IValidationRule
     {
         var tree = context.PageTree;
 
-        if (tree.Partial || !IsIndexSound(context) || context.Document.Reader.ChainIndex is not { } index)
+        if (tree.CutByGuard || HiddenByGuard(context))
         {
             return;
         }
 
-        var numbers = index.CopyNumbers();
+        var numbers = context.Document.Reader.Index.CopyNumbers();
         Array.Sort(numbers);
 
         // The objects an object stream holds are read together, stream by stream, before those written directly: read in
@@ -67,7 +76,7 @@ internal sealed class PageTreePageOrphanedRule : IValidationRule
 
             foreach (var (_, _, number) in packed)
             {
-                // Looked up again for each object: one read meanwhile may make the reader copy the chain's index.
+                // Looked up again for each object: one read meanwhile may relocate an entry.
                 if (Inspected(context, tree, number, out var entry) && IsPage(context, number, entry, out var parent))
                 {
                     (found ??= []).Add((number, parent));
@@ -116,14 +125,14 @@ internal sealed class PageTreePageOrphanedRule : IValidationRule
     }
 
     /// <summary>
-    /// Determines whether object <paramref name="number"/> is one to inspect — in use in the chain's index, and neither a page
-    /// nor a node of the tree —, and gives its entry there.
+    /// Determines whether object <paramref name="number"/> is one to inspect — in use in the index the reader reads with, and
+    /// neither a page nor a node of the tree —, and gives its entry there.
     /// </summary>
     private static bool Inspected(ValidationContext context, PageTreeWalk tree, int number, out XRefEntry entry)
     {
         entry = default;
         return number > 0 && !tree.IsPage(number) && !tree.Nodes.Contains(number) &&
-            context.Document.Reader.ChainIndex?.TryGet(number, out entry) == true && entry.Kind != XRefEntryKind.Free;
+            context.Document.Reader.Index.TryGet(number, out entry) && entry.Kind != XRefEntryKind.Free;
     }
 
     /// <summary>
@@ -149,30 +158,30 @@ internal sealed class PageTreePageOrphanedRule : IValidationRule
     }
 
     /// <summary>
-    /// Determines whether the file's own index is sound and whole, so that loading any object it holds reads what the
-    /// file wrote and rebuilds nothing.
+    /// Determines whether one of the reader's guards kept part of the index from it — the chain cut short, or a section a limit
+    /// cut or hid, what an older section deletes then unknown; the index full, or an object stream cut before its members —,
+    /// or the probe could not check part of it: an entry whose header runs past a limit, or the object streams of an encrypted
+    /// document.
     /// </summary>
-    private static bool IsIndexSound(ValidationContext context)
+    private static bool HiddenByGuard(ValidationContext context)
     {
-        var structure = context.Structure;
+        var reader = context.Document.Reader;
 
-        if (!structure.ChainRead || structure.ChainCutAt >= 0 || structure.LoopOffset >= 0 || context.Document.WasRepaired)
+        if (reader.ChainStoppedByGuard || reader.ObjectsLeftOutByGuard)
         {
-            return false;
+            return true;
         }
 
-        // A naming again reads nothing: what it names is judged where it was read, or looked for (#156).
-        foreach (var section in structure.Sections)
+        foreach (var section in context.Structure.Sections)
         {
-            if (section.State is not (XRefSectionState.Read or XRefSectionState.Relocated or XRefSectionState.NamedAgain) ||
-                section.Incomplete || section.CutByLimit || section.ChainHiddenByGuard is not null)
+            if (section.CutByLimit || section.ChainHiddenByGuard is not null)
             {
-                return false;
+                return true;
             }
         }
 
-        // What the probe counted, not what it wrote: an entry past the room the report had is as broken (#168).
-        var probe = context.Probe;
-        return probe.Broken.Total == 0 && probe.BrokenObjectStreams.Count == 0 && probe.NotChecked.Total == 0;
+        // What the probe counted, not what it wrote (#168): an object stream an encrypted document holds, which the reader
+        // does not decrypt, may hold the nodes that list the pages.
+        return context.Probe.NotChecked.Total != 0;
     }
 }

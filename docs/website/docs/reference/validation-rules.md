@@ -139,7 +139,7 @@ object nothing reachable refers to is not judged by them.
 | `page-tree.parent-wrong` | Warning | A node or a page has no `/Parent`, or one that is not the node listing it; or the root has one (Tables 29 and 30). The reader, as qpdf, walks the tree through `/Kids` and inherits along that path. | The page tree |
 | `page-tree.mediabox-invalid` | Warning | A page has no `/MediaBox`, its own or inherited, or one that is not four numbers enclosing an area (Table 30, 7.9.5): its size is unknown, and qpdf gives it a US Letter sheet's. Any two opposite corners make a rectangle, so a box written from its upper corner is sound. Missing, reported for each page; malformed, where it is written. | The page tree, and each media box |
 | `page-tree.resources-missing` | Warning | A page has no `/Resources`, its own or inherited (Table 30), where an empty dictionary says it uses none. | The page tree |
-| `page-tree.page-orphaned` | Information | An object of `/Type /Page`, with a `/Parent` or a `/Contents`, that the page tree does not list: no reader shows it. Nothing forbids one — an edit leaves them —; a marked-content property list typed `/Page`, as DocuSign writes, is not a page. Judged only where the file's own index is sound and whole — no section lost, cut, or whose `/Prev` or `/XRefStm` one of the reader's limits hid, with the sections it names ([#263]) — and the tree was read whole — no part of it left unread or cut by one of the reader's limits —, since elsewhere loading an object may bring back what an update deleted, and a page the tree seems not to list may lie past a cut. | Every object the file's index holds in use, once each, without its content |
+| `page-tree.page-orphaned` | Information | An object of `/Type /Page`, with a `/Parent` or a `/Contents`, that the page tree does not list: no reader shows it. Nothing forbids one — an edit leaves them —; a marked-content property list typed `/Page`, as DocuSign writes, is not a page. Judged over the objects the index the reader reads with holds — the file's own, or the one a rebuild made, which frees what the updates it can trust deleted —, no other object read, since reading one may bring back what an update deleted; a page below a node, a root or an array of kids the index lost is reported so ([#865]). Not judged where one of the reader's limits kept part of the index or the tree from it — a section cut, or whose `/Prev` or `/XRefStm` a limit hid, with the sections it names ([#263]), the chain stopped, the index full, an object stream cut, an entry left unchecked, a part of the tree cut or left unindexed —, nor in an encrypted document whose object streams it cannot read, since a page the tree seems not to list may lie past the cut. | Every object the index the reader reads with holds in use, once each, without its content |
 
 The page tree is walked once from the catalog's `/Pages`, through `/Kids`, as qpdf walks it: a node is a dictionary
 with a `/Kids` array or of `/Type /Pages`, any other dictionary the tree lists is a page, and pages are counted as the
@@ -167,7 +167,8 @@ nothing, the `12` of `12 0 R`, an array cut short —, as is one that names an o
 neither absent nor judged, the other corners judged, and a dictionary whose `/Kids` is so unknown is a node, whose
 missing `/Count` is judged only where it says it is one, how many pages lie below it unknown. An array of kids of its own such a node names, read whole, is not cut with it: another node naming it
 has its `/Count` judged. A cut leaves the tree read in part, and `page-tree.page-orphaned` does not
-run.
+run. A root, a kid or an array of kids the index holds and the reader could not produce leaves the tree read in part too,
+the counts above it unjudged, but no limit cut it: `page-tree.page-orphaned` runs, and reports the pages it listed.
 
 ### Streams
 
@@ -577,3 +578,4 @@ own.
 [#353]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/353
 [#355]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/355
 [#591]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/591
+[#865]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/865

@@ -3,6 +3,7 @@ using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.IO.XRef;
 using AdCodicem.Pdf.Objects;
+using AdCodicem.Pdf.Validation;
 
 namespace AdCodicem.Pdf.Repair;
 
@@ -63,11 +64,11 @@ internal static class PageTreeRepair
 
         foreach (var remedy in remedies)
         {
-            if (remedy.Kind == PdfRepairRemedyKind.RederivePageTree)
-            {
-                rederive = true;
-            }
-            else if (remedy.Kind == PdfRepairRemedyKind.ReattachPage && remedy.Object is { } orphan)
+            rederive |= remedy.Kind == PdfRepairRemedyKind.RederivePageTree;
+
+            // A remedy an orphan's finding justifies attaches its page: its own, or the tree derived again where the index lost
+            // part of it (#865).
+            if (remedy.Finding.RuleId == PdfValidationRuleIds.PageTreePageOrphaned && remedy.Object is { } orphan)
             {
                 (orphans ??= new HashSet<int>(SeededComparer.Instance)).Add(orphan.Number);
             }
