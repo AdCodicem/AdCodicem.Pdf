@@ -150,9 +150,9 @@ internal static class ReferenceNulling
     /// records for it, or, in a rebuild, by noting its number in <paramref name="numbers"/>. Returns whether it left any out.
     /// </summary>
     /// <remarks>
-    /// The array holds a reference to nothing as recorded: <see cref="LossAccounting.ContentsPastTheCap"/> gave it for one
-    /// the file holds, and the one remedy that takes such a reference out of it — the <see cref="PdfRepairRemedyKind.NullReference"/>
-    /// of a finding the validation kept on it — keeps it off that list.
+    /// <see cref="LossAccounting.ContentsPastTheCap"/> gave the page for a reference to nothing the file holds; the edit
+    /// recorded since may hold it no more — an array that is a node's <c>/Kids</c> as well, reconstructed, which the
+    /// reattachment left it out of —, and the page has lost what it named all the same.
     /// </remarks>
     private static bool LeaveOut(
         PdfDocument document, PdfObjectId id, PdfObject value, PdfArray contents, bool rebuild, ref List<int>? numbers, ref int nulled)

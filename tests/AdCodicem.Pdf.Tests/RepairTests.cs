@@ -3133,6 +3133,46 @@ public sealed class RepairTests
         ContentsOfFirstPage(repaired).Should().ContainSingle().Which.Should().BeOfType<PdfReference>().Which.Resolved().Should().BeOfType<PdfStream>();
     }
 
+    [Fact]
+    public void A_conservative_repair_reports_lost_a_page_whose_content_array_is_a_node_s_kids_reconstructed_past_the_cap()
+    {
+        // Array 7 is node 2's /Kids and the /Contents of page 3 and of orphan 6; it lacks endobj and names object 99, which
+        // the file lacks. As kids, its items are reported as kids that are no page, not as references to nothing: its endobj
+        // finding is kept, before the 1,100 names holding a null character that fill the cap, and the array, reconstructed,
+        // is in the change set when the pass past the cap comes to it, the attachment having left 99 out of it already. The
+        // page draws with the array written without 99, and is reported lost.
+        var file = new HandWrittenFile(version: "1.5");
+        var rows = new Dictionary<int, (int Type, long Field2, int Field3)>
+        {
+            [1] = (1, file.Object(1, "<< /Type /Catalog /Pages 2 0 R /Junk 98 0 R /Names2 20 0 R >>"), 0),
+            [2] = (1, file.Object(2, "<< /Type /Pages /Kids 7 0 R /Count 1 >>"), 0),
+            [3] = (1, file.Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> /Contents 7 0 R >>"), 0),
+            [4] = (1, file.Object(4, "<< /Length 5 >>\nstream\nBT ET\nendstream"), 0),
+            [6] = (1, file.Object(6, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> /Contents 7 0 R >>"), 0),
+        };
+        rows[7] = (1, file.Position, 0);
+        file.Raw("7 0 obj\n[3 0 R 99 0 R]\n");
+        rows[20] = (1, file.Object(20, $"[{string.Concat(Enumerable.Range(100, 1100).Select(number => $"{number} 0 R "))}]"), 0);
+
+        for (var number = 100; number < 1200; number++)
+        {
+            rows[number] = (1, file.Object(number, "<< /A#00 1 >>"), 0);
+        }
+
+        file.CrossReferenceStream(1300, 1301, rows, $"/Root 1 0 R {Id}");
+        using var document = PdfDocument.Open(file.Bytes);
+        var plan = Conservative.Analyze(document, cancellationToken: Token);
+        plan.Validation.SuppressedCount.Should().BePositive();
+        plan.Remedies.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.ReconstructObject && remedy.Object!.Value.Number == 7);
+        var output = new MemoryStream();
+
+        var report = Conservative.Apply(plan, output, cancellationToken: Token);
+
+        report.Losses.Select(loss => loss.PageIndex).Should().Contain(0);
+        using var repaired = PdfDocument.Open(output.ToArray());
+        repaired.GetObject(new PdfObjectId(7)).Should().BeOfType<PdfArray>().Which.Should().NotContain(item => item is PdfReference && ((PdfReference)item).Id.Number == 99);
+    }
+
     /// <summary>The array of content streams the first page of <paramref name="document"/> draws with.</summary>
     private static PdfArray ContentsOfFirstPage(PdfDocument document)
     {
