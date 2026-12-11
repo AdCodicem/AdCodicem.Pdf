@@ -502,23 +502,32 @@ public sealed class PdfRepairer : IPdfRepairer
 
             if (conservative)
             {
+                // What the reader produced of an object stream it could read only in part is written again as an object of its
+                // own, read from the file as the save comes to it: a row naming the broken stream would send every other reader
+                // into data the reader itself read only in part, which one decodes otherwise — qpdf's header of garbage numbers
+                // (#856). A stream whose members a signed revision places stays named by its rows: its fault is left to a rebuild.
+                LeaveToTheSignedRevision(applied, leftAlone, stranded.LeftToSigned);
+
                 // The index written again drops each object the reader could not produce: defined as null in the update, every
-                // reference to it reads as the null it read as, and no index brings its broken row back (#821).
+                // reference to it reads as the null it read as, and no index brings its broken row back (#821) — but for a
+                // member of a stream left to the signed revision, whose rows stay as the file has them, the stream's fault with
+                // them.
+                unproduced = Outside(unproduced, stranded.LeftToSigned);
+
                 foreach (var (id, _, _) in unproduced)
                 {
                     document.SetObject(id, PdfNull.Instance);
                 }
 
-                // What the reader produced of an object stream it could read only in part is written again as an object of its
-                // own, read from the file as the save comes to it: a row naming the broken stream would send every other reader
-                // into data the reader itself read only in part, which one decodes otherwise — qpdf's header of garbage numbers
-                // (#856). A stream whose members a signed revision places stays named by its rows: its fault is left to a rebuild.
-                if (stranded.Members.Count > 0)
+                // Where no remedy still applied asks for the index, the update writes none of its own, and no member of a broken
+                // stream again, whose rows stay as the file has them: a repair that applies nothing writes nothing (#863).
+                rewriteIndex = AsksForTheIndex(applied);
+                options = options with { RewriteIndex = rewriteIndex };
+
+                if (rewriteIndex && stranded.Members.Count > 0)
                 {
                     document.RestateObjects(stranded.Numbers());
                 }
-
-                LeaveToTheSignedRevision(applied, leftAlone, stranded.LeftToSigned);
 
                 Carry(document, applied, leftAlone, rewriteIndex);
             }
@@ -548,6 +557,42 @@ public sealed class PdfRepairer : IPdfRepairer
             result.Diagnostics,
             revision,
             result.BytesWritten);
+    }
+
+    /// <summary>The objects of <paramref name="unproduced"/> no stream of <paramref name="streams"/> holds.</summary>
+    private static List<(PdfObjectId Id, long? Position, int Stream)> Outside(
+        List<(PdfObjectId Id, long? Position, int Stream)> unproduced, HashSet<int> streams)
+    {
+        if (streams.Count == 0)
+        {
+            return unproduced;
+        }
+
+        var kept = new List<(PdfObjectId Id, long? Position, int Stream)>(unproduced.Count);
+
+        foreach (var entry in unproduced)
+        {
+            if (!streams.Contains(entry.Stream))
+            {
+                kept.Add(entry);
+            }
+        }
+
+        return kept;
+    }
+
+    /// <summary>Whether one of <paramref name="applied"/> asks a conservative update to write the index again.</summary>
+    private static bool AsksForTheIndex(List<PdfRepairRemedy> applied)
+    {
+        foreach (var remedy in applied)
+        {
+            if (remedy.Kind is PdfRepairRemedyKind.RebuildIndex or PdfRepairRemedyKind.RecomputeSize or PdfRepairRemedyKind.AdoptCatalog)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool Contains(List<PdfRepairRemedy> remedies, PdfRepairRemedyKind kind)
@@ -626,7 +671,8 @@ public sealed class PdfRepairer : IPdfRepairer
     /// which an update that nulled them would change under the signature: their findings are left to a rebuild. Where the
     /// signed revision's view could not be read, its bytes stand for its rows: an object the file holds before its end is
     /// left as it is. A member of one of <paramref name="streams"/> the reader produced goes to <paramref name="stranded"/>
-    /// instead, under the same exception, which counts the stream of a member it leaves.
+    /// instead, under the same exception, which counts the stream of a member it leaves; a member a guard cut stays where its
+    /// row places it, as one a guard left out of the index does.
     /// </summary>
     private static void Look(
         PdfDocument document, PdfXRefTable index, PdfXRefTable? skipped, HashSet<int> named, HashSet<int> streams, SignedPart signed,
@@ -655,7 +701,9 @@ public sealed class PdfRepairer : IPdfRepairer
 
             var presence = document.Reader.GetPresence(number);
 
-            if (presence != ObjectPresence.Unproduced && !(broken && presence == ObjectPresence.Defined))
+            // A member a guard cut is the guard's as much as one it left out of the index: written again, the update would hold
+            // the value the guard truncated, where the limit lifted reads it whole. It stays where its row places it (#862).
+            if (presence != ObjectPresence.Unproduced && !(broken && presence == ObjectPresence.Defined && !document.Reader.IsCutAtLimit(number)))
             {
                 continue;
             }

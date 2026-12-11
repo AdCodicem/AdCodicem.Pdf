@@ -41,6 +41,7 @@ public class PikepdfRefereeTests(PythonRefereeContainer referee, RefereeOutput o
         ["documents/damaged/finereader8-frb-sr0115-examiner-guidance-truncated-tail.pdf"] = "the page tree's root went with the tail",
         ["documents/damaged/qpdf-objstm-report-no-xref.pdf"] = "its trailer went with its cross-reference stream, and qpdf's scan finds none",
         ["documents/damaged/reportlab-subscription-form-truncated-tail.pdf"] = "the page tree's root went with the tail",
+        ["documents/damaged/pdfmaker707-word-va-esig-developer-guide-zeroed-block.pdf"] = "the page tree's nodes went with the zeroed block",
     };
 
     private readonly PikepdfReferee _pikepdf = new(referee);

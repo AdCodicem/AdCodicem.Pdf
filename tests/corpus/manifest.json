@@ -1566,6 +1566,57 @@
       }
     },
     {
+      "file": "documents/damaged/pdfmaker707-word-va-esig-developer-guide-zeroed-block.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "The VA's 49-page Electronic Signature 1.0 developer guide (2006), from PDFMaker 7.0.7, damaged on purpose: zeroed block",
+      "useCase": "report",
+      "producer": "Acrobat PDFMaker 7.0.7 for Word, Acrobat Distiller 7.0.5 (Windows)",
+      "origin": "derived",
+      "license": "Public domain (derived from a US federal government work, 17 U.S.C. 105)",
+      "derivedFrom": {
+        "file": "vendor/opf-format-corpus/pdfmaker707-word-va-esig-developer-guide.pdf",
+        "transformation": "damage_zeroed_block"
+      },
+      "features": [
+        "object-streams",
+        "xref-stream",
+        "damage-zeroed-block"
+      ],
+      "expect": {
+        "clean": false,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [
+          "xref.rebuilt",
+          "stream.length-invalid",
+          "filter.failed",
+          "object-stream.unreadable"
+        ],
+        "findings": [
+          "xref.entry-broken",
+          "xref.object-stream-broken",
+          "object.key-missing",
+          "object.value-type-wrong",
+          "stream.end-unconfirmed"
+        ],
+        "unsupported": "#865: the page tree's nodes lie in the zeroed block, and the library gathers none of the 49 pages under another root yet: a repair in either mode, a rewrite and an update all hand back a document without them, where poppler finds them by its own scan",
+        "unsupportedTests": [
+          "Repaired_documents_match_their_original",
+          "Poppler_counts_the_pages_and_extracts_the_text_of_an_update_as_of_the_original",
+          "A_rewritten_document_reads_no_worse_than_its_original_and_its_structure_with_no_complaint",
+          "Qpdf_and_poppler_read_a_document_rewritten_in_pdf_2_0_as_they_read_the_original",
+          "A_repaired_document_has_the_pages_of_its_original_or_its_own",
+          "Pdfinfo_counts_the_pages_of_the_original_or_the_library_s_count_in_a_repaired_document",
+          "Repaired_text_is_the_originals"
+        ],
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
+      }
+    },
+    {
       "file": "documents/damaged/pyhanko-contract-signed-update-startxref-wrong.pdf",
       "builtBy": "build_corpus.py",
       "title": "The signed twin, then an update after the signature whose startxref names its object, not its table",

@@ -372,6 +372,20 @@ def damage_lying_length(data: bytes) -> bytes:
     return data[: match.start(1)] + replacement + data[match.end(1) :]
 
 
+def damage_zeroed_block(data: bytes) -> bytes:
+    """
+    Zero 32 KiB from byte 593,920, as a disk that lost a run of sectors does: in the VA's developer guide the block falls
+    inside the Flate data of object stream 403, whose header and first members stay readable and the rest does not —
+    the shape of PDFBOX-3947's Distiller file, which only the remote corpus holds (#856, #864). It takes too object streams
+    404 to 424 and the page tree's nodes, 427 to 432, whose pages no repair gathers again yet (#865).
+    """
+    return data[:ZEROED_AT] + bytes(ZEROED_LENGTH) + data[ZEROED_AT + ZEROED_LENGTH:]
+
+
+ZEROED_AT = 593_920
+ZEROED_LENGTH = 32 * 1024
+
+
 # Each damage: how it is done, the diagnostic codes the reader must report, whether the index is rebuilt, and
 # the validation findings the default profile must report (M02) — established from the damage itself, never by
 # the validator: cutting the tail takes the %%EOF marker and startxref with it.
@@ -392,6 +406,12 @@ DAMAGES = {
     # A wrong /Length is only noticed when the stream is actually read: that is the lazy reader working
     # as designed, so the acceptance test reads every object before checking the diagnostics.
     "lying-length": (damage_lying_length, ["stream.length-invalid"], False, ["stream.length-wrong"]),
+}
+
+# The damages whose place is one file's, applied to that file alone: each as DAMAGES gives one, its expectations those of
+# the file it is written for.
+SOURCE_DAMAGES = {
+    "zeroed-block": (damage_zeroed_block, [], False, []),
 }
 
 # The same damage applied to documents other producers wrote (M05): repair can only be compared with an original where the
@@ -421,6 +441,25 @@ THIRD_PARTY_DAMAGES = (
      "CC0 1.0 (derived from an Open Preservation Foundation format-corpus document)", {}),
     ("vendor/opf-format-corpus/calibre090-podofo-lorem-ipsum-ebook.pdf", "lying-length",
      "CC0 1.0 (derived from an Open Preservation Foundation format-corpus document)", {}),
+    # The block takes the end of object stream 403's data, past its header and first members, and from 404 on the objects
+    # the index places there — object streams and the page tree's nodes —, so that the index's entries lead to no object
+    # and a read rebuilds it. The last members the reader decodes of 403 run into the zeros, cut short: a structure
+    # element lacks the keys it requires.
+    ("vendor/opf-format-corpus/pdfmaker707-word-va-esig-developer-guide.pdf", "zeroed-block",
+     "Public domain (derived from a US federal government work, 17 U.S.C. 105)",
+     {"requiredDiagnostics": ["xref.rebuilt", "stream.length-invalid", "filter.failed", "object-stream.unreadable"],
+      "findings": ["xref.entry-broken", "xref.object-stream-broken", "object.key-missing", "object.value-type-wrong",
+                   "stream.end-unconfirmed"],
+      "unsupported": "#865: the page tree's nodes lie in the zeroed block, and the library gathers none of the 49 pages "
+                     "under another root yet: a repair in either mode, a rewrite and an update all hand back a document "
+                     "without them, where poppler finds them by its own scan",
+      "unsupportedTests": ["Repaired_documents_match_their_original",
+                           "Poppler_counts_the_pages_and_extracts_the_text_of_an_update_as_of_the_original",
+                           "A_rewritten_document_reads_no_worse_than_its_original_and_its_structure_with_no_complaint",
+                           "Qpdf_and_poppler_read_a_document_rewritten_in_pdf_2_0_as_they_read_the_original",
+                           "A_repaired_document_has_the_pages_of_its_original_or_its_own",
+                           "Pdfinfo_counts_the_pages_of_the_original_or_the_library_s_count_in_a_repaired_document",
+                           "Repaired_text_is_the_originals"]}),
 )
 
 
@@ -1321,7 +1360,7 @@ def build_damaged_documents(documents: list[dict], versions: dict[str, str]) -> 
     for source_file, name, license_, overrides in THIRD_PARTY_DAMAGES:
         original = by_file[source_file]
         source = ROOT / source_file
-        damage, codes, rebuild, findings = DAMAGES[name]
+        damage, codes, rebuild, findings = DAMAGES[name] if name in DAMAGES else SOURCE_DAMAGES[name]
         target = DAMAGED / f"{source.stem}-{name}.pdf"
         target.write_bytes(damage(source.read_bytes()))
         entries.append(damaged_entry(
