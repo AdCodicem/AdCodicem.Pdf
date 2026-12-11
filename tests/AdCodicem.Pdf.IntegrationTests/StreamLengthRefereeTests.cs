@@ -35,12 +35,15 @@ public class StreamLengthRefereeTests(RefereeContainer referee)
     /// PDFBox's zeroed object stream: a 32 KB block of zeros erased object 417's <c>endstream</c> and the objects after it;
     /// qpdf takes object 441's <c>endstream</c>, past the block, and reads 34,152 bytes, where the reader stops at the next
     /// object the index places, inside the block, and keeps the declared 1,302 — it took 441's too until #174 bounded its
-    /// search within the bytes it holds as past them.
+    /// search within the bytes it holds as past them. The VA developer guide zeroed at 593920 is the same shape, committed:
+    /// the block erased object 403's <c>endstream</c> and the objects after it; qpdf takes the first <c>endstream</c> past
+    /// the block, where the reader stops at object 404, which the index places inside it, and keeps the declared 896.
     /// </summary>
     private static readonly Dictionary<string, int[]> KnownDisagreements = new(StringComparer.Ordinal)
     {
         ["remote/opf-format-corpus/jhove-hul-35-pdfium-urban-planning-report.pdf"] = [695],
         ["remote/pdfbox/distiller6-zeroed-object-stream-pdfbox3947.pdf"] = [417],
+        ["documents/damaged/pdfmaker707-word-va-esig-developer-guide-zeroed-block.pdf"] = [403],
     };
 
     [Theory]

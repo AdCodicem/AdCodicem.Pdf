@@ -32,6 +32,13 @@ public class RevisionCopyRefereeTests(PythonRefereeContainer referee, RefereeOut
             {
                 var password = Corpus.Get(file).Expect.Password;
 
+                // pikepdf opens no file whose page tree it cannot find, and the manifest then records no page count for it.
+                if (Corpus.Get(file).Expect.Pages is null)
+                {
+                    leftOut.Add($"{file}: pikepdf finds no page tree in it");
+                    continue;
+                }
+
                 foreach (var copy in RevisionCopies.Write(output, file, "revision-pikepdf", leftOut))
                 {
                     var (pages, objects, warnings) = await _pikepdf.RevisionAsync(copy.Path, password);

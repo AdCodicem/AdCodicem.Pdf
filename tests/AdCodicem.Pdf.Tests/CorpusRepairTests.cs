@@ -117,6 +117,7 @@ public sealed partial class CorpusRepairTests
     public void Repaired_documents_match_their_original(string file)
     {
         var entry = Corpus.Get(file);
+        Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(Repaired_documents_match_their_original)), $"{entry.Name}: {entry.Expect.Unsupported}");
         var original = Corpus.Get(entry.DerivedFrom!.File);
         using var source = PdfDocument.Open(Corpus.Read(original.File), CorpusReadingTests.OptionsFor(original));
         var pages = PageTreeWalk.Run(source).PageCount;
