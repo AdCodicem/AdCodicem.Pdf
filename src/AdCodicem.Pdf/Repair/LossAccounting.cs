@@ -36,6 +36,12 @@ internal sealed class LossAccounting
 
     private PageContents? _contents;
 
+    /// <summary>
+    /// The arrays of content streams stored as objects of their own that a <see cref="PdfRepairRemedyKind.NullReference"/>
+    /// remedy names, by object number, each with the page that draws with it; null for none.
+    /// </summary>
+    private Dictionary<int, int>? _contentArrays;
+
     /// <summary>The reports of the document's diagnostics <see cref="Before"/> went through.</summary>
     private int _read;
 
@@ -56,6 +62,8 @@ internal sealed class LossAccounting
         // The reports the reading made so far: placing a loss on its page reads the page tree, which may add its own.
         accounting._read = accounting.Read(document, 0, ref monitor, placing: true);
 
+        accounting.FindContentArrays(document, plan, ref monitor);
+
         foreach (var exclusion in plan.LeftAlone)
         {
             if (exclusion.Reason == PdfRepairExclusionReason.NotRestorable)
@@ -69,6 +77,52 @@ internal sealed class LossAccounting
         }
 
         return accounting;
+    }
+
+    /// <summary>
+    /// Whether object <paramref name="number"/> is an array of content streams stored as an object of its own — a page's
+    /// <c>/Contents</c> names it — that a <see cref="PdfRepairRemedyKind.NullReference"/> remedy of the plan names: one whose
+    /// references to nothing are left out, as in an array the page holds itself, not written null (#848).
+    /// </summary>
+    public bool IsContentArray(int number) => _contentArrays?.ContainsKey(number) == true;
+
+    /// <summary>
+    /// Notes each object a <see cref="PdfRepairRemedyKind.NullReference"/> remedy of <paramref name="plan"/> names that is an
+    /// array a page's <c>/Contents</c> names, with the first page that draws with it, as a content stream pages share names
+    /// the first: the finding is the array's, which no page locates. The pages' contents are read only when a remedy names an
+    /// array that may list content streams — one that names an object the file holds that is no stream, as a stored
+    /// <c>/Annots</c> or <c>/Fields</c> does, is not one, though a page's <c>/Contents</c> name it: its references to nothing
+    /// are written null, as in any array, and the item that is no stream stays as the file wrote it.
+    /// </summary>
+    private void FindContentArrays(PdfDocument document, PdfRepairPlan plan, ref OperationMonitor monitor)
+    {
+        foreach (var remedy in plan.Remedies)
+        {
+            if (remedy is { Kind: PdfRepairRemedyKind.NullReference, Object: { } holder } &&
+                document.GetObject(holder) is PdfArray array && MayListContents(document, array) &&
+                Contents(document, ref monitor).PageOf(holder.Number) is { } page)
+            {
+                (_contentArrays ??= new(SeededComparer.Instance))[holder.Number] = page;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="array"/> may be an array of content streams: none of its references names an object the
+    /// document reads that is no stream. Each item is read once, as the remedy reads it.
+    /// </summary>
+    private static bool MayListContents(PdfDocument document, PdfArray array)
+    {
+        for (var index = 0; index < array.Count; index++)
+        {
+            if (array[index] is PdfReference reference && !ReferenceNulling.Dangles(document, reference) &&
+                document.GetObject(reference.Id) is not PdfStream)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -90,7 +144,7 @@ internal sealed class LossAccounting
 
         foreach (var remedy in applied)
         {
-            if (remedy.Kind == PdfRepairRemedyKind.NullReference && remedy.Finding.Location.PageIndex is { } page && (pages ??= new(SeededComparer.Instance)).Add(page))
+            if (remedy.Kind == PdfRepairRemedyKind.NullReference && PageOf(remedy) is { } page && (pages ??= new(SeededComparer.Instance)).Add(page))
             {
                 _losses.Add(PageLoss(page));
             }
@@ -127,6 +181,14 @@ internal sealed class LossAccounting
 
         return _losses;
     }
+
+    /// <summary>
+    /// The page a <see cref="PdfRepairRemedyKind.NullReference"/> remedy takes content from: the one its finding locates, or
+    /// the one that draws with the array of content streams it names.
+    /// </summary>
+    private int? PageOf(PdfRepairRemedy remedy) =>
+        remedy.Finding.Location.PageIndex ??
+        (remedy.Object is { } holder && _contentArrays is not null && _contentArrays.TryGetValue(holder.Number, out var page) ? page : null);
 
     /// <summary>The loss of what page <paramref name="page"/> drew with a reference to nothing, said once a page.</summary>
     internal static PdfRepairLoss PageLoss(int page) => new(
