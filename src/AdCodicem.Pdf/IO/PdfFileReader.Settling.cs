@@ -442,7 +442,8 @@ internal sealed partial class PdfFileReader
     /// <see cref="Validation.PdfValidationRuleIds.XRefOffsetImprecise"/> finding behind (#846). The entry's own offset
     /// otherwise: one the reader found, which names the header it found; or one where no header of the object starts as a
     /// load reads it, which the validator judges under another rule, or that <paramref name="reading"/> is too spent to
-    /// decide. The header is read as <see cref="PlaceHeader"/> reads it at the offset, and nothing is looked for near it.
+    /// decide. The header is read as <see cref="PlaceHeader"/> reads it at the offset, and nothing is looked for near it. An
+    /// entry before the header never reaches it: the section refuses one first.
     /// </summary>
     internal long HeaderStartOf(int number, XRefEntry entry, HeaderReading reading)
     {

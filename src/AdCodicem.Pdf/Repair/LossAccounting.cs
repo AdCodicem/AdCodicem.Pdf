@@ -88,20 +88,40 @@ internal sealed class LossAccounting
 
     /// <summary>
     /// Notes each object a <see cref="PdfRepairRemedyKind.NullReference"/> remedy of <paramref name="plan"/> names that is an
-    /// array a page's <c>/Contents</c> names, with that page: the finding is the array's, which no page locates. The pages'
-    /// contents are read only when a remedy names an array.
+    /// array a page's <c>/Contents</c> names, with the first page that draws with it, as a content stream pages share names
+    /// the first: the finding is the array's, which no page locates. The pages' contents are read only when a remedy names an
+    /// array that may list content streams — one that names an object the file holds that is no stream, as a stored
+    /// <c>/Annots</c> or <c>/Fields</c> does, is not one.
     /// </summary>
     private void FindContentArrays(PdfDocument document, PdfRepairPlan plan, ref OperationMonitor monitor)
     {
         foreach (var remedy in plan.Remedies)
         {
             if (remedy is { Kind: PdfRepairRemedyKind.NullReference, Object: { } holder } &&
-                document.GetObject(holder) is PdfArray &&
+                document.GetObject(holder) is PdfArray array && MayListContents(document, array) &&
                 Contents(document, ref monitor).PageOf(holder.Number) is { } page)
             {
                 (_contentArrays ??= new(SeededComparer.Instance))[holder.Number] = page;
             }
         }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="array"/> may be an array of content streams: none of its references names an object the
+    /// document reads that is no stream. Each item is read once, as the remedy reads it.
+    /// </summary>
+    private static bool MayListContents(PdfDocument document, PdfArray array)
+    {
+        for (var index = 0; index < array.Count; index++)
+        {
+            if (array[index] is PdfReference reference && !ReferenceNulling.Dangles(document, reference) &&
+                document.GetObject(reference.Id) is not PdfStream)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>

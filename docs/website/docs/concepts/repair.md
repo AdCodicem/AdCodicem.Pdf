@@ -116,7 +116,9 @@ gathers the pages it held. And the damaged bytes stay where they were: a stream 
 the original's bytes, and a tool that reads them, as qpdf does, still warns about it.
 
 When the index has to be written again, the update appends a cross-reference section of its own, which names each
-object at the first byte of its header, though the file's own index named the white space before it. In a signed file it
+object it lists at the first byte of its header, though the file's own index named the white space before it — but the
+rows of a signed revision, which it keeps as they are written, and, in a file whose white space runs on past twice its
+length of reading, a header too far to reach. In a signed file it
 keeps the signed revisions in the chain, so that every signature still covers the revision it signed, and lists only what
 differs from the newest signed revision's own index;
 [`PdfRepairReport.Revision`](../reference/api/AdCodicem.Pdf.Repair.PdfRepairReport.md) says exactly what that section
@@ -141,7 +143,8 @@ object of its own, in either mode —, a duplicate definition dropped, the pages
 counted that the page tree dropped — kids that named no page, or a page listed already, a loss of their own kind, `Page` —,
 unreferenced objects and leading bytes a rebuild left out. A loss that
 touches one page names it: a kid the page tree loses is named by the page it held in the damaged tree, and a page that
-drew with a reference to nothing by its index in the tree written, a tree derived again included.
+drew with a reference to nothing by its index in the tree written, a tree derived again included. Content that several
+pages share — a content stream, or an array of them stored as an object of its own — names the first of them.
 
 A page whose content could not be recovered is reported as such, never quietly written blank. A repair cannot bring back
 what the damage took; it can say exactly what that was.

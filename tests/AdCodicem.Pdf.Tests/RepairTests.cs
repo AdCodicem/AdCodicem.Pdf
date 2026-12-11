@@ -1860,6 +1860,22 @@ public sealed class RepairTests
         report.Losses.Should().NotContain(loss => loss.PageIndex != null, $"the page draws as it did ({mode})");
     }
 
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void An_array_a_page_names_as_its_contents_that_lists_no_stream_still_gets_null(PdfRepairMode mode)
+    {
+        // The second page's /Contents names object 7, an array that names a dictionary, as a stored /Annots does: no array of
+        // content streams, whose reference to nothing is written null as in any array, and no page walked to tell.
+        var input = TwoPages("7 0 R").WithObject(7, "[11 0 R 9 0 R]").WithObject(9, "<< /Type /Annot >>").BuildClassic(1, trailerEntries: Id);
+        using var document = PdfDocument.Open(input);
+        var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
+
+        var report = repairer.Apply(repairer.Analyze(document, cancellationToken: Token), new MemoryStream(), cancellationToken: Token);
+
+        report.Applied.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.NullReference && remedy.Object!.Value.Number == 7);
+        report.Losses.Should().NotContain(loss => loss.PageIndex != null, $"the array lists no content stream ({mode})");
+    }
+
     [Fact]
     public void A_content_array_of_its_own_is_copied_with_only_what_dangles_left_out()
     {

@@ -271,6 +271,39 @@ public sealed class SignedRepairTests
         CoversItsRevision(repaired, 0);
     }
 
+    [Fact]
+    public void A_signed_revision_whose_rows_name_the_white_space_before_each_header_is_not_restated_by_a_rewritten_index()
+    {
+        // Every row of the signed revision names the line feed before its object, and the update's /Size lies: the index the
+        // reader reads with takes the rows as written, which the section compares first, so that it restates none of them,
+        // though it would list each at its header (#846).
+        var input = SizeWritten(SignedThenUpdated(RowsShifted(SignedHistory.Signed(), -1)), 900);
+
+        var (report, repaired) = Repair(input, out var written);
+        using var disposal = repaired;
+
+        report.Revision.Should().Be(1);
+        AppendedRows(written, input.Length).Keys.Should().BeEquivalentTo([0, 6], "the signed revision's rows stay as it wrote them");
+        CoversItsRevision(repaired, 0);
+    }
+
+    [Fact]
+    public void A_signed_revision_whose_rows_name_the_white_space_before_each_header_is_not_restated_after_a_rebuild()
+    {
+        // Every row of the signed revision names the line feed before its object, and the update's startxref lies: the rebuilt
+        // index finds each header itself, a byte past the row, which names the same header all the same (#855).
+        var input = Damage.StartXRefWrong(SignedThenUpdated(RowsShifted(SignedHistory.Signed(), -1)));
+
+        var (report, repaired) = Repair(input, out var written);
+        using var disposal = repaired;
+
+        report.Revision.Should().Be(1);
+        var rows = AppendedRows(written, input.Length);
+        rows.Keys.Should().BeEquivalentTo([0, 6], "only the text field the update wrote again is placed elsewhere than the signed revision places it");
+        rows[6].Should().Be((Encoding.Latin1.GetString(input).LastIndexOf("6 0 obj", StringComparison.Ordinal), 0, 'n'));
+        CoversItsRevision(repaired, 0);
+    }
+
     [Theory]
     [InlineData(0, 1)]
     [InlineData(65_535, 65_535)]
@@ -712,6 +745,26 @@ public sealed class SignedRepairTests
         // Written in place, in as many digits as the file wrote, so that no offset moves.
         written = written.Length < end - at ? written.PadLeft(end - at, '0') : written;
         return Encoding.Latin1.GetBytes(text[..at] + written + text[end..]);
+    }
+
+    /// <summary>The file with every in-use entry of its first table moved by <paramref name="delta"/> bytes, written in place.</summary>
+    private static byte[] RowsShifted(byte[] bytes, int delta)
+    {
+        var text = Encoding.Latin1.GetString(bytes);
+        var free = text.IndexOf("0000000000 65535 f", text.IndexOf("\nxref", StringComparison.Ordinal), StringComparison.Ordinal);
+        var length = text.IndexOf('\n', free) + 1 - free;
+        var builder = new StringBuilder(text);
+
+        for (var row = free + length; text[row + 17] is 'n' or 'f'; row += length)
+        {
+            if (text[row + 17] == 'n')
+            {
+                var offset = long.Parse(text.AsSpan(row, 10), CultureInfo.InvariantCulture) + delta;
+                builder.Remove(row, 10).Insert(row, offset.ToString("D10", CultureInfo.InvariantCulture));
+            }
+        }
+
+        return Encoding.Latin1.GetBytes(builder.ToString());
     }
 
     /// <summary>The file with the entry its first table gives object <paramref name="number"/> a byte further, written in place.</summary>
