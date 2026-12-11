@@ -58,15 +58,18 @@ public sealed class PdfRepairReport
     /// </summary>
     /// <remarks>
     /// A conservative repair that writes the index again — its plan holds a <see cref="PdfRepairRemedyKind.RebuildIndex"/>,
-    /// <see cref="PdfRepairRemedyKind.RecomputeSize"/>, <see cref="PdfRepairRemedyKind.AdoptCatalog"/> or
-    /// <see cref="PdfRepairRemedyKind.DeriveId"/> — appends a section
+    /// <see cref="PdfRepairRemedyKind.RecomputeSize"/> or <see cref="PdfRepairRemedyKind.AdoptCatalog"/> — appends a section
     /// that lists every object and names as previous only the newest revision a signature's byte range reaches the end of,
     /// the file's own chain being what the damage broke: the repaired file's history then holds that revision and the ones
     /// before it, then the one appended; or, in a file no signature covers a revision of, the one appended alone, numbered
     /// 0. After a signed revision, the section lists only the objects that revision's own index places elsewhere or not at
     /// all, and lists free those it has in use that the damage lost, so that a validator that places a signature in the
     /// newest revision listing its dictionary still places it in the revision it signed. The bytes before it are kept,
-    /// every signature's among them, and each signature goes on covering the revision it signed.
+    /// every signature's among them, and each signature goes on covering the revision it signed. Any other conservative
+    /// repair appends an ordinary update, whose section names the file's newest by <c>/Prev</c>: the history is kept, and
+    /// the revision appended follows the file's. A <see cref="PdfRepairRemedyKind.DeriveId"/> is one of those, the
+    /// update's trailer carrying the identifier; alone, it writes the catalog again as read, so that the update lists an
+    /// object.
     /// </remarks>
     public int? Revision { get; }
 

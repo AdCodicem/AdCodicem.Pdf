@@ -31,7 +31,8 @@ namespace AdCodicem.Pdf.IO;
 /// </para>
 /// <para>
 /// Each read is a window the chain's records place; the number of revisions is bounded as the sections are, by
-/// <see cref="PdfReaderLimits.MaxXRefSectionCount"/>, and so is a history reconstructed from a rebuilt index's trailers.
+/// <see cref="PdfReaderLimits.MaxXRefSectionCount"/>, and so is a history reconstructed from a rebuilt index's trailers,
+/// whose cut the guard reports.
 /// </para>
 /// </remarks>
 internal static class RevisionHistoryReader
@@ -82,7 +83,7 @@ internal static class RevisionHistoryReader
     public static PdfRevisionHistory Read(PdfDocument document, PdfFileReader reader, List<PdfDiagnostic> reports)
     {
         var structure = reader.Structure;
-        var groups = structure.ChainRead ? GroupChain(reader, out var reliable) : GroupScanned(reader, out reliable);
+        var groups = structure.ChainRead ? GroupChain(reader, out var reliable) : GroupScanned(reader, reports, out reliable);
         ref var monitor = ref reader.Monitor;
         monitor.Start(PdfProgressStage.Enumerating, -1);
         var sections = 0L;
@@ -363,11 +364,16 @@ internal static class RevisionHistoryReader
     /// <summary>
     /// Reconstructs the revisions of a document whose index was rebuilt at opening from the trailers the rebuild's scan
     /// found — each <c>trailer</c> keyword and cross-reference stream a revision of its own, in the order of the file —, the
-    /// newest <see cref="PdfReaderLimits.MaxXRefSectionCount"/> of them: the history is no file's own, and not reliable. Each
-    /// stream is read where the scan found it, as the chain reads one, for where its data ends: the revision's end is searched
-    /// from there, as from a table's trailer.
+    /// newest <see cref="PdfReaderLimits.MaxXRefSectionCount"/> of them: the history is no file's own, and not reliable. Past
+    /// that bound, the guard reports <see cref="PdfDiagnosticCodes.LimitXRefSectionCount"/> at the newest trailer or stream
+    /// it leaves out, whose revision and the older ones the history lacks. Each stream is read where the scan found it, as the
+    /// chain reads one, for where its data ends: the revision's end is searched from there, as from a table's trailer.
     /// </summary>
-    private static List<Group> GroupScanned(PdfFileReader reader, out bool reliable)
+    /// <param name="reader">The reader.</param>
+    /// <param name="reports">Where the guard's report is collected.</param>
+    /// <param name="reliable">False: a reconstructed history is never reliable.</param>
+    /// <exception cref="PdfLimitExceededException">The bound was reached and the document opened to throw on one.</exception>
+    private static List<Group> GroupScanned(PdfFileReader reader, List<PdfDiagnostic> reports, out bool reliable)
     {
         reliable = false;
         var keywords = reader.ScannedTrailerKeywords;
@@ -382,7 +388,7 @@ internal static class RevisionHistoryReader
         {
             var group = new Group();
 
-            if (s < 0 || (k >= 0 && keywords[k] > streams[s]))
+            if (NewerIsKeyword(keywords, k, streams, s))
             {
                 var dictionary = keywords[k--];
                 group.AddScanned(new XRefSectionRecord("scan", dictionary - TrailerKeyword.Length, -1)
@@ -407,9 +413,32 @@ internal static class RevisionHistoryReader
             newestFirst.Add(group);
         }
 
+        // The bound left older trailers or streams out, the revisions of a file saved incrementally more often than it allows,
+        // whose chain could not be followed: a guard (invariant 12), reported at the newest it leaves out.
+        // The report is the history's, made once by the call that completes: the exception the document asked for is thrown
+        // here, before anything is read.
+        if (k >= 0 || s >= 0)
+        {
+            var message = reader.Guard.Describe(
+                PdfLimit.XRefSectionCount,
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The rebuild's scan found more than {CountText.Of(bound, "trailer or cross-reference stream", "trailers and cross-reference streams")}; the revision history holds the newest, and the older revisions were left out."));
+            var left = NewerIsKeyword(keywords, k, streams, s) ? keywords[k] - TrailerKeyword.Length : streams[s];
+            reader.Guard.ThrowIfAsked(PdfLimit.XRefSectionCount, message, left);
+            reports.Add(new PdfDiagnostic(PdfDiagnosticSeverity.Warning, PdfDiagnosticCodes.LimitXRefSectionCount, message, left));
+        }
+
         newestFirst.Reverse();
         return newestFirst;
     }
+
+    /// <summary>
+    /// Tells whether the newer of the trailer keyword at <paramref name="k"/> and the cross-reference stream at
+    /// <paramref name="s"/>, which the scan found, is the keyword; an index below zero stands for none left.
+    /// </summary>
+    private static bool NewerIsKeyword(IReadOnlyList<long> keywords, int k, IReadOnlyList<long> streams, int s) =>
+        s < 0 || (k >= 0 && keywords[k] > streams[s]);
 
     /// <summary>
     /// Finds where the revision whose last-written section is <paramref name="last"/> ends: just past the <c>%%EOF</c> that

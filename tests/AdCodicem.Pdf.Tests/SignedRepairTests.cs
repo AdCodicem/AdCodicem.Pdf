@@ -65,15 +65,46 @@ public sealed class SignedRepairTests
 
     /// <summary>
     /// The signed revision's own index faults, each written over in place: its trailer's <c>/Size</c>, an entry of its table a
-    /// byte off, its trailer's <c>/ID</c> of one string, its trailer's <c>/Root</c> written out of its key.
+    /// byte off, its trailer's <c>/Root</c> written out of its key.
     /// </summary>
     public static TheoryData<string, PdfRepairRemedyKind> SignedFaults => new()
     {
         { "size", PdfRepairRemedyKind.RecomputeSize },
         { "entry", PdfRepairRemedyKind.RebuildIndex },
-        { "id", PdfRepairRemedyKind.DeriveId },
         { "root", PdfRepairRemedyKind.AdoptCatalog },
     };
+
+    [Fact]
+    public void An_identifier_the_signed_revision_writes_wrong_is_answered_by_an_update_after_it()
+    {
+        // The trailer the reader reads with is the update's, whose /ID every update writes: the signed bytes need not change.
+        var input = Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(SignedHistory.Signed()).Replace("/Info 9 0 R", "/ID [(a)]  ", StringComparison.Ordinal));
+
+        var (report, repaired) = Repair(input);
+        using var disposal = repaired;
+
+        report.Applied.Should().ContainSingle(remedy => remedy.Kind == PdfRepairRemedyKind.DeriveId)
+            .Which.RequiresRebuild.Should().BeFalse("the update's own trailer answers the finding");
+        report.Revision.Should().Be(1, "the update follows the signed revision, the history kept");
+        CoversItsRevision(repaired, 0);
+    }
+
+    [Fact]
+    public void An_identifier_beside_a_catalog_the_signed_revision_lost_is_carried_by_the_catalog_the_reader_adopted()
+    {
+        // The catalog's remedy is left to a rebuild, the fault being the signed revision's; the catalog the reader adopted is
+        // written again to carry the identifier.
+        var text = Encoding.Latin1.GetString(SignedHistory.Signed());
+        var input = Encoding.Latin1.GetBytes(text.Replace("/Root 1 0 R", "/Rxxx 1 0 R", StringComparison.Ordinal).Replace("/Info 9 0 R", "/ID [(a)]  ", StringComparison.Ordinal));
+
+        var (report, repaired) = Repair(input);
+        using var disposal = repaired;
+
+        report.Applied.Should().ContainSingle(remedy => remedy.Kind == PdfRepairRemedyKind.DeriveId);
+        report.LeftAlone.Should().Contain(exclusion => exclusion.Reason == PdfRepairExclusionReason.NeedsRebuild && exclusion.Remedy!.Kind == PdfRepairRemedyKind.AdoptCatalog);
+        report.Revision.Should().Be(1);
+        CoversItsRevision(repaired, 0);
+    }
 
     [Theory]
     [MemberData(nameof(SignedFaults))]
@@ -86,8 +117,7 @@ public sealed class SignedRepairTests
         {
             "size" => SizeWritten(signed, 99),
             "entry" => EntryShifted(signed, 8),
-            "root" => Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(signed).Replace("/Root 1 0 R", "/Rxxx 1 0 R", StringComparison.Ordinal)),
-            _ => Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(signed).Replace("/Info 9 0 R", "/ID [(a)]  ", StringComparison.Ordinal)),
+            _ => Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(signed).Replace("/Root 1 0 R", "/Rxxx 1 0 R", StringComparison.Ordinal)),
         };
         using var document = PdfDocument.Open(input);
         var plan = Conservative.Analyze(document, cancellationToken: Token);
@@ -264,6 +294,90 @@ public sealed class SignedRepairTests
         rows[0].Should().Be((10, 65_535, 'f'), "object 0 heads the free list");
         repaired.GetObject(new Objects.PdfObjectId(10)).Should().BeOfType<Objects.PdfNull>();
         CoversItsRevision(repaired, 0);
+    }
+
+    [Fact]
+    public void An_object_the_signed_revision_holds_and_the_reader_cannot_produce_is_not_dropped_by_an_update_after_it()
+    {
+        // Object 10, which the signed revision's catalog names, leads to bytes that hold no object; the update's entry for
+        // its text field is a byte off. Nulling object 10 would change, after the signed revision, what the signature covers: it is left as it is.
+        var signed = Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(SignedHistory.Signed(extraObjects: "10: << /A 1 >>", catalogEntries: "/Extra 10 0 R "))
+            .Replace("10 0 obj", "%0 0 obj", StringComparison.Ordinal));
+        var input = UpdatedEntryShifted(SignedThenUpdated(signed));
+        using var document = PdfDocument.Open(input);
+        var output = new MemoryStream();
+
+        var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), output, cancellationToken: Token);
+
+        report.Applied.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.RebuildIndex, "the update's own fault is put right");
+        report.LeftAlone.Should().Contain(exclusion => exclusion.Reason == PdfRepairExclusionReason.NeedsRebuild && exclusion.Remedy!.Kind == PdfRepairRemedyKind.RebuildIndex);
+        report.Losses.Should().NotContain(loss => loss.Kind == PdfRepairLossKind.ObjectContent);
+        Encoding.Latin1.GetString(output.ToArray(), input.Length, (int)output.Length - input.Length).Should().NotContain("10 0 obj");
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(8)]
+    public void An_object_the_reader_cannot_produce_where_the_update_after_the_signed_revision_starts_is_dropped(int leading)
+    {
+        // Bytes before the header, where leading says so; then the signed revision, and an update whose first object, number
+        // 10, starts where the signed revision ends and leads to bytes that hold no object.
+        var unsigned = Encoding.Latin1.GetBytes(new string('x', leading) + Encoding.Latin1.GetString(SignedHistory.Signed()));
+        var signed = SignedFiles.Cover(unsigned, unsigned.Length);
+        var text = Encoding.Latin1.GetString(signed);
+        var previous = text[(text.LastIndexOf("startxref\n", StringComparison.Ordinal) + "startxref\n".Length)..].Split('\n')[0];
+        var update = new StringBuilder("%0 0 obj\n<< /A 1 >>\nendobj\n");
+        var table = signed.Length - leading + update.Length;
+        update.Append(CultureInfo.InvariantCulture, $"xref\n10 1\n{signed.Length - leading:D10} 00000 n \ntrailer\n<< /Size 11 /Root 1 0 R /Info 9 0 R /Prev {previous} >>\nstartxref\n{table}\n%%EOF\n");
+        var input = Encoding.Latin1.GetBytes(text + update);
+
+        var (report, repaired) = Repair(input);
+        using var disposal = repaired;
+
+        report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.ObjectContent)
+            .Which.Position.Should().Be(signed.Length, "the update after the signed revision starts where it ends, counted from the file's start");
+        repaired.GetObject(new Objects.PdfObjectId(10)).Should().BeOfType<Objects.PdfNull>();
+        CoversItsRevision(repaired, 0);
+    }
+
+    [Fact]
+    public void An_object_the_signed_revision_places_past_its_end_is_not_dropped_by_an_update_after_it()
+    {
+        // The signed revision's own row for object 10 names a place past the file's end; the update's entry for its text field
+        // is a byte off. The row is the signed revision's, wherever it points: nulling object 10 would change it.
+        var text = Encoding.Latin1.GetString(SignedHistory.Signed(extraObjects: "10: << /A 1 >>", catalogEntries: "/Extra 10 0 R "));
+        var free = text.IndexOf("0000000000 65535 f", text.IndexOf("\nxref", StringComparison.Ordinal), StringComparison.Ordinal);
+        var row = free + ((text.IndexOf('\n', free) + 1 - free) * 10);
+        var input = UpdatedEntryShifted(SignedThenUpdated(Encoding.Latin1.GetBytes(text[..row] + "0000099999" + text[(row + 10)..])));
+        using var document = PdfDocument.Open(input);
+        var output = new MemoryStream();
+
+        var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), output, cancellationToken: Token);
+
+        report.Applied.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.RebuildIndex, "the update's own fault is put right");
+        report.Losses.Should().NotContain(loss => loss.Kind == PdfRepairLossKind.ObjectContent);
+        Encoding.Latin1.GetString(output.ToArray(), input.Length, (int)output.Length - input.Length).Should().NotContain("10 0 obj");
+    }
+
+    [Fact]
+    public void An_object_an_update_after_the_signed_revision_defines_again_and_the_reader_cannot_produce_is_dropped()
+    {
+        // The signed revision and the update after it each define object 10 at bytes that hold no object. The row the reader
+        // reads with is the update's, not the signed revision's: the object is dropped, the signed revision's bytes kept.
+        var signed = Encoding.Latin1.GetString(SignedHistory.Signed(extraObjects: "10: << /A 1 >>", catalogEntries: "/Extra 10 0 R "))
+            .Replace("10 0 obj", "%0 0 obj", StringComparison.Ordinal);
+        var updated = Encoding.Latin1.GetString(SignedHistory.Update(Encoding.Latin1.GetBytes(signed), "10: << /B 1 >>"));
+        var at = updated.LastIndexOf("10 0 obj", StringComparison.Ordinal);
+        var input = Encoding.Latin1.GetBytes(updated[..at] + "%0 0 obj" + updated[(at + "10 0 obj".Length)..]);
+        using var document = PdfDocument.Open(input);
+        var output = new MemoryStream();
+
+        var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), output, cancellationToken: Token);
+
+        report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.ObjectContent).Which.Position.Should().Be(at);
+        output.ToArray().AsSpan(0, input.Length).SequenceEqual(input).Should().BeTrue("the signed bytes are kept");
+        using var repaired = PdfDocument.Open(output.ToArray());
+        repaired.GetObject(new Objects.PdfObjectId(10)).Should().BeOfType<Objects.PdfNull>();
     }
 
     [Fact]
@@ -606,6 +720,15 @@ public sealed class SignedRepairTests
         var text = Encoding.Latin1.GetString(bytes);
         var free = text.IndexOf("0000000000 65535 f", text.IndexOf("\nxref", StringComparison.Ordinal), StringComparison.Ordinal);
         var row = free + ((text.IndexOf('\n', free) + 1 - free) * number);
+        var offset = long.Parse(text.AsSpan(row, 10), CultureInfo.InvariantCulture);
+        return Encoding.Latin1.GetBytes(text[..row] + (offset + 1).ToString("D10", CultureInfo.InvariantCulture) + text[(row + 10)..]);
+    }
+
+    /// <summary>The file with the entry its last table gives object 6, the update's text field, a byte further, written in place.</summary>
+    private static byte[] UpdatedEntryShifted(byte[] bytes)
+    {
+        var text = Encoding.Latin1.GetString(bytes);
+        var row = text.IndexOf("\n6 1\n", text.LastIndexOf("\nxref", StringComparison.Ordinal), StringComparison.Ordinal) + "\n6 1\n".Length;
         var offset = long.Parse(text.AsSpan(row, 10), CultureInfo.InvariantCulture);
         return Encoding.Latin1.GetBytes(text[..row] + (offset + 1).ToString("D10", CultureInfo.InvariantCulture) + text[(row + 10)..]);
     }

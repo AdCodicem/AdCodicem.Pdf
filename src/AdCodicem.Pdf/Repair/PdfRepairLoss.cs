@@ -25,8 +25,10 @@ public sealed class PdfRepairLoss
 
     /// <summary>
     /// Gets the zero-based index of the page whose content the loss touches — its content stream cut short, not decoding, or
-    /// named by a reference to nothing, a resource it draws with likewise —, as the damaged document's page tree lists its
-    /// pages, a content stream several pages draw counted on the first; null when the loss touches no single page.
+    /// named by a reference to nothing, a resource it draws with likewise —, or the first page a kid of the page tree held
+    /// that the tree derived again leaves out, as the damaged document's page tree lists its pages — a kid that names no page
+    /// counted as one, a page or a node listed again counted again —, a content stream several pages draw counted on the
+    /// first; null when the loss touches no single page.
     /// </summary>
     public int? PageIndex { get; }
 
