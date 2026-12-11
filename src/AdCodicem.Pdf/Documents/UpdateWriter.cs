@@ -611,12 +611,17 @@ internal sealed class UpdateWriter : IPdfReferenceMap
     }
 
     /// <summary>
-    /// Lists every object the index holds that the revision does not write, where the reader found it: but for one the signed
-    /// revision's index <paramref name="chain"/> places there already, which a row would move into this revision.
+    /// Lists every object the index holds that the revision does not write, where the reader found it — at its header's first
+    /// byte, past the white space before it where a row of the file names that (<see cref="PdfFileReader.HeaderStartOf"/>) —:
+    /// but for one the signed revision's index <paramref name="chain"/> places there already, which a row would move into this
+    /// revision.
     /// </summary>
     /// <exception cref="PdfWriteException">The index places an object before the file's header, which no offset names.</exception>
     private void ListIndex(PdfChangeSet? changes, PdfObjectId catalogId, PdfXRefTable? chain)
     {
+        // What the headers read past the first window of each may consume, as the validator's probe of the entries reads them.
+        var reading = new HeaderReading(_reader.HeaderReadingAllowance);
+
         foreach (var (number, entry) in _reader.Index)
         {
             // The packet the plan writes in place of the file's stream is written again; the information dictionary it writes is
@@ -635,7 +640,7 @@ internal sealed class UpdateWriter : IPdfReferenceMap
                 case XRefEntryKind.Regular:
                     // Under the generation the object carries where the reader found it, once read: a row whose generation
                     // its header contradicts, listed as the row gave it, would leave the file written as damaged (#838).
-                    _writer.ListPlaced(number, entry.Offset, _reader.TryGetCarriedGeneration(number, out var carried) ? carried : entry.Generation);
+                    _writer.ListPlaced(number, _reader.HeaderStartOf(number, entry, reading), _reader.TryGetCarriedGeneration(number, out var carried) ? carried : entry.Generation);
                     break;
                 case XRefEntryKind.Compressed:
                     // At the place the stream's header lists the object, where a load found it by its number (#839).

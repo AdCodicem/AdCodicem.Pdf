@@ -115,7 +115,8 @@ The same holds where the page tree's root is lost with the damage: only a rebuil
 gathers the pages it held. And the damaged bytes stay where they were: a stream the file was cut inside is still cut in
 the original's bytes, and a tool that reads them, as qpdf does, still warns about it.
 
-When the index has to be written again, the update appends a cross-reference section of its own. In a signed file it
+When the index has to be written again, the update appends a cross-reference section of its own, which names each
+object at the first byte of its header, though the file's own index named the white space before it. In a signed file it
 keeps the signed revisions in the chain, so that every signature still covers the revision it signed, and lists only what
 differs from the newest signed revision's own index;
 [`PdfRepairReport.Revision`](../reference/api/AdCodicem.Pdf.Repair.PdfRepairReport.md) says exactly what that section
@@ -135,7 +136,8 @@ The report lists the remedies applied, the findings left alone with their reason
 [what was lost](../reference/api/AdCodicem.Pdf.Repair.PdfRepairLoss.md): a stream's data cut short, an object read only
 up to its damage, an object the index lists that could not be read at all, dropped so that what referred to it reads
 `null`, references set to `null` because they named an object the file lacks — or left out, from a dictionary and from
-the array of content streams a page's dictionary holds, which lists streams only, in either mode —, a duplicate definition dropped, the pages readers
+a page's array of content streams, which lists streams only, whether the page's dictionary holds it or names it as an
+object of its own, in either mode —, a duplicate definition dropped, the pages readers
 counted that the page tree dropped — kids that named no page, or a page listed already, a loss of their own kind, `Page` —,
 unreferenced objects and leading bytes a rebuild left out. A loss that
 touches one page names it: a kid the page tree loses is named by the page it held in the damaged tree, and a page that

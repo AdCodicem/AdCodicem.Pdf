@@ -8,7 +8,8 @@ namespace AdCodicem.Pdf.Repair;
 /// The remedy for a reference to an object the file lacks or could not read, in a conservative repair: the object that holds
 /// it, copied with each such reference left out of a dictionary and written <c>null</c> in an array, as a full rewrite writes
 /// it (ISO 32000-1, 7.3.10) — but in the array a page's <c>/Contents</c> holds, which lists streams only (7.7.3.3, Table 30),
-/// where it is left out: readers refuse a <c>null</c> there, and an array without it draws what the page still has (#840).
+/// where it is left out: readers refuse a <c>null</c> there, and an array without it draws what the page still has (#840) —
+/// whether the page holds the array itself or names it, stored as an object of its own (#848).
 /// </summary>
 internal static class ReferenceNulling
 {
@@ -57,17 +58,45 @@ internal static class ReferenceNulling
             return null;
         }
 
+        if (!HoldsDangling(document, contents))
+        {
+            return null;
+        }
+
+        var copy = page.Clone();
+        LeaveOut(document, (PdfArray)copy.GetRaw(PdfName.Contents)!, ref nulled);
+        return copy;
+    }
+
+    /// <summary>
+    /// The remedy for an array of content streams stored as an object of its own, which a page's <c>/Contents</c> names, in
+    /// both modes: gives <paramref name="contents"/> as a writable copy with its references to nothing left out, as the array
+    /// a page holds itself has them; or null when it holds none. Counts in <paramref name="nulled"/> each reference left out.
+    /// </summary>
+    internal static PdfArray? LeaveOutOfContentArray(PdfDocument document, PdfArray contents, ref int nulled)
+    {
+        if (!HoldsDangling(document, contents))
+        {
+            return null;
+        }
+
+        var copy = contents.Clone();
+        LeaveOut(document, copy, ref nulled);
+        return copy;
+    }
+
+    /// <summary>Whether an item of <paramref name="contents"/> is a reference that names nothing the document can read.</summary>
+    private static bool HoldsDangling(PdfDocument document, PdfArray contents)
+    {
         for (var index = 0; index < contents.Count; index++)
         {
             if (contents[index] is PdfReference reference && Dangles(document, reference))
             {
-                var copy = page.Clone();
-                LeaveOut(document, (PdfArray)copy.GetRaw(PdfName.Contents)!, ref nulled);
-                return copy;
+                return true;
             }
         }
 
-        return null;
+        return false;
     }
 
     /// <summary>
