@@ -68,6 +68,12 @@ internal sealed class PageTreeWalk
     private readonly PdfFileReader _reader;
     private readonly List<Frame> _stack = [];
     private readonly HashSet<int> _visited = new(SeededComparer.Instance);
+
+    /// <summary>Whether the root or a kid is an object the index holds in use and the reader could not produce.</summary>
+    private bool _lostKidOrRoot;
+
+    /// <summary>Whether a node's <c>/Kids</c> names an object the index holds in use and the reader could not produce.</summary>
+    private bool _lostKids;
     private readonly HashSet<int> _onPath = new(SeededComparer.Instance);
     private readonly Dictionary<int, long> _pagesBelow = new(SeededComparer.Instance);
 
@@ -156,7 +162,19 @@ internal sealed class PageTreeWalk
     /// kid, the index holds in use and the reader could not produce; or a node, a page, an array of kids or the catalog
     /// one of the reader's limits cut.
     /// </summary>
-    public bool Partial { get; private set; }
+    public bool Partial => CutByGuard || _lostKidOrRoot;
+
+    /// <summary>
+    /// Gets a value indicating whether part of the tree is unknown for a guard's reasons: the catalog, a node, a page or an
+    /// array of kids one of the reader's limits cut, or a kid, a root or an array of kids a guard left out of the index.
+    /// </summary>
+    public bool CutByGuard { get; private set; }
+
+    /// <summary>
+    /// Gets a value indicating whether the index holds in use part of the tree that the reader could not produce — its root,
+    /// a kid, or a node's array of kids —: the pages below it are found, if anywhere, among those the tree does not list.
+    /// </summary>
+    public bool LostToIndex => _lostKidOrRoot || _lostKids;
 
     /// <summary>Gets the object numbers of the tree's nodes.</summary>
     public HashSet<int> Nodes { get; } = new(SeededComparer.Instance);
@@ -224,7 +242,7 @@ internal sealed class PageTreeWalk
 
         // A catalog a limit cut may give its /Pages past the cut, or be past the cut whole, unread: the tree read, if any,
         // may not be the whole of it (#259).
-        walk.Partial = walk.IsCut(catalogPlace);
+        walk.CutByGuard = walk.IsCut(catalogPlace);
 
         if (document.Catalog is not { } catalog)
         {
@@ -263,9 +281,13 @@ internal sealed class PageTreeWalk
             // and the reader could not produce is the index's, and one a guard left out of the index, or cut short of a
             // dictionary — before its value, or in a value such as the "12" of "12 0 R" —, the guard's: either leaves the
             // tree unknown.
-            Partial |= id.Number > 0 && !_reader.NamesAnotherGeneration(id) &&
-                ((root is PdfNull && _reader.GetPresence(id.Number) is ObjectPresence.Unproduced or ObjectPresence.Unindexed) ||
-                    _reader.IsCutAtLimit(id.Number));
+            if (id.Number > 0 && !_reader.NamesAnotherGeneration(id))
+            {
+                var presence = root is PdfNull ? _reader.GetPresence(id.Number) : ObjectPresence.Defined;
+                _lostKidOrRoot |= presence == ObjectPresence.Unproduced;
+                CutByGuard |= presence == ObjectPresence.Unindexed || _reader.IsCutAtLimit(id.Number);
+            }
+
             return;
         }
 
@@ -404,12 +426,13 @@ internal sealed class PageTreeWalk
             case PdfNull when reference is not null:
                 switch (_reader.GetPresence(id.Number))
                 {
-                    case ObjectPresence.Unproduced or ObjectPresence.Unindexed:
+                    case ObjectPresence.Unproduced:
+                    case ObjectPresence.Unindexed:
                     case ObjectPresence.Defined when _reader.IsCutAtLimit(id.Number):
                         // The entry's fault, which the cross-reference rules report, or a guard's, which its report names —
                         // one that left the object out of the index, or cut it before its value —: the kid may have been a
                         // node, and the counts above it cannot be judged.
-                        CountUnknownKid(frame, id.Number);
+                        CountUnknownKid(frame, id.Number, lost: _reader.GetPresence(id.Number) == ObjectPresence.Unproduced);
                         return;
 
                     case ObjectPresence.Missing:
@@ -466,7 +489,7 @@ internal sealed class PageTreeWalk
             case not PdfNull when reference is not null && _reader.IsCutAtLimit(id.Number):
                 // A guard cut the object short of a dictionary, in a value such as the "12" of "12 0 R": as one cut before
                 // its value, it may have been a node.
-                CountUnknownKid(frame, id.Number);
+                CountUnknownKid(frame, id.Number, lost: false);
                 return;
 
             case var other:
@@ -495,11 +518,13 @@ internal sealed class PageTreeWalk
     /// <summary>
     /// Counts a kid that names object <paramref name="number"/>, which the tree cannot know — the index could not produce
     /// it, or a guard kept it from the reader in part or whole —, under <paramref name="frame"/>: it takes a page's place,
-    /// may have been a node, and leaves the tree read in part and the counts above it unjudged.
+    /// may have been a node, and leaves the tree read in part and the counts above it unjudged. <paramref name="lost"/> says
+    /// the index could not produce it.
     /// </summary>
-    private void CountUnknownKid(Frame frame, int number)
+    private void CountUnknownKid(Frame frame, int number, bool lost)
     {
-        Partial = true;
+        _lostKidOrRoot |= lost;
+        CutByGuard |= !lost;
         frame.Uncountable = true;
         _uncountable.Add(number);
         CountPages(1);
@@ -600,7 +625,7 @@ internal sealed class PageTreeWalk
             Nodes.Add(id.Number);
         }
 
-        Partial |= cut;
+        CutByGuard |= cut;
 
         var ownBox = Given(node, PdfName.MediaBox);
 
@@ -618,7 +643,9 @@ internal sealed class PageTreeWalk
             // that names an object a guard kept from the reader — cut short of an array, or left out of the index — lists what
             // is unknown, and leaves the walk partial.
             var kidsCutAway = NamesHiddenObject(kidsValue);
-            Partial |= kidsCutAway;
+            CutByGuard |= kidsCutAway;
+            _lostKids |= kidsValue is PdfReference lostKids && kidsValue.Resolve() is PdfNull &&
+                _reader.GetReferencePresence(lostKids.Target()) == ObjectPresence.Unproduced;
 
             if (!cut && !kidsCutAway && (kidsValue is null || kidsValue.Resolve() is not PdfNull) && NodesWithoutKids.Take())
             {
@@ -671,7 +698,7 @@ internal sealed class PageTreeWalk
 
         // The kids lie in the node, or in their array when it is an object of its own, which a limit may have cut alone.
         var kidsCut = kidsArray.Number > 0 ? _reader.IsCutAtLimit(kidsArray.Number) : cut;
-        Partial |= kidsCut;
+        CutByGuard |= kidsCut;
 
         if (cut && id.Number > 0)
         {
@@ -816,7 +843,7 @@ internal sealed class PageTreeWalk
 
         // A page a limit cut may be a node whose /Kids lies past the cut: what lies below it is unknown, and so is the count
         // of the node listing it.
-        Partial |= cut;
+        CutByGuard |= cut;
 
         if (cut)
         {

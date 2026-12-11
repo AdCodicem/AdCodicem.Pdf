@@ -2735,9 +2735,10 @@ public class HostileInputTests
             document.GetObject(new PdfObjectId(number));
         }
 
+        // The orphan rule, which reads every object the rebuilt index holds, would fill the cache in each validation.
         for (var round = 0; round < 60; round++)
         {
-            new PdfValidator().Validate(document);
+            WithoutOrphanRule.Validator.Validate(document);
         }
 
         Loads(() => document.GetObject(new PdfObjectId(200))).Should().Be(0, "200 is kept");

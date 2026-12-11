@@ -1401,7 +1401,8 @@
         "findings": [
           "file.eof-missing",
           "file.startxref-missing",
-          "object.reference-missing"
+          "object.reference-missing",
+          "page-tree.page-orphaned"
         ],
         "refereeCheckSucceeds": false,
         "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: EOF marker not found",
@@ -1496,7 +1497,8 @@
         "findings": [
           "file.eof-missing",
           "file.startxref-missing",
-          "object.reference-missing"
+          "object.reference-missing",
+          "page-tree.page-orphaned"
         ],
         "refereeCheckSucceeds": false,
         "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: EOF marker not found",
@@ -1596,17 +1598,14 @@
           "xref.object-stream-broken",
           "object.key-missing",
           "object.value-type-wrong",
+          "page-tree.page-orphaned",
           "stream.end-unconfirmed"
         ],
-        "unsupported": "#865: the page tree's nodes lie in the zeroed block, and the library gathers none of the 49 pages under another root yet: a repair in either mode, a rewrite and an update all hand back a document without them, where poppler finds them by its own scan",
+        "unsupported": "#869: the page tree's nodes lie in the zeroed block, and a plain rewrite or update writes what the reader reads, a catalog whose /Pages names nothing, where poppler finds the 49 pages by its own scan; a repair gathers them under a new root (#865)",
         "unsupportedTests": [
-          "Repaired_documents_match_their_original",
           "Poppler_counts_the_pages_and_extracts_the_text_of_an_update_as_of_the_original",
           "A_rewritten_document_reads_no_worse_than_its_original_and_its_structure_with_no_complaint",
-          "Qpdf_and_poppler_read_a_document_rewritten_in_pdf_2_0_as_they_read_the_original",
-          "A_repaired_document_has_the_pages_of_its_original_or_its_own",
-          "Pdfinfo_counts_the_pages_of_the_original_or_the_library_s_count_in_a_repaired_document",
-          "Repaired_text_is_the_originals"
+          "Qpdf_and_poppler_read_a_document_rewritten_in_pdf_2_0_as_they_read_the_original"
         ],
         "refereeCheckSucceeds": false,
         "revisions": 2,

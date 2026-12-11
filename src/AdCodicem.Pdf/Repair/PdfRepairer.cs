@@ -218,6 +218,7 @@ public sealed class PdfRepairer : IPdfRepairer
         }
 
         PlanPastTheCap(validation, remedies, signed, rebuild);
+        RederiveWhatTheIndexLost(document, validation, remedies);
         LeaveOrphansOfASoundTree(remedies, leftAlone);
         return new PdfRepairPlan(document, version, validation, remedies.AsReadOnly(), leftAlone.AsReadOnly(), signed);
     }
@@ -251,6 +252,63 @@ public sealed class PdfRepairer : IPdfRepairer
             remedies.Add(new PdfRepairRemedy(kind, finding, null, RemedyCatalog.Describe(kind), RemedyCatalog.LossOf(kind), signedFault, rebuild));
         }
     }
+
+    /// <summary>
+    /// Plans the page tree derived again where the index lost part of it — its root, a node, or a node's array of kids — and
+    /// the orphan rule found pages nothing reaches beside it, which may be the pages that part listed (#865): no finding of the
+    /// tree's own rules says so, the walk judging nothing below what the index lost. The first orphan's finding justifies it,
+    /// and the remedy attaches the page it names with the others; where every orphan lies past the cap of findings, a finding
+    /// made from the rule's count does. Beside a lost root, the pages are gathered under a new root, which only a rebuild does.
+    /// </summary>
+    private static void RederiveWhatTheIndexLost(PdfDocument document, PdfValidationReport validation, List<PdfRepairRemedy> remedies)
+    {
+        if (!validation.PageTreeLostToIndex || !validation.Contains(PdfValidationRuleIds.PageTreePageOrphaned) ||
+            Contains(remedies, PdfRepairRemedyKind.RederivePageTree))
+        {
+            return;
+        }
+
+        var at = 0;
+
+        while (at < remedies.Count && remedies[at].Kind != PdfRepairRemedyKind.ReattachPage)
+        {
+            at++;
+        }
+
+        var finding = at < remedies.Count
+            ? remedies[at].Finding
+            : new PdfValidationFinding(
+                PdfValidationRuleIds.PageTreePageOrphaned,
+                PdfValidationSeverity.Information,
+                default,
+                "The validation counted findings of this rule past the findings it keeps, beside a page tree part of which the index lost: the remedy acts on the whole tree, whichever pages they concern.",
+                null);
+        var lostRoot = RootLost(document);
+        var remedy = new PdfRepairRemedy(
+            PdfRepairRemedyKind.RederivePageTree,
+            finding,
+            at < remedies.Count ? remedies[at].Revision : null,
+            lostRoot
+                ? "Gathers the pages the file holds under a new page tree root, the index having lost the catalog's, and nulls the catalog's other references to nothing."
+                : "Derives the page tree again, a node of which the index lost, and attaches at its end the pages nothing in it reaches, this one among them.",
+            lostRoot
+                ? "The page tree's shape: every page becomes a kid of the new root, in the order of the file."
+                : RemedyCatalog.LossOf(PdfRepairRemedyKind.RederivePageTree),
+            requiresRebuild: lostRoot);
+
+        if (at < remedies.Count)
+        {
+            remedies[at] = remedy;
+        }
+        else
+        {
+            remedies.Add(remedy);
+        }
+    }
+
+    /// <summary>Whether the catalog's <c>/Pages</c> names nothing the document can read: the page tree's root is lost.</summary>
+    private static bool RootLost(PdfDocument document) =>
+        document.Catalog?.GetRaw(PdfName.Pages) is PdfReference pages && ReferenceNulling.Dangles(document, pages);
 
     /// <summary>
     /// Whether a remedy of <paramref name="kind"/> asks a conservative update to write the index again. Not

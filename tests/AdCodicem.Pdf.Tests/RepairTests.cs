@@ -993,6 +993,270 @@ public sealed class RepairTests
             exclusion.Finding.RuleId == PdfValidationRuleIds.PageTreePageOrphaned && exclusion.Reason == PdfRepairExclusionReason.Informational);
     }
 
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void An_orphan_beside_an_object_stream_read_in_part_is_found_and_left_alone_as_beside_a_sound_one(PdfRepairMode mode)
+    {
+        // Object 5, which the catalog names, lies in an object stream whose header is garbage; page 7, written directly, names
+        // the root as its /Parent, which does not list it. The page is found as beside a sound stream, and left alone beside a
+        // sound tree, its omission said by its finding (#866).
+        var input = Sound()
+            .WithObject(5, "<< /A 1 >>")
+            .WithObject(7, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
+            .WithObject(6, "<< /Type /Catalog /Pages 2 0 R /Extra 5 0 R >>")
+            .BuildWithXRefStream(6, compressedObjects: [5], objectStreamHeader: _ => "garbage ");
+        using var document = PdfDocument.Open(input);
+        var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
+
+        var plan = repairer.Analyze(document, cancellationToken: Token);
+        var output = new MemoryStream();
+        var report = repairer.Apply(plan, output, cancellationToken: Token);
+
+        plan.Validation.Contains(PdfValidationRuleIds.XRefObjectStreamBroken).Should().BeTrue();
+        var orphan = report.LeftAlone.Should().ContainSingle(exclusion => exclusion.Finding.RuleId == PdfValidationRuleIds.PageTreePageOrphaned).Which;
+        orphan.Finding.Location.Object.Should().Be(new PdfObjectId(7));
+        orphan.Reason.Should().Be(PdfRepairExclusionReason.Informational);
+        using var repaired = PdfDocument.Open(output.ToArray());
+        PageTreeWalk.Run(repaired).PageCount.Should().Be(1, "an orphan beside a sound tree stays out of it");
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void Pages_whose_tree_root_the_index_lost_are_gathered_under_a_new_root_by_a_rebuild(PdfRepairMode mode)
+    {
+        // The root's entry leads to bytes that hold no object: pages 3 and 5, which name it as their /Parent, are orphaned, and
+        // the tree is derived again under a new root, which only a rebuild does, as where the file lacks the root (#865).
+        var input = Lose(Sound().WithObject(5, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>").BuildClassic(1, trailerEntries: Id), 2);
+        using var document = PdfDocument.Open(input);
+
+        var plan = new PdfRepairer(new PdfRepairOptions { Mode = mode }).Analyze(document, cancellationToken: Token);
+        using var repaired = Repaired(input, mode, out var report);
+
+        var derived = plan.Remedies.Should().ContainSingle(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree).Which;
+        derived.RequiresRebuild.Should().BeTrue("the pages are gathered under a new root");
+        derived.Finding.RuleId.Should().Be(PdfValidationRuleIds.PageTreePageOrphaned);
+        derived.Object.Should().Be(new PdfObjectId(3), "the first orphan's finding justifies it");
+        derived.Description.Should().Contain("the index having lost the catalog's");
+        plan.Remedies.Should().ContainSingle(remedy => remedy.Kind == PdfRepairRemedyKind.ReattachPage).Which.RequiresRebuild.Should().BeTrue();
+
+        if (mode == PdfRepairMode.Conservative)
+        {
+            report.LeftAlone.Should().Contain(exclusion =>
+                exclusion.Reason == PdfRepairExclusionReason.NeedsRebuild && exclusion.Remedy!.Kind == PdfRepairRemedyKind.RederivePageTree);
+            PageTreeWalk.Run(repaired).PageCount.Should().Be(0, "a conservative repair leaves the lost root to a rebuild");
+            return;
+        }
+
+        report.Applied.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree);
+        report.Losses.Should().NotContain(loss => loss.Kind == PdfRepairLossKind.Page);
+        PageTreeWalk.Run(repaired).PageCount.Should().Be(2, "the rebuild gathers every page the rebuilt index holds");
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void Pages_below_a_node_the_index_lost_are_attached_at_the_end_of_the_tree_derived_again(PdfRepairMode mode)
+    {
+        // Node 4's entry leads to bytes that hold no object: its pages 5 and 6 are orphaned, the tree is derived again without
+        // the kid that names nothing — a page readers count, lost —, and the pages are attached at its end (#865).
+        var input = Lose(PageTreeOfTwoLevels(), 4);
+
+        var report = RepairsExactly(input, PdfRepairRemedyKind.RederivePageTree, mode);
+        using var repaired = Repaired(input, mode, out _);
+
+        var derived = report.Applied.Should().ContainSingle(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree).Which;
+        derived.RequiresRebuild.Should().BeFalse("the root holds");
+        derived.Object.Should().Be(new PdfObjectId(5));
+        report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.Page).Which.PageIndex.Should().Be(1);
+        var walk = PageTreeWalk.Run(repaired);
+        walk.PageCount.Should().Be(3);
+
+        if (mode == PdfRepairMode.Conservative)
+        {
+            walk.PageIndexes.OrderBy(entry => entry.Value).Select(entry => entry.Key).Should().Equal(3, 5, 6);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void Pages_below_a_node_the_index_lost_are_attached_where_every_orphan_lies_past_the_cap(PdfRepairMode mode)
+    {
+        // More references to nothing than the validation keeps findings, judged before the page tree: the orphans below the
+        // lost node 4 are counted past the cap, and a finding made from the rule's count justifies the tree derived again.
+        var references = new PdfValidatorOptions().FindingCapacity + 10;
+        var builder = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /Extra [" + string.Join(' ', Enumerable.Range(10, references).Select(number => $"{number} 0 R")) + "] >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 3 /MediaBox [0 0 200 200] /Resources << >> >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R >>")
+            .WithObject(4, "<< /Type /Pages /Parent 2 0 R /Kids [5 0 R 6 0 R] /Count 2 >>")
+            .WithObject(5, "<< /Type /Page /Parent 4 0 R >>")
+            .WithObject(6, "<< /Type /Page /Parent 4 0 R >>");
+
+        for (var index = 0; index < references; index++)
+        {
+            builder.WithObject(10 + index, $"[{10_000 + index} 0 R]");
+        }
+
+        var input = Lose(builder.BuildClassic(1, trailerEntries: Id), 4);
+        using var document = PdfDocument.Open(input);
+        var plan = new PdfRepairer(new PdfRepairOptions { Mode = mode }).Analyze(document, cancellationToken: Token);
+
+        plan.Validation.Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeTrue();
+        plan.Validation.Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.PageTreePageOrphaned);
+        var derived = plan.Remedies.Should().ContainSingle(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree).Subject;
+        derived.Finding.RuleId.Should().Be(PdfValidationRuleIds.PageTreePageOrphaned);
+        derived.Finding.Location.IsDocument.Should().BeTrue("the count places no finding");
+        derived.RequiresRebuild.Should().BeFalse("the root holds");
+        plan.Remedies[^1].Should().BeSameAs(derived, "a remedy planned from a count lands after those the findings kept justify");
+
+        PagesAfter(input, mode).Should().Be(3, "the pages below the lost node are attached");
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void Pages_below_a_node_the_index_lost_are_attached_below_a_root_the_catalog_holds_direct(PdfRepairMode mode)
+    {
+        // The catalog writes its tree's root in place, which no index can lose: node 4's pages are attached to the tree derived
+        // again, without a rebuild.
+        var input = Lose(new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages << /Type /Pages /Kids [3 0 R 4 0 R] /Count 3 /MediaBox [0 0 200 200] /Resources << >> >> >>")
+            .WithObject(3, "<< /Type /Page >>")
+            .WithObject(4, "<< /Type /Pages /Kids [5 0 R 6 0 R] /Count 2 >>")
+            .WithObject(5, "<< /Type /Page /Parent 4 0 R >>")
+            .WithObject(6, "<< /Type /Page /Parent 4 0 R >>")
+            .BuildClassic(1, trailerEntries: Id), 4);
+        using var document = PdfDocument.Open(input);
+        var plan = new PdfRepairer(new PdfRepairOptions { Mode = mode }).Analyze(document, cancellationToken: Token);
+
+        plan.Remedies.Should().ContainSingle(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree)
+            .Which.RequiresRebuild.Should().BeFalse("the root holds");
+    }
+
+    [Fact]
+    public void A_node_the_index_lost_with_its_pages_derives_no_tree_again()
+    {
+        // Node 4's entry, and its pages', lead to bytes that hold no object: nothing is orphaned, and no finding justifies the
+        // tree derived again.
+        var input = Lose(Lose(Lose(PageTreeOfTwoLevels(), 4), 5), 6);
+        using var document = PdfDocument.Open(input);
+
+        var plan = Rebuild.Analyze(document, cancellationToken: Token);
+
+        plan.Validation.Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse();
+        plan.Remedies.Should().NotContain(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree);
+    }
+
+    [Fact]
+    public void A_tree_another_finding_derives_again_is_derived_once_beside_a_node_the_index_lost()
+    {
+        // Page 3 names the catalog as its parent, which plans the tree derived again; node 4's entry leads to bytes that hold
+        // no object, and its pages 5 and 6 are orphaned. The tree is derived once, and the orphans keep their own remedies.
+        var input = Lose(PageTreeOfTwoLevels(), 4);
+        var text = Encoding.Latin1.GetString(input);
+        input = Encoding.Latin1.GetBytes(text.Replace("<< /Type /Page /Parent 2 0 R >>", "<< /Type /Page /Parent 1 0 R >>", StringComparison.Ordinal));
+        using var document = PdfDocument.Open(input);
+
+        var plan = Rebuild.Analyze(document, cancellationToken: Token);
+
+        plan.Remedies.Should().ContainSingle(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree)
+            .Which.Finding.RuleId.Should().Be(PdfValidationRuleIds.PageTreeParentWrong);
+        plan.Remedies.Where(remedy => remedy.Kind == PdfRepairRemedyKind.ReattachPage).Select(remedy => remedy.Object!.Value.Number)
+            .Should().Equal(5, 6);
+    }
+
+    [Fact]
+    public void A_page_nothing_reaches_is_not_attached_for_a_remedy_another_rule_gives_it_where_a_guard_hid_the_orphans()
+    {
+        // A limit cut object stream 8 short, so the orphan rule judges nothing; the root's /Count lies, which derives the tree
+        // again, and page 5, which nothing in the tree reaches, holds a reference to nothing, whose remedy names it. That
+        // remedy attaches nothing: only an orphan's does.
+        var input = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /Extra 5 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 7 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
+            .WithObject(4, "<< /Type /Pages /Kids [] /Count 0 >>")
+            .WithObject(5, "<< /Type /Page /Parent 4 0 R /MediaBox [0 0 200 200] /Resources << >> /Contents 99 0 R >>")
+            .WithObject(8, $"<< /Type /ObjStm /N 1 /First 4 /Junk ({new string('x', 20_000)}) /Length 9 >>\nstream\n9 0 <<>> \nendstream")
+            .BuildClassic(1, includeXRef: false, trailerEntries: Id);
+        var options = new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 16 * 1024 } };
+        using var document = PdfDocument.Open(input, options);
+        var plan = Conservative.Analyze(document, cancellationToken: Token);
+        plan.Validation.Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse();
+        plan.Remedies.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree);
+        plan.Remedies.Should().Contain(remedy => remedy.Object == new PdfObjectId(5));
+        var output = new MemoryStream();
+
+        _ = Conservative.Apply(plan, output, cancellationToken: Token);
+
+        using var repaired = PdfDocument.Open(output.ToArray());
+        PageTreeWalk.Run(repaired).PageCount.Should().Be(1, "no orphan's finding names page 5");
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void Pages_a_node_lists_in_an_array_the_index_lost_are_attached_again(PdfRepairMode mode)
+    {
+        // The root names its kids through array 7, whose entry leads to bytes that hold no object: pages 3 and 5 are orphaned,
+        // the first of which justifies the tree derived again, and both are attached (#865).
+        var input = Lose(new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids 7 0 R /Count 2 /MediaBox [0 0 200 200] /Resources << >> >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R >>")
+            .WithObject(5, "<< /Type /Page /Parent 2 0 R >>")
+            .WithObject(7, "[3 0 R 5 0 R]")
+            .BuildClassic(1, trailerEntries: Id), 7);
+
+        RepairsExactly(input, PdfRepairRemedyKind.RederivePageTree, mode);
+
+        PagesAfter(input, mode).Should().Be(2);
+    }
+
+    [Fact]
+    public void A_page_an_update_deleted_is_not_gathered_under_a_new_root_where_a_rebuild_found_it_again()
+    {
+        // An update names a new root, 9, and frees the old one, 2, and page 5; root 9's entry leads to bytes that hold no
+        // object. The rebuild's scan finds 2 and 5 again, which it frees as the update did: page 3 alone is gathered (#866).
+        var original = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 /MediaBox [0 0 200 200] /Resources << >> >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R >>")
+            .WithObject(5, "<< /Type /Page /Parent 2 0 R >>")
+            .BuildClassic(1, trailerEntries: Id);
+        var updated = TestPdfBuilder.AppendIncrementalUpdate(
+            original,
+            1,
+            [(1, "<< /Type /Catalog /Pages 9 0 R >>"), (9, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] /Resources << >> >>")],
+            freed: [2, 5]);
+        var input = Lose(updated, 9);
+        using var document = PdfDocument.Open(input);
+
+        var plan = Rebuild.Analyze(document, cancellationToken: Token);
+        using var repaired = Repaired(input, PdfRepairMode.Rebuild, out _);
+
+        document.Reader.Index.TryGet(5, out _).Should().BeTrue("the rebuild's scan found page 5 again");
+        plan.Validation.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.PageTreePageOrphaned)
+            .Select(finding => finding.Location.Object).Should().Equal(new PdfObjectId(3));
+        PageTreeWalk.Run(repaired).PageCount.Should().Be(1, "the update deleted page 5");
+    }
+
+    /// <summary>Page 3 and node 4 under the root 2, pages 5 and 6 under node 4.</summary>
+    private static byte[] PageTreeOfTwoLevels() => new TestPdfBuilder()
+        .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+        .WithObject(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 3 /MediaBox [0 0 200 200] /Resources << >> >>")
+        .WithObject(3, "<< /Type /Page /Parent 2 0 R >>")
+        .WithObject(4, "<< /Type /Pages /Parent 2 0 R /Kids [5 0 R 6 0 R] /Count 2 >>")
+        .WithObject(5, "<< /Type /Page /Parent 4 0 R >>")
+        .WithObject(6, "<< /Type /Page /Parent 4 0 R >>")
+        .BuildClassic(1, trailerEntries: Id);
+
+    /// <summary><paramref name="file"/> with the header of object <paramref name="number"/> made a comment of its length.</summary>
+    private static byte[] Lose(byte[] file, int number)
+    {
+        var header = $"\n{number} 0 obj";
+        var text = Encoding.Latin1.GetString(file);
+        text.Should().Contain(header);
+        return Encoding.Latin1.GetBytes(text.Replace(header, "\n%" + new string('x', header.Length - 2), StringComparison.Ordinal));
+    }
+
     /// <summary>A page tree whose root's <c>/Count</c> lies, beside more pages nothing reaches than the validation has room for findings.</summary>
     private static byte[] OrphansPastTheCap(out int orphans, bool cutOrphan = false, bool strippedOrphan = false)
     {
@@ -1185,8 +1449,9 @@ public sealed class RepairTests
     [Fact]
     public void A_page_nothing_reaches_is_not_attached_past_the_cap_of_findings_the_orphan_rule_made_none_of()
     {
-        // An index the reader rebuilt: the orphan rule judges nothing, and the findings past the cap are streams' lengths, which
-        // the profile judges after the page tree.
+        // An index the reader rebuilt, where a limit cut object stream 8 short: the orphan rule judges nothing, a guard having
+        // hidden what the stream holds, and the findings past the cap are streams' lengths, which the profile judges after the
+        // page tree.
         var findings = new PdfValidatorOptions().FindingCapacity + 10;
         var builder = new TestPdfBuilder()
             .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /Extra 7 0 R >>")
@@ -1194,7 +1459,8 @@ public sealed class RepairTests
             .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
             .WithObject(4, "<< /Type /Pages /Kids [] /Count 0 >>")
             .WithObject(5, "<< /Type /Page /Parent 4 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
-            .WithObject(7, "[" + string.Join(' ', Enumerable.Range(10, findings).Select(number => $"{number} 0 R")) + "]");
+            .WithObject(7, "[" + string.Join(' ', Enumerable.Range(10, findings).Select(number => $"{number} 0 R")) + "]")
+            .WithObject(8, $"<< /Type /ObjStm /N 1 /First 4 /Junk ({new string('x', 20_000)}) /Length 9 >>\nstream\n9 0 <<>> \nendstream");
 
         for (var index = 0; index < findings; index++)
         {
@@ -1202,13 +1468,37 @@ public sealed class RepairTests
         }
 
         var input = builder.BuildClassic(1, includeXRef: false, trailerEntries: Id);
-        using var document = PdfDocument.Open(input);
+        var options = new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 16 * 1024 } };
+        using var document = PdfDocument.Open(input, options);
         var plan = Conservative.Analyze(document, cancellationToken: Token);
         plan.Validation.SuppressedCount.Should().BePositive();
         plan.Validation.Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse();
         plan.Remedies.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree);
+        var output = new MemoryStream();
 
-        PagesAfter(input, PdfRepairMode.Conservative).Should().Be(1, "no finding names the page, and none was counted past the cap");
+        _ = Conservative.Apply(plan, output, cancellationToken: Token);
+
+        using var repaired = PdfDocument.Open(output.ToArray());
+        PageTreeWalk.Run(repaired).PageCount.Should().Be(1, "no finding names the page, and none was counted past the cap");
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void A_page_nothing_reaches_in_a_rebuilt_index_is_attached_beside_a_tree_derived_again(PdfRepairMode mode)
+    {
+        // The index is rebuilt, the file having none: the orphan rule judges the objects the rebuilt index holds, and page 5,
+        // which nothing reaches, is attached at the end of the tree whose /Count lies (#865).
+        var input = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 7 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
+            .WithObject(4, "<< /Type /Pages /Kids [] /Count 0 >>")
+            .WithObject(5, "<< /Type /Page /Parent 4 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
+            .BuildClassic(1, includeXRef: false, trailerEntries: Id);
+
+        RepairsExactly(input, PdfRepairRemedyKind.ReattachPage, mode);
+
+        PagesAfter(input, mode).Should().Be(2);
     }
 
     [Fact]

@@ -48,6 +48,7 @@ internal sealed partial class PdfFileReader
     {
         HashSet<int>? asked = null;
         var hidden = -1L;
+        _freeingIncomplete = false;
         var sections = _structure.ChainRead ? ChainSectionsAsked(out asked) : ScannedStreams(out hidden);
         ExceptionDispatchInfo? reached = null;
 
@@ -88,6 +89,7 @@ internal sealed partial class PdfFileReader
             if (!sink.Commit(whole))
             {
                 exhausted = false;
+                _freeingIncomplete = true;
                 break;
             }
         }
@@ -97,6 +99,8 @@ internal sealed partial class PdfFileReader
         // that stream and the older ones free is not applied, which the guard reports (invariant 12).
         if (exhausted && hidden >= 0)
         {
+            _freeingIncomplete = true;
+
             try
             {
                 ReachLimit(

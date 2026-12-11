@@ -177,12 +177,11 @@ public class PageTreeRuleTests
     [Theory]
     [InlineData(0)]
     [InlineData(1000)]
-    public void A_page_the_tree_leaves_out_is_not_judged_beside_a_broken_entry_whatever_the_report_s_room(int capacity)
+    public void A_page_the_tree_leaves_out_is_judged_beside_a_broken_entry_whatever_the_report_s_room(int capacity)
     {
-        // #168: the orphan rule judges an index the probe found sound throughout. Whether it found an entry broken is what it
-        // counted, not what it wrote, which past the report's room is nothing: at a capacity of 0, the probe writes no
-        // finding, and the index is not sound for all that. Object 4 is a member its stream does not list; object 6 a page
-        // the tree does not list.
+        // The orphan rule judges the objects the index the reader reads with holds, an entry broken or not (#866), and what the
+        // probe counted past the report's room changes nothing: at a capacity of 0, the probe writes no finding, nor the rule.
+        // Object 4 is a member its stream does not list; object 6 a page the tree does not list.
         const string Orphan = "<< /Type /Page /Parent 2 0 R >>";
         var broken = HostileInputTests.CompressedRows(
             4,
@@ -204,8 +203,8 @@ public class PageTreeRuleTests
         withSound.InformationCount.Should().Be(1);
         withBroken.Contains(PdfValidationRuleIds.XRefEntryBroken).Should().BeTrue();
         withBroken.ErrorCount.Should().Be(1);
-        withBroken.Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse("an entry is broken, written or not");
-        withBroken.InformationCount.Should().Be(0);
+        withBroken.Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeTrue("the page is left out, an entry broken or not");
+        withBroken.InformationCount.Should().Be(1);
 
         static PdfValidationReport Validate(byte[] file, int capacity, out bool repaired)
         {
@@ -217,11 +216,10 @@ public class PageTreeRuleTests
     }
 
     [Fact]
-    public void A_page_the_tree_leaves_out_is_not_judged_beside_an_object_stream_that_cannot_serve_its_objects()
+    public void A_page_the_tree_leaves_out_is_judged_beside_an_object_stream_that_cannot_serve_its_objects()
     {
         // Objects 3 and 4 are placed in object streams the index lacks: no entry is broken, but the streams cannot serve what
-        // the index places in them, and the index is not sound enough to say that object 5, a page the tree does not list,
-        // is left out.
+        // the index places in them. Object 5, a page the tree does not list, is left out all the same, and said so (#866).
         var file = HostileInputTests.CompressedRows(3, number => (2, 4_000_000 + number, 0), (5, "<< /Type /Page /Parent 2 0 R >>"));
         using var document = PdfDocument.Open(file);
 
@@ -229,7 +227,7 @@ public class PageTreeRuleTests
 
         report.Contains(PdfValidationRuleIds.XRefObjectStreamBroken).Should().BeTrue();
         report.Contains(PdfValidationRuleIds.XRefEntryBroken).Should().BeFalse();
-        report.Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse("the index is not sound enough to say a page is left out");
+        Single(report, PdfValidationRuleIds.PageTreePageOrphaned).Location.Object.Should().Be(new PdfObjectId(5));
     }
 
     [Fact]
@@ -1045,11 +1043,12 @@ public class PageTreeRuleTests
     [InlineData(nameof(XRefSectionState.NotFound), false)]
     [InlineData(nameof(XRefSectionState.Malformed), false)]
     [InlineData(nameof(XRefSectionState.Read), true)]
-    public void A_page_the_tree_leaves_out_is_not_said_orphaned_where_a_section_of_the_chain_was_not_read_whole(string state, bool incomplete)
+    public void A_page_the_tree_leaves_out_is_orphaned_where_a_section_of_the_chain_was_not_read_whole(string state, bool incomplete)
     {
         // A section the chain did not find, could not read, or read only in part leaves the index incomplete, which a
-        // validation rebuilds before its first rule. The rule, given a structure no file produces that says so of a section
-        // whose index was left whole, judges no page left out all the same; read as the file writes it, object 7 is orphaned.
+        // validation rebuilds before its first rule. The rule judges the objects the index the reader reads with holds, whatever
+        // the chain's sections say: given a structure no file produces that says so of a section whose index was left whole, it
+        // judges object 7 orphaned as it does read as the file writes it (#865).
         var file = WithObject(7, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> >>");
         using var whole = PdfDocument.Open(file);
         using var notWhole = PdfDocument.Open(file);
@@ -1058,7 +1057,7 @@ public class PageTreeRuleTests
         section.Incomplete = incomplete;
 
         Orphans(whole).Should().Equal(new PdfObjectId(7));
-        Orphans(notWhole).Should().BeEmpty();
+        Orphans(notWhole).Should().Equal(new PdfObjectId(7));
 
         static IEnumerable<PdfObjectId?> Orphans(PdfDocument document)
         {
@@ -1067,6 +1066,306 @@ public class PageTreeRuleTests
             return context.ToReport(ValidationProfile.Structural).Findings.Select(finding => finding.Location.Object);
         }
     }
+
+    [Theory]
+    [InlineData(4, new[] { 5, 6 })]
+    [InlineData(2, new[] { 3, 5, 6 })]
+    public void Pages_below_a_node_the_index_lost_are_orphaned(int lost, int[] orphans)
+    {
+        // The entry of node 4, or of the root 2, leads to bytes that hold no object: the index the reader rebuilt lacks it, and
+        // the pages it listed are pages the tree does not list (#865). Nothing a guard hid: the tree is read in part all the
+        // same, and every rule but this one judges what it read as before.
+        using var document = PdfDocument.Open(Lose(PdfTemplate.Build(Tree), lost));
+        var report = new PdfValidator().Validate(document);
+        var walk = PageTreeWalk.Run(document);
+
+        document.WasRepaired.Should().BeTrue();
+        walk.LostToIndex.Should().BeTrue();
+        walk.Partial.Should().BeTrue();
+        walk.CutByGuard.Should().BeFalse();
+        OrphanNumbers(report).Should().Equal(orphans);
+        report.Contains(PdfValidationRuleIds.XRefEntryBroken).Should().BeTrue();
+        report.Contains(PdfValidationRuleIds.PageTreeCountMismatch).Should().BeFalse("the counts above what the index lost are not judged");
+    }
+
+    [Fact]
+    public void A_page_below_a_kid_a_guard_cut_after_its_value_is_not_judged()
+    {
+        // Kid 4 holds a string, then white space MaxObjectLength cuts: a guard cut it short of what may have been a node, and
+        // the walk is the guard's, not the index's. Page 5, whose /Parent names 4, is not called orphaned.
+        var file = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 200 200] /Resources << >> >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R >>")
+            .WithObject(4, new string(' ', 1000) + "(four)" + new string(' ', 100))
+            .WithObject(5, "<< /Type /Page /Parent 4 0 R >>")
+            .BuildClassic(1);
+        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } });
+        var report = new PdfValidator().Validate(document);
+        var walk = PageTreeWalk.Run(document);
+
+        document.Reader.IsCutAtLimit(4).Should().BeTrue();
+        walk.CutByGuard.Should().BeTrue();
+        walk.LostToIndex.Should().BeFalse();
+        OrphanNumbers(report).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_page_beside_a_root_that_is_no_dictionary_is_orphaned()
+    {
+        // The catalog's /Pages names object 2, which holds an integer: the tree is neither lost to the index nor cut by a
+        // guard, and page 3, which nothing reaches, is orphaned.
+        var file = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "5")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
+            .BuildClassic(1);
+        using var document = PdfDocument.Open(file);
+        var report = new PdfValidator().Validate(document);
+        var walk = PageTreeWalk.Run(document);
+
+        walk.CutByGuard.Should().BeFalse();
+        walk.LostToIndex.Should().BeFalse();
+        OrphanNumbers(report).Should().Equal(3);
+    }
+
+    [Fact]
+    public void A_tree_whose_root_a_limit_left_out_of_the_index_is_the_guard_s_not_the_index_s()
+    {
+        // The index has room for objects 0 to 7, and the catalog's /Pages names object 9: the guard left the root out, so the
+        // tree is unknown for the guard, not lost to the index.
+        var file = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 9 0 R >>")
+            .WithObject(2, "(two)")
+            .WithObject(3, "(three)")
+            .WithObject(4, "(four)")
+            .WithObject(5, "(five)")
+            .WithObject(6, "(six)")
+            .WithObject(7, "(seven)")
+            .WithObject(8, "(eight)")
+            .WithObject(9, "<< /Type /Pages /Kids [] /Count 0 >>")
+            .BuildClassic(1);
+        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 8 } });
+
+        var walk = PageTreeWalk.Run(document);
+
+        document.Reader.GetPresence(9).Should().Be(ObjectPresence.Unindexed);
+        walk.CutByGuard.Should().BeTrue();
+        walk.Partial.Should().BeTrue();
+        walk.LostToIndex.Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_kids_array_the_file_lacks_is_not_lost_to_the_index()
+    {
+        // The root names its kids through object 7, which the file never wrote: a reference to nothing, the file's fault, and
+        // not a part of the tree the index lost.
+        var file = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids 7 0 R /Count 1 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
+            .BuildClassic(1);
+        using var document = PdfDocument.Open(file);
+
+        var walk = PageTreeWalk.Run(document);
+
+        walk.LostToIndex.Should().BeFalse();
+        walk.CutByGuard.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Pages_a_node_lists_in_an_array_the_index_lost_are_orphaned()
+    {
+        // Node 4 names its kids through array 7, whose entry leads to bytes that hold no object: the walk lists no page below
+        // it, and is not read in part, the index having lost the array (#865).
+        using var document = PdfDocument.Open(Lose(TreeWith("/Kids [5 0 R 6 0 R]", "/Kids 7 0 R", "[5 0 R 6 0 R]"), 7));
+        var report = new PdfValidator().Validate(document);
+        var walk = PageTreeWalk.Run(document);
+
+        walk.LostToIndex.Should().BeTrue();
+        walk.Partial.Should().BeFalse();
+        OrphanNumbers(report).Should().Equal(5, 6);
+    }
+
+    [Fact]
+    public void A_page_an_update_deleted_is_not_orphaned_where_a_rebuild_found_it_again()
+    {
+        // Page 7, which the tree does not list, is freed by an update whose object 8's entry leads to nothing: the reader
+        // rebuilds its index, whose scan finds page 7 again, and which frees it as the update did (#866).
+        var page = WithObject(7, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> >>");
+        using var document = PdfDocument.Open(DeletingUpdate(page, 7));
+        var report = new PdfValidator().Validate(document);
+
+        Validate(page).Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeTrue("the page is orphaned before the update");
+        document.WasRepaired.Should().BeTrue();
+        document.Reader.Index.TryGet(7, out var entry).Should().BeTrue();
+        entry.Kind.Should().Be(XRefEntryKind.Free, "the rebuilt index frees what the update freed");
+        report.Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse("the update deleted the page");
+    }
+
+    [Fact]
+    public void A_page_a_hidden_update_deleted_is_not_orphaned_where_a_rebuild_found_it_again()
+    {
+        // As above, the update freeing page 7 followed by one whose object 8's entry leads to nothing: past a guard that reads
+        // one section, the rebuilt index does not know the page deleted, and the rule judges nothing.
+        var page = WithObject(7, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> >>");
+        var freeing = TestPdfBuilder.AppendIncrementalUpdate(page, 1, [(1, "<< /Type /Catalog /Pages 2 0 R >>")], freed: [7]);
+        var file = DeletingUpdate(freeing, null);
+        using var whole = PdfDocument.Open(file);
+        using var cut = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 1 } });
+
+        new PdfValidator().Validate(whole).Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse("the update deleted the page");
+        var report = new PdfValidator().Validate(cut);
+        cut.WasRepaired.Should().BeTrue();
+        cut.Reader.Index.TryGet(7, out var entry).Should().BeTrue();
+        entry.Kind.Should().Be(XRefEntryKind.Regular, "the guard hid the section that frees it");
+        report.Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse("what the guard hid may delete the page");
+    }
+
+    [Fact]
+    public void A_page_an_update_the_section_count_left_unread_deleted_is_not_orphaned_in_a_scan_s_index()
+    {
+        // Cross-reference streams only: the second revision drops page 4 from the tree and frees it, the third is unrelated,
+        // and startxref names nothing, so the index is rebuilt from the scan. Past a guard that reads one stream, the
+        // rebuild does not apply what the second frees, and the rule judges nothing.
+        var file = new RevisionFile(objects: false);
+        file.Raw("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>\nendobj\n" +
+            "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>\nendobj\n" +
+            "4 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>\nendobj\n");
+        var original = file.Stream(5, "/Root 1 0 R");
+        file.Raw("2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
+        var freeing = file.Position;
+        file.Raw(RebuiltFreeRowsTests.XRefStream(6, $"/Prev {original}", "[4 1]", RebuiltFreeRowsTests.Rows((4, 0, 0, 1)), "startxref\n{at}\n%%EOF\n", freeing));
+        file.Raw(RebuiltFreeRowsTests.XRefStream(7, $"/Prev {freeing}", "[0 1]", RebuiltFreeRowsTests.Rows((0, 0, 0, 255)), "startxref\n999999\n%%EOF\n", file.Position));
+        using var whole = PdfDocument.Open(file.Bytes);
+        using var cut = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 1 } });
+
+        whole.WasRepaired.Should().BeTrue();
+        new PdfValidator().Validate(whole).Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse("the update deleted the page");
+        var report = new PdfValidator().Validate(cut);
+        cut.Reader.Index.TryGet(4, out var entry).Should().BeTrue();
+        entry.Kind.Should().Be(XRefEntryKind.Regular, "the guard left out the stream that frees it");
+        cut.Reader.FreeingIncomplete.Should().BeTrue();
+        cut.Reader.ChainStoppedByGuard.Should().BeFalse();
+        cut.Reader.ObjectsLeftOutByGuard.Should().BeFalse();
+        report.Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse("what the guard left out deletes the page");
+    }
+
+    [Fact]
+    public void A_page_an_update_whose_stream_lacks_rows_deleted_is_not_orphaned_in_a_scan_s_index()
+    {
+        // As above, but the second revision's stream declares rows for objects 4 and 5 and holds one: it does not read whole,
+        // frees nothing, and ends the reading, so what it deletes is not known, and the rule judges nothing.
+        var file = new RevisionFile(objects: false);
+        file.Raw("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>\nendobj\n" +
+            "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>\nendobj\n" +
+            "4 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>\nendobj\n");
+        var original = file.Stream(5, "/Root 1 0 R");
+        file.Raw("2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
+        var freeing = file.Position;
+        file.Raw(RebuiltFreeRowsTests.XRefStream(6, $"/Prev {original}", "[4 2]", RebuiltFreeRowsTests.Rows((4, 0, 0, 1)), "startxref\n999999\n%%EOF\n", freeing));
+        using var document = PdfDocument.Open(file.Bytes);
+
+        var report = new PdfValidator().Validate(document);
+
+        document.WasRepaired.Should().BeTrue();
+        document.Reader.Index.TryGet(4, out var entry).Should().BeTrue();
+        entry.Kind.Should().Be(XRefEntryKind.Regular, "a stream that does not read whole frees nothing");
+        document.Reader.FreeingIncomplete.Should().BeTrue();
+        report.Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse("what the stream deletes is not known");
+    }
+
+    [Fact]
+    public void A_page_a_classic_update_deleted_is_not_orphaned_in_an_index_a_scan_made_of_several_tables()
+    {
+        // The update drops page 4 from the tree and frees it in a classic table, and startxref names nothing: the scan records
+        // no start for a table, so the rebuilt index holds page 4 in use, and the rule cannot tell it from one nothing
+        // deleted. Read through the chain, the update frees it.
+        var file = new RevisionFile(objects: false);
+        file.Raw("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>\nendobj\n" +
+            "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>\nendobj\n" +
+            "4 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>\nendobj\n");
+        var original = file.Table("/Size 5 /Root 1 0 R");
+        file.Raw("2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
+        file.Table(
+            $"/Size 5 /Root 1 0 R /Prev {original}",
+            tail: "startxref\n999999\n%%EOF\n",
+            subsections: "0 1\n0000000000 65535 f \n2 1\n{two}\n4 1\n0000000000 00001 f \n");
+        var text = System.Text.Encoding.Latin1.GetString(file.Bytes);
+        var two = text.LastIndexOf("\n2 0 obj", StringComparison.Ordinal) + 1;
+        file.Patch("{two}", $"{two:D10} 00000 n ");
+        var bytes = file.Bytes;
+        using var rebuilt = PdfDocument.Open(bytes);
+        using var chained = PdfDocument.Open(System.Text.Encoding.Latin1.GetBytes(
+            System.Text.Encoding.Latin1.GetString(bytes).Replace("startxref\n999999", $"startxref\n{text.LastIndexOf("xref\n0 1", StringComparison.Ordinal)}", StringComparison.Ordinal)));
+
+        rebuilt.Reader.ChainIndex.Should().BeNull();
+        rebuilt.Reader.ScannedTrailerKeywords.Should().HaveCount(2);
+        rebuilt.Reader.Index.TryGet(4, out var entry).Should().BeTrue();
+        entry.Kind.Should().Be(XRefEntryKind.Regular, "the scan records no start for a table, which frees nothing");
+        new PdfValidator().Validate(rebuilt).Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse("what the table deletes is not known");
+        chained.Reader.ChainIndex.Should().NotBeNull();
+        new PdfValidator().Validate(chained).Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse("the table frees the page");
+    }
+
+    [Fact]
+    public void A_page_nothing_reaches_is_not_judged_where_a_guard_cut_the_first_section()
+    {
+        // startxref names white space that runs past MaxTrailerLength before the table: the guard cuts the first section the
+        // chain reads, which ends nothing the chain had begun, and page 4, which nothing reaches, is not judged.
+        var file = new RevisionFile();
+        file.Raw("4 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>\nendobj\n");
+        var blank = file.Position;
+        file.Raw(new string(' ', 70_000) + "\n");
+        file.Table("/Size 5 /Root 1 0 R", tail: "startxref\n{blank}\n%%EOF\n");
+        file.Patch("{blank}", blank.ToString(CultureInfo.InvariantCulture));
+        using var document = PdfDocument.Open(file.Bytes);
+
+        var report = new PdfValidator().Validate(document);
+
+        document.Reader.Structure.Sections.Should().Contain(section => section.CutByLimit);
+        report.Contains(PdfValidationRuleIds.XRefCheckedInPart).Should().BeTrue();
+        report.Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_page_nothing_reaches_is_orphaned_in_an_index_a_scan_made_of_one_table()
+    {
+        // One revision, its startxref naming nothing: the scan met one trailer, no update can have deleted anything, and page
+        // 4, which nothing reaches, is orphaned.
+        var file = new RevisionFile(objects: false);
+        file.Raw("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n" +
+            "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>\nendobj\n" +
+            "4 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>\nendobj\n");
+        file.Table("/Size 5 /Root 1 0 R", tail: "startxref\n999999\n%%EOF\n");
+        using var document = PdfDocument.Open(file.Bytes);
+
+        document.Reader.ChainIndex.Should().BeNull();
+        document.Reader.ScannedTrailerKeywords.Should().ContainSingle();
+        OrphanNumbers(new PdfValidator().Validate(document)).Should().Equal(4);
+    }
+
+    /// <summary>
+    /// <paramref name="file"/> with an update that frees object <paramref name="freed"/>, if any, and defines an object 8
+    /// whose entry leads to bytes that hold no object, which has the reader rebuild its index.
+    /// </summary>
+    private static byte[] DeletingUpdate(byte[] file, int? freed)
+    {
+        var updated = TestPdfBuilder.AppendIncrementalUpdate(file, 1, [(8, "<< /X 1 >>")], freed: freed is { } number ? [number] : null);
+        return Lose(updated, 8);
+    }
+
+    /// <summary><paramref name="file"/> with the header of object <paramref name="number"/> made a comment of its length.</summary>
+    private static byte[] Lose(byte[] file, int number)
+    {
+        var header = $"\n{number} 0 obj";
+        var text = Encoding.Latin1.GetString(file);
+        text.Should().Contain(header);
+        return Encoding.Latin1.GetBytes(text.Replace(header, "\n%" + new string('x', header.Length - 2), StringComparison.Ordinal));
+    }
+
+    private static IEnumerable<int> OrphanNumbers(PdfValidationReport report) =>
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.PageTreePageOrphaned).Select(finding => finding.Location.Object!.Value.Number);
 
     [Fact]
     public void A_dictionary_typed_page_with_neither_parent_nor_contents_is_no_orphaned_page()
