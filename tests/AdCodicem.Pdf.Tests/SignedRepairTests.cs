@@ -297,6 +297,25 @@ public sealed class SignedRepairTests
     }
 
     [Fact]
+    public void An_object_the_signed_revision_holds_and_the_reader_cannot_produce_is_not_dropped_by_an_update_after_it()
+    {
+        // Object 10, which the signed revision's catalog names, leads to bytes that hold no object; the update's entry for
+        // its text field is a byte off. Nulling object 10 would change, after the signed revision, what the signature covers: it is left as it is.
+        var signed = Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(SignedHistory.Signed(extraObjects: "10: << /A 1 >>", catalogEntries: "/Extra 10 0 R "))
+            .Replace("10 0 obj", "%0 0 obj", StringComparison.Ordinal));
+        var input = UpdatedEntryShifted(SignedThenUpdated(signed));
+        using var document = PdfDocument.Open(input);
+        var output = new MemoryStream();
+
+        var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), output, cancellationToken: Token);
+
+        report.Applied.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.RebuildIndex, "the update's own fault is put right");
+        report.LeftAlone.Should().Contain(exclusion => exclusion.Reason == PdfRepairExclusionReason.NeedsRebuild && exclusion.Remedy!.Kind == PdfRepairRemedyKind.RebuildIndex);
+        report.Losses.Should().NotContain(loss => loss.Kind == PdfRepairLossKind.ObjectContent);
+        Encoding.Latin1.GetString(output.ToArray(), input.Length, (int)output.Length - input.Length).Should().NotContain("10 0 obj");
+    }
+
+    [Fact]
     public void A_number_the_signed_revision_and_the_index_both_leave_free_is_not_listed_again()
     {
         // Object 10 is a gap the signed revision's table lists free, and the index, read through the update whose /Size lies,
@@ -636,6 +655,15 @@ public sealed class SignedRepairTests
         var text = Encoding.Latin1.GetString(bytes);
         var free = text.IndexOf("0000000000 65535 f", text.IndexOf("\nxref", StringComparison.Ordinal), StringComparison.Ordinal);
         var row = free + ((text.IndexOf('\n', free) + 1 - free) * number);
+        var offset = long.Parse(text.AsSpan(row, 10), CultureInfo.InvariantCulture);
+        return Encoding.Latin1.GetBytes(text[..row] + (offset + 1).ToString("D10", CultureInfo.InvariantCulture) + text[(row + 10)..]);
+    }
+
+    /// <summary>The file with the entry its last table gives object 6, the update's text field, a byte further, written in place.</summary>
+    private static byte[] UpdatedEntryShifted(byte[] bytes)
+    {
+        var text = Encoding.Latin1.GetString(bytes);
+        var row = text.IndexOf("\n6 1\n", text.LastIndexOf("\nxref", StringComparison.Ordinal), StringComparison.Ordinal) + "\n6 1\n".Length;
         var offset = long.Parse(text.AsSpan(row, 10), CultureInfo.InvariantCulture);
         return Encoding.Latin1.GetBytes(text[..row] + (offset + 1).ToString("D10", CultureInfo.InvariantCulture) + text[(row + 10)..]);
     }

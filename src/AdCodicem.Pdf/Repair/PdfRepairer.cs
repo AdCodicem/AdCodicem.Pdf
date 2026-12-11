@@ -18,6 +18,13 @@ namespace AdCodicem.Pdf.Repair;
 /// </remarks>
 public sealed class PdfRepairer : IPdfRepairer
 {
+    /// <summary>
+    /// The objects of their own, and the object streams, whose dropping is reported one loss each; the rest are counted in one
+    /// loss. Not a guard (ADR 34): it bounds what the report lists, never what the repair reads or drops, every object dropped
+    /// counted.
+    /// </summary>
+    private const int UnproducedReported = 16;
+
     /// <summary>Initializes a repairer.</summary>
     /// <param name="options">How to apply a plan; <see cref="PdfRepairOptions.Default"/> when null.</param>
     public PdfRepairer(PdfRepairOptions? options = null) => Options = options ?? PdfRepairOptions.Default;
@@ -345,7 +352,7 @@ public sealed class PdfRepairer : IPdfRepairer
         var rewriteIndex = false;
         var nulled = 0;
         var treeLosses = new List<PdfRepairLoss>();
-        List<(PdfObjectId Id, long? Position)> unproduced;
+        List<(PdfObjectId Id, long? Position, int Stream)> unproduced;
         var mark = document.MarkChanges();
         PdfDocument? chain = null;
         PdfSaveResult result;
@@ -377,13 +384,16 @@ public sealed class PdfRepairer : IPdfRepairer
 
             monitor.End(done);
             _ = PageTreeRepair.Apply(document, applied, Removed(plan), OrphansPastTheCap(plan.Validation), treeLosses, ref nulled, ref monitor);
-            unproduced = Contains(applied, PdfRepairRemedyKind.RebuildIndex) ? Unproduced(document, applied, ref monitor) : [];
+            var history = conservative ? document.GetRevisionsUnder(monitor) : null;
+            unproduced = Contains(applied, PdfRepairRemedyKind.RebuildIndex)
+                ? Unproduced(document, applied, SignedEnd(history, plan.SignedRevision), ref monitor)
+                : [];
 
             if (conservative)
             {
                 // The index written again drops each object the reader could not produce: defined as null in the update, every
                 // reference to it reads as the null it read as, and no index brings its broken row back (#821).
-                foreach (var (id, _) in unproduced)
+                foreach (var (id, _, _) in unproduced)
                 {
                     document.SetObject(id, PdfNull.Instance);
                 }
@@ -399,7 +409,6 @@ public sealed class PdfRepairer : IPdfRepairer
                 RewriteIndex = conservative && rewriteIndex,
             };
 
-            var history = conservative ? document.GetRevisionsUnder(monitor) : null;
             var revisions = history?.Revisions.Count ?? 0;
 
             if (options.RewriteIndex)
@@ -437,15 +446,7 @@ public sealed class PdfRepairer : IPdfRepairer
         var losses = LossAccounting.Collect(document, plan, applied, nulled, result.Diagnostics);
         losses.AddRange(treeLosses);
 
-        foreach (var (id, position) in unproduced)
-        {
-            losses.Add(new PdfRepairLoss(
-                PdfRepairLossKind.ObjectContent,
-                string.Create(
-                    System.Globalization.CultureInfo.InvariantCulture,
-                    $"Object {id.Number} {id.Generation}, which the index holds in use, could not be read: the repair dropped it, and every reference to it reads as null."),
-                position));
-        }
+        ReportUnproduced(unproduced, losses);
 
         return new PdfRepairReport(mode, applied.AsReadOnly(), leftAlone.AsReadOnly(), losses.AsReadOnly(), result.Diagnostics, revision, result.BytesWritten);
     }
@@ -492,7 +493,8 @@ public sealed class PdfRepairer : IPdfRepairer
     /// other the reader already found it could not produce, whose finding may lie past the validation's cap. One a guard left
     /// unknown is not among them, nor one a remedy writes.
     /// </summary>
-    private static List<(PdfObjectId Id, long? Position)> Unproduced(PdfDocument document, List<PdfRepairRemedy> applied, ref OperationMonitor monitor)
+    private static List<(PdfObjectId Id, long? Position, int Stream)> Unproduced(
+        PdfDocument document, List<PdfRepairRemedy> applied, long signedEnd, ref OperationMonitor monitor)
     {
         var named = new HashSet<int>(SeededComparer.Instance);
         var streams = new HashSet<int>(SeededComparer.Instance);
@@ -505,23 +507,28 @@ public sealed class PdfRepairer : IPdfRepairer
             }
         }
 
-        var found = new List<(PdfObjectId Id, long? Position)>();
+        var found = new List<(PdfObjectId Id, long? Position, int Stream)>();
         var index = document.Reader.Index;
-        Look(document, index, null, named, streams, found, ref monitor);
+        Look(document, index, null, named, streams, signedEnd, found, ref monitor);
 
         // The rows of the file's own chain that the index the reader reads with lost.
         if (document.Reader.ChainIndex is { } chain && !ReferenceEquals(chain, index))
         {
-            Look(document, chain, index, named, streams, found, ref monitor);
+            Look(document, chain, index, named, streams, signedEnd, found, ref monitor);
         }
 
         return found;
     }
 
-    /// <summary>Adds to <paramref name="found"/> the objects <paramref name="index"/> holds in use, and <paramref name="skipped"/> does not, that the reader could not produce.</summary>
+    /// <summary>
+    /// Adds to <paramref name="found"/> the objects <paramref name="index"/> holds in use, and <paramref name="skipped"/> does
+    /// not, that the reader could not produce — but those it places before <paramref name="signedEnd"/>, in a revision a
+    /// signature covers, which an update that nulled them would change under the signature: their findings are left to a
+    /// rebuild.
+    /// </summary>
     private static void Look(
-        PdfDocument document, PdfXRefTable index, PdfXRefTable? skipped, HashSet<int> named, HashSet<int> streams,
-        List<(PdfObjectId Id, long? Position)> found, ref OperationMonitor monitor)
+        PdfDocument document, PdfXRefTable index, PdfXRefTable? skipped, HashSet<int> named, HashSet<int> streams, long signedEnd,
+        List<(PdfObjectId Id, long? Position, int Stream)> found, ref OperationMonitor monitor)
     {
         foreach (var number in index.CopyNumbers())
         {
@@ -542,12 +549,108 @@ public sealed class PdfRepairer : IPdfRepairer
                 _ = document.GetObject(id);
             }
 
-            if (document.Reader.GetPresence(number) == ObjectPresence.Unproduced)
+            if (document.Reader.GetPresence(number) != ObjectPresence.Unproduced)
             {
-                found.Add((id, regular ? entry.Offset : null));
+                continue;
             }
+
+            // Where the object lies: at its offset, or where its object stream does.
+            var stream = regular ? -1 : entry.ObjectStreamNumber;
+            long? position = regular ? entry.Offset : index.TryGet(stream, out var holder) && holder.Kind == XRefEntryKind.Regular ? holder.Offset : null;
+
+            if (position < signedEnd)
+            {
+                continue;
+            }
+
+            found.Add((id, regular ? position : null, stream));
         }
     }
+
+    /// <summary>Where the revision <paramref name="signed"/> names ends, which a conservative update must leave as it is; 0 for none.</summary>
+    private static long SignedEnd(PdfRevisionHistory? history, int? signed) =>
+        history is not null && signed is { } index && index < history.Revisions.Count && history.Revisions[index].End is { } end ? end : 0;
+
+    /// <summary>
+    /// Reports the objects the repair dropped (#821): one loss an object stream, which counts its members dropped, and one an
+    /// object of its own; past <see cref="UnproducedReported"/> of either, one loss counts the rest, so that a file of many
+    /// broken objects gives a few losses, not one an object.
+    /// </summary>
+    private static void ReportUnproduced(List<(PdfObjectId Id, long? Position, int Stream)> unproduced, List<PdfRepairLoss> losses)
+    {
+        var members = new Dictionary<int, (int Count, PdfObjectId First)>(SeededComparer.Instance);
+        var streams = new List<int>();
+        var objects = 0;
+        long? firstPast = null;
+
+        foreach (var (id, position, stream) in unproduced)
+        {
+            if (stream >= 0)
+            {
+                if (members.TryGetValue(stream, out var held))
+                {
+                    members[stream] = (held.Count + 1, held.First);
+                }
+                else
+                {
+                    members.Add(stream, (1, id));
+                    streams.Add(stream);
+                }
+
+                continue;
+            }
+
+            if (++objects <= UnproducedReported)
+            {
+                losses.Add(new PdfRepairLoss(
+                    PdfRepairLossKind.ObjectContent,
+                    Invariant($"Object {id.Number} {id.Generation}, which the index holds in use, could not be read: the repair dropped it, and every reference to it reads as null."),
+                    position));
+            }
+            else if (objects == UnproducedReported + 1)
+            {
+                firstPast = position;
+            }
+        }
+
+        if (objects > UnproducedReported)
+        {
+            losses.Add(new PdfRepairLoss(
+                PdfRepairLossKind.ObjectContent,
+                Invariant($"{objects - UnproducedReported} more objects, which the index holds in use, could not be read: the repair dropped them, and every reference to them reads as null."),
+                firstPast));
+        }
+
+        var others = 0L;
+
+        for (var at = 0; at < streams.Count; at++)
+        {
+            if (at < UnproducedReported)
+            {
+                var (count, first) = members[streams[at]];
+                losses.Add(new PdfRepairLoss(
+                    PdfRepairLossKind.ObjectContent,
+                    count == 1
+                        ? Invariant($"Object {first.Number} {first.Generation}, which the index places in object stream {streams[at]}, could not be read: the repair dropped it, and every reference to it reads as null.")
+                        : Invariant($"{count} objects the index places in object stream {streams[at]}, the first object {first.Number} {first.Generation}, could not be read: the repair dropped them, and every reference to them reads as null."),
+                    null));
+            }
+            else
+            {
+                others += members[streams[at]].Count;
+            }
+        }
+
+        if (streams.Count > UnproducedReported)
+        {
+            losses.Add(new PdfRepairLoss(
+                PdfRepairLossKind.ObjectContent,
+                Invariant($"{others} objects the index places in {streams.Count - UnproducedReported} more object streams could not be read: the repair dropped them, and every reference to them reads as null."),
+                null));
+        }
+    }
+
+    private static string Invariant(FormattableString text) => FormattableString.Invariant(text);
 
     /// <summary>
     /// Gives a revision to a <see cref="PdfRepairRemedyKind.DeriveId"/> that no other remedy writes one for: the remedy asks

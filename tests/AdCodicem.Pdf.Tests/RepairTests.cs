@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Objects;
@@ -219,6 +220,104 @@ public sealed class RepairTests
             .Should().BeEquivalentTo(["Object 5 0", "Object 8 0"]);
     }
 
+    [Theory]
+    [InlineData(PdfRepairMode.Conservative, 40)]
+    [InlineData(PdfRepairMode.Rebuild, 40)]
+    [InlineData(PdfRepairMode.Conservative, 16)]
+    public void Many_objects_the_reader_cannot_produce_are_reported_in_a_few_losses(PdfRepairMode mode, int objects)
+    {
+        // Objects from 10 lead to bytes that hold no object; objects 50 to 89 lie in an object stream whose header is broken.
+        var builder = Sound().WithObject(6, "<< /Type /Catalog /Pages 2 0 R >>");
+
+        for (var number = 10; number < 90; number++)
+        {
+            builder.WithObject(number, $"<< /N {number} >>");
+        }
+
+        var text = Encoding.Latin1.GetString(builder.BuildWithXRefStream(6, compressedObjects: [.. Enumerable.Range(50, 40)], objectStreamHeader: _ => "garbage "));
+
+        for (var number = 10; number < 10 + objects; number++)
+        {
+            text = text.Replace($"\n{number} 0 obj", $"\n%{new string('x', $"{number} 0 obj".Length - 1)}", StringComparison.Ordinal);
+        }
+
+        var input = Encoding.Latin1.GetBytes(text);
+
+        var report = RepairsExactly(input, PdfRepairRemedyKind.RebuildIndex, mode);
+
+        var dropped = report.Losses.Where(loss => loss.Kind == PdfRepairLossKind.ObjectContent).Select(loss => loss.Description).ToList();
+        dropped.Count(description => description.StartsWith("Object ", StringComparison.Ordinal)).Should().Be(16, "sixteen objects of their own are reported one loss each");
+        dropped.Count(description => description.StartsWith("24 more objects", StringComparison.Ordinal)).Should().Be(objects - 16 > 0 ? 1 : 0, "the rest are counted in one loss");
+        dropped.Should().ContainSingle(description => description.StartsWith("40 objects the index places in object stream", StringComparison.Ordinal));
+        dropped.Should().HaveCount(objects > 16 ? 18 : 17);
+
+        if (objects > 16)
+        {
+            report.Losses.Single(loss => loss.Description.StartsWith("24 more objects", StringComparison.Ordinal)).Position
+                .Should().NotBeNull("the loss that counts the rest is placed at the first of them");
+        }
+    }
+
+    [Theory]
+    [InlineData(16)]
+    [InlineData(20)]
+    public void Members_of_many_object_streams_the_reader_cannot_produce_are_reported_in_a_few_losses(int streams)
+    {
+        // Object 10 + k is the one member of object stream 100 + k, whose header is broken.
+        var text = new StringBuilder("%PDF-1.5\n");
+        var rows = new (int Type, long Second, int Third)[201];
+        rows[0] = (0, 0, 65_535);
+
+        foreach (var (number, body) in new[]
+        {
+            (1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            (2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            (3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>"),
+        })
+        {
+            rows[number] = (1, text.Length, 0);
+            text.Append(CultureInfo.InvariantCulture, $"{number} 0 obj\n{body}\nendobj\n");
+        }
+
+        for (var k = 0; k < streams; k++)
+        {
+            rows[10 + k] = (2, 100 + k, 0);
+            rows[100 + k] = (1, text.Length, 0);
+            text.Append(CultureInfo.InvariantCulture, $"{100 + k} 0 obj\n<< /Type /ObjStm /N 1 /First 8 /Length 8 >>\nstream\ngarbage \nendstream\nendobj\n");
+        }
+
+        var xref = text.Length;
+        rows[200] = (1, xref, 0);
+        var data = new StringBuilder();
+
+        foreach (var (type, second, third) in rows)
+        {
+            data.Append((char)type);
+
+            for (var shift = 24; shift >= 0; shift -= 8)
+            {
+                data.Append((char)((second >> shift) & 0xFF));
+            }
+
+            data.Append((char)((third >> 8) & 0xFF)).Append((char)(third & 0xFF));
+        }
+
+        text.Append(CultureInfo.InvariantCulture, $"200 0 obj\n<< /Type /XRef /W [1 4 2] /Size 201 /Root 1 0 R {Id} /Length {data.Length} >>\nstream\n")
+            .Append(data).Append(CultureInfo.InvariantCulture, $"\nendstream\nendobj\nstartxref\n{xref}\n%%EOF\n");
+        var input = Encoding.Latin1.GetBytes(text.ToString());
+
+        var report = RepairsExactly(input, PdfRepairRemedyKind.RebuildIndex, PdfRepairMode.Conservative);
+
+        var dropped = report.Losses.Where(loss => loss.Kind == PdfRepairLossKind.ObjectContent).Select(loss => loss.Description).ToList();
+        dropped.Count(description => description.Contains(", which the index places in object stream ", StringComparison.Ordinal)).Should().Be(16);
+        dropped.Should().HaveCount(streams > 16 ? 17 : 16);
+
+        if (streams > 16)
+        {
+            dropped[^1].Should().StartWith("4 objects the index places in 4 more object streams");
+        }
+    }
+
     [Fact]
     public void An_index_remedy_the_caller_takes_out_drops_nothing()
     {
@@ -262,10 +361,10 @@ public sealed class RepairTests
     /// </summary>
     public static TheoryData<string, int, int, string> DroppedKids => new()
     {
-        { "[3 0 R 9 0 R]", 1, 1, "page 2 " },
-        { "[3 0 R 9 0 R 10 0 R 11 0 R 4 0 R]", 3, 1, "pages 2 to 4 " },
+        { "[3 0 R 9 0 R]", 1, 1, "/Kids[1] what names no page or node the file holds, which readers count as a page with nothing on it, counted as page 2 " },
+        { "[3 0 R 9 0 R 10 0 R 11 0 R 4 0 R]", 3, 1, "3 kids, the first under /Kids[1], " },
         { "[3 0 R 3 0 R]", 1, 1, "page 2 " },
-        { "[3 0 R 4 0 R 4 0 R]", 3, 3, "pages 4 to 5 " },
+        { "[3 0 R 4 0 R 4 0 R]", 3, 3, "2 pages from page 4 " },
         { "[3 0 R null 4 0 R]", 3, 1, "page 2 " },
         { "[3 0 R 7 0 R]", 1, 1, "page 2 " },
     };
@@ -286,12 +385,15 @@ public sealed class RepairTests
     }
 
     [Fact]
-    public void Kids_left_out_apart_or_for_another_reason_are_reported_apart()
+    public void Kids_left_out_for_another_reason_are_reported_apart_and_those_for_one_reason_together()
     {
         // /Kids[1] names nothing, /Kids[2] loops back to the root, /Kids[3] names nothing, /Kids[4] lists page 3 again.
         var report = RepairsExactly(Kids("[3 0 R 9 0 R 2 0 R 10 0 R 3 0 R]"), PdfRepairRemedyKind.RederivePageTree, PdfRepairMode.Conservative);
 
-        report.Losses.Where(loss => loss.Kind == PdfRepairLossKind.Reference).Select(loss => loss.PageIndex).Should().Equal(1, 2, 3);
+        var dropped = report.Losses.Where(loss => loss.Kind == PdfRepairLossKind.Reference).ToList();
+        dropped.Select(loss => loss.PageIndex).Should().Equal(1, 3);
+        dropped[0].Description.Should().Contain("lists 2 kids, the first under /Kids[1], that name no page", "the kids that name nothing are counted together");
+        dropped[1].Description.Should().Contain("/Kids[4] a page or a node the tree lists already, whose pages readers count again, counted as page 4 ");
     }
 
     [Fact]
@@ -339,7 +441,100 @@ public sealed class RepairTests
         dropped.Should().HaveCount(Levels);
         dropped.Should().OnlyContain(loss => loss.PageIndex == null || loss.PageIndex >= 0, "a page index past an int's greatest is none");
         dropped.Should().Contain(loss => loss.PageIndex == null);
-        dropped.Should().Contain(loss => loss.Description.Contains("to 9223372036854775807 ", StringComparison.Ordinal), "the count saturates");
+        dropped.Should().Contain(loss => loss.Description.Contains("counted as 9223372036854775807 pages from page ", StringComparison.Ordinal), "the count saturates");
+    }
+
+    [Fact]
+    public void An_array_of_kids_many_nodes_name_is_walked_once_and_its_losses_grow_with_the_nodes()
+    {
+        // Each of 2,000 nodes names array 7 as its /Kids, which lists page 3, then 2,000 kids that alternately name nothing and
+        // list page 3 again: walked once, the array costs its length once, and each node naming it again one loss.
+        const int Nodes = 2_000;
+        const int Pairs = 1_000;
+        var builder = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [" + string.Join(' ', Enumerable.Range(10, Nodes).Select(number => $"{number} 0 R")) + "] /Count 1 >>")
+            .WithObject(3, "<< /Type /Page /Parent 10 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
+            .WithObject(7, "[3 0 R " + string.Join(' ', Enumerable.Repeat("9 0 R 3 0 R", Pairs)) + "]");
+
+        for (var number = 10; number < 10 + Nodes; number++)
+        {
+            builder.WithObject(number, "<< /Type /Pages /Parent 2 0 R /Kids 7 0 R /Count 1 >>");
+        }
+
+        var input = builder.BuildClassic(1, trailerEntries: Id);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+
+        using var repaired = Repaired(input, PdfRepairMode.Conservative, out var report);
+
+        watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(30), "the array is walked once, not once a node");
+        PageTreeWalk.Run(repaired).PageCount.Should().Be(1);
+        var dropped = report.Losses.Where(loss => loss.Kind == PdfRepairLossKind.Reference).ToList();
+        dropped.Should().HaveCount(Nodes + 1, "the node that walks the array reports its kids a reason at a time, each other node its array named again");
+        dropped.Count(loss => loss.Description.Contains("names as its /Kids array 7, which the tree lists already", StringComparison.Ordinal)).Should().Be(Nodes - 1);
+    }
+
+    [Fact]
+    public void A_node_naming_an_array_of_kids_again_counts_its_pages_again_where_it_is_listed()
+    {
+        // Nodes 4 and 8 name array 7, of page 5; the root lists node 8 twice, then object 9, which the file lacks. The damaged
+        // tree counts page 5, again under node 8, again under node 8 listed again, then a page for object 9.
+        var input = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [4 0 R 8 0 R 8 0 R 9 0 R] /Count 4 >>")
+            .WithObject(4, "<< /Type /Pages /Parent 2 0 R /Kids 7 0 R /Count 1 >>")
+            .WithObject(5, "<< /Type /Page /Parent 4 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
+            .WithObject(7, "[5 0 R]")
+            .WithObject(8, "<< /Type /Pages /Parent 2 0 R /Kids 7 0 R /Count 1 >>")
+            .BuildClassic(1, trailerEntries: Id);
+
+        var report = RepairsExactly(input, PdfRepairRemedyKind.RederivePageTree, PdfRepairMode.Conservative);
+
+        PagesAfter(input, PdfRepairMode.Conservative).Should().Be(1);
+        report.Losses.Where(loss => loss.Kind == PdfRepairLossKind.Reference).Select(loss => loss.PageIndex)
+            .Should().Equal([1, 3, 2], "node 8's array at page 2, object 9 at page 4, node 8 listed again at page 3");
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void A_node_or_an_array_of_kids_listing_no_page_named_again_loses_nothing(PdfRepairMode mode)
+    {
+        // Node 4 lists no kid and is listed twice; nodes 8 and 10 name array 7, which lists none.
+        var input = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R 4 0 R 4 0 R 8 0 R 10 0 R] /Count 1 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
+            .WithObject(4, "<< /Type /Pages /Parent 2 0 R /Kids [] /Count 0 >>")
+            .WithObject(7, "[]")
+            .WithObject(8, "<< /Type /Pages /Parent 2 0 R /Kids 7 0 R /Count 0 >>")
+            .WithObject(10, "<< /Type /Pages /Parent 2 0 R /Kids 7 0 R /Count 0 >>")
+            .BuildClassic(1, trailerEntries: Id);
+
+        var report = RepairsExactly(input, PdfRepairRemedyKind.RederivePageTree, mode);
+
+        PagesAfter(input, mode).Should().Be(1);
+        report.Losses.Should().NotContain(loss => loss.Kind == PdfRepairLossKind.Reference, "what is listed again shows no page");
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void An_array_of_kids_a_node_below_names_again_counts_for_nothing_there(PdfRepairMode mode)
+    {
+        // Node 4's kids are array 7, which lists page 5 and node 8, whose kids are array 7 again: a loop, which no reader counts.
+        var input = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
+            .WithObject(4, "<< /Type /Pages /Parent 2 0 R /Kids 7 0 R /Count 1 >>")
+            .WithObject(5, "<< /Type /Page /Parent 4 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
+            .WithObject(7, "[5 0 R 8 0 R]")
+            .WithObject(8, "<< /Type /Pages /Parent 4 0 R /Kids 7 0 R /Count 1 >>")
+            .BuildClassic(1, trailerEntries: Id);
+
+        var report = RepairsExactly(input, PdfRepairRemedyKind.RederivePageTree, mode);
+
+        PagesAfter(input, mode).Should().Be(2);
+        report.Losses.Should().NotContain(loss => loss.Kind == PdfRepairLossKind.Reference, "the loop shows no page");
     }
 
     [Theory]
@@ -472,11 +667,11 @@ public sealed class RepairTests
     }
 
     /// <summary>A page tree whose root's <c>/Count</c> lies, beside more pages nothing reaches than the validation has room for findings.</summary>
-    private static byte[] OrphansPastTheCap(out int orphans, bool cutOrphan = false)
+    private static byte[] OrphansPastTheCap(out int orphans, bool cutOrphan = false, bool strippedOrphan = false)
     {
         orphans = new PdfValidatorOptions().FindingCapacity + 200;
         var builder = new TestPdfBuilder()
-            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(1, strippedOrphan ? "<< /Type /Catalog /Pages 2 0 R /Extra [5000 0 R 5001 0 R] >>" : "<< /Type /Catalog /Pages 2 0 R >>")
             .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 7 >>")
             .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
             .WithObject(4, "<< /Type /Pages /Kids [] /Count 0 >>")
@@ -492,6 +687,16 @@ public sealed class RepairTests
         {
             // A page whose dictionary runs past a limit of 400 bytes: what follows the cut is unknown.
             builder.WithObject(6, $"<< /Type /Page /Parent 4 0 R /Junk ({new string('x', 600)}) >>");
+        }
+
+        if (strippedOrphan)
+        {
+            // Past the cap, pages whose /Parent and /Contents name nothing the file holds, which the remedies of the references
+            // null — the catalog reaches them, so that the reference rule judges them —: one with both, one with a /Contents
+            // alone.
+            builder
+                .WithObject(5000, "<< /Type /Page /Parent 5999 0 R /Contents 5998 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
+                .WithObject(5001, "<< /Type /Page /Contents 5998 0 R /MediaBox [0 0 200 200] /Resources << >> >>");
         }
 
         return builder.BuildClassic(1, trailerEntries: Id);
@@ -510,6 +715,31 @@ public sealed class RepairTests
         RepairsExactly(input, PdfRepairRemedyKind.ReattachPage, mode);
 
         PagesAfter(input, mode).Should().Be(orphans + 1, "every page the file holds is reachable");
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void An_orphan_whose_parent_and_contents_name_nothing_is_attached_past_the_cap(PdfRepairMode mode)
+    {
+        var input = OrphansPastTheCap(out var orphans, strippedOrphan: true);
+
+        PagesAfter(input, mode).Should().Be(orphans + 3, "the orphan rule judges a page as the file writes it, before its references are nulled");
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void An_orphan_a_remedy_names_is_attached_though_its_parent_and_contents_name_nothing(PdfRepairMode mode)
+    {
+        var input = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /Extra 5 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 7 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
+            .WithObject(5, "<< /Type /Page /Parent 99 0 R /Contents 98 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
+            .BuildClassic(1, trailerEntries: Id);
+        using var repaired = Repaired(input, mode, out var report);
+
+        report.Applied.Should().ContainSingle(remedy => remedy.Kind == PdfRepairRemedyKind.ReattachPage);
+        PageTreeWalk.Run(repaired).PageCount.Should().Be(2, "a page whose remedy is applied is attached");
     }
 
     [Fact]

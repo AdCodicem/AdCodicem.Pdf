@@ -19,7 +19,7 @@ namespace AdCodicem.Pdf.Repair;
 /// walked, the orphans looked for — checks the repair's token once an object (ADR 61): what it recorded is in the edits,
 /// committed to the change set only at the end, and the change set is taken back on a cancellation as on any failure.
 /// What readers would have shown and the tree derived again does not — a kid that names no page, a page or a node listed
-/// again — is reported as lost, at the pages the damaged tree gives it, a run of such kids one loss (#822); a page or a node
+/// again — is reported as lost, at the pages the damaged tree gives it, one loss a node and a reason (#822); a page or a node
 /// written in its node's array is made an object of its own, and one written as a stream the dictionary it is, the data it
 /// gives up reported.
 /// </remarks>
@@ -89,7 +89,7 @@ internal static class PageTreeRepair
 
         if (orphans is not null || everyOrphan)
         {
-            Reattach(document, rootReference, pages, visited, everyOrphan ? null : orphans, removed, edits, ref monitor);
+            Reattach(document, rootReference, pages, visited, orphans, everyOrphan, removed, edits, ref monitor);
         }
 
         return edits.Commit();
@@ -140,20 +140,31 @@ internal static class PageTreeRepair
     /// out that readers count as a page is reported in <paramref name="losses"/> at the index the damaged tree gives it, as
     /// the validation's walk counts pages (<see cref="Validation.PageTreeWalk"/>): a kid that names no page or node takes the
     /// place of a page, a page or node listed again counts its pages again, a kid that loops back to a node above it counts
-    /// for nothing (#822).
+    /// for nothing (#822). An array of kids that is an object of its own is walked once, as that walk walks it: a node naming
+    /// it again counts its pages again, and one naming it below itself counts for nothing.
     /// </summary>
+    /// <remarks>
+    /// The losses are counted, not listed, a node and a reason at a time — the kids left out because they name no page, those
+    /// left out because they list one again —, and reported when the node is left: at most three a node, its array named
+    /// again included, so that they grow with the nodes, which are visited once each, never with the kids.
+    /// </remarks>
     private static long Walk(
         PdfDocument document, PdfReference rootReference, PdfDictionary root, HashSet<int> visited, Edits edits, List<PdfRepairLoss> losses,
         ref OperationMonitor monitor)
     {
         var stack = new Stack<Frame>();
-        stack.Push(new Frame(rootReference, root, KidsOf(document, root)));
 
-        // The pages the damaged tree counts below each page or node walked, once it is left: what a kid listing it again
-        // counted. One on the path, met again, is a cycle, which counts for nothing.
+        // The pages the damaged tree counts below each page or node walked, and below each array of kids of its own walked,
+        // once it is left: what a kid or a node listing it again counted. One on the path, met again, is a cycle, which counts
+        // for nothing: an array opened and not yet listed is on the path.
         var listed = new Dictionary<int, long>(SeededComparer.Instance);
-        var dropped = new Drops(losses);
+        var arraysListed = new Dictionary<int, long>(SeededComparer.Instance);
+        var arraysOpened = new HashSet<int>(SeededComparer.Instance);
+
+        // The index the damaged tree gives the next page it counts.
+        long position = 0;
         long total = 0;
+        stack.Push(Open(document, rootReference, root, arraysListed, arraysOpened, losses, ref position));
 
         while (stack.TryPeek(out var frame))
         {
@@ -180,8 +191,7 @@ internal static class PageTreeRepair
                     // Not a reference, or naming no dictionary — an object the file lacks, under another generation too, which
                     // leaves its number free for an orphan to claim —: left out, a page readers count with nothing on it.
                     frame.Changed = true;
-                    frame.Listed = Saturated(frame.Listed, 1);
-                    dropped.Add(frame.Reference.Id.Number, at, Drops.Invalid, 1);
+                    frame.Leave(Frame.Invalid, at, 1, ref position);
                     continue;
                 }
 
@@ -192,8 +202,7 @@ internal static class PageTreeRepair
 
                     if (listed.TryGetValue(reference.Id.Number, out var again) && again > 0)
                     {
-                        frame.Listed = Saturated(frame.Listed, again);
-                        dropped.Add(frame.Reference.Id.Number, at, Drops.Repeated, again);
+                        frame.Leave(Frame.Repeated, at, again, ref position);
                     }
 
                     continue;
@@ -207,34 +216,34 @@ internal static class PageTreeRepair
                 }
 
                 frame.NewKids.Add(reference);
-                dropped.Kept();
 
                 if (IsNode(kid))
                 {
                     if (data > 0)
                     {
-                        dropped.DataOf(reference.Id.Number, data, null);
+                        losses.Add(DataLoss(reference.Id.Number, data, null));
                     }
 
-                    stack.Push(new Frame(reference, kid, KidsOf(document, kid)));
+                    stack.Push(Open(document, reference, kid, arraysListed, arraysOpened, losses, ref position));
                 }
                 else
                 {
                     if (data > 0)
                     {
-                        dropped.DataOf(reference.Id.Number, data, dropped.Position);
+                        losses.Add(DataLoss(reference.Id.Number, data, position));
                     }
 
                     frame.Count++;
                     frame.Listed = Saturated(frame.Listed, 1);
                     listed[reference.Id.Number] = 1;
-                    dropped.Advance(1);
+                    position = Saturated(position, 1);
                 }
 
                 continue;
             }
 
             _ = stack.Pop();
+            frame.Report(losses);
 
             if (frame.Changed || frame.Node.GetInteger(PdfName.Count) != frame.Count || frame.Node.GetRaw(PdfName.Kids) is not PdfArray)
             {
@@ -244,6 +253,12 @@ internal static class PageTreeRepair
             }
 
             listed[frame.Reference.Id.Number] = frame.Listed;
+
+            // Left, the array is walked: met again, it counts its pages again, which the walk tells before it looks for a loop.
+            if (frame.Array >= 0)
+            {
+                arraysListed[frame.Array] = frame.Listed;
+            }
 
             if (stack.TryPeek(out var parentFrame))
             {
@@ -256,20 +271,66 @@ internal static class PageTreeRepair
             }
         }
 
-        dropped.Flush();
         return total;
     }
 
+    /// <summary>
+    /// The frame a node is walked in: its kids, written in it or an array of its own it names; none when it has neither, or
+    /// when the array is one the walk met before — walked already, its pages counted again and reported, or on the path,
+    /// where it loops and counts for nothing —, the node then written with none.
+    /// </summary>
+    private static Frame Open(
+        PdfDocument document, PdfReference reference, PdfDictionary node, Dictionary<int, long> arraysListed, HashSet<int> arraysOpened,
+        List<PdfRepairLoss> losses, ref long position)
+    {
+        switch (node.GetRaw(PdfName.Kids))
+        {
+            case PdfArray kids:
+                return new Frame(reference, node, kids, -1);
+
+            case PdfReference named when document.GetObject(named.Id) is PdfArray kids:
+                var array = named.Id.Number;
+
+                if (arraysListed.TryGetValue(array, out var again))
+                {
+                    var repeated = new Frame(reference, node, new PdfArray(), -1) { Changed = true, Listed = again };
+
+                    if (again > 0)
+                    {
+                        losses.Add(new PdfRepairLoss(
+                            PdfRepairLossKind.Reference,
+                            Invariant($"Page tree node {reference.Id.Number} names as its /Kids array {array}, which the tree lists already: its {again} {(again == 1 ? "page" : "pages")}, counted again from page {Saturated(position, 1)} of the damaged tree, are left out under it."),
+                            null,
+                            PageOf(position)));
+                        position = Saturated(position, again);
+                    }
+
+                    return repeated;
+                }
+
+                return arraysOpened.Add(array)
+                    ? new Frame(reference, node, kids, array)
+                    : new Frame(reference, node, new PdfArray(), -1) { Changed = true };
+
+            default:
+                return new Frame(reference, node, new PdfArray(), -1);
+        }
+    }
+
+    /// <summary>The loss of the data object <paramref name="number"/>, a kid written as a stream, gives up.</summary>
+    private static PdfRepairLoss DataLoss(int number, long data, long? page) => new(
+        PdfRepairLossKind.StreamData,
+        Invariant($"Object {number}, a {(page is null ? "node" : "page")} of the page tree written as a stream, is written as the dictionary it is: the {data} bytes of data it held, which no reader reads, are dropped."),
+        null,
+        PageOf(page));
+
+    /// <summary>A page index as <see cref="PdfRepairLoss.PageIndex"/> gives it: none past an <see langword="int"/>'s greatest.</summary>
+    private static int? PageOf(long? page) => page is { } index && index <= int.MaxValue ? (int)index : null;
+
+    private static string Invariant(FormattableString text) => FormattableString.Invariant(text);
+
     /// <summary>The sum of two counts of pages, at most <see cref="long.MaxValue"/>: a tree listing nodes again counts past it.</summary>
     private static long Saturated(long count, long more) => count > long.MaxValue - more ? long.MaxValue : count + more;
-
-    /// <summary>A node's kids: its <c>/Kids</c>, written in it or an array of its own it names; none when it has neither.</summary>
-    private static PdfArray KidsOf(PdfDocument document, PdfDictionary node) => node.GetRaw(PdfName.Kids) switch
-    {
-        PdfArray kids => kids,
-        PdfReference reference when document.GetObject(reference.Id) is PdfArray kids => kids,
-        _ => new PdfArray(),
-    };
 
     /// <summary>
     /// The dictionary a kid names; for a page or a node written as a stream — a dictionary the producer gave <c>stream</c>
@@ -303,13 +364,14 @@ internal static class PageTreeRepair
 
     /// <summary>
     /// Attaches at the root's end the pages nothing in the tree reaches, in the order the file holds them: those
-    /// <paramref name="named"/> holds — those the plan's remedies name —; or, where it is null, every page the orphan rule
-    /// takes for one — of <c>/Type /Page</c> with a <c>/Parent</c> or a <c>/Contents</c>, read whole — but those
+    /// <paramref name="named"/> holds — those the plan's remedies name —, always; and, where <paramref name="everyOrphan"/>
+    /// says so, every other page the orphan rule takes for one — of <c>/Type /Page</c> with a <c>/Parent</c> or a
+    /// <c>/Contents</c> as the file writes it, before a remedy nulled either, read whole — but those
     /// <paramref name="removed"/> holds.
     /// </summary>
     private static void Reattach(
-        PdfDocument document, PdfReference rootReference, long pages, HashSet<int> visited, HashSet<int>? named, HashSet<int> removed, Edits edits,
-        ref OperationMonitor monitor)
+        PdfDocument document, PdfReference rootReference, long pages, HashSet<int> visited, HashSet<int>? named, bool everyOrphan,
+        HashSet<int> removed, Edits edits, ref OperationMonitor monitor)
     {
         var orphans = new List<(PdfObjectId Id, PdfDictionary Page)>();
 
@@ -317,7 +379,9 @@ internal static class PageTreeRepair
         {
             monitor.Check();
 
-            if (visited.Contains(number) || (named is null ? removed.Contains(number) : !named.Contains(number)))
+            var isNamed = named?.Contains(number) == true;
+
+            if (visited.Contains(number) || (!isNamed && (!everyOrphan || removed.Contains(number))))
             {
                 continue;
             }
@@ -325,7 +389,8 @@ internal static class PageTreeRepair
             var id = new PdfObjectId(number, generation);
 
             if (document.GetObject(id) is PdfDictionary page && page.GetName(PdfName.Type) == PdfName.Page &&
-                (named is not null || ((page.ContainsKey(PdfName.Parent) || page.ContainsKey(PdfName.Contents)) && !document.Reader.IsCutAtLimit(number))))
+                (isNamed || (document.Reader.GetObject(id) is PdfDictionary written &&
+                    (written.ContainsKey(PdfName.Parent) || written.ContainsKey(PdfName.Contents)) && !document.Reader.IsCutAtLimit(number))))
             {
                 orphans.Add((id, page));
             }
@@ -514,16 +579,24 @@ internal static class PageTreeRepair
     }
 
     /// <summary>
-    /// A node being walked: its kids as read, those it keeps, the pages counted under them, and the pages the damaged tree
-    /// counts under them.
+    /// A node being walked: its kids as read, the array of its own they are when they are one, those it keeps, the pages
+    /// counted under them, the pages the damaged tree counts under them, and the kids it leaves out, counted by reason.
     /// </summary>
-    private sealed class Frame(PdfReference reference, PdfDictionary node, PdfArray kids)
+    private sealed class Frame(PdfReference reference, PdfDictionary node, PdfArray kids, int array)
     {
+        public const int Invalid = 0;
+        public const int Repeated = 1;
+
+        private readonly (long Kids, long Pages, int FirstKid, long FirstPage)[] _left = new (long, long, int, long)[2];
+
         public PdfReference Reference { get; } = reference;
 
         public PdfDictionary Node { get; } = node;
 
         public PdfArray Kids { get; } = kids;
+
+        /// <summary>Gets the number of the array of kids of its own the node names, walked in this frame; −1 for none.</summary>
+        public int Array { get; } = array;
 
         public List<PdfObject> NewKids { get; } = [];
 
@@ -534,86 +607,44 @@ internal static class PageTreeRepair
         public long Listed { get; set; }
 
         public bool Changed { get; set; }
-    }
-
-    /// <summary>
-    /// The kids the tree derived again leaves out, reported as losses at the index the damaged tree gives their pages: a run
-    /// of kids of one node left out for the same reason one after the other, as a node of a million kids that name nothing
-    /// lists them, is one loss, so that the losses grow with the runs, not with the kids.
-    /// </summary>
-    private sealed class Drops(List<PdfRepairLoss> losses)
-    {
-        public const int Invalid = 0;
-        public const int Repeated = 1;
-
-        private int _node;
-        private int _firstKid;
-        private int _lastKid = -2;
-        private int _reason;
-        private long _firstPage;
-        private long _pages;
-
-        /// <summary>Gets the index the damaged tree gives the next page it counts.</summary>
-        public long Position { get; private set; }
-
-        /// <summary>Counts <paramref name="pages"/> pages kept.</summary>
-        public void Advance(long pages) => Position = Saturated(Position, pages);
-
-        /// <summary>Ends the run of kids left out: the kid met next is kept.</summary>
-        public void Kept() => Flush();
 
         /// <summary>
-        /// Adds the kid at <paramref name="kid"/> of node <paramref name="node"/>, left out for <paramref name="reason"/>,
-        /// which the damaged tree counts as <paramref name="pages"/> pages.
+        /// Counts the kid at <paramref name="kid"/>, left out for <paramref name="reason"/>, which the damaged tree counts as
+        /// <paramref name="pages"/> pages from <paramref name="position"/>, and moves it past them.
         /// </summary>
-        public void Add(int node, int kid, int reason, long pages)
+        public void Leave(int reason, int kid, long pages, ref long position)
         {
-            if (node != _node || kid != _lastKid + 1 || reason != _reason)
-            {
-                Flush();
-                _node = node;
-                _firstKid = kid;
-                _reason = reason;
-                _firstPage = Position;
-            }
-
-            _lastKid = kid;
-            _pages = Saturated(_pages, pages);
-            Advance(pages);
+            var left = _left[reason];
+            _left[reason] = left.Kids == 0 ? (1, pages, kid, position) : (left.Kids + 1, Saturated(left.Pages, pages), left.FirstKid, left.FirstPage);
+            Listed = Saturated(Listed, pages);
+            position = Saturated(position, pages);
         }
 
-        /// <summary>Reports the data object <paramref name="number"/>, a kid written as a stream, gives up.</summary>
-        public void DataOf(int number, long data, long? page) => losses.Add(new PdfRepairLoss(
-            PdfRepairLossKind.StreamData,
-            Invariant($"Object {number}, a {(page is null ? "node" : "page")} of the page tree written as a stream, is written as the dictionary it is: the {data} bytes of data it held, which no reader reads, are dropped."),
-            null,
-            PageOf(page)));
-
-        public void Flush()
+        /// <summary>Reports the kids left out, one loss a reason.</summary>
+        public void Report(List<PdfRepairLoss> losses)
         {
-            if (_pages == 0)
+            for (var reason = Invalid; reason <= Repeated; reason++)
             {
-                _lastKid = -2;
-                return;
+                var (count, pages, firstKid, firstPage) = _left[reason];
+
+                if (count == 0)
+                {
+                    continue;
+                }
+
+                var what = reason == Invalid
+                    ? (count == 1 ? "what names no page or node the file holds, which readers count as a page with nothing on it" : "name no page or node the file holds, which readers count as pages with nothing on them")
+                    : (count == 1 ? "a page or a node the tree lists already, whose pages readers count again" : "list a page or a node the tree lists already, whose pages readers count again");
+                var counted = pages == 1 ? Invariant($"page {Saturated(firstPage, 1)}") : Invariant($"{pages} pages from page {Saturated(firstPage, 1)}");
+                losses.Add(new PdfRepairLoss(
+                    PdfRepairLossKind.Reference,
+                    count == 1
+                        ? Invariant($"Page tree node {Reference.Id.Number} lists under /Kids[{firstKid}] {what}, counted as {counted} of the damaged tree: the tree derived again leaves it out.")
+                        : Invariant($"Page tree node {Reference.Id.Number} lists {count} kids, the first under /Kids[{firstKid}], that {what}, counted as {counted} of the damaged tree: the tree derived again leaves them out."),
+                    null,
+                    PageOf(firstPage)));
             }
-
-            var kids = _firstKid == _lastKid ? Invariant($"/Kids[{_firstKid}]") : Invariant($"/Kids[{_firstKid}] to /Kids[{_lastKid}]");
-            var what = _reason == Invalid
-                ? "what names no page or node the file holds, which readers count as a page with nothing on it"
-                : "a page or a node the tree lists already, whose pages readers count again";
-            var pages = _pages == 1 ? Invariant($"page {Saturated(_firstPage, 1)}") : Invariant($"pages {Saturated(_firstPage, 1)} to {Saturated(_firstPage, _pages)}");
-            losses.Add(new PdfRepairLoss(
-                PdfRepairLossKind.Reference,
-                Invariant($"Page tree node {_node} lists under {kids} {what}, counted as {pages} of the damaged tree: the tree derived again leaves it out."),
-                null,
-                PageOf(_firstPage)));
-            _pages = 0;
-            _lastKid = -2;
         }
-
-        private static int? PageOf(long? page) => page is { } index && index <= int.MaxValue ? (int)index : null;
-
-        private static string Invariant(FormattableString text) => FormattableString.Invariant(text);
     }
 
     /// <summary>The writable copies the remedies change, one an object, recorded in the change set at the end.</summary>
