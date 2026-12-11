@@ -2262,6 +2262,35 @@ public sealed class RepairTests
     }
 
     [Fact]
+    public void An_orphan_another_remedy_mends_first_is_reported_for_what_a_node_past_the_cap_gave_it()
+    {
+        // Object 20 lists 1,100 objects each naming one the file lacks, which fill the validation's cap of findings before node
+        // 4000, whose font names object 99, which the file lacks too: no remedy nulls it. Orphan 5, which the catalog's
+        // /OpenAction reaches and whose /Foo a remedy nulls first, inherits the font, and is reported lost at its new index.
+        var references = string.Concat(Enumerable.Range(100, 1100).Select(number => $"{number} 0 R "));
+        var builder = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /Junk 20 0 R /OpenAction [5 0 R /Fit] >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 7 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
+            .WithObject(5, "<< /Type /Page /Parent 4000 0 R /MediaBox [0 0 200 200] /Contents 6 0 R /Foo 11 0 R >>")
+            .Stream(6, string.Empty, "BT ET")
+            .WithObject(20, $"[{references}]");
+
+        for (var number = 100; number < 1200; number++)
+        {
+            builder.WithObject(number, $"<< /X {number + 5000} 0 R >>");
+        }
+
+        builder.WithObject(4000, "<< /Type /Pages /Kids [] /Count 0 /Resources << /Font << /F1 99 0 R >> >> >>");
+        using var document = PdfDocument.Open(builder.BuildClassic(1, trailerEntries: Id));
+
+        var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), new MemoryStream(), cancellationToken: Token);
+
+        report.Applied.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree);
+        report.Losses.Where(loss => loss.PageIndex != null).Select(loss => loss.PageIndex).Should().Equal([1], "the page draws with the font node 4000 gave it, which names nothing");
+    }
+
+    [Fact]
     public void A_value_a_lost_root_s_catalog_gave_that_its_remedy_drops_is_not_given_to_the_page_attached()
     {
         // Orphan 5 names the catalog as its parent, which gives it a /Rotate naming object 99, which the file lacks: the catalog's
