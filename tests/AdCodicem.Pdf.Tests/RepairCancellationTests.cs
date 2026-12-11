@@ -124,12 +124,12 @@ public sealed class RepairCancellationTests
 
     /// <summary>
     /// The page tree repair's loops over objects, as their checks are first met: the nodes walked, the index put in file order,
-    /// the objects it gives looked through for orphans, the orphans attached, each orphan's parents read for what it inherits;
-    /// or, beside a lost root, the index put in file order, the pages gathered and their parents read.
+    /// the objects it gives looked through for orphans, each attached as it is found, and each orphan's parents read for what
+    /// it inherits; or, beside a lost root, the index put in file order, the pages gathered and their parents read.
     /// </summary>
     public static TheoryData<string, PdfRepairMode, string[]> PageTreeLoops => new()
     {
-        { "orphans", PdfRepairMode.Conservative, ["Walk", "InFileOrder", "Reattach", "Reattach", "Of"] },
+        { "orphans", PdfRepairMode.Conservative, ["Walk", "InFileOrder", "Reattach", "Of"] },
         { "lost-root", PdfRepairMode.Rebuild, ["InFileOrder", "Gather", "Of"] },
     };
 

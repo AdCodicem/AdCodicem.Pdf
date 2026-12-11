@@ -30,11 +30,11 @@ public sealed partial class CorpusRepairTests
 
         /// <summary>
         /// The most the retained heap may stand above what it was before a repair that writes every page of the journal again,
-        /// its tree derived again (R-11): one copy of each page held in the change set until the save ends. 1.18 to 1.29 MB at
-        /// most on 2026-12-11, some 1.2 KB a page, the save's own included, alike under coverage instrumentation: a second
-        /// copy of each page would pass it.
+        /// its tree derived again (R-11): the pages attached again held by number, none copied (#849). 111 to 211 KB at the
+        /// first checkpoint past 0 on 2026-12-11 — the update's revision, or the rewrite's map —, where a copy of each page
+        /// held in the change set until the save ends took 1.18 to 1.29 MB, some 1.2 KB a page, and would pass it.
         /// </summary>
-        private const long TreeCeiling = 2 * 1024 * 1024;
+        private const long TreeCeiling = 512 * 1024;
 
         /// <summary>The repairs the throughput guards are held to the fastest of.</summary>
         private const int Repairs = 5;

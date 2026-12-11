@@ -77,12 +77,12 @@ internal static class MetadataPlanner
         var changes = document.Changes;
 
         var infoTouched = changes is not null
-            && (changes.InfoChanged || (trailer.GetRaw(PdfName.Info) is PdfReference info && changes.TryGet(info.Id.Number, out _)));
+            && (changes.InfoChanged || (trailer.GetRaw(PdfName.Info) is PdfReference info && changes.Holds(info.Id.Number)));
         var metadataEntry = catalog.GetRaw(PdfName.Metadata);
         var xmpTouched = changes is not null
             && (metadataEntry is PdfReference metadata
-                ? changes.TryGet(metadata.Id.Number, out _)
-                : metadataEntry is PdfStream && trailer.GetRaw(PdfName.Root) is PdfReference root && changes.TryGet(root.Id.Number, out _));
+                ? changes.Holds(metadata.Id.Number)
+                : metadataEntry is PdfStream && trailer.GetRaw(PdfName.Root) is PdfReference root && changes.Holds(root.Id.Number));
 
         if (!pdf20 && !infoTouched && !xmpTouched)
         {

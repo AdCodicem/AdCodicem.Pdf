@@ -12,7 +12,8 @@ namespace AdCodicem.Pdf.Tests;
 /// The hostile shapes M05 holds the repair to (R-12): a plan over a document whose every object is damaged, a page tree that
 /// is one cycle, a million orphaned pages. Each ends in a report, inside a budget on the processor time and on the bytes the
 /// analysis and the application allocate on the test's thread, which a walk or a lookup made once an object again, in place
-/// of once, would pass many times over.
+/// of once, would pass many times over. The pages attached again are held to a budget on the retained heap as well, which a
+/// copy of each would pass (#849), and to one on processor time beside a page of many entries.
 /// </summary>
 /// <remarks>
 /// Each budget is set from what the shape took on 2026-12-11, measured once a run as <see cref="Measured{T}"/> says, with
@@ -93,7 +94,57 @@ public sealed class RepairHostileTests
     /// </summary>
     private static readonly TimeSpan OrphanTime = TimeSpan.FromSeconds(90);
 
+    /// <summary>The pages nothing reaches whose retained heap is measured, attached again under the root or gathered under a new one.</summary>
+    private const int HeldOrphans = 100_000;
+
+    /// <summary>
+    /// The most the retained heap may stand above what it was before a repair that attaches pages again, at the output's 10,
+    /// 50 and 100 %, an orphan (#849), over <see cref="HeldOrphansFixed"/>: 84 to 101 B on 2026-12-11, none of it the pages' —
+    /// a full rewrite's map of the objects it writes, some 70 B an object, an update's revision, held whole until it is
+    /// committed, some 80 B a page of these, and the pages' identifiers, 16 B. A copy of each page held until the save ends
+    /// takes some 770 B an orphan of these, the smallest a page is, and many times that of a page with more entries.
+    /// </summary>
+    private const long HeldOrphanCeiling = 128;
+
+    /// <summary>What the retained heap may stand above its start whatever the orphans: buffers, pools, the scan of the numbers.</summary>
+    private const long HeldOrphansFixed = 4 * 1024 * 1024;
+
+    /// <summary>The orphans beside the one page of many entries.</summary>
+    private const int SmallOrphans = 60_000;
+
+    /// <summary>The entries of the one large page.</summary>
+    private const int LargePage = 1_000_000;
+
+    /// <summary>
+    /// The processor time the application of a repair of <see cref="SmallOrphans"/> orphans beside one page of
+    /// <see cref="LargePage"/> entries may take: 3.5 to 4.5 s measured on 2026-12-11, 3.9 to 4.8 s under coverage
+    /// instrumentation, most of it reading the large page; each orphan emptying a dictionary grown for the large page took 35
+    /// to 38 s.
+    /// </summary>
+    private static readonly TimeSpan LargePageTime = TimeSpan.FromSeconds(25);
+
+    /// <summary>The nodes of the chain of generation 1, each the parent of the next.</summary>
+    private const int ChainNodes = 5_000;
+
+    /// <summary>The orphaned pages under the chain's last node.</summary>
+    private const int ChainPages = 4_000;
+
+    /// <summary>
+    /// The processor time the application of a repair of <see cref="ChainPages"/> orphans under a chain of
+    /// <see cref="ChainNodes"/> nodes of generation 1 may take: 126 to 162 ms measured on 2026-12-11; each page walking the
+    /// chain again, its nodes looked up under generation 0, took 4 to 5 s.
+    /// </summary>
+    private static readonly TimeSpan ChainTime = TimeSpan.FromMilliseconds(1500);
+
     public static TheoryData<PdfRepairMode> Modes => [PdfRepairMode.Conservative, PdfRepairMode.Rebuild];
+
+    /// <summary>Orphans attached again under the root in each mode, and gathered under a new root by a rebuild.</summary>
+    public static TheoryData<bool, PdfRepairMode> HeldOrphanCases => new()
+    {
+        { false, PdfRepairMode.Conservative },
+        { false, PdfRepairMode.Rebuild },
+        { true, PdfRepairMode.Rebuild },
+    };
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -238,6 +289,154 @@ public sealed class RepairHostileTests
         {
             File.Delete(path);
         }
+    }
+
+    [Theory]
+    [MemberData(nameof(HeldOrphanCases))]
+    public void Attaching_pages_again_holds_them_by_number_not_by_copy(bool lostRoot, PdfRepairMode mode)
+    {
+        using var document = PdfDocument.Open(WithOrphans(HeldOrphans, lostRoot));
+        var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
+
+        var total = repairer.Apply(repairer.Analyze(document, cancellationToken: Token), Stream.Null, cancellationToken: Token).BytesWritten;
+        var plan = repairer.Analyze(document, cancellationToken: Token);
+        var before = CheckpointStream.Retained();
+        var output = new CheckpointStream(total);
+
+        var report = repairer.Apply(plan, output, cancellationToken: Token);
+
+        report.Applied.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree);
+        output.Checkpoints.Should().HaveCount(3, "the output passed 10, 50 and 100 % of its length");
+
+        foreach (var checkpoint in output.Checkpoints)
+        {
+            (checkpoint - before).Should().BeLessThan(
+                HeldOrphansFixed + (HeldOrphanCeiling * HeldOrphans),
+                $"attaching {HeldOrphans:N0} pages ({(lostRoot ? "lost root" : "orphans")}, {mode}) holds no copy of each over the {before:N0} B retained before it");
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void A_page_of_many_entries_among_the_pages_attached_costs_what_it_holds_once(PdfRepairMode mode)
+    {
+        // A small page, then the large one, in the file's order and by number: each page after the large one put together
+        // where it was would empty a dictionary grown for it.
+        var builder = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 7 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
+            .WithObject(4, "<< /Type /Pages /Kids [] /Count 0 /Rotate 90 >>")
+            .WithObject(5, "<< /Type /Page /Parent 4 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
+            .WithObject(6, $"<< /Type /Page /Parent 4 0 R {string.Concat(Enumerable.Range(0, LargePage).Select(index => $"/K{index} 1 "))}>>");
+
+        for (var index = 0; index < SmallOrphans; index++)
+        {
+            builder.WithObject(10 + index, "<< /Type /Page /Parent 4 0 R /MediaBox [0 0 200 200] /Resources << >> >>");
+        }
+
+        using var document = PdfDocument.Open(builder.BuildClassic(1, trailerEntries: Id));
+        var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
+        var plan = repairer.Analyze(document, cancellationToken: Token);
+        var started = ThreadCpuTime.Used;
+
+        var report = repairer.Apply(plan, Stream.Null, cancellationToken: Token);
+
+        (ThreadCpuTime.Used - started).Should().BeLessThan(LargePageTime, $"each page attached ({mode}) costs what it holds, not what the largest held");
+        report.Applied.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree);
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void Orphans_under_a_deep_chain_of_nodes_of_a_later_generation_resolve_each_node_once(PdfRepairMode mode)
+    {
+        using var document = PdfDocument.Open(GenerationOneChain(ChainNodes, ChainPages));
+        var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
+        var plan = repairer.Analyze(document, cancellationToken: Token);
+        var output = new MemoryStream();
+        var started = ThreadCpuTime.Used;
+
+        var report = repairer.Apply(plan, output, cancellationToken: Token);
+
+        (ThreadCpuTime.Used - started).Should().BeLessThan(ChainTime, $"each node of the chain ({mode}) is resolved once a repair, whatever its generation");
+        report.Applied.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree);
+        using var saved = PdfDocument.Open(output.ToArray());
+        var walk = PageTreeWalk.Run(saved);
+        walk.PageCount.Should().Be(ChainPages + 1);
+        saved.GetObject(walk.PageIndexes.Single(entry => entry.Value == ChainPages).Key).AsDictionary()!.GetInteger(PdfName.Rotate)
+            .Should().Be(90, "the chain's top node gives its rotation to the last page");
+    }
+
+    /// <summary>
+    /// A page tree whose root's <c>/Count</c> lies, beside <paramref name="pages"/> orphaned pages under the last of
+    /// <paramref name="nodes"/> nodes of generation 1, each the parent of the next, the first rotating.
+    /// </summary>
+    private static byte[] GenerationOneChain(int nodes, int pages)
+    {
+        var text = new StringBuilder("%PDF-1.7\n");
+        var rows = new List<(int Number, long Offset, int Generation)>();
+
+        void Add(int number, int generation, string body)
+        {
+            rows.Add((number, text.Length, generation));
+            _ = text.Append(CultureInfo.InvariantCulture, $"{number} {generation} obj\n{body}\nendobj\n");
+        }
+
+        Add(1, 0, "<< /Type /Catalog /Pages 2 0 R >>");
+        Add(2, 0, "<< /Type /Pages /Kids [3 0 R] /Count 7 >>");
+        Add(3, 0, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>");
+        Add(10, 1, "<< /Type /Pages /Kids [] /Count 0 /Rotate 90 >>");
+
+        for (var number = 11; number < 10 + nodes; number++)
+        {
+            Add(number, 1, $"<< /Type /Pages /Parent {number - 1} 1 R /Kids [] /Count 0 >>");
+        }
+
+        for (var number = 10 + nodes; number < 10 + nodes + pages; number++)
+        {
+            Add(number, 0, $"<< /Type /Page /Parent {9 + nodes} 1 R /Resources << >> >>");
+        }
+
+        var size = 10 + nodes + pages;
+        var placed = new (long Offset, int Generation)?[size];
+
+        foreach (var (number, offset, generation) in rows)
+        {
+            placed[number] = (offset, generation);
+        }
+
+        var xref = text.Length;
+        _ = text.Append(CultureInfo.InvariantCulture, $"xref\n0 {size}\n");
+
+        foreach (var row in placed)
+        {
+            _ = text.Append(row is { } entry
+                ? string.Create(CultureInfo.InvariantCulture, $"{entry.Offset:D10} {entry.Generation:D5} n \n")
+                : "0000000000 65535 f \n");
+        }
+
+        _ = text.Append(CultureInfo.InvariantCulture, $"trailer\n<< /Size {size} /Root 1 0 R {Id} >>\nstartxref\n{xref}\n%%EOF\n");
+        return Encoding.ASCII.GetBytes(text.ToString());
+    }
+
+    /// <summary>
+    /// A page tree whose root's <c>/Count</c> lies, beside <paramref name="orphans"/> pages nothing reaches, each under a
+    /// node that gives it a rotation; or, for <paramref name="lostRoot"/>, a catalog whose <c>/Pages</c> names nothing.
+    /// </summary>
+    private static byte[] WithOrphans(int orphans, bool lostRoot)
+    {
+        var builder = new TestPdfBuilder()
+            .WithObject(1, lostRoot ? "<< /Type /Catalog /Pages 9 0 R >>" : "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 7 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
+            .WithObject(4, "<< /Type /Pages /Kids [] /Count 0 /Rotate 90 >>");
+
+        for (var index = 0; index < orphans; index++)
+        {
+            builder.WithObject(10 + index, "<< /Type /Page /Parent 4 0 R /MediaBox [0 0 200 200] /Resources << >> >>");
+        }
+
+        return builder.BuildClassic(1, trailerEntries: Id);
     }
 
     /// <summary>The least processor time of three repairs of <paramref name="input"/>, each of a document opened for it.</summary>

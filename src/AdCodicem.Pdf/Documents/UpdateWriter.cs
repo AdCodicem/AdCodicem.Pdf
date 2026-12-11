@@ -77,6 +77,12 @@ internal sealed class UpdateWriter : IPdfReferenceMap
         _reader = document.Reader;
         _writer = writer;
         _cuts = cuts;
+
+        // The root's /Kids, written with a reference to each page the change set attaches again after its own kids (#849).
+        if (document.Changes?.Reattachment is { } reattachment)
+        {
+            writer.ContinueArray(reattachment.Kids, reattachment.Attached);
+        }
     }
 
     /// <summary>
@@ -160,9 +166,17 @@ internal sealed class UpdateWriter : IPdfReferenceMap
     }
 
     /// <inheritdoc/>
+    /// <remarks>An update writes the number as it is, as it writes the references the document holds.</remarks>
+    public bool TryMap(PdfObjectId id, out PdfObjectId mapped)
+    {
+        mapped = id;
+        return true;
+    }
+
+    /// <inheritdoc/>
     /// <remarks>An update writes <c>null</c>: the only reference to nothing it meets is one built with no source, in the
     /// caller's own objects, which name no number of the file.</remarks>
-    public PdfObjectId MapNothing(PdfReference reference) => default;
+    public PdfObjectId MapNothing(PdfObjectId id) => default;
 
     /// <inheritdoc/>
     public PdfObjectId MapStream(PdfStream stream)
@@ -575,7 +589,15 @@ internal sealed class UpdateWriter : IPdfReferenceMap
             free.Add(_writer, change.Id.Number, FreedGeneration(change.Id));
         }
 
-        if (catalogId.Number > 0 && changes?.TryGet(catalogId.Number, out _) != true)
+        foreach (var id in changes?.Reattachment is { } reattachment ? reattachment.Rewritten : [])
+        {
+            if (!changes!.TryGet(id.Number, out _))
+            {
+                _writer.Declare(id);
+            }
+        }
+
+        if (catalogId.Number > 0 && changes?.Holds(catalogId.Number) != true)
         {
             _writer.Declare(catalogId);
         }
@@ -687,7 +709,7 @@ internal sealed class UpdateWriter : IPdfReferenceMap
     /// index: object 0, the catalog it writes again, the plan's packet, an object of the change set.
     /// </summary>
     private bool Writes(PdfChangeSet? changes, PdfObjectId catalogId, int number) =>
-        number <= 0 || number == catalogId.Number || number == _packetId.Number || changes?.TryGet(number, out _) == true;
+        number <= 0 || number == catalogId.Number || number == _packetId.Number || changes?.Holds(number) == true;
 
     /// <summary>
     /// The free rows of a revision's section, linked as they are listed: each names the next, the last 0, and object 0's the
@@ -750,16 +772,46 @@ internal sealed class UpdateWriter : IPdfReferenceMap
             catalogEntries = [.. catalogEntries, new(PdfName.Metadata, new PdfReference(_packetId))];
         }
 
-        foreach (var change in changes?.Changes() ?? [])
+        var changed = changes?.Changes() ?? [];
+        var reattachment = changes?.Reattachment;
+        var attached = 0;
+
+        // The changes and the pages attached again, which no change records, merged in the order of their numbers.
+        for (var next = 0; next < changed.Length || (reattachment is not null && attached < reattachment.Rewritten.Length);)
         {
-            if (change.Kind != PdfChangeKind.Removed)
+            PdfObjectId id;
+            PdfObject? value;
+
+            if (reattachment is not null && attached < reattachment.Rewritten.Length &&
+                (next == changed.Length || reattachment.Rewritten[attached].Number < changed[next].Id.Number))
             {
-                var written = change.Id == catalogId ? catalog : null;
-                await WriteOne(change.Id, written ?? Planned(change.Id) ?? change.Value!, written is not null ? catalogEntries : [], buffer, cancellationToken).ConfigureAwait(false);
+                id = reattachment.Rewritten[attached++];
+
+                if (changes!.TryGet(id.Number, out _))
+                {
+                    continue;
+                }
+
+                value = _document.GetRecorded(id);
+                value = value is PdfDictionary page ? reattachment.Written(page) : value;
             }
+            else
+            {
+                var change = changed[next++];
+
+                if (change.Kind == PdfChangeKind.Removed)
+                {
+                    continue;
+                }
+
+                (id, value) = (change.Id, change.Value!);
+            }
+
+            var written = id == catalogId ? catalog : null;
+            await WriteOne(id, written ?? Planned(id) ?? value, written is not null ? catalogEntries : [], buffer, cancellationToken).ConfigureAwait(false);
         }
 
-        if (catalog is not null && changes?.TryGet(catalogId.Number, out _) != true)
+        if (catalog is not null && changes?.Holds(catalogId.Number) != true)
         {
             await WriteOne(catalogId, catalog, catalogEntries, buffer, cancellationToken).ConfigureAwait(false);
         }
@@ -767,7 +819,7 @@ internal sealed class UpdateWriter : IPdfReferenceMap
         // The plan's objects the change set does not hold: the file's /Info or packet written again, or new ones.
         foreach (var id in (ReadOnlySpan<PdfObjectId>)[_infoId, _packetId])
         {
-            if (id != default && changes?.TryGet(id.Number, out _) != true)
+            if (id != default && changes?.Holds(id.Number) != true)
             {
                 await WriteOne(id, Planned(id)!, [], buffer, cancellationToken).ConfigureAwait(false);
             }
@@ -822,7 +874,7 @@ internal sealed class UpdateWriter : IPdfReferenceMap
         {
             _packetId = addPacket ? _writer.Reserve() : _metadata.PacketTarget;
 
-            if (!addPacket && changes?.TryGet(_packetId.Number, out _) != true)
+            if (!addPacket && changes?.Holds(_packetId.Number) != true)
             {
                 _writer.Declare(_packetId);
             }
@@ -842,7 +894,8 @@ internal sealed class UpdateWriter : IPdfReferenceMap
         {
             // The change set's own object for the trailer's /Info is written as the plan's, unless the caller removed it, or it
             // is the catalog, as only a damaged file names it.
-            _infoId = trailer.GetRaw(PdfName.Info) is PdfReference info && changes?.TryGet(info.Id.Number, out var change) == true && change.Kind != PdfChangeKind.Removed
+            _infoId = trailer.GetRaw(PdfName.Info) is PdfReference info && changes?.Holds(info.Id.Number) == true
+                && !(changes.TryGet(info.Id.Number, out var change) && change.Kind == PdfChangeKind.Removed)
                 && !(trailer.GetRaw(PdfName.Root) is PdfReference root && root.Id.Number == info.Id.Number)
                     ? info.Id
                     : _writer.Reserve();
@@ -977,8 +1030,15 @@ internal sealed class UpdateWriter : IPdfReferenceMap
         }
 
         /// <inheritdoc/>
-        /// <remarks>Never called: <see cref="TryMap"/> maps every reference.</remarks>
-        public PdfObjectId MapNothing(PdfReference reference) => default;
+        public bool TryMap(PdfObjectId id, out PdfObjectId mapped)
+        {
+            mapped = id;
+            return true;
+        }
+
+        /// <inheritdoc/>
+        /// <remarks>Never called: <see cref="TryMap(PdfReference, out PdfObjectId)"/> maps every reference.</remarks>
+        public PdfObjectId MapNothing(PdfObjectId id) => default;
 
         /// <inheritdoc/>
         public PdfObjectId MapStream(PdfStream stream) => Ids[stream];

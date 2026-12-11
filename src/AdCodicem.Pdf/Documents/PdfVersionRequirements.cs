@@ -103,13 +103,27 @@ internal static class PdfVersionRequirements
 
         if (document.Changes is { } changes)
         {
+            // The first object by number that holds one: of the changes, or of the pages a repair attaches again, which the
+            // repair looked through as it attached them (#849).
+            var first = changes.Reattachment?.FirstUtf8;
+
             foreach (var change in changes.Changes())
             {
-                if (change.Value is { } value && HoldsUtf8Text(value))
+                if (first is { } page && page.Number < change.Id.Number)
                 {
-                    Require(ref minimum, ref cause, Utf8TextString, string.Create(CultureInfo.InvariantCulture, $"the UTF-8 text string in object {change.Id.Number} {change.Id.Generation}, which the caller set,"));
                     break;
                 }
+
+                if (change.Value is { } value && HoldsUtf8Text(value))
+                {
+                    first = change.Id;
+                    break;
+                }
+            }
+
+            if (first is { } holder)
+            {
+                Require(ref minimum, ref cause, Utf8TextString, string.Create(CultureInfo.InvariantCulture, $"the UTF-8 text string in object {holder.Number} {holder.Generation}, which the caller set,"));
             }
         }
 
@@ -220,7 +234,7 @@ internal static class PdfVersionRequirements
     /// name is the file's, or another change of the set's. A container met twice — a value of the caller's that holds
     /// itself — is walked once.
     /// </summary>
-    private static bool HoldsUtf8Text(PdfObject value)
+    internal static bool HoldsUtf8Text(PdfObject value)
     {
         var pending = new Stack<PdfObject>();
         var seen = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
