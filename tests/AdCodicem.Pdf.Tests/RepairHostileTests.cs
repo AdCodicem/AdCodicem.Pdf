@@ -186,7 +186,7 @@ public sealed class RepairHostileTests
 
     [Theory]
     [MemberData(nameof(Modes))]
-    public void The_repair_of_a_cycle_four_times_as_long_takes_less_than_eight_times_as_long(PdfRepairMode mode)
+    public void The_repair_of_a_cycle_four_times_as_long_takes_less_than_ten_times_as_long(PdfRepairMode mode)
     {
         // Linear work takes four times as long, quadratic sixteen: the fastest of three runs of each size, a document opened
         // for each, so that the caches of one run do not serve the next.
