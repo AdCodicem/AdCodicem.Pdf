@@ -14,7 +14,8 @@ namespace AdCodicem.Pdf.Documents;
 /// gave and <see cref="PdfDocument.RemoveObject"/> then removed stays recorded as removed, and is never given again
 /// (<see cref="HighestNumber"/>). The pages a repair attaches again are held apart, as <see cref="PageReattachment"/> says
 /// (<see cref="Reattachment"/>), and so are the objects a repair writes again as the file holds them, by number alone
-/// (<see cref="Restated"/>).
+/// (<see cref="Restated"/>), and those a repair's full rewrite writes without the references to nothing of their array of
+/// content streams (<see cref="ContentsLeftOut"/>).
 /// </remarks>
 internal sealed class PdfChangeSet
 {
@@ -24,7 +25,7 @@ internal sealed class PdfChangeSet
     public int Count => _changes.Count;
 
     /// <summary>Gets a value indicating whether nothing is recorded: no object, no page attached again and no <c>/Info</c>.</summary>
-    public bool IsEmpty => _changes.Count == 0 && Reattachment is null && Restated.Length == 0 && !InfoChanged;
+    public bool IsEmpty => _changes.Count == 0 && Reattachment is null && Restated.Length == 0 && ContentsLeftOut is null && !InfoChanged;
 
     /// <summary>
     /// Gets the highest object number the change set has recorded; 0 when
@@ -56,6 +57,13 @@ internal sealed class PdfChangeSet
     public int[] Restated { get; private set; } = [];
 
     /// <summary>
+    /// Gets the objects a repair's full rewrite writes from the file without the references to nothing of their array of content
+    /// streams, as it comes to each (#859); null for none. Only a full rewrite reads it: a conservative repair records an edit
+    /// of each object it writes again. A number <see cref="TryGet"/> holds is written as recorded there.
+    /// </summary>
+    public IContentsLeftOut? ContentsLeftOut { get; private set; }
+
+    /// <summary>
     /// Gets the change recorded for <paramref name="number"/>, if any: not a page <see cref="Reattachment"/> alone writes again,
     /// which <see cref="Holds"/> counts.
     /// </summary>
@@ -80,7 +88,7 @@ internal sealed class PdfChangeSet
     /// <summary>Gives a change set that holds what this one holds, which neither shares an edit made after with the other.</summary>
     internal PdfChangeSet Clone()
     {
-        var copy = new PdfChangeSet { HighestNumber = HighestNumber, InfoChanged = InfoChanged, Info = Info, Reattachment = Reattachment, Restated = Restated };
+        var copy = new PdfChangeSet { HighestNumber = HighestNumber, InfoChanged = InfoChanged, Info = Info, Reattachment = Reattachment, Restated = Restated, ContentsLeftOut = ContentsLeftOut };
 
         foreach (var (number, change) in _changes)
         {
@@ -113,6 +121,9 @@ internal sealed class PdfChangeSet
         Restated = numbers;
         HighestNumber = Math.Max(HighestNumber, numbers.Length == 0 ? 0 : numbers[^1]);
     }
+
+    /// <summary>Records the objects <paramref name="leftOut"/> holds as written without the references to nothing of their content array.</summary>
+    internal void LeaveOutOfContents(IContentsLeftOut leftOut) => ContentsLeftOut = leftOut;
 
     /// <summary>Records the trailer's new <c>/Info</c>, or its removal for null.</summary>
     internal void SetInfo(PdfReference? info)

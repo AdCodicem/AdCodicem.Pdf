@@ -10,9 +10,9 @@ namespace AdCodicem.Pdf.Documents;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Its memory is two arrays of identifiers, eight bytes each a page, the numbers of the pages whose array of content streams
-/// held a reference to nothing, four bytes each, and what <see cref="IPageAttachment"/> keeps — never a
-/// page: a page is read from the file when it is written, put together in a dictionary the writers take empty for each,
+/// Its memory is two arrays of identifiers, eight bytes each a page and each stored array of content streams left out of,
+/// the numbers of the pages whose array of content streams held a reference to nothing, four bytes each, and what
+/// <see cref="IPageAttachment"/> keeps — never a page, nor an array: a page is read from the file when it is written, put together in a dictionary the writers take empty for each,
 /// and let go for a new one when its room far exceeds the page (<see cref="Written"/>, <see cref="PageScratch"/>), so that
 /// what a save holds of the pages follows the heaviest of them, not their number, and each page costs what it holds.
 /// </para>
@@ -31,7 +31,10 @@ internal sealed class PageReattachment
     /// <summary>Every page attached, in the order of the file: the references the root's <c>/Kids</c> ends with.</summary>
     private readonly PdfObjectId[] _attached;
 
-    /// <summary>The pages written from the file as they are attached, by object number: those no other edit records.</summary>
+    /// <summary>
+    /// The objects written from the file as they are attached, by object number: the pages no other edit records, and the
+    /// arrays of content streams stored as objects of their own that they name and that hold a reference to nothing.
+    /// </summary>
     private readonly PdfObjectId[] _rewritten;
 
     /// <summary>The pages of <see cref="_rewritten"/> whose <c>/Contents</c> array holds a reference to nothing, by number.</summary>
@@ -47,7 +50,10 @@ internal sealed class PageReattachment
     /// <param name="root">The root's dictionary as the change set records it.</param>
     /// <param name="kids">The root's <c>/Kids</c>, which the pages attached continue.</param>
     /// <param name="attached">Every page attached, in the order of the file.</param>
-    /// <param name="rewritten">The pages written from the file, ordered by number, each of <paramref name="attached"/>.</param>
+    /// <param name="rewritten">
+    /// The objects written from the file, ordered by number: pages of <paramref name="attached"/>, and the arrays of content
+    /// streams of their own they name that hold a reference to nothing, each written without them.
+    /// </param>
     /// <param name="leftOut">
     /// The numbers, ascending, of the pages of <paramref name="rewritten"/> whose <c>/Contents</c> is an array holding a reference
     /// to nothing, which each is written without.
@@ -83,7 +89,7 @@ internal sealed class PageReattachment
     /// <summary>Gets every page attached, in the order of the file.</summary>
     public ReadOnlyMemory<PdfObjectId> Attached => _attached;
 
-    /// <summary>Gets the pages written from the file, ordered by number.</summary>
+    /// <summary>Gets the objects written from the file, ordered by number: pages, and the arrays of content streams they name that are left out of.</summary>
     public ReadOnlySpan<PdfObjectId> Rewritten => _rewritten;
 
     /// <summary>Gets the highest number of <see cref="Rewritten"/>; 0 for none.</summary>
@@ -95,7 +101,7 @@ internal sealed class PageReattachment
     /// </summary>
     public PdfObjectId? FirstUtf8 { get; }
 
-    /// <summary>Whether the page of number <paramref name="number"/> is written from the file as it is attached.</summary>
+    /// <summary>Whether object <paramref name="number"/>, a page or an array of content streams, is written from the file as it is attached.</summary>
     public bool Rewrites(int number)
     {
         var low = 0;
@@ -125,21 +131,32 @@ internal sealed class PageReattachment
     }
 
     /// <summary>
-    /// Gives <paramref name="page"/>, object <paramref name="number"/> as the file holds it, as the save writes it: its entries
-    /// in their order, its <c>/Contents</c> array without the references to nothing it held, the attributes it inherited that
-    /// it lacks after them, and <see cref="Parent"/> as its <c>/Parent</c>. The dictionary is the one each call fills again,
-    /// valid until the next.
+    /// Gives <paramref name="value"/>, object <paramref name="number"/> of <see cref="Rewritten"/> as the file holds it, as the
+    /// save writes it. A page: its entries in their order, its <c>/Contents</c> array without the references to nothing it
+    /// held, the attributes it inherited that it lacks after them, and <see cref="Parent"/> as its <c>/Parent</c>, in the
+    /// dictionary each call fills again, valid until the next. An array of content streams a page attached names: a new array
+    /// without the references to nothing it held (#859).
     /// </summary>
-    public PdfDictionary Written(int number, PdfDictionary page)
+    public PdfObject Written(int number, PdfObject value)
     {
+        if (value is not PdfDictionary page)
+        {
+            return Stored(value);
+        }
+
         var written = _scratch.Take(Room(page));
         Fill(number, page, written);
         return written;
     }
 
-    /// <summary>Gives <paramref name="page"/> as <see cref="Written"/> does, into a new dictionary of its own.</summary>
-    public PdfDictionary Copy(int number, PdfDictionary page)
+    /// <summary>Gives <paramref name="value"/> as <see cref="Written"/> does, a page into a new dictionary of its own.</summary>
+    public PdfObject Copy(int number, PdfObject value)
     {
+        if (value is not PdfDictionary page)
+        {
+            return Stored(value);
+        }
+
         var copy = new PdfDictionary(Room(page));
         Fill(number, page, copy);
         return copy;
@@ -177,6 +194,9 @@ internal sealed class PageReattachment
 
         return root;
     }
+
+    /// <summary>An array of content streams stored as an object of its own, written without its references to nothing.</summary>
+    private PdfObject Stored(PdfObject value) => value is PdfArray contents ? _attachment.LeaveOut(contents) : value;
 
     private void Fill(int number, PdfDictionary page, PdfDictionary written)
     {

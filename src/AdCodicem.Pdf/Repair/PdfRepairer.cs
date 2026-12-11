@@ -465,6 +465,9 @@ public sealed class PdfRepairer : IPdfRepairer
                 LeaveOutOfContents(document, applied, losses, ref nulled, ref monitor);
             }
 
+            // The pages whose finding the validation counted past its cap, which no remedy names (#859).
+            ReferenceNulling.LeaveOutPastTheCap(document, losses, !conservative, ref nulled, ref monitor);
+
             var history = conservative ? document.GetRevisionsUnder(monitor) : null;
             var options = new PdfSaveOptions
             {

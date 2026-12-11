@@ -85,6 +85,95 @@ internal static class ReferenceNulling
         return copy;
     }
 
+    /// <summary>
+    /// Leaves the references to nothing out of the array of content streams of each page <see cref="LossAccounting.ContentsPastTheCap"/>
+    /// gives — written in the page, or an array of its own it names —, whose finding may lie past the validation's cap and
+    /// name no remedy (#859): in the edit the change set records for it, in both modes; otherwise, in a rebuild, as the full
+    /// rewrite writes it, noted by number (<see cref="IContentsLeftOut"/>). A conservative repair leaves an object it does not
+    /// write again as the file holds it. Each page left out of, or naming an array left out of, is reported lost once, at the
+    /// index the tree gives it; each reference is counted once in <paramref name="nulled"/>, an array many pages name included.
+    /// </summary>
+    /// <remarks>
+    /// Runs once the other remedies are recorded, so that what they left out already is not counted again: it reads each object
+    /// as recorded (<see cref="PdfDocument.GetRecorded"/>), not as the save writes the pages a repair attaches.
+    /// </remarks>
+    internal static void LeaveOutPastTheCap(PdfDocument document, LossAccounting losses, bool rebuild, ref int nulled, ref OperationMonitor monitor)
+    {
+        List<int>? numbers = null;
+        HashSet<int>? arrays = null;
+
+        foreach (var (id, index) in losses.ContentsPastTheCap)
+        {
+            monitor.Check();
+
+            if (document.GetRecorded(id) is not PdfDictionary page)
+            {
+                continue;
+            }
+
+            var lost = false;
+
+            if (page.GetRaw(PdfName.Contents) is PdfArray contents)
+            {
+                lost = LeaveOut(document, id, page, contents, rebuild, ref numbers, ref nulled);
+            }
+            else if (page.GetRaw(PdfName.Contents) is PdfReference stored && document.GetRecorded(stored.Id) is PdfArray array)
+            {
+                // An array many pages name is left out of once, and each page that names it has lost what it named.
+                arrays ??= new(SeededComparer.Instance);
+                lost = arrays.Contains(stored.Id.Number) || LeaveOut(document, stored.Id, array, array, rebuild, ref numbers, ref nulled);
+
+                if (lost)
+                {
+                    _ = arrays.Add(stored.Id.Number);
+                }
+            }
+
+            if (lost)
+            {
+                losses.LostContent(index);
+            }
+        }
+
+        if (numbers is not null)
+        {
+            numbers.Sort();
+            document.LeaveOutOfContents(new ContentsLeftOut(document, [.. numbers]));
+        }
+    }
+
+    /// <summary>
+    /// Leaves the references to nothing out of <paramref name="contents"/>, the array of content streams
+    /// <paramref name="value"/> — object <paramref name="id"/>, a page or the array itself — holds: in the edit the change set
+    /// records for it, or, in a rebuild, by noting its number in <paramref name="numbers"/>. Returns whether it left any out.
+    /// </summary>
+    private static bool LeaveOut(
+        PdfDocument document, PdfObjectId id, PdfObject value, PdfArray contents, bool rebuild, ref List<int>? numbers, ref int nulled)
+    {
+        var dangling = Dangling(document, contents);
+
+        if (dangling == 0)
+        {
+            return false;
+        }
+
+        if (document.Changes?.TryGet(id.Number, out var change) == true)
+        {
+            // Another remedy's edit, which the save writes in place of the file's object.
+            document.SetObject(change.Id, value is PdfArray ? LeaveOutOfContentArray(document, contents, ref nulled)! : LeaveOutOfContents(document, value, ref nulled)!);
+            return true;
+        }
+
+        if (!rebuild)
+        {
+            return false;
+        }
+
+        nulled += dangling;
+        (numbers ??= []).Add(id.Number);
+        return true;
+    }
+
     /// <summary>The items of <paramref name="contents"/> that are references naming nothing the document can read.</summary>
     internal static int Dangling(PdfDocument document, PdfArray contents)
     {
@@ -225,6 +314,24 @@ internal static class ReferenceNulling
         for (var index = contents.Count - 1; index >= kept; index--)
         {
             contents.RemoveAt(index);
+        }
+    }
+
+    /// <summary>
+    /// The objects of the tree a rebuild writes without the references to nothing of their array of content streams, by number,
+    /// ascending (#859): each read from the file as the full rewrite comes to it, left out of in a new container.
+    /// </summary>
+    private sealed class ContentsLeftOut(PdfDocument document, int[] numbers) : IContentsLeftOut
+    {
+        public bool Holds(int number) => Array.BinarySearch(numbers, number) >= 0;
+
+        public PdfObject Written(PdfObject value)
+        {
+            // Counted when the number was noted.
+            var counted = 0;
+            return value is PdfArray contents
+                ? LeaveOutOfContentArray(document, contents, ref counted) ?? contents
+                : LeaveOutOfContents(document, value, ref counted) ?? value;
         }
     }
 

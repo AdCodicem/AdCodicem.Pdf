@@ -63,7 +63,9 @@ must keep.
 
 A remedy for one object needs its finding: a reference nulled, a stream's length, an object reconstructed. One whose
 finding lies past the cap is not applied. The plan's validation says how many findings it did not keep, and a repair of
-the repaired document applies the rest.
+the repaired document applies the rest. One exception: a page's array of content streams, which readers refuse with a
+reference to nothing in it, is written without such references whatever the plan's findings say — every page in a
+rebuild, and in a conservative repair each page or array another remedy writes again —, the page reported lost.
 [`PdfRepairPlan.Validation`](../reference/api/AdCodicem.Pdf.Repair.PdfRepairPlan.md) states the rule.
 
 ### What a repair leaves alone, and why

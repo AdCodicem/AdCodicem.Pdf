@@ -633,11 +633,16 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
         _reader.Monitor.Advance(_written++);
         var value = direct ?? Substitute(source) ?? Read(source);
 
-        // A page the change set attaches again, written from the file under its new parent.
-        if (direct is null && _reattachment is { } reattachment && value is PdfDictionary page && reattachment.Rewrites(source.Number) &&
-            !_changes!.TryGet(source.Number, out _))
+        // A page the change set attaches again, written from the file under its new parent; an array of content streams it
+        // names, without its references to nothing.
+        if (direct is null && _reattachment is { } reattachment && reattachment.Rewrites(source.Number) && !_changes!.TryGet(source.Number, out _))
         {
-            value = reattachment.Written(source.Number, page);
+            value = reattachment.Written(source.Number, value);
+        }
+        else if (direct is null && _changes?.ContentsLeftOut is { } leftOut && leftOut.Holds(source.Number) && !_changes.TryGet(source.Number, out _))
+        {
+            // A page of the tree, or an array of content streams one names, written without its references to nothing (#859).
+            value = leftOut.Written(value);
         }
 
         if (value is PdfNull && direct is null && !IsDefined(source))
