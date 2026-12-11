@@ -30,7 +30,10 @@ public sealed class PdfRepairRemedy
     /// <summary>Gets what the remedy does.</summary>
     public PdfRepairRemedyKind Kind { get; }
 
-    /// <summary>Gets the finding of the structural profile that justifies the remedy.</summary>
+    /// <summary>
+    /// Gets the finding of the structural profile that justifies the remedy: one the validation kept, or one made from its
+    /// count of a rule (<see cref="PdfRepairPlan.Validation"/>).
+    /// </summary>
     public PdfValidationFinding Finding { get; }
 
     /// <summary>Gets the object the remedy changes, or null when it changes the file as a whole: its finding's object.</summary>

@@ -33,7 +33,10 @@ public enum PdfRepairRemedyKind
     /// </summary>
     NullReference,
 
-    /// <summary>The page tree is derived again from the pages that exist: each node's <c>/Kids</c>, <c>/Count</c> and <c>/Parent</c>.</summary>
+    /// <summary>
+    /// The page tree is derived again from the pages that exist: each node's <c>/Kids</c>, <c>/Count</c> and <c>/Parent</c>,
+    /// the root's none, and what a parent the root named gave its pages through inheritance written into the root.
+    /// </summary>
     RederivePageTree,
 
     /// <summary>A page nothing in the page tree reaches is attached again at its end, in the order of the file.</summary>
