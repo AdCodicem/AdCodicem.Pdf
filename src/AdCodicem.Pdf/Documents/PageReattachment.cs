@@ -148,6 +148,12 @@ internal sealed class PageReattachment
     /// <summary>The entries <paramref name="page"/> takes as written: its own, an inherited attribute of each kind, and a parent.</summary>
     public static int Room(PdfDictionary page) => page.Count + 5;
 
+    /// <summary>
+    /// Gives the value object <paramref name="number"/> is written with, where it is one the repair reserved for a value a
+    /// node gives that weighs — read from that node, never held —; null for any other number, which is written as recorded.
+    /// </summary>
+    public PdfObject? Shared(int number) => _attachment.Shared(number);
+
     /// <summary>Gives the root as the save writes it, a new dictionary whose <c>/Kids</c> holds a reference to each page attached.</summary>
     public PdfDictionary ExpandedRoot()
     {

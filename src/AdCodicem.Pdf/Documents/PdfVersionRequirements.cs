@@ -114,7 +114,7 @@ internal static class PdfVersionRequirements
                     break;
                 }
 
-                if (change.Value is { } value && HoldsUtf8Text(value))
+                if ((changes.Reattachment?.Shared(change.Id.Number) ?? change.Value) is { } value && HoldsUtf8Text(value))
                 {
                     first = change.Id;
                     break;

@@ -414,6 +414,43 @@ public sealed class PageReattachmentTests
         Convert.ToHexString(SHA256.HashData(output.ToArray())).Should().Be(sha256, "the output is the one a copy of each page wrote (invariant 6)");
     }
 
+    [Theory]
+    [MemberData(nameof(SaveModes))]
+    public void A_value_that_weighs_is_reserved_a_number_and_read_from_its_node_by_the_document_and_the_save(PdfSaveMode mode)
+    {
+        // Node 4 gives orphans 5 and 6 resources naming forty fonts and holding a UTF-8 text string: the repair reserves a
+        // number for them, recorded null, and the document and the save read them from the node (#853).
+        var fonts = string.Concat(Enumerable.Range(0, 40).Select(index => $"/F{index} 7 0 R "));
+        var input = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 7 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
+            .WithObject(4, $"<< /Type /Pages /Kids [] /Count 0 /Resources << /Note <EFBBBF41> /Font << {fonts}>> >> >>")
+            .WithObject(5, "<< /Type /Page /Parent 4 0 R /MediaBox [0 0 200 200] >>")
+            .WithObject(6, "<< /Type /Page /Parent 4 0 R /MediaBox [0 0 200 200] >>")
+            .WithObject(7, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+            .BuildClassic(1, trailerEntries: Id);
+        using var document = PdfDocument.Open(input);
+
+        Attach(document);
+
+        var shared = document.GetObject(new PdfObjectId(5, 0)).AsDictionary()!.GetRaw(PdfName.Resources).Should().BeOfType<PdfReference>().Which.Id;
+        document.GetObject(new PdfObjectId(6, 0)).AsDictionary()!.GetRaw(PdfName.Resources).Should().BeOfType<PdfReference>().Which.Id.Should().Be(shared);
+        document.Changes!.TryGet(shared.Number, out var reserved).Should().BeTrue();
+        reserved.Value.Should().BeSameAs(PdfNull.Instance, "the change set holds the number, not the value");
+        document.GetObject(shared).AsDictionary()!.GetDictionary(PdfName.Font)!.Count.Should().Be(40);
+        document.GetObject(shared.Number).AsDictionary()!.GetDictionary(PdfName.Font)!.Count.Should().Be(40);
+        var output = new MemoryStream();
+
+        var result = document.Save(output, new PdfSaveOptions { Mode = mode }, cancellationToken: Token);
+
+        result.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteVersionRaised, "the value the node gives holds a UTF-8 text string");
+        using var saved = PdfDocument.Open(output.ToArray());
+        var walk = PageTreeWalk.Run(saved);
+        saved.GetObject(walk.PageIndexes.Single(entry => entry.Value == 2).Key).AsDictionary()!.GetDictionary(PdfName.Resources)!
+            .GetDictionary(PdfName.Font)!.Count.Should().Be(40);
+    }
+
     [Fact]
     public void A_page_attached_as_an_edit_is_attached_without_the_content_stream_it_names_that_the_file_lacks()
     {

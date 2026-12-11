@@ -558,9 +558,14 @@ internal static class PageTreeRepair
             // before this one came to edit is attached as that edit, as Under attaches one edited after.
             if (document.Changes?.TryGet(id.Number, out _) == true || edits.Holds(id.Number))
             {
-                var edit = AttachEdit(id, page, edits, ref monitor);
-                var lost = DrawsWithNothing(edit);
-                LeaveOut(edit, ref nulled);
+                // What the page lost is told from the page as the file holds it, which the remedy that made the edit may have
+                // taken the references to nothing out of already, without placing the loss on a page the tree did not reach.
+                var file = document.Reader.GetObject(id) as PdfDictionary ?? page;
+                _inheritance.Resolve(file, ref monitor);
+                var read = _scratch.Take(PageReattachment.Room(file));
+                PutTogether(file, read);
+                var lost = DrawsWithNothing(read);
+                LeaveOut(AttachEdit(id, page, edits, ref monitor), ref nulled);
                 return lost;
             }
 
@@ -680,21 +685,21 @@ internal static class PageTreeRepair
         /// <summary>
         /// Whether <paramref name="value"/> is, or holds among its direct values, a reference to nothing; one that names an
         /// array or a dictionary, whether that holds one, looked through once a repair (<see cref="_held"/>). A reference to an
-        /// object the change set records names something, though the file may lack it: the change set holds by then the edits
-        /// of the remedies, of objects the file holds, and the objects the repair added — an inherited value written once
-        /// (<see cref="Inheritance"/>) —, whose numbers no reference the file holds names.
+        /// object the repair reserved for an inherited value that weighs (<see cref="Inheritance"/>) names that value, though
+        /// the file lacks the object.
         /// </summary>
         private bool Holds(PdfObject? value)
         {
-            if (value is not PdfReference reference ||
-                (document.Changes?.TryGet(reference.Id.Number, out _) != true && ReferenceNulling.Dangles(document, reference)))
+            var shared = value is PdfReference made ? _inheritance.Shared(made.Id.Number) : null;
+
+            if (value is not PdfReference reference || (shared is null && ReferenceNulling.Dangles(document, reference)))
             {
                 return value is not null && ReferenceNulling.Holds(document, value);
             }
 
             if (!_held.TryGetValue(reference.Id, out var holds))
             {
-                var named = document.GetObject(reference.Id);
+                var named = shared ?? document.GetObject(reference.Id);
                 holds = named is PdfArray or PdfDictionary && ReferenceNulling.Holds(document, named);
                 _held.Add(reference.Id, holds);
             }
@@ -729,11 +734,14 @@ internal static class PageTreeRepair
     /// </para>
     /// <para>
     /// Where it <c>share</c>s, a value written in a node that weighs more than <see cref="SharedWeight"/> is written once, an
-    /// object of its own the change set records when the first page takes it, and each page that takes it names that object
-    /// (#853): copied into each page, one large <c>/Resources</c> above many pages would make the output their number times
-    /// its size. A smaller value, a media box or a rotation, is copied as it was. The objects are made in the order the pages
-    /// take them, the file's, so that the same file gives the same numbers (invariant 6); a page attached is put together
-    /// when it is (<see cref="Attachment.Add"/>), so that the save finds each made.
+    /// object of its own, and each page that takes it names that object (#853): copied into each page, one large
+    /// <c>/Resources</c> above many pages would make the output their number times its size. A smaller value, a media box or
+    /// a rotation, is copied as it was. The object's number is reserved when the first page takes the value, the change set
+    /// recording it as <c>null</c>, and the value is read from the node when the save, or a read of the document, comes to it
+    /// (<see cref="IPageAttachment.Shared"/>): what is kept is the number and where the value lies — some hundred bytes a
+    /// value, whatever it holds —, never the value, as for the pages. The numbers are reserved in the order the pages take
+    /// the values, the file's, so that the same file gives the same numbers (invariant 6); a page attached is put together
+    /// when it is (<see cref="Attachment.Add"/>), so that the save finds each reserved.
     /// </para>
     /// </remarks>
     private sealed class Inheritance(PdfDocument document, bool share) : IPageAttachment
@@ -750,10 +758,46 @@ internal static class PageTreeRepair
         private readonly Dictionary<PdfObjectId, Givers> _given = [];
 
         /// <summary>
-        /// The values past <see cref="SharedWeight"/> a node gives, each the reference to the object of its own it is written
-        /// as, by the node, in the order of <see cref="Inherited"/>; null where the values are not shared.
+        /// The values past <see cref="SharedWeight"/> a node gives, each the number of the object of its own it is written as,
+        /// 0 for none, by the node, in the order of <see cref="Inherited"/>; null where the values are not shared.
         /// </summary>
-        private readonly Dictionary<PdfObjectId, PdfReference?[]>? _shared = share ? [] : null;
+        private readonly Dictionary<PdfObjectId, int[]>? _shared = share ? [] : null;
+
+        /// <summary>The numbers reserved, ascending as they were given, each with the node and the key whose value it is written with.</summary>
+        private readonly List<(int Number, PdfObjectId Giver, int Key)> _reserved = [];
+
+        /// <summary>
+        /// Gives the value object <paramref name="number"/> stands for, when it is one reserved for a value that weighs, read
+        /// from the node that gives it as recorded; null for any other number.
+        /// </summary>
+        public PdfObject? Shared(int number)
+        {
+            var low = 0;
+            var high = _reserved.Count - 1;
+
+            while (low <= high)
+            {
+                var middle = low + ((high - low) >> 1);
+                var (found, giver, key) = _reserved[middle];
+
+                if (found == number)
+                {
+                    // The node held the value when the number was reserved; a node edited since is read as it is now.
+                    return document.GetRecorded(giver) is PdfDictionary node && node.GetRaw(Inherited[key]) is { } value ? value : PdfNull.Instance;
+                }
+
+                if (found < number)
+                {
+                    low = middle + 1;
+                }
+                else
+                {
+                    high = middle - 1;
+                }
+            }
+
+            return null;
+        }
 
         /// <summary>Writes into <paramref name="copy"/> each inherited key <paramref name="page"/> lacks and its parents give.</summary>
         public void Give(PdfDictionary page, PdfDictionary copy, ref OperationMonitor monitor)
@@ -816,11 +860,11 @@ internal static class PageTreeRepair
         /// </summary>
         private PdfObject? Value(PdfObjectId giver, int key, bool recorded)
         {
-            PdfReference?[]? shared = null;
+            int[]? shared = null;
 
-            if (_shared is not null && _shared.TryGetValue(giver, out shared) && shared[key] is { } named)
+            if (_shared is not null && _shared.TryGetValue(giver, out shared) && shared[key] > 0)
             {
-                return named;
+                return new PdfReference(new PdfObjectId(shared[key], 0), document.ObjectSource);
             }
 
             if ((recorded ? document.GetRecorded(giver) : document.GetObject(giver)) is not PdfDictionary node || node.GetRaw(Inherited[key]) is not { } value)
@@ -837,11 +881,15 @@ internal static class PageTreeRepair
 
             if (shared is null)
             {
-                shared = new PdfReference?[InheritedCount];
+                shared = new int[InheritedCount];
                 _shared.Add(giver, shared);
             }
 
-            return shared[key] = document.AddObject(value);
+            // The number reserved, recorded null until the save reads the value from the node.
+            var reserved = document.AddObject(PdfNull.Instance);
+            shared[key] = reserved.Id.Number;
+            _reserved.Add((reserved.Id.Number, giver, key));
+            return reserved;
         }
 
         /// <summary>

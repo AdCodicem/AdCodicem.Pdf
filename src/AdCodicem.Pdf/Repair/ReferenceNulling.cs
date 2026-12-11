@@ -104,7 +104,8 @@ internal static class ReferenceNulling
     /// <summary>
     /// Whether <paramref name="reference"/> names nothing the document can read: an object the file lacks, one under another
     /// generation, or one the reader could not produce. The object is read before its presence is asked, as the full rewrite
-    /// asks it (invariant 6).
+    /// asks it (invariant 6) — as recorded, so that a page a repair attached is not put together to ask it, which leaving the
+    /// references to nothing out of its content array asks in turn, and would loop where the page names itself (#851).
     /// </summary>
     internal static bool Dangles(PdfDocument document, PdfReference reference)
     {
@@ -113,7 +114,7 @@ internal static class ReferenceNulling
             return true;
         }
 
-        _ = document.GetObject(reference.Id);
+        _ = document.GetRecorded(reference.Id);
         return document.Reader.GetReferencePresence(reference.Id) != ObjectPresence.Defined;
     }
 

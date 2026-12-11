@@ -20,4 +20,10 @@ internal interface IPageAttachment
     /// names nothing the document can read left out: a new array, which the page is written with in place of its own.
     /// </summary>
     PdfArray LeaveOut(PdfArray contents);
+
+    /// <summary>
+    /// Gives the value the object of number <paramref name="number"/> stands for, when it is one the repair reserved for an
+    /// inherited value that weighs, which the save reads from the node that gives it; null for any other number.
+    /// </summary>
+    PdfObject? Shared(int number);
 }
