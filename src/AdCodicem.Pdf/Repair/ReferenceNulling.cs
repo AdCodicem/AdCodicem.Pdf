@@ -149,20 +149,18 @@ internal static class ReferenceNulling
     /// <paramref name="value"/> — object <paramref name="id"/>, a page or the array itself — holds: in the edit the change set
     /// records for it, or, in a rebuild, by noting its number in <paramref name="numbers"/>. Returns whether it left any out.
     /// </summary>
+    /// <remarks>
+    /// The array holds a reference to nothing as recorded: <see cref="LossAccounting.ContentsPastTheCap"/> gave it for one
+    /// the file holds, and the one remedy that takes such a reference out of it — the <see cref="PdfRepairRemedyKind.NullReference"/>
+    /// of a finding the validation kept on it — keeps it off that list.
+    /// </remarks>
     private static bool LeaveOut(
         PdfDocument document, PdfObjectId id, PdfObject value, PdfArray contents, bool rebuild, ref List<int>? numbers, ref int nulled)
     {
-        var dangling = Dangling(document, contents);
-
-        if (dangling == 0)
-        {
-            return false;
-        }
-
         if (document.Changes?.TryGet(id.Number, out var change) == true)
         {
             // Another remedy's edit, which the save writes in place of the file's object.
-            document.SetObject(change.Id, value is PdfArray ? LeaveOutOfContentArray(document, contents, ref nulled)! : LeaveOutOfContents(document, value, ref nulled)!);
+            document.SetObject(change.Id, LeftOut(document, value, ref nulled));
             return true;
         }
 
@@ -171,7 +169,7 @@ internal static class ReferenceNulling
             return false;
         }
 
-        nulled += dangling;
+        nulled += Dangling(document, contents);
         (numbers ??= []).Add(id.Number);
         return true;
     }
@@ -331,11 +329,16 @@ internal static class ReferenceNulling
         {
             // Counted when the number was noted.
             var counted = 0;
-            return value is PdfArray contents
-                ? LeaveOutOfContentArray(document, contents, ref counted) ?? contents
-                : LeaveOutOfContents(document, value, ref counted) ?? value;
+            return LeftOut(document, value, ref counted);
         }
     }
+
+    /// <summary>
+    /// <paramref name="value"/>, a page or an array of content streams, without the references to nothing of its array of
+    /// content streams, counted in <paramref name="nulled"/>; <paramref name="value"/> itself where it holds none.
+    /// </summary>
+    private static PdfObject LeftOut(PdfDocument document, PdfObject value, ref int nulled) =>
+        (value is PdfArray contents ? LeaveOutOfContentArray(document, contents, ref nulled) : (PdfObject?)LeaveOutOfContents(document, value, ref nulled)) ?? value;
 
     private static void NullIn(PdfDocument document, PdfArray array, ref int nulled)
     {

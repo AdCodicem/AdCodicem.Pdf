@@ -2605,29 +2605,35 @@ public sealed class RepairTests
         report.Losses.Where(loss => loss.PageIndex != null).Select(loss => loss.PageIndex).Should().Equal([1], "the page draws with the font node 4000 gave it, which names nothing");
     }
 
-    public static TheoryData<PdfRepairMode, string> RewrittenPastTheCap => new()
+    public static TheoryData<PdfRepairMode, string, bool> RewrittenPastTheCap => new()
     {
-        { PdfRepairMode.Conservative, "parent" },
-        { PdfRepairMode.Rebuild, "parent" },
-        { PdfRepairMode.Rebuild, "offset" },
+        { PdfRepairMode.Conservative, "parent", false },
+        { PdfRepairMode.Rebuild, "parent", false },
+        { PdfRepairMode.Rebuild, "offset", false },
+        { PdfRepairMode.Rebuild, "parent", true },
+        { PdfRepairMode.Rebuild, "offset", true },
     };
 
     [Theory]
     [MemberData(nameof(RewrittenPastTheCap))]
     public void A_page_rewritten_whose_finding_falls_past_the_cap_is_written_without_the_content_stream_it_names_that_the_file_lacks(
-        PdfRepairMode mode, string damage)
+        PdfRepairMode mode, string damage, bool stored)
     {
         // Page 7003 draws with object 11, which the file lacks, then with stream 4. The 1,100 objects array 20 lists, each
         // naming one the file lacks, fill the validation's cap first: no NullReference remedy names the page (#859). Another
         // remedy does: the tree derived again gives it its /Parent, or the index written again places it, whose offset is
-        // a byte short. The reference is left out all the same, and the page reported lost.
-        var input = ContentsPastTheCap(stored: false, shared: false, damage);
+        // a byte short — or array 7007 it names, where it is stored. The reference is left out all the same, counted once,
+        // and the page reported lost.
+        var input = ContentsPastTheCap(stored, shared: false, damage);
+        var rewritten = stored && damage == "offset" ? 7007 : 7003;
 
         using var repaired = Repaired(input, mode, out var report);
 
-        report.Applied.Should().NotContain(remedy => remedy.Kind == PdfRepairRemedyKind.NullReference && remedy.Object!.Value.Number == 7003, "the page's finding falls past the cap");
-        report.Applied.Should().Contain(remedy => damage == "parent" ? remedy.Kind == PdfRepairRemedyKind.RederivePageTree : remedy.Kind == PdfRepairRemedyKind.RebuildIndex && remedy.Object!.Value.Number == 7003);
+        report.Applied.Should().NotContain(remedy => remedy.Kind == PdfRepairRemedyKind.NullReference && remedy.Object!.Value.Number >= 7003, "the page's finding falls past the cap");
+        report.Applied.Should().Contain(remedy => damage == "parent" ? remedy.Kind == PdfRepairRemedyKind.RederivePageTree : remedy.Kind == PdfRepairRemedyKind.RebuildIndex && remedy.Object!.Value.Number == rewritten);
         report.Losses.Where(loss => loss.PageIndex != null).Select(loss => loss.PageIndex).Should().Equal([0], "the page lost what it drew with, named once");
+        report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.Reference &&
+            loss.Description.StartsWith(mode == PdfRepairMode.Rebuild ? "1 reference to " : "1001 references to ", StringComparison.Ordinal));
         ContentsOfFirstPage(repaired).Should().ContainSingle("the reference to nothing is left out, neither null nor a reference to a null object")
             .Which.Should().BeOfType<PdfReference>().Which.Resolved().Should().BeOfType<PdfStream>();
     }
@@ -2797,6 +2803,46 @@ public sealed class RepairTests
         report.Losses.Where(loss => loss.PageIndex != null).Select(loss => loss.PageIndex).Should().Equal([1]);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_rebuild_leaves_out_of_a_page_the_reference_to_nothing_whose_finding_the_cap_of_generation_findings_left_out(bool stored)
+    {
+        // Each of the 1,001 objects from 100 is under generation 1, which the index gives as 0: their findings, which come
+        // first, fill the cap, and the validation keeps no finding of a reference to nothing — neither page 3's, in an array
+        // it holds or in array 8, nor any other. The full rewrite leaves the reference out all the same, the page reported lost (#859).
+        var builder = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .WithObject(3, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> /Contents {(stored ? "8 0 R" : "[11 0 R 4 0 R]")} >>")
+            .Stream(4, string.Empty, "BT ET")
+            .WithObject(8, "[11 0 R 4 0 R]");
+
+        for (var number = 100; number < 1101; number++)
+        {
+            builder.WithObject(number, "<< >>");
+        }
+
+        var text = Encoding.Latin1.GetString(builder.BuildClassic(1, trailerEntries: Id));
+
+        for (var number = 100; number < 1101; number++)
+        {
+            text = text.Replace(string.Create(CultureInfo.InvariantCulture, $"\n{number} 0 obj"), string.Create(CultureInfo.InvariantCulture, $"\n{number} 1 obj"), StringComparison.Ordinal);
+        }
+
+        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text));
+        var plan = Rebuild.Analyze(document, cancellationToken: Token);
+        plan.Validation.Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.ObjectReferenceMissing);
+        plan.Validation.Contains(PdfValidationRuleIds.ObjectReferenceMissing).Should().BeTrue();
+        var output = new MemoryStream();
+
+        var report = Rebuild.Apply(plan, output, cancellationToken: Token);
+
+        report.Losses.Where(loss => loss.PageIndex != null).Select(loss => loss.PageIndex).Should().Equal([0]);
+        using var repaired = PdfDocument.Open(output.ToArray());
+        ContentsOfFirstPage(repaired).Should().ContainSingle().Which.Should().BeOfType<PdfReference>().Which.Resolved().Should().BeOfType<PdfStream>();
+    }
+
     /// <summary>The array of content streams the first page of <paramref name="document"/> draws with.</summary>
     private static PdfArray ContentsOfFirstPage(PdfDocument document)
     {
@@ -2808,8 +2854,8 @@ public sealed class RepairTests
     /// A document whose page 7003 draws with object 11, which the file lacks, and with stream 4, in an array it holds or in
     /// array 7007 it names, which page 7006 names too where <paramref name="shared"/>. The 1,100 objects array 20 lists, each
     /// naming one the file lacks, fill the validation's cap of findings before the page's and the array's. The page names the
-    /// catalog as its parent where <paramref name="damage"/> is <c>parent</c>, and the index places it a byte short where it
-    /// is <c>offset</c>. Page 3, which draws with object 12, which the file lacks, is the tree's second where
+    /// catalog as its parent where <paramref name="damage"/> is <c>parent</c>, and the index places it — or array 7007,
+    /// where <paramref name="stored"/> — a byte short where it is <c>offset</c>. Page 3, which draws with object 12, which the file lacks, is the tree's second where
     /// <paramref name="early"/>: its finding is within the cap. Page 7003 lies in an object stream where
     /// <paramref name="compressed"/>. Object 7021, which the catalog names and which is no page, holds a <c>/Contents</c> array
     /// naming object 13, which the file lacks. Where <paramref name="damage"/> is <c>orphan</c>, page 7010, which the tree does
@@ -2874,7 +2920,7 @@ public sealed class RepairTests
         }
 
         var text = Encoding.Latin1.GetString(bytes);
-        var offset = text.IndexOf("\n7003 0 obj", StringComparison.Ordinal) + 1;
+        var offset = text.IndexOf(stored ? "\n7007 0 obj" : "\n7003 0 obj", StringComparison.Ordinal) + 1;
         var row = string.Create(CultureInfo.InvariantCulture, $"{offset:D10} 00000 n");
         return Encoding.Latin1.GetBytes(text.Replace(row, string.Create(CultureInfo.InvariantCulture, $"{offset - 1:D10} 00000 n"), StringComparison.Ordinal));
     }
