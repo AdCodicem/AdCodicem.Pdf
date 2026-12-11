@@ -10,15 +10,18 @@ namespace AdCodicem.Pdf.Documents;
 /// <remarks>
 /// <para>
 /// Its memory is two arrays of identifiers, eight bytes each a page, and what <see cref="IPageInheritance"/> keeps — never a
-/// page: a page is read from the file when it is written, into one dictionary the writers share and fill again for each
-/// (<see cref="Written"/>), so that what a save holds of the pages follows the heaviest of them, not their number.
+/// page: a page is read from the file when it is written, put together in a dictionary the writers take empty for each,
+/// and let go for a new one when its room far exceeds the page (<see cref="Written"/>, <see cref="PageScratch"/>), so that
+/// what a save holds of the pages follows the heaviest of them, not their number, and each page costs what it holds.
 /// </para>
 /// <para>
 /// The pages are those of the file that nothing else in the change set records: an edit recorded under a page's number, by
 /// <see cref="PdfDocument.SetObject"/> or another remedy, is what is written under it, as for any number the change set
 /// holds. The root is the dictionary the change set records under <see cref="Parent"/>'s number, its <c>/Kids</c> the
 /// array <see cref="Kids"/>, which a writer continues with <see cref="Attached"/> (<see cref="IO.PdfWriter.ContinueArray"/>).
-/// <see cref="PdfDocument.GetObject(PdfObjectId)"/> reads both as written, each read a new copy.
+/// <see cref="PdfDocument.GetObject(PdfObjectId)"/> reads both as written, each read a new copy that the change set does not
+/// hold: a change made to one is kept only by recording it with <see cref="PdfDocument.SetObject"/>, which then writes it in
+/// place of the page.
 /// </para>
 /// </remarks>
 internal sealed class PageReattachment
@@ -31,8 +34,8 @@ internal sealed class PageReattachment
 
     private readonly IPageInheritance _inheritance;
 
-    /// <summary>The dictionary each page is written through, filled again for each (<see cref="Written"/>).</summary>
-    private readonly PdfDictionary _scratch = new();
+    /// <summary>The dictionary each page is written through, taken empty for each (<see cref="Written"/>).</summary>
+    private readonly PageScratch _scratch = new();
 
     /// <summary>Initializes the pages attached under <paramref name="parent"/>.</summary>
     /// <param name="parent">The reference to the page tree root, as the document resolves it: each page's new <c>/Parent</c>.</param>
@@ -117,18 +120,21 @@ internal sealed class PageReattachment
     /// </summary>
     public PdfDictionary Written(PdfDictionary page)
     {
-        _scratch.Clear();
-        Fill(page, _scratch);
-        return _scratch;
+        var written = _scratch.Take(Room(page));
+        Fill(page, written);
+        return written;
     }
 
     /// <summary>Gives <paramref name="page"/> as <see cref="Written"/> does, into a new dictionary of its own.</summary>
     public PdfDictionary Copy(PdfDictionary page)
     {
-        var copy = new PdfDictionary(page.Count + 1);
+        var copy = new PdfDictionary(Room(page));
         Fill(page, copy);
         return copy;
     }
+
+    /// <summary>The entries <paramref name="page"/> takes as written: its own, an inherited attribute of each kind, and a parent.</summary>
+    public static int Room(PdfDictionary page) => page.Count + 5;
 
     /// <summary>Gives the root as the save writes it, a new dictionary whose <c>/Kids</c> holds a reference to each page attached.</summary>
     public PdfDictionary ExpandedRoot()

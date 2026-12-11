@@ -2328,6 +2328,26 @@ public class DocumentReaderTests
     }
 
     [Fact]
+    public void Notes_the_place_a_stream_s_header_lists_a_member_the_index_misplaces_and_none_for_a_member_it_does_not_list()
+    {
+        // The header lists 3 at index 0 and 2 at index 1, swapped from the index: each read is noted where the header lists it.
+        using (var swapped = PdfDocument.Open(Packed(header => "3" + header[1..4] + "2" + header[5..])))
+        {
+            _ = swapped.GetObject(new PdfObjectId(2));
+            swapped.Reader.TryGetMovedMember(2, out var listed).Should().BeTrue();
+            listed.Should().Be(1);
+        }
+
+        // The header lists 5 in place of 2, and 3 where the index places it: 2 is nowhere to be listed, 3 is where it is.
+        using var document = PdfDocument.Open(Packed(header => "5" + header[1..]));
+        document.GetObject(new PdfObjectId(2)).Should().BeSameAs(PdfNull.Instance);
+        _ = document.GetObject(new PdfObjectId(3));
+
+        document.Reader.TryGetMovedMember(2, out _).Should().BeFalse("the header lists object 2 nowhere, so no place is noted for it");
+        document.Reader.TryGetMovedMember(3, out _).Should().BeFalse("object 3 is where the index places it");
+    }
+
+    [Fact]
     public void Reads_an_object_whose_index_lies_past_its_stream_s_header_where_the_header_lists_it()
     {
         // The header lists object 3 alone, at index 0, and ends there; the index places 3 at index 1.

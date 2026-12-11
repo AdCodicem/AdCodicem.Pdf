@@ -36,11 +36,28 @@ public sealed partial class CorpusRepairTests
 
         /// <summary>
         /// The most the retained heap may stand above what it was before a repair that attaches pages again, at the output's 10,
-        /// 50 and 100 %, an orphan (#849): 84 to 101 B on 2026-12-11 — the pages' numbers, a full rewrite's map of the objects
-        /// it writes, an update's revision, held whole until it is committed. A copy of each page held until the save ends
-        /// takes some 770 B an orphan of these, the smallest a page is, and many times that of a page with more entries.
+        /// 50 and 100 %, an orphan (#849), over <see cref="OrphanFixed"/>: 84 to 101 B on 2026-12-11, none of it the pages' —
+        /// a full rewrite's map of the objects it writes, some 70 B an object, an update's revision, held whole until it is
+        /// committed, some 80 B a page of these, and the pages' identifiers, 16 B. A copy of each page held until the save
+        /// ends takes some 770 B an orphan of these, the smallest a page is, and many times that of a page with more entries.
         /// </summary>
-        private const long OrphanCeiling = 256;
+        private const long OrphanCeiling = 128;
+
+        /// <summary>What the retained heap may stand above its start whatever the orphans: buffers, pools, the scan of the numbers.</summary>
+        private const long OrphanFixed = 4 * 1024 * 1024;
+
+        /// <summary>The orphans beside the one page of many entries.</summary>
+        private const int SmallOrphans = 60_000;
+
+        /// <summary>The entries of the one large page.</summary>
+        private const int LargePage = 1_000_000;
+
+        /// <summary>
+        /// The processor time the application of a repair of <see cref="SmallOrphans"/> orphans beside one page of
+        /// <see cref="LargePage"/> entries may take: 3.5 to 4.5 s measured on 2026-12-11, most of it reading the large page;
+        /// each orphan emptying a dictionary grown for the large page took 35 to 38 s.
+        /// </summary>
+        private static readonly TimeSpan LargePageTime = TimeSpan.FromSeconds(15);
 
         /// <summary>
         /// The coarse guard on the analysis: three times the processor time the fastest of five took on 2026-12-10, 70 ms
@@ -142,9 +159,40 @@ public sealed partial class CorpusRepairTests
             foreach (var checkpoint in output.Checkpoints)
             {
                 (checkpoint - before).Should().BeLessThan(
-                    OrphanCeiling * Orphans,
+                    OrphanFixed + (OrphanCeiling * Orphans),
                     $"attaching {Orphans:N0} pages ({(lostRoot ? "lost root" : "orphans")}, {mode}) holds no copy of each over the {before:N0} B retained before it");
             }
+        }
+
+        [Theory]
+        [InlineData(PdfRepairMode.Conservative)]
+        [InlineData(PdfRepairMode.Rebuild)]
+        public void A_page_of_many_entries_among_the_pages_attached_costs_what_it_holds_once(PdfRepairMode mode)
+        {
+            // The large page first, in the file's order: each page after it put together where it was would empty a dictionary
+            // grown for it.
+            var builder = new TestPdfBuilder()
+                .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+                .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 7 >>")
+                .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
+                .WithObject(4, "<< /Type /Pages /Kids [] /Count 0 /Rotate 90 >>")
+                .WithObject(5, $"<< /Type /Page /Parent 4 0 R {string.Concat(Enumerable.Range(0, LargePage).Select(index => $"/K{index} 1 "))}>>");
+
+            for (var index = 0; index < SmallOrphans; index++)
+            {
+                builder.WithObject(10 + index, "<< /Type /Page /Parent 4 0 R /MediaBox [0 0 200 200] /Resources << >> >>");
+            }
+
+            var token = TestContext.Current.CancellationToken;
+            using var document = PdfDocument.Open(builder.BuildClassic(1, trailerEntries: "/ID [<00112233445566778899AABBCCDDEEFF> <00112233445566778899AABBCCDDEEFF>]"));
+            var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
+            var plan = repairer.Analyze(document, cancellationToken: token);
+            var started = ThreadCpuTime.Used;
+
+            var report = repairer.Apply(plan, Stream.Null, cancellationToken: token);
+
+            (ThreadCpuTime.Used - started).Should().BeLessThan(LargePageTime, $"each page attached ({mode}) costs what it holds, not what the largest held");
+            report.Applied.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree);
         }
 
         /// <summary>

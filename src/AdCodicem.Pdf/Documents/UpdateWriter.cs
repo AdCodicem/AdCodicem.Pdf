@@ -655,10 +655,13 @@ internal sealed class UpdateWriter : IPdfReferenceMap
                         CultureInfo.InvariantCulture,
                         $"Object {number} lies before the file's header, where no offset of the file's frame can name it, and the update's section must list it again, the index having been rebuilt: save the document in full."));
                 case XRefEntryKind.Regular:
-                    _writer.ListPlaced(number, entry.Offset, entry.Generation);
+                    // Under the generation the object carries where the reader found it, once read: a row whose generation
+                    // its header contradicts, listed as the row gave it, would leave the file written as damaged (#838).
+                    _writer.ListPlaced(number, entry.Offset, _reader.TryGetCarriedGeneration(number, out var carried) ? carried : entry.Generation);
                     break;
                 case XRefEntryKind.Compressed:
-                    _writer.ListCompressed(number, entry.ObjectStreamNumber, entry.IndexInObjectStream);
+                    // At the place the stream's header lists the object, where a load found it by its number (#839).
+                    _writer.ListCompressed(number, entry.ObjectStreamNumber, _reader.TryGetMovedMember(number, out var moved) ? moved : entry.IndexInObjectStream);
                     break;
             }
         }

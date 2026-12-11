@@ -2287,6 +2287,25 @@ internal sealed partial class PdfFileReader
         }
     }
 
+    /// <summary>
+    /// Notes where the header of <paramref name="contents"/> lists object <paramref name="number"/>, when the index places it
+    /// at another <paramref name="index"/>: the load finds it by its number (<see cref="TryGetMovedMember"/>).
+    /// </summary>
+    private void NoteMovedMember(ObjectStreamContents contents, int number, int index)
+    {
+        if ((uint)index < (uint)contents.Count && contents.NumberAt(index) == number)
+        {
+            return;
+        }
+
+        var listed = contents.IndexOf(number);
+
+        if (listed >= 0)
+        {
+            _movedMembers[number] = listed;
+        }
+    }
+
     private PdfObject? LoadCompressedObject(PdfObjectId id, XRefEntry entry)
     {
         var transient = TransientCuts;
@@ -2322,6 +2341,7 @@ internal sealed partial class PdfFileReader
             return null;
         }
 
+        NoteMovedMember(contents, id.Number, entry.IndexInObjectStream);
         var mark = _pending.GetMark();
 
         try

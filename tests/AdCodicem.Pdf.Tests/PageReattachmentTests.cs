@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.IO;
@@ -178,6 +179,104 @@ public sealed class PageReattachmentTests
         var report = repairer.Apply(repairer.Analyze(document, cancellationToken: Token), new MemoryStream(), cancellationToken: Token);
 
         report.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteVersionRaised && diagnostic.Message.Contains("object 5 0,", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_page_takes_only_what_the_node_its_parent_names_gives_by_number_and_generation(bool staleFirst)
+    {
+        // Page 5 names node 4 under generation 3, which the file does not define, and so inherits nothing; page 6 names node 4
+        // as the file defines it, and takes its rotation — whichever of the two the repair resolves first.
+        const string Stale = "<< /Type /Page /Parent 4 3 R /Resources << >> >>";
+        const string Sound = "<< /Type /Page /Parent 4 0 R /Resources << >> >>";
+        var builder = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 7 /MediaBox [0 0 200 200] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /Resources << >> >>")
+            .WithObject(4, "<< /Type /Pages /Kids [] /Count 0 /Rotate 90 >>");
+        builder = staleFirst ? builder.WithObject(5, Stale).WithObject(6, Sound) : builder.WithObject(6, Sound).WithObject(5, Stale);
+
+        foreach (var mode in new[] { PdfRepairMode.Conservative, PdfRepairMode.Rebuild })
+        {
+            using var document = PdfDocument.Open(builder.BuildClassic(1, trailerEntries: Id));
+            var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
+            var output = new MemoryStream();
+
+            _ = repairer.Apply(repairer.Analyze(document, cancellationToken: Token), output, cancellationToken: Token);
+
+            using var saved = PdfDocument.Open(output.ToArray());
+            var walk = PageTreeWalk.Run(saved);
+            walk.PageCount.Should().Be(3);
+            var rotations = Enumerable.Range(1, 2)
+                .Select(index => saved.GetObject(walk.PageIndexes.Single(entry => entry.Value == index).Key).AsDictionary()!)
+                .Select(page => page.GetInteger(PdfName.Rotate))
+                .ToList();
+            rotations.Should().Equal(staleFirst ? [null, 90] : [(int?)90, null], $"only the node as the file defines it gives a rotation ({mode})");
+        }
+    }
+
+    [Fact]
+    public void A_catalog_typed_as_a_page_that_a_lost_root_gathers_is_repaired_once_for_all()
+    {
+        // The catalog is typed /Page and names, as /Pages, an object the file lacks: the rebuild gathers it with the pages, and
+        // mends it, both edits written.
+        var input = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Page /Pages 50 0 R /Parent 4 0 R >>")
+            .WithObject(3, "<< /Type /Page /Parent 50 0 R /Resources << >> >>")
+            .WithObject(4, "<< /Type /Pages /Kids [] /Count 0 /Rotate 90 >>")
+            .WithObject(5, "<< /Type /Page /Parent 4 0 R /Resources << >> >>")
+            .BuildClassic(1, trailerEntries: Id);
+        using var document = PdfDocument.Open(input);
+        var repairer = new PdfRepairer(new PdfRepairOptions { Mode = PdfRepairMode.Rebuild });
+        var plan = repairer.Analyze(document, cancellationToken: Token);
+        Assert.SkipWhen(!plan.Remedies.Any(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree), "the analysis does not gather the pages of this shape");
+        var output = new MemoryStream();
+
+        _ = repairer.Apply(plan, output, cancellationToken: Token);
+
+        using var saved = PdfDocument.Open(output.ToArray());
+        var again = repairer.Analyze(saved, cancellationToken: Token);
+        again.Remedies.Should().NotContain(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree, "the catalog gathered as a page names the new root as its parent");
+        var catalog = saved.Catalog!;
+        catalog.GetRaw(PdfName.Parent).Should().BeOfType<PdfReference>().Which.Id.Should().Be(((PdfReference)catalog.GetRaw(PdfName.Pages)!).Id);
+    }
+
+    /// <summary>
+    /// The repaired file's SHA-256 in each mode, as main wrote it on 2026-12-11 (11d8f025), before the pages attached were held
+    /// by number, each a copy then: a page with what it inherits through two nodes, one with no parent, the root continued.
+    /// </summary>
+    [Theory]
+    [InlineData(PdfRepairMode.Conservative, "A595AA2850FAD939F1D39F9D6D782D1AA497F41C947DD850B49C93DC79D3C098")]
+    [InlineData(PdfRepairMode.Rebuild, "CF6D0FD90BDD87AB42727E9B07A46B08B9E1F3B4E85C5B122297786EE1229571")]
+    public void Holding_the_pages_by_number_writes_the_bytes_their_copies_wrote(PdfRepairMode mode, string sha256)
+    {
+        using var document = PdfDocument.Open(Orphans());
+        var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
+        var output = new MemoryStream();
+
+        _ = repairer.Apply(repairer.Analyze(document, cancellationToken: Token), output, cancellationToken: Token);
+
+        Convert.ToHexString(SHA256.HashData(output.ToArray())).Should().Be(sha256, "the output is the one a copy of each page wrote (invariant 6)");
+    }
+
+    [Fact]
+    public void A_tree_derived_again_with_no_page_left_to_attach_records_no_reattachment()
+    {
+        // The root's /Count lies and nothing else is wrong: told to attach every orphan, the repair finds none.
+        var input = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 7 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
+            .BuildClassic(1, trailerEntries: Id);
+        using var document = PdfDocument.Open(input);
+        var plan = new PdfRepairer().Analyze(document, cancellationToken: Token);
+        var nulled = 0;
+        var monitor = default(OperationMonitor);
+
+        PageTreeRepair.Apply(document, plan.Remedies, [], everyOrphan: true, [], ref nulled, ref monitor).Should().BeTrue("the root's /Count is mended");
+
+        document.Changes!.Reattachment.Should().BeNull("no page is left to attach");
     }
 
     [Fact]

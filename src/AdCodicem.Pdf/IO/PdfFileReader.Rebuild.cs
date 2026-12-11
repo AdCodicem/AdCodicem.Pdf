@@ -142,6 +142,7 @@ internal sealed partial class PdfFileReader
         _cache.Clear();
         _cacheOrder.Clear();
         _carriedGenerations.Clear();
+        _movedMembers.Clear();
         ForgetCutReads();
         _objectStreams.Clear();
         _objectStreamsHiddenByGuard.Clear();
@@ -1554,6 +1555,7 @@ internal sealed partial class PdfFileReader
         _objectStreamsHiddenByGuard.Remove(number);
         _cache.Remove(number);
         _carriedGenerations.Remove(number);
+        _movedMembers.Remove(number);
         _cutCache.RemoveAll(number);
 
         // No load is in flight as the expansion replaces a definition, and what the last read noted of its cut reads was let
@@ -1587,6 +1589,7 @@ internal sealed partial class PdfFileReader
         _cache.Clear();
         _cacheOrder.Clear();
         _carriedGenerations.Clear();
+        _movedMembers.Clear();
         _walkLoads = null;
         ForgetCutReads();
         _objectStreams.Clear();

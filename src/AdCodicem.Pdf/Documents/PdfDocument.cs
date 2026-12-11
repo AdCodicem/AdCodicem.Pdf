@@ -653,7 +653,10 @@ public sealed partial class PdfDocument : IDisposable
     /// <para>
     /// A number the change set holds reads the change set's version (ADR 59), whatever the file holds under it: the value
     /// <see cref="SetObject"/> or <see cref="AddObject"/> gave, when <paramref name="id"/> names the generation it was given
-    /// under, and null otherwise, or once <see cref="RemoveObject"/> removed it. Nothing is reported of either.
+    /// under, and null otherwise, or once <see cref="RemoveObject"/> removed it. Nothing is reported of either. While a repair
+    /// runs (<see cref="Repair.PdfRepairer"/>), a page it attaches again to the page tree, and the root it attaches it under,
+    /// read as its save writes them, a new copy at each read: a change made to the copy is kept only through
+    /// <see cref="SetObject"/>.
     /// </para>
     /// </remarks>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>

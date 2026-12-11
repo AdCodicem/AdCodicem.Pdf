@@ -15,14 +15,13 @@ namespace AdCodicem.Pdf.Repair;
 /// The tree keeps its shape: a node is changed only where it is wrong, so that a repair rewrites no more of it than the
 /// damage asks. A page attached again keeps the attributes it inherited through its own <c>/Parent</c> chain — resources,
 /// media box, crop box, rotation —, written into it, since the root it moves under may give others. The pages attached, and
-/// those a lost root gathers, are recorded by number, not copied (<see cref="PageReattachment"/>): the save reads each from the
-/// file when it comes to it, so that what the repair holds of them follows their count by eight bytes a page (#849). The walk keeps a set of
+/// those a lost root gathers, are held as <see cref="PageReattachment"/> says. The walk keeps a set of
 /// the objects it met: each is visited once, a cycle or a node listed twice cut where it closes, and its stack holds at most
 /// one frame a node of the tree. Each loop over the objects — the index put in file order, the pages gathered, the nodes
 /// walked, the orphans looked for — checks the repair's token once an object (ADR 61): what it recorded is in the edits,
 /// committed to the change set only at the end, and the change set is taken back on a cancellation as on any failure.
 /// What readers would have shown and the tree derived again does not — a kid that names no page, a page or a node listed
-/// again — is reported as lost, at the pages the damaged tree gives it, one loss a node and a reason (#822); a page or a node
+/// again — is reported as a lost page (<see cref="PdfRepairLossKind.Page"/>), at the pages the damaged tree gives it, one loss a node and a reason (#822); a page or a node
 /// written in its node's array is made an object of its own, and one written as a stream the dictionary it is, the data it
 /// gives up reported.
 /// </remarks>
@@ -81,7 +80,7 @@ internal static class PageTreeRepair
 
         if (catalog.GetRaw(PdfName.Pages) is PdfReference lost && ReferenceNulling.Dangles(document, lost))
         {
-            var gathered = Gather(document, catalogReference, catalog, edits, ref nulled, ref monitor);
+            var gathered = Gather(document, catalogReference, catalog, edits, losses, ref nulled, ref monitor);
             return Commit(document, edits, gathered);
         }
 
@@ -120,14 +119,17 @@ internal static class PageTreeRepair
     /// <summary>
     /// Gives the catalog a new root, which lists every page the file holds, in the order the file holds them: the root the
     /// catalog named is lost, so no page has a parent that holds — the pages are the tree's whole content. The catalog's
-    /// other references to nothing are nulled, as its own remedy would have.
+    /// other references to nothing are nulled, as its own remedy would have. A page gathered that draws with a reference to
+    /// nothing — its content, or a resource — is reported lost at the index the new root gives it, the analysis having
+    /// reached no page to place its finding on (#841).
     /// </summary>
     /// <remarks>
     /// Reads each object of the index once, in file order, as the structural profile's orphan rule does. The pages are
-    /// attached as <see cref="Reattach"/> attaches them, by number (<see cref="Attachment"/>).
+    /// attached as <see cref="Reattach"/> attaches them (<see cref="Attachment"/>).
     /// </remarks>
     private static PageReattachment Gather(
-        PdfDocument document, PdfReference catalogReference, PdfDictionary catalog, Edits edits, ref int nulled, ref OperationMonitor monitor)
+        PdfDocument document, PdfReference catalogReference, PdfDictionary catalog, Edits edits, List<PdfRepairLoss> losses, ref int nulled,
+        ref OperationMonitor monitor)
     {
         var root = new PdfDictionary();
         var rootReference = document.AddObject(root);
@@ -144,7 +146,12 @@ internal static class PageTreeRepair
                 continue;
             }
 
-            attachment.Add(id, page, edits, ref monitor);
+            var written = attachment.Add(id, page, edits, ref monitor, written: true)!;
+
+            if (DrawsWithNothing(document, written))
+            {
+                losses.Add(LossAccounting.PageLoss(attachment.Count - 1));
+            }
         }
 
         root.Set(PdfName.Type, PdfName.Pages);
@@ -153,7 +160,32 @@ internal static class PageTreeRepair
         var mended = (PdfDictionary)ReferenceNulling.Null(document, catalog, ref nulled);
         mended = edits.Writable(catalogReference.Id, mended);
         mended.Set(PdfName.Pages, rootReference);
-        return attachment.Under(root, kids);
+        return attachment.Under(root, kids, edits);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="page"/>, as the new root writes it — what it inherited given it —, draws with a reference to
+    /// nothing: its <c>/Contents</c> — a stream, or an array of them, written in the page or an object of its own — or its
+    /// <c>/Resources</c> — written in the page, inherited, or an object of its own.
+    /// </summary>
+    private static bool DrawsWithNothing(PdfDocument document, PdfDictionary page)
+    {
+        var contents = page.GetRaw(PdfName.Contents);
+
+        if (contents is PdfReference reference && !ReferenceNulling.Dangles(document, reference) && document.GetObject(reference.Id) is PdfArray array)
+        {
+            contents = array;
+        }
+
+        var resources = page.GetRaw(PdfName.Resources);
+
+        if (resources is PdfReference named && !ReferenceNulling.Dangles(document, named) && document.GetObject(named.Id) is PdfDictionary dictionary)
+        {
+            resources = dictionary;
+        }
+
+        return (contents is not null && ReferenceNulling.Holds(document, contents)) ||
+            (resources is not null && ReferenceNulling.Holds(document, resources));
     }
 
     /// <summary>
@@ -319,7 +351,7 @@ internal static class PageTreeRepair
                     if (again > 0)
                     {
                         losses.Add(new PdfRepairLoss(
-                            PdfRepairLossKind.Reference,
+                            PdfRepairLossKind.Page,
                             Invariant($"Page tree node {reference.Id.Number} names as its /Kids array {array}, which the tree lists already: its {again} {(again == 1 ? "page" : "pages")}, counted again from page {Saturated(position, 1)} of the damaged tree, are left out under it."),
                             null,
                             PageOf(position)));
@@ -391,8 +423,7 @@ internal static class PageTreeRepair
     /// <paramref name="removed"/> holds. Returns the pages attached, null for none.
     /// </summary>
     /// <remarks>
-    /// The root is recorded with its <c>/Count</c>, and the pages by number (<see cref="Attachment"/>): neither the pages nor a
-    /// reference to each is held, the save writing both as it comes to them (#849).
+    /// The root is recorded with its <c>/Count</c>, and the pages as <see cref="PageReattachment"/> holds them (<see cref="Attachment"/>).
     /// </remarks>
     private static PageReattachment? Reattach(
         PdfDocument document, PdfReference rootReference, long pages, HashSet<int> visited, HashSet<int>? named, bool everyOrphan,
@@ -430,7 +461,7 @@ internal static class PageTreeRepair
         var kids = root.GetRaw(PdfName.Kids) as PdfArray is { IsReadOnly: false } writable ? writable : CopyOf(root.GetRaw(PdfName.Kids) as PdfArray);
         root.Set(PdfName.Kids, kids);
         root.Set(PdfName.Count, PdfInteger.Create(pages + attachment.Count));
-        return attachment.Under(root, kids);
+        return attachment.Under(root, kids, edits);
     }
 
     /// <summary>The objects of the index in the order the file holds them: by offset, an object stream's members where the stream lies.</summary>
@@ -492,10 +523,10 @@ internal static class PageTreeRepair
     private static PdfArray CopyOf(PdfArray? kids) => kids?.Clone() ?? new PdfArray();
 
     /// <summary>
-    /// The pages a remedy attaches under a root, gathered for a <see cref="PageReattachment"/>: each by its identifier, in the
-    /// order they are added — the file's —, and none held. A page the change set records already, another remedy's edit, is
-    /// attached as that edit, a copy of it in <see cref="Edits"/> given its new <c>/Parent</c>; any other is written from the
-    /// file by the save, its inherited attributes resolved here, once a node (<see cref="Inheritance"/>).
+    /// The pages a remedy attaches under a root, gathered for a <see cref="PageReattachment"/>, which says how they are held. A
+    /// page the change set or the repair's own edits record is attached as that edit, a copy of it in <see cref="Edits"/>
+    /// given its new <c>/Parent</c> and what it inherited; any other is written from the file by the save, its inherited
+    /// attributes resolved here, once a node (<see cref="Inheritance"/>).
     /// </summary>
     private sealed class Attachment(PdfDocument document, PdfReference parent)
     {
@@ -504,58 +535,121 @@ internal static class PageTreeRepair
         private readonly List<PdfObjectId> _rewritten = [];
 
         /// <summary>The dictionary each page is put together in, as the save writes it, to look for a UTF-8 text string.</summary>
-        private readonly PdfDictionary _scratch = new();
+        private readonly PageScratch _scratch = new();
 
         private PdfObjectId? _firstUtf8;
 
         /// <summary>Gets the number of pages attached.</summary>
         public int Count => _attached.Count;
 
-        /// <summary>Attaches <paramref name="page"/>, object <paramref name="id"/>, after those attached before.</summary>
-        public void Add(PdfObjectId id, PdfDictionary page, Edits edits, ref OperationMonitor monitor)
+        /// <summary>
+        /// Attaches <paramref name="page"/>, object <paramref name="id"/>, after those attached before. Gives the page as the
+        /// save writes it where <paramref name="written"/> asks — a dictionary of its own, or the edit —, null otherwise.
+        /// </summary>
+        public PdfDictionary? Add(PdfObjectId id, PdfDictionary page, Edits edits, ref OperationMonitor monitor, bool written = false)
         {
             _attached.Add(id);
 
-            if (document.Changes?.TryGet(id.Number, out _) == true)
+            if (document.Changes?.TryGet(id.Number, out _) == true || edits.Holds(id.Number))
             {
-                // What the page inherited through its own parents, which the root it moves under may not give.
-                var copy = edits.Writable(id, page);
-                _inheritance.Give(page, copy, ref monitor);
-                copy.Set(PdfName.Parent, parent);
-                return;
+                return AttachEdit(id, page, edits, ref monitor);
             }
 
             _inheritance.Resolve(page, ref monitor);
             _rewritten.Add(id);
+            var whole = written ? new PdfDictionary(PageReattachment.Room(page)) : null;
 
             // The version a save writes follows a UTF-8 text string in what it writes: the first page, by number, that holds
             // one as written is all it needs.
-            if (_firstUtf8 is { } first && first.Number < id.Number)
+            if (whole is null && _firstUtf8 is { } first && first.Number < id.Number)
             {
-                return;
+                return null;
             }
 
-            _scratch.Clear();
+            var put = whole ?? _scratch.Take(PageReattachment.Room(page));
+            PutTogether(page, put);
 
-            foreach (var (key, value) in page)
-            {
-                _scratch.Set(key, value);
-            }
-
-            ((IPageInheritance)_inheritance).Give(page, _scratch);
-
-            if (PdfVersionRequirements.HoldsUtf8Text(_scratch))
+            if (!(_firstUtf8 is { } known && known.Number < id.Number) && PdfVersionRequirements.HoldsUtf8Text(put))
             {
                 _firstUtf8 = id;
             }
+
+            return whole;
         }
 
-        /// <summary>Gives the pages attached under <paramref name="root"/>, after the kids of its <paramref name="kids"/>.</summary>
-        public PageReattachment Under(PdfDictionary root, PdfArray kids)
+        /// <summary>
+        /// Gives the pages attached under <paramref name="root"/>, after the kids of its <paramref name="kids"/>. A page the
+        /// repair's own edits came to record after it was attached — a catalog typed as a page, which a lost root's remedy
+        /// mends — is attached as that edit, as the save writes it in place of the page.
+        /// </summary>
+        public PageReattachment Under(PdfDictionary root, PdfArray kids, Edits edits)
         {
+            var monitor = default(OperationMonitor);
+            var edited = false;
+
+            for (var index = _rewritten.Count - 1; index >= 0; index--)
+            {
+                var id = _rewritten[index];
+
+                if (edits.Holds(id.Number) && document.GetObject(id) is PdfDictionary page)
+                {
+                    // Resolved when it was attached: no object is read up its chain again.
+                    _ = AttachEdit(id, page, edits, ref monitor);
+                    _rewritten.RemoveAt(index);
+                    edited |= _firstUtf8 == id;
+                }
+            }
+
             var rewritten = _rewritten.ToArray();
             Array.Sort(rewritten, static (left, right) => left.Number.CompareTo(right.Number));
+
+            if (edited)
+            {
+                // The first page that held a UTF-8 text string is an edit now, which the save looks through with the others.
+                _firstUtf8 = FirstUtf8(rewritten);
+            }
+
             return new PageReattachment(parent, root, kids, [.. _attached], rewritten, _inheritance, _firstUtf8);
+        }
+
+        /// <summary>The first of <paramref name="rewritten"/>, ordered by number, that holds a UTF-8 text string as written; null for none.</summary>
+        private PdfObjectId? FirstUtf8(PdfObjectId[] rewritten)
+        {
+            foreach (var id in rewritten)
+            {
+                if (document.GetObject(id) is PdfDictionary page)
+                {
+                    var put = _scratch.Take(PageReattachment.Room(page));
+                    PutTogether(page, put);
+
+                    if (PdfVersionRequirements.HoldsUtf8Text(put))
+                    {
+                        return id;
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>Attaches the edit recorded for <paramref name="page"/>: what it inherited through its own parents, and its new parent.</summary>
+        private PdfDictionary AttachEdit(PdfObjectId id, PdfDictionary page, Edits edits, ref OperationMonitor monitor)
+        {
+            var copy = edits.Writable(id, page);
+            _inheritance.Give(page, copy, ref monitor);
+            copy.Set(PdfName.Parent, parent);
+            return copy;
+        }
+
+        /// <summary>Puts <paramref name="page"/> together in <paramref name="put"/> as the save writes it, but for its new parent.</summary>
+        private void PutTogether(PdfDictionary page, PdfDictionary put)
+        {
+            foreach (var (key, value) in page)
+            {
+                put.Set(key, value);
+            }
+
+            ((IPageInheritance)_inheritance).Give(page, put);
         }
     }
 
@@ -573,7 +667,7 @@ internal static class PageTreeRepair
     /// </remarks>
     private sealed class Inheritance(PdfDocument document) : IPageInheritance
     {
-        private readonly Dictionary<int, Givers> _given = new(SeededComparer.Instance);
+        private readonly Dictionary<PdfObjectId, Givers> _given = [];
 
         /// <summary>Writes into <paramref name="copy"/> each inherited key <paramref name="page"/> lacks and its parents give.</summary>
         public void Give(PdfDictionary page, PdfDictionary copy, ref OperationMonitor monitor)
@@ -600,7 +694,7 @@ internal static class PageTreeRepair
         /// </remarks>
         void IPageInheritance.Give(PdfDictionary page, PdfDictionary written)
         {
-            if (page.GetRaw(PdfName.Parent) is PdfReference parent && _given.TryGetValue(parent.Id.Number, out var givers))
+            if (page.GetRaw(PdfName.Parent) is PdfReference parent && _given.TryGetValue(parent.Id, out var givers))
             {
                 Take(page, givers, written, recorded: true);
             }
@@ -629,7 +723,7 @@ internal static class PageTreeRepair
         private Givers Of(PdfObjectId start, ref OperationMonitor monitor)
         {
             var path = new List<(PdfObjectId Id, PdfDictionary Node)>();
-            var onPath = new HashSet<int>(SeededComparer.Instance);
+            var onPath = new HashSet<PdfObjectId>();
             var above = default(Givers);
             var id = start;
 
@@ -639,18 +733,18 @@ internal static class PageTreeRepair
             // Up to a node already resolved, the top, or where the chain loops or names no dictionary.
             while (true)
             {
-                if (_given.TryGetValue(id.Number, out var known))
+                if (_given.TryGetValue(id, out var known))
                 {
                     above = known;
                     break;
                 }
 
-                if (!onPath.Add(id.Number))
+                if (!onPath.Add(id))
                 {
                     // The loop closes at a node of the path: the nodes from it on are the loop.
                     loop = 0;
 
-                    while (path[loop].Id.Number != id.Number)
+                    while (path[loop].Id != id)
                     {
                         loop++;
                     }
@@ -692,7 +786,7 @@ internal static class PageTreeRepair
                     given[key] = node.ContainsKey(Inherited[key]) ? nodeId : above[key];
                 }
 
-                _given[nodeId.Number] = given;
+                _given[nodeId] = given;
                 above = given;
             }
 
@@ -721,7 +815,7 @@ internal static class PageTreeRepair
 
                 if (step < length)
                 {
-                    _given[nodeId.Number] = next;
+                    _given[nodeId] = next;
                     first = next;
                 }
             }
@@ -796,7 +890,7 @@ internal static class PageTreeRepair
                     : (count == 1 ? "a page or a node the tree lists already, whose pages readers count again" : "list a page or a node the tree lists already, whose pages readers count again");
                 var counted = pages == 1 ? Invariant($"page {Saturated(firstPage, 1)}") : Invariant($"{pages} pages from page {Saturated(firstPage, 1)}");
                 losses.Add(new PdfRepairLoss(
-                    PdfRepairLossKind.Reference,
+                    PdfRepairLossKind.Page,
                     count == 1
                         ? Invariant($"Page tree node {Reference.Id.Number} lists under /Kids[{firstKid}] {what}, counted as {counted} of the damaged tree: the tree derived again leaves it out.")
                         : Invariant($"Page tree node {Reference.Id.Number} lists {count} kids, the first under /Kids[{firstKid}], that {what}, counted as {counted} of the damaged tree: the tree derived again leaves them out."),
@@ -822,6 +916,9 @@ internal static class PageTreeRepair
             _copies.Add(id.Number, (id, writable));
             return writable;
         }
+
+        /// <summary>Whether an edit of object <paramref name="number"/> is recorded.</summary>
+        public bool Holds(int number) => _copies.ContainsKey(number);
 
         public bool Commit()
         {

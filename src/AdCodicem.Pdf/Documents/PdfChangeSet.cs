@@ -12,8 +12,8 @@ namespace AdCodicem.Pdf.Documents;
 /// It holds what the caller gave and nothing else, so that its memory follows the edits, not the document: a dictionary
 /// keyed by object number, one entry per number edited, however many times. A number <see cref="PdfDocument.AddObject"/>
 /// gave and <see cref="PdfDocument.RemoveObject"/> then removed stays recorded as removed, and is never given again
-/// (<see cref="HighestNumber"/>). The pages a repair attaches again are held apart, by number (<see cref="Reattachment"/>),
-/// and written by the save as it comes to each (#849).
+/// (<see cref="HighestNumber"/>). The pages a repair attaches again are held apart, as <see cref="PageReattachment"/> says
+/// (<see cref="Reattachment"/>).
 /// </remarks>
 internal sealed class PdfChangeSet
 {

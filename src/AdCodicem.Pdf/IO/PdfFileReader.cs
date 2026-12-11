@@ -752,6 +752,14 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     private readonly Dictionary<int, int> _carriedGenerations = new(SeededComparer.Instance);
 
     /// <summary>
+    /// The place the header of its object stream lists each object read at, by object number, where the index places it at
+    /// another — an index past 65,535 that a writer wrapped, a member moved —: a load finds the object by its number
+    /// (<see cref="PdfDiagnosticCodes.ObjectStreamMemberMoved"/>), and an update that lists the object again lists it there.
+    /// Noted and let go of as <see cref="_carriedGenerations"/> is, within what the index holds.
+    /// </summary>
+    private readonly Dictionary<int, int> _movedMembers = new(SeededComparer.Instance);
+
+    /// <summary>
     /// The references reported as naming an object under a generation it does not carry, each reported once while the record
     /// of diagnostics has room (<see cref="PdfDiagnosticCodes.ObjectGenerationMismatch"/>): no more of them than it holds.
     /// </summary>
@@ -1759,6 +1767,12 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// stream holds; false for an object not read, or read as null for want of a definition.
     /// </summary>
     internal bool TryGetCarriedGeneration(int number, out int generation) => _carriedGenerations.TryGetValue(number, out generation);
+
+    /// <summary>
+    /// Gives the place the header of its object stream lists object <paramref name="number"/> at, once read, where the index
+    /// places it at another; false otherwise, the index's place being the one a load read it at.
+    /// </summary>
+    internal bool TryGetMovedMember(int number, out int index) => _movedMembers.TryGetValue(number, out index);
 
     /// <summary>Gets how many references to another generation the reader holds as reported, no more than its record holds.</summary>
     internal int OtherGenerationsReported => _otherGenerationsReported.Count;
@@ -2925,6 +2939,8 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
         _cache.TrimExcess();
         _carriedGenerations.Clear();
         _carriedGenerations.TrimExcess();
+        _movedMembers.Clear();
+        _movedMembers.TrimExcess();
         _otherGenerationsReported.Clear();
         _otherGenerationsReported.TrimExcess();
         _chainsCutReported.Clear();
