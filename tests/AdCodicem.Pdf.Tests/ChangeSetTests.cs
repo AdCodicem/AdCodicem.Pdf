@@ -22,6 +22,22 @@ public class ChangeSetTests
     private static readonly PdfName Edited = PdfName.Get("Edited");
 
     [Fact]
+    public void Restating_no_object_leaves_the_highest_number_where_it_was()
+    {
+        var changes = new PdfChangeSet();
+
+        changes.Restate([]);
+
+        changes.HighestNumber.Should().Be(0);
+        changes.IsEmpty.Should().BeTrue();
+        changes.Restate([3, 9]);
+        changes.HighestNumber.Should().Be(9);
+        changes.IsEmpty.Should().BeFalse("the objects restated are written");
+        changes.Holds(9).Should().BeTrue();
+        changes.Holds(4).Should().BeFalse();
+    }
+
+    [Fact]
     public void Every_container_a_document_reads_from_its_file_is_read_only()
     {
         using var document = PdfDocument.Open(Corpus.PathOf(Invoice));
