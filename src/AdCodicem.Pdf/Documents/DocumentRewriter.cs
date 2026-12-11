@@ -637,7 +637,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
         if (direct is null && _reattachment is { } reattachment && value is PdfDictionary page && reattachment.Rewrites(source.Number) &&
             !_changes!.TryGet(source.Number, out _))
         {
-            value = reattachment.Written(page);
+            value = reattachment.Written(source.Number, page);
         }
 
         if (value is PdfNull && direct is null && !IsDefined(source))

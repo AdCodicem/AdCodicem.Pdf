@@ -686,7 +686,7 @@ public sealed partial class PdfDocument : IDisposable
     {
         if (_changes is not null && _fileReads == 0 && !_reader.IsLoading && _changes.TryGet(id.Number, out var change))
         {
-            return change.Id.Generation == id.Generation ? change.Value ?? PdfNull.Instance : PdfNull.Instance;
+            return change.Id.Generation == id.Generation ? _changes.Reattachment?.Shared(id.Number) ?? change.Value ?? PdfNull.Instance : PdfNull.Instance;
         }
 
         return _reader.GetObject(id);
@@ -703,7 +703,7 @@ public sealed partial class PdfDocument : IDisposable
             return reattachment.ExpandedRoot();
         }
 
-        return value is PdfDictionary page && !_changes!.TryGet(number, out _) && reattachment.Rewrites(number) ? reattachment.Copy(page) : value;
+        return value is PdfDictionary page && !_changes!.TryGet(number, out _) && reattachment.Rewrites(number) ? reattachment.Copy(number, page) : value;
     }
 
     /// <summary>
@@ -731,7 +731,9 @@ public sealed partial class PdfDocument : IDisposable
         ThrowIfSavePending();
 
         var served = _changes is not null && _fileReads == 0 && !_reader.IsLoading;
-        var value = served && _changes!.TryGet(number, out var change) ? change.Value ?? PdfNull.Instance : _reader.GetIndexedObject(number);
+        var value = served && _changes!.TryGet(number, out var change)
+            ? _changes.Reattachment?.Shared(number) ?? change.Value ?? PdfNull.Instance
+            : _reader.GetIndexedObject(number);
 
         // The pages a repair attaches again, and their root, read as the save writes them (#849).
         return served && _changes!.Reattachment is { } reattachment ? AsWritten(reattachment, number, value) : value;

@@ -136,6 +136,39 @@ public sealed class RepairHostileTests
     /// </summary>
     private static readonly TimeSpan ChainTime = TimeSpan.FromMilliseconds(1500);
 
+    /// <summary>The orphans under the node whose resources, written in it, weigh.</summary>
+    private const int HeavyOrphans = 20_000;
+
+    /// <summary>The fonts the node's resources name, some 300 KB written.</summary>
+    private const int HeavyFonts = 20_000;
+
+    /// <summary>
+    /// The most the repaired file may weigh, against the file repaired, for orphans under a node whose resources weigh: 1.3
+    /// times measured on 2026-12-11 for a rebuild, 2.3 for an update, which copies the file. A copy of the resources in each
+    /// orphan writes some 6 GB, 3,000 times the file.
+    /// </summary>
+    private const double HeavyGrowth = 4;
+
+    /// <summary>
+    /// The processor time the application of a repair of <see cref="HeavyOrphans"/> orphans under a node whose resources
+    /// weigh may take: 0.5 to 0.8 s measured on 2026-12-11; the resources looked through for a reference to nothing once a
+    /// page rather than once a repair took 9 to 11 s.
+    /// </summary>
+    private static readonly TimeSpan HeavyTime = TimeSpan.FromSeconds(5);
+
+    /// <summary>The nodes, each above one orphan, that give resources that weigh.</summary>
+    private const int HeavyNodes = 50_000;
+
+    /// <summary>
+    /// The most the retained heap may stand above what it was before the repair, a node that gives resources that weigh and
+    /// the orphan under it, over <see cref="HeldOrphansFixed"/>: 310 B for a rebuild, 520 B for an update, measured on
+    /// 2026-12-11 — the save's own map of the objects it writes and an update's revision, held whole until committed, for
+    /// the page and the object its resources are written as, the node's identifiers in the repair, and the number reserved
+    /// in the change set —, none of it the resources. The value each node gives, held in the change set until the save, took
+    /// some 2.5 KB a node.
+    /// </summary>
+    private const long HeavyNodeCeiling = 640;
+
     /// <summary>The object streams of the file whose every object stream can be read only in part.</summary>
     private const int BrokenStreams = 1_000;
 
@@ -424,6 +457,62 @@ public sealed class RepairHostileTests
             .Should().Be(90, "the chain's top node gives its rotation to the last page");
     }
 
+    [Theory]
+    [MemberData(nameof(HeldOrphanCases))]
+    public void Values_that_weigh_given_by_many_nodes_are_held_by_number_not_by_copy(bool lostRoot, PdfRepairMode mode)
+    {
+        using var document = PdfDocument.Open(UnderHeavyNodes(HeavyNodes, lostRoot));
+        var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
+
+        var total = repairer.Apply(repairer.Analyze(document, cancellationToken: Token), Stream.Null, cancellationToken: Token).BytesWritten;
+        var plan = repairer.Analyze(document, cancellationToken: Token);
+        var before = CheckpointStream.Retained();
+        var output = new CheckpointStream(total);
+
+        var report = repairer.Apply(plan, output, cancellationToken: Token);
+
+        report.Applied.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree);
+        output.Checkpoints.Should().HaveCount(3, "the output passed 10, 50 and 100 % of its length");
+
+        foreach (var checkpoint in output.Checkpoints)
+        {
+            (checkpoint - before).Should().BeLessThan(
+                HeldOrphansFixed + (HeavyNodeCeiling * HeavyNodes),
+                $"the resources {HeavyNodes:N0} nodes give ({(lostRoot ? "lost root" : "orphans")}, {mode}) are held by number over the {before:N0} B retained before");
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(HeldOrphanCases))]
+    public void Orphans_under_a_node_whose_resources_weigh_name_one_copy_of_them_whatever_their_number(bool lostRoot, PdfRepairMode mode)
+    {
+        var fonts = string.Concat(Enumerable.Range(0, HeavyFonts).Select(index => $"/F{index} 3 0 R "));
+        var builder = new TestPdfBuilder()
+            .WithObject(1, lostRoot ? "<< /Type /Catalog /Pages 9 0 R >>" : "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 7 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
+            .WithObject(4, $"<< /Type /Pages /Kids [] /Count 0 /Resources << /Font << {fonts}>> >> >>");
+
+        for (var index = 0; index < HeavyOrphans; index++)
+        {
+            builder.WithObject(10 + index, "<< /Type /Page /Parent 4 0 R /MediaBox [0 0 200 200] >>");
+        }
+
+        var input = builder.BuildClassic(1, trailerEntries: Id);
+        using var document = PdfDocument.Open(input);
+        var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
+
+        var plan = repairer.Analyze(document, cancellationToken: Token);
+
+        var (_, time, report) = Measured(() => repairer.Apply(plan, Stream.Null, cancellationToken: Token));
+
+        report.Applied.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree);
+        report.Losses.Should().NotContain(loss => loss.PageIndex != null, "the pages draw with all they inherited");
+        time.Should().BeLessThan(HeavyTime, $"the resources the {HeavyOrphans:N0} pages ({(lostRoot ? "lost root" : "orphans")}, {mode}) name are looked through once");
+        ((double)report.BytesWritten / input.Length).Should().BeLessThan(
+            HeavyGrowth, $"the {HeavyOrphans:N0} pages ({(lostRoot ? "lost root" : "orphans")}, {mode}) name the resources they inherit, written once (#853)");
+    }
+
     /// <summary>
     /// A page tree whose root's <c>/Count</c> lies, beside <paramref name="pages"/> orphaned pages under the last of
     /// <paramref name="nodes"/> nodes of generation 1, each the parent of the next, the first rotating.
@@ -474,6 +563,28 @@ public sealed class RepairHostileTests
 
         _ = text.Append(CultureInfo.InvariantCulture, $"trailer\n<< /Size {size} /Root 1 0 R {Id} >>\nstartxref\n{xref}\n%%EOF\n");
         return Encoding.ASCII.GetBytes(text.ToString());
+    }
+
+    /// <summary>
+    /// A page tree whose root's <c>/Count</c> lies, beside <paramref name="nodes"/> pages nothing reaches, each under a node of
+    /// its own that gives it resources naming thirty fonts; or, for <paramref name="lostRoot"/>, a catalog whose
+    /// <c>/Pages</c> names nothing.
+    /// </summary>
+    private static byte[] UnderHeavyNodes(int nodes, bool lostRoot)
+    {
+        var fonts = string.Concat(Enumerable.Range(0, 30).Select(index => $"/F{index} 3 0 R "));
+        var builder = new TestPdfBuilder()
+            .WithObject(1, lostRoot ? "<< /Type /Catalog /Pages 9 0 R >>" : "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 7 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>");
+
+        for (var index = 0; index < nodes; index++)
+        {
+            builder.WithObject(10 + (2 * index), $"<< /Type /Pages /Kids [] /Count 0 /Resources << /Font << {fonts}>> >> >>");
+            builder.WithObject(11 + (2 * index), $"<< /Type /Page /Parent {10 + (2 * index)} 0 R /MediaBox [0 0 200 200] >>");
+        }
+
+        return builder.BuildClassic(1, trailerEntries: Id);
     }
 
     /// <summary>
