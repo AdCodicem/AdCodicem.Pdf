@@ -10,7 +10,7 @@ namespace AdCodicem.Pdf.Tests;
 /// same number of bytes so that its offset is a product, and a classic table that lists them all (M05, #823).
 /// </summary>
 /// <remarks>
-/// A million pages make a file of some 117 MB, which this source serves a record at a time: the test holds none of it.
+/// A million pages make a file of some 116 MB, which this source serves a record at a time: the test holds none of it.
 /// </remarks>
 internal sealed class OrphanedPagesSource : PdfFileSource
 {

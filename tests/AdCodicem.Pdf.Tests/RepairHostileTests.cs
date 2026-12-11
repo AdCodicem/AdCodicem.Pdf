@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
 using AdCodicem.Pdf.Repair;
 using AdCodicem.Pdf.Validation;
@@ -27,7 +28,7 @@ public sealed class RepairHostileTests
     /// <summary>Pages of the document whose every object is damaged, its findings within the validation's cap.</summary>
     private const int DamagedPages = 100;
 
-    /// <summary>Pages of the document whose every object is damaged, its findings some thirty times past the validation's cap.</summary>
+    /// <summary>Pages of the document whose every object is damaged, its findings past the validation's cap.</summary>
     private const int ManyDamagedPages = 4_000;
 
     /// <summary>Nodes of the page tree that is one cycle.</summary>
@@ -55,16 +56,30 @@ public sealed class RepairHostileTests
     private const long CycleAllocationPerNode = 20 * 1024;
 
     /// <summary>
+    /// The most the repair of the cycle may grow, in processor time, from a quarter of its nodes to all of them: 4.5 to 6.7
+    /// times measured, the reader's cache of objects serving fewer of the longer cycle's reads, where work quadratic in the
+    /// objects it reads grows sixteen times. Work as cheap as a scan of a list of numbers once a node is not told apart:
+    /// a set of the nodes visited made a list grew 7 to 8 times.
+    /// </summary>
+    private const double CycleGrowth = 10;
+
+    /// <summary>
     /// The most the repair of a million orphans may allocate an orphan: 3.9 KB measured for a rebuild, 5.1 KB for a
     /// conservative repair, of which about 1 KB is the analysis — the reader indexing and the validation reading each page.
     /// </summary>
     private const long OrphanAllocation = 10 * 1024;
 
     /// <summary>
-    /// The processor time the repair of either document whose every object is damaged may take: 3 ms measured for the
-    /// smaller, 200 to 235 ms for the larger, under coverage instrumentation as well.
+    /// The processor time the repair of the document whose every object is damaged, its findings within the cap, may take:
+    /// 3 ms measured after other tests, 22 to 150 ms as the first test of a run, which compiles the code it runs.
     /// </summary>
-    private static readonly TimeSpan DamagedTime = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan DamagedTime = TimeSpan.FromMilliseconds(750);
+
+    /// <summary>
+    /// The processor time the repair of the document whose every object is damaged, its findings past the cap, may take:
+    /// 200 to 235 ms measured, under coverage instrumentation as well.
+    /// </summary>
+    private static readonly TimeSpan ManyDamagedTime = TimeSpan.FromMilliseconds(1500);
 
     /// <summary>
     /// The processor time the repair of the page tree that is one cycle may take: 0.8 to 1.1 s measured, 1.2 to 1.5 s under
@@ -140,7 +155,7 @@ public sealed class RepairHostileTests
         plan.Remedies.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.RebuildIndex);
         report.Applied.Should().HaveCount(plan.Remedies.Count);
         allocated.Should().BeLessThan(ManyDamagedAllocationPerObject * ((2 * ManyDamagedPages) + 2), $"the repair ({mode}) allocates within its budget");
-        time.Should().BeLessThan(DamagedTime, $"the repair ({mode}) stays within its time budget");
+        time.Should().BeLessThan(ManyDamagedTime, $"the repair ({mode}) stays within its time budget");
 
         using var repaired = PdfDocument.Open(output.ToArray());
         repaired.WasRepaired.Should().BeFalse("the repaired file opens without repair");
@@ -171,25 +186,74 @@ public sealed class RepairHostileTests
 
     [Theory]
     [MemberData(nameof(Modes))]
+    public void The_repair_of_a_cycle_four_times_as_long_takes_less_than_eight_times_as_long(PdfRepairMode mode)
+    {
+        // Linear work takes four times as long, quadratic sixteen: the fastest of three runs of each size, a document opened
+        // for each, so that the caches of one run do not serve the next.
+        // A first repair, unmeasured, has the code compiled at its last tier.
+        var quarter = OneCycle(CycleNodes / 4);
+        _ = Fastest(quarter, mode);
+        var shorter = Fastest(quarter, mode);
+        var longer = Fastest(OneCycle(CycleNodes), mode);
+
+        (longer / shorter).Should().BeLessThan(CycleGrowth, $"the repair ({mode}) of {CycleNodes} nodes against {CycleNodes / 4}: {longer.TotalMilliseconds:F0} ms against {shorter.TotalMilliseconds:F0} ms");
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
     public void A_million_orphaned_pages_are_attached_within_the_repairs_budgets(PdfRepairMode mode)
     {
-        // Made as it is read: the file's 117 MB are never held, and the repair writes into a stream that keeps nothing.
-        using var source = new OrphanedPagesSource(Orphans);
-        using var document = PdfDocument.Open(source, null, ownsSource: false);
-        var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
+        // Made as it is read: the file's 116 MB are never held. The repaired file goes to a temporary file, read back lazily.
+        var path = Path.GetTempFileName();
 
-        var (allocated, time, (plan, report)) = Measured(() =>
+        try
         {
-            var plan = repairer.Analyze(document, cancellationToken: Token);
-            return (plan, repairer.Apply(plan, Stream.Null, cancellationToken: Token));
-        });
+            using (var source = new OrphanedPagesSource(Orphans))
+            using (var document = PdfDocument.Open(source, null, ownsSource: false))
+            using (var output = File.Create(path))
+            {
+                var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
 
-        plan.Validation.SuppressedCount.Should().BePositive("the orphans outnumber the validation's cap");
-        report.Applied.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree);
-        report.Losses.Should().OnlyContain(loss => loss.PageIndex == null, "no page is lost");
-        report.BytesWritten.Should().BeGreaterThan(Orphans * 64L, "every orphan is written, attached");
-        allocated.Should().BeLessThan(OrphanAllocation * Orphans, $"the repair ({mode}) allocates within its budget");
-        time.Should().BeLessThan(OrphanTime, $"the repair ({mode}) stays within its time budget");
+                var (allocated, time, (plan, report)) = Measured(() =>
+                {
+                    var plan = repairer.Analyze(document, cancellationToken: Token);
+                    return (plan, repairer.Apply(plan, output, cancellationToken: Token));
+                });
+
+                plan.Validation.SuppressedCount.Should().BePositive("the orphans outnumber the validation's cap");
+                report.Applied.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree);
+
+                // A rebuild leaves out the empty node the orphans named as their parent, which nothing written refers to.
+                report.Losses.Should().OnlyContain(loss => loss.Kind == PdfRepairLossKind.UnreferencedObjects, "no page or reference is lost");
+                allocated.Should().BeLessThan(OrphanAllocation * Orphans, $"the repair ({mode}) allocates within its budget");
+                time.Should().BeLessThan(OrphanTime, $"the repair ({mode}) stays within its time budget");
+            }
+
+            using var repaired = PdfDocument.Open(PdfFileSource.FromFile(path), null, ownsSource: true);
+            repaired.WasRepaired.Should().BeFalse("the repaired file opens without repair");
+            PageTreeWalk.Run(repaired).PageCount.Should().Be(Orphans + 1, "every orphan is attached beside the tree's one page");
+            repaired.Catalog!.GetDictionary(PdfName.Pages)!.GetInteger(PdfName.Count).Should().Be(Orphans + 1);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    /// <summary>The least processor time of three repairs of <paramref name="input"/>, each of a document opened for it.</summary>
+    private static TimeSpan Fastest(byte[] input, PdfRepairMode mode)
+    {
+        var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
+        var fastest = TimeSpan.MaxValue;
+
+        for (var run = 0; run < 3; run++)
+        {
+            using var document = PdfDocument.Open(input);
+            var (_, time, _) = Measured(() => repairer.Apply(repairer.Analyze(document, cancellationToken: Token), Stream.Null, cancellationToken: Token));
+            fastest = time < fastest ? time : fastest;
+        }
+
+        return fastest;
     }
 
     /// <summary>
