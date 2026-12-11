@@ -426,22 +426,6 @@ public sealed class PdfRepairer : IPdfRepairer
             monitor.End(done);
             _ = PageTreeRepair.Apply(document, applied, Removed(plan), OrphansPastTheCap(plan.Validation), treeLosses, ref nulled, ref monitor);
             var history = conservative ? document.GetRevisionsUnder(monitor) : null;
-            unproduced = Contains(applied, PdfRepairRemedyKind.RebuildIndex)
-                ? Unproduced(document, applied, SignedEnd(history, plan.SignedRevision), ref monitor)
-                : [];
-
-            if (conservative)
-            {
-                // The index written again drops each object the reader could not produce: defined as null in the update, every
-                // reference to it reads as the null it read as, and no index brings its broken row back (#821).
-                foreach (var (id, _, _) in unproduced)
-                {
-                    document.SetObject(id, PdfNull.Instance);
-                }
-
-                Carry(document, applied, leftAlone, rewriteIndex);
-            }
-
             var options = new PdfSaveOptions
             {
                 Mode = conservative ? PdfSaveMode.Incremental : PdfSaveMode.FullRewrite,
@@ -468,6 +452,23 @@ public sealed class PdfRepairer : IPdfRepairer
 
                 // The section lists only what differs from the signed revision's index, unless that index had to be rebuilt.
                 options = options with { RewriteIndexPrevious = previous, RewriteIndexBase = chain is { WasRepaired: false } ? chain.Reader : null };
+            }
+
+            // What the signed revision holds stays as it is: its rows where its view could be read, else its bytes.
+            unproduced = Contains(applied, PdfRepairRemedyKind.RebuildIndex)
+                ? Unproduced(document, applied, new SignedPart(chain?.Reader.Index, chain is null ? SignedEnd(history, plan.SignedRevision) : 0), ref monitor)
+                : [];
+
+            if (conservative)
+            {
+                // The index written again drops each object the reader could not produce: defined as null in the update, every
+                // reference to it reads as the null it read as, and no index brings its broken row back (#821).
+                foreach (var (id, _, _) in unproduced)
+                {
+                    document.SetObject(id, PdfNull.Instance);
+                }
+
+                Carry(document, applied, leftAlone, rewriteIndex);
             }
 
             result = save(document, options, monitor);
@@ -540,7 +541,7 @@ public sealed class PdfRepairer : IPdfRepairer
     /// unknown is not among them, nor one a remedy writes.
     /// </summary>
     private static List<(PdfObjectId Id, long? Position, int Stream)> Unproduced(
-        PdfDocument document, List<PdfRepairRemedy> applied, long signedEnd, ref OperationMonitor monitor)
+        PdfDocument document, List<PdfRepairRemedy> applied, SignedPart signed, ref OperationMonitor monitor)
     {
         var named = new HashSet<int>(SeededComparer.Instance);
         var streams = new HashSet<int>(SeededComparer.Instance);
@@ -555,12 +556,12 @@ public sealed class PdfRepairer : IPdfRepairer
 
         var found = new List<(PdfObjectId Id, long? Position, int Stream)>();
         var index = document.Reader.Index;
-        Look(document, index, null, named, streams, signedEnd, found, ref monitor);
+        Look(document, index, null, named, streams, signed, found, ref monitor);
 
         // The rows of the file's own chain that the index the reader reads with lost.
         if (document.Reader.ChainIndex is { } chain && !ReferenceEquals(chain, index))
         {
-            Look(document, chain, index, named, streams, signedEnd, found, ref monitor);
+            Look(document, chain, index, named, streams, signed, found, ref monitor);
         }
 
         return found;
@@ -568,12 +569,13 @@ public sealed class PdfRepairer : IPdfRepairer
 
     /// <summary>
     /// Adds to <paramref name="found"/> the objects <paramref name="index"/> holds in use, and <paramref name="skipped"/> does
-    /// not, that the reader could not produce — but those it places before <paramref name="signedEnd"/>, in a revision a
-    /// signature covers, which an update that nulled them would change under the signature: their findings are left to a
-    /// rebuild.
+    /// not, that the reader could not produce — but those whose row is the one a revision a signature covers gives them,
+    /// which an update that nulled them would change under the signature: their findings are left to a rebuild. Where the
+    /// signed revision's view could not be read, its bytes stand for its rows: an object the file holds before its end is
+    /// left as it is.
     /// </summary>
     private static void Look(
-        PdfDocument document, PdfXRefTable index, PdfXRefTable? skipped, HashSet<int> named, HashSet<int> streams, long signedEnd,
+        PdfDocument document, PdfXRefTable index, PdfXRefTable? skipped, HashSet<int> named, HashSet<int> streams, SignedPart signed,
         List<(PdfObjectId Id, long? Position, int Stream)> found, ref OperationMonitor monitor)
     {
         foreach (var number in index.CopyNumbers())
@@ -601,12 +603,14 @@ public sealed class PdfRepairer : IPdfRepairer
             }
 
             // Where the file holds the object: at its offset, or where its object stream lies, counted from the file's start
-            // as a revision's end is, an index's offsets being counted from the header.
+            // as a revision's end is, an index's offsets being counted from the header, at most a long's greatest.
             var stream = regular ? -1 : entry.ObjectStreamNumber;
-            long? offset = regular ? entry.Offset : index.TryGet(stream, out var holder) && holder.Kind == XRefEntryKind.Regular ? holder.Offset : null;
-            var position = offset + document.Reader.HeaderOffset;
+            long? position = regular ? document.Reader.PositionOf(entry)
+                : index.TryGet(stream, out var holder) && holder.Kind == XRefEntryKind.Regular ? document.Reader.PositionOf(holder) : null;
 
-            if (position < signedEnd)
+            if (signed.Index is { } kept
+                ? kept.TryGet(number, out var row) && row with { FoundByReader = entry.FoundByReader } == entry
+                : position < signed.End)
             {
                 continue;
             }
@@ -614,6 +618,12 @@ public sealed class PdfRepairer : IPdfRepairer
             found.Add((id, regular ? position : null, stream));
         }
     }
+
+    /// <summary>
+    /// What a conservative update must leave as the newest signed revision has it: the rows of its index, where its view could be
+    /// read; else the bytes before <paramref name="End"/>.
+    /// </summary>
+    private readonly record struct SignedPart(PdfXRefTable? Index, long End);
 
     /// <summary>Where the revision <paramref name="signed"/> names ends, which a conservative update must leave as it is; 0 for none.</summary>
     private static long SignedEnd(PdfRevisionHistory? history, int? signed) =>

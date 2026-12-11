@@ -319,6 +319,56 @@ public sealed class RepairTests
     }
 
     [Fact]
+    public void An_object_placed_at_the_greatest_offset_behind_leading_bytes_is_dropped_at_the_greatest_position()
+    {
+        // Eight bytes before the header; object 10's row, eight bytes wide, places it at 2^63 - 2, which the header's offset
+        // added takes past a long's greatest.
+        var text = new StringBuilder("garbage\n");
+        var header = text.Length;
+        text.Append("%PDF-1.5\n");
+        var rows = new (int Type, long Second, int Third)[12];
+        rows[0] = (0, 0, 65_535);
+        rows[10] = (1, long.MaxValue - 1, 0);
+
+        foreach (var (number, body) in new[]
+        {
+            (1, "<< /Type /Catalog /Pages 2 0 R /Extra 10 0 R >>"),
+            (2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            (3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>"),
+        })
+        {
+            rows[number] = (1, text.Length - header, 0);
+            text.Append(CultureInfo.InvariantCulture, $"{number} 0 obj\n{body}\nendobj\n");
+        }
+
+        var xref = text.Length - header;
+        rows[11] = (1, xref, 0);
+        var data = new StringBuilder();
+
+        foreach (var (type, second, third) in rows)
+        {
+            data.Append((char)type);
+
+            for (var shift = 56; shift >= 0; shift -= 8)
+            {
+                data.Append((char)((second >> shift) & 0xFF));
+            }
+
+            data.Append((char)((third >> 8) & 0xFF)).Append((char)(third & 0xFF));
+        }
+
+        text.Append(CultureInfo.InvariantCulture, $"11 0 obj\n<< /Type /XRef /W [1 8 2] /Size 12 /Root 1 0 R {Id} /Length {data.Length} >>\nstream\n")
+            .Append(data).Append(CultureInfo.InvariantCulture, $"\nendstream\nendobj\nstartxref\n{xref}\n%%EOF\n");
+        var input = Encoding.Latin1.GetBytes(text.ToString());
+
+        using var repaired = Repaired(input, PdfRepairMode.Conservative, out var report);
+
+        report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.ObjectContent)
+            .Which.Position.Should().Be(long.MaxValue, "the position saturates rather than wrapping below the file's start");
+        repaired.GetObject(new PdfObjectId(10)).Should().BeOfType<PdfNull>();
+    }
+
+    [Fact]
     public void An_index_remedy_the_caller_takes_out_drops_nothing()
     {
         var input = Unproducible("entry");

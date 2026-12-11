@@ -341,6 +341,46 @@ public sealed class SignedRepairTests
     }
 
     [Fact]
+    public void An_object_the_signed_revision_places_past_its_end_is_not_dropped_by_an_update_after_it()
+    {
+        // The signed revision's own row for object 10 names a place past the file's end; the update's entry for its text field
+        // is a byte off. The row is the signed revision's, wherever it points: nulling object 10 would change it.
+        var text = Encoding.Latin1.GetString(SignedHistory.Signed(extraObjects: "10: << /A 1 >>", catalogEntries: "/Extra 10 0 R "));
+        var free = text.IndexOf("0000000000 65535 f", text.IndexOf("\nxref", StringComparison.Ordinal), StringComparison.Ordinal);
+        var row = free + ((text.IndexOf('\n', free) + 1 - free) * 10);
+        var input = UpdatedEntryShifted(SignedThenUpdated(Encoding.Latin1.GetBytes(text[..row] + "0000099999" + text[(row + 10)..])));
+        using var document = PdfDocument.Open(input);
+        var output = new MemoryStream();
+
+        var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), output, cancellationToken: Token);
+
+        report.Applied.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.RebuildIndex, "the update's own fault is put right");
+        report.Losses.Should().NotContain(loss => loss.Kind == PdfRepairLossKind.ObjectContent);
+        Encoding.Latin1.GetString(output.ToArray(), input.Length, (int)output.Length - input.Length).Should().NotContain("10 0 obj");
+    }
+
+    [Fact]
+    public void An_object_an_update_after_the_signed_revision_defines_again_and_the_reader_cannot_produce_is_dropped()
+    {
+        // The signed revision and the update after it each define object 10 at bytes that hold no object. The row the reader
+        // reads with is the update's, not the signed revision's: the object is dropped, the signed revision's bytes kept.
+        var signed = Encoding.Latin1.GetString(SignedHistory.Signed(extraObjects: "10: << /A 1 >>", catalogEntries: "/Extra 10 0 R "))
+            .Replace("10 0 obj", "%0 0 obj", StringComparison.Ordinal);
+        var updated = Encoding.Latin1.GetString(SignedHistory.Update(Encoding.Latin1.GetBytes(signed), "10: << /B 1 >>"));
+        var at = updated.LastIndexOf("10 0 obj", StringComparison.Ordinal);
+        var input = Encoding.Latin1.GetBytes(updated[..at] + "%0 0 obj" + updated[(at + "10 0 obj".Length)..]);
+        using var document = PdfDocument.Open(input);
+        var output = new MemoryStream();
+
+        var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), output, cancellationToken: Token);
+
+        report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.ObjectContent).Which.Position.Should().Be(at);
+        output.ToArray().AsSpan(0, input.Length).SequenceEqual(input).Should().BeTrue("the signed bytes are kept");
+        using var repaired = PdfDocument.Open(output.ToArray());
+        repaired.GetObject(new Objects.PdfObjectId(10)).Should().BeOfType<Objects.PdfNull>();
+    }
+
+    [Fact]
     public void A_number_the_signed_revision_and_the_index_both_leave_free_is_not_listed_again()
     {
         // Object 10 is a gap the signed revision's table lists free, and the index, read through the update whose /Size lies,
