@@ -58,6 +58,80 @@ public sealed class RepairTests
 
     [Theory]
     [MemberData(nameof(Modes))]
+    public void An_index_whose_offsets_name_the_white_space_before_each_object_is_written_at_each_header(PdfRepairMode mode)
+    {
+        // Every row names the line feed before its object, as Microsoft Print to PDF writes them (#846).
+        var input = Sound().BuildClassic(1, offsetError: -1, trailerEntries: Id);
+
+        RepairsExactly(input, PdfRepairRemedyKind.RebuildIndex, mode);
+        using var document = PdfDocument.Open(input);
+        var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
+        var output = new MemoryStream();
+        _ = repairer.Apply(repairer.Analyze(document, cancellationToken: Token), output, cancellationToken: Token);
+        var written = output.ToArray();
+        using var repaired = PdfDocument.Open(written);
+
+        foreach (var number in new[] { 1, 2, 3, 4 })
+        {
+            repaired.Reader.Index.TryGet(number, out var entry).Should().BeTrue();
+            var header = Encoding.ASCII.GetBytes(string.Create(CultureInfo.InvariantCulture, $"{number} 0 obj"));
+            written.AsSpan((int)entry.Offset).StartsWith(header).Should().BeTrue($"the index names object {number} at its header's first byte ({mode})");
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void An_index_whose_offsets_name_a_long_run_of_white_space_before_each_object_is_written_at_each_header(PdfRepairMode mode)
+    {
+        // Each row names the start of a run of white space longer than the first bytes a header is read in (#846).
+        var padding = new string(' ', 300) + "\n";
+        var objects = new[]
+        {
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> /Contents 4 0 R >>",
+            "<< /Length 5 >>\nstream\nBT ET\nendstream",
+        };
+        var text = new StringBuilder("%PDF-1.7\n");
+        var offsets = new List<int>();
+
+        for (var index = 0; index < objects.Length; index++)
+        {
+            offsets.Add(text.Length);
+            text.Append(CultureInfo.InvariantCulture, $"{padding}{index + 1} 0 obj\n{objects[index]}\nendobj\n");
+        }
+
+        var xref = text.Length;
+        text.Append("xref\n0 5\n0000000000 65535 f \n");
+
+        foreach (var offset in offsets)
+        {
+            text.Append(CultureInfo.InvariantCulture, $"{offset:D10} 00000 n \n");
+        }
+
+        text.Append(CultureInfo.InvariantCulture, $"trailer\n<< /Size 5 /Root 1 0 R {Id} >>\nstartxref\n{xref}\n%%EOF\n");
+        var input = Encoding.ASCII.GetBytes(text.ToString());
+
+        RepairsExactly(input, PdfRepairRemedyKind.RebuildIndex, mode);
+    }
+
+    [Fact]
+    public void A_section_listing_an_object_again_names_the_header_a_row_names_the_white_space_before_and_no_other()
+    {
+        // Object 1 starts at 15: "%PDF-1.7\n" and a binary comment line before it.
+        using var document = PdfDocument.Open(Sound().BuildClassic(1, trailerEntries: Id));
+        var reader = document.Reader;
+        var reading = new AdCodicem.Pdf.IO.XRef.HeaderReading(reader.HeaderReadingAllowance);
+
+        reader.HeaderStartOf(1, AdCodicem.Pdf.IO.XRef.XRefEntry.Regular(14, 0), reading).Should().Be(15, "the row names the line feed before the header");
+        reader.HeaderStartOf(1, AdCodicem.Pdf.IO.XRef.XRefEntry.Regular(15, 0), reading).Should().Be(15, "the row names the header");
+        reader.HeaderStartOf(2, AdCodicem.Pdf.IO.XRef.XRefEntry.Regular(14, 0), reading).Should().Be(14, "the header there is another object's");
+        reader.HeaderStartOf(1, AdCodicem.Pdf.IO.XRef.XRefEntry.Regular(1_000_000, 0), reading).Should().Be(1_000_000, "no byte of the file lies there");
+        reader.HeaderStartOf(1, AdCodicem.Pdf.IO.XRef.XRefEntry.Found(14, 0), reading).Should().Be(14, "the reader found the object there");
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
     public void A_stream_whose_length_lies_is_written_under_its_real_length(PdfRepairMode mode)
     {
         var input = Sound()
@@ -1845,6 +1919,95 @@ public sealed class RepairTests
             .Which.Should().BeOfType<PdfReference>().Which.Resolve().Should().BeOfType<PdfStream>();
         report.Losses.Should().Contain(loss => loss.Kind == PdfRepairLossKind.Reference && loss.PageIndex == 1);
         report.Losses.Should().Contain(loss => loss.Kind == PdfRepairLossKind.Reference && loss.PageIndex == null && loss.Description.StartsWith("2 references", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void A_content_array_stored_as_an_object_of_its_own_leaves_the_reference_out_rather_than_writing_null(PdfRepairMode mode)
+    {
+        // The second page names its content array, object 7, which names object 11, missing, before the page's stream (#848).
+        var input = TwoPages("7 0 R").WithObject(7, "[11 0 R 4 0 R 11 0 R]").BuildClassic(1, trailerEntries: Id);
+
+        var report = RepairsExactly(input, PdfRepairRemedyKind.NullReference, mode);
+        using var repaired = Repaired(input, mode, out _);
+
+        var second = repaired.Catalog.GetDictionary(PdfName.Pages).GetArray(PdfName.Kids)![1].AsDictionary()!;
+        var named = second.GetRaw(PdfName.Contents).Should().BeOfType<PdfReference>($"the page still names its array ({mode})").Which;
+        named.Resolve().Should().BeOfType<PdfArray>().Which.Should().ContainSingle($"the array of content streams lists streams only (#848, {mode})")
+            .Which.Should().BeOfType<PdfReference>().Which.Resolve().Should().BeOfType<PdfStream>();
+        report.Losses.Should().Contain(loss => loss.Kind == PdfRepairLossKind.Reference && loss.PageIndex == 1, "the second page lost part of its content");
+        report.Losses.Should().NotContain(loss => loss.PageIndex == 0, "the first page lost nothing");
+        report.Losses.Should().Contain(loss => loss.Kind == PdfRepairLossKind.Reference && loss.PageIndex == null && loss.Description.StartsWith("2 references", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void An_array_no_page_draws_with_still_gets_null_for_a_reference_to_nothing(PdfRepairMode mode)
+    {
+        // Object 7 is an array the catalog names, no page's content: an ordinary array, whose item is written null (ISO 32000-1, 7.3.10).
+        var input = Sound()
+            .WithObject(7, "[11 0 R 4 0 R]")
+            .WithObject(6, "<< /Type /Catalog /Pages 2 0 R /Extra 7 0 R >>")
+            .BuildClassic(6, trailerEntries: Id);
+
+        var report = RepairsExactly(input, PdfRepairRemedyKind.NullReference, mode);
+        using var repaired = Repaired(input, mode, out _);
+
+        var array = repaired.Catalog.GetRaw(PdfName.Get("Extra")).Should().BeOfType<PdfReference>().Which.Resolve().Should().BeOfType<PdfArray>().Which;
+        array.Should().HaveCount(2, $"only a page's array of content streams has its references to nothing left out ({mode})");
+        array[1].Should().BeOfType<PdfReference>().Which.Resolve().Should().BeOfType<PdfStream>();
+        report.Losses.Should().NotContain(loss => loss.PageIndex != null, "no page draws with the array");
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void A_content_stream_whose_dictionary_names_nothing_takes_no_content_from_its_page(PdfRepairMode mode)
+    {
+        // The page's content stream, object 4, names a missing object under a key no reader draws with: only the arrays of
+        // content streams are a page's content to leave references out of.
+        var input = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> /Contents 4 0 R >>")
+            .Stream(4, "/Extra 9 0 R", "BT ET")
+            .BuildClassic(1, trailerEntries: Id);
+
+        var report = RepairsExactly(input, PdfRepairRemedyKind.NullReference, mode);
+
+        report.Losses.Should().NotContain(loss => loss.PageIndex != null, $"the page draws as it did ({mode})");
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void An_array_a_page_names_as_its_contents_that_lists_no_stream_still_gets_null(PdfRepairMode mode)
+    {
+        // The second page's /Contents names object 7, an array that names a dictionary, as a stored /Annots does: no array of
+        // content streams, whose reference to nothing is written null as in any array, and no page walked to tell.
+        var input = TwoPages("7 0 R").WithObject(7, "[11 0 R 9 0 R]").WithObject(9, "<< /Type /Annot >>").BuildClassic(1, trailerEntries: Id);
+        using var document = PdfDocument.Open(input);
+        var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
+
+        var report = repairer.Apply(repairer.Analyze(document, cancellationToken: Token), new MemoryStream(), cancellationToken: Token);
+
+        report.Applied.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.NullReference && remedy.Object!.Value.Number == 7);
+        report.Losses.Should().NotContain(loss => loss.PageIndex != null, $"the array lists no content stream ({mode})");
+    }
+
+    [Fact]
+    public void A_content_array_of_its_own_is_copied_with_only_what_dangles_left_out()
+    {
+        using var document = PdfDocument.Open(Sound().BuildClassic(1, trailerEntries: Id));
+        var kept = new PdfReference(new PdfObjectId(4, 0), document.ObjectSource);
+        var missing = new PdfReference(new PdfObjectId(9, 0), document.ObjectSource);
+        var nulled = 0;
+
+        ReferenceNulling.LeaveOutOfContentArray(document, new PdfArray { kept, kept }, ref nulled).Should().BeNull("the array holds no reference to nothing");
+        nulled.Should().Be(0);
+
+        var dangling = new PdfArray { missing, kept, missing };
+        ReferenceNulling.LeaveOutOfContentArray(document, dangling, ref nulled).Should().NotBeNull().And.NotBeSameAs(dangling).And.Subject.Should().Equal(kept);
+        dangling.Should().HaveCount(3, "the value given is copied, not changed");
+        nulled.Should().Be(2);
     }
 
     [Fact]

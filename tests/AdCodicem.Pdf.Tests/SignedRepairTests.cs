@@ -344,6 +344,72 @@ public sealed class SignedRepairTests
         CoversItsRevision(repaired, 0);
     }
 
+    [Fact]
+    public void A_signed_revision_whose_rows_name_the_white_space_before_each_header_is_not_restated_by_a_rewritten_index()
+    {
+        // Every row of the signed revision names the line feed before its object, and the update's /Size lies: the index the
+        // reader reads with takes the rows as written, which the section compares first, so that it restates none of them,
+        // though it would list each at its header (#846).
+        var input = SizeWritten(SignedThenUpdated(RowsShifted(SignedHistory.Signed(), -1)), 900);
+
+        var (report, repaired) = Repair(input, out var written);
+        using var disposal = repaired;
+
+        report.Revision.Should().Be(1);
+        AppendedRows(written, input.Length).Keys.Should().BeEquivalentTo([0, 6], "the signed revision's rows stay as it wrote them");
+        CoversItsRevision(repaired, 0);
+    }
+
+    [Fact]
+    public void A_signed_revision_whose_rows_name_the_white_space_before_each_header_is_not_restated_after_a_rebuild()
+    {
+        // Every row of the signed revision names the line feed before its object, and the update's startxref lies: the rebuilt
+        // index finds each header itself, a byte past the row, which names the same header all the same (#855).
+        var input = Damage.StartXRefWrong(SignedThenUpdated(RowsShifted(SignedHistory.Signed(), -1)));
+
+        var (report, repaired) = Repair(input, out var written);
+        using var disposal = repaired;
+
+        report.Revision.Should().Be(1);
+        var rows = AppendedRows(written, input.Length);
+        rows.Keys.Should().BeEquivalentTo([0, 6], "only the text field the update wrote again is placed elsewhere than the signed revision places it");
+        rows[6].Should().Be((Encoding.Latin1.GetString(input).LastIndexOf("6 0 obj", StringComparison.Ordinal), 0, 'n'));
+        CoversItsRevision(repaired, 0);
+    }
+
+    [Fact]
+    public void An_object_the_signed_revision_places_in_an_object_stream_and_an_update_places_back_at_its_first_definition_is_listed()
+    {
+        // Revision 0 writes object 9 first in the file; revision 1, signed and indexed by a stream, moves 9 into object stream
+        // 10; revision 2's table places 9 back at its first definition, under a /Size that lies. The signed revision's row is a
+        // compressed one, whose offset field of 0 names the file's header, past whose comments 9's header starts: it names no
+        // header, and the section lists 9 where revision 2 places it.
+        var first = new TestSupport.TestPdfBuilder()
+            .WithObject(9, "<< /Producer (First) >>")
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>")
+            .WithObject(4, "<< /FT /Sig /T (Signature1) /V 5 0 R >>")
+            .WithObject(5, SignedFiles.Dictionary())
+            .BuildClassic(1, trailerEntries: "/Info 9 0 R");
+        var moved = StreamUpdate(first, 10, [(9, "<< /Producer (Second) >>")], size: 21);
+        var signed = SignedFiles.Cover(moved, moved.Length);
+        var text = Encoding.Latin1.GetString(signed);
+        var definition = text.IndexOf("9 0 obj", StringComparison.Ordinal);
+        var previous = text[(text.LastIndexOf("startxref", StringComparison.Ordinal) + "startxref".Length)..].Trim().Split('\n')[0];
+        var input = Encoding.Latin1.GetBytes(text + string.Create(
+            CultureInfo.InvariantCulture,
+            $"xref\n9 1\n{definition:D10} 00000 n \ntrailer\n<< /Size 900 /Root 1 0 R /Info 9 0 R /Prev {previous} >>\nstartxref\n{text.Length}\n%%EOF\n"));
+
+        var (report, repaired) = Repair(input);
+        using var disposal = repaired;
+
+        report.Revision.Should().Be(2);
+        repaired.GetObject(new Objects.PdfObjectId(9)).Should().BeOfType<Objects.PdfDictionary>()
+            .Which.GetRaw(Objects.PdfName.Get("Producer"))!.AsText().Should().Be("First", "revision 2 places object 9 at its first definition");
+        CoversItsRevision(repaired, 1);
+    }
+
     [Theory]
     [InlineData(0, 1)]
     [InlineData(65_535, 65_535)]
@@ -724,7 +790,7 @@ public sealed class SignedRepairTests
     /// Appends an update indexed by a cross-reference stream whose <c>/Size</c>, 900, lies: object stream
     /// <paramref name="holder"/> holding <paramref name="packed"/> in order, a row for each.
     /// </summary>
-    private static byte[] StreamUpdate(byte[] original, int holder, (int Number, string Body)[] packed)
+    private static byte[] StreamUpdate(byte[] original, int holder, (int Number, string Body)[] packed, int size = 900)
     {
         var text = new StringBuilder(Encoding.Latin1.GetString(original));
         var tail = text.ToString();
@@ -755,7 +821,7 @@ public sealed class SignedRepairTests
                 .Append((char)(inStream >> 8 & 0xFF)).Append((char)(inStream & 0xFF));
         }
 
-        text.Append(CultureInfo.InvariantCulture, $"{Self} 0 obj\n<< /Type /XRef /Size 900 /W [1 4 2] /Index [{listed.ToString().TrimEnd()}] /Root 1 0 R /Prev {previous} /Length {data.Length} >>\nstream\n{data}\nendstream\nendobj\nstartxref\n{at}\n%%EOF\n");
+        text.Append(CultureInfo.InvariantCulture, $"{Self} 0 obj\n<< /Type /XRef /Size {size} /W [1 4 2] /Index [{listed.ToString().TrimEnd()}] /Root 1 0 R /Prev {previous} /Length {data.Length} >>\nstream\n{data}\nendstream\nendobj\nstartxref\n{at}\n%%EOF\n");
         return Encoding.Latin1.GetBytes(text.ToString());
     }
 
@@ -785,6 +851,26 @@ public sealed class SignedRepairTests
         // Written in place, in as many digits as the file wrote, so that no offset moves.
         written = written.Length < end - at ? written.PadLeft(end - at, '0') : written;
         return Encoding.Latin1.GetBytes(text[..at] + written + text[end..]);
+    }
+
+    /// <summary>The file with every in-use entry of its first table moved by <paramref name="delta"/> bytes, written in place.</summary>
+    private static byte[] RowsShifted(byte[] bytes, int delta)
+    {
+        var text = Encoding.Latin1.GetString(bytes);
+        var free = text.IndexOf("0000000000 65535 f", text.IndexOf("\nxref", StringComparison.Ordinal), StringComparison.Ordinal);
+        var length = text.IndexOf('\n', free) + 1 - free;
+        var builder = new StringBuilder(text);
+
+        for (var row = free + length; text[row + 17] is 'n' or 'f'; row += length)
+        {
+            if (text[row + 17] == 'n')
+            {
+                var offset = long.Parse(text.AsSpan(row, 10), CultureInfo.InvariantCulture) + delta;
+                builder.Remove(row, 10).Insert(row, offset.ToString("D10", CultureInfo.InvariantCulture));
+            }
+        }
+
+        return Encoding.Latin1.GetBytes(builder.ToString());
     }
 
     /// <summary>The file with the entry its first table gives object <paramref name="number"/> a byte further, written in place.</summary>

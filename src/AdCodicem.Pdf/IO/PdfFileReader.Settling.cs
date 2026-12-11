@@ -436,6 +436,37 @@ internal sealed partial class PdfFileReader
     }
 
     /// <summary>
+    /// Gives the offset, counted from the header, of the first byte of the header of object <paramref name="number"/>, which
+    /// <paramref name="entry"/>, a row of the file, places at the white space or the comments before it: the offset a section
+    /// that lists the object again names it at (ISO 32000-1, 7.5.4), so that the file written leaves no
+    /// <see cref="Validation.PdfValidationRuleIds.XRefOffsetImprecise"/> finding behind (#846). The entry's own offset
+    /// otherwise: one the reader found, which names the header it found; or one where no header of the object starts as a
+    /// load reads it, which the validator judges under another rule, or that <paramref name="reading"/> is too spent to
+    /// decide. The header is read as <see cref="PlaceHeader"/> reads it at the offset, and nothing is looked for near it. An
+    /// entry before the header is one the reader found, which returns its own offset at once.
+    /// </summary>
+    internal long HeaderStartOf(int number, XRefEntry entry, HeaderReading reading)
+    {
+        if (entry.FoundByReader)
+        {
+            return entry.Offset;
+        }
+
+        var offset = PositionOf(entry);
+
+        if (!IsInFile(offset))
+        {
+            return entry.Offset;
+        }
+
+        // A header found past the offset starts past the white space and the comments a load skips before it: it is the
+        // object's, as the validator counts it imprecise.
+        return HeaderAt(offset, number, reading, out _, out var start, atRow: true) == number && start > offset
+            ? start - _headerOffset
+            : entry.Offset;
+    }
+
+    /// <summary>
     /// Gives the number of the object whose header starts at <paramref name="offset"/>, read as <see cref="TryParseNumberedAt"/>
     /// reads it for object <paramref name="expected"/> — after white space and comments, in windows read on while the header
     /// runs past them or may have been cut at their edge, up to <see cref="PdfReaderLimits.MaxObjectLength"/> —, with its
