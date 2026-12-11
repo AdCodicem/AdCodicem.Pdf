@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.IO;
@@ -98,6 +99,98 @@ public sealed class PageReattachmentTests
         saved.GetObject(walk.PageIndexes.Single(entry => entry.Value == 1).Key).AsDictionary()!.GetBoolean(PdfName.Get("Edited"), defaultValue: false).Should().BeTrue();
     }
 
+    [Theory]
+    [MemberData(nameof(SaveModes))]
+    public void An_edit_that_takes_from_a_page_attached_what_the_repair_gave_it_is_written_as_recorded(PdfSaveMode mode)
+    {
+        using var document = PdfDocument.Open(Orphans());
+        Attach(document);
+        var edited = document.GetObject(new PdfObjectId(5, 0)).AsDictionary()!;
+        _ = edited.Remove(PdfName.Parent);
+        document.SetObject(new PdfObjectId(5, 0), edited);
+        var output = new MemoryStream();
+
+        _ = document.Save(output, new PdfSaveOptions { Mode = mode }, cancellationToken: Token);
+
+        using var saved = PdfDocument.Open(output.ToArray());
+        var root = saved.GetObject(((PdfReference)saved.Catalog!.GetRaw(PdfName.Pages)!).Id).AsDictionary()!;
+        var page = saved.GetObject(((PdfReference)root.GetArray(PdfName.Kids)![1]).Id).AsDictionary()!;
+        page.ContainsKey(PdfName.Parent).Should().BeFalse("the save writes the edit, not the page as the repair attached it");
+        page.GetInteger(PdfName.Rotate).Should().Be(90);
+    }
+
+    [Fact]
+    public void A_conservative_repair_of_a_file_whose_index_was_rebuilt_lists_each_page_attached_once()
+    {
+        // The index's offsets are wrong and the reader rebuilds it: the update lists every object the reader found, but for those
+        // it writes, page 5 attached among them.
+        var input = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 7 /MediaBox [0 0 200 200] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /Resources << >> >>")
+            .WithObject(4, "<< /Type /Pages /Kids [] /Count 0 /Rotate 90 >>")
+            .WithObject(5, "<< /Type /Page /Parent 4 0 R /Resources << >> >>")
+            .BuildClassic(1, offsetError: 7, trailerEntries: Id);
+        using var document = PdfDocument.Open(input);
+        var repairer = new PdfRepairer();
+        var output = new MemoryStream();
+
+        _ = repairer.Apply(repairer.Analyze(document, cancellationToken: Token), output, cancellationToken: Token);
+
+        using var saved = PdfDocument.Open(output.ToArray());
+        var walk = PageTreeWalk.Run(saved);
+        walk.PageCount.Should().Be(2);
+        saved.GetObject(walk.PageIndexes.Single(entry => entry.Value == 1).Key).AsDictionary()!.GetInteger(PdfName.Rotate).Should().Be(90);
+    }
+
+    [Fact]
+    public void The_version_a_lost_roots_rebuild_writes_follows_the_first_utf8_text_string_of_the_pages_it_gathers()
+    {
+        // The catalog names, as /Pages, an object the file lacks: the rebuild gathers pages 21, 22 and 30, in that order in the
+        // file, each holding a UTF-8 text string.
+        var input = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 50 0 R >>")
+            .WithObject(21, "<< /Type /Page /MediaBox [0 0 200 200] /Resources << >> /Title <EFBBBF41> >>")
+            .WithObject(22, "<< /Type /Page /MediaBox [0 0 200 200] /Resources << >> /Title <EFBBBF42> >>")
+            .WithObject(30, "<< /Type /Page /MediaBox [0 0 200 200] /Resources << >> /Title <EFBBBF43> >>")
+            .BuildClassic(1, trailerEntries: Id);
+        using var document = PdfDocument.Open(input);
+        var repairer = new PdfRepairer(new PdfRepairOptions { Mode = PdfRepairMode.Rebuild });
+        var plan = repairer.Analyze(document, cancellationToken: Token);
+        var output = new MemoryStream();
+
+        var report = repairer.Apply(plan, output, cancellationToken: Token);
+
+        plan.Remedies.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree);
+        report.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteVersionRaised)
+            .Which.Message.Should().Contain("the UTF-8 text string in object 21 0,");
+        using var saved = PdfDocument.Open(output.ToArray());
+        PageTreeWalk.Run(saved).PageCount.Should().Be(3);
+    }
+
+    [Fact]
+    public void A_page_attached_that_the_trailer_names_as_its_information_counts_as_information_the_save_changes()
+    {
+        // A damaged file's /Info names page 5, which the repair attaches: the save brings the metadata in line with what it
+        // writes there, as it does for any information dictionary the change set holds.
+        var input = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 7 /MediaBox [0 0 200 200] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /Resources << >> >>")
+            .WithObject(4, "<< /Type /Pages /Kids [] /Count 0 /Rotate 90 >>")
+            .WithObject(5, "<< /Type /Page /Parent 4 0 R /Resources << >> /Title (T) >>")
+            .BuildClassic(1, trailerEntries: $"/Info 5 0 R {Id}");
+        using var document = PdfDocument.Open(input);
+        var repairer = new PdfRepairer();
+        var output = new MemoryStream();
+
+        _ = repairer.Apply(repairer.Analyze(document, cancellationToken: Token), output, cancellationToken: Token);
+
+        using var saved = PdfDocument.Open(output.ToArray());
+        saved.Catalog!.ContainsKey(PdfName.Metadata).Should().BeTrue("the title the information gives is written in the metadata too");
+        PageTreeWalk.Run(saved).PageCount.Should().Be(2);
+    }
+
     [Fact]
     public void Pages_attached_that_another_remedy_changed_are_attached_as_changed()
     {
@@ -130,10 +223,11 @@ public sealed class PageReattachmentTests
     [InlineData(PdfRepairMode.Rebuild, 0, "21 0")]
     [InlineData(PdfRepairMode.Conservative, 15, "15 0")]
     [InlineData(PdfRepairMode.Conservative, 40, "21 0")]
+    [InlineData(PdfRepairMode.Conservative, 41, "21 0")]
     public void The_version_written_follows_the_first_utf8_text_string_of_the_pages_attached(PdfRepairMode mode, int changed, string first)
     {
         // Pages 22 and 21, in that order in the file, and page 30 hold a UTF-8 text string; where asked, a page the catalog
-        // reaches and a remedy changes: page 15, which holds one too, or page 40, which holds none.
+        // reaches and a remedy changes: page 15 or page 41, which hold one too, or page 40, which holds none.
         var builder = new TestPdfBuilder()
             .WithObject(1, changed == 0 ? "<< /Type /Catalog /Pages 2 0 R >>" : $"<< /Type /Catalog /Pages 2 0 R /Extra [{changed} 0 R] >>")
             .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 7 >>")
@@ -146,7 +240,7 @@ public sealed class PageReattachmentTests
 
         if (changed != 0)
         {
-            var title = changed == 15 ? "/Title <EFBBBF44> " : string.Empty;
+            var title = changed is 15 or 41 ? "/Title <EFBBBF44> " : string.Empty;
             builder.WithObject(changed, $"<< /Type /Page /Parent 4 0 R {title}/Resources << /Font << /F1 99 0 R >> >> >>");
         }
 
@@ -182,24 +276,27 @@ public sealed class PageReattachmentTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void A_page_takes_only_what_the_node_its_parent_names_gives_by_number_and_generation(bool staleFirst)
+    [InlineData(false, 0)]
+    [InlineData(true, 0)]
+    [InlineData(false, 2)]
+    [InlineData(true, 2)]
+    public void A_page_takes_only_what_the_node_its_parent_names_gives_by_number_and_generation(bool staleFirst, int generation)
     {
-        // Page 5 names node 4 under generation 3, which the file does not define, and so inherits nothing; page 6 names node 4
-        // as the file defines it, and takes its rotation — whichever of the two the repair resolves first.
-        const string Stale = "<< /Type /Page /Parent 4 3 R /Resources << >> >>";
-        const string Sound = "<< /Type /Page /Parent 4 0 R /Resources << >> >>";
+        // Page 5 names node 4 under a generation the file does not define it under, and so inherits nothing; page 6 names node
+        // 4 as the file defines it, and takes its rotation — whichever of the two the repair resolves first.
+        var stale = $"<< /Type /Page /Parent 4 {(generation == 0 ? 3 : 0)} R /Resources << >> >>";
+        var sound = $"<< /Type /Page /Parent 4 {generation} R /Resources << >> >>";
         var builder = new TestPdfBuilder()
             .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
             .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 7 /MediaBox [0 0 200 200] >>")
             .WithObject(3, "<< /Type /Page /Parent 2 0 R /Resources << >> >>")
             .WithObject(4, "<< /Type /Pages /Kids [] /Count 0 /Rotate 90 >>");
-        builder = staleFirst ? builder.WithObject(5, Stale).WithObject(6, Sound) : builder.WithObject(6, Sound).WithObject(5, Stale);
+        builder = staleFirst ? builder.WithObject(5, stale).WithObject(6, sound) : builder.WithObject(6, sound).WithObject(5, stale);
+        var input = WithGeneration(builder.BuildClassic(1, trailerEntries: Id), 4, generation);
 
         foreach (var mode in new[] { PdfRepairMode.Conservative, PdfRepairMode.Rebuild })
         {
-            using var document = PdfDocument.Open(builder.BuildClassic(1, trailerEntries: Id));
+            using var document = PdfDocument.Open(input);
             var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
             var output = new MemoryStream();
 
@@ -307,6 +404,17 @@ public sealed class PageReattachmentTests
         .WithObject(8, "<< /Type /Page /Contents 9 0 R /Resources << >> >>")
         .WithObject(9, "<< /Length 0 >>\nstream\n\nendstream")
         .BuildClassic(1, trailerEntries: Id);
+
+    /// <summary>Gives object <paramref name="number"/> of <paramref name="file"/>, which <see cref="TestPdfBuilder"/> wrote, the generation <paramref name="generation"/>, in its header and its row.</summary>
+    private static byte[] WithGeneration(byte[] file, int number, int generation)
+    {
+        var text = Encoding.Latin1.GetString(file);
+        var header = text.IndexOf($"\n{number} 0 obj", StringComparison.Ordinal) + 1;
+        var row = $"{header:D10} 00000 n";
+        text = text.Replace($"\n{number} 0 obj", $"\n{number} {generation} obj", StringComparison.Ordinal)
+            .Replace(row, $"{header:D10} {generation:D5} n", StringComparison.Ordinal);
+        return Encoding.Latin1.GetBytes(text);
+    }
 
     /// <summary>Records in the document's change set what the page tree remedies of a conservative plan ask for.</summary>
     private static void Attach(PdfDocument document)

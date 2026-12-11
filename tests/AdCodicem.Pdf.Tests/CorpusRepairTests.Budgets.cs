@@ -169,14 +169,15 @@ public sealed partial class CorpusRepairTests
         [InlineData(PdfRepairMode.Rebuild)]
         public void A_page_of_many_entries_among_the_pages_attached_costs_what_it_holds_once(PdfRepairMode mode)
         {
-            // The large page first, in the file's order: each page after it put together where it was would empty a dictionary
-            // grown for it.
+            // A small page, then the large one, in the file's order and by number: each page after the large one put together
+            // where it was would empty a dictionary grown for it.
             var builder = new TestPdfBuilder()
                 .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
                 .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 7 >>")
                 .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
                 .WithObject(4, "<< /Type /Pages /Kids [] /Count 0 /Rotate 90 >>")
-                .WithObject(5, $"<< /Type /Page /Parent 4 0 R {string.Concat(Enumerable.Range(0, LargePage).Select(index => $"/K{index} 1 "))}>>");
+                .WithObject(5, "<< /Type /Page /Parent 4 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
+                .WithObject(6, $"<< /Type /Page /Parent 4 0 R {string.Concat(Enumerable.Range(0, LargePage).Select(index => $"/K{index} 1 "))}>>");
 
             for (var index = 0; index < SmallOrphans; index++)
             {
