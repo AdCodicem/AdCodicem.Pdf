@@ -57,6 +57,12 @@ internal sealed class PdfObjectSerializer
     /// <summary>The containers open from <see cref="CheckedFromDepth"/> on; created when an object first nests that deep.</summary>
     private HashSet<PdfObject>? _deepOpen;
 
+    /// <summary>The array <see cref="_continuation"/> follows the elements of, wherever it is written; null for none.</summary>
+    private PdfArray? _continued;
+
+    /// <summary>The references written after <see cref="_continued"/>'s elements (<see cref="Continue"/>).</summary>
+    private ReadOnlyMemory<PdfObjectId> _continuation;
+
     /// <summary>Initializes a serializer that writes containers nested up to <paramref name="maxDepth"/> deep.</summary>
     /// <param name="maxDepth">
     /// How deeply containers may nest, the parser's bound: the document's <see cref="Documents.PdfReaderLimits.MaxNestingDepth"/>.
@@ -69,6 +75,20 @@ internal sealed class PdfObjectSerializer
 
     /// <summary>Gets how deeply containers may nest: a container inside <see cref="MaxDepth"/> others is refused.</summary>
     public int MaxDepth { get; }
+
+    /// <summary>
+    /// Has every write of <paramref name="array"/> — that instance, wherever it stands — followed its elements with a reference
+    /// to each of <paramref name="references"/>, in order, given its identifier by the map as a reference the array held
+    /// would be: what a repair attaches at a page tree root's end, written without an array that holds them (#849).
+    /// </summary>
+    /// <param name="array">The array continued, known by its identity.</param>
+    /// <param name="references">The objects referred to, as the document written names them.</param>
+    public void Continue(PdfArray array, ReadOnlyMemory<PdfObjectId> references)
+    {
+        ArgumentNullException.ThrowIfNull(array);
+        _continued = array;
+        _continuation = references;
+    }
 
     /// <summary>
     /// Writes <paramref name="value"/> into <paramref name="output"/>, each reference it holds given its identifier by
@@ -203,8 +223,14 @@ internal sealed class PdfObjectSerializer
                     }
                     else
                     {
+                        if (_continued is not null && ReferenceEquals(frame.Container, _continued))
+                        {
+                            WriteContinuation(ref sink, ref frame, map);
+                        }
+
                         sink.WriteByte((byte)']');
                     }
+
                     Close(ref depth);
                 }
             }
@@ -333,6 +359,36 @@ internal sealed class PdfObjectSerializer
         }
     }
 
+    /// <summary>Writes the references <see cref="Continue"/> gave after the elements of the array <paramref name="frame"/> writes.</summary>
+    private void WriteContinuation(ref Sink sink, ref Frame frame, IPdfReferenceMap? map)
+    {
+        foreach (var id in _continuation.Span)
+        {
+            if (frame.Written++ > 0)
+            {
+                sink.WriteByte((byte)' ');
+            }
+
+            // As an array's reference element is written: its identifier, or one whose value is null, or null.
+            if (map is null)
+            {
+                WriteReference(ref sink, id);
+            }
+            else if (map.TryMap(id, out var mapped))
+            {
+                WriteReference(ref sink, mapped);
+            }
+            else if (map.MapNothing(id) is var nothing && nothing != default)
+            {
+                WriteReference(ref sink, nothing);
+            }
+            else
+            {
+                sink.Write("null"u8);
+            }
+        }
+    }
+
     private static void WriteScalar(ref Sink sink, PdfObject value, IPdfReferenceMap? map)
     {
         switch (value)
@@ -373,7 +429,7 @@ internal sealed class PdfObjectSerializer
                 {
                     WriteReference(ref sink, mapped);
                 }
-                else if (map.MapNothing(reference) is var nothing && nothing != default)
+                else if (map.MapNothing(reference.Id) is var nothing && nothing != default)
                 {
                     WriteReference(ref sink, nothing);
                 }

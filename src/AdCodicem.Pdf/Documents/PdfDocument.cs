@@ -668,12 +668,39 @@ public sealed partial class PdfDocument : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         ThrowIfSavePending();
 
+        var value = GetRecorded(id);
+
+        // The pages a repair attaches again, and their root, read as the save writes them (#849).
+        return _changes?.Reattachment is { } reattachment && _fileReads == 0 && !_reader.IsLoading ? AsWritten(reattachment, id.Number, value) : value;
+    }
+
+    /// <summary>
+    /// Reads object <paramref name="id"/> as <see cref="GetObject(PdfObjectId)"/> does, but for the pages the change set
+    /// attaches again (<see cref="PdfChangeSet.Reattachment"/>): a page as the file holds it, and the root as recorded, its
+    /// <c>/Kids</c> without them — what a writer writes them from, as it comes to them, without a copy of each.
+    /// </summary>
+    internal PdfObject GetRecorded(PdfObjectId id)
+    {
         if (_changes is not null && _fileReads == 0 && !_reader.IsLoading && _changes.TryGet(id.Number, out var change))
         {
             return change.Id.Generation == id.Generation ? change.Value ?? PdfNull.Instance : PdfNull.Instance;
         }
 
         return _reader.GetObject(id);
+    }
+
+    /// <summary>
+    /// <paramref name="value"/>, which object <paramref name="number"/> reads as recorded, as the save writes it: a page
+    /// <paramref name="reattachment"/> attaches written under its new parent, the root with a reference to each of them.
+    /// </summary>
+    private PdfObject AsWritten(PageReattachment reattachment, int number, PdfObject value)
+    {
+        if (ReferenceEquals(value, reattachment.Root))
+        {
+            return reattachment.ExpandedRoot();
+        }
+
+        return value is PdfDictionary page && !_changes!.TryGet(number, out _) && reattachment.Rewrites(number) ? reattachment.Copy(page) : value;
     }
 
     /// <summary>
@@ -700,12 +727,11 @@ public sealed partial class PdfDocument : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         ThrowIfSavePending();
 
-        if (_changes is not null && _fileReads == 0 && !_reader.IsLoading && _changes.TryGet(number, out var change))
-        {
-            return change.Value ?? PdfNull.Instance;
-        }
+        var served = _changes is not null && _fileReads == 0 && !_reader.IsLoading;
+        var value = served && _changes!.TryGet(number, out var change) ? change.Value ?? PdfNull.Instance : _reader.GetIndexedObject(number);
 
-        return _reader.GetIndexedObject(number);
+        // The pages a repair attaches again, and their root, read as the save writes them (#849).
+        return served && _changes!.Reattachment is { } reattachment ? AsWritten(reattachment, number, value) : value;
     }
 
     /// <summary>
@@ -1021,6 +1047,17 @@ public sealed partial class PdfDocument : IDisposable
     /// <see cref="RestoreChanges"/>. A repair plan keeps it to tell a document changed since it was made (ADR 62).
     /// </summary>
     internal int ChangeVersion { get; private set; }
+
+    /// <summary>
+    /// Records the pages <paramref name="reattachment"/> attaches again at the page tree root's end (#849), which a save writes
+    /// as it comes to each — as an edit, refused as <see cref="SetObject"/> refuses one. A repair's own, the root recorded
+    /// before it with <see cref="SetObject"/>.
+    /// </summary>
+    internal void ReattachPages(PageReattachment reattachment)
+    {
+        StartEdit().Reattach(reattachment);
+        ChangeVersion++;
+    }
 
     /// <summary>
     /// Takes what the change set holds, so that <see cref="RestoreChanges"/> can put it back after edits made for the time of

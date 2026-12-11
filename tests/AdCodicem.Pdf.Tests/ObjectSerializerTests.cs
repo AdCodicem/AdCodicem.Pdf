@@ -470,6 +470,57 @@ public class ObjectSerializerTests
         FluentActions.Invoking(() => new PdfObjectSerializer().Write(PdfNull.Instance, null!)).Should().Throw<ArgumentNullException>();
     }
 
+    [Fact]
+    public void A_continued_array_is_written_with_the_references_after_its_elements_wherever_it_stands()
+    {
+        var kids = new PdfArray([new PdfReference(new PdfObjectId(3, 0))]);
+        var other = new PdfArray([new PdfReference(new PdfObjectId(3, 0))]);
+        var root = new PdfDictionary();
+        root.Set(PdfName.Kids, kids);
+        root.Set(PdfName.Get("Other"), other);
+        var serializer = new PdfObjectSerializer();
+        serializer.Continue(kids, new PdfObjectId[] { new(7, 0), new(5, 2) });
+        var output = new ArrayBufferWriter<byte>();
+
+        serializer.Write(root, output);
+        serializer.Write(new PdfArray([kids]), output);
+
+        Encoding.Latin1.GetString(output.WrittenSpan).Should().Be(
+            "<</Kids [3 0 R 7 0 R 5 2 R] /Other [3 0 R]>>[[3 0 R 7 0 R 5 2 R]]",
+            "the array continued is known by its identity, an equal one left as it is");
+        FluentActions.Invoking(() => serializer.Continue(null!, default)).Should().Throw<ArgumentNullException>();
+    }
+
+    [Fact]
+    public void A_continued_arrays_references_are_mapped_as_its_own_elements_are()
+    {
+        var empty = new PdfArray();
+        var serializer = new PdfObjectSerializer();
+        serializer.Continue(empty, new PdfObjectId[] { new(7, 0), new(8, 0), new(9, 0) });
+        var output = new ArrayBufferWriter<byte>();
+
+        // 7 is renumbered, 8 names nothing and takes an object whose value is null, 9 names nothing and is written null.
+        serializer.Write(empty, output, new Renumbering());
+
+        Encoding.Latin1.GetString(output.WrittenSpan).Should().Be("[70 0 R 80 0 R null]");
+    }
+
+    /// <summary>A map that renumbers object 7 as 70, and gives object 8, which names nothing, an object whose value is null.</summary>
+    private sealed class Renumbering : IPdfReferenceMap
+    {
+        public bool TryMap(PdfReference reference, out PdfObjectId mapped) => TryMap(reference.Id, out mapped);
+
+        public bool TryMap(PdfObjectId id, out PdfObjectId mapped)
+        {
+            mapped = id.Number == 7 ? new PdfObjectId(70, 0) : default;
+            return id.Number == 7;
+        }
+
+        public PdfObjectId MapNothing(PdfObjectId id) => id.Number == 8 ? new PdfObjectId(80, 0) : default;
+
+        public PdfObjectId MapStream(PdfStream stream) => default;
+    }
+
     private static byte[] Write(PdfObject value, int maxDepth = PdfObjectParser.DefaultMaxDepth)
     {
         var output = new ArrayBufferWriter<byte>();

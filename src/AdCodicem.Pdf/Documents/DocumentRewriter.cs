@@ -61,6 +61,9 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
     /// <summary>The caller's edits (ADR 59), which the rewrite applies, or null when there are none.</summary>
     private readonly PdfChangeSet? _changes;
 
+    /// <summary>The pages the change set attaches again, written from the file as their turn comes (#849); null for none.</summary>
+    private readonly PageReattachment? _reattachment;
+
     /// <summary>
     /// The direct streams the object being written holds, reserved as the serializer met them: written right after it, with
     /// those they hold, then let go.
@@ -134,7 +137,14 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
         _writer = writer;
         _diagnostics = diagnostics;
         _changes = document.Changes;
+        _reattachment = _changes?.Reattachment;
         _cuts = cuts;
+
+        // The root's /Kids, written with a reference to each page attached after its own kids.
+        if (_reattachment is { } reattachment)
+        {
+            writer.ContinueArray(reattachment.Kids, reattachment.Attached);
+        }
     }
 
     /// <summary>
@@ -429,6 +439,12 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
                 $"The reference {id.Number} {id.Generation} R resolves through another source than the document saved — another document's, or one of the caller's —: the object it reads is not this document's, and writing the number would name another one."));
         }
 
+        return TryMap(id, out mapped);
+    }
+
+    /// <inheritdoc/>
+    public bool TryMap(PdfObjectId id, out PdfObjectId mapped)
+    {
         if (_numbers.TryGetValue(id, out mapped))
         {
             return true;
@@ -459,12 +475,12 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
     }
 
     /// <inheritdoc/>
-    public PdfObjectId MapNothing(PdfReference reference)
+    public PdfObjectId MapNothing(PdfObjectId id)
     {
-        if (!_nulls.TryGetValue(reference.Id, out var mapped))
+        if (!_nulls.TryGetValue(id, out var mapped))
         {
             mapped = _writer.Reserve();
-            _nulls.Add(reference.Id, mapped);
+            _nulls.Add(id, mapped);
             _pending.Add(new Pending(mapped, default, PdfNull.Instance));
         }
 
@@ -617,6 +633,13 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
         _reader.Monitor.Advance(_written++);
         var value = direct ?? Substitute(source) ?? Read(source);
 
+        // A page the change set attaches again, written from the file under its new parent.
+        if (direct is null && _reattachment is { } reattachment && value is PdfDictionary page && reattachment.Rewrites(source.Number) &&
+            !_changes!.TryGet(source.Number, out _))
+        {
+            value = reattachment.Written(page);
+        }
+
         if (value is PdfNull && direct is null && !IsDefined(source))
         {
             // An object read as defined when its reference was mapped, which the reader cannot produce again — the
@@ -731,11 +754,14 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
             ? first.Bytes
             : default;
 
-    /// <summary>Reads object <paramref name="id"/>, refusing the save if the walks' guard cut a read on the way.</summary>
+    /// <summary>
+    /// Reads object <paramref name="id"/> as the change set records it — a page it attaches again as the file holds it, the
+    /// root without them (<see cref="PdfDocument.GetRecorded"/>) —, refusing the save if the walks' guard cut a read on the way.
+    /// </summary>
     /// <exception cref="PdfLimitExceededException">The guard cut a read.</exception>
     private PdfObject Read(PdfObjectId id)
     {
-        var value = _document.GetObject(id);
+        var value = _document.GetRecorded(id);
         ThrowIfCut(_reader, _cuts);
         return value;
     }

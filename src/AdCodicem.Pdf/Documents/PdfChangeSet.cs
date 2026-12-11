@@ -12,17 +12,18 @@ namespace AdCodicem.Pdf.Documents;
 /// It holds what the caller gave and nothing else, so that its memory follows the edits, not the document: a dictionary
 /// keyed by object number, one entry per number edited, however many times. A number <see cref="PdfDocument.AddObject"/>
 /// gave and <see cref="PdfDocument.RemoveObject"/> then removed stays recorded as removed, and is never given again
-/// (<see cref="HighestNumber"/>).
+/// (<see cref="HighestNumber"/>). The pages a repair attaches again are held apart, by number (<see cref="Reattachment"/>),
+/// and written by the save as it comes to each (#849).
 /// </remarks>
 internal sealed class PdfChangeSet
 {
     private readonly Dictionary<int, PdfChange> _changes = new(SeededComparer.Instance);
 
-    /// <summary>Gets the number of object numbers changed, added or removed.</summary>
+    /// <summary>Gets the number of object numbers changed, added or removed, but for the pages <see cref="Reattachment"/> holds.</summary>
     public int Count => _changes.Count;
 
-    /// <summary>Gets a value indicating whether nothing is recorded: no object and no <c>/Info</c>.</summary>
-    public bool IsEmpty => _changes.Count == 0 && !InfoChanged;
+    /// <summary>Gets a value indicating whether nothing is recorded: no object, no page attached again and no <c>/Info</c>.</summary>
+    public bool IsEmpty => _changes.Count == 0 && Reattachment is null && !InfoChanged;
 
     /// <summary>
     /// Gets the highest object number the change set has recorded; 0 when
@@ -39,8 +40,20 @@ internal sealed class PdfChangeSet
     /// </summary>
     public PdfReference? Info { get; private set; }
 
-    /// <summary>Gets the change recorded for <paramref name="number"/>, if any.</summary>
+    /// <summary>
+    /// Gets the pages a repair attached again at the page tree root's end, which the save writes from the file as it comes to
+    /// each; null for none. A number <see cref="TryGet"/> holds is written as recorded there, whatever it says.
+    /// </summary>
+    public PageReattachment? Reattachment { get; private set; }
+
+    /// <summary>
+    /// Gets the change recorded for <paramref name="number"/>, if any: not a page <see cref="Reattachment"/> alone writes again,
+    /// which <see cref="Holds"/> counts.
+    /// </summary>
     public bool TryGet(int number, out PdfChange change) => _changes.TryGetValue(number, out change);
+
+    /// <summary>Whether the save writes object <paramref name="number"/> from the change set: a change recorded, or a page attached again.</summary>
+    public bool Holds(int number) => _changes.ContainsKey(number) || Reattachment?.Rewrites(number) == true;
 
     /// <summary>
     /// Gives every change, ordered by object number, for the writer: a new array, as long as <see cref="Count"/>, so that what
@@ -57,7 +70,7 @@ internal sealed class PdfChangeSet
     /// <summary>Gives a change set that holds what this one holds, which neither shares an edit made after with the other.</summary>
     internal PdfChangeSet Clone()
     {
-        var copy = new PdfChangeSet { HighestNumber = HighestNumber, InfoChanged = InfoChanged, Info = Info };
+        var copy = new PdfChangeSet { HighestNumber = HighestNumber, InfoChanged = InfoChanged, Info = Info, Reattachment = Reattachment };
 
         foreach (var (number, change) in _changes)
         {
@@ -72,6 +85,13 @@ internal sealed class PdfChangeSet
     {
         _changes[change.Id.Number] = change;
         HighestNumber = Math.Max(HighestNumber, change.Id.Number);
+    }
+
+    /// <summary>Records the pages <paramref name="reattachment"/> attaches again, in place of any recorded before.</summary>
+    internal void Reattach(PageReattachment reattachment)
+    {
+        Reattachment = reattachment;
+        HighestNumber = Math.Max(HighestNumber, reattachment.HighestNumber);
     }
 
     /// <summary>Records the trailer's new <c>/Info</c>, or its removal for null.</summary>

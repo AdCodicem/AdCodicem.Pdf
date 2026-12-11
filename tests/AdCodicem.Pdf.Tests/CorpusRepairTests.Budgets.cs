@@ -31,6 +31,17 @@ public sealed partial class CorpusRepairTests
         /// <summary>The repairs the throughput guards are held to the fastest of.</summary>
         private const int Repairs = 5;
 
+        /// <summary>The pages nothing reaches, attached again under the root or gathered under a new one.</summary>
+        private const int Orphans = 100_000;
+
+        /// <summary>
+        /// The most the retained heap may stand above what it was before a repair that attaches pages again, at the output's 10,
+        /// 50 and 100 %, an orphan (#849): 84 to 101 B on 2026-12-11 — the pages' numbers, a full rewrite's map of the objects
+        /// it writes, an update's revision, held whole until it is committed. A copy of each page held until the save ends
+        /// takes some 770 B an orphan of these, the smallest a page is, and many times that of a page with more entries.
+        /// </summary>
+        private const long OrphanCeiling = 256;
+
         /// <summary>
         /// The coarse guard on the analysis: three times the processor time the fastest of five took on 2026-12-10, 70 ms
         /// rounded up from 25 to 67 ms — a structural validation of the thousand pages — in the thread's own time
@@ -51,6 +62,14 @@ public sealed partial class CorpusRepairTests
             { false, PdfRepairMode.Conservative },
             { false, PdfRepairMode.Rebuild },
             { true, PdfRepairMode.Conservative },
+            { true, PdfRepairMode.Rebuild },
+        };
+
+        /// <summary>The orphans attached again under the root in each mode, and gathered under a new root by a rebuild.</summary>
+        public static TheoryData<bool, PdfRepairMode> OrphanCases => new()
+        {
+            { false, PdfRepairMode.Conservative },
+            { false, PdfRepairMode.Rebuild },
             { true, PdfRepairMode.Rebuild },
         };
 
@@ -100,6 +119,52 @@ public sealed partial class CorpusRepairTests
 
             fastestAnalysis.Should().BeLessThan(AnalysisThroughput, "the analysis of the journal stays within its throughput guard");
             fastestApply.Should().BeLessThan(ApplyThroughput, $"the application ({mode}) to the journal stays within its throughput guard");
+        }
+
+        [Theory]
+        [MemberData(nameof(OrphanCases))]
+        public void Attaching_pages_again_holds_them_by_number_not_by_copy(bool lostRoot, PdfRepairMode mode)
+        {
+            var token = TestContext.Current.CancellationToken;
+            using var document = PdfDocument.Open(WithOrphans(Orphans, lostRoot));
+            var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
+
+            var total = repairer.Apply(repairer.Analyze(document, cancellationToken: token), Stream.Null, cancellationToken: token).BytesWritten;
+            var plan = repairer.Analyze(document, cancellationToken: token);
+            var before = CheckpointStream.Retained();
+            var output = new CheckpointStream(total);
+
+            var report = repairer.Apply(plan, output, cancellationToken: token);
+
+            report.Applied.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree);
+            output.Checkpoints.Should().HaveCount(3, "the output passed 10, 50 and 100 % of its length");
+
+            foreach (var checkpoint in output.Checkpoints)
+            {
+                (checkpoint - before).Should().BeLessThan(
+                    OrphanCeiling * Orphans,
+                    $"attaching {Orphans:N0} pages ({(lostRoot ? "lost root" : "orphans")}, {mode}) holds no copy of each over the {before:N0} B retained before it");
+            }
+        }
+
+        /// <summary>
+        /// A page tree whose root's <c>/Count</c> lies, beside <paramref name="orphans"/> pages nothing reaches, each under a
+        /// node that gives it a rotation; or, for <paramref name="lostRoot"/>, a catalog whose <c>/Pages</c> names nothing.
+        /// </summary>
+        private static byte[] WithOrphans(int orphans, bool lostRoot)
+        {
+            var builder = new TestPdfBuilder()
+                .WithObject(1, lostRoot ? "<< /Type /Catalog /Pages 9 0 R >>" : "<< /Type /Catalog /Pages 2 0 R >>")
+                .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 7 >>")
+                .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
+                .WithObject(4, "<< /Type /Pages /Kids [] /Count 0 /Rotate 90 >>");
+
+            for (var index = 0; index < orphans; index++)
+            {
+                builder.WithObject(10 + index, "<< /Type /Page /Parent 4 0 R /MediaBox [0 0 200 200] /Resources << >> >>");
+            }
+
+            return builder.BuildClassic(1, trailerEntries: "/ID [<00112233445566778899AABBCCDDEEFF> <00112233445566778899AABBCCDDEEFF>]");
         }
     }
 }

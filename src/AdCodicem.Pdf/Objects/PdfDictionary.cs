@@ -116,6 +116,16 @@ public sealed class PdfDictionary : PdfObject, IEnumerable<KeyValuePair<PdfName,
     internal bool RemoveEntry(PdfName key) => _entries.Remove(key);
 
     /// <summary>
+    /// Removes every entry of a writable dictionary, keeping the room it has: the entries set after it are enumerated in the
+    /// order they are set, as in a new one. A save's own, which writes many pages through one (<see cref="Documents.PageReattachment"/>).
+    /// </summary>
+    internal void Clear()
+    {
+        ThrowIfReadOnly();
+        _entries.Clear();
+    }
+
+    /// <summary>
     /// Adds an entry unless the dictionary has one for <paramref name="key"/> already, and says whether it did: one lookup,
     /// where asking first and setting after takes two. It does so whether or not the dictionary is read-only.
     /// </summary>

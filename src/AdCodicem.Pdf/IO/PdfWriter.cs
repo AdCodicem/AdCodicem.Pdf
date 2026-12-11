@@ -508,6 +508,15 @@ internal sealed class PdfWriter : IDisposable
         _rows!.Add(number, new Row(2, objectStream, index));
     }
 
+    /// <summary>
+    /// Has every object written after it that holds <paramref name="array"/> — that instance — write after its elements a
+    /// reference to each of <paramref name="references"/>, as <see cref="PdfObjectSerializer.Continue"/> says: the pages a
+    /// repair attaches at a page tree root's end, which no array holds (#849).
+    /// </summary>
+    /// <param name="array">The array continued, known by its identity.</param>
+    /// <param name="references">The objects referred to, as the document written names them, mapped as the object's own references are.</param>
+    internal void ContinueArray(PdfArray array, ReadOnlyMemory<PdfObjectId> references) => _serializer.Continue(array, references);
+
     /// <summary>Writes the indirect object <paramref name="id"/>, whose value is <paramref name="value"/>.</summary>
     /// <param name="id">The object's number, reserved.</param>
     /// <param name="value">The object's value.</param>

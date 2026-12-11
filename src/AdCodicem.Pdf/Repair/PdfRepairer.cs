@@ -584,7 +584,7 @@ public sealed class PdfRepairer : IPdfRepairer
 
             if (!index.TryGet(number, out var entry) || entry.Kind == XRefEntryKind.Free ||
                 (skipped is not null && skipped.TryGet(number, out var listed) && listed.Kind != XRefEntryKind.Free) ||
-                document.Changes?.TryGet(number, out _) == true)
+                document.Changes?.Holds(number) == true)
             {
                 continue;
             }
