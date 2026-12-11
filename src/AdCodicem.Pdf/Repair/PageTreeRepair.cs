@@ -19,7 +19,7 @@ namespace AdCodicem.Pdf.Repair;
 /// walked, the orphans looked for — checks the repair's token once an object (ADR 61): what it recorded is in the edits,
 /// committed to the change set only at the end, and the change set is taken back on a cancellation as on any failure.
 /// What readers would have shown and the tree derived again does not — a kid that names no page, a page or a node listed
-/// again — is reported as lost, at the pages the damaged tree gives it, one loss a node and a reason (#822); a page or a node
+/// again — is reported as a lost page (<see cref="PdfRepairLossKind.Page"/>), at the pages the damaged tree gives it, one loss a node and a reason (#822); a page or a node
 /// written in its node's array is made an object of its own, and one written as a stream the dictionary it is, the data it
 /// gives up reported.
 /// </remarks>
@@ -75,7 +75,7 @@ internal static class PageTreeRepair
 
         if (catalog.GetRaw(PdfName.Pages) is PdfReference lost && ReferenceNulling.Dangles(document, lost))
         {
-            Gather(document, catalogReference, catalog, edits, ref nulled, ref monitor);
+            Gather(document, catalogReference, catalog, edits, losses, ref nulled, ref monitor);
             return edits.Commit();
         }
 
@@ -98,11 +98,14 @@ internal static class PageTreeRepair
     /// <summary>
     /// Gives the catalog a new root, which lists every page the file holds, in the order the file holds them: the root the
     /// catalog named is lost, so no page has a parent that holds — the pages are the tree's whole content. The catalog's
-    /// other references to nothing are nulled, as its own remedy would have.
+    /// other references to nothing are nulled, as its own remedy would have. A page gathered that draws with a reference to
+    /// nothing — its content, or a resource — is reported lost at the index the new root gives it, the analysis having
+    /// reached no page to place its finding on (#841).
     /// </summary>
     /// <remarks>Reads each object of the index once, in file order, as the structural profile's orphan rule does.</remarks>
     private static void Gather(
-        PdfDocument document, PdfReference catalogReference, PdfDictionary catalog, Edits edits, ref int nulled, ref OperationMonitor monitor)
+        PdfDocument document, PdfReference catalogReference, PdfDictionary catalog, Edits edits, List<PdfRepairLoss> losses, ref int nulled,
+        ref OperationMonitor monitor)
     {
         var root = new PdfDictionary();
         var rootReference = document.AddObject(root);
@@ -124,6 +127,12 @@ internal static class PageTreeRepair
             inheritance.Give(page, copy, ref monitor);
 
             copy.Set(PdfName.Parent, rootReference);
+
+            if (DrawsWithNothing(document, page))
+            {
+                losses.Add(LossAccounting.PageLoss(kids.Count));
+            }
+
             kids.Add(new PdfReference(id, document.ObjectSource));
         }
 
@@ -133,6 +142,23 @@ internal static class PageTreeRepair
         var mended = (PdfDictionary)ReferenceNulling.Null(document, catalog, ref nulled);
         mended = edits.Writable(catalogReference.Id, mended);
         mended.Set(PdfName.Pages, rootReference);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="page"/> draws with a reference to nothing: its <c>/Contents</c> — a stream, or an array of them,
+    /// written in the page or an object of its own — or its <c>/Resources</c> as the page writes them.
+    /// </summary>
+    private static bool DrawsWithNothing(PdfDocument document, PdfDictionary page)
+    {
+        var contents = page.GetRaw(PdfName.Contents);
+
+        if (contents is PdfReference reference && !ReferenceNulling.Dangles(document, reference) && document.GetObject(reference.Id) is PdfArray array)
+        {
+            contents = array;
+        }
+
+        return (contents is not null && ReferenceNulling.Holds(document, contents)) ||
+            (page.GetRaw(PdfName.Resources) is { } resources && ReferenceNulling.Holds(document, resources));
     }
 
     /// <summary>
@@ -298,7 +324,7 @@ internal static class PageTreeRepair
                     if (again > 0)
                     {
                         losses.Add(new PdfRepairLoss(
-                            PdfRepairLossKind.Reference,
+                            PdfRepairLossKind.Page,
                             Invariant($"Page tree node {reference.Id.Number} names as its /Kids array {array}, which the tree lists already: its {again} {(again == 1 ? "page" : "pages")}, counted again from page {Saturated(position, 1)} of the damaged tree, are left out under it."),
                             null,
                             PageOf(position)));
@@ -678,7 +704,7 @@ internal static class PageTreeRepair
                     : (count == 1 ? "a page or a node the tree lists already, whose pages readers count again" : "list a page or a node the tree lists already, whose pages readers count again");
                 var counted = pages == 1 ? Invariant($"page {Saturated(firstPage, 1)}") : Invariant($"{pages} pages from page {Saturated(firstPage, 1)}");
                 losses.Add(new PdfRepairLoss(
-                    PdfRepairLossKind.Reference,
+                    PdfRepairLossKind.Page,
                     count == 1
                         ? Invariant($"Page tree node {Reference.Id.Number} lists under /Kids[{firstKid}] {what}, counted as {counted} of the damaged tree: the tree derived again leaves it out.")
                         : Invariant($"Page tree node {Reference.Id.Number} lists {count} kids, the first under /Kids[{firstKid}], that {what}, counted as {counted} of the damaged tree: the tree derived again leaves them out."),

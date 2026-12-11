@@ -92,11 +92,7 @@ internal sealed class LossAccounting
         {
             if (remedy.Kind == PdfRepairRemedyKind.NullReference && remedy.Finding.Location.PageIndex is { } page && (pages ??= new(SeededComparer.Instance)).Add(page))
             {
-                _losses.Add(new PdfRepairLoss(
-                    PdfRepairLossKind.Reference,
-                    string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Page {page + 1} named an object the file lacks or could not read — its content, or a resource it draws with —: the reference was written null, and what it named is not on the page."),
-                    null,
-                    page));
+                _losses.Add(PageLoss(page));
             }
         }
 
@@ -110,7 +106,7 @@ internal sealed class LossAccounting
         {
             _losses.Add(new PdfRepairLoss(
                 PdfRepairLossKind.Reference,
-                string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{nulled} {(nulled == 1 ? "reference" : "references")} to an object the file lacks or could not read, left out of the dictionaries that held them and written null in arrays.")));
+                string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{nulled} {(nulled == 1 ? "reference" : "references")} to an object the file lacks or could not read, left out of the dictionaries and the pages' arrays of content streams that held them, and written null in other arrays.")));
         }
 
         foreach (var report in saved)
@@ -131,6 +127,13 @@ internal sealed class LossAccounting
 
         return _losses;
     }
+
+    /// <summary>The loss of what page <paramref name="page"/> drew with a reference to nothing, said once a page.</summary>
+    internal static PdfRepairLoss PageLoss(int page) => new(
+        PdfRepairLossKind.Reference,
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Page {page + 1} named an object the file lacks or could not read — its content, or a resource it draws with —: the reference was written null, and what it named is not on the page."),
+        null,
+        page);
 
     /// <summary>
     /// Adds a loss for each report of the document's diagnostics from <paramref name="from"/> on that tells of content lost,

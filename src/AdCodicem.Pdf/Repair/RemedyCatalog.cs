@@ -120,7 +120,7 @@ internal static class RemedyCatalog
         PdfRepairRemedyKind.RebuildIndex => "Writes the cross-reference index and its trailer again, from the objects where the reader found them.",
         PdfRepairRemedyKind.RecomputeStreamLength => "Writes the stream again under the length of the data it really holds.",
         PdfRepairRemedyKind.ReconstructObject => "Writes the object again as the reader recovered it.",
-        PdfRepairRemedyKind.NullReference => "Writes null in place of each reference to an object the file lacks or could not read.",
+        PdfRepairRemedyKind.NullReference => "Writes null in place of each reference to an object the file lacks or could not read, leaving it out of a dictionary or of a page's array of content streams.",
         PdfRepairRemedyKind.RederivePageTree => "Derives the page tree again from the pages that exist.",
         PdfRepairRemedyKind.ReattachPage => "Attaches the page nothing in the page tree reaches at the tree's end.",
         PdfRepairRemedyKind.AdoptCatalog => "Names in the trailer's /Root the catalog the reader found by scanning the file.",

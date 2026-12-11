@@ -133,10 +133,10 @@ internal static class RepairedDocuments
 
     /// <summary>
     /// Whether the report records content the damage took — a stream's data, the rest of an object, an object references
-    /// named —, which no structural change brings back: the page that drew it draws less.
+    /// named, a page the page tree dropped —, which no structural change brings back: the page that drew it draws less.
     /// </summary>
     public static bool LostContent(PdfRepairReport report) =>
-        report.Losses.Any(loss => loss.Kind is PdfRepairLossKind.StreamData or PdfRepairLossKind.ObjectContent or PdfRepairLossKind.Reference);
+        report.Losses.Any(loss => loss.Kind is PdfRepairLossKind.StreamData or PdfRepairLossKind.ObjectContent or PdfRepairLossKind.Reference or PdfRepairLossKind.Page);
 
     /// <summary>Whether the repair took, of a stream the file was cut inside, data a conservative repair keeps where it was.</summary>
     public static bool LostStreamData(PdfRepairReport report) =>

@@ -15,10 +15,8 @@ public enum PdfRepairLossKind
     ObjectContent,
 
     /// <summary>
-    /// References named an object the file lacks or could not read, and were written <c>null</c>; or kids of the page tree
-    /// named no page, or a page or a node the tree lists already, and the tree derived again left them out: one loss a node
-    /// and a reason, which counts the kids and the pages they held, and one for a node naming as its kids an array the tree
-    /// lists already.
+    /// References named an object the file lacks or could not read, and were written <c>null</c>, or left out of a
+    /// dictionary or of a page's array of content streams.
     /// </summary>
     Reference,
 
@@ -30,4 +28,12 @@ public enum PdfRepairLossKind
 
     /// <summary>Bytes before the file's header were dropped by a rebuild.</summary>
     LeadingBytes,
+
+    /// <summary>
+    /// Pages readers count were dropped from the page tree: kids that named no page, which readers count as pages with
+    /// nothing on them, or a page or a node the tree lists already, whose pages readers count again, which the tree derived
+    /// again leaves out. One loss a node and a reason, which counts the kids and the pages they held, and one for a node
+    /// naming as its kids an array the tree lists already; each names the first page it counts in the damaged tree.
+    /// </summary>
+    Page,
 }

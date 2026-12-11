@@ -7,7 +7,8 @@ namespace AdCodicem.Pdf.Repair;
 /// <summary>
 /// The remedy for a reference to an object the file lacks or could not read, in a conservative repair: the object that holds
 /// it, copied with each such reference left out of a dictionary and written <c>null</c> in an array, as a full rewrite writes
-/// it (ISO 32000-1, 7.3.10).
+/// it (ISO 32000-1, 7.3.10) — but in the array a page's <c>/Contents</c> holds, which lists streams only (7.7.3.3, Table 30),
+/// where it is left out: readers refuse a <c>null</c> there, and an array without it draws what the page still has (#840).
 /// </summary>
 internal static class ReferenceNulling
 {
@@ -60,9 +61,13 @@ internal static class ReferenceNulling
         return document.Reader.GetReferencePresence(reference.Id) != ObjectPresence.Defined;
     }
 
+    /// <summary>
+    /// Whether <paramref name="value"/> is, or holds among its direct values, a reference that names nothing the document
+    /// can read.
+    /// </summary>
     // The containers walked are direct values a parsed object holds, whose depth the reader bounds (PdfLimit.NestingDepth):
     // the recursion goes no deeper than the parser went.
-    private static bool Holds(PdfDocument document, PdfObject value) => value switch
+    internal static bool Holds(PdfDocument document, PdfObject value) => value switch
     {
         PdfReference reference => Dangles(document, reference),
         PdfDictionary dictionary => HoldsIn(document, dictionary),
@@ -110,6 +115,11 @@ internal static class ReferenceNulling
                 case PdfDictionary inner:
                     NullIn(document, inner, ref nulled);
                     break;
+                case PdfArray inner when key == PdfName.Contents:
+                    // Only a page's /Contents is an array — an annotation's and a signature's are strings —, and it lists the
+                    // page's content streams, one after the other.
+                    LeaveOut(document, inner, ref nulled);
+                    break;
                 case PdfArray inner:
                     NullIn(document, inner, ref nulled);
                     break;
@@ -121,6 +131,19 @@ internal static class ReferenceNulling
             foreach (var key in dropped)
             {
                 _ = dictionary.Remove(key);
+                nulled++;
+            }
+        }
+    }
+
+    /// <summary>Takes out of a page's content array each reference that dangles.</summary>
+    private static void LeaveOut(PdfDocument document, PdfArray contents, ref int nulled)
+    {
+        for (var index = contents.Count - 1; index >= 0; index--)
+        {
+            if (contents[index] is PdfReference reference && Dangles(document, reference))
+            {
+                contents.RemoveAt(index);
                 nulled++;
             }
         }
