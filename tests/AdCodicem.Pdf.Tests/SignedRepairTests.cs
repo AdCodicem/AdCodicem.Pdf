@@ -597,8 +597,10 @@ public sealed class SignedRepairTests
             .Which.Reason.Should().Be(PdfRepairExclusionReason.NeedsRebuild, "the signed revision's rows go on naming the broken stream");
         report.LeavesFaults.Should().BeTrue();
         report.Losses.Should().NotContain(loss => loss.Kind == PdfRepairLossKind.ObjectContent && loss.Description.Contains("dropped", StringComparison.Ordinal));
-        var appended = Encoding.Latin1.GetString(output.ToArray(), input.Length, (int)output.Length - input.Length);
-        System.Text.RegularExpressions.Regex.IsMatch(appended, "(?m)^6 0 obj").Should().BeFalse("object 6's row is the signed revision's");
+        report.Applied.Should().BeEmpty();
+        report.Revision.Should().BeNull("a repair that applies no remedy appends no revision (#863)");
+        report.BytesWritten.Should().Be(input.Length);
+        output.ToArray().Should().Equal(input, "the file is written as it is");
         using var repaired = PdfDocument.Open(output.ToArray());
         CoversItsRevision(repaired, 0);
         Conservative.Analyze(repaired, cancellationToken: Token).Remedies
@@ -648,6 +650,50 @@ public sealed class SignedRepairTests
         report.LeftAlone.Should().ContainSingle(exclusion => exclusion.Finding.RuleId == Validation.PdfValidationRuleIds.XRefObjectStreamBroken);
     }
 
+    [Fact]
+    public void A_member_an_update_places_in_an_object_stream_left_to_the_signed_revision_is_not_written_again()
+    {
+        // The update defines the signed revision's object stream again with 6 and a member of its own, 20, its header ending
+        // before the third object its /N declares. The stream's fault is left to the signed revision, and no other remedy asks
+        // for the index: the repair writes nothing, 20 included (#863).
+        var built = SignedFiles.Builder().WithObject(5, SignedFiles.Dictionary()).WithObject(6, "<< /Extra true >>").WithObject(7, "<< /Extra 7 >>")
+            .BuildWithXRefStream(1, compressedObjects: [6, 7]);
+        var signed = SignedFiles.Cover(built, built.Length);
+        var holder = int.Parse(System.Text.RegularExpressions.Regex.Match(Encoding.Latin1.GetString(signed), @"(\d+) 0 obj\s*<<\s*/Type /ObjStm").Groups[1].Value, CultureInfo.InvariantCulture);
+        var input = MemberUpdate(signed, holder);
+        using var document = PdfDocument.Open(input);
+        var output = new MemoryStream();
+
+        var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), output, cancellationToken: Token);
+
+        report.LeftAlone.Should().ContainSingle(exclusion => exclusion.Finding.RuleId == Validation.PdfValidationRuleIds.XRefObjectStreamBroken);
+        report.Applied.Should().BeEmpty();
+        report.Revision.Should().BeNull();
+        output.ToArray().Should().Equal(input, "nothing the report applies asks for a byte of its own");
+    }
+
+    [Fact]
+    public void A_member_an_update_places_in_an_object_stream_left_to_the_signed_revision_stays_out_of_an_update_another_remedy_writes()
+    {
+        // The update of the test above, with a stream, 21, whose /Length lies: the update writes it again, and leaves 20 where
+        // its row places it, no index written again (#863).
+        var built = SignedFiles.Builder().WithObject(5, SignedFiles.Dictionary()).WithObject(6, "<< /Extra true >>").WithObject(7, "<< /Extra 7 >>")
+            .BuildWithXRefStream(1, compressedObjects: [6, 7]);
+        var signed = SignedFiles.Cover(built, built.Length);
+        var holder = int.Parse(System.Text.RegularExpressions.Regex.Match(Encoding.Latin1.GetString(signed), @"(\d+) 0 obj\s*<<\s*/Type /ObjStm").Groups[1].Value, CultureInfo.InvariantCulture);
+        var input = MemberUpdate(signed, holder, lying: true);
+        using var document = PdfDocument.Open(input);
+        var output = new MemoryStream();
+
+        var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), output, cancellationToken: Token);
+
+        report.Applied.Should().ContainSingle().Which.Kind.Should().Be(PdfRepairRemedyKind.RecomputeStreamLength);
+        report.Revision.Should().Be(2, "the update follows the file's two revisions");
+        var appended = Encoding.Latin1.GetString(output.ToArray(), input.Length, (int)output.Length - input.Length);
+        System.Text.RegularExpressions.Regex.IsMatch(appended, "(?m)^21 0 obj").Should().BeTrue();
+        System.Text.RegularExpressions.Regex.IsMatch(appended, "(?m)^20 0 obj").Should().BeFalse("no index is written again to drop 20's row");
+    }
+
     /// <summary>
     /// <paramref name="signed"/>, then an update indexed by an uncompressed cross-reference stream, 31: object stream
     /// <paramref name="holder"/> defined again, its header ending after 6, its row <paramref name="shift"/> bytes from it, and
@@ -674,6 +720,54 @@ public sealed class SignedRepairTests
         Row(1, at, 0);
         text.Append(CultureInfo.InvariantCulture,
             $"31 0 obj\n<< /Type /XRef /Size 32 /Root 1 0 R /Prev {previous} /W [1 4 2] /Index [{holder} 1 20 2 30 2] /Length {rows.Length} >>\nstream\n{rows}\nendstream\nendobj\nstartxref\n{at}\n%%EOF\n");
+        return Encoding.Latin1.GetBytes(text.ToString());
+    }
+
+    /// <summary>
+    /// <paramref name="signed"/>, then an update indexed by an uncompressed cross-reference stream, 31: object stream
+    /// <paramref name="holder"/> defined again holding 6 and 20, its header ending before the third object its /N declares,
+    /// and 20's row naming it; with <paramref name="lying"/>, a stream, 21, whose /Length lies too.
+    /// </summary>
+    private static byte[] MemberUpdate(byte[] signed, int holder, bool lying = false)
+    {
+        var text = new StringBuilder(Encoding.Latin1.GetString(signed));
+        var previous = text.ToString()[(text.ToString().LastIndexOf("startxref", StringComparison.Ordinal) + "startxref".Length)..].Trim();
+        previous = previous[..previous.IndexOfAny(['\r', '\n'])];
+        var held = text.Length;
+        text.Append(CultureInfo.InvariantCulture, $"{holder} 0 obj\n{SignedHistory.Stream("6 0 20 19 << /Extra false >> << /New 1 >>", "/Type /ObjStm /N 3 /First 10").Replace("\\n", "\n", StringComparison.Ordinal)}\nendobj\n");
+        var stream = text.Length;
+
+        var catalog = text.Length;
+
+        if (lying)
+        {
+            text.Append("21 0 obj\n<< /Length 3 >>\nstream\nabcdefgh\nendstream\nendobj\n");
+            var root = System.Text.RegularExpressions.Regex.Match(Encoding.Latin1.GetString(signed), @"(?s)\n1 0 obj\s*<<(.*?)>>\s*endobj").Groups[1].Value;
+            catalog = text.Length;
+            text.Append(CultureInfo.InvariantCulture, $"1 0 obj\n<<{root} /Extra 21 0 R >>\nendobj\n");
+        }
+
+        var at = text.Length;
+        var rows = new StringBuilder();
+        void Row(int type, long field, int index) =>
+            rows.Append((char)type).Append((char)(field >> 24 & 0xFF)).Append((char)(field >> 16 & 0xFF)).Append((char)(field >> 8 & 0xFF)).Append((char)(field & 0xFF))
+                .Append((char)(index >> 8 & 0xFF)).Append((char)(index & 0xFF));
+        if (lying)
+        {
+            Row(1, catalog, 0);
+        }
+
+        Row(1, held, 0);
+        Row(2, holder, 1);
+
+        if (lying)
+        {
+            Row(1, stream, 0);
+        }
+
+        Row(1, at, 0);
+        text.Append(CultureInfo.InvariantCulture,
+            $"31 0 obj\n<< /Type /XRef /Size 32 /Root 1 0 R /Prev {previous} /W [1 4 2] /Index [{(lying ? "1 1 " : string.Empty)}{holder} 1 20 {(lying ? 2 : 1)} 31 1] /Length {rows.Length} >>\nstream\n{rows}\nendstream\nendobj\nstartxref\n{at}\n%%EOF\n");
         return Encoding.Latin1.GetBytes(text.ToString());
     }
 

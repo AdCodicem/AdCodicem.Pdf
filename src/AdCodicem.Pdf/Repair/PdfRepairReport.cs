@@ -60,7 +60,7 @@ public sealed class PdfRepairReport
     /// landed in; null for a rebuild, which writes one revision afresh, and for a conservative repair that appended nothing.
     /// </summary>
     /// <remarks>
-    /// A conservative repair that writes the index again — its plan holds a <see cref="PdfRepairRemedyKind.RebuildIndex"/>,
+    /// A conservative repair that writes the index again — it applies a <see cref="PdfRepairRemedyKind.RebuildIndex"/>,
     /// <see cref="PdfRepairRemedyKind.RecomputeSize"/> or <see cref="PdfRepairRemedyKind.AdoptCatalog"/> — appends a section
     /// that lists every object and names as previous only the newest revision a signature's byte range reaches the end of,
     /// the file's own chain being what the damage broke: the repaired file's history then holds that revision and the ones

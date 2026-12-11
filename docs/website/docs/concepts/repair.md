@@ -138,8 +138,11 @@ rows of a signed revision, which it keeps as they are written, and, in a file wh
 length of reading, a header too far to reach. What it read of an object stream the damage left readable only in part
 is written again in the update, each member an object of its own, so that no row it writes sends a reader into the broken
 stream's data, which each reader decodes its own way — but for a member a signed revision places, whose row the
-update keeps as written, still naming the broken stream: the report then leaves that stream's fault to a rebuild. In a
-signed file it
+update keeps as written, still naming the broken stream: the report then leaves that stream's fault to a rebuild, and
+where that leaves no fault the index answers, no index is written at all, nor anything else no applied remedy asks for.
+A member one of the reader's limits cut short, or left out of the index, stays where its row places it, neither dropped
+nor written again: what the reader holds of it is the limit's, and a read with the limit lifted finds it whole. In a
+signed file the update
 keeps the signed revisions in the chain, so that every signature still covers the revision it signed, and lists only what
 differs from the newest signed revision's own index;
 [`PdfRepairReport.Revision`](../reference/api/AdCodicem.Pdf.Repair.PdfRepairReport.md) says exactly what that section

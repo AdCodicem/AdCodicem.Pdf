@@ -388,6 +388,36 @@ public sealed class RepairTests
         System.Text.RegularExpressions.Regex.IsMatch(appended, "(?m)^[78] 0 obj").Should().BeFalse("what the limit left out is not written");
     }
 
+    [Fact]
+    public void A_member_of_a_broken_object_stream_a_guard_cut_is_neither_dropped_nor_written_again()
+    {
+        // Object 7 nests deeper than the limit lets the reader read: what the reader holds of it is the guard's, and the limit
+        // lifted reads it whole (#862).
+        var builder = Sound().WithObject(7, "<< /Deep [[[[[[[[[[[[1]]]]]]]]]]]] >>").WithObject(8, "<< /C 3 >>").WithObject(5, "<< /A 1 >>")
+            .WithObject(6, "<< /Type /Catalog /Pages 2 0 R /Extra [5 0 R 7 0 R 8 0 R] >>");
+        var input = builder.BuildWithXRefStream(6, compressedObjects: [7, 8, 5], objectStreamHeader: header => header[..header.LastIndexOf("5 ", StringComparison.Ordinal)] + "5 9999 ");
+        using var document = PdfDocument.Open(input, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxNestingDepth = 6 } });
+        var output = new MemoryStream();
+
+        var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), output, cancellationToken: Token);
+
+        report.Applied.Should().Contain(remedy => remedy.Finding.RuleId == PdfValidationRuleIds.XRefObjectStreamBroken);
+        var appended = Encoding.Latin1.GetString(output.ToArray(), input.Length, (int)output.Length - input.Length);
+        System.Text.RegularExpressions.Regex.IsMatch(appended, "(?m)^7 0 obj").Should().BeFalse("what the guard cut is not written as the object");
+        System.Text.RegularExpressions.Regex.IsMatch(appended, "(?m)^8 0 obj").Should().BeTrue("a member read whole is written again");
+        using var repaired = PdfDocument.Open(output.ToArray());
+        repaired.Reader.Index.TryGet(7, out var entry).Should().BeTrue();
+        entry.Kind.Should().Be(XRefEntryKind.Compressed, "the member stays where its row places it");
+        var deep = repaired.GetObject(new PdfObjectId(7, 0)).Should().BeOfType<PdfDictionary>().Which.Get(PdfName.Get("Deep"));
+
+        for (var depth = 0; depth < 12; depth++)
+        {
+            deep = deep.Should().BeOfType<PdfArray>().Which[0];
+        }
+
+        deep.Should().BeOfType<PdfInteger>("read without the limit, the member is whole");
+    }
+
     /// <summary>
     /// A file indexed by a cross-reference stream whose row for the page, object 3, leads to no object, so that a read rebuilds
     /// the index; twenty objects no row indexes, written before object stream 9, which holds 7, 8 and 5, its header placing 5
