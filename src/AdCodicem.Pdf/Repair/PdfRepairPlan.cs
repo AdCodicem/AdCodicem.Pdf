@@ -4,8 +4,9 @@ using AdCodicem.Pdf.Validation;
 namespace AdCodicem.Pdf.Repair;
 
 /// <summary>
-/// What a repair of a document will change, and what it will leave alone: every finding of the structural profile given
-/// one remedy, or the reason it is left alone (ADR 62). Made by <see cref="IPdfRepairer.Analyze"/>; nothing is written until
+/// What a repair of a document will change, and what it will leave alone: every finding of the structural profile the
+/// validation kept given one remedy, or the reason it is left alone, and the remedies that act on the whole document asked
+/// for by findings it counted past its cap (ADR 62, <see cref="Validation"/>). Made by <see cref="IPdfRepairer.Analyze"/>; nothing is written until
 /// <see cref="IPdfRepairer"/> applies it.
 /// </summary>
 /// <remarks>
@@ -32,10 +33,7 @@ public sealed class PdfRepairPlan
         LeftAlone = leftAlone;
     }
 
-    /// <summary>
-    /// Gets the remedies the plan will apply, in the order of the findings that justify them; those planned from the
-    /// validation's count of a rule, whose findings it did not keep, come last (<see cref="Validation"/>).
-    /// </summary>
+    /// <summary>Gets the remedies the plan will apply, in the order of the findings that justify them (<see cref="Validation"/>).</summary>
     public IReadOnlyList<PdfRepairRemedy> Remedies { get; }
 
     /// <summary>Gets the findings the plan leaves alone, each with its reason, in the order the validation gave them.</summary>
@@ -54,7 +52,10 @@ public sealed class PdfRepairPlan
     /// asks for one, the remedy names a finding of that rule made from the count, which locates nothing and is not among the
     /// validation's findings. Such a remedy repairs the findings past the cap too: the index written again drops every
     /// object the reader found it could not produce, and the page tree derived again attaches every page nothing reaches,
-    /// those the validation counted past its cap included, but for one whose remedy the caller took out.
+    /// those the validation counted past its cap included, but for one whose remedy the caller took out. A remedy planned
+    /// from a count comes after those the kept findings justify. In a document a signature covers a revision of, the index
+    /// written again from a count requires a rebuild (<see cref="PdfRepairRemedy.RequiresRebuild"/>): no finding places the
+    /// faults it answers, which may lie in the signed revision, whose section an update's index must go on naming.
     /// </para>
     /// <para>
     /// A remedy for one object — a reference nulled, a stream's length, an object reconstructed — needs its finding: one

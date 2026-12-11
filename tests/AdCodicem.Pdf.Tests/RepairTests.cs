@@ -1036,6 +1036,10 @@ public sealed class RepairTests
         var plan = Rebuild.Analyze(document, cancellationToken: Token);
 
         plan.Remedies.Should().NotBeEmpty();
+
+        // The validation keeps every finding here: a remedy planned from a count, whose findings all lie past the cap, names
+        // one it did not keep (A_page_tree_whose_every_finding_lies_past_the_cap_is_derived_again).
+        plan.Validation.SuppressedCount.Should().Be(0);
         plan.Remedies.Should().OnlyContain(remedy => plan.Validation.Findings.Contains(remedy.Finding));
         plan.Remedies.Select(remedy => remedy.Finding).Concat(plan.LeftAlone.Select(exclusion => exclusion.Finding))
             .Should().BeEquivalentTo(plan.Validation.Findings, "every finding has one remedy or one reason");

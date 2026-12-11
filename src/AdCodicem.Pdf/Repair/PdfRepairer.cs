@@ -217,23 +217,21 @@ public sealed class PdfRepairer : IPdfRepairer
             remedies.Add(new PdfRepairRemedy(kind, finding, revision, RemedyCatalog.Describe(kind), RemedyCatalog.LossOf(kind), signedFault, rebuild));
         }
 
-        PlanPastTheCap(validation, remedies, rebuild);
+        PlanPastTheCap(validation, remedies, signed, rebuild);
         LeaveOrphansOfASoundTree(remedies, leftAlone);
         return new PdfRepairPlan(document, version, validation, remedies.AsReadOnly(), leftAlone.AsReadOnly(), signed);
     }
 
     /// <summary>
-    /// Plans each remedy that acts on the whole document (<see cref="RemedyCatalog.ActsOnWholeDocument"/>) that a rule the
-    /// validation counted asks for, where none of the findings it kept did: every finding of that rule lies past the cap, as
-    /// the page tree's do behind a thousand references to nothing, which the profile judges first (#832). The remedy names a
-    /// finding of the rule that locates nothing, made from the count, and lands after those the kept findings justify.
+    /// Plans each remedy that acts on the whole document that a rule the validation counted asks for, where none of the
+    /// findings it kept did, as <see cref="PdfRepairPlan.Validation"/> says (#832).
     /// </summary>
     /// <remarks>
-    /// A remedy for one object needs its finding, and is not planned from a count: a repair of the repaired document, analyzed
-    /// again, applies it. The index written again from a count is not judged a signed revision's fault: no finding places it,
-    /// as none places a kept finding located by its object alone.
+    /// A remedy of the kind already planned, one only a rebuild applies included, stands for the count: the index's is one
+    /// act whichever finding asks for it, and the page tree's that requires a rebuild gathers the pages under a new root, which
+    /// a conservative derivation beside it would contradict.
     /// </remarks>
-    private static void PlanPastTheCap(PdfValidationReport validation, List<PdfRepairRemedy> remedies, bool rebuild)
+    private static void PlanPastTheCap(PdfValidationReport validation, List<PdfRepairRemedy> remedies, int? signed, bool rebuild)
     {
         foreach (var rule in ValidationProfile.Structural.Rules)
         {
@@ -249,7 +247,8 @@ public sealed class PdfRepairer : IPdfRepairer
                 default,
                 "The validation counted findings of this rule past the findings it keeps: the remedy acts on the whole document, whichever objects they concern.",
                 null);
-            remedies.Add(new PdfRepairRemedy(kind, finding, null, RemedyCatalog.Describe(kind), RemedyCatalog.LossOf(kind), forRebuild: rebuild));
+            var signedFault = RewritesIndex(kind) && signed is not null;
+            remedies.Add(new PdfRepairRemedy(kind, finding, null, RemedyCatalog.Describe(kind), RemedyCatalog.LossOf(kind), signedFault, rebuild));
         }
     }
 

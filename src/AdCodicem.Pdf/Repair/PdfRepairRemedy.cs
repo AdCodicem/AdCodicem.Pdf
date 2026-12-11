@@ -31,9 +31,8 @@ public sealed class PdfRepairRemedy
     public PdfRepairRemedyKind Kind { get; }
 
     /// <summary>
-    /// Gets the finding of the structural profile that justifies the remedy: one of the validation's, or, for a remedy that
-    /// acts on the whole document whose every finding lies past the validation's cap, one made from its count, which locates
-    /// nothing (<see cref="PdfRepairPlan.Validation"/>).
+    /// Gets the finding of the structural profile that justifies the remedy: one the validation kept, or one made from its
+    /// count of a rule (<see cref="PdfRepairPlan.Validation"/>).
     /// </summary>
     public PdfValidationFinding Finding { get; }
 

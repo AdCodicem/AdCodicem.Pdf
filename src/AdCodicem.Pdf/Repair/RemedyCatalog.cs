@@ -103,9 +103,8 @@ internal static class RemedyCatalog
 
     /// <summary>
     /// Whether a remedy of <paramref name="kind"/> acts on the whole document, whichever finding of its rules asks for it: the
-    /// page tree derived again, and the index written again. Such a remedy is planned from the rules the validation counted,
-    /// so that one whose every finding lies past the validation's cap is planned all the same (#832); a remedy for one object
-    /// needs its finding.
+    /// page tree derived again, and the index written again, which are planned from the validation's counts
+    /// (<see cref="PdfRepairPlan.Validation"/>).
     /// </summary>
     public static bool ActsOnWholeDocument(PdfRepairRemedyKind kind) =>
         kind is PdfRepairRemedyKind.RederivePageTree or PdfRepairRemedyKind.RebuildIndex;
