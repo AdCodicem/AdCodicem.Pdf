@@ -507,7 +507,10 @@ internal sealed class ValidationContext
     /// <param name="profile">The profile the rules came from.</param>
     /// <param name="skipped">The profile's rules that did not run; none when null.</param>
     public PdfValidationReport ToReport(ValidationProfile profile, IReadOnlyList<string>? skipped = null) =>
-        new(profile, _findings, _ruleIds, _errors, _warnings, _information, _suppressed, skipped ?? []);
+        new(profile, _findings, _ruleIds, _errors, _warnings, _information, _suppressed, skipped ?? [])
+        {
+            PageTreeLostToIndex = _pageTree?.LostToIndex == true,
+        };
 
     /// <summary>
     /// Counts <paramref name="findings"/> findings of <paramref name="rule"/>, kept or not, under its identifier and at its

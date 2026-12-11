@@ -77,6 +77,13 @@ public sealed class PdfValidationReport
     public int SuppressedCount { get; }
 
     /// <summary>
+    /// Gets a value indicating whether the index holds in use part of the page tree the reader could not produce — its root, a
+    /// node, or a node's array of kids —, as the validation's walk of the tree found: the repair derives the tree again where
+    /// pages nothing reaches are found beside it (#865).
+    /// </summary>
+    internal bool PageTreeLostToIndex { get; init; }
+
+    /// <summary>
     /// Gets a value indicating whether any finding is an error: the reader cannot vouch that it reads the document
     /// as it was written.
     /// </summary>

@@ -350,7 +350,8 @@ public class StreamRuleTests
             + "5 0 obj\n<< /Type /ObjStm /N 2 /First 9 /Length " + Members.Length.ToString(System.Globalization.CultureInfo.InvariantCulture) + " >>\nstream\n" + Members + "\nendstream\nendobj\n";
         using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text));
 
-        new PdfValidator().Validate(document);
+        // The orphan rule reads every object the rebuilt index holds, the member among them.
+        WithoutOrphanRule.Validator.Validate(document);
 
         document.WasRepaired.Should().BeTrue();
         document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.ObjectStreamMemberStream);

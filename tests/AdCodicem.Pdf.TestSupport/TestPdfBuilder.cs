@@ -179,12 +179,16 @@ public sealed class TestPdfBuilder
         ];
     }
 
-    /// <summary>Appends an incremental update that redefines objects, as a real editor would.</summary>
+    /// <summary>
+    /// Appends an incremental update that redefines objects, as a real editor would, and frees those
+    /// <paramref name="freed"/> names, each under the next generation.
+    /// </summary>
     public static byte[] AppendIncrementalUpdate(
         byte[] original,
         int rootNumber,
         (int Number, string Body)[] updates,
-        bool pointPreviousAtSelf = false)
+        bool pointPreviousAtSelf = false,
+        int[]? freed = null)
     {
         using var writer = new Writer();
         writer.WriteRaw(original);
@@ -205,6 +209,12 @@ public sealed class TestPdfBuilder
         {
             writer.WriteLine($"{number} 1");
             writer.WriteRaw(Encoding.ASCII.GetBytes($"{offset:D10} {0:D5} n \n"));
+        }
+
+        foreach (var number in freed ?? [])
+        {
+            writer.WriteLine($"{number} 1");
+            writer.WriteRaw(Encoding.ASCII.GetBytes($"{0:D10} {1:D5} f \n"));
         }
 
         writer.WriteLine("trailer");

@@ -1084,6 +1084,9 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// <summary>Where the dictionaries after the <c>trailer</c> keywords the last rebuild's scan met start (<see cref="ScannedTrailerKeywords"/>).</summary>
     private List<long>? _scannedTrailerKeywords;
 
+    /// <summary>Whether the last rebuild could not apply all that older sections free (<see cref="FreeingIncomplete"/>).</summary>
+    private bool _freeingIncomplete;
+
     /// <summary>
     /// How many times a load answered null because the object was being loaded already, or because the object
     /// stream holding it was: that null says nothing of the object, and is not cached (#51).
@@ -2748,6 +2751,14 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// the revision history of a rebuilt index is reconstructed from (M04). Empty where the index was not rebuilt.
     /// </summary>
     internal IReadOnlyList<long> ScannedTrailerKeywords => _scannedTrailerKeywords ?? [];
+
+    /// <summary>
+    /// Gets a value indicating whether the last rebuild could not apply all that the cross-reference sections free
+    /// (<see cref="FreeWhatLaterSectionsFreed"/>): a section it read again did not read whole — its rows broken off, data a
+    /// guard or the file cut short —, which ends the reading, or <see cref="PdfReaderLimits.MaxXRefSectionCount"/> left out
+    /// streams the scan found. An object an older section deleted may then stand in the rebuilt index.
+    /// </summary>
+    internal bool FreeingIncomplete => _freeingIncomplete;
 
     /// <summary>
     /// Determines whether object <paramref name="number"/>, as it was read, is a stream whose length the file did not
