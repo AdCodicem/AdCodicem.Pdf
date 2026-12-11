@@ -104,6 +104,7 @@ jobs:
       # Each test's duration is kept as a CTRF report: the margin under the corpus's time budget, 20 s for each operation
       # on a document (#193), measured on GitHub's runners rather than inferred from a sandbox's.
       - name: Acceptance tests
+        id: acceptance
         run: |
           dotnet test --project tests/AdCodicem.Pdf.Tests/AdCodicem.Pdf.Tests.csproj -c Release \
             -- --report-xunit-ctrf --report-xunit-ctrf-filename acceptance.ctrf.json --results-directory TestResults
@@ -117,15 +118,21 @@ jobs:
           if-no-files-found: warn
 
       # The images the referee containers run (RefereeImagesTests holds this list to them), pulled before the tests
-      # so a slow registry fails this bounded step rather than a container's start-up.
+      # so a slow registry fails this bounded step rather than a container's start-up. The referees judge the remote
+      # documents whether or not an acceptance test failed: what qpdf and poppler say of a repaired damaged document
+      # (M05) is not hidden behind a failure of the library's own tests.
       - name: Pull the referee images
+        id: pull
+        if: ${{ !cancelled() && steps.acceptance.outcome != 'skipped' }}
         timeout-minutes: 5
         run: |
           docker pull alpine:3.21
           docker pull verapdf/cli:v1.30.4@sha256:33c75662a7e35b4984b1debb67b6be92aaa7831137d3b78f555f67662f8e2733
 
       # About 29 minutes before #669 put every update and every 2.0 rewrite to poppler and pikepdf as well.
+      # Not after a failed pull: every referee would fail to start, and say less than the pull's own failure does.
       - name: Referee checks
+        if: ${{ !cancelled() && steps.pull.outcome == 'success' }}
         timeout-minutes: 50
         # Docker is on the runner: a referee that fails to start fails the run (ADR 27).
         env:
