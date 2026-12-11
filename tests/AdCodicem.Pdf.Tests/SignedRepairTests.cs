@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Objects;
 using AdCodicem.Pdf.Repair;
 
 namespace AdCodicem.Pdf.Tests;
@@ -130,6 +131,78 @@ public sealed class SignedRepairTests
         report.Applied.Should().NotContain(remedy => remedy.Kind == kind);
         report.LeftAlone.Should().Contain(exclusion => exclusion.Reason == PdfRepairExclusionReason.NeedsRebuild && exclusion.Remedy!.Kind == kind);
         output.ToArray().AsSpan(0, input.Length).SequenceEqual(input).Should().BeTrue("the signed bytes are kept");
+    }
+
+    [Fact]
+    public void An_index_written_again_from_a_count_is_left_to_a_rebuild_in_a_signed_document()
+    {
+        // After the signed revision, more updates, each giving a /Size too high, than the validation keeps findings, then one
+        // whose /Size leaves objects in use above it: that one is counted past the cap, and no finding places it, so the
+        // conservative repair cannot tell it from a fault the signed revision holds.
+        var updates = new Validation.PdfValidatorOptions().FindingCapacity + 1;
+        var input = new MemoryStream();
+        input.Write(SignedHistory.Signed());
+
+        for (var update = 0; update <= updates; update++)
+        {
+            var text = Encoding.Latin1.GetString(input.ToArray());
+            var at = text.LastIndexOf("startxref\n", StringComparison.Ordinal) + "startxref\n".Length;
+            var previous = long.Parse(text.AsSpan(at, text.IndexOf('\n', at) - at), CultureInfo.InvariantCulture);
+            var position = input.Position;
+            input.Write("900 0 obj\n<< >>\nendobj\n"u8);
+            var section = input.Position;
+            input.Write(Encoding.ASCII.GetBytes(string.Create(
+                CultureInfo.InvariantCulture,
+                $"xref\n900 1\n{position:D10} 00000 n \ntrailer\n<< /Size {(update < updates ? 2000 : 3)} /Root 1 0 R /Prev {previous} >>\nstartxref\n{section}\n%%EOF\n")));
+        }
+
+        using var document = PdfDocument.Open(input.ToArray());
+        var plan = Conservative.Analyze(document, cancellationToken: Token);
+        plan.Validation.Contains(Validation.PdfValidationRuleIds.XRefObjectPastSize).Should().BeTrue();
+        plan.Validation.Findings.Should().NotContain(finding => finding.RuleId == Validation.PdfValidationRuleIds.XRefObjectPastSize);
+
+        var report = Conservative.Apply(plan, new MemoryStream(), cancellationToken: Token);
+
+        plan.Remedies.Should().ContainSingle(remedy => remedy.Kind == PdfRepairRemedyKind.RebuildIndex)
+            .Which.RequiresRebuild.Should().BeTrue("no finding says the fault lies after the signed revision");
+        report.Applied.Should().NotContain(remedy => remedy.Kind == PdfRepairRemedyKind.RebuildIndex);
+        report.LeftAlone.Should().Contain(exclusion =>
+            exclusion.Reason == PdfRepairExclusionReason.NeedsRebuild && exclusion.Remedy!.Kind == PdfRepairRemedyKind.RebuildIndex);
+    }
+
+    [Fact]
+    public void A_page_tree_derived_again_from_a_count_lands_in_an_update_after_the_signed_revision()
+    {
+        // An update after the signed revision whose page tree lies about its count, behind more references to nothing than the
+        // validation keeps findings: the tree is derived again from the count, in the update, as one a kept finding asks for.
+        var references = new Validation.PdfValidatorOptions().FindingCapacity + 10;
+        var objects = new StringBuilder()
+            .Append(CultureInfo.InvariantCulture, $"1: {SignedHistory.Catalog(entries: "/Extra 900 0 R ")}\n")
+            .Append("2: << /Type /Pages /Kids [3 0 R] /Count 7 >>\n")
+            .Append("900: [").AppendJoin(' ', Enumerable.Range(1000, references).Select(number => $"{number} 0 R")).Append("]\n");
+
+        for (var index = 0; index < references; index++)
+        {
+            objects.Append(CultureInfo.InvariantCulture, $"{1000 + index}: [{10_000 + index} 0 R]\n");
+        }
+
+        var input = SignedHistory.Update(SignedHistory.Signed(), objects.ToString());
+        using var document = PdfDocument.Open(input);
+        var plan = Conservative.Analyze(document, cancellationToken: Token);
+        plan.Validation.Findings.Should().NotContain(finding => finding.RuleId.StartsWith("page-tree.", StringComparison.Ordinal));
+
+        var output = new MemoryStream();
+
+        // Not through Repair: the ten references to nothing past the cap are left to a repair of the repaired document.
+        var report = Conservative.Apply(plan, output, cancellationToken: Token);
+
+        using var repaired = PdfDocument.Open(output.ToArray());
+        plan.Remedies.Should().ContainSingle(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree)
+            .Which.RequiresRebuild.Should().BeFalse("the tree is derived again in the update, whatever revision it lies in");
+        report.Applied.Should().ContainSingle(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree);
+        repaired.Trailer.GetDictionary(PdfName.Root).GetDictionary(PdfName.Pages).GetInteger(PdfName.Count)
+            .Should().Be(1);
+        CoversItsRevision(repaired, 0);
     }
 
     [Fact]

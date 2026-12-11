@@ -101,6 +101,14 @@ internal static class RemedyCatalog
         return answer.Kind.HasValue;
     }
 
+    /// <summary>
+    /// Whether a remedy of <paramref name="kind"/> acts on the whole document, whichever finding of its rules asks for it: the
+    /// page tree derived again, and the index written again, which are planned from the validation's counts
+    /// (<see cref="PdfRepairPlan.Validation"/>).
+    /// </summary>
+    public static bool ActsOnWholeDocument(PdfRepairRemedyKind kind) =>
+        kind is PdfRepairRemedyKind.RederivePageTree or PdfRepairRemedyKind.RebuildIndex;
+
     /// <summary>Whether a remedy of <paramref name="kind"/> needs bytes of the file to move, which only a rebuild can do.</summary>
     public static bool NeedsRebuild(PdfRepairRemedyKind kind) => kind == PdfRepairRemedyKind.RewriteHeader;
 

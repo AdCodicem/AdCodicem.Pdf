@@ -49,6 +49,23 @@ The rule runs the other way too: a change no finding justifies is not made. The 
 change. A damage the validator does not report cannot be repaired until a rule reports it, which is why each remedy
 added later comes with its rule ([Validation rules](../reference/validation-rules.md)).
 
+### Findings past the validation's cap
+
+A validation keeps a bounded number of findings, and counts the rest
+([`FindingCapacity`](../reference/api/AdCodicem.Pdf.Validation.PdfValidatorOptions.md)). A file damaged everywhere can
+have more findings than the plan sees one by one. Two remedies act on the whole document, and so are planned from the
+rules the validation counted, whether or not it kept their findings: writing the index again, and deriving the page tree
+again. A file whose thousand dangling references come before a page tree that lies about its count still gets its tree
+derived again. Only such a remedy whose findings all lie past the cap names a finding built from the count, a finding of
+its rule with no place in the file; one with a finding kept names that finding. In a signed document, an index written
+again from a count is left to a rebuild: no finding says whether the faults lie in a signed revision, which an update
+must keep.
+
+A remedy for one object needs its finding: a reference nulled, a stream's length, an object reconstructed. One whose
+finding lies past the cap is not applied. The plan's validation says how many findings it did not keep, and a repair of
+the repaired document applies the rest.
+[`PdfRepairPlan.Validation`](../reference/api/AdCodicem.Pdf.Repair.PdfRepairPlan.md) states the rule.
+
 ### What a repair leaves alone, and why
 
 A finding without a remedy is listed with its
@@ -107,7 +124,7 @@ Two guarantees follow from it:
 - **A sound document comes out unchanged.** When the plan holds no remedy, the output is the input, byte for byte, and
   the report is empty.
 - **A repaired document needs no repair again.** Analyzed again, it gives a plan with no remedy, except those only a
-  rebuild applies.
+  rebuild applies, and those for one object whose findings lay past the validation's cap (see above).
 
 The price is what an update cannot do. A remedy that needs bytes to move — junk before the header, a header that does not
 start the file — cannot land in an update: the report leaves its finding alone and says that a rebuild would apply it.
