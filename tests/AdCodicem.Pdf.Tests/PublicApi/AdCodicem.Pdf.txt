@@ -719,6 +719,7 @@ namespace AdCodicem.Pdf.Repair
         Definition = 3,
         UnreferencedObjects = 4,
         LeadingBytes = 5,
+        Page = 6,
     }
     public enum PdfRepairMode
     {
