@@ -681,12 +681,12 @@ public class StreamRuleTests
 
     [Theory]
     [InlineData(false, 1)]
-    [InlineData(true, 3)]
+    [InlineData(true, 2)]
     public void A_hidden_ends_decodings_count_toward_the_content_check(bool checksumWrong, int decodings)
     {
         // Flate data followed by white space that only a hidden length says is the data's: the check decodes it once to tell
-        // whether its body ends there, and, where its checksum disagrees, once more without the white space, then once as
-        // the step: each decoding is weighed.
+        // whether its body ends there, and, where its checksum disagrees, once more without the white space; the step takes
+        // the first decoding's outcome rather than decoding the same data a third time (#828): each decoding is weighed.
         var data = Encoding.Latin1.GetBytes(FlateData(new string('q', 10_000)));
 
         if (checksumWrong)
@@ -697,6 +697,56 @@ public class StreamRuleTests
         var stream = new PdfStream(Dictionaries.Of((PdfName.Filter, PdfName.FlateDecode)), new HiddenEndData([.. data, .. "  \n"u8.ToArray()]));
 
         PdfFilterPipeline.Check(stream, new PdfDiagnostics(), out _, out _).Should().Be(decodings * 10_000L);
+    }
+
+    [Fact]
+    public void A_hidden_end_whose_deflate_body_runs_on_weighs_both_decodings()
+    {
+        // Flate data that lost its tail, followed by white space only a hidden length says is the data's: the check decodes
+        // it once to tell whether its body ends there, which it does not — the white space read as deflate data —, then the
+        // step decodes it without the white space: each decoding is weighed.
+        var whole = Encoding.Latin1.GetBytes(FlateData(string.Join(' ', Enumerable.Range(0, 5_000))));
+        var cut = whole[..(whole.Length / 2)];
+        FlateFilter.TryDecode(cut, out var decoded, out _, out var ending, out _, out _, int.MaxValue).Should().BeTrue();
+        ending.Should().Be(FlateEnding.TailLost);
+        decoded.Should().NotBeEmpty();
+        byte[] hiddenEnd = [.. cut, .. "  \n"u8.ToArray()];
+        FlateFilter.TryDecode(hiddenEnd, out var first, out _, out _, out _, out _, int.MaxValue).Should().BeTrue();
+        var stream = new PdfStream(Dictionaries.Of((PdfName.Filter, PdfName.FlateDecode)), new HiddenEndData(hiddenEnd));
+
+        PdfFilterPipeline.Check(stream, new PdfDiagnostics(), out _, out _).Should().Be((long)first.Length + decoded.Length);
+    }
+
+    [Fact]
+    public void A_hidden_ends_line_ending_search_runs_once_for_the_step_and_once_without_the_white_space()
+    {
+        // Incompressible data, whose deflate body holds many line feeds and carriage returns, its checksum flipped: each
+        // decoding of it searches every end-of-line edit, the costliest part of it. The check decodes it once to tell whether
+        // its body ends before the white space, and once without the white space; the step takes the first's outcome rather
+        // than searching the same data a third time (#828).
+        var random = new Random(828);
+        var content = new byte[20_000];
+        random.NextBytes(content);
+        var compressed = new MemoryStream();
+
+        using (var zlib = new ZLibStream(compressed, CompressionLevel.Optimal, leaveOpen: true))
+        {
+            zlib.Write(content);
+        }
+
+        byte[] data = [.. compressed.ToArray()];
+        data[^1] ^= 0xFF;
+        byte[] hiddenEnd = [.. data, .. "  \n"u8.ToArray()];
+        var stream = new PdfStream(Dictionaries.Of((PdfName.Filter, PdfName.FlateDecode)), new HiddenEndData(hiddenEnd));
+        PdfFilterPipeline.Check(stream, new PdfDiagnostics(), out _, out _);
+        FlateFilter.TryDecode(data, out _, out _, out var ending, out _, out _, int.MaxValue).Should().BeTrue();
+        ending.Should().Be(FlateEnding.ChecksumMismatch, "no edit makes the checksum agree, so every candidate is searched");
+
+        var one = Allocations.Least(() => FlateFilter.TryDecode(hiddenEnd, out _, out _, out _, out _, out _, int.MaxValue), out _);
+        var checking = Allocations.Least(() => PdfFilterPipeline.Check(stream, new PdfDiagnostics(), out _, out _), out var produced);
+
+        produced.Should().Be(2L * content.Length);
+        checking.Should().BeLessThan(one * 9 / 4, "two decodings search, not three: a third, keeping nothing, would add some two fifths");
     }
 
     /// <summary>Stream data whose end a guard hides, as a search took it up to an <c>endstream</c> nothing confirmed.</summary>

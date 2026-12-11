@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.ExceptionServices;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
@@ -20,7 +21,8 @@ internal sealed partial class PdfFileReader
     /// are none, nothing is read —, and the sections the chain found are read again, newest first as it read them, until each
     /// is decided. Where it did not, every object the rebuild defines is asked about, and the cross-reference streams the
     /// rebuild's scan found are read, newest first in the order of the file, the newest
-    /// <see cref="PdfReaderLimits.MaxXRefSectionCount"/> of them; a classic table the scan found has no start it records,
+    /// <see cref="PdfReaderLimits.MaxXRefSectionCount"/> of them — where the reading would go on past them, the guard reports
+    /// <see cref="PdfDiagnosticCodes.LimitXRefSectionCount"/> at the newest stream it leaves out —; a classic table the scan found has no start it records,
     /// and frees nothing. A table is lexed as the revision history lexes one (<see cref="RevisionDefinitions.ReadTableRows"/>),
     /// within <see cref="PdfReaderLimits.MaxXRefSectionLength"/>; a stream is the object the rebuilt index serves where the
     /// section lies, read as any object is, its data decoded apart, reporting nothing and throwing at no guard
@@ -45,7 +47,8 @@ internal sealed partial class PdfFileReader
     private ExceptionDispatchInfo? FreeWhatLaterSectionsFreed()
     {
         HashSet<int>? asked = null;
-        var sections = _structure.ChainRead ? ChainSectionsAsked(out asked) : ScannedStreams();
+        var hidden = -1L;
+        var sections = _structure.ChainRead ? ChainSectionsAsked(out asked) : ScannedStreams(out hidden);
         ExceptionDispatchInfo? reached = null;
 
         if (sections.Count == 0)
@@ -56,6 +59,7 @@ internal sealed partial class PdfFileReader
         var served = ServedStreams(sections);
         var definitions = new RevisionDefinitions(this, RevisionBoundaries.Unknown);
         var sink = new FreedRows(this, asked);
+        var exhausted = true;
 
         foreach (var section in sections)
         {
@@ -83,7 +87,28 @@ internal sealed partial class PdfFileReader
 
             if (!sink.Commit(whole))
             {
+                exhausted = false;
                 break;
+            }
+        }
+
+        // The reading would have gone on to the newest stream the section count's guard left out — every object the rebuild
+        // defines is asked about, which none decides all of, so only a stream that does not read whole ends it early: what
+        // that stream and the older ones free is not applied, which the guard reports (invariant 12).
+        if (exhausted && hidden >= 0)
+        {
+            try
+            {
+                ReachLimit(
+                    PdfLimit.XRefSectionCount,
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"The rebuild's scan found more than {CountText.Of(Guard.Bound(PdfLimit.XRefSectionCount), "cross-reference stream", "cross-reference streams")}; what the older ones free was not applied."),
+                    hidden);
+            }
+            catch (PdfLimitExceededException exception)
+            {
+                reached ??= ExceptionDispatchInfo.Capture(exception);
             }
         }
 
@@ -140,6 +165,10 @@ internal sealed partial class PdfFileReader
     /// Gives the cross-reference streams the scan found, newest first, within the section count's bound: each may free unless
     /// a trailer the file gives names a stream through <c>/XRefStm</c>.
     /// </summary>
+    /// <param name="hidden">
+    /// Where the newest stream the bound leaves out starts; -1 when it leaves none out, or when no stream the scan found may
+    /// free, and the streams left out would free nothing either.
+    /// </param>
     /// <remarks>
     /// A trailer that gives <c>/XRefStm</c> makes the file a hybrid one, whose streams hold what its tables' free rows stand
     /// for: no stream the scan found frees in it, since the scan cannot tell which stream a table names — a writer's offset
@@ -147,7 +176,7 @@ internal sealed partial class PdfFileReader
     /// trailer gives the key where any trailer the rebuild merged does: a cross-reference stream's dictionary gives the rebuild
     /// none of it, and a table's trailer gives every key it holds.
     /// </remarks>
-    private List<SectionToRead> ScannedStreams()
+    private List<SectionToRead> ScannedStreams(out long hidden)
     {
         var streams = ScannedCrossReferenceStreams;
         var bound = Guard.Bound(PdfLimit.XRefSectionCount);
@@ -159,6 +188,7 @@ internal sealed partial class PdfFileReader
             sections.Add(new SectionToRead(streams[s], Stream: true, mayFree));
         }
 
+        hidden = mayFree && streams.Count > bound ? streams[streams.Count - 1 - bound] : -1;
         return sections;
     }
 
