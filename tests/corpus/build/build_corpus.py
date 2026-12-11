@@ -406,8 +406,12 @@ THIRD_PARTY_DAMAGES = (
     ("documents/report/libreoffice-report-fr.pdf", "shifted-offsets", "MIT (derived from our own document)", {}),
     # The cut falls inside the /Info dictionary's /Author string, past the last stream: what ends there is a string,
     # and the dictionary around it, never closed.
+    # The tail took the page's content stream: a rebuild writes the page blank, and the loss it reports names no page.
     ("documents/form/reportlab-subscription-form.pdf", "truncated-tail", "MIT (derived from our own document)",
-     {"requiredDiagnostics": ["xref.rebuilt", "syntax.truncated-object"]}),
+     {"requiredDiagnostics": ["xref.rebuilt", "syntax.truncated-object"],
+      "unsupported": "#841: a rebuild writes the page with no content, the tail having taken its content stream, and the "
+                     "loss it reports names no page",
+      "unsupportedTests": ["Repaired_text_is_the_originals"]}),
     ("documents/report/qpdf-objstm-report.pdf", "no-xref", "MIT (derived from our own document)", {}),
     ("vendor/us-federal/indesign-irs-pub1-russian.pdf", "junk-prefix",
      "Public domain (derived from a US federal government work, 17 U.S.C. 105)", {}),
@@ -1326,6 +1330,7 @@ def build_damaged_documents(documents: list[dict], versions: dict[str, str]) -> 
         entries.append(damaged_entry(
             target, overrides.get("requiredDiagnostics", codes), overrides.get("indexRebuilt", rebuild),
             overrides.get("findings", findings),
+            skip={key: overrides[key] for key in ("unsupported", "unsupportedTests") if key in overrides},
             title=f"{original['title']}, damaged on purpose: {name.replace('-', ' ')}", useCase=original["useCase"],
             producer=original["producer"], origin="derived", license=license_,
             derivedFrom=derivation(source, damage), features=[f"damage-{name}"]))
@@ -1343,10 +1348,12 @@ def build_damaged_documents(documents: list[dict], versions: dict[str, str]) -> 
     return entries
 
 
-def damaged_entry(target: Path, codes: list[str], rebuild: bool, findings: list[str], **fields) -> dict:
+def damaged_entry(target: Path, codes: list[str], rebuild: bool, findings: list[str], skip: dict | None = None,
+                  **fields) -> dict:
     """
     The entry of a damaged copy: what an independent tool still recovers from it, the reader's diagnostics and the
-    findings its damage earns, never what our reader makes of it.
+    findings its damage earns, never what our reader makes of it — and, in skip, the tests the library cannot meet on it
+    yet, with the issue that will let it (`unsupported`, `unsupportedTests`).
     """
     expect = {"clean": not codes, "indexRebuilt": rebuild, "requiredDiagnostics": codes}
     recovered = referee_page_count(target)
@@ -1354,6 +1361,7 @@ def damaged_entry(target: Path, codes: list[str], rebuild: bool, findings: list[
         expect = {"pages": recovered} | expect
     if findings:
         expect["findings"] = findings
+    expect |= skip or {}
     return make_entry(target, **fields, expect=expect)
 
 

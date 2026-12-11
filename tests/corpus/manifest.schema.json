@@ -541,7 +541,7 @@
         },
         "unsupportedTests": {
           "type": "array",
-          "description": "The acceptance tests the unsupported reason concerns, by method name: only they skip the document, and every other test holds it to its expectations. A test that no longer exists fails CorpusManifestSchemaTests.",
+          "description": "The acceptance tests the unsupported reason concerns, by method name, of the unit suite or of the integration suite's referee checks: only they skip the document, and every other test holds it to its expectations. A test that no longer exists fails CorpusManifestSchemaTests.",
           "minItems": 1,
           "items": {
             "type": "string",

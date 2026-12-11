@@ -247,6 +247,28 @@ public static class Corpus
         PathsWhere(document => document.Origin == "remote" && !document.Expect.Encrypted
             && document.Features.Any(feature => feature.StartsWith("signed-", StringComparison.Ordinal)));
 
+    /// <summary>
+    /// Gets the signatures pyHanko lists in <paramref name="document"/>: its own, or, for a damaged twin that appends to the
+    /// original it is derived from after that original's signatures — the feature <c>damage-after-signature</c> —, the
+    /// original's, which pyHanko lists in the bytes the twin starts with where it cannot read the twin itself. Null where
+    /// the manifest records none.
+    /// </summary>
+    /// <remarks>
+    /// What a test holds a signed document to rests on the manifest, never on the library's own discovery: a regression of
+    /// that discovery would otherwise take the document out of every test that a signature changes the course of.
+    /// </remarks>
+    public static CorpusSignature[]? SignaturesOf(CorpusDocument document) =>
+        document.Expect.Signatures
+        ?? (document.Features.Contains("damage-after-signature") && document.DerivedFrom is { } derived ? Get(derived.File).Expect.Signatures : null);
+
+    /// <summary>
+    /// Whether the manifest records, among <paramref name="document"/>'s signatures (<see cref="SignaturesOf"/>), a
+    /// certification's DocMDP permission or a field lock: what M04's write guard protects, so that a change it covers is
+    /// written only where the caller insists.
+    /// </summary>
+    public static bool Locks(CorpusDocument document) =>
+        SignaturesOf(document) is { } signatures && signatures.Any(signature => signature.DocMdp is not null || signature.FieldMdp is not null);
+
     /// <summary>Returns the manifest entry for a relative path.</summary>
     public static CorpusDocument Get(string file) =>
         Documents.FirstOrDefault(document => document.File == file)

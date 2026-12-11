@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Validation;
@@ -20,7 +21,7 @@ namespace AdCodicem.Pdf.Tests;
 /// fetched or not, and gives an editor the same rules as the tests. It cannot see across entries — a file
 /// listed twice, an archive pinned two ways —: those stay with the code.
 /// </remarks>
-public class CorpusManifestSchemaTests
+public partial class CorpusManifestSchemaTests
 {
     private static readonly Lazy<JsonSchema> Schema = new(() => JsonSchema.FromText(File.ReadAllText(SchemaPath)));
 
@@ -256,12 +257,22 @@ public class CorpusManifestSchemaTests
     public void Every_test_a_skip_names_is_an_acceptance_test_of_the_suite()
     {
         // A name the schema's pattern accepts but no test has would skip nothing, and a renamed test would quietly
-        // start holding the document to what its reason excuses: both are caught here.
+        // start holding the document to what its reason excuses: both are caught here. The referee checks of the
+        // integration suite, which this one does not reference, are read from their sources.
         var tests = typeof(CorpusManifestSchemaTests).Assembly.GetTypes()
             .SelectMany(type => type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
             .Where(method => method.GetCustomAttribute<FactAttribute>() is not null)
             .Select(method => method.Name)
             .ToHashSet(StringComparer.Ordinal);
+        var integration = Path.Combine(FeatureTables.RepositoryRoot, "tests", "AdCodicem.Pdf.IntegrationTests");
+
+        foreach (var source in Directory.EnumerateFiles(integration, "*.cs"))
+        {
+            foreach (Match match in RefereeTest().Matches(File.ReadAllText(source)))
+            {
+                tests.Add(match.Groups[1].Value);
+            }
+        }
 
         foreach (var document in Corpus.Documents)
         {
@@ -828,6 +839,10 @@ public class CorpusManifestSchemaTests
         [.. type.GetFields(BindingFlags.Public | BindingFlags.Static)
             .Where(field => field.IsLiteral && field.FieldType == typeof(string))
             .Select(field => (string)field.GetRawConstantValue()!)];
+
+    /// <summary>A test method of the integration suite: <c>[Fact]</c> or <c>[Theory]</c>, then its other attributes, then its name.</summary>
+    [GeneratedRegex(@"\[(?:Fact|Theory)\b[^\]]*\]\s*(?:\[[^\]]*\]\s*)*public\s+(?:async\s+Task|void)\s+([A-Za-z0-9_]+)\s*\(", RegexOptions.CultureInvariant)]
+    private static partial Regex RefereeTest();
 }
 
 /// <summary>Small edits on a manifest entry, so that each case reads as the one mistake it makes.</summary>

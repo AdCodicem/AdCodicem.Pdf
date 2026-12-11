@@ -58,7 +58,7 @@ public sealed partial class CorpusRepairTests
             using var document = PdfDocument.Open(input, CorpusReadingTests.OptionsFor(entry));
             var plan = repairer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken);
             var output = new MemoryStream();
-            var report = repairer.Apply(plan, output, cancellationToken: TestContext.Current.CancellationToken);
+            var report = ApplyGuarded(repairer, plan, output, entry);
             report.BytesWritten.Should().Be(output.Length);
 
             if (IsSigned(entry))
@@ -68,21 +68,40 @@ public sealed partial class CorpusRepairTests
 
             using var repaired = PdfDocument.Open(output.ToArray(), CorpusReadingTests.OptionsFor(entry));
             repaired.WasRepaired.Should().BeFalse($"{entry.Name} repaired ({repairer.Options.Mode}) opens without repair");
+            HoldsItsRevision(report, repaired, entry);
             var again = repairer.Analyze(repaired, cancellationToken: TestContext.Current.CancellationToken);
-            again.Validation.Findings.Should().NotContain(
-                finding => finding.Severity == PdfValidationSeverity.Error && RepairCovers(finding),
-                $"{entry.Name} repaired ({repairer.Options.Mode}) has no structural error a remedy answers");
 
             // Idempotent: a repaired document needs no repair again, but for what only a rebuild applies.
             again.Remedies.Should().OnlyContain(
                 remedy => repairer.Options.Mode == PdfRepairMode.Conservative && remedy.RequiresRebuild,
                 $"{entry.Name} repaired ({repairer.Options.Mode}) needs no repair again");
 
-            // An error a rebuild would still answer is a fault the report flags; one it does not flag is none the repair
-            // could have answered.
-            if (again.Remedies.Any(remedy => remedy.Finding.Severity == PdfValidationSeverity.Error))
+            // No error-severity finding is left, but for the three a repair has no way to answer, each held to what says so.
+            foreach (var error in again.Validation.Findings.Where(finding => finding.Severity == PdfValidationSeverity.Error))
             {
-                report.LeavesFaults.Should().BeTrue($"{entry.Name} repaired ({repairer.Options.Mode}) still needs a rebuild");
+                var because = $"{entry.Name} repaired ({repairer.Options.Mode}) still has {error}";
+
+                if (error.RuleId == PdfValidationRuleIds.StreamDataLost)
+                {
+                    // A stream's data the damage took: a repair mends the structure and never rewrites content (ADR 62), so the
+                    // data stays lost, and the report records the loss.
+                    report.Losses.Should().Contain(loss => loss.Kind == PdfRepairLossKind.StreamData, because);
+                    continue;
+                }
+
+                if (error.RuleId == PdfValidationRuleIds.SignatureForbiddenChange)
+                {
+                    // A change a certification forbids, which the repair wrote only as a caller that insists (ApplyGuarded):
+                    // the report names the signature it invalidated.
+                    report.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteSignatureInvalidated, because);
+                    continue;
+                }
+
+                // A fault only a rebuild answers, which a conservative repair leaves where the file's bytes hold it: the next
+                // analysis plans the rebuild's remedy for it, and the report flags it.
+                repairer.Options.Mode.Should().Be(PdfRepairMode.Conservative, because);
+                again.Remedies.Should().Contain(remedy => remedy.Finding == error && remedy.RequiresRebuild, because);
+                report.LeavesFaults.Should().BeTrue(because);
             }
 
             // A rebuild applies every remedy: where nothing is beyond restoring, it leaves no fault.
@@ -174,21 +193,7 @@ public sealed partial class CorpusRepairTests
             $"{entry.Name}: every remedy lands in a revision of the history");
 
         var output = new MemoryStream();
-        PdfRepairReport report;
-
-        try
-        {
-            report = Conservative.Apply(plan, output, cancellationToken: token);
-        }
-        catch (PdfSignatureInvalidationException)
-        {
-            // M04's write guard refused a remedy that changes what a certification or a lock covers: written only when the
-            // caller insists, and then reported.
-            var insisting = new PdfRepairer(new PdfRepairOptions { AllowInvalidatingSignatures = true });
-            output = new MemoryStream();
-            report = insisting.Apply(plan, output, cancellationToken: token);
-            report.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteSignatureInvalidated, $"{entry.Name}: the loss is reported");
-        }
+        var report = ApplyGuarded(Conservative, plan, output, entry);
 
         var bytes = output.ToArray();
         bytes.AsSpan(0, input.Length).SequenceEqual(input).Should().BeTrue($"{entry.Name}: a conservative repair keeps every byte the file had, every signed revision's among them");
@@ -201,12 +206,8 @@ public sealed partial class CorpusRepairTests
 
         using var repaired = PdfDocument.Open(bytes, CorpusReadingTests.OptionsFor(entry));
         var after = repaired.GetSignatures(cancellationToken: token);
-        var repairedHistory = repaired.GetRevisions(cancellationToken: token);
 
-        if (report.Revision is { } appended)
-        {
-            appended.Should().Be(repairedHistory.Revisions.Count - 1, $"{entry.Name}: the remedies land in the revision appended, the newest");
-        }
+        HoldsItsRevision(report, repaired, entry);
 
         // A conservative repair needs no repair again, but for what only a rebuild applies: a fault the signed bytes hold.
         Conservative.Analyze(repaired, cancellationToken: token).Remedies.Should().OnlyContain(
@@ -272,7 +273,9 @@ public sealed partial class CorpusRepairTests
             var report = repairer.Apply(repairer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken), new MemoryStream(), cancellationToken: TestContext.Current.CancellationToken);
 
             report.Losses.Should().Contain(loss => loss.Kind == PdfRepairLossKind.StreamData, "the file was cut inside a stream");
-            report.Losses.Should().Contain(loss => loss.Kind == PdfRepairLossKind.Reference, "the fonts the lost tail held are referred to");
+            report.Losses.Should().Contain(
+                loss => loss.Kind == PdfRepairLossKind.Reference && loss.PageIndex == 0,
+                "the only page draws with the fonts the lost tail held, and the loss names it");
         }
     }
 
@@ -303,18 +306,96 @@ public sealed partial class CorpusRepairTests
         }
     }
 
+    /// <summary>
+    /// The damaged twins of a signed original that append to it after its signatures: pyHanko cannot list a signature of one
+    /// whose index the damage broke, and the manifest holds them by the original's.
+    /// </summary>
+    public static TheoryData<string> TwinsDamagedAfterTheirSignature =>
+        [.. Corpus.PathsWhere(document => IsDamaged(document) && document.Features.Contains("damage-after-signature"))];
+
+    [Theory]
+    [MemberData(nameof(TwinsDamagedAfterTheirSignature))]
+    public void A_twin_damaged_after_its_signature_holds_the_signatures_of_its_original(string file)
+    {
+        var entry = Corpus.Get(file);
+        var original = Corpus.Read(entry.DerivedFrom!.File);
+        var input = Corpus.Read(file);
+        var expected = Corpus.SignaturesOf(entry);
+
+        // The twin starts with the original's bytes, the signed revisions pyHanko lists the signatures of.
+        expected.Should().NotBeNullOrEmpty($"{entry.Name} is derived from a signed original");
+        input.AsSpan().StartsWith(original).Should().BeTrue($"{entry.Name} appends to {entry.DerivedFrom.File}");
+
+        using var document = PdfDocument.Open(input, CorpusReadingTests.OptionsFor(entry));
+        var found = document.GetSignatures(cancellationToken: TestContext.Current.CancellationToken);
+        found.Select(signature => signature.FieldName).Should().Equal(expected!.Select(signature => signature.Field), $"{entry.Name} holds the signatures of its original");
+
+        foreach (var signature in expected!)
+        {
+            found.Single(candidate => candidate.FieldName == signature.Field).ByteRange.ToArray().Should().Equal(signature.ByteRange, $"{entry.Name}: {signature.Field}");
+        }
+    }
+
+    /// <summary>
+    /// Holds where the remedies landed: a conservative repair that applied one appended a revision, the newest of the repaired
+    /// file's history, which the report names; one that applied none, and a rebuild, which writes one revision afresh, name
+    /// none.
+    /// </summary>
+    private static void HoldsItsRevision(PdfRepairReport report, PdfDocument repaired, CorpusDocument entry)
+    {
+        if (report.Mode == PdfRepairMode.Conservative && report.Applied.Count > 0)
+        {
+            report.Revision.Should().Be(
+                repaired.GetRevisions(cancellationToken: TestContext.Current.CancellationToken).Revisions.Count - 1,
+                $"{entry.Name}: the remedies land in the revision appended, the newest");
+        }
+        else
+        {
+            report.Revision.Should().BeNull($"{entry.Name} repaired ({report.Mode}) appended no revision");
+        }
+    }
+
+    /// <summary>
+    /// Applies <paramref name="plan"/>, or, where M04's write guard refuses a remedy that changes what a certification or a
+    /// field lock the manifest records covers (<see cref="Corpus.Locks"/>), applies it as a caller that insists, and holds
+    /// the report to saying so. A refusal where the manifest records no such lock fails.
+    /// </summary>
+    private static PdfRepairReport ApplyGuarded(PdfRepairer repairer, PdfRepairPlan plan, MemoryStream output, CorpusDocument entry)
+    {
+        try
+        {
+            return repairer.Apply(plan, output, cancellationToken: TestContext.Current.CancellationToken);
+        }
+        catch (PdfSignatureInvalidationException) when (Corpus.Locks(entry))
+        {
+            var insisting = new PdfRepairer(repairer.Options with { AllowInvalidatingSignatures = true });
+            output.SetLength(0);
+            var report = insisting.Apply(plan, output, cancellationToken: TestContext.Current.CancellationToken);
+            report.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteSignatureInvalidated, $"{entry.Name}: the signature the repair invalidates is reported");
+            return report;
+        }
+    }
+
     private static bool NeedsRepair(CorpusDocument document) =>
         document.Expect.Findings.Any(rule => RemedyCatalog.TryGetRemedy(rule, out var kind, out _) && kind != PdfRepairRemedyKind.ReattachPage);
 
     /// <summary>A signed document is repaired conservatively only: a rebuild is refused, as the threat to its signature asks.</summary>
     private static PdfRepairer[] RepairersFor(CorpusDocument document) => IsSigned(document) ? [Conservative] : [Rebuild, Conservative];
 
-    /// <summary>Whether the library finds a signature in <paramref name="document"/>: pyHanko cannot list those of a damaged file.</summary>
+    /// <summary>
+    /// Whether <paramref name="document"/> is signed: by the manifest (<see cref="Corpus.SignaturesOf"/>), or where pyHanko
+    /// cannot list the signatures of a damaged file and the manifest holds them by no original, by the library.
+    /// </summary>
     private static bool IsSigned(CorpusDocument document)
     {
         if (document.Expect.Encrypted || !document.Expect.CatalogRecoverable)
         {
             return false;
+        }
+
+        if (Corpus.SignaturesOf(document) is { Length: > 0 })
+        {
+            return true;
         }
 
         using var opened = PdfDocument.Open(Corpus.Read(document.File), CorpusReadingTests.OptionsFor(document));
@@ -323,6 +404,4 @@ public sealed partial class CorpusRepairTests
 
     private static bool IsDamaged(CorpusDocument document) =>
         document.UseCase == "damaged" || document.File.Contains("/damaged/", StringComparison.Ordinal);
-
-    private static bool RepairCovers(PdfValidationFinding finding) => RemedyCatalog.TryGetRemedy(finding.RuleId, out _, out _);
 }
