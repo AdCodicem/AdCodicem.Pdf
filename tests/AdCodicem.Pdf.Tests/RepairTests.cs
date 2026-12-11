@@ -676,6 +676,28 @@ public sealed class RepairTests
 
     [Theory]
     [MemberData(nameof(Modes))]
+    public void A_page_tree_root_that_names_a_parent_loses_it_and_keeps_what_the_parent_gave_its_pages(PdfRepairMode mode)
+    {
+        // The root names node 5 as its parent, which gives the page its media box and its rotation (#823).
+        var input = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Parent 5 0 R /Kids [3 0 R] /Count 1 /Rotate 90 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /Resources << >> >>")
+            .WithObject(5, "<< /Type /Pages /MediaBox [0 0 300 300] /Rotate 180 /Kids [2 0 R] /Count 1 >>")
+            .BuildClassic(1, trailerEntries: Id);
+
+        RepairsExactly(input, PdfRepairRemedyKind.RederivePageTree, mode);
+        using var repaired = Repaired(input, mode, out _);
+        var root = repaired.Catalog!.GetDictionary(PdfName.Pages)!;
+
+        root.ContainsKey(PdfName.Parent).Should().BeFalse("the root names no parent");
+        root.GetArray(PdfName.MediaBox)![2].AsNumber().Should().Be(300, "the parent gave the page its media box, which the root now gives");
+        root.GetInteger(PdfName.Rotate).Should().Be(90, "the root's own rotation stands before its parent's");
+        PageTreeWalk.Run(repaired).PageCount.Should().Be(1);
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
     public void An_orphaned_page_beside_a_broken_tree_is_attached_at_its_end(PdfRepairMode mode)
     {
         var input = new TestPdfBuilder()
