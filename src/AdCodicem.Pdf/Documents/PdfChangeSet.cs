@@ -13,7 +13,8 @@ namespace AdCodicem.Pdf.Documents;
 /// keyed by object number, one entry per number edited, however many times. A number <see cref="PdfDocument.AddObject"/>
 /// gave and <see cref="PdfDocument.RemoveObject"/> then removed stays recorded as removed, and is never given again
 /// (<see cref="HighestNumber"/>). The pages a repair attaches again are held apart, as <see cref="PageReattachment"/> says
-/// (<see cref="Reattachment"/>).
+/// (<see cref="Reattachment"/>), and so are the objects a repair writes again as the file holds them, by number alone
+/// (<see cref="Restated"/>).
 /// </remarks>
 internal sealed class PdfChangeSet
 {
@@ -23,7 +24,7 @@ internal sealed class PdfChangeSet
     public int Count => _changes.Count;
 
     /// <summary>Gets a value indicating whether nothing is recorded: no object, no page attached again and no <c>/Info</c>.</summary>
-    public bool IsEmpty => _changes.Count == 0 && Reattachment is null && !InfoChanged;
+    public bool IsEmpty => _changes.Count == 0 && Reattachment is null && Restated.Length == 0 && !InfoChanged;
 
     /// <summary>
     /// Gets the highest object number the change set has recorded; 0 when
@@ -47,13 +48,22 @@ internal sealed class PdfChangeSet
     public PageReattachment? Reattachment { get; private set; }
 
     /// <summary>
+    /// Gets the numbers of the objects a repair writes again as the file holds them, each under generation 0, ordered by
+    /// number: the members it read of an object stream it could read only in part (#856), which a save reads from the file as
+    /// it comes to each, holding no copy of any. None is a number <see cref="TryGet"/> or <see cref="Reattachment"/> holds: the
+    /// repair restates only what the change set holds nothing of.
+    /// </summary>
+    public int[] Restated { get; private set; } = [];
+
+    /// <summary>
     /// Gets the change recorded for <paramref name="number"/>, if any: not a page <see cref="Reattachment"/> alone writes again,
     /// which <see cref="Holds"/> counts.
     /// </summary>
     public bool TryGet(int number, out PdfChange change) => _changes.TryGetValue(number, out change);
 
     /// <summary>Whether the save writes object <paramref name="number"/> from the change set: a change recorded, or a page attached again.</summary>
-    public bool Holds(int number) => _changes.ContainsKey(number) || Reattachment?.Rewrites(number) == true;
+    public bool Holds(int number) =>
+        _changes.ContainsKey(number) || Reattachment?.Rewrites(number) == true || Array.BinarySearch(Restated, number) >= 0;
 
     /// <summary>
     /// Gives every change, ordered by object number, for the writer: a new array, as long as <see cref="Count"/>, so that what
@@ -70,7 +80,7 @@ internal sealed class PdfChangeSet
     /// <summary>Gives a change set that holds what this one holds, which neither shares an edit made after with the other.</summary>
     internal PdfChangeSet Clone()
     {
-        var copy = new PdfChangeSet { HighestNumber = HighestNumber, InfoChanged = InfoChanged, Info = Info, Reattachment = Reattachment };
+        var copy = new PdfChangeSet { HighestNumber = HighestNumber, InfoChanged = InfoChanged, Info = Info, Reattachment = Reattachment, Restated = Restated };
 
         foreach (var (number, change) in _changes)
         {
@@ -92,6 +102,16 @@ internal sealed class PdfChangeSet
     {
         Reattachment = reattachment;
         HighestNumber = Math.Max(HighestNumber, reattachment.HighestNumber);
+    }
+
+    /// <summary>
+    /// Records the objects of <paramref name="numbers"/>, ordered and distinct, none held otherwise, as written again as the file
+    /// holds them.
+    /// </summary>
+    internal void Restate(int[] numbers)
+    {
+        Restated = numbers;
+        HighestNumber = Math.Max(HighestNumber, numbers.Length == 0 ? 0 : numbers[^1]);
     }
 
     /// <summary>Records the trailer's new <c>/Info</c>, or its removal for null.</summary>

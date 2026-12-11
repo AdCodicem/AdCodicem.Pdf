@@ -136,6 +136,27 @@ public sealed class RepairHostileTests
     /// </summary>
     private static readonly TimeSpan ChainTime = TimeSpan.FromMilliseconds(1500);
 
+    /// <summary>The object streams of the file whose every object stream can be read only in part.</summary>
+    private const int BrokenStreams = 1_000;
+
+    /// <summary>The members each of those streams lists, beside the one its header lacks.</summary>
+    private const int BrokenStreamMembers = 100;
+
+    /// <summary>
+    /// The most the retained heap may stand above what it was before a conservative repair writes again the members of object
+    /// streams it could read only in part, at the output's 10, 50 and 100 %, a member (#856), over
+    /// <see cref="HeldOrphansFixed"/>: 84 B on 2026-12-11, none of it the members' values — the update's revision, held whole
+    /// until it is committed, and the members' numbers. A copy of each member's value held until the save ends took 1,253 B a
+    /// member of these.
+    /// </summary>
+    private const long RestatedMemberCeiling = 256;
+
+    /// <summary>
+    /// The most the conservative repair of the broken object streams may grow, in processor time, from a quarter of the streams
+    /// to all of them: 4.5 to 5.1 times measured on 2026-12-11; work quadratic in the members grows sixteen times.
+    /// </summary>
+    private const double RestatedGrowth = 10;
+
     public static TheoryData<PdfRepairMode> Modes => [PdfRepairMode.Conservative, PdfRepairMode.Rebuild];
 
     /// <summary>Orphans attached again under the root in each mode, and gathered under a new root by a rebuild.</summary>
@@ -145,6 +166,8 @@ public sealed class RepairHostileTests
         { false, PdfRepairMode.Rebuild },
         { true, PdfRepairMode.Rebuild },
     };
+
+    private static readonly PdfRepairer Conservative = new(new PdfRepairOptions { Mode = PdfRepairMode.Conservative });
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -314,6 +337,40 @@ public sealed class RepairHostileTests
                 HeldOrphansFixed + (HeldOrphanCeiling * HeldOrphans),
                 $"attaching {HeldOrphans:N0} pages ({(lostRoot ? "lost root" : "orphans")}, {mode}) holds no copy of each over the {before:N0} B retained before it");
         }
+    }
+
+    [Fact]
+    public void Writing_again_the_members_of_broken_object_streams_holds_them_by_number_not_by_copy()
+    {
+        using var document = PdfDocument.Open(BrokenObjectStreams(BrokenStreams));
+        var total = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), Stream.Null, cancellationToken: Token).BytesWritten;
+        var plan = Conservative.Analyze(document, cancellationToken: Token);
+        var before = CheckpointStream.Retained();
+        var output = new CheckpointStream(total);
+
+        var report = Conservative.Apply(plan, output, cancellationToken: Token);
+
+        report.Applied.Count(remedy => remedy.Finding.RuleId == PdfValidationRuleIds.XRefObjectStreamBroken).Should().Be(BrokenStreams);
+        output.Checkpoints.Should().HaveCount(3, "the output passed 10, 50 and 100 % of its length");
+
+        foreach (var checkpoint in output.Checkpoints)
+        {
+            (checkpoint - before).Should().BeLessThan(
+                HeldOrphansFixed + (RestatedMemberCeiling * BrokenStreams * BrokenStreamMembers),
+                $"writing again {BrokenStreams * BrokenStreamMembers:N0} members holds no copy of each over the {before:N0} B retained before it");
+        }
+    }
+
+    [Fact]
+    public void Writing_again_the_members_of_four_times_as_many_broken_object_streams_takes_less_than_ten_times_as_long()
+    {
+        // A first repair, unmeasured, has the code compiled at its last tier.
+        var quarter = BrokenObjectStreams(BrokenStreams / 4);
+        _ = Fastest(quarter, PdfRepairMode.Conservative);
+        var shorter = Fastest(quarter, PdfRepairMode.Conservative);
+        var longer = Fastest(BrokenObjectStreams(BrokenStreams), PdfRepairMode.Conservative);
+
+        (longer / shorter).Should().BeLessThan(RestatedGrowth, $"{BrokenStreams} broken object streams against {BrokenStreams / 4}: {longer.TotalMilliseconds:F0} ms against {shorter.TotalMilliseconds:F0} ms");
     }
 
     [Theory]
@@ -490,6 +547,76 @@ public sealed class RepairHostileTests
         builder.WithObject(2, string.Create(CultureInfo.InvariantCulture, $"<< /Type /Pages /Kids [{kids}] /Count {pages + 7} >>"));
         var bytes = Encoding.Latin1.GetString(builder.BuildClassic(1, includeXRef: false));
         return Encoding.Latin1.GetBytes(bytes.Replace("\nendobj", "\n      ", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// A document of one page and <paramref name="streams"/> object streams, indexed by a cross-reference stream, each of which
+    /// the index places <see cref="BrokenStreamMembers"/> + 1 objects in and whose header lists the first
+    /// <see cref="BrokenStreamMembers"/> of them, dictionaries of twenty entries each: every stream can be read only in part.
+    /// </summary>
+    private static byte[] BrokenObjectStreams(int streams)
+    {
+        var text = new StringBuilder("%PDF-1.5\n");
+        var perStream = BrokenStreamMembers + 1;
+        var firstStream = 10 + (streams * perStream);
+        var size = firstStream + streams + 1;
+        var rows = new (int Type, long Second, int Third)[size];
+        rows[0] = (0, 0, 65_535);
+
+        foreach (var (number, body) in new[]
+        {
+            (1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            (2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            (3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>"),
+        })
+        {
+            rows[number] = (1, text.Length, 0);
+            text.Append(CultureInfo.InvariantCulture, $"{number} 0 obj\n{body}\nendobj\n");
+        }
+
+        var member = string.Concat(Enumerable.Range(0, 20).Select(static entry => string.Create(CultureInfo.InvariantCulture, $"/K{entry} {entry} ")));
+
+        for (var k = 0; k < streams; k++)
+        {
+            var header = new StringBuilder();
+            var contents = new StringBuilder();
+
+            for (var i = 0; i < perStream; i++)
+            {
+                var number = 10 + (k * perStream) + i;
+                rows[number] = (2, firstStream + k, i);
+
+                if (i < BrokenStreamMembers)
+                {
+                    header.Append(CultureInfo.InvariantCulture, $"{number} {contents.Length} ");
+                    contents.Append("<< ").Append(member).Append(">>\n");
+                }
+            }
+
+            rows[firstStream + k] = (1, text.Length, 0);
+            text.Append(CultureInfo.InvariantCulture, $"{firstStream + k} 0 obj\n<< /Type /ObjStm /N {perStream} /First {header.Length} /Length {header.Length + contents.Length} >>\nstream\n")
+                .Append(header).Append(contents).Append("\nendstream\nendobj\n");
+        }
+
+        var xref = text.Length;
+        rows[size - 1] = (1, xref, 0);
+        var data = new StringBuilder();
+
+        foreach (var (type, second, third) in rows)
+        {
+            data.Append((char)type);
+
+            for (var shift = 24; shift >= 0; shift -= 8)
+            {
+                data.Append((char)((second >> shift) & 0xFF));
+            }
+
+            data.Append((char)((third >> 8) & 0xFF)).Append((char)(third & 0xFF));
+        }
+
+        text.Append(CultureInfo.InvariantCulture, $"{size - 1} 0 obj\n<< /Type /XRef /W [1 4 2] /Size {size} /Root 1 0 R {Id} /Length {data.Length} >>\nstream\n")
+            .Append(data).Append(CultureInfo.InvariantCulture, $"\nendstream\nendobj\nstartxref\n{xref}\n%%EOF\n");
+        return Encoding.Latin1.GetBytes(text.ToString());
     }
 
     /// <summary>

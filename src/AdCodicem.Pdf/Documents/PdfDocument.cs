@@ -1063,6 +1063,18 @@ public sealed partial class PdfDocument : IDisposable
     }
 
     /// <summary>
+    /// Records the objects <paramref name="numbers"/> names — ordered, distinct, each in use under generation 0 — as written
+    /// again by an incremental save as the file holds them, read as it comes to each (<see cref="PdfChangeSet.Restated"/>): a
+    /// repair's own, which holds no copy of their values, a value that is a reference included, which a full rewrite writes as
+    /// it is and only <see cref="SetObject"/> refuses (#856).
+    /// </summary>
+    internal void RestateObjects(int[] numbers)
+    {
+        StartEdit().Restate(numbers);
+        ChangeVersion++;
+    }
+
+    /// <summary>
     /// Takes what the change set holds, so that <see cref="RestoreChanges"/> can put it back after edits made for the time of
     /// one operation — a repair's remedies, recorded for its save and taken back after it (ADR 62).
     /// </summary>
