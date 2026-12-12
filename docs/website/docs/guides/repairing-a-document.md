@@ -156,13 +156,14 @@ foreach (var exclusion in report.LeftAlone)
 ## Tell whether faults remain
 
 `report.IsEmpty` says the repair changed nothing and lost nothing; it does not say the file is sound. `report.LeavesFaults`
-says whether an error the repair could have answered, or reported as gone, is still in the file: one only a rebuild puts
-right, one whose content cannot be restored, or one whose remedy you took out:
+says whether an error or a warning the repair could have answered, or reported as gone, is still in the file: one only a
+rebuild puts right, one whose content cannot be restored, or one whose remedy you took out. An informational finding never
+counts:
 
 ```csharp
 if (report.LeavesFaults)
 {
-    // The repaired file still holds an error: read report.LeftAlone, and rebuild if the document is not signed.
+    // The repaired file still holds an error or a warning: read report.LeftAlone, and rebuild if the document is not signed.
 }
 ```
 

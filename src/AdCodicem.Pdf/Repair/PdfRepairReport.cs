@@ -84,15 +84,16 @@ public sealed class PdfRepairReport
 
     /// <summary>
     /// Gets a value indicating whether the repaired file still holds a fault the repair could have answered or reported as
-    /// gone: a finding of <see cref="PdfValidationSeverity.Error"/> severity left alone because only a rebuild applies its
-    /// remedy (<see cref="PdfRepairExclusionReason.NeedsRebuild"/>), because what it reports cannot be restored
-    /// (<see cref="PdfRepairExclusionReason.NotRestorable"/>), or because the caller took its remedy out
-    /// (<see cref="PdfRepairExclusionReason.RemovedByCaller"/>).
+    /// gone: a finding of <see cref="PdfValidationSeverity.Error"/> or <see cref="PdfValidationSeverity.Warning"/>
+    /// severity left alone because only a rebuild applies its remedy (<see cref="PdfRepairExclusionReason.NeedsRebuild"/>),
+    /// because what it reports cannot be restored (<see cref="PdfRepairExclusionReason.NotRestorable"/>), or because the
+    /// caller took its remedy out (<see cref="PdfRepairExclusionReason.RemovedByCaller"/>).
     /// </summary>
     /// <remarks>
     /// Independent of <see cref="IsEmpty"/>: a conservative repair whose every remedy needs a rebuild applies nothing and
     /// loses nothing, and leaves its faults. A finding left alone as out of scope, as one whose remedy would invent content,
-    /// or as informational does not count, nor does one of <see cref="PdfValidationSeverity.Warning"/> severity.
+    /// or as informational does not count, nor does one of <see cref="PdfValidationSeverity.Information"/> severity, which
+    /// reports no fault.
     /// </remarks>
     public bool LeavesFaults
     {
@@ -100,7 +101,7 @@ public sealed class PdfRepairReport
         {
             foreach (var exclusion in LeftAlone)
             {
-                if (exclusion.Finding.Severity == PdfValidationSeverity.Error &&
+                if (exclusion.Finding.Severity != PdfValidationSeverity.Information &&
                     exclusion.Reason is PdfRepairExclusionReason.NeedsRebuild or PdfRepairExclusionReason.NotRestorable or PdfRepairExclusionReason.RemovedByCaller)
                 {
                     return true;
