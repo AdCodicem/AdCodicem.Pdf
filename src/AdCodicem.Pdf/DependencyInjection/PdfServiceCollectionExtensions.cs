@@ -3,7 +3,6 @@ using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Repair;
 using AdCodicem.Pdf.Validation;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Options;
 
 // The namespace of IServiceCollection itself, where an application looks for the methods that register a library's
 // services, as Microsoft's own libraries place theirs.
@@ -16,7 +15,7 @@ namespace Microsoft.Extensions.DependencyInjection;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A service is built the first time it is resolved, with the options <see cref="IOptions{TOptions}"/> gives then; a
+/// A service is built the first time it is resolved, with the options <c>IOptions&lt;TOptions&gt;</c> gives then; a
 /// configuration reloaded later does not change it. The options are built from their defaults by each configuration
 /// section, callback and options registered for them, in the order of registration, each applying to what the ones
 /// before gave: a section or a callback changes the options it names, options given whole replace every one set before
@@ -126,8 +125,8 @@ public static class PdfServiceCollectionExtensions
     /// <returns>The service collection, to chain another call.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="services"/> or <paramref name="configuration"/> is null.</exception>
     /// <remarks>
-    /// The section is read each time the options are built: once for <see cref="IOptions{TOptions}"/> and the service, again
-    /// in each scope for <see cref="IOptionsSnapshot{TOptions}"/>. Its errors are reported then, as an
+    /// The section is read each time the options are built: once for <c>IOptions&lt;TOptions&gt;</c> and the service, again
+    /// in each scope for <c>IOptionsSnapshot&lt;TOptions&gt;</c>. Its errors are reported then, as an
     /// <see cref="InvalidOperationException"/> that names the key's path: a key the options do not have, which is not
     /// ignored, so that a misspelled option does not leave its default in force; a value where a section is expected, or
     /// the reverse; a value that is not a whole number or a boolean where one is expected; a value the option refuses. Keys are matched ignoring case, and a key with an empty
