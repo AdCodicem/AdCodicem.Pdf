@@ -602,11 +602,27 @@ internal sealed class PageReferenceCleaner
 
         List<int>? emptied = null;
         var visited = new HashSet<int>(SeededComparer.Instance);
+        var gone = new HashSet<int>(SeededComparer.Instance);
 
         for (var at = 0; at < threads.Count; at++)
         {
-            if (threads[at] is not PdfReference threadReference || !visited.Add(threadReference.Id.Number) ||
-                threadReference.Resolve() is not PdfDictionary thread || thread.GetRaw(F) is not PdfReference first)
+            if (threads[at] is not PdfReference threadReference)
+            {
+                continue;
+            }
+
+            if (!visited.Add(threadReference.Id.Number))
+            {
+                // An article listed again goes again where it went, and is reported once.
+                if (gone.Contains(threadReference.Id.Number))
+                {
+                    (emptied ??= []).Add(at);
+                }
+
+                continue;
+            }
+
+            if (threadReference.Resolve() is not PdfDictionary thread || thread.GetRaw(F) is not PdfReference first)
             {
                 continue;
             }
@@ -641,6 +657,7 @@ internal sealed class PageReferenceCleaner
             if (kept.Count == 0)
             {
                 (emptied ??= []).Add(at);
+                gone.Add(threadReference.Id.Number);
                 Report(PdfOperationCodes.ThreadShortened, "Every bead of an article lay on pages removed: the article goes.", null, threadReference.Id);
                 continue;
             }

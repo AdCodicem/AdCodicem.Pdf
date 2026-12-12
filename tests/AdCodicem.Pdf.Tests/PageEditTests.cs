@@ -1,6 +1,6 @@
+using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Objects;
-using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Validation;
 
 namespace AdCodicem.Pdf.Tests;
@@ -72,10 +72,11 @@ public class PageEditTests
     [Fact]
     public void A_kid_reached_through_another_object_is_refused_before_any_change()
     {
-        // Node 2 lists object 4, which holds a reference to page 3: the walk reaches the page, an edit cannot find it.
+        // Node 2 lists object 4, which holds a reference to page 3: the walk reaches the page, an edit cannot find it. Page 1
+        // is found, and is the first a removal takes out: the check before it keeps it in.
         using var document = Open(
             Catalog,
-            "<< /Type /Pages /Kids [5 0 R 4 0 R] /Count 2 >>",
+            "<< /Type /Pages /Kids [4 0 R 5 0 R] /Count 2 >>",
             "<< /Type /Page /Parent 2 0 R >>",
             "3 0 R",
             "<< /Type /Page /Parent 2 0 R >>");
@@ -223,6 +224,72 @@ public class PageEditTests
         FluentActions.Invoking(() => document.Pages.Move(0, 0)).Should().Throw<InvalidOperationException>();
         FluentActions.Invoking(() => document.Pages.AddBlank(PdfRectangle.Letter)).Should().Throw<InvalidOperationException>();
         document.ChangeVersion.Should().Be(0);
+    }
+
+    [Fact]
+    public void A_tree_a_guard_cut_is_not_edited()
+    {
+        // The root runs past MaxObjectLength after its /Kids: what the reader gives of it is not the whole node, and an edit
+        // writing it back would drop what was cut.
+        var builder = new TestPdfBuilder();
+        builder.WithObject(1, Catalog);
+        builder.WithObject(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /Padding (" + new string('x', 2048) + ") >>");
+        builder.WithObject(3, "<< /Type /Page /Parent 2 0 R >>");
+        builder.WithObject(4, "<< /Type /Page /Parent 2 0 R >>");
+        using var document = PdfDocument.Open(
+            builder.BuildClassic(rootNumber: 1),
+            new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } });
+
+        FluentActions.Invoking(() => document.Pages.RemoveAt(0)).Should().Throw<InvalidOperationException>();
+        document.ChangeVersion.Should().Be(0);
+    }
+
+    [Fact]
+    public void A_count_that_lies_stays_at_zero()
+    {
+        using var document = Open(
+            Catalog,
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 0 >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Page /Parent 2 0 R >>");
+
+        document.Pages.RemoveAt(0);
+
+        ((PdfDictionary)document.GetObject(2)).GetInteger(PdfName.Count).Should().Be(0);
+    }
+
+    [Fact]
+    public void A_node_written_inside_the_catalog_is_refused_as_such()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages << /Type /Pages /Kids [2 0 R] /Count 1 >> >>",
+            "<< /Type /Page >>");
+
+        FluentActions.Invoking(() => document.Pages.RemoveAt(0)).Should().Throw<InvalidOperationException>().WithMessage("*inside another object*");
+    }
+
+    [Fact]
+    public void Structures_that_loop_are_walked_once()
+    {
+        // The name tree's leaf lists the root again, the structure element lists itself, the field lists itself.
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /Names << /Dests 5 0 R >> /StructTreeRoot 6 0 R /AcroForm << /Fields [8 0 R] >> >>",
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Page /Parent 2 0 R /Annots [9 0 R] >>",
+            "<< /Kids [5 0 R 10 0 R] >>",
+            "<< /Type /StructTreeRoot /K 7 0 R >>",
+            "<< /Type /StructElem /S /P /Pg 4 0 R /K [0 7 0 R 6 0 R] >>",
+            "<< /T (Loop) /Kids [9 0 R 8 0 R] >>",
+            "<< /Subtype /Widget /Parent 8 0 R /P 4 0 R >>",
+            "<< /Names [(a) [4 0 R /Fit]] /Kids [5 0 R] >>");
+
+        document.Pages.RemoveAt(1);
+
+        var report = Report(document);
+        report.Count(PdfOperationCodes.NamedDestinationRemoved).Should().Be(1);
+        report.Count(PdfOperationCodes.StructureContentRemoved).Should().Be(1);
+        report.Count(PdfOperationCodes.WidgetRemoved).Should().Be(1);
     }
 
     [Fact]
@@ -436,7 +503,7 @@ public class PageEditTests
     public void An_article_loses_its_beads_on_a_page_removed_and_goes_when_none_is_left()
     {
         using var document = Open(
-            "<< /Type /Catalog /Pages 2 0 R /Threads [5 0 R 6 0 R] >>",
+            "<< /Type /Catalog /Pages 2 0 R /Threads [5 0 R 6 0 R 6 0 R 5 0 R] >>",
             "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
             "<< /Type /Page /Parent 2 0 R >>",
             "<< /Type /Page /Parent 2 0 R >>",
@@ -454,8 +521,8 @@ public class PageEditTests
         first.GetRaw(PdfName.N).Should().BeOfType<PdfReference>().Which.Id.Number.Should().Be(9);
         first.GetRaw(PdfName.Get("V")).Should().BeOfType<PdfReference>().Which.Id.Number.Should().Be(9);
         first.GetRaw(PdfName.Get("T")).Should().BeOfType<PdfReference>().Which.Id.Number.Should().Be(5);
-        document.Catalog!.GetArray(PdfName.Get("Threads"))!.Count.Should().Be(1);
-        Report(document).Count(PdfOperationCodes.ThreadShortened).Should().Be(2);
+        document.Catalog!.GetArray(PdfName.Get("Threads"))!.Count.Should().Be(2, "the article left goes each time it is listed");
+        Report(document).Count(PdfOperationCodes.ThreadShortened).Should().Be(2, "an article listed twice is reported once");
     }
 
     [Fact]

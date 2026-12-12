@@ -365,7 +365,8 @@ internal sealed class UpdateWriter : IPdfReferenceMap
             PdfSaveMode.Incremental,
             writer.Count,
             diagnostics,
-            new CrossReferencePlan(stream, ObjectStreams: false)) { Report = document.PendingReport };
+            new CrossReferencePlan(stream, ObjectStreams: false))
+        { Report = document.PendingReport };
     }
 
     /// <summary>
