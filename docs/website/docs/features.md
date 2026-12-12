@@ -56,7 +56,7 @@ the next preview.
 | Object-shape rules generated from the PDF Association's Arlington model, version-aware | ✅ Available |
 | A validation report written as stable JSON under a published schema; the rules that decode content skippable, and their skipping recorded in the report | ✅ Available |
 | Revision history, what each signature covers and permits, changes made after signing classified, and a save that would break a signature refused, without cryptography | ✅ Available |
-| Repair, conservative (incremental) or full rebuild, with a report of what was changed and what was lost | 📅 Planned — M05 |
+| Repair, conservative (incremental) or full rebuild, with a report of what was changed and what was lost | ✅ Available |
 
 ### Writing
 
@@ -203,7 +203,7 @@ On AdCodicem.Pdf's column:
 
 - Managed core: no native binary, browser or external process: The core has no dependency at all. The HTML engine (M12) will use SkiaSharp and HarfBuzzSharp, native libraries, for images and text shaping, and the rasterizer (M25) Skia (ADR 43).
 - Native AOT, documented: The core is written for Native AOT and trimming (invariant 1); verifying it on every corpus document is M23's.
-- Opens damaged files by rebuilding the index: Every repair is reported as a structured diagnostic.
+- Opens damaged files by rebuilding the index: Every repair is reported as a structured diagnostic; since M05, a repair writes a sound file, conservatively or as a rebuild, with a report of what was changed and what was lost.
 - Validation of received signatures: Since M04, without cryptography: what each signature covers and permits, and the changes made after it classified.
 - OCR of scanned pages: M22 writes the text layer from any engine's output; the engine itself is the caller's (ADR 42).
 

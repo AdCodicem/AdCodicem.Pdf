@@ -7,6 +7,61 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-10 to 2026-12-12 — M05 closed: the review's issues and their debts paid
+
+- **Closed.** Every issue filed under the [M05 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/6) is
+  closed, 56 of 56; M05 is `done` in the roadmap and its own file, and the `repair` feature is `available`.
+- **The review's twelve** ([#817] to [#828]): the API's three in [#831] (`Without` in rebuild mode, `Analyze` refusing
+  pending changes, `LeavesFaults` and `LossDescription`) with the loss accounting; the reader's silent guard in [#834];
+  unproducible objects dropped, dropped kids reported, an unsigned history kept, orphans past the validator's cap in
+  [#836]; the acceptance rows asserted whole and qpdf on the remote damaged documents in [#843]; the hostile shapes held
+  to time and allocation budgets in [#845].
+- **The debts their reviews and the referees found** ([#832] to [#872]), each paid in its pull request: the history's cut
+  at the section count ([#842]); four bugs qpdf and poppler found, a wrong generation kept, shifted object-stream
+  entries, null written into `/Contents`, a blank page's loss tied to no page ([#847]); whole-document remedies past the
+  cap ([#850]); reattached pages held by number ([#852]); exact header offsets, no null in stored content arrays, a
+  signed revision's imprecise rows ([#854]); the members of an object stream read in part written again ([#857]);
+  attached pages' dangling contents, heavy inherited values shared ([#860]); nothing written a remedy does not ask for,
+  nor a guard's cut, and a zeroed object-stream variant committed for the qpdf referee ([#867]); content arrays past the
+  cap ([#868]); pages a broken index hid from the tree ([#871]); an orphan's dangling contents, and a shared content
+  array walked once ([#874]).
+- **The maintainer's decisions** (Clément), recorded in ADR 62's two amendments and in the issues: `Analyze` refuses a
+  document with pending changes ([#818]); in rebuild mode `Without` refuses a remedy the rewrite always applies ([#817]);
+  `LeavesFaults` added, `Loss` renamed `LossDescription` ([#819]); whole-document remedies planned from the validation's
+  per-rule counts, no new option ([#832]); `PdfRepairLossKind.Page` for a dropped page ([#847]); the page-tree rules run
+  over the rebuilt index where a broken index hides pages ([#865]).
+- **The remote corpus.** Run 242 failed four remote damaged documents, which the review's debts mended; runs 243 and 244
+  failed qpdf on PDFBox's zeroed object stream, paid in [#857]; 245 and 246 were green; 247 found the orphaned page of
+  four iPRES documents that the rebuilt index now shows, declared in the manifest by [#875], no code changed; 248 was
+  canceled by the job's 80-minute bound while its referee step ran, which [#876] raised to 100 minutes, its one acceptance failure the quadratic walk [#874] removed. The closing run: 249, green on `main` at `f90d8b5` ([#876] merged), with all 242 remote documents.
+- **Corpus**: 194 committed documents (10 generated, 36 derived, 148 contributed) and 242 remote, 436 in the manifest.
+- **Left, elsewhere**: [#810] under M08; [#815], [#869], [#65] and [#66] under M06; [#829] and [#873] under M23.
+- **Next**: M06 — pages and case-file assembly, not started.
+
+[#831]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/831
+[#832]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/832
+[#834]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/834
+[#836]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/836
+[#842]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/842
+[#843]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/843
+[#845]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/845
+[#847]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/847
+[#850]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/850
+[#852]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/852
+[#854]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/854
+[#857]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/857
+[#860]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/860
+[#865]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/865
+[#867]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/867
+[#868]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/868
+[#869]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/869
+[#871]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/871
+[#872]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/872
+[#873]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/873
+[#874]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/874
+[#875]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/875
+[#876]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/876
+
 ## 2026-12-10 — M05's adversarial review ([#793], `docs/reviews/M05.md`)
 
 - **How.** A fresh session (ADR 46), extent `43d2566`..`a9478ab` (10 pull requests, [#794] to [#814]). Four blind critics

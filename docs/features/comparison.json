@@ -543,7 +543,7 @@
             "source": "https://www.puppeteersharp.com/api/PuppeteerSharp.IPage.html"
           }
         },
-        "oursNote": "Every repair is reported as a structured diagnostic."
+        "oursNote": "Every repair is reported as a structured diagnostic; since M05, a repair writes a sound file, conservatively or as a rebuild, with a report of what was changed and what was lost."
       },
       {
         "id": "htmlToPdf",
