@@ -45,8 +45,15 @@ public sealed record PdfReaderOptions
 
     /// <summary>
     /// Gets the reader's guards: bounds a valid document may exceed, set against hostile input. A stream
-    /// read from the document decodes under them too, however long after opening.
+    /// read from the document decodes under them too, however long after opening. Defaults to limits equal to
+    /// <see cref="PdfReaderLimits.Default"/>.
     /// </summary>
+    /// <remarks>
+    /// Options created without limits get an instance of their own rather than <see cref="PdfReaderLimits.Default"/>
+    /// itself, so that a configuration binder that sets properties in place by reflection, as
+    /// <c>Microsoft.Extensions.Configuration.Binder</c> does, cannot change <see cref="PdfReaderLimits.Default"/> through
+    /// new options. Options copied from others with a <c>with</c> expression share their limits.
+    /// </remarks>
     public PdfReaderLimits Limits
     {
         get;
@@ -55,7 +62,7 @@ public sealed record PdfReaderOptions
             ArgumentNullException.ThrowIfNull(value);
             field = value;
         }
-    } = PdfReaderLimits.Default;
+    } = new();
 
     /// <summary>
     /// Gets a value indicating whether reaching one of the <see cref="Limits"/> throws a

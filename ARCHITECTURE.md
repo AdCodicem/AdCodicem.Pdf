@@ -79,7 +79,9 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   diagnostics and bytes written forward-only: to a stream the caller owns, or, through `PdfDocument.Save(path)` and
   `IPdfRepairer.Apply(plan, path)`, which saves through the same path, to a
   temporary file the library creates in the target's directory and moves over the target once whole, replacing a file
-  there, deleted on failure.
+  there, deleted on failure. The registration for dependency injection (`AddAdCodicemPdf`, [ADR 64](docs/adr/0064-every-service-is-an-interface-and-an-implementation.md))
+  also reads the options from a configuration section the application hands over: its own settings, trusted, of which
+  a key the options do not have is refused rather than ignored.
 - **No network, no process, no file it was not given.** The core opens no connection and resolves no reference in a
   document to a resource on the machine. The HTML engine, when it arrives, loads resources deny-by-default
   ([ADR 38](docs/adr/0038-the-html-engine-loads-resources-deny-by-default.md)).
@@ -102,7 +104,9 @@ written out in [`docs/architecture.md`](docs/architecture.md).
 
 ## Dependency policy
 
-- **The core depends on nothing** (invariant 1), which `ci.yml` checks in the packed nuspec on every pull request. A
+- **The core depends on nothing** (invariant 1), which `ci.yml` checks in the packed nuspec on every pull request; the
+  `Microsoft.Extensions` abstractions its registration for dependency injection uses are part of .NET 11's shared
+  framework, not packages ([ADR 64](docs/adr/0064-every-service-is-an-interface-and-an-implementation.md)). A
   satellite takes a dependency only where a decision record allows it — SkiaSharp and HarfBuzzSharp in `.Html` and
   `.Rendering` ([ADR 5](docs/adr/0005-skiasharp-and-harfbuzzsharp-allowed-in-html-only.md),
   [ADR 43](docs/adr/0043-skia-in-html-and-rendering-and-text-analysis-is-ours.md)), cryptography in its satellites
@@ -115,8 +119,9 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   locked yet ([#43](https://github.com/AdCodicem/AdCodicem.Pdf/issues/43)).
 - **Licenses.** The packages are MIT. The dependencies that are never packed carry their own licenses, as their
   packages declare them: xUnit v3, AwesomeAssertions and PdfPig Apache-2.0; NSubstitute and FsCheck BSD-3-Clause;
-  Testcontainers, BenchmarkDotNet, System.Security.Cryptography.Pkcs and PublicApiGenerator, with the Mono.Cecil and
-  System.CodeDom it brings, MIT; Microsoft.Testing.Extensions.CodeCoverage the Microsoft .NET Library terms;
+  Testcontainers, BenchmarkDotNet, System.Security.Cryptography.Pkcs, the `Microsoft.Extensions` container and
+  configuration the tests hold the registration to, and PublicApiGenerator, with the Mono.Cecil and System.CodeDom it
+  brings, MIT; Microsoft.Testing.Extensions.CodeCoverage the Microsoft .NET Library terms;
   JsonSchema.Net MIT, under json-everything's Open Source Maintenance Fee agreement for its binaries; iText and PDFsharp AGPL-3.0. The two AGPL libraries are referenced only by
   `benchmarks/AdCodicem.Pdf.Benchmarks.Comparison`, to measure this library against them, which is never packed or
   distributed; nothing under `src/` or the tests references them.
