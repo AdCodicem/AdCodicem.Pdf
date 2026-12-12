@@ -1564,7 +1564,7 @@ public sealed class RepairTests
         conservative.Applied.Should().BeEmpty();
         conservative.LeftAlone.Should().Contain(exclusion => exclusion.Reason == PdfRepairExclusionReason.NeedsRebuild);
         conservative.Losses.Should().BeEmpty("a conservative repair drops no byte");
-        conservative.LeavesFaults.Should().BeFalse("a header after bytes of another kind is a warning, not an error");
+        conservative.LeavesFaults.Should().BeTrue("a header after bytes of another kind is a warning a rebuild answers");
         kept.ToArray().Should().Equal(input, "a conservative repair moves no byte");
 
         var rebuilt = new MemoryStream();

@@ -146,6 +146,46 @@ public sealed class RepairBoundaryTests
     }
 
     [Fact]
+    public void A_warning_a_conservative_repair_leaves_for_a_rebuild_is_flagged()
+    {
+        // Bytes before the header: the file reads as written, a warning, and only a rebuild moves the header to the start.
+        using var document = PdfDocument.Open(Input("junk"));
+
+        var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), new MemoryStream(), cancellationToken: Token);
+
+        report.LeftAlone.Should().ContainSingle(exclusion => exclusion.Reason == PdfRepairExclusionReason.NeedsRebuild)
+            .Which.Finding.Severity.Should().Be(PdfValidationSeverity.Warning);
+        report.LeftAlone.Should().NotContain(exclusion => exclusion.Finding.Severity == PdfValidationSeverity.Error);
+        report.LeavesFaults.Should().BeTrue("the warning stays in the file's bytes");
+    }
+
+    [Theory]
+    [InlineData(PdfRepairMode.Conservative)]
+    [InlineData(PdfRepairMode.Rebuild)]
+    public void An_informational_finding_whose_remedy_the_caller_took_out_leaves_no_fault(PdfRepairMode mode)
+    {
+        // A tree whose count is wrong is derived again, and the orphan beside it would be attached: the orphan's finding
+        // informs, and reports no fault.
+        var input = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 7 /MediaBox [0 0 200 200] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /Resources << >> >>")
+            .WithObject(4, "<< /Type /Page /Parent 2 0 R /Resources << >> >>")
+            .BuildClassic(1, trailerEntries: Id);
+        using var document = PdfDocument.Open(input);
+        var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
+        var plan = repairer.Analyze(document, cancellationToken: Token);
+        var orphan = plan.Remedies.Single(remedy => remedy.Kind == PdfRepairRemedyKind.ReattachPage);
+
+        var report = repairer.Apply(plan.Without(orphan), new MemoryStream(), cancellationToken: Token);
+
+        report.LeftAlone.Should().ContainSingle(exclusion => exclusion.Reason == PdfRepairExclusionReason.RemovedByCaller)
+            .Which.Finding.Severity.Should().Be(PdfValidationSeverity.Information);
+        report.Applied.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree);
+        report.LeavesFaults.Should().BeFalse("an informational finding reports no fault");
+    }
+
+    [Fact]
     public void A_document_without_a_catalog_is_left_with_its_fault_or_refused()
     {
         var input = new TestPdfBuilder()

@@ -200,9 +200,9 @@ a file written always comes with its report.
 
 A report with nothing applied and nothing lost is
 [empty](../reference/api/AdCodicem.Pdf.Repair.PdfRepairReport.md), which does not make the file sound: a conservative repair
-whose every remedy needs a rebuild applies nothing. `LeavesFaults` says whether the repaired file still holds an error the
-repair could have answered or reported as gone — one only a rebuild applies, one whose content cannot be restored, one whose
-remedy the caller took out. A file that cannot be repaired fails loudly: one without a catalog has its fault reported as
+whose every remedy needs a rebuild applies nothing. `LeavesFaults` says whether the repaired file still holds an error or a
+warning the repair could have answered or reported as gone — one only a rebuild applies, one whose content cannot be
+restored, one whose remedy the caller took out; an informational finding reports no fault and never counts. A file that cannot be repaired fails loudly: one without a catalog has its fault reported as
 lost by a conservative repair, and a rebuild, which would write a file without one, refuses with `PdfWriteException`.
 
 ## Signed documents

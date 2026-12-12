@@ -33,7 +33,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     refuses a remedy the rewrite always applies ([#817]); `LeavesFaults` and `LossDescription` ([#819]); the signed
     section's rows ([#801]). On 2026-12-11, whole-document remedies planned from the validation's per-rule counts
     ([#832], in [#850]); `PdfRepairLossKind.Page` (in [#847]); the page-tree rules run over the rebuilt index where a
-    broken index hides pages ([#865], in [#871]).
+    broken index hides pages ([#865], in [#871]). On 2026-12-12, `LeavesFaults` counts a warning left without a remedy
+    as well as an error, an informational finding never ([#819]).
   - **The review** ([#793], `docs/reviews/M05.md`): 39 findings kept, none refuted, 10 fixed in its pull request,
     [#817] to [#828] filed under M05 and paid in [#831], [#834], [#836], [#843] and [#845]; the debts their reviews and
     the referees found, [#832] to [#872], paid in [#842], [#847], [#850], [#852], [#854], [#857], [#860], [#867],
