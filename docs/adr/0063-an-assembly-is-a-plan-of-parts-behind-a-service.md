@@ -4,10 +4,13 @@ Date: 2026-12-12
 
 ## Status
 
-Proposed on 2026-12-12, when M06 opened. The maintainer decided that day, through questions put when the milestone
+Accepted on 2026-12-12, the day M06 opened, when the maintainer read this record. The maintainer decided that day, through questions put when the milestone
 opened, each answered with the recommended option: the assembly is a service, as repair is (ADR 62), and this record is
 written; a document's pages are edited through `PdfDocument.Pages`, the edits waiting for the save. To be implemented by
 M06's slices 2 and 11; explained in `docs/website/docs/concepts/merge-fidelity.md` and `docs/website/docs/concepts/pages.md`.
+Accepting it, the maintainer made its first point a rule for the whole library: every service is an interface and an
+implementation, never a static class, so that a container injects it and a caller's test substitutes it. The services
+already written are brought to that shape by their own change.
 
 ## Context
 
