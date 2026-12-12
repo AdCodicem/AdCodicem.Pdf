@@ -3056,6 +3056,128 @@ public sealed class RepairTests
         written[0].Should().BeOfType<PdfNull>();
     }
 
+    [Fact]
+    public void The_look_through_the_index_for_orphans_reads_no_page_of_the_tree_again()
+    {
+        // Orphan 9,000, past the cap and last in the file, names array 8,000: the loss accounting looks through the index for
+        // it, passing over the hundred pages of the tree as the orphan rule does, without reading them but in its walk of the
+        // tree, the cache holding as few objects as it may (#870).
+        var builder = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /OpenAction [9000 0 R /Fit] >>")
+            .WithObject(2, $"<< /Type /Pages /Kids [{string.Join(" ", Enumerable.Range(10000, 100).Select(number => $"{number} 0 R"))}] /Count 100 >>")
+            .Stream(4, string.Empty, "BT ET");
+
+        for (var number = 10000; number < 10100; number++)
+        {
+            builder.WithObject(number, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>");
+        }
+
+        for (var index = 0; index < new PdfValidatorOptions().FindingCapacity + 10; index++)
+        {
+            builder.WithObject(20 + index, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>");
+        }
+
+        var input = builder
+            .WithObject(8000, "[11 0 R 4 0 R]")
+            .WithObject(9000, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> /Contents 8000 0 R >>")
+            .BuildClassic(1, trailerEntries: Id);
+
+        var (looked, walked) = ReadsInTheLook(input, 10050, pastTheCap: true);
+
+        walked.Should().BePositive("the look walks the tree, which reads its pages");
+        looked.Should().Be(0, "the look through the index reads no page the tree lists but in its walk");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_loss_accounting_looks_through_the_index_for_no_orphan_where_none_lies_past_the_cap(bool named)
+    {
+        // Array 8, which the catalog's /Extra names, is of streams no page of the tree draws with; orphan 9 names it, or not.
+        // No finding lies past the cap: the plan lists every orphan, and the loss accounting neither walks the tree again nor
+        // looks through the index for them, reading none of the hundred pages of the tree there (#870).
+        var builder = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /Extra 8 0 R >>")
+            .WithObject(2, $"<< /Type /Pages /Kids [{string.Join(" ", Enumerable.Range(100, 100).Select(number => $"{number} 0 R"))}] /Count 100 >>");
+
+        for (var number = 100; number < 200; number++)
+        {
+            builder.WithObject(number, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>");
+        }
+
+        var input = builder
+            .Stream(4, string.Empty, "BT ET")
+            .WithObject(8, "[11 0 R 4 0 R]")
+            .WithObject(9, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >>{(named ? " /Contents 8 0 R" : string.Empty)} >>")
+            .BuildClassic(1, trailerEntries: Id);
+
+        var (looked, walked) = ReadsInTheLook(input, 150, pastTheCap: false);
+
+        (looked + walked).Should().Be(0, "with no finding past the cap, the look for orphans reads only those the plan lists");
+    }
+
+    /// <summary>
+    /// The reads of the source starting where object <paramref name="number"/> does that the loss accounting's look for the
+    /// orphans naming a stored content array makes, outside its walk of the tree and inside it, on <paramref name="input"/>
+    /// opened with as small a cache as the reader allows and analyzed beforehand.
+    /// </summary>
+    private static (int Looked, int Walked) ReadsInTheLook(byte[] input, int number, bool pastTheCap)
+    {
+        var start = Encoding.Latin1.GetString(input).IndexOf($"\n{number} 0 obj", StringComparison.Ordinal) + 1;
+        using var source = new StartCountingSource(input, start);
+        using var document = PdfDocument.Open(source, new PdfReaderOptions { ObjectCacheCapacity = 0 }, ownsSource: false);
+        var plan = Conservative.Analyze(document, cancellationToken: Token);
+        (plan.Validation.SuppressedCount > 0).Should().Be(pastTheCap);
+        source.Armed = true;
+        var monitor = default(OperationMonitor);
+
+        _ = LossAccounting.Before(document, plan, rebuild: false, ref monitor);
+
+        return (source.Looked, source.Walked);
+    }
+
+    /// <summary>
+    /// A source in memory that counts, once armed, the reads starting just before byte <paramref name="at"/>, an object's header, that
+    /// the loss accounting's look for orphans makes: outside the page tree's walk, and inside it.
+    /// </summary>
+    private sealed class StartCountingSource(byte[] bytes, long at) : PdfFileSource
+    {
+        public bool Armed { get; set; }
+
+        public int Looked { get; private set; }
+
+        public int Walked { get; private set; }
+
+        public override long Length => bytes.Length;
+
+        public override int Read(long offset, Span<byte> buffer)
+        {
+            var read = (int)Math.Max(0, Math.Min(buffer.Length, bytes.Length - offset));
+            bytes.AsSpan((int)offset, read).CopyTo(buffer);
+
+            // A read of the object starts at its row's offset, at most a few bytes before its header; one of another object
+            // starts where that object does, a whole object away.
+            if (Armed && offset <= at && at - offset < 8)
+            {
+                var frames = new System.Diagnostics.StackTrace().GetFrames();
+
+                if (frames.Any(frame => frame.GetMethod() is { Name: "FindOrphanContentArrays" }))
+                {
+                    if (frames.Any(frame => frame.GetMethod()?.DeclaringType == typeof(PageTreeWalk)))
+                    {
+                        Walked++;
+                    }
+                    else
+                    {
+                        Looked++;
+                    }
+                }
+            }
+
+            return read;
+        }
+    }
+
     public static TheoryData<PdfRepairMode, bool, string> NodesARemedyNulls => new()
     {
         { PdfRepairMode.Conservative, true, "font" },
