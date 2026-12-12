@@ -3,17 +3,24 @@ using AdCodicem.Pdf.Documents;
 
 namespace AdCodicem.Pdf.Cli;
 
-/// <summary>Opens a file with <see cref="PdfDocument.Open(string, PdfReaderOptions?, IProgress{PdfProgress}?, CancellationToken)"/>.</summary>
-internal sealed class DocumentOpener : IDocumentOpener
+/// <summary>
+/// Opens a file through the library's <see cref="IPdfReader"/>: <paramref name="reader"/> for a verb that writes,
+/// <paramref name="encryptedReader"/>, which opens an encrypted document without decrypting it, for one that only reads.
+/// </summary>
+internal sealed class DocumentOpener(IPdfReader reader, IPdfReader encryptedReader) : IDocumentOpener
 {
-    private static readonly PdfReaderOptions Encrypted = PdfReaderOptions.Default with { ThrowOnEncrypted = false };
+    /// <summary>Builds the opener over the library's readers: the default options, and those that open an encrypted file.</summary>
+    public DocumentOpener()
+        : this(new PdfReader(), new PdfReader(PdfReaderOptions.Default with { ThrowOnEncrypted = false }))
+    {
+    }
 
     /// <inheritdoc/>
     public PdfDocument Open(string path, bool allowEncrypted)
     {
         try
         {
-            return PdfDocument.Open(path, allowEncrypted ? Encrypted : PdfReaderOptions.Default);
+            return (allowEncrypted ? encryptedReader : reader).Open(path);
         }
         catch (PdfEncryptedException exception)
         {
