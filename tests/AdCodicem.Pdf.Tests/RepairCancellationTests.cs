@@ -1,6 +1,7 @@
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Repair;
+using AdCodicem.Pdf.Validation;
 
 namespace AdCodicem.Pdf.Tests;
 
@@ -239,6 +240,55 @@ public sealed class RepairCancellationTests
         sites.Should().Contain(["FindContentsPastTheCap", "LeaveOutPastTheCap"], "each loop over the pages past the cap checks the token once a page");
     }
 
+    [Fact]
+    public void The_look_for_the_orphans_that_name_a_stored_content_array_checks_the_token()
+    {
+        var repairer = new PdfRepairer(new PdfRepairOptions { Mode = PdfRepairMode.Conservative });
+        using var document = PdfDocument.Open(Input("orphan-arrays"));
+        var plan = repairer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken);
+        plan.Validation.SuppressedCount.Should().BePositive();
+        _ = Applied(repairer, plan, default);
+        var checks = document.Reader.LastOperationChecks;
+        var met = false;
+
+        for (var cancelAt = 1L; cancelAt <= checks && !met; cancelAt++)
+        {
+            try
+            {
+                _ = Applied(repairer, plan, new OperationMonitor(null, default, cancelAt));
+            }
+            catch (OperationCanceledException canceled)
+            {
+                met = new System.Diagnostics.StackTrace(canceled).GetFrames()
+                    .FirstOrDefault(frame => frame.GetMethod()?.DeclaringType != typeof(OperationMonitor))?.GetMethod() is { Name: "NoteOrphan", DeclaringType: { } type } &&
+                    type == typeof(LossAccounting);
+            }
+        }
+
+        met.Should().BeTrue("the look for the orphans that name an array a remedy names checks the token once an object read (#870)");
+    }
+
+    /// <summary>
+    /// More orphans than the validation keeps findings, before orphan 9,000, whose array 8 names object 11, which the file lacks.
+    /// </summary>
+    private static byte[] OrphanArrays()
+    {
+        var builder = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /OpenAction [9000 0 R /Fit] >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 7 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
+            .Stream(4, string.Empty, "BT ET")
+            .WithObject(8, "[11 0 R 4 0 R]")
+            .WithObject(9000, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> /Contents 8 0 R >>");
+
+        for (var index = 0; index < new PdfValidatorOptions().FindingCapacity + 10; index++)
+        {
+            builder.WithObject(20 + index, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>");
+        }
+
+        return builder.BuildClassic(1, trailerEntries: Id);
+    }
+
     private static byte[] Applied(PdfRepairer repairer, PdfRepairPlan plan, OperationMonitor monitor)
     {
         var output = new MemoryStream();
@@ -285,6 +335,7 @@ public sealed class RepairCancellationTests
             .BuildClassic(1, trailerEntries: Id),
         "orphans" => WithOrphans(2),
         "past-the-cap" => PastTheCap(),
+        "orphan-arrays" => OrphanArrays(),
         "lost-root" => new TestPdfBuilder()
             .WithObject(1, "<< /Type /Catalog /Pages 9 0 R >>")
             .WithObject(3, "<< /Type /Page /Parent 9 0 R /MediaBox [0 0 200 200] /Resources << >> >>")

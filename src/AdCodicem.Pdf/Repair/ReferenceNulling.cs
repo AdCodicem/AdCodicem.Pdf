@@ -9,7 +9,8 @@ namespace AdCodicem.Pdf.Repair;
 /// it, copied with each such reference left out of a dictionary and written <c>null</c> in an array, as a full rewrite writes
 /// it (ISO 32000-1, 7.3.10) — but in the array a page's <c>/Contents</c> holds, which lists streams only (7.7.3.3, Table 30),
 /// where it is left out: readers refuse a <c>null</c> there, and an array without it draws what the page still has (#840) —
-/// whether the page holds the array itself or names it, stored as an object of its own (#848).
+/// whether the page holds the array itself or names it, stored as an object of its own (#848), a page of the tree or an
+/// orphan (#870).
 /// </summary>
 internal static class ReferenceNulling
 {

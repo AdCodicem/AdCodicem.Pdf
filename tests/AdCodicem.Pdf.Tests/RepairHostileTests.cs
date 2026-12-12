@@ -190,12 +190,14 @@ public sealed class RepairHostileTests
     /// </summary>
     private const double RestatedGrowth = 10;
 
-    /// <summary>The pages that name one array of content streams, holding as many items, whose finding falls past the cap.</summary>
+    /// <summary>The pages that name one array of content streams, holding as many items, whose finding the cap keeps or not.</summary>
     private const int SharedContentsPages = 8_000;
 
     /// <summary>
     /// The most the repair of the pages sharing one array of content streams may grow, in processor time, from a quarter of
-    /// the pages to all of them: work that read the array once a page grows sixteen times.
+    /// the pages to all of them: work that read the array once a page grows sixteen times. Where a remedy names the array, the
+    /// loss accounting's walk took 11.5 times as long, once a page that names it (#872), and 3.9 to 5.8 times once an array,
+    /// measured on 2026-12-11.
     /// </summary>
     private const double SharedContentsGrowth = 10;
 
@@ -421,10 +423,24 @@ public sealed class RepairHostileTests
     {
         // Each page names the one array, which holds as many items as there are pages: the references to nothing in it are
         // counted, and left out, once an array, not once a page that names it (#859).
-        var quarter = SharedContents(SharedContentsPages / 4);
+        var quarter = SharedContents(SharedContentsPages / 4, pastTheCap: true);
         _ = Fastest(quarter, mode);
         var shorter = Fastest(quarter, mode);
-        var longer = Fastest(SharedContents(SharedContentsPages), mode);
+        var longer = Fastest(SharedContents(SharedContentsPages, pastTheCap: true), mode);
+
+        (longer / shorter).Should().BeLessThan(SharedContentsGrowth, $"{SharedContentsPages} pages against {SharedContentsPages / 4} ({mode}): {longer.TotalMilliseconds:F0} ms against {shorter.TotalMilliseconds:F0} ms");
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void Pages_sharing_one_array_of_content_streams_a_remedy_names_four_times_as_many_take_less_than_ten_times_as_long(PdfRepairMode mode)
+    {
+        // The array's finding is kept, and its remedy has the loss accounting read which page each content stream belongs to:
+        // the array is walked once, not once a page that names it (#872).
+        var quarter = SharedContents(SharedContentsPages / 4, pastTheCap: false);
+        _ = Fastest(quarter, mode);
+        var shorter = Fastest(quarter, mode);
+        var longer = Fastest(SharedContents(SharedContentsPages, pastTheCap: false), mode);
 
         (longer / shorter).Should().BeLessThan(SharedContentsGrowth, $"{SharedContentsPages} pages against {SharedContentsPages / 4} ({mode}): {longer.TotalMilliseconds:F0} ms against {shorter.TotalMilliseconds:F0} ms");
     }
@@ -633,14 +649,14 @@ public sealed class RepairHostileTests
     /// <summary>
     /// A document of <paramref name="pages"/> pages, objects 2,000 onward, each naming as its <c>/Contents</c> the one array
     /// that follows them, which names object 9, which the file lacks, then stream 4 as many times as there are pages less
-    /// one. The 1,001 objects from 100, which array 5 the catalog names lists, each name an object the file lacks: their
-    /// findings fill the validation's cap before the array's.
+    /// one. Where <paramref name="pastTheCap"/>, the 1,001 objects from 100, which array 5 the catalog names lists, each name
+    /// an object the file lacks: their findings fill the validation's cap before the array's.
     /// </summary>
-    private static byte[] SharedContents(int pages)
+    private static byte[] SharedContents(int pages, bool pastTheCap)
     {
         var array = 2000 + pages;
         var builder = new TestPdfBuilder()
-            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /Junk 5 0 R >>")
+            .WithObject(1, pastTheCap ? "<< /Type /Catalog /Pages 2 0 R /Junk 5 0 R >>" : "<< /Type /Catalog /Pages 2 0 R >>")
             .WithObject(2, $"<< /Type /Pages /Kids [{string.Concat(Enumerable.Range(2000, pages).Select(number => $"{number} 0 R "))}] /Count {pages} >>")
             .Stream(4, string.Empty, "BT ET")
             .WithObject(5, $"[{string.Concat(Enumerable.Range(100, 1001).Select(number => $"{number} 0 R "))}]")

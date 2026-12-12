@@ -452,7 +452,7 @@ internal static class PageTreeRepair
     }
 
     /// <summary>The objects of the index in the order the file holds them: by offset, an object stream's members where the stream lies.</summary>
-    private static List<(int Number, int Generation)> InFileOrder(PdfDocument document, ref OperationMonitor monitor)
+    internal static List<(int Number, int Generation)> InFileOrder(PdfDocument document, ref OperationMonitor monitor)
     {
         var index = document.Reader.Index;
         var placed = new List<(long Offset, int Within, int Number, int Generation)>();

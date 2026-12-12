@@ -263,7 +263,7 @@ public sealed class RepairBoundaryTests
             }
         }
 
-        sites.Should().HaveCount(2, "the reckoning checks the token once a page and once an entry of the index");
+        sites.Should().HaveCount(3, "the reckoning checks the token once a page, once a stored /Contents the pages name, and once an entry of the index");
     }
 
     [Fact]

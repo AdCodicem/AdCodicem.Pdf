@@ -42,6 +42,13 @@ internal sealed class LossAccounting
     /// </summary>
     private Dictionary<int, int>? _contentArrays;
 
+    /// <summary>
+    /// The arrays of content streams stored as objects of their own that a <see cref="PdfRepairRemedyKind.NullReference"/>
+    /// remedy names and only an orphaned page draws with, by object number; null for none (#870). The page has no
+    /// index the tree gives it: the page tree's repair places its loss where it attaches it.
+    /// </summary>
+    private HashSet<int>? _orphanContentArrays;
+
     /// <summary>The reports of the document's diagnostics <see cref="Before"/> went through.</summary>
     private int _read;
 
@@ -96,9 +103,10 @@ internal sealed class LossAccounting
     /// <summary>
     /// Whether object <paramref name="number"/> is an array of content streams stored as an object of its own — a page's
     /// <c>/Contents</c> names it — that a <see cref="PdfRepairRemedyKind.NullReference"/> remedy of the plan names: one whose
-    /// references to nothing are left out, as in an array the page holds itself, not written null (#848).
+    /// references to nothing are left out, as in an array the page holds itself, not written null (#848) —, a page of the tree's
+    /// or an orphan's (#870).
     /// </summary>
-    public bool IsContentArray(int number) => _contentArrays?.ContainsKey(number) == true;
+    public bool IsContentArray(int number) => _contentArrays?.ContainsKey(number) == true || _orphanContentArrays?.Contains(number) == true;
 
     /// <summary>
     /// Notes each object a <see cref="PdfRepairRemedyKind.NullReference"/> remedy of <paramref name="plan"/> names that is an
@@ -106,18 +114,89 @@ internal sealed class LossAccounting
     /// the first: the finding is the array's, which no page locates. The pages' contents are read only when a remedy names an
     /// array that may list content streams — one that names an object the file holds that is no stream, as a stored
     /// <c>/Annots</c> or <c>/Fields</c> does, is not one, though a page's <c>/Contents</c> name it: its references to nothing
-    /// are written null, as in any array, and the item that is no stream stays as the file wrote it.
+    /// are written null, as in any array, and the item that is no stream stays as the file wrote it. An array no page of the
+    /// tree draws with is one still where an orphaned page names it as its <c>/Contents</c> (#870).
     /// </summary>
     private void FindContentArrays(PdfDocument document, PdfRepairPlan plan, ref OperationMonitor monitor)
     {
+        HashSet<int>? unplaced = null;
+
         foreach (var remedy in plan.Remedies)
         {
             if (remedy is { Kind: PdfRepairRemedyKind.NullReference, Object: { } holder } &&
-                document.GetObject(holder) is PdfArray array && MayListContents(document, array) &&
-                Contents(document, ref monitor).PageOf(holder.Number) is { } page)
+                document.GetRecorded(holder) is PdfArray array && MayListContents(document, array))
             {
-                (_contentArrays ??= new(SeededComparer.Instance))[holder.Number] = page;
+                if (Contents(document, ref monitor).PageOf(holder.Number) is { } page)
+                {
+                    (_contentArrays ??= new(SeededComparer.Instance))[holder.Number] = page;
+                }
+                else
+                {
+                    _ = (unplaced ??= new(SeededComparer.Instance)).Add(holder.Number);
+                }
             }
+        }
+
+        if (unplaced is not null)
+        {
+            FindOrphanContentArrays(document, plan, unplaced, ref monitor);
+        }
+    }
+
+    /// <summary>
+    /// Notes each of <paramref name="unplaced"/>, arrays a remedy names that no page of the tree draws with, that an orphaned
+    /// page names as its <c>/Contents</c>: one <paramref name="plan"/> lists — its remedy's, or the finding it leaves alone —,
+    /// each read once, as recorded; and, where the validation counted orphans past its cap of findings, which the page tree's
+    /// repair attaches all the same, any page of the index, read once in the order the file holds them, as that repair reads
+    /// them, until each array is found.
+    /// </summary>
+    private void FindOrphanContentArrays(PdfDocument document, PdfRepairPlan plan, HashSet<int> unplaced, ref OperationMonitor monitor)
+    {
+        foreach (var remedy in plan.Remedies)
+        {
+            if (remedy.Finding.RuleId == PdfValidationRuleIds.PageTreePageOrphaned && remedy.Object is { } orphan)
+            {
+                NoteOrphan(document, orphan, unplaced, ref monitor);
+            }
+        }
+
+        foreach (var exclusion in plan.LeftAlone)
+        {
+            if (exclusion.Finding is { RuleId: PdfValidationRuleIds.PageTreePageOrphaned, Location.Object: { } orphan })
+            {
+                NoteOrphan(document, orphan, unplaced, ref monitor);
+            }
+        }
+
+        if (plan.Validation.SuppressedCount == 0 || !plan.Validation.Contains(PdfValidationRuleIds.PageTreePageOrphaned))
+        {
+            return;
+        }
+
+        foreach (var (number, generation) in PageTreeRepair.InFileOrder(document, ref monitor))
+        {
+            if (_orphanContentArrays?.Count == unplaced.Count)
+            {
+                return;
+            }
+
+            NoteOrphan(document, new PdfObjectId(number, generation), unplaced, ref monitor);
+        }
+    }
+
+    /// <summary>
+    /// Notes the array of <paramref name="unplaced"/> that <paramref name="orphan"/>'s <c>/Contents</c> names, where it is a
+    /// page that names one.
+    /// </summary>
+    private void NoteOrphan(PdfDocument document, PdfObjectId orphan, HashSet<int> unplaced, ref OperationMonitor monitor)
+    {
+        monitor.Check();
+
+        if (document.GetRecorded(orphan) is PdfDictionary page && page.GetName(PdfName.Type) == PdfName.Page &&
+            page.GetRaw(PdfName.Contents) is PdfReference stored &&
+            unplaced.Contains(stored.Id.Number) && !ReferenceNulling.Dangles(document, stored))
+        {
+            _ = (_orphanContentArrays ??= new(SeededComparer.Instance)).Add(stored.Id.Number);
         }
     }
 
@@ -213,7 +292,7 @@ internal sealed class LossAccounting
         for (var index = 0; index < array.Count; index++)
         {
             if (array[index] is PdfReference reference && !ReferenceNulling.Dangles(document, reference) &&
-                document.GetObject(reference.Id) is not PdfStream)
+                document.GetRecorded(reference.Id) is not PdfStream)
             {
                 return false;
             }
@@ -355,17 +434,23 @@ internal sealed class LossAccounting
         /// in — through the page tree's walk, bounded as a validation's is, and where each object the index places in the file
         /// starts.
         /// </summary>
+        /// <remarks>
+        /// An array of content streams stored as an object of its own is walked once, however many pages name it, for the first
+        /// page that does (#872): walked once a page that names it, an array as many pages share, each naming it, costs the
+        /// square of the pages. The pages hold it by number and generation until the walk of the tree is done.
+        /// </remarks>
         public static PageContents Of(PdfDocument document, ref OperationMonitor monitor)
         {
             var pages = new Dictionary<int, int>(SeededComparer.Instance);
             var index = document.Reader.Index;
+            Dictionary<(long Number, int Generation), int>? stored = null;
 
             foreach (var (number, page) in PageTreeWalk.Run(document).PageIndexes)
             {
                 monitor.Check();
 
                 if (!index.TryGet(number, out var entry) || entry.Kind == XRefEntryKind.Free ||
-                    document.GetObject(new PdfObjectId(number, entry.Kind == XRefEntryKind.Regular ? entry.Generation : 0)) is not PdfDictionary dictionary)
+                    document.GetRecorded(new PdfObjectId(number, entry.Kind == XRefEntryKind.Regular ? entry.Generation : 0)) is not PdfDictionary dictionary)
                 {
                     continue;
                 }
@@ -375,17 +460,29 @@ internal sealed class LossAccounting
                 if (contents is PdfReference reference)
                 {
                     Draws(pages, reference.Id.Number, page);
-                    contents = document.GetObject(reference.Id);
-                }
+                    var key = ((long)reference.Id.Number, reference.Id.Generation);
+                    stored ??= new(SeededComparer.Instance);
 
-                if (contents is PdfArray array)
-                {
-                    foreach (var item in array)
+                    if (!stored.TryGetValue(key, out var first) || page < first)
                     {
-                        if (item is PdfReference part)
-                        {
-                            Draws(pages, part.Id.Number, page);
-                        }
+                        stored[key] = page;
+                    }
+                }
+                else if (contents is PdfArray array)
+                {
+                    DrawsEach(pages, array, page);
+                }
+            }
+
+            if (stored is not null)
+            {
+                foreach (var ((number, generation), page) in stored)
+                {
+                    monitor.Check();
+
+                    if (document.GetRecorded(new PdfObjectId((int)number, generation)) is PdfArray array)
+                    {
+                        DrawsEach(pages, array, page);
                     }
                 }
             }
@@ -424,6 +521,18 @@ internal sealed class LossAccounting
             // Not found, the complement of the next start's index: the object before it holds the position.
             var at = found >= 0 ? found : ~found - 1;
             return at >= 0 ? PageOf(_numbers[at]) : null;
+        }
+
+        /// <summary>Notes each content stream <paramref name="array"/> lists as drawn by page <paramref name="page"/>.</summary>
+        private static void DrawsEach(Dictionary<int, int> pages, PdfArray array, int page)
+        {
+            foreach (var item in array)
+            {
+                if (item is PdfReference part)
+                {
+                    Draws(pages, part.Id.Number, page);
+                }
+            }
         }
 
         private static void Draws(Dictionary<int, int> pages, int number, int page)
