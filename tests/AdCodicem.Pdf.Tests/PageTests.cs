@@ -261,6 +261,43 @@ public class PageTests
     }
 
     [Fact]
+    public void Pages_the_tree_lists_after_a_cut_are_left_out_with_it()
+    {
+        // The root lists a bomb of sixty levels, then a page: the list stops at the bomb's cut, the page after it too.
+        const int Levels = 60;
+        var bodies = new List<string> { "<< /Type /Catalog /Pages 2 0 R >>", $"<< /Type /Pages /Kids [3 0 R {Levels + 4} 0 R] >>" };
+
+        for (var level = 0; level < Levels; level++)
+        {
+            var next = level + 4;
+            bodies.Add($"<< /Type /Pages /Kids [{next} 0 R {next} 0 R] >>");
+        }
+
+        bodies.Add("<< /Type /Page >>");
+        bodies.Add("<< /Type /Page /Rotate 90 >>");
+        using var document = Open([.. bodies]);
+
+        document.Pages.Count.Should().BeLessThanOrEqualTo(document.ObjectCount + 1);
+        document.Pages.Should().NotContain(page => page.Rotate == 90);
+        FluentActions.Invoking(() => document.Pages.RemoveAt(0)).Should().Throw<InvalidOperationException>();
+    }
+
+    [Fact]
+    public void The_pages_enumerate_through_the_non_generic_interface()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /Resources 4 0 R >>",
+            "<< /Length 0 >>\nstream\n\nendstream");
+
+        var enumerator = ((System.Collections.IEnumerable)document.Pages).GetEnumerator();
+
+        enumerator.MoveNext().Should().BeTrue();
+        enumerator.Current.Should().BeOfType<PdfPage>().Which.Resources.Should().NotBeNull("a stream's dictionary stands for resources");
+    }
+
+    [Fact]
     public void A_tree_deeper_than_any_stack_resolves_what_its_root_gives()
     {
         const int Depth = 20_000;

@@ -7,6 +7,34 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-12 — Every service an interface and an implementation (ADR 64)
+
+- **The rule.** Accepting ADR 63, the maintainer (Clément) made it a rule for the whole library: every service is an
+  interface and an implementation, never a static class, for dependency injection and for the tests of the library's
+  callers; the services already written are brought to it. An inventory of the public API found two that were not:
+  opening, the static `PdfDocument.Open` and `OpenAsync`, and `PdfValidator`, with no interface. `IPdfRepairer` was.
+- **The maintainer's answers**, each the recommended option unless said: the rule covers the public API's operations
+  only — values and their factories, constants and internal helpers stay; reading becomes `IPdfReader` and
+  `PdfReader(PdfReaderOptions?)`, and `PdfDocument.Open` is withdrawn, its callers moved in a pull request of their own;
+  a document's operations on itself stay methods of the document; the data results become constructible in a pull
+  request of their own; the rule is ADR 64. Not the recommended options: extension methods are outside the rule (said in
+  words); the registration ships now, not with M12's `AdCodicem.Pdf.AspNetCore`, and offers all three forms put to him
+  — one call for every service, one method per service, options bound from configuration.
+- **Revised the same day.** .NET 11's shared framework holds the `Microsoft.Extensions` abstractions the registration
+  needs (checked by building with no package), so the satellite first chosen for it would have had no dependency of its
+  own: the registration goes into `AdCodicem.Pdf`, with the library's own configuration binder (the framework's skips
+  init-only properties, or reflects and mutates a shared default). The maintainer then asked for the abstractions in a
+  package of their own, and allowed `IPdfDocument`: since the three service interfaces expose 61 of 82 public types,
+  `AdCodicem.Pdf.Abstractions` will hold the interfaces — `IPdfDocument`, `IPdfRevision`, `IPdfRevisionHistory`,
+  `IPdfRepairPlan` included —, the object model as concrete types, options, results and diagnostics, its internals shown
+  to `AdCodicem.Pdf`, which pins its exact version. The move is one pull request after M06's slice 2, with the withdrawal
+  of `PdfDocument.Open`. He also allowed `AdCodicem.ValueObjects` as a dependency, the core's included (ADR 65, to come).
+- **Done here** ([#896](https://github.com/AdCodicem/AdCodicem.Pdf/issues/896)): `IPdfValidator`, `IPdfReader` and `PdfReader`, ADR 64 proposed, the convention in
+  `CLAUDE.md`. `PdfReader` carries the opening's documentation; `PdfDocument.Open` keeps its own until its withdrawal.
+- **Filed under M06**: [#897](https://github.com/AdCodicem/AdCodicem.Pdf/issues/897) (the withdrawal, timed with M06's slice 2, which touches `Documents/`),
+  [#898](https://github.com/AdCodicem/AdCodicem.Pdf/issues/898) (the results), [#899](https://github.com/AdCodicem/AdCodicem.Pdf/issues/899) (the registration),
+  [#901](https://github.com/AdCodicem/AdCodicem.Pdf/issues/901) (the abstractions package).
+
 ## 2026-12-12 — M06 slice 2: page edits in place ([#881])
 
 - ADR 63 accepted. The maintainer, accepting it, made every service an interface and an implementation, never a static

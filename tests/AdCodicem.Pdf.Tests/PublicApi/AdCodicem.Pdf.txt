@@ -150,6 +150,15 @@ namespace AdCodicem.Pdf.Diagnostics
 }
 namespace AdCodicem.Pdf.Documents
 {
+    public interface IPdfReader
+    {
+        AdCodicem.Pdf.Documents.PdfReaderOptions Options { get; }
+        AdCodicem.Pdf.Documents.PdfDocument Open(System.IO.Stream stream, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default);
+        AdCodicem.Pdf.Documents.PdfDocument Open(System.ReadOnlyMemory<byte> bytes, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default);
+        AdCodicem.Pdf.Documents.PdfDocument Open(string path, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default);
+        AdCodicem.Pdf.Documents.PdfDocument Open(AdCodicem.Pdf.IO.PdfFileSource source, bool ownsSource, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default);
+        System.Threading.Tasks.ValueTask<AdCodicem.Pdf.Documents.PdfDocument> OpenAsync(System.IO.Stream stream, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default);
+    }
     public enum PdfChangeClass
     {
         Unchanged = 0,
@@ -345,6 +354,16 @@ namespace AdCodicem.Pdf.Documents
         Enumerating = 5,
         Comparing = 6,
         Repairing = 7,
+    }
+    public sealed class PdfReader : AdCodicem.Pdf.Documents.IPdfReader
+    {
+        public PdfReader(AdCodicem.Pdf.Documents.PdfReaderOptions? options = null) { }
+        public AdCodicem.Pdf.Documents.PdfReaderOptions Options { get; }
+        public AdCodicem.Pdf.Documents.PdfDocument Open(System.IO.Stream stream, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default) { }
+        public AdCodicem.Pdf.Documents.PdfDocument Open(System.ReadOnlyMemory<byte> bytes, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default) { }
+        public AdCodicem.Pdf.Documents.PdfDocument Open(string path, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default) { }
+        public AdCodicem.Pdf.Documents.PdfDocument Open(AdCodicem.Pdf.IO.PdfFileSource source, bool ownsSource, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default) { }
+        public System.Threading.Tasks.ValueTask<AdCodicem.Pdf.Documents.PdfDocument> OpenAsync(System.IO.Stream stream, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default) { }
     }
     public sealed record PdfReaderLimits : System.IEquatable<AdCodicem.Pdf.Documents.PdfReaderLimits>
     {
@@ -871,6 +890,11 @@ namespace AdCodicem.Pdf.Repair
 }
 namespace AdCodicem.Pdf.Validation
 {
+    public interface IPdfValidator
+    {
+        AdCodicem.Pdf.Validation.PdfValidatorOptions Options { get; }
+        AdCodicem.Pdf.Validation.PdfValidationReport Validate(AdCodicem.Pdf.Documents.PdfDocument document, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default);
+    }
     public sealed record PdfValidationFinding : System.IEquatable<AdCodicem.Pdf.Validation.PdfValidationFinding>
     {
         public AdCodicem.Pdf.Validation.PdfValidationLocation Location { get; }
@@ -999,7 +1023,7 @@ namespace AdCodicem.Pdf.Validation
         Warning = 1,
         Error = 2,
     }
-    public sealed class PdfValidator
+    public sealed class PdfValidator : AdCodicem.Pdf.Validation.IPdfValidator
     {
         public PdfValidator(AdCodicem.Pdf.Validation.PdfValidatorOptions? options = null) { }
         public AdCodicem.Pdf.Validation.PdfValidatorOptions Options { get; }

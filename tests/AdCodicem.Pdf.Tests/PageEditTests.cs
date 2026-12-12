@@ -293,6 +293,71 @@ public class PageEditTests
     }
 
     [Fact]
+    public void A_count_that_is_no_integer_is_left_as_it_is()
+    {
+        using var document = Open(
+            Catalog,
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count (two) >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Page /Parent 2 0 R >>");
+
+        document.Pages.RemoveAt(0);
+
+        ((PdfDictionary)document.GetObject(2)).GetRaw(PdfName.Count).Should().BeOfType<PdfString>();
+    }
+
+    [Fact]
+    public void A_page_moved_keeps_its_own_entries_and_takes_a_default_its_new_node_would_override()
+    {
+        // The root gives nothing; node 3 gives a media box, a rotation and resources. Page 5, under the root, has its own
+        // crop box and no media box anywhere: moved under node 3, it keeps its crop box and takes US Letter, no rotation
+        // and empty resources rather than node 3's.
+        using var document = Open(
+            Catalog,
+            "<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>",
+            "<< /Type /Pages /Parent 2 0 R /Kids [4 0 R] /Count 1 /MediaBox [0 0 50 50] /Rotate 180 /Resources << /Font << >> >> >>",
+            "<< /Type /Page /Parent 3 0 R >>",
+            "<< /Type /Page /Parent 2 0 R /CropBox [0 0 100 100] >>");
+
+        document.Pages.Move(1, 0);
+
+        var moved = document.Pages[0];
+        moved.Id.Should().Be(new PdfObjectId(5));
+        moved.MediaBox.Should().Be(PdfRectangle.Letter);
+        moved.CropBox.Should().Be(new PdfRectangle(0, 0, 100, 100));
+        moved.Rotate.Should().Be(0);
+        moved.Resources!.Count.Should().Be(0);
+    }
+
+    [Fact]
+    public void A_removal_of_no_page_changes_nothing()
+    {
+        using var document = Open(Tree);
+
+        document.Pages.RemoveAt();
+
+        document.Pages.Should().HaveCount(3);
+    }
+
+    [Fact]
+    public void Structure_kids_in_an_array_of_their_own_and_a_name_tree_in_the_catalog_are_edited_there()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /Names << /Dests << /Names [(a) [4 0 R /Fit] (b) [3 0 R /Fit]] >> >> /StructTreeRoot 5 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /StructTreeRoot /K 6 0 R >>",
+            "<< /Type /StructElem /S /P /Pg 3 0 R /K 7 0 R >>",
+            "[0 << /Type /MCR /Pg 4 0 R /MCID 1 >> /Junk]");
+
+        document.Pages.RemoveAt(1);
+
+        document.GetObject(7).Should().BeOfType<PdfArray>().Which.Count.Should().Be(2);
+        document.Catalog!.GetDictionary(PdfName.Names)!.GetDictionary(PdfName.Dests)!.GetArray(PdfName.Names)!.Count.Should().Be(2);
+    }
+
+    [Fact]
     public void A_document_with_no_tree_has_no_page_to_add_to()
     {
         using var document = Open("<< /Type /Catalog >>");

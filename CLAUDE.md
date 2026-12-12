@@ -150,6 +150,9 @@ over 2 MB, described in `tests/corpus/manifest.json` with origin `remote`, fetch
   public API. A rule that is genuinely wrong for this codebase is suppressed **where it fires**, with a
   written justification — never by adding to a global `NoWarn` list.
 - One public type per file. `sealed` by default. `internal` until an API is deliberately made public.
+- **Every public operation is a service** (ADR 64): an interface `IPdf…` and a sealed implementation built with its
+  immutable options, never a static method. Values and their factories, constants, extension methods, a document's
+  operations on itself and internal helpers are not services.
 - **Unsafe code only where a measurement asks for it** (ADR 35): the benchmark or measurement ships with it,
   it stays in a few named types behind a safe API, `AllowUnsafeBlocks` is enabled per project on first use,
   and every unsafe block says in a comment what keeps it in bounds.
