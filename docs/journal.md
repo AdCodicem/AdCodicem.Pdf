@@ -7,6 +7,33 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-12 — M06 slice 12, first half: `adpdf` with `info`, `validate` and `repair` ([#891])
+
+- **Delivered.** `src/AdCodicem.Pdf.Tool`, the package `AdCodicem.Pdf.Tool` (a .NET tool installing `adpdf`), packed
+  with the core through `AdCodicem.Pdf.Packages.slnf`. Three verbs over the public API alone: `info` (version,
+  encryption, document information, revisions, signatures and their coverage, what the reader met), `validate` (M02's
+  report, its JSON the validation report's own), `repair` (M05's repairer, conservative or rebuild, in place allowed).
+  Every verb has `--json`, with two new schemas published by the site, `adpdf-info-1.json` and `adpdf-repair-1.json`.
+- **Services.** Each verb an `IToolCommand`, the file opened through `IDocumentOpener`; `ToolApplication` dispatches
+  and maps what stopped a run to the exit-code table. Namespace `AdCodicem.Pdf.Cli`: `AdCodicem.Pdf.Tool` is the
+  Arlington generator's, which the tests reference beside it.
+- **The parser, measured.** Our own (`ToolArguments`): the AOT binary weighs 9,645,776 bytes with it, 704 KB more with
+  System.CommandLine 3.0.1, 700 KB more with 2.0.16; none warns. The binary with the three verbs: 9,790,616 bytes.
+- **Exit codes.** The milestone's table, plus 7: the input was read and the output could not be written, so that 3
+  keeps meaning an unreadable input. `repair` answers 1 when it leaves an error it counts as a fault.
+- **Defaults.** `validate` runs the content rules, as the library does; `--no-content` leaves them out. An encrypted
+  file is described and validated without decryption; `repair` refuses it (3) until M16.
+- **Hostile text.** A control character a file's text holds is written `\uXXXX` in text output: a title cannot drive
+  the terminal (`docs/threat-model.md`, *The command line*).
+- **CI.** A `tool` job publishes the AOT binary for `linux-x64`, `win-x64` and `osx-arm64`, keeps them as artifacts, and
+  on Linux runs it beside the .NET tool over every committed document (`compare-tool.sh`): 582 runs, identical bytes and
+  codes, in a sandbox. `gate` needs it. No release attaches the binaries yet.
+- **Tests.** `ToolArgumentsTests`, `ToolApplicationTests`, `ToolCommandTests` in-process, and `CorpusToolTests` over the
+  corpus: each verb's JSON against its schema, `info` against the manifest's encryption, revisions and signatures,
+  `validate` against the library's report, `repair` writing a file the reader opens.
+- **Left.** `merge`, `pages` and `attachments` wait for slices 2, 8 and 11 ([#881], [#887], [#890]); `info` gains pages,
+  labels, outline, fields, attachments and claims as their slices land. The slice stays open.
+
 ## 2026-12-12 — The services registered for dependency injection (#899)
 
 - **Where.** In `AdCodicem.Pdf`, namespace `Microsoft.Extensions.DependencyInjection`: .NET 11's shared framework holds
@@ -4670,3 +4697,7 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#811]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/811
 [#814]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/814
 [#815]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/815
+[#891]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/891
+[#881]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/881
+[#887]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/887
+[#890]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/890

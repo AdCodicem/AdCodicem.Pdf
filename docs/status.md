@@ -12,6 +12,12 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   not started: its slices open as issues when it starts, beside the debts already filed under the
   [M06 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/7) — [#815], [#869], and the `help wanted`
   [#65] and [#66].
+  - **Slice 12, the command-line tool** ([#891]), first half, on `claude/project-thread-9t8460`: `AdCodicem.Pdf.Tool`
+    installs `adpdf` with `info`, `validate` and `repair`, `--json` against the published schemas `adpdf-info-1.json` and
+    `adpdf-repair-1.json`, and the exit-code table, 7 added for an output not written. Its own argument parser, measured:
+    the AOT binary weighs 9.79 MB, System.CommandLine would add 0.7 MB. `ci.yml`'s `tool` job builds the AOT binary for
+    `linux-x64`, `win-x64` and `osx-arm64` and holds the Linux one to the .NET tool over the corpus. `merge`, `pages` and
+    `attachments` wait for slices 2, 8 and 11 ([#881], [#887], [#890]).
 - **Last milestone closed**: **M05 — Repair** (`docs/milestones/M05.md`), on 2026-12-12: its exit criteria ticked,
   the remote row on `Remote corpus` run 249, green on `main` at `f90d8b5` ([#876] merged), with all 242 remote documents, and every issue filed under the
   [M05 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/6) closed, 56 of 56. It opened on 2026-12-10
@@ -2158,3 +2164,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#874]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/874
 [#875]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/875
 [#876]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/876
+[#891]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/891
+[#881]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/881
+[#887]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/887
+[#890]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/890

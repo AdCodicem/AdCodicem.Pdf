@@ -1,0 +1,18 @@
+namespace AdCodicem.Pdf.Cli;
+
+/// <summary>An option a verb accepts.</summary>
+/// <param name="Name">Its long name, with its two dashes: <c>--json</c>.</param>
+/// <param name="Alias">Its short name, with its dash, or null: <c>-o</c>.</param>
+/// <param name="ValueName">The name of the value it takes, shown in the help, or null for a flag.</param>
+/// <param name="Description">One line for the help.</param>
+internal sealed record ToolOption(string Name, string? Alias, string? ValueName, string Description)
+{
+    /// <summary>Every verb's <c>--json</c>.</summary>
+    public static ToolOption Json { get; } = new("--json", null, null, "Write the result as JSON on the standard output.");
+
+    /// <summary>Whether the option takes a value.</summary>
+    public bool TakesValue => ValueName is not null;
+
+    /// <summary>Whether <paramref name="token"/> names the option.</summary>
+    public bool Matches(string token) => token == Name || (Alias is not null && token == Alias);
+}
