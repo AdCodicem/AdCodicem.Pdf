@@ -81,6 +81,7 @@ const sidebars = {
         'concepts/pdf-versions',
         'concepts/revisions-and-signatures',
         'concepts/repair',
+        'concepts/pages',
       ],
     },
   ],

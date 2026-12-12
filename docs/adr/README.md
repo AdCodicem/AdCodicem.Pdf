@@ -69,6 +69,7 @@ A settled decision is not reopened without new evidence — that is what writing
 | [60](0060-a-signed-documents-full-rewrite-is-refused-unless-the-caller-insists.md) | A signed document's full rewrite is refused unless the caller insists | — |
 | [61](0061-long-operations-take-a-token-and-report-their-progress.md) | Long operations take a token and report their progress | — |
 | [62](0062-a-repair-is-a-plan-of-remedies-each-justified-by-a-finding.md) | A repair is a plan of remedies, each justified by a finding | — |
+| [63](0063-an-assembly-is-a-plan-of-parts-behind-a-service.md) | An assembly is a plan of parts, behind a service; page edits wait for the save | — |
 
 ## Decisions too small for a record of their own
 

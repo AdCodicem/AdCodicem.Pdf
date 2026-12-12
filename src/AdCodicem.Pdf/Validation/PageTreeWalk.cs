@@ -66,6 +66,9 @@ namespace AdCodicem.Pdf.Validation;
 internal sealed class PageTreeWalk
 {
     private readonly PdfFileReader _reader;
+
+    /// <summary>The list the pages are materialized into, as they are counted, or null outside the page API.</summary>
+    private readonly PageList? _list;
     private readonly List<Frame> _stack = [];
     private readonly HashSet<int> _visited = new(SeededComparer.Instance);
 
@@ -117,9 +120,10 @@ internal sealed class PageTreeWalk
     /// <summary>What a page is called in the findings.</summary>
     private const string PageKind = "page object";
 
-    private PageTreeWalk(PdfFileReader reader, int room)
+    private PageTreeWalk(PdfFileReader reader, int room, PageList? list = null)
     {
         _reader = reader;
+        _list = list;
         Cycles = new(room);
         RepeatedNodes = new(room);
         NodesWithoutKids = new(room);
@@ -231,9 +235,17 @@ internal sealed class PageTreeWalk
     /// Walks the page tree of <paramref name="document"/>, writing of each kind of fault the first <paramref name="room"/>
     /// it finds and counting the rest: the room the report has when the walk is made, or every fault outside a validation.
     /// </summary>
-    public static PageTreeWalk Run(PdfDocument document, int room = int.MaxValue)
+    public static PageTreeWalk Run(PdfDocument document, int room = int.MaxValue) => Run(document, room, list: null);
+
+    /// <summary>
+    /// Walks the page tree of <paramref name="document"/> to materialize its pages into <paramref name="list"/>, each as the
+    /// walk counts it, writing no finding: what M06's page API lists (<see cref="PdfPageCollection"/>).
+    /// </summary>
+    public static PageTreeWalk Run(PdfDocument document, PageList list) => Run(document, room: 0, list);
+
+    private static PageTreeWalk Run(PdfDocument document, int room, PageList? list)
     {
-        var walk = new PageTreeWalk(document.Reader, room);
+        var walk = new PageTreeWalk(document.Reader, room, list);
 
         // The catalog is an object of its own, or a dictionary written in the trailer, which file.root-invalid reports.
         var catalogPlace = document.Trailer.GetRaw(PdfName.Root) is PdfReference reference
@@ -527,7 +539,8 @@ internal sealed class PageTreeWalk
         CutByGuard |= !lost;
         frame.Uncountable = true;
         _uncountable.Add(number);
-        CountPages(1);
+        var index = CountPages(1);
+        _list?.Blank(index);
     }
 
     /// <summary>
@@ -539,7 +552,8 @@ internal sealed class PageTreeWalk
     private long CountAgain(Frame frame, int number, bool array = false)
     {
         var counted = (array ? _pagesBelowArray : _pagesBelow).TryGetValue(number, out var below) ? below : 1;
-        CountPages(counted);
+        var index = CountPages(counted);
+        _list?.Repeat(index, number, counted, array);
 
         if ((array ? _uncountableArrays : _uncountable).Contains(number))
         {
@@ -590,6 +604,7 @@ internal sealed class PageTreeWalk
     private bool InvalidSlot(Frame frame, out long page)
     {
         page = CountPages(1);
+        _list?.Blank(page);
         return !frame.KidsCut && InvalidKids.Take();
     }
 
@@ -718,6 +733,7 @@ internal sealed class PageTreeWalk
         // A node a limit cut may give past the cut what its pages inherit, and a /Count of what lies below it.
         var frame = new Frame(place, walksKids ? kids : [], kidsArray)
         {
+            Record = _list?.EnterNode(id, id.Number > 0 ? null : node, parent?.Record ?? -1, Gives(node)) ?? -1,
             CountAbsent = count is null,
             DeclaredCount = declared,
             PagesBefore = _pages,
@@ -781,6 +797,7 @@ internal sealed class PageTreeWalk
         if (frame.Id.Number > 0)
         {
             _pagesBelow[frame.Id.Number] = below;
+            _list?.NodeLeft(frame.Id.Number, frame.PagesBefore, array: false);
 
             if (frame.Doubtful)
             {
@@ -794,6 +811,7 @@ internal sealed class PageTreeWalk
         {
             _arraysOnPath.Remove(frame.KidsArray.Number);
             _pagesBelowArray[frame.KidsArray.Number] = below;
+            _list?.NodeLeft(frame.KidsArray.Number, frame.PagesBefore, array: true);
 
             if (frame.Uncountable)
             {
@@ -840,6 +858,7 @@ internal sealed class PageTreeWalk
         var id = place.Id;
         var cut = IsCut(place);
         var index = CountPages(1);
+        _list?.Page(index, id, id.Number > 0 ? null : page, parent?.Record ?? -1);
 
         // A page a limit cut may be a node whose /Kids lies past the cut: what lies below it is unknown, and so is the count
         // of the node listing it.
@@ -958,6 +977,17 @@ internal sealed class PageTreeWalk
                 !NamesHiddenObject(reference) => null,
             var value => value,
         };
+
+    /// <summary>
+    /// Says which of the four inheritable keys <paramref name="node"/> gives, as <see cref="PageList"/>'s bits: by what a page
+    /// reads of itself (<see cref="PdfPage.Present"/>), so that a value that reads as null is absent at every level, as qpdf
+    /// takes it when it pushes inherited attributes down.
+    /// </summary>
+    private static int Gives(PdfDictionary node) =>
+        (PdfPage.Present(node.GetRaw(PdfName.MediaBox)) is null ? 0 : PageList.GivesMediaBox) |
+        (PdfPage.Present(node.GetRaw(PdfName.CropBox)) is null ? 0 : PageList.GivesCropBox) |
+        (PdfPage.Present(node.GetRaw(PdfName.Rotate)) is null ? 0 : PageList.GivesRotate) |
+        (PdfPage.Present(node.GetRaw(PdfName.Resources)) is null ? 0 : PageList.GivesResources);
 
     private void CheckMediaBox(PdfObject box, PdfValidationLocation location, Place place, string what)
     {
@@ -1250,6 +1280,9 @@ internal sealed class PageTreeWalk
 
             return path.ToString();
         }
+
+        /// <summary>Gets the node's index in the walk's <see cref="PageList"/>, or -1 when it materializes no page.</summary>
+        public int Record { get; init; } = -1;
 
         /// <summary>Gets or sets the index of the next kid to visit.</summary>
         public int Next { get; set; }

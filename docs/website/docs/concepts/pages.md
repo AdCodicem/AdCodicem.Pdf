@@ -1,0 +1,57 @@
+---
+title: Pages
+sidebar_position: 11
+description: How the library lists a document's pages, what a page inherits from the page tree, and what its effective boxes are.
+---
+
+# Pages
+
+A document's pages are not stored as a list. The catalog's `/Pages` names the root of a **page tree**: nodes that list
+kids, which are nodes again or pages. [`PdfDocument.Pages`](../reference/api/AdCodicem.Pdf.Documents.PdfDocument.md)
+walks that tree and gives the pages in the order it lists them, as a
+[`PdfPageCollection`](../reference/api/AdCodicem.Pdf.Documents.PdfPageCollection.md) of
+[`PdfPage`](../reference/api/AdCodicem.Pdf.Documents.PdfPage.md).
+
+## Which pages a tree has
+
+The library counts pages the way its validation does, and the way qpdf, poppler and PDFium show them:
+
+- a kid that is null, names an object the file lacks, or is neither a page nor a node still takes a page's place. It is
+  a blank US Letter page with no resources, whose `IsStandIn` is set, so that every page after it keeps its number;
+- a page or a node listed twice is listed twice;
+- a kid that loops back to a node above it lists nothing.
+
+A tree that lists nodes again can describe more pages than any file could hold — sixty nodes each naming the next twice
+describe 2<sup>60</sup>. The pages a repeat adds are bounded by the number of objects in the file, which a valid tree,
+listing each page once, never reaches; past it the list stops and the document reports `pages.repeats-cut`.
+
+## What a page inherits
+
+Four keys may be given by a node for every page below it: `/MediaBox`, `/CropBox`, `/Rotate` and `/Resources`. A page
+takes its own value, or else the value of the nearest node on the path from the root down to it.
+
+That path is the one the walk went down. A page's `/Parent`, which is meant to point back up, is never followed: on a
+damaged file it can point at a node that does not list the page, or at nothing.
+
+## Effective boxes, rotation and user unit
+
+`PdfPage` gives each attribute as a viewer applies it:
+
+| Property | Value |
+|---|---|
+| `MediaBox` | The page's own or inherited `/MediaBox`; US Letter (612 × 792) when it is missing or is no rectangle |
+| `CropBox` | The page's own or inherited `/CropBox`, cut to the media box; the media box when it is missing, no rectangle, or outside it |
+| `BleedBox`, `TrimBox`, `ArtBox` | The page's own value, cut to the crop box; the crop box otherwise. These are not inherited |
+| `Rotate` | 0, 90, 180 or 270: the page's own or inherited `/Rotate`, normalized; a value that is not a whole quarter turn reads as 0 |
+| `UserUnit` | The page's own positive `/UserUnit`; 1 otherwise |
+| `Resources` | The page's own or inherited resource dictionary, or null |
+
+Every rectangle is a [`PdfRectangle`](../reference/api/AdCodicem.Pdf.Documents.PdfRectangle.md), normalized so that its
+lower-left corner comes first whatever order the file wrote them in.
+
+## What it costs
+
+The tree is walked the first time the collection is read, and again after the document changes. The walk parses each
+node and page once; the collection then keeps 16 bytes a page, and a `PdfPage` is read when it is asked for. Listing the
+pages of the 1,000-page journal in the corpus allocates about 2.4 MB, nearly all of it the parsing of the pages
+themselves.

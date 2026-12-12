@@ -8,10 +8,19 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
 
 ## At a glance
 
-- **Current milestone**: M06 — Pages and case-file assembly (`docs/milestones/M06.md`), next by the roadmap's order,
-  not started: its slices open as issues when it starts, beside the debts already filed under the
+- **Current milestone**: M06 — Pages and case-file assembly (`docs/milestones/M06.md`), opened on 2026-12-12: its
+  slices are issues [#880] to [#891], the adversarial review [#892] last, beside the debts already filed under the
   [M06 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/7) — [#815], [#869], and the `help wanted`
-  [#65] and [#66].
+  [#65] and [#66]. The maintainer's decisions of 2026-12-12, recorded in ADR 63 (proposed): the assembly is a service,
+  `IPdfAssembler` and `PdfAssembler`, as repair is; page edits go through `PdfDocument.Pages` and wait for the save;
+  slices 1 to 3 run in order, then 4 to 10 in parallel threads, the tool (slice 12) from the start.
+  - **Slice 1** ([#880]) is done in its pull request: `PdfDocument.Pages`, a `PdfPageCollection` of `PdfPage`
+    (effective media, crop, bleed, trim and art boxes as `PdfRectangle`, `Rotate` normalized, `UserUnit`,
+    `Resources`), the four inheritable keys taken from the path walked down, never `/Parent`; the pages M02's walk
+    counts, a kid that is no page a blank US Letter stand-in, a repeat bounded by the object count
+    (`pages.repeats-cut`). Every committed document lists its manifest's count; pikepdf, which pushes inherited
+    attributes down, agrees page by page on every one it reads but `handwritten-dict-is-stream.pdf`, whose stream page
+    it does not list (`PageTreeRefereeTests`). Listing the 1000-page journal's pages allocates 2.4 MB (budget 3.5 MB).
 - **Last milestone closed**: **M05 — Repair** (`docs/milestones/M05.md`), on 2026-12-12: its exit criteria ticked,
   the remote row on `Remote corpus` run 249, green on `main` at `f90d8b5` ([#876] merged), with all 242 remote documents, and every issue filed under the
   [M05 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/6) closed, 56 of 56. It opened on 2026-12-10
@@ -1084,9 +1093,9 @@ naming the start of a run of 65,530 spaces before a table reads 215,497 bytes wh
 
 ## Next concrete step
 
-M06 — pages and case-file assembly (`docs/milestones/M06.md`), the first business priority: open its slices as issues,
-beside [#815], [#869], [#65] and [#66], already filed under it. The `repair` verb of the command-line tool M06 seeds lands
-with it (`docs/roadmap.md`).
+M06 — pages and case-file assembly (`docs/milestones/M06.md`), the first business priority: slice 2 ([#881]), page edits
+on `PdfDocument.Pages` saved as a full rewrite and an incremental update, with the operation report; then slice 3
+([#882]), the copier, after which slices 4 to 10 run in parallel threads. The tool ([#891]) runs in its own thread.
 
 M05 — repair (`docs/milestones/M05.md`), closed on 2026-12-12: the twelve issues its review filed under it, [#817] to
 [#828], paid in [#831], [#834], [#836], [#843] and [#845], and the debts their reviews and the referees found, [#832] to
@@ -2150,3 +2159,8 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#874]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/874
 [#875]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/875
 [#876]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/876
+[#880]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/880
+[#881]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/881
+[#882]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/882
+[#891]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/891
+[#892]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/892

@@ -7,6 +7,25 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-12 — M06 opened, ADR 63 proposed, slice 1: pages and inheritance ([#880])
+
+- M05 closed with no issue open; M06 opens. Its slices are issues [#880] to [#891], the adversarial review [#892] last,
+  blocked by every slice and by [#815] and [#869].
+- The maintainer's decisions, through questions, each the recommended option: the assembly is a service,
+  `IPdfAssembler` and `PdfAssembler`, as repair is (ADR 62), recorded in ADR 63, proposed; page edits go through
+  `PdfDocument.Pages`, waiting in the change set for the save; slices 1 to 3 in order, then 4 to 10 in parallel
+  threads, the tool from the start in a thread of its own.
+- Slice 1: `PdfPage`, `PdfPageCollection`, `PdfRectangle`. The page list rides on M02's `PageTreeWalk`, which takes an
+  optional `PageList` and records each page as it counts it, so the API lists exactly the pages the validation and the
+  manifest count; a node keeps only which inheritable keys it gives, and a page reads its values again when asked for.
+- A repeat is copied from where the node was first listed, bounded by the object count, an internal bound no valid tree
+  reaches; a tree of sixty nodes each naming the next twice stops there and reports `pages.repeats-cut`.
+- The effective boxes follow what viewers do: a media box that is no rectangle is US Letter; the crop box is cut to the
+  media box, the bleed, trim and art boxes to the crop box; a rotation that is no quarter turn is 0.
+- pikepdf, which pushes inherited attributes down when it lists pages, agrees page by page on every committed document
+  it reads, once a page without resources is taken as qpdf's repaired empty dictionary; it lists no page for
+  `handwritten-dict-is-stream.pdf`, whose page is a stream, which the test holds as a named disagreement.
+
 ## 2026-12-10 to 2026-12-12 — M05 closed: the review's issues and their debts paid
 
 - **Closed.** Every issue filed under the [M05 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/6) is
@@ -4609,3 +4628,6 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#811]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/811
 [#814]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/814
 [#815]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/815
+[#880]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/880
+[#891]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/891
+[#892]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/892

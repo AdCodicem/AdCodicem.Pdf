@@ -15,6 +15,9 @@ output, read by PikepdfReferee.cs. Nothing here is the library's code: it is qpd
                        repaired
     differences A B [PASSWORD]
                        the objects two revisions' copies differ by, both opened with the password
+    pages PATH         each page once qpdf has pushed the attributes it inherits down onto it: its object, its /MediaBox,
+                       /CropBox, /BleedBox, /TrimBox, /ArtBox and /Rotate as numbers, /UserUnit, and its /Resources'
+                       object and keys
     rewrite SRC DST    qpdf's own full rewrite of SRC into DST, objects renumbered and streams copied as stored: a writer
                        we did not write, whose output the isomorphism must accept where qpdf changes nothing
 """
@@ -233,6 +236,53 @@ def revision(path, password=""):
         return {"pages": len(pdf.pages), "objects": numbers, "warnings": said + pdf.get_warnings()}
 
 
+def _numbers(value):
+    """An array of numbers as floats, or None when the value is missing, null, or not an array of numbers only."""
+    if is_null(value) or not isinstance(value, pikepdf.Array):
+        return None
+    numbers = []
+    for item in value:
+        if is_null(item) or item._type_code not in (pikepdf.ObjectType.integer, pikepdf.ObjectType.real):
+            return None
+        numbers.append(float(item))
+    return numbers
+
+
+def _number(value):
+    if is_null(value) or value._type_code not in (pikepdf.ObjectType.integer, pikepdf.ObjectType.real):
+        return None
+    return {"integer": value._type_code == pikepdf.ObjectType.integer, "value": float(value)}
+
+
+def pages(path):
+    """Each page as qpdf lists it once it has pushed the inherited attributes down (pikepdf's page list does so)."""
+    pdf, said = open_saying(path)
+    with pdf:
+        listed = []
+        for page in pdf.pages:
+            obj = page.obj
+            resources = obj.get("/Resources")
+            if is_null(resources) or not isinstance(resources, pikepdf.Dictionary):
+                resources_answer = None
+            else:
+                resources_answer = {
+                    "object": list(resources.objgen) if resources.is_indirect else None,
+                    "keys": sorted(str(key) for key in resources.keys()),
+                }
+            listed.append({
+                "object": list(obj.objgen) if obj.is_indirect else None,
+                "mediaBox": _numbers(obj.get("/MediaBox")),
+                "cropBox": _numbers(obj.get("/CropBox")),
+                "bleedBox": _numbers(obj.get("/BleedBox")),
+                "trimBox": _numbers(obj.get("/TrimBox")),
+                "artBox": _numbers(obj.get("/ArtBox")),
+                "rotate": _number(obj.get("/Rotate")),
+                "userUnit": _number(obj.get("/UserUnit")),
+                "resources": resources_answer,
+            })
+        return {"pages": listed, "warnings": said + pdf.get_warnings()}
+
+
 def _value(value):
     """An object's value in qpdf's JSON, references inside it as `n g R`; a scalar pikepdf hands back as Python, typed."""
     if isinstance(value, pikepdf.Object):
@@ -316,6 +366,8 @@ def main(arguments):
         answer = differences(arguments[1], arguments[2], arguments[3] if len(arguments) > 3 else "")
     elif command == "revision":
         answer = revision(arguments[1], arguments[2] if len(arguments) > 2 else "")
+    elif command == "pages":
+        answer = pages(arguments[1])
     elif command == "rewrite":
         answer = rewrite(arguments[1], arguments[2])
     else:
