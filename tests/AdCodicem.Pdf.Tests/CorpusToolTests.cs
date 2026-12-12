@@ -1,0 +1,106 @@
+using System.Text.Json;
+using AdCodicem.Pdf.Cli;
+using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Validation;
+using Json.Schema;
+
+namespace AdCodicem.Pdf.Tests;
+
+/// <summary>
+/// <c>adpdf</c> over every committed document (M06, slice 12), in-process: each verb's JSON follows its published schema and
+/// agrees with the manifest and with the library. The Native AOT binary is held to the same output by the CI job that
+/// builds it.
+/// </summary>
+public class CorpusToolTests
+{
+    private static readonly Lazy<JsonSchema> InfoSchema = new(() => LoadSchema("adpdf-info-1.json"));
+    private static readonly Lazy<JsonSchema> RepairSchema = new(() => LoadSchema("adpdf-repair-1.json"));
+    private static readonly Lazy<JsonSchema> ValidationSchema = new(() => LoadSchema("validation-report-1.json"));
+
+    public static TheoryData<string> AllDocuments => [.. Corpus.Paths];
+
+    public static TheoryData<string> WritableDocuments => [.. Corpus.PathsWhere(document => !document.Expect.Encrypted)];
+
+    [Theory]
+    [MemberData(nameof(AllDocuments))]
+    public void Info_describes_every_document_as_its_schema_and_the_manifest_say(string file)
+    {
+        var entry = Corpus.Get(file);
+
+        var run = ToolRun.Of("info", Corpus.PathOf(file), "--json");
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
+        using var json = JsonDocument.Parse(run.Output);
+        Evaluate(InfoSchema.Value, json, entry.Name);
+        var root = json.RootElement;
+        root.GetProperty("encrypted").GetBoolean().Should().Be(entry.Expect.Encrypted, entry.Name);
+
+        if (entry.Expect.ExpectedRevisions is { } revisions)
+        {
+            root.GetProperty("revisions").GetProperty("count").GetInt32().Should().Be(revisions, entry.Name);
+        }
+
+        if (entry.Expect.Signatures is { } signatures)
+        {
+            root.GetProperty("signatures").GetArrayLength().Should().Be(signatures.Length, entry.Name);
+        }
+
+        ToolRun.Of("info", Corpus.PathOf(file)).ExitCode.Should().Be(ToolExitCode.Success, "the text describes what the JSON does");
+    }
+
+    [Theory]
+    [MemberData(nameof(AllDocuments))]
+    public void Validate_writes_the_librarys_report_on_every_document(string file)
+    {
+        var path = Corpus.PathOf(file);
+        using var document = PdfDocument.Open(path, PdfReaderOptions.Default with { ThrowOnEncrypted = false });
+        var report = new PdfValidator().Validate(document, cancellationToken: TestContext.Current.CancellationToken);
+
+        var run = ToolRun.Of("validate", path, "--json");
+
+        run.ExitCode.Should().Be(report.HasErrors ? ToolExitCode.Findings : ToolExitCode.Success, file);
+        using var json = JsonDocument.Parse(run.Output);
+        Evaluate(ValidationSchema.Value, json, file);
+        json.RootElement.GetProperty("counts").GetProperty("errors").GetInt32().Should().Be(report.ErrorCount, file);
+        json.RootElement.GetProperty("findings").GetArrayLength().Should().Be(report.Findings.Count, file);
+    }
+
+    [Theory]
+    [MemberData(nameof(WritableDocuments))]
+    public void Repair_writes_a_file_and_a_report_for_every_document_it_can_write(string file)
+    {
+        using var directory = new TempDirectory();
+        var output = Path.Combine(directory.Path, "repaired.pdf");
+
+        var run = ToolRun.Of("repair", Corpus.PathOf(file), "-o", output, "--json");
+
+        run.ExitCode.Should().BeOneOf([ToolExitCode.Success, ToolExitCode.Findings], $"{file}: {run.Error}");
+        using var json = JsonDocument.Parse(run.Output);
+        Evaluate(RepairSchema.Value, json, file);
+        json.RootElement.GetProperty("bytesWritten").GetInt64().Should().Be(new FileInfo(output).Length, file);
+
+        using var repaired = PdfDocument.Open(output);
+        repaired.Catalog.Should().NotBeNull(file);
+    }
+
+    [Theory]
+    [InlineData("adpdf-info-1.json", InfoCommand.SchemaUri)]
+    [InlineData("adpdf-repair-1.json", RepairCommand.SchemaUri)]
+    public void The_schemas_are_draft_2020_12_schemas_published_where_the_json_says(string name, string uri)
+    {
+        using var schema = JsonDocument.Parse(File.ReadAllText(SchemaPath(name)));
+
+        MetaSchemas.Draft202012.Evaluate(schema.RootElement).IsValid.Should().BeTrue("the schema is a draft 2020-12 schema");
+        schema.RootElement.GetProperty("$id").GetString().Should().Be(uri);
+    }
+
+    private static void Evaluate(JsonSchema schema, JsonDocument json, string name)
+    {
+        var results = schema.Evaluate(json.RootElement, new EvaluationOptions { OutputFormat = OutputFormat.List });
+        results.IsValid.Should().BeTrue($"{name}: " + string.Join("; ", (results.Details ?? []).Where(detail => detail.Errors is not null).SelectMany(detail => detail.Errors!.Select(error => $"{detail.InstanceLocation}: {error.Value}"))));
+    }
+
+    private static JsonSchema LoadSchema(string name) => JsonSchema.FromText(File.ReadAllText(SchemaPath(name)));
+
+    private static string SchemaPath(string name) => Path.Combine(Corpus.Root, "..", "..", "docs", "website", "static", "schemas", name);
+}

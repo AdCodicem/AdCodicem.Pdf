@@ -34,6 +34,8 @@ const sidebars = {
         'guides/save-a-document',
         'guides/revisions',
         'guides/repairing-a-document',
+        'guides/installing-the-tool',
+        'guides/use-the-command-line-tool',
       ],
     },
     {
@@ -45,6 +47,7 @@ const sidebars = {
         description: 'The codes, rules, limits and types, described as they are, to look up while you work.',
       },
       items: [
+        'reference/tool/index',
         'reference/diagnostics',
         'reference/object-model',
         'reference/reader-limits',

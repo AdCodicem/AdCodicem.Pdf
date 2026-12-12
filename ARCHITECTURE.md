@@ -9,6 +9,8 @@ read first is [`CLAUDE.md`](CLAUDE.md).
 ```
 src/
   AdCodicem.Pdf/            the core: object model, reader, writer, pages, fonts. No dependencies at all.
+  AdCodicem.Pdf.Tool/       adpdf, the command-line tool: a .NET tool and a Native AOT binary per platform, over
+                            the core alone, with its own argument parser
 tests/
   AdCodicem.Pdf.Tests/              unit tests — our own behavior
   AdCodicem.Pdf.IntegrationTests/   integration tests — what independent tools say about it, in containers, and one
@@ -57,6 +59,7 @@ written out in [`docs/architecture.md`](docs/architecture.md).
 
 | Actor | What it does | With what rights |
 |---|---|---|
+| A person or a script that runs `adpdf` | Runs a verb over files it names — `info`, `validate`, `repair` — and reads the exit code, the text or the JSON | Its own: the tool reads the files it is given, writes only the output it is told to, and opens no socket |
 | An application that references a package | Calls the public API: opens, validates and reads documents, in its own process | Its own: the library starts no process, opens no socket and reads no file it was not given |
 | The maintainer, [@AdCodicem](https://github.com/AdCodicem) | Reviews and merges pull requests, approves stable releases, owns the settings | Repository admin; the `nuget-stable` reviewer ([GOVERNANCE.md](GOVERNANCE.md)) |
 | A contributor | Opens issues, discussions and pull requests, signed off (DCO) | Read access; a fork's pull request runs CI with a read-only token and no secret |
@@ -80,6 +83,10 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   `IPdfRepairer.Apply(plan, path)`, which saves through the same path, to a
   temporary file the library creates in the target's directory and moves over the target once whole, replacing a file
   there, deleted on failure.
+- **The `adpdf` command line** ([reference](https://adcodicem.github.io/AdCodicem.Pdf/reference/tool)): its
+  arguments are the caller's, the files they name hostile like any document; it calls the public API above and nothing
+  else. Its outputs are the standard output — text, or JSON following a published schema —, the standard error, the
+  exit code from one documented table, and, for `repair`, the file `-o` names, written beside it and moved into place.
 - **No network, no process, no file it was not given.** The core opens no connection and resolves no reference in a
   document to a resource on the machine. The HTML engine, when it arrives, loads resources deny-by-default
   ([ADR 38](docs/adr/0038-the-html-engine-loads-resources-deny-by-default.md)).

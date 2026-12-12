@@ -1,0 +1,200 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-info-1.json",
+  "title": "adpdf info --json, version 1",
+  "description": "What 'adpdf info --json' writes: what a file says about itself. Nothing in it depends on the time, the machine or the file's path. Members are added as later versions of the tool read more (pages, labels, outline, fields, attachments, claims); none is removed or given another meaning within version 1, so a reader ignores what it does not know.",
+  "type": "object",
+  "required": [
+    "$schema",
+    "version",
+    "encrypted",
+    "objects",
+    "metadata",
+    "revisions",
+    "signatures",
+    "reader"
+  ],
+  "properties": {
+    "$schema": {
+      "const": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-info-1.json"
+    },
+    "version": {
+      "description": "The PDF version the file declares (PdfDocument.Version), or null when it declares none the reader could read.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "encrypted": {
+      "description": "Whether the file is encrypted (PdfDocument.IsEncrypted).",
+      "type": "boolean"
+    },
+    "objects": {
+      "description": "How many objects the file's index holds (PdfDocument.ObjectCount).",
+      "type": "integer",
+      "minimum": 0
+    },
+    "metadata": {
+      "description": "The text entries of the document information dictionary that are present, decoded.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "author": {
+          "type": "string"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "keywords": {
+          "type": "string"
+        },
+        "creator": {
+          "type": "string"
+        },
+        "producer": {
+          "type": "string"
+        },
+        "creationDate": {
+          "description": "As the file writes it, a PDF date string not parsed.",
+          "type": "string"
+        },
+        "modDate": {
+          "description": "As the file writes it, a PDF date string not parsed.",
+          "type": "string"
+        }
+      }
+    },
+    "revisions": {
+      "description": "The file's revisions (PdfDocument.GetRevisions).",
+      "type": "object",
+      "required": [
+        "count",
+        "reliable",
+        "trailingBytes"
+      ],
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "reliable": {
+          "description": "PdfRevisionHistory.IsReliable.",
+          "type": "boolean"
+        },
+        "trailingBytes": {
+          "description": "PdfRevisionHistory.TrailingBytes: bytes past the newest revision.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "signatures": {
+      "description": "Every signature dictionary, in PdfDocument.GetSignatures's order.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "kind",
+          "coverage"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "approval",
+              "certification",
+              "documentTimestamp",
+              "usageRights"
+            ]
+          },
+          "field": {
+            "description": "The signature field's fully qualified name.",
+            "type": "string"
+          },
+          "subFilter": {
+            "type": "string"
+          },
+          "coverage": {
+            "enum": [
+              "wholeFile",
+              "wholeRevision",
+              "partial",
+              "malformed",
+              "placeholder",
+              "notApplicable",
+              "undecidable"
+            ]
+          },
+          "revision": {
+            "description": "The revision the signature's range closes, counted from 0.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "docMdp": {
+            "description": "A certification's access permission, 1 to 3.",
+            "type": "integer"
+          },
+          "signingTime": {
+            "description": "/M, as the file writes it.",
+            "type": "string"
+          }
+        }
+      }
+    },
+    "reader": {
+      "description": "What the reader met reading the file for this command.",
+      "type": "object",
+      "required": [
+        "repaired",
+        "diagnostics"
+      ],
+      "properties": {
+        "repaired": {
+          "description": "PdfDocument.WasRepaired: the index was rebuilt.",
+          "type": "boolean"
+        },
+        "diagnostics": {
+          "$ref": "#/$defs/diagnostics"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "diagnostics": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "severity",
+          "code",
+          "message"
+        ],
+        "properties": {
+          "severity": {
+            "enum": [
+              "information",
+              "repair",
+              "warning",
+              "conformanceLoss"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "position": {
+            "description": "The byte offset in the file the diagnostic concerns.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

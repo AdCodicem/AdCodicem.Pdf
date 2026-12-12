@@ -1,0 +1,305 @@
+using System.Text;
+using System.Text.Json;
+using AdCodicem.Pdf.Cli;
+using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Repair;
+using AdCodicem.Pdf.Validation;
+
+namespace AdCodicem.Pdf.Tests;
+
+/// <summary>
+/// The verbs <c>info</c>, <c>validate</c> and <c>repair</c> in-process (M06, slice 12): their text, their JSON byte for byte
+/// where it must be stable, and their exit codes.
+/// </summary>
+public class ToolCommandTests
+{
+    private const string Trailer = "<< /Size 4 /Root 1 0 R >>";
+
+    private static string Contract => Corpus.PathOf("documents/contract/chromium-contract-fr.pdf");
+
+    private static string Signed => Corpus.PathOf("documents/signed/pyhanko-contract-fr-signed.pdf");
+
+    private static string Encrypted => Corpus.PathOf("documents/secured/qpdf-invoice-aes256.pdf");
+
+    private static string NoIndex => Corpus.PathOf("documents/damaged/invoice-no-xref.pdf");
+
+    [Fact]
+    public void Info_writes_what_the_file_says_about_itself_as_its_schema_describes_byte_for_byte()
+    {
+        using var directory = new TempDirectory();
+        var path = ToolRun.WriteFile(directory, PdfTemplate.SoundWith(Trailer, "<< /Size 4 /Root 1 0 R /Info << /Title (Contrat) /Producer (Hand) /CreationDate (D:20261212) >> >>"));
+
+        var run = ToolRun.Of("info", path, "--json");
+
+        run.ExitCode.Should().Be(ToolExitCode.Success);
+        run.Error.Should().BeEmpty();
+        run.Output.Should().Be(
+            """
+            {
+              "$schema": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-info-1.json",
+              "version": "1.7",
+              "encrypted": false,
+              "objects": 4,
+              "metadata": {
+                "title": "Contrat",
+                "producer": "Hand",
+                "creationDate": "D:20261212"
+              },
+              "revisions": {
+                "count": 1,
+                "reliable": true,
+                "trailingBytes": 0
+              },
+              "signatures": [],
+              "reader": {
+                "repaired": false,
+                "diagnostics": []
+              }
+            }
+
+            """.ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public void Info_names_each_signature_with_its_coverage()
+    {
+        var run = ToolRun.Of("info", Signed);
+
+        run.ExitCode.Should().Be(ToolExitCode.Success);
+        run.Output.Should().Contain("Revisions:      2\n").And.Contain("Signatures:     1\n  approval 'Signature1': wholeFile, closes revision 1\n");
+
+        using var json = JsonDocument.Parse(ToolRun.Of("info", Signed, "--json").Output);
+        var signature = json.RootElement.GetProperty("signatures")[0];
+        signature.GetProperty("kind").GetString().Should().Be("approval");
+        signature.GetProperty("field").GetString().Should().Be("Signature1");
+        signature.GetProperty("coverage").GetString().Should().Be("wholeFile");
+        signature.GetProperty("revision").GetInt32().Should().Be(1);
+        signature.GetProperty("subFilter").GetString().Should().NotBeNullOrEmpty();
+    }
+
+    [Fact]
+    public void Info_reads_an_encrypted_file_for_what_needs_no_decryption()
+    {
+        var run = ToolRun.Of("info", Encrypted);
+
+        run.ExitCode.Should().Be(ToolExitCode.Success);
+        run.Output.Should().Contain("Encrypted:      yes\n");
+    }
+
+    [Fact]
+    public void Info_says_what_the_reader_repaired_and_escapes_what_a_terminal_would_obey()
+    {
+        using var directory = new TempDirectory();
+        var damaged = PdfTemplate.Sound
+            .Replace(Trailer, "<< /Size 4 /Root 1 0 R /Info << /Title <FEFF0061001B005B0032004A0062> >> >>", StringComparison.Ordinal)
+            .Replace("startxref\n{xref:1}", "startxref\n7", StringComparison.Ordinal);
+        var path = ToolRun.WriteFile(directory, PdfTemplate.Build(damaged));
+
+        var run = ToolRun.Of("info", path);
+
+        run.ExitCode.Should().Be(ToolExitCode.Success);
+        run.Output.Should().Contain("Title:          a\\u001b[2Jb\n").And.NotContain("\u001b");
+        run.Output.Should().Contain("Reader:         repaired on opening, ");
+    }
+
+    [Fact]
+    public void Info_text_without_a_version_says_so()
+    {
+        using var directory = new TempDirectory();
+        var path = ToolRun.WriteFile(directory, PdfTemplate.Build(PdfTemplate.Sound.Replace("%PDF-1.7\n", "", StringComparison.Ordinal)));
+
+        var text = ToolRun.Of("info", path);
+        using var json = JsonDocument.Parse(ToolRun.Of("info", path, "--json").Output);
+
+        text.Output.Should().StartWith("Version:        unknown\n");
+        json.RootElement.GetProperty("version").ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public void Validate_writes_the_validation_reports_json_and_answers_success_without_errors()
+    {
+        var run = ToolRun.Of("validate", Contract, "--json");
+
+        run.ExitCode.Should().Be(ToolExitCode.Success);
+        run.Output.Should().Be(ReportJson(Contract, PdfValidatorOptions.Default) + "\n");
+    }
+
+    [Fact]
+    public void Validate_answers_findings_on_an_error_and_lists_each_finding()
+    {
+        var run = ToolRun.Of("validate", NoIndex);
+
+        run.ExitCode.Should().Be(ToolExitCode.Findings);
+        run.Output.Should().StartWith("error       file.startxref-missing  ")
+            .And.EndWith("\n\nstructural 1: errors 1, warnings 0, information 0\n");
+    }
+
+    [Fact]
+    public void Validate_takes_the_profile_by_name_and_leaves_the_content_rules_out_on_request()
+    {
+        var run = ToolRun.Of("validate", Contract, "--profile", "STRUCTURAL", "--no-content", "--json");
+
+        run.ExitCode.Should().Be(ToolExitCode.Success);
+        run.Output.Should().Be(ReportJson(Contract, PdfValidatorOptions.Default with { IncludeContentRules = false }) + "\n");
+        ToolRun.Of("validate", Contract).Output.Should().Be("structural 1: errors 0, warnings 0, information 0\n");
+    }
+
+    [Fact]
+    public void Validate_reads_an_encrypted_files_structure()
+    {
+        ToolRun.Of("validate", Encrypted).ExitCode.Should().NotBe(ToolExitCode.Unreadable);
+    }
+
+    [Fact]
+    public void Repair_writes_the_repaired_file_and_its_report()
+    {
+        using var directory = new TempDirectory();
+        var output = Path.Combine(directory.Path, "repaired.pdf");
+
+        var run = ToolRun.Of("repair", NoIndex, "-o", output);
+
+        run.ExitCode.Should().Be(ToolExitCode.Success);
+        run.Output.Should().StartWith($"Repaired into {output}: conservative, ")
+            .And.Contain("\nApplied:\n  rebuildIndex            file.startxref-missing  ");
+
+        using var repaired = PdfDocument.Open(output);
+        new PdfValidator().Validate(repaired).HasErrors.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Repair_json_is_the_report_of_the_repair_the_library_makes()
+    {
+        using var directory = new TempDirectory();
+        var output = Path.Combine(directory.Path, "repaired.pdf");
+        var input = Corpus.PathOf("documents/damaged/invoice-truncated-tail.pdf");
+
+        var run = ToolRun.Of("repair", input, "--output", output, "--json");
+
+        run.ExitCode.Should().Be(ToolExitCode.Success);
+        using var json = JsonDocument.Parse(run.Output);
+        var root = json.RootElement;
+        root.GetProperty("$schema").GetString().Should().Be(RepairCommand.SchemaUri);
+        root.GetProperty("mode").GetString().Should().Be("conservative");
+        root.GetProperty("revision").GetInt32().Should().Be(0);
+        root.GetProperty("bytesWritten").GetInt64().Should().Be(new FileInfo(output).Length);
+        root.GetProperty("leavesFaults").GetBoolean().Should().BeFalse();
+        root.GetProperty("applied").EnumerateArray().Select(remedy => remedy.GetProperty("kind").GetString())
+            .Should().Equal("rebuildIndex", "rebuildIndex", "nullReference");
+        var nulled = root.GetProperty("applied")[2];
+        nulled.GetProperty("object").GetProperty("number").GetInt32().Should().Be(2);
+        nulled.GetProperty("loss").GetString().Should().NotBeNullOrEmpty();
+        root.GetProperty("losses").EnumerateArray().Select(loss => loss.GetProperty("kind").GetString())
+            .Should().Equal("streamData", "reference", "reference");
+        root.GetProperty("losses")[0].GetProperty("position").GetInt64().Should().BePositive();
+        root.GetProperty("losses")[1].GetProperty("pageIndex").GetInt32().Should().Be(0);
+        run.Output.Should().EndWith("}\n");
+    }
+
+    [Fact]
+    public void Repair_text_names_what_it_lost()
+    {
+        using var directory = new TempDirectory();
+        var output = Path.Combine(directory.Path, "repaired.pdf");
+
+        var run = ToolRun.Of("repair", Corpus.PathOf("documents/damaged/invoice-truncated-tail.pdf"), "-o", output, "--mode", "Rebuild");
+
+        run.ExitCode.Should().Be(ToolExitCode.Success);
+        run.Output.Should().StartWith($"Repaired into {output}: rebuild, ").And.Contain("\nLost:\n  streamData              ");
+    }
+
+    [Fact]
+    public void Repair_of_a_sound_file_writes_it_as_it_was()
+    {
+        using var directory = new TempDirectory();
+        var output = Path.Combine(directory.Path, "same.pdf");
+
+        var run = ToolRun.Of("repair", Contract, "-o", output);
+
+        run.ExitCode.Should().Be(ToolExitCode.Success);
+        run.Output.Should().Be($"Nothing to repair: {output} written as it was ({new FileInfo(Contract).Length} bytes).\n");
+        File.ReadAllBytes(output).Should().Equal(File.ReadAllBytes(Contract));
+    }
+
+    [Fact]
+    public void Repair_may_write_over_its_input()
+    {
+        using var directory = new TempDirectory();
+        var path = ToolRun.WriteFile(directory, File.ReadAllBytes(NoIndex));
+
+        ToolRun.Of("repair", path, "-o", path).ExitCode.Should().Be(ToolExitCode.Success);
+
+        using (var repaired = PdfDocument.Open(path))
+        {
+            repaired.WasRepaired.Should().BeFalse();
+        }
+
+        Directory.GetFiles(directory.Path).Should().Equal(path);
+        RepairCommand.SameFile(path, Path.Combine(directory.Path, ".", "input.pdf")).Should().BeTrue();
+        RepairCommand.SameFile(path, Path.Combine(directory.Path, "other.pdf")).Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_rebuild_of_a_signed_file_is_refused_unless_the_caller_insists()
+    {
+        using var directory = new TempDirectory();
+        var output = Path.Combine(directory.Path, "rebuilt.pdf");
+
+        var refused = ToolRun.Of("repair", Signed, "-o", output, "--mode", "rebuild");
+
+        refused.ExitCode.Should().Be(ToolExitCode.Refused);
+        refused.Output.Should().BeEmpty();
+        refused.Error.Should().StartWith("adpdf: refused: ").And.EndWith("Pass --allow-invalidating-signatures to write it anyway.\n");
+        File.Exists(output).Should().BeFalse();
+
+        ToolRun.Of("repair", Signed, "-o", output, "--mode", "rebuild", "--allow-invalidating-signatures").ExitCode.Should().Be(ToolExitCode.Success);
+        File.Exists(output).Should().BeTrue();
+    }
+
+    [Fact]
+    public void Repair_of_an_encrypted_file_ends_with_the_unreadable_code()
+    {
+        using var directory = new TempDirectory();
+
+        var run = ToolRun.Of("repair", Encrypted, "-o", Path.Combine(directory.Path, "out.pdf"));
+
+        run.ExitCode.Should().Be(ToolExitCode.Unreadable);
+        run.Error.Should().Be($"adpdf: {Encrypted}: the document is encrypted, which this version cannot decrypt.\n");
+    }
+
+    [Fact]
+    public void An_output_that_cannot_be_written_ends_with_its_own_code()
+    {
+        using var directory = new TempDirectory();
+        var output = Path.Combine(directory.Path, "missing-directory", "out.pdf");
+
+        var run = ToolRun.Of("repair", NoIndex, "-o", output);
+
+        run.ExitCode.Should().Be(ToolExitCode.OutputFailed);
+        run.Output.Should().BeEmpty();
+        run.Error.Should().StartWith($"adpdf: {output}: ");
+    }
+
+    [Fact]
+    public void Only_an_error_the_repair_leaves_as_a_fault_answers_findings()
+    {
+        using var document = PdfDocument.Open(NoIndex);
+        var repairer = new PdfRepairer();
+        var plan = repairer.Analyze(document);
+        var remedy = plan.Remedies.Single(remedy => remedy.Finding.Severity == PdfValidationSeverity.Error);
+        using var output = new MemoryStream();
+
+        var report = repairer.Apply(plan.Without(remedy), output);
+
+        report.LeftAlone.Should().ContainSingle(exclusion => exclusion.Reason == PdfRepairExclusionReason.RemovedByCaller);
+        RepairCommand.LeavesErrors(report).Should().BeTrue();
+        RepairCommand.LeavesErrors(repairer.Apply(plan, new MemoryStream())).Should().BeFalse();
+    }
+
+    private static string ReportJson(string path, PdfValidatorOptions options)
+    {
+        using var document = PdfDocument.Open(path);
+        using var buffer = new MemoryStream();
+        new PdfValidator(options).Validate(document).WriteJson(buffer);
+        return Encoding.UTF8.GetString(buffer.ToArray());
+    }
+}

@@ -113,7 +113,7 @@ validator. Everything else is planned, in the order `docs/roadmap.md` gives.
 | Package | Contents | State |
 |---|---|---|
 | `AdCodicem.Pdf` | Object model, lazy reader, validation, streaming writer, revisions, pages, fonts, logical structure, security, extraction, redaction | Published as previews |
-| `AdCodicem.Pdf.Tool` | The command-line tool | Planned, M06 |
+| `AdCodicem.Pdf.Tool` | The command-line tool, `adpdf`: `info`, `validate` and `repair` so far | In progress, M06 |
 | `AdCodicem.Pdf.Fonts` | The OFL font set — Liberation Sans, Serif and Mono — as WOFF2 | Planned, M08 |
 | `AdCodicem.Pdf.Barcodes` | Vector barcodes and payment codes | Planned, M10 |
 | `AdCodicem.Pdf.Html` | HTML parsing, CSS engine, layout, painting to PDF | Planned, M12 |

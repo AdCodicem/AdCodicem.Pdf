@@ -1,0 +1,182 @@
+using AdCodicem.Pdf.Cli;
+
+namespace AdCodicem.Pdf.Tests;
+
+/// <summary>
+/// <c>adpdf</c> as a whole (M06, slice 12): the verbs it lists, its help and version, and the exit code each way a run
+/// stops gives, from the one table every verb shares.
+/// </summary>
+public class ToolApplicationTests
+{
+    [Fact]
+    public void The_exit_codes_are_the_documented_table()
+    {
+        Enum.GetValues<ToolExitCode>().Select(code => ((int)code, code.ToString())).Should().Equal(
+            (0, "Success"), (1, "Findings"), (2, "Usage"), (3, "Unreadable"), (4, "Refused"), (5, "Undecided"), (6, "Degraded"), (7, "OutputFailed"));
+    }
+
+    [Fact]
+    public void No_argument_is_a_usage_error_that_lists_the_verbs()
+    {
+        var run = ToolRun.Of();
+
+        run.ExitCode.Should().Be(ToolExitCode.Usage);
+        run.Output.Should().BeEmpty();
+        run.Error.Should().Contain("Usage: adpdf <verb> [options]").And.Contain("  info ").And.Contain("  validate ").And.Contain("  repair ");
+    }
+
+    [Theory]
+    [InlineData("--help")]
+    [InlineData("-h")]
+    [InlineData("help")]
+    public void Help_lists_the_verbs_and_the_exit_codes(string help)
+    {
+        var run = ToolRun.Of(help);
+
+        run.ExitCode.Should().Be(ToolExitCode.Success);
+        run.Output.Should().StartWith("adpdf ").And.Contain("Exit codes: 0 success").And.NotContain("\r");
+        run.Error.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_verbs_help_lists_its_options()
+    {
+        var run = ToolRun.Of("repair", "--help");
+
+        run.ExitCode.Should().Be(ToolExitCode.Success);
+        run.Output.Should().StartWith("Usage: adpdf repair IN -o OUT [options]\n")
+            .And.Contain("  -o, --output OUT ")
+            .And.Contain("  --mode MODE ")
+            .And.Contain("  --allow-invalidating-signatures ")
+            .And.Contain("  --json ")
+            .And.Contain("  -h, --help ");
+    }
+
+    [Fact]
+    public void The_version_is_the_assemblys()
+    {
+        var run = ToolRun.Of("--version");
+
+        run.ExitCode.Should().Be(ToolExitCode.Success);
+        run.Output.Should().Be(ToolApplication.Version + "\n");
+        ToolApplication.Version.Should().NotBeNullOrEmpty();
+    }
+
+    [Theory]
+    [InlineData("Unknown verb 'nope'.", "nope")]
+    [InlineData("Unknown verb '--json'.", "--json")]
+    [InlineData("Missing argument: FILE.", "info")]
+    [InlineData("Unexpected argument 'b.pdf': one FILE is expected.", "info", "a.pdf", "b.pdf")]
+    [InlineData("Unknown option '--mode'.", "info", "a.pdf", "--mode", "rebuild")]
+    [InlineData("Missing option: -o OUT.", "repair", "a.pdf")]
+    [InlineData("Unknown mode 'fast': conservative or rebuild.", "repair", "a.pdf", "-o", "b.pdf", "--mode", "fast")]
+    [InlineData("Unknown profile 'pdfa': this version has 'structural'.", "validate", "a.pdf", "--profile", "pdfa")]
+    public void A_command_line_the_tool_cannot_act_on_ends_with_the_usage_code(string message, params string[] arguments)
+    {
+        var run = ToolRun.Of(arguments);
+
+        run.ExitCode.Should().Be(ToolExitCode.Usage);
+        run.Output.Should().BeEmpty();
+        run.Error.Should().Be($"adpdf: {message}\nRun 'adpdf --help' for the verbs, 'adpdf <verb> --help' for a verb's options.\n");
+    }
+
+    [Theory]
+    [InlineData("info")]
+    [InlineData("validate")]
+    [InlineData("repair")]
+    public void A_missing_input_ends_with_the_unreadable_code(string verb)
+    {
+        using var directory = new TempDirectory();
+        var missing = Path.Combine(directory.Path, "missing.pdf");
+
+        var run = verb == "repair" ? ToolRun.Of(verb, missing, "-o", Path.Combine(directory.Path, "out.pdf")) : ToolRun.Of(verb, missing);
+
+        run.ExitCode.Should().Be(ToolExitCode.Unreadable);
+        run.Output.Should().BeEmpty();
+        run.Error.Should().StartWith($"adpdf: {missing}: ");
+        File.Exists(Path.Combine(directory.Path, "out.pdf")).Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_file_that_is_not_a_pdf_ends_with_the_unreadable_code()
+    {
+        using var directory = new TempDirectory();
+        var path = ToolRun.WriteFile(directory, [], "empty.pdf");
+
+        var run = ToolRun.Of("info", path);
+
+        run.ExitCode.Should().Be(ToolExitCode.Unreadable);
+        run.Error.Should().StartWith($"adpdf: {path}: ");
+    }
+
+    [Fact]
+    public void An_empty_path_ends_with_the_unreadable_code()
+    {
+        var run = ToolRun.Of("validate", "");
+
+        run.ExitCode.Should().Be(ToolExitCode.Unreadable);
+        run.Error.Should().StartWith("adpdf: : ");
+    }
+
+    [Fact]
+    public void A_message_that_quotes_hostile_text_cannot_drive_the_terminal()
+    {
+        using var directory = new TempDirectory();
+        var missing = Path.Combine(directory.Path, "a\u001b[2Jb.pdf");
+
+        var run = ToolRun.Of("info", missing);
+
+        run.ExitCode.Should().Be(ToolExitCode.Unreadable);
+        run.Error.Should().Contain("a\\u001b[2Jb.pdf").And.NotContain("\u001b");
+    }
+
+    [Fact]
+    public void An_application_runs_only_the_verbs_it_was_given()
+    {
+        var command = new FixedCommand();
+        var application = new ToolApplication([command]);
+
+        ToolRun.Of(application, "only", "x", "--json").ExitCode.Should().Be(ToolExitCode.Undecided);
+        command.Received.Should().NotBeNull();
+        command.Received!.Positionals.Should().Equal("x");
+        command.Received.Has("--json").Should().BeTrue();
+        ToolRun.Of(application, "info", "x").ExitCode.Should().Be(ToolExitCode.Usage);
+        application.Commands.Should().Equal(command);
+    }
+
+    [Theory]
+    [InlineData("plain", "plain")]
+    [InlineData("tab\there", "tab\\u0009here")]
+    [InlineData("\u001b[31mred\u009b", "\\u001b[31mred\\u009b")]
+    [InlineData("", "")]
+    public void Printable_text_escapes_every_control_character(string text, string expected)
+    {
+        ToolText.Printable(text).Should().Be(expected);
+    }
+
+    [Fact]
+    public void An_enumeration_member_is_named_in_camel_case()
+    {
+        ToolText.Camel(ToolExitCode.OutputFailed).Should().Be("outputFailed");
+        ToolText.Camel((ToolExitCode)42).Should().Be("42");
+    }
+
+    private sealed class FixedCommand : IToolCommand
+    {
+        public string Name => "only";
+
+        public string Summary => "The only verb.";
+
+        public string Synopsis => "only X";
+
+        public IReadOnlyList<ToolOption> Options { get; } = [ToolOption.Json];
+
+        public ToolArguments? Received { get; private set; }
+
+        public ToolExitCode Run(ToolArguments arguments, ToolConsole console, CancellationToken cancellationToken)
+        {
+            Received = arguments;
+            return ToolExitCode.Undecided;
+        }
+    }
+}

@@ -2,7 +2,8 @@
   "solution": {
     "path": "../AdCodicem.Pdf.slnx",
     "projects": [
-      "src/AdCodicem.Pdf/AdCodicem.Pdf.csproj"
+      "src/AdCodicem.Pdf/AdCodicem.Pdf.csproj",
+      "src/AdCodicem.Pdf.Tool/AdCodicem.Pdf.Tool.csproj"
     ]
   }
 }

@@ -321,11 +321,72 @@ jobs:
             exit 1
           fi
 
+  # adpdf as a Native AOT binary on each platform it is offered for (M06, slice 12): a trimming or AOT warning fails the
+  # publish, as every warning fails the build. On Linux the binary is then run over every committed document beside the
+  # dotnet tool, and must answer the same bytes and exit codes. The binaries are kept as the run's artifacts; no release
+  # attaches them yet. A first job: its bound is three times what the Linux leg is expected to take.
+  tool:
+    name: adpdf (${{ matrix.rid }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            rid: linux-x64
+          - os: windows-latest
+            rid: win-x64
+          - os: macos-latest
+            rid: osx-arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Publish the Native AOT binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet publish src/AdCodicem.Pdf.Tool/AdCodicem.Pdf.Tool.csproj -c Release -r "${{ matrix.rid }}" \
+            -p:PublishAot=true -o "artifacts/adpdf-${{ matrix.rid }}"
+          ls -l "artifacts/adpdf-${{ matrix.rid }}"
+
+      - name: Run it
+        shell: bash
+        run: |
+          set -euo pipefail
+          "artifacts/adpdf-${{ matrix.rid }}/adpdf" --version
+          "artifacts/adpdf-${{ matrix.rid }}/adpdf" info tests/corpus/documents/contract/chromium-contract-fr.pdf
+
+      - name: The AOT binary answers as the dotnet tool does
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          dotnet build src/AdCodicem.Pdf.Tool/AdCodicem.Pdf.Tool.csproj -c Release
+          .github/scripts/compare-tool.sh "artifacts/adpdf-${{ matrix.rid }}/adpdf" src/AdCodicem.Pdf.Tool/bin/Release/net11.0/adpdf.dll
+
+      - name: Keep the binary
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: adpdf-${{ matrix.rid }}
+          path: |
+            artifacts/adpdf-${{ matrix.rid }}/adpdf
+            artifacts/adpdf-${{ matrix.rid }}/adpdf.exe
+          if-no-files-found: error
+          retention-days: 14
+
   # The one check of this workflow the ruleset requires. Every job above is in needs.
   gate:
     name: gate
     if: always()
-    needs: [build, integration, docs, workflows, release-scripts, dco]
+    needs: [build, integration, docs, workflows, release-scripts, dco, tool]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
