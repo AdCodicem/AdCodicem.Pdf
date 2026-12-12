@@ -58,6 +58,15 @@ internal sealed class PageList
     /// <summary>Gets a value indicating whether the list stopped at its bound on pages listed again.</summary>
     public bool Cut { get; private set; }
 
+    /// <summary>
+    /// Gets a value indicating whether the tree is one a page edit can change in place: every page and node an object of its
+    /// own, each listed once, none standing for a kid that is no page, the list whole.
+    /// </summary>
+    public bool Regular { get; private set; } = true;
+
+    /// <summary>Gets how many nodes the list holds.</summary>
+    public int NodeCount => _nodes.Count;
+
     /// <summary>Gives slot <paramref name="index"/>.</summary>
     public Slot this[int index] => _slots[index];
 
@@ -76,8 +85,10 @@ internal sealed class PageList
     {
         var above = parent >= 0 ? _nodes[parent] : Node.None;
         var self = _nodes.Count;
+        Regular &= written is null && id.Number > 0;
         _nodes.Add(new Node(
             id,
+            parent,
             written is null ? -1 : Hold(written),
             (gives & GivesMediaBox) != 0 ? self : above.MediaBox,
             (gives & GivesCropBox) != 0 ? self : above.CropBox,
@@ -102,14 +113,25 @@ internal sealed class PageList
             _firstSlot.TryAdd(id.Number, _slots.Count);
         }
 
+        Regular &= written is null && id.Number > 0 && node >= 0;
         _slots.Add(new Slot(id, written is null ? -1 : Hold(written), node));
     }
+
+    /// <summary>Marks the tree as one no edit changes in place: the walk that listed it did not read it whole.</summary>
+    public void MarkIrregular() => Regular = false;
+
+    /// <summary>Takes slot <paramref name="index"/> out, as a page edit removes its page.</summary>
+    public void RemoveSlot(int index) => _slots.RemoveAt(index);
+
+    /// <summary>Puts <paramref name="slot"/> at <paramref name="index"/>, as a page edit inserts its page.</summary>
+    public void InsertSlot(int index, Slot slot) => _slots.Insert(index, slot);
 
     /// <summary>Records a page with nothing on it, counted at <paramref name="index"/>.</summary>
     public void Blank(long index)
     {
         if (Takes(index))
         {
+            Regular = false;
             _slots.Add(Slot.Blank);
         }
     }
@@ -139,16 +161,19 @@ internal sealed class PageList
             // The pages it lists again were not listed where the walk counted them: what follows would be listed at the
             // wrong place.
             Cut = true;
+            Regular = false;
             return;
         }
 
         if (pages > _repeatRoom - _repeated || pages > _slots.Count - first)
         {
             Cut = true;
+            Regular = false;
             return;
         }
 
         _repeated += pages;
+        Regular = false;
 
         for (var slot = 0; slot < pages; slot++)
         {
@@ -166,6 +191,7 @@ internal sealed class PageList
 
         if (index != _slots.Count)
         {
+            Regular = false;
             // A count the list did not follow — a node listed again whose pages it could not list —: what follows would be
             // listed at the wrong place.
             Cut = true;
@@ -195,11 +221,12 @@ internal sealed class PageList
     }
 
     /// <summary>
-    /// A node of the tree, and the node at or above it that gives each inheritable key, by index, -1 where none does.
+    /// A node of the tree, the node that lists it (-1 for the root), and the node at or above it that gives each inheritable
+    /// key, by index, -1 where none does.
     /// </summary>
-    internal readonly record struct Node(PdfObjectId Id, int Held, int MediaBox, int CropBox, int Rotate, int Resources)
+    internal readonly record struct Node(PdfObjectId Id, int Parent, int Held, int MediaBox, int CropBox, int Rotate, int Resources)
     {
         /// <summary>No node: what the root lies below.</summary>
-        public static readonly Node None = new(default, -1, -1, -1, -1, -1);
+        public static readonly Node None = new(default, -1, -1, -1, -1, -1, -1);
     }
 }

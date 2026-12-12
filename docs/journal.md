@@ -7,6 +7,36 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-12 — M06 slice 2: page edits in place ([#881])
+
+- ADR 63 accepted. The maintainer, accepting it, made every service an interface and an implementation, never a static
+  class; a thread of its own brings the existing services to that shape (its ADR is 64).
+- `PdfPageCollection` gains `Rotate`, `RemoveAt`, `Move`, `InsertBlank` and `AddBlank`. Each edit is expressed as
+  `SetObject`, `AddObject` and `RemoveObject` on the change set (ADR 59), so that both save modes and M04's write
+  guard apply unchanged; the certified US Code refuses a rotation, and takes it as an update under
+  `AllowInvalidatingSignatures`.
+- Edits change the tree in place (`PageTreeEditor`): the kid leaves or joins its node's `/Kids` — an array of its own
+  edited there —, every `/Count` on the path walked down moves by one. Only a regular tree is edited: every page and
+  node an object of its own, listed once, no stand-in. Any other is refused with a message naming `PdfRepairer`: an
+  in-place change of a tree listing a node twice cannot give the pages a reader expects.
+- A page moved under another node takes what it inherited as its own entries, a default where it had none and its new
+  ancestors give one. A rotation is relative and writes the page's own `/Rotate`.
+- A page removed leaves the document: an update would otherwise keep a page no tree lists, which the validation
+  reports (`page-tree.page-orphaned`, found by the incremental round trip).
+- `PageReferenceCleaner` drops every reference to a page removed: links on pages that stay (direct or through a named
+  destination removed), outline destinations (the item stays), `/Dests` and the name tree (leaf `/Limits` written
+  again), the open action, structure content (MCIDs, MCRs, OBJRs; one entry per page), widgets and the fields they
+  empty (`/CO` too), article beads relinked or the article removed. Each walk keeps a visited set by object number.
+- `PdfOperationReport`, `PdfOperationEntry`, `PdfOperationCodes`: the report ADR 63 names, carried by
+  `PdfSaveResult.Report` for page edits; the assembly will return it.
+- Proof: `PageEditTests` per owner and per save mode; `PageEditRefereeTests` edits every committed document of three
+  pages or more, saves it both ways and compares qpdf's pages (pikepdf) with the reader's — 82 of 82 run locally.
+- One review round (no blocker, one major): an emptied name-tree leaf keeps its `/Limits` (pdf.js reads them on
+  every kid); every kid is found before the first change, so a refusal changes nothing; a partial walk refuses edits;
+  a blank page writes its own crop box and rotation; a removed link's OBJR leaves the structure. `PdfOperationReport`
+  gets a public constructor (the maintainer's rule: a service's results are constructible by a caller's test).
+- Left: a full rewrite keeps the tree's shape rather than writing a fresh balanced tree ([#903]).
+
 ## 2026-12-12 — M06 opened, ADR 63 proposed, slice 1: pages and inheritance ([#880])
 
 - M05 closed with no issue open; M06 opens. Its slices are issues [#880] to [#891], the adversarial review [#892] last,
@@ -4631,3 +4661,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#880]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/880
 [#891]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/891
 [#892]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/892
+[#881]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/881
+[#903]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/903

@@ -1,0 +1,534 @@
+using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Objects;
+using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.Validation;
+
+namespace AdCodicem.Pdf.Tests;
+
+/// <summary>
+/// M06's second slice: <see cref="PdfPageCollection"/> rotates, removes, moves and inserts pages in place, the edits waiting
+/// in the change set for the save, and every owner of a reference to a page removed drops it, reported.
+/// </summary>
+public class PageEditTests
+{
+    private const string Catalog = "<< /Type /Catalog /Pages 2 0 R >>";
+
+    /// <summary>A root giving a media box and a rotation, with node 3 (pages 4 and 5) and page 6.</summary>
+    private static readonly string[] Tree =
+    [
+        Catalog,
+        "<< /Type /Pages /Kids [3 0 R 6 0 R] /Count 3 /MediaBox [0 0 600 800] /Rotate 90 /Resources << /Font << >> >> >>",
+        "<< /Type /Pages /Parent 2 0 R /Kids [4 0 R 5 0 R] /Count 2 /MediaBox [0 0 300 400] >>",
+        "<< /Type /Page /Parent 3 0 R >>",
+        "<< /Type /Page /Parent 3 0 R /Rotate 0 >>",
+        "<< /Type /Page /Parent 2 0 R >>",
+    ];
+
+    public static TheoryData<PdfSaveMode> Modes => [PdfSaveMode.FullRewrite, PdfSaveMode.Incremental];
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void A_rotation_is_the_pages_own_and_leaves_its_siblings_as_they_were(PdfSaveMode mode)
+    {
+        using var document = Open(Tree);
+
+        document.Pages.Rotate(0, 90);
+        document.Pages.Rotate(2, -90);
+
+        document.Pages[0].Rotate.Should().Be(180, "page 4 inherits 90 from the root, and turns 90 more");
+        document.Pages[1].Rotate.Should().Be(0, "its sibling keeps its own rotation");
+        document.Pages[2].Rotate.Should().Be(0);
+        ((PdfDictionary)document.GetObject(2)).GetInteger(PdfName.Rotate).Should().Be(90, "the inherited value is never changed");
+
+        using var saved = Reopen(document, mode);
+        Rotations(saved).Should().Equal(180, 0, 0);
+    }
+
+    [Fact]
+    public void A_rotation_of_many_turns_does_not_overflow()
+    {
+        using var document = Open(Tree);
+
+        document.Pages.Rotate(0, int.MaxValue - (int.MaxValue % 90));
+
+        document.Pages[0].Dictionary.GetInteger(PdfName.Rotate).Should().BeOneOf(0, 90, 180, 270);
+    }
+
+    [Fact]
+    public void A_blank_page_takes_neither_the_rotation_nor_the_crop_box_of_its_node()
+    {
+        using var document = Open(
+            Catalog,
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /Rotate 90 /CropBox [10 10 20 20] /MediaBox [0 0 600 800] >>",
+            "<< /Type /Page /Parent 2 0 R >>");
+
+        document.Pages.AddBlank(new PdfRectangle(0, 0, 100, 200));
+
+        var blank = document.Pages[1];
+        blank.Rotate.Should().Be(0);
+        blank.CropBox.Should().Be(new PdfRectangle(0, 0, 100, 200));
+    }
+
+    [Fact]
+    public void A_kid_reached_through_another_object_is_refused_before_any_change()
+    {
+        // Node 2 lists object 4, which holds a reference to page 3: the walk reaches the page, an edit cannot find it.
+        using var document = Open(
+            Catalog,
+            "<< /Type /Pages /Kids [5 0 R 4 0 R] /Count 2 >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "3 0 R",
+            "<< /Type /Page /Parent 2 0 R >>");
+
+        FluentActions.Invoking(() => document.Pages.RemoveAt(0, 1)).Should().Throw<InvalidOperationException>().WithMessage("*PdfRepairer*");
+        FluentActions.Invoking(() => document.Pages.Move(0, 1)).Should().Throw<InvalidOperationException>();
+        document.ChangeVersion.Should().Be(0);
+    }
+
+    [Fact]
+    public void A_rotation_is_a_multiple_of_ninety_degrees()
+    {
+        using var document = Open(Tree);
+
+        var rotate = () => document.Pages.Rotate(0, 45);
+
+        rotate.Should().Throw<ArgumentOutOfRangeException>();
+        document.ChangeVersion.Should().Be(0);
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void Removed_pages_leave_their_nodes_and_every_count_above(PdfSaveMode mode)
+    {
+        using var document = Open(Tree);
+
+        document.Pages.RemoveAt(2, 0);
+
+        document.Pages.Should().ContainSingle().Which.Id.Should().Be(new PdfObjectId(5));
+        ((PdfDictionary)document.GetObject(2)).GetInteger(PdfName.Count).Should().Be(1);
+        ((PdfDictionary)document.GetObject(3)).GetInteger(PdfName.Count).Should().Be(1);
+
+        using var saved = Reopen(document, mode);
+        saved.Pages.Should().ContainSingle();
+        saved.Pages[0].MediaBox.Should().Be(new PdfRectangle(0, 0, 300, 400));
+        new PdfValidator().Validate(saved, cancellationToken: TestContext.Current.CancellationToken).Findings
+            .Should().NotContain(finding => finding.RuleId.StartsWith("page-tree.", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_removal_names_each_page_once_and_within_the_document()
+    {
+        using var document = Open(Tree);
+
+        FluentActions.Invoking(() => document.Pages.RemoveAt(1, 1)).Should().Throw<ArgumentException>();
+        FluentActions.Invoking(() => document.Pages.RemoveAt(3)).Should().Throw<ArgumentOutOfRangeException>();
+        FluentActions.Invoking(() => document.Pages.RemoveAt(-1)).Should().Throw<ArgumentOutOfRangeException>();
+        document.ChangeVersion.Should().Be(0);
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void A_page_moved_under_another_node_keeps_what_it_inherited(PdfSaveMode mode)
+    {
+        using var document = Open(Tree);
+
+        document.Pages.Move(0, 2);
+
+        Ids(document).Should().Equal(5, 6, 4);
+        var moved = document.Pages[2];
+        moved.MediaBox.Should().Be(new PdfRectangle(0, 0, 300, 400), "node 3's media box became the page's own");
+        moved.Rotate.Should().Be(90);
+        moved.Resources.Should().NotBeNull();
+        moved.Dictionary.GetRaw(PdfName.Parent).Should().BeOfType<PdfReference>().Which.Id.Should().Be(new PdfObjectId(2));
+
+        using var saved = Reopen(document, mode);
+        Ids(saved).Should().HaveCount(3);
+        saved.Pages[2].MediaBox.Should().Be(new PdfRectangle(0, 0, 300, 400));
+        ((PdfDictionary)saved.GetObject(3)).GetInteger(PdfName.Count).Should().Be(1);
+    }
+
+    [Fact]
+    public void A_page_moved_within_its_node_changes_only_the_order()
+    {
+        using var document = Open(Tree);
+
+        document.Pages.Move(1, 0);
+        document.Pages.Move(2, 2);
+
+        Ids(document).Should().Equal(5, 4, 6);
+        document.Pages[0].Dictionary.ContainsKey(PdfName.MediaBox).Should().BeFalse("the page did not leave its node");
+        FluentActions.Invoking(() => document.Pages.Move(0, 3)).Should().Throw<ArgumentOutOfRangeException>();
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void A_blank_page_goes_where_it_is_asked(PdfSaveMode mode)
+    {
+        using var document = Open(Tree);
+
+        document.Pages.InsertBlank(0, new PdfRectangle(0, 0, 100, 200));
+        document.Pages.InsertBlank(2, PdfRectangle.Letter);
+        document.Pages.AddBlank(new PdfRectangle(0, 0, 10.5, 20));
+
+        document.Pages.Should().HaveCount(6);
+        document.Pages[0].MediaBox.Should().Be(new PdfRectangle(0, 0, 100, 200));
+        document.Pages[1].Id.Should().Be(new PdfObjectId(4));
+        document.Pages[2].MediaBox.Should().Be(PdfRectangle.Letter);
+        document.Pages[5].MediaBox.Should().Be(new PdfRectangle(0, 0, 10.5, 20));
+        document.Pages[5].Resources!.Count.Should().Be(0);
+
+        using var saved = Reopen(document, mode);
+        saved.Pages.Should().HaveCount(6);
+        ((PdfDictionary)saved.GetObject(2)).GetInteger(PdfName.Count).Should().Be(6);
+        FluentActions.Invoking(() => document.Pages.InsertBlank(7, PdfRectangle.Letter)).Should().Throw<ArgumentOutOfRangeException>();
+    }
+
+    [Fact]
+    public void A_tree_left_with_no_page_takes_a_blank_one_at_its_root()
+    {
+        using var document = Open(Tree);
+
+        document.Pages.RemoveAt(0, 1, 2);
+        document.Pages.AddBlank(PdfRectangle.Letter);
+
+        document.Pages.Should().ContainSingle();
+        document.Pages[0].Dictionary.GetRaw(PdfName.Parent).Should().BeOfType<PdfReference>().Which.Id.Number.Should().Be(2);
+    }
+
+    [Fact]
+    public void Kids_written_as_an_array_of_their_own_are_edited_there()
+    {
+        using var document = Open(
+            Catalog,
+            "<< /Type /Pages /Kids 3 0 R /Count 2 >>",
+            "[4 0 R 5 0 R]",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Page /Parent 2 0 R >>");
+
+        document.Pages.RemoveAt(0);
+
+        document.GetObject(3).Should().BeOfType<PdfArray>().Which.Count.Should().Be(1);
+        document.Pages.Should().ContainSingle().Which.Id.Should().Be(new PdfObjectId(5));
+    }
+
+    [Theory]
+    [InlineData("<< /Type /Pages /Kids [3 0 R 3 0 R] /Count 2 >>", "<< /Type /Page /Parent 2 0 R >>")]
+    [InlineData("<< /Type /Pages /Kids [3 0 R null] /Count 2 >>", "<< /Type /Page /Parent 2 0 R >>")]
+    [InlineData("<< /Type /Pages /Kids [<< /Type /Page >>] /Count 1 >>", "null")]
+    public void A_tree_an_edit_cannot_change_in_place_is_refused(string root, string page)
+    {
+        using var document = Open(Catalog, root, page);
+
+        FluentActions.Invoking(() => document.Pages.RemoveAt(0)).Should().Throw<InvalidOperationException>().WithMessage("*PdfRepairer*");
+        FluentActions.Invoking(() => document.Pages.Move(0, 0)).Should().Throw<InvalidOperationException>();
+        FluentActions.Invoking(() => document.Pages.AddBlank(PdfRectangle.Letter)).Should().Throw<InvalidOperationException>();
+        document.ChangeVersion.Should().Be(0);
+    }
+
+    [Fact]
+    public void A_document_with_no_tree_has_no_page_to_add_to()
+    {
+        using var document = Open("<< /Type /Catalog >>");
+
+        FluentActions.Invoking(() => document.Pages.AddBlank(PdfRectangle.Letter)).Should().Throw<InvalidOperationException>().WithMessage("*no page tree*");
+    }
+
+    [Fact]
+    public void A_page_written_in_its_nodes_array_cannot_be_turned()
+    {
+        using var document = Open(Catalog, "<< /Type /Pages /Kids [<< /Type /Page >>] /Count 1 >>");
+
+        FluentActions.Invoking(() => document.Pages.Rotate(0, 90)).Should().Throw<InvalidOperationException>();
+    }
+
+    [Fact]
+    public void A_save_with_no_page_edit_reports_nothing()
+    {
+        using var document = Open(Tree);
+        using var output = new MemoryStream();
+
+        var result = document.Save(output, cancellationToken: TestContext.Current.CancellationToken);
+
+        result.Report.IsEmpty.Should().BeTrue();
+        result.Report.Should().BeSameAs(PdfOperationReport.Empty);
+    }
+
+    // ---- Owners of a reference to a page removed ----
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void A_link_to_a_page_removed_goes_and_others_stay(PdfSaveMode mode)
+    {
+        using var document = Open(
+            Catalog,
+            "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>",
+            "<< /Type /Page /Parent 2 0 R /Annots [6 0 R 7 0 R 8 0 R << /Subtype /Link /Dest [5 0 R /Fit] >>] >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Page /Parent 2 0 R /Annots 9 0 R >>",
+            "<< /Type /Annot /Subtype /Link /Dest [4 0 R /Fit] >>",
+            "<< /Type /Annot /Subtype /Link /A << /S /GoTo /D [4 0 R /XYZ 0 0 0] >> >>",
+            "<< /Type /Annot /Subtype /Text /Contents (A note) >>",
+            "[10 0 R]",
+            "<< /Type /Annot /Subtype /Link /Dest [4 0 R /Fit] >>");
+
+        document.Pages.RemoveAt(1);
+
+        ((PdfDictionary)document.GetObject(3)).GetArray(PdfName.Annots)!.Count.Should().Be(2, "the note and the link to page 5 stay");
+        document.GetObject(9).Should().BeOfType<PdfArray>().Which.Count.Should().Be(0, "an annotation array of its own is edited there");
+
+        var report = Saved(document, mode);
+        report.Count(PdfOperationCodes.LinkRemoved).Should().Be(3);
+        report.Entries.Where(entry => entry.Code == PdfOperationCodes.LinkRemoved).Select(entry => entry.PageIndex)
+            .Should().BeEquivalentTo([0, 0, 2], "a link's page is named by its index before the removal");
+        report.Entries.Should().Contain(entry => entry.ObjectId == new PdfObjectId(6));
+    }
+
+    [Fact]
+    public void An_outline_item_keeps_its_title_and_children_without_its_destination()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /Outlines 5 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Outlines /First 6 0 R /Last 7 0 R /Count 3 >>",
+            "<< /Title (One) /Parent 5 0 R /Next 7 0 R /Dest [4 0 R /Fit] /First 8 0 R /Last 8 0 R /Count 1 >>",
+            "<< /Title (Two) /Parent 5 0 R /Prev 6 0 R /A << /S /GoTo /D [3 0 R /Fit] >> >>",
+            "<< /Title (Child) /Parent 6 0 R /A << /S /GoTo /D [4 0 R /Fit] >> /Next 6 0 R >>");
+
+        document.Pages.RemoveAt(1);
+
+        var one = (PdfDictionary)document.GetObject(6);
+        one.ContainsKey(PdfName.Get("Dest")).Should().BeFalse();
+        one.ContainsKey(PdfName.First).Should().BeTrue();
+        ((PdfDictionary)document.GetObject(8)).ContainsKey(PdfName.Get("A")).Should().BeFalse();
+        ((PdfDictionary)document.GetObject(7)).ContainsKey(PdfName.Get("A")).Should().BeTrue();
+        Report(document).Count(PdfOperationCodes.OutlineDestinationRemoved).Should().Be(2, "the loop from the child back to its parent ends");
+    }
+
+    [Fact]
+    public void Named_destinations_to_a_page_removed_go_from_the_dictionary_and_the_name_tree()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /Dests << /Old [4 0 R /Fit] /Kept [3 0 R /Fit] /Wrapped << /D [4 0 R /Fit] >> >> /Names << /Dests 5 0 R >> /OpenAction << /S /GoTo /D (b) >> >>",
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /Annots [] >>",
+            "<< /Type /Page /Parent 2 0 R /Annots [<< /Subtype /Link /Dest /Old >> << /Subtype /Link /Dest (c) >> << /Subtype /Link /Dest /Kept >>] >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Kids [6 0 R 7 0 R 6 0 R] >>",
+            "<< /Limits [(a) (b)] /Names [(a) [3 0 R /Fit] (b) 8 0 R] >>",
+            "<< /Limits [(c) (d)] /Names [(c) << /D [4 0 R /Fit] >> (d) [4 0 R /Fit]] >>",
+            "[4 0 R /Fit]");
+
+        document.Pages.RemoveAt(1);
+
+        var dests = document.Catalog!.GetDictionary(PdfName.Dests)!;
+        dests.Count.Should().Be(1);
+        dests.ContainsKey(PdfName.Get("Kept")).Should().BeTrue();
+        var first = (PdfDictionary)document.GetObject(6);
+        first.GetArray(PdfName.Names)!.Count.Should().Be(2);
+        first.GetArray(PdfName.Get("Limits"))![1].Should().BeOfType<PdfString>().Which.ToText().Should().Be("a");
+        var emptied = (PdfDictionary)document.GetObject(7);
+        emptied.GetArray(PdfName.Names)!.Count.Should().Be(0);
+        emptied.ContainsKey(PdfName.Get("Limits")).Should().BeTrue("a reader's search reads the limits of every kid it probes");
+        document.Catalog!.ContainsKey(PdfName.Get("OpenAction")).Should().BeFalse("the open action went to a name removed");
+        ((PdfDictionary)document.GetObject(3)).GetArray(PdfName.Annots)!.Count.Should().Be(1, "links through a name removed go");
+
+        var report = Report(document);
+        report.Count(PdfOperationCodes.NamedDestinationRemoved).Should().Be(5);
+        report.Count(PdfOperationCodes.OpenActionRemoved).Should().Be(1);
+        report.Count(PdfOperationCodes.LinkRemoved).Should().Be(2);
+    }
+
+    [Fact]
+    public void An_open_action_to_a_page_removed_goes()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /OpenAction [4 0 R /Fit] >>",
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Page /Parent 2 0 R >>");
+
+        document.Pages.RemoveAt(0);
+        document.Catalog!.ContainsKey(PdfName.Get("OpenAction")).Should().BeTrue("it points at the page that stays");
+
+        document.Pages.RemoveAt(0);
+        document.Catalog!.ContainsKey(PdfName.Get("OpenAction")).Should().BeFalse();
+        Report(document).Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCodes.OpenActionRemoved).Which.PageIndex.Should().Be(0);
+    }
+
+    [Fact]
+    public void Structure_content_on_a_page_removed_goes_with_one_entry_per_page()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 5 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /StructTreeRoot /K [6 0 R 7 0 R 8 0 R] >>",
+            "<< /Type /StructElem /S /P /P 5 0 R /Pg 4 0 R /K [0 1 << /Type /MCR /Pg 3 0 R /MCID 0 >>] >>",
+            "<< /Type /StructElem /S /Figure /P 5 0 R /Pg 3 0 R /K [<< /Type /OBJR /Pg 4 0 R /Obj 9 0 R >> 2 << /S /Span /K 3 >>] >>",
+            "<< /Type /StructElem /S /P /P 5 0 R /Pg 4 0 R /K 5 >>",
+            "<< /Subtype /Link >>");
+
+        document.Pages.RemoveAt(1);
+
+        var paragraph = (PdfDictionary)document.GetObject(6);
+        paragraph.ContainsKey(PdfName.Get("Pg")).Should().BeFalse();
+        paragraph.GetArray(PdfName.Get("K"))!.Count.Should().Be(1, "the reference to content on the page that stays is kept");
+        var figure = (PdfDictionary)document.GetObject(7);
+        figure.GetArray(PdfName.Get("K"))!.Count.Should().Be(2);
+        figure.ContainsKey(PdfName.Get("Pg")).Should().BeTrue();
+        ((PdfDictionary)document.GetObject(8)).ContainsKey(PdfName.Get("K")).Should().BeFalse();
+
+        Report(document).Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCodes.StructureContentRemoved)
+            .Which.Should().Match<PdfOperationEntry>(entry => entry.PageIndex == 1 && entry.Message.StartsWith("4 ", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_link_removed_leaves_the_structure_too()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 6 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+            "<< /Type /Page /Parent 2 0 R /Annots [5 0 R] >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Annot /Subtype /Link /Dest [4 0 R /Fit] /StructParent 0 >>",
+            "<< /Type /StructTreeRoot /K 7 0 R >>",
+            "<< /Type /StructElem /S /Link /P 6 0 R /Pg 3 0 R /K [<< /Type /OBJR /Obj 5 0 R >> 0] >>");
+
+        document.Pages.RemoveAt(1);
+
+        ((PdfDictionary)document.GetObject(7)).GetArray(PdfName.Get("K"))!.Count.Should().Be(1);
+        Report(document).Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCodes.StructureContentRemoved)
+            .Which.PageIndex.Should().BeNull();
+    }
+
+    [Fact]
+    public void Widgets_on_a_page_removed_leave_their_fields_and_an_emptied_field_goes()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [5 0 R 6 0 R 7 0 R] /CO [7 0 R 6 0 R] >> >>",
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+            "<< /Type /Page /Parent 2 0 R /Annots [9 0 R] >>",
+            "<< /Type /Page /Parent 2 0 R /Annots [8 0 R 7 0 R 10 0 R 12 0 R] >>",
+            "<< /T (Both) /FT /Tx /Kids [8 0 R 9 0 R] >>",
+            "<< /T (Gone) /FT /Tx /Kids [10 0 R] >>",
+            "<< /T (Merged) /FT /Tx /Subtype /Widget /P 4 0 R >>",
+            "<< /Subtype /Widget /Parent 5 0 R /P 4 0 R >>",
+            "<< /Subtype /Widget /Parent 5 0 R /P 3 0 R >>",
+            "<< /Subtype /Widget /Parent 6 0 R /P 4 0 R >>",
+            "<< /T (Loose) >>",
+            "<< /Subtype /Link >>");
+
+        document.Pages.RemoveAt(1);
+
+        var form = document.Catalog!.GetDictionary(PdfName.Get("AcroForm"))!;
+        form.GetArray(PdfName.Get("Fields"))!.Count.Should().Be(1);
+        form.GetArray(PdfName.Get("CO"))!.Count.Should().Be(0);
+        ((PdfDictionary)document.GetObject(5)).GetArray(PdfName.Kids)!.Count.Should().Be(1);
+
+        var report = Report(document);
+        report.Count(PdfOperationCodes.WidgetRemoved).Should().Be(2);
+        report.Count(PdfOperationCodes.FieldRemoved).Should().Be(2, "the merged field, and the field whose only widget went");
+    }
+
+    [Fact]
+    public void An_article_loses_its_beads_on_a_page_removed_and_goes_when_none_is_left()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /Threads [5 0 R 6 0 R] >>",
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Thread /F 7 0 R >>",
+            "<< /Type /Thread /F 10 0 R >>",
+            "<< /Type /Bead /T 5 0 R /P 4 0 R /N 8 0 R /V 9 0 R /R [0 0 1 1] >>",
+            "<< /Type /Bead /P 3 0 R /N 9 0 R /V 7 0 R /R [0 0 1 1] >>",
+            "<< /Type /Bead /P 3 0 R /N 7 0 R /V 8 0 R /R [0 0 1 1] >>",
+            "<< /Type /Bead /T 6 0 R /P 4 0 R /N 10 0 R /V 10 0 R /R [0 0 1 1] >>");
+
+        document.Pages.RemoveAt(1);
+
+        ((PdfDictionary)document.GetObject(5)).GetRaw(PdfName.Get("F")).Should().BeOfType<PdfReference>().Which.Id.Number.Should().Be(8);
+        var first = (PdfDictionary)document.GetObject(8);
+        first.GetRaw(PdfName.N).Should().BeOfType<PdfReference>().Which.Id.Number.Should().Be(9);
+        first.GetRaw(PdfName.Get("V")).Should().BeOfType<PdfReference>().Which.Id.Number.Should().Be(9);
+        first.GetRaw(PdfName.Get("T")).Should().BeOfType<PdfReference>().Which.Id.Number.Should().Be(5);
+        document.Catalog!.GetArray(PdfName.Get("Threads"))!.Count.Should().Be(1);
+        Report(document).Count(PdfOperationCodes.ThreadShortened).Should().Be(2);
+    }
+
+    [Fact]
+    public void The_report_lists_entries_by_code()
+    {
+        var report = new PdfOperationReport([
+            new PdfOperationEntry(PdfOperationCodes.LinkRemoved, "one"),
+            new PdfOperationEntry(PdfOperationCodes.LinkRemoved, "two", 3, new PdfObjectId(7)),
+        ]);
+
+        report.IsEmpty.Should().BeFalse();
+        report.Count(PdfOperationCodes.LinkRemoved).Should().Be(2);
+        report.Contains(PdfOperationCodes.LinkRemoved).Should().BeTrue();
+        report.Contains(PdfOperationCodes.FieldRemoved).Should().BeFalse();
+        PdfOperationReport.Empty.Count(PdfOperationCodes.LinkRemoved).Should().Be(0);
+        FluentActions.Invoking(() => new PdfOperationReport(null!)).Should().Throw<ArgumentNullException>();
+        FluentActions.Invoking(() => new PdfOperationReport([null!])).Should().Throw<ArgumentNullException>();
+    }
+
+    // ---- Signed documents ----
+
+    [Fact]
+    public void A_certified_document_refuses_a_rotation_unless_the_caller_insists()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var document = PdfDocument.Open(Corpus.PathOf("vendor/us-federal/itext-govinfo-us-code-certified.pdf"), cancellationToken: token);
+        document.Pages.Rotate(0, 90);
+        using var output = new MemoryStream();
+
+        var refused = () => document.Save(output, new PdfSaveOptions { Mode = PdfSaveMode.Incremental }, cancellationToken: token);
+
+        refused.Should().Throw<PdfSignatureInvalidationException>();
+
+        output.SetLength(0);
+        _ = document.Save(output, new PdfSaveOptions { Mode = PdfSaveMode.Incremental, AllowInvalidatingSignatures = true }, cancellationToken: token);
+        using var written = PdfDocument.Open(output.ToArray(), cancellationToken: token);
+        written.Pages[0].Rotate.Should().Be((document.Pages[0].Rotate + 360) % 360);
+        written.GetSignatures().Should().NotBeEmpty("the certified revision is left as it was");
+    }
+
+    // ---- Helpers ----
+
+    private static PdfOperationReport Saved(PdfDocument document, PdfSaveMode mode)
+    {
+        using var output = new MemoryStream();
+        var result = document.Save(output, new PdfSaveOptions { Mode = mode }, cancellationToken: TestContext.Current.CancellationToken);
+        using var written = PdfDocument.Open(output.ToArray(), cancellationToken: TestContext.Current.CancellationToken);
+        written.Pages.Count.Should().Be(document.Pages.Count);
+        return result.Report;
+    }
+
+    private static PdfOperationReport Report(PdfDocument document) => Saved(document, PdfSaveMode.FullRewrite);
+
+    private static PdfDocument Reopen(PdfDocument document, PdfSaveMode mode)
+    {
+        using var output = new MemoryStream();
+        _ = document.Save(output, new PdfSaveOptions { Mode = mode }, cancellationToken: TestContext.Current.CancellationToken);
+        return PdfDocument.Open(output.ToArray(), cancellationToken: TestContext.Current.CancellationToken);
+    }
+
+    private static int[] Rotations(PdfDocument document) => [.. document.Pages.Select(page => page.Rotate)];
+
+    private static int[] Ids(PdfDocument document) => [.. document.Pages.Select(page => page.Id!.Value.Number)];
+
+    private static PdfDocument Open(params string[] bodies)
+    {
+        var builder = new TestPdfBuilder();
+
+        for (var index = 0; index < bodies.Length; index++)
+        {
+            builder.WithObject(index + 1, bodies[index]);
+        }
+
+        return PdfDocument.Open(builder.BuildClassic(rootNumber: 1));
+    }
+}

@@ -34,6 +34,7 @@ const sidebars = {
         'guides/save-a-document',
         'guides/revisions',
         'guides/repairing-a-document',
+        'guides/edit-pages',
       ],
     },
     {
@@ -47,6 +48,7 @@ const sidebars = {
       items: [
         'reference/diagnostics',
         'reference/object-model',
+        'reference/assembly-report-codes',
         'reference/reader-limits',
         'reference/pdf-versions',
         'reference/saving',

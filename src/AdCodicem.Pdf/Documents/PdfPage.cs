@@ -39,6 +39,7 @@ public sealed class PdfPage
         Id = id;
         Dictionary = dictionary;
         IsStandIn = id is null && ReferenceEquals(dictionary, NoEntries);
+        Values = inherited;
         MediaBox = Box(inherited.MediaBox) ?? PdfRectangle.Letter;
         CropBox = Within(Box(inherited.CropBox), MediaBox);
         BleedBox = Within(Box(Own(PdfName.BleedBox)), CropBox);
@@ -102,6 +103,9 @@ public sealed class PdfPage
 
     /// <summary>Gets the page's own or inherited resource dictionary, or null when it has none.</summary>
     public PdfDictionary? Resources { get; }
+
+    /// <summary>Gets the values the page has for the four inheritable keys, unresolved, which a move writes as its own.</summary>
+    internal Inherited Values { get; }
 
     /// <summary>Makes the page that stands for a kid that is no page, at <paramref name="index"/>.</summary>
     internal static PdfPage StandIn(int index) => new(index, null, NoEntries, default);

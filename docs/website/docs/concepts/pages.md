@@ -49,6 +49,19 @@ damaged file it can point at a node that does not list the page, or at nothing.
 Every rectangle is a [`PdfRectangle`](../reference/api/AdCodicem.Pdf.Documents.PdfRectangle.md), normalized so that its
 lower-left corner comes first whatever order the file wrote them in.
 
+## How an edit changes the tree
+
+An edit — a rotation, a removal, a move, a blank page inserted ([Edit pages](../guides/edit-pages.md)) — changes the tree
+in place: only the nodes on the path of the page it touches, and the page, are recorded in the document's change set,
+so that an incremental update writes those and nothing else. A rotation writes the page's own `/Rotate`; a page moved
+under another node writes what it inherited as its own entries; a page removed leaves its node, every `/Count` above it
+is lowered, and its object goes from the document, every reference to it dropped by its owner and reported
+([Assembly report codes](../reference/assembly-report-codes.md)).
+
+Only a tree whose every page and node is an object of its own, listed once, can be changed in place. Any other — a
+page or a node listed twice, a kid that is no page, a page written inside its node — is refused: no in-place change of
+it would give the pages a reader expects, and a repair derives the tree again.
+
 ## What it costs
 
 The tree is walked the first time the collection is read, and again after the document changes. The walk parses each

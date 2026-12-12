@@ -40,6 +40,12 @@ public sealed class PdfSaveResult
     /// </summary>
     public PdfDiagnostics Diagnostics { get; }
 
+    /// <summary>
+    /// Gets what the document's edits changed beyond what was asked of them, as the save wrote them: the references to a
+    /// page removed that their owners dropped (<see cref="PdfPageCollection.RemoveAt"/>). Empty when no edit reported anything.
+    /// </summary>
+    public PdfOperationReport Report { get; internal init; } = PdfOperationReport.Empty;
+
     /// <summary>Gets what the save wrote to locate its objects: a cross-reference stream, object streams.</summary>
     internal CrossReferencePlan CrossReference { get; }
 }

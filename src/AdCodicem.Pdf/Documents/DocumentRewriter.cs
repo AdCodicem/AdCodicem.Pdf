@@ -360,7 +360,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
                 crossReferenceStream: plan.Stream,
                 objectStreams: plan.ObjectStreams);
             await new DocumentRewriter(document, writer, diagnostics, cuts, metadata, plan.ObjectStreams, async, cancellationToken).Write(version, options.DocumentId).ConfigureAwait(false);
-            return new PdfSaveResult(writer.Position, version, PdfSaveMode.FullRewrite, writer.Count, diagnostics, plan);
+            return new PdfSaveResult(writer.Position, version, PdfSaveMode.FullRewrite, writer.Count, diagnostics, plan) { Report = document.PendingReport };
         }
         finally
         {
