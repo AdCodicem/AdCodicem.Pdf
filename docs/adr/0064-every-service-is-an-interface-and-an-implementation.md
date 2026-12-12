@@ -4,8 +4,8 @@ Date: 2026-12-12
 
 ## Status
 
-Proposed on 2026-12-12, from the maintainer's answers of that day to the questions put when the rule was taken up, each
-recorded below. Complements [ADR 8](0008-facade-immutable-options-dependency-injection.md) (D07). Implemented by #896
+Accepted on 2026-12-12 by the maintainer, as rewritten that day; it records his answers of that day to the questions put
+when the rule was taken up, each below, those that revised earlier ones included. Complements [ADR 8](0008-facade-immutable-options-dependency-injection.md) (D07). Implemented by #896
 (`IPdfValidator`, `IPdfReader`), #897 (`PdfDocument.Open` withdrawn), #898 (the results a caller's test builds), #899
 (the registration for dependency injection) and #901 (the `AdCodicem.Pdf.Abstractions` package).
 

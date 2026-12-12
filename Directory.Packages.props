@@ -26,6 +26,11 @@
     <!-- Writes the public API of each package from its built assembly, which PublicApiTests holds to the committed baseline
          (#35). Tests only: the core must not take the dependency. -->
     <PackageVersion Include="PublicApiGenerator" Version="11.5.4" />
+    <!-- A container and a configuration to hold the registration of the services to (ADR 64). The registration itself needs
+         only the abstractions .NET 11's shared framework holds; the tests take what builds a provider and reads JSON. -->
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.Json" Version="11.0.1" />
   </ItemGroup>
 
   <ItemGroup Label="Benchmark">

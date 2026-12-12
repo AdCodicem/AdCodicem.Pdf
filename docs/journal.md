@@ -7,6 +7,28 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-12 — The services registered for dependency injection (#899)
+
+- **Where.** In `AdCodicem.Pdf`, namespace `Microsoft.Extensions.DependencyInjection`: .NET 11's shared framework holds
+  `Microsoft.Extensions.DependencyInjection.Abstractions`, `Microsoft.Extensions.Options` and
+  `Microsoft.Extensions.Configuration.Abstractions`, so the nuspec still declares no dependency (invariant 1).
+- **Three forms**, all asked for: `AddAdCodicemPdf(pdf => …)`, whose builder changes each service's options with a
+  function over the immutable record; `AddPdfReader`, `AddPdfValidator`, `AddPdfRepairer`, with options or without;
+  and a configuration section, `Reader`, `Validator` and `Repairer` under the one given. Each service a singleton, built
+  with what `IOptions<T>` gives; a service registered before is kept.
+- **The options pattern, immutably.** A factory of the library's builds each record from its defaults through the
+  steps registered, in order, then runs the caller's validations. `Configure` and `PostConfigure`, which change options
+  in place, are refused when the options are built rather than ignored.
+- **The binder is the library's own**, no reflection: the framework's generator skips init-only properties, and its
+  reflection binder is a package and mutated `PdfReaderLimits.Default` through the options' shared initial value, which
+  now is an instance of its own. A key the options lack, a value of the wrong kind or one the option refuses throws with
+  the key's path; `PdfRepairOptions.DocumentId` is not configurable.
+- **Tests** hold the binder to every init-only property of the records, read by reflection, so that an option added
+  later and not bound fails, and the guide's `appsettings.json` to what it says. A how-to guide, *Register the services
+  for dependency injection*.
+- **`SeededComparerTests`** refuses any member of `Microsoft.Extensions.Options` reached over a type parameter: the
+  generic factory calls each validation through a delegate the registration writes over the options' own type.
+
 ## 2026-12-12 — The services' results built by a caller's test (#898)
 
 - **Why.** A caller that depends on `IPdfValidator` or `IPdfRepairer` substitutes it in its tests, and the substitute has
