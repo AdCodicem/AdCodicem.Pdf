@@ -24,7 +24,8 @@ preview, the API may still change.
 | `Validate(document, progress, cancellationToken)` | Validates an open document against `Options.Profile`, and returns a `PdfValidationReport`; reports its progress to `progress`, and stops when `cancellationToken` is canceled, both optional ([cancellation and progress](../concepts/cancellation-and-progress.md)) |
 
 `PdfValidator` implements `IPdfValidator`, which has `Options` and `Validate`: a caller depends on the interface, which
-its tests substitute. A validator holds no state beyond its options: one instance serves every thread, and can be
+its tests substitute, returning a `PdfValidationReport` built with its public constructor
+([substitute the services in your tests](../guides/substitute-the-services-in-tests.md)). A validator holds no state beyond its options: one instance serves every thread, and can be
 registered as a singleton. The document stays open, and belongs to one thread at a time, validation included.
 
 `Validate` reports on any document the reader could open, and throws only:

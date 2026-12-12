@@ -708,6 +708,7 @@ namespace AdCodicem.Pdf.Repair
     }
     public sealed class PdfRepairExclusion
     {
+        public PdfRepairExclusion(AdCodicem.Pdf.Validation.PdfValidationFinding finding, AdCodicem.Pdf.Repair.PdfRepairExclusionReason reason, AdCodicem.Pdf.Repair.PdfRepairRemedy? remedy = null) { }
         public AdCodicem.Pdf.Validation.PdfValidationFinding Finding { get; }
         public AdCodicem.Pdf.Repair.PdfRepairExclusionReason Reason { get; }
         public AdCodicem.Pdf.Repair.PdfRepairRemedy? Remedy { get; }
@@ -724,6 +725,7 @@ namespace AdCodicem.Pdf.Repair
     }
     public sealed class PdfRepairLoss
     {
+        public PdfRepairLoss(AdCodicem.Pdf.Repair.PdfRepairLossKind kind, string description, long? position = default, int? pageIndex = default) { }
         public string Description { get; }
         public AdCodicem.Pdf.Repair.PdfRepairLossKind Kind { get; }
         public int? PageIndex { get; }
@@ -763,6 +765,7 @@ namespace AdCodicem.Pdf.Repair
     }
     public sealed class PdfRepairRemedy
     {
+        public PdfRepairRemedy(AdCodicem.Pdf.Repair.PdfRepairRemedyKind kind, AdCodicem.Pdf.Validation.PdfValidationFinding finding, string description, string? lossDescription = null, int? revision = default, bool requiresRebuild = false, bool isInevitable = false) { }
         public string Description { get; }
         public AdCodicem.Pdf.Validation.PdfValidationFinding Finding { get; }
         public bool IsInevitable { get; }
@@ -788,6 +791,7 @@ namespace AdCodicem.Pdf.Repair
     }
     public sealed class PdfRepairReport
     {
+        public PdfRepairReport(AdCodicem.Pdf.Repair.PdfRepairMode mode, System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Repair.PdfRepairRemedy> applied, System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Repair.PdfRepairExclusion> leftAlone, System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Repair.PdfRepairLoss> losses, AdCodicem.Pdf.Diagnostics.PdfDiagnostics? diagnostics = null, int? revision = default, long bytesWritten = 0) { }
         public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Repair.PdfRepairRemedy> Applied { get; }
         public long BytesWritten { get; }
         public AdCodicem.Pdf.Diagnostics.PdfDiagnostics Diagnostics { get; }
@@ -816,6 +820,7 @@ namespace AdCodicem.Pdf.Validation
     }
     public sealed record PdfValidationFinding : System.IEquatable<AdCodicem.Pdf.Validation.PdfValidationFinding>
     {
+        public PdfValidationFinding(string ruleId, AdCodicem.Pdf.Validation.PdfValidationSeverity severity, AdCodicem.Pdf.Validation.PdfValidationLocation location, string message, string? remedy = null) { }
         public AdCodicem.Pdf.Validation.PdfValidationLocation Location { get; }
         public string Message { get; }
         public string? Remedy { get; }
@@ -830,9 +835,13 @@ namespace AdCodicem.Pdf.Validation
         public int? PageIndex { get; }
         public long? Position { get; }
         public override string ToString() { }
+        public static AdCodicem.Pdf.Validation.PdfValidationLocation AtPosition(long position) { }
+        public static AdCodicem.Pdf.Validation.PdfValidationLocation OfObject(AdCodicem.Pdf.Objects.PdfObjectId id, long? position = default) { }
+        public static AdCodicem.Pdf.Validation.PdfValidationLocation OnPage(int pageIndex, AdCodicem.Pdf.Objects.PdfObjectId id, long? position = default) { }
     }
     public sealed class PdfValidationReport
     {
+        public PdfValidationReport(AdCodicem.Pdf.Validation.ValidationProfile profile, System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Validation.PdfValidationFinding> findings, System.Collections.Generic.IEnumerable<string>? skippedRuleIds = null) { }
         public int ErrorCount { get; }
         public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Validation.PdfValidationFinding> Findings { get; }
         public bool HasErrors { get; }
