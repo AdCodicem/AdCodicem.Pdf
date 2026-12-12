@@ -424,7 +424,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   M06): every public operation is an interface and an implementation built with its options. `IPdfValidator` and
   `IPdfReader` with `PdfReader` exist ([#896](https://github.com/AdCodicem/AdCodicem.Pdf/issues/896)); `PdfDocument.Open` and `OpenAsync` stay until their
   withdrawal and the migration of their callers ([#897](https://github.com/AdCodicem/AdCodicem.Pdf/issues/897)), after M06's slice 2; the results a caller's test
-  builds ([#898](https://github.com/AdCodicem/AdCodicem.Pdf/issues/898)) and the `AdCodicem.Pdf.Extensions.DependencyInjection` package ([#899](https://github.com/AdCodicem/AdCodicem.Pdf/issues/899)) follow.
+  builds ([#898](https://github.com/AdCodicem/AdCodicem.Pdf/issues/898)) and the registration for dependency injection, in the core
+  ([#899](https://github.com/AdCodicem/AdCodicem.Pdf/issues/899)), follow; then the split into `AdCodicem.Pdf.Abstractions`, `IPdfDocument` included
+  ([#901](https://github.com/AdCodicem/AdCodicem.Pdf/issues/901)), with the withdrawal.
 - **User documentation**: organized along Diátaxis since 2026-09-30 ([ADR 47](adr/0047-the-user-documentation-follows-diataxis.md),
   [#148]), on `main`: a tutorial held to its sample by a test, four how-to guides, four reference
   pages — the validation rules among them, moved from the project documents — with the API reference under them, and
