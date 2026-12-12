@@ -40,7 +40,7 @@ internal sealed class ToolApplication(IReadOnlyList<IToolCommand> commands)
         }
         catch (ToolInputException exception)
         {
-            console.Error.WriteLine($"adpdf: {ToolText.Printable(exception.Message)}");
+            console.Error.WriteLine($"adpdf: {exception.Message.Printable()}");
             return ToolExitCode.Unreadable;
         }
         catch (PdfSignatureInvalidationException exception)
@@ -51,7 +51,7 @@ internal sealed class ToolApplication(IReadOnlyList<IToolCommand> commands)
         }
         catch (ToolOutputException exception)
         {
-            console.Error.WriteLine($"adpdf: {ToolText.Printable(exception.Message)}");
+            console.Error.WriteLine($"adpdf: {exception.Message.Printable()}");
             return ToolExitCode.OutputFailed;
         }
         finally

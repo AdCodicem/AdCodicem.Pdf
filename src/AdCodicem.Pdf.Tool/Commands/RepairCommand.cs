@@ -12,7 +12,7 @@ namespace AdCodicem.Pdf.Cli;
 internal sealed class RepairCommand(IDocumentOpener opener) : IToolCommand
 {
     /// <summary>The schema the JSON follows.</summary>
-    public const string SchemaUri = ToolJson.SchemaBase + "adpdf-repair-1.json";
+    public const string SchemaUri = "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-repair-1.json";
 
     private static readonly ToolOption Output = new("--output", "-o", "OUT", "The repaired file to write; it may be the input.");
     private static readonly ToolOption Mode = new("--mode", null, "MODE", "conservative (the default): an incremental update; rebuild: a full rewrite.");
@@ -34,8 +34,8 @@ internal sealed class RepairCommand(IDocumentOpener opener) : IToolCommand
     /// <inheritdoc/>
     public ToolExitCode Run(ToolArguments arguments, ToolConsole console, CancellationToken cancellationToken)
     {
-        var input = ToolCommandArguments.Single(arguments, "IN");
-        var output = ToolCommandArguments.Required(arguments, Output);
+        var input = arguments.Single("IN");
+        var output = arguments.Required(Output);
         var options = new PdfRepairOptions
         {
             Mode = ModeOf(arguments.Value(Mode.Name)),
@@ -62,7 +62,7 @@ internal sealed class RepairCommand(IDocumentOpener opener) : IToolCommand
 
         if (arguments.Has(ToolOption.Json.Name))
         {
-            ToolJson.Write(console, report, WriteJson);
+            console.WriteJson(report, WriteJson);
         }
         else
         {
@@ -136,8 +136,8 @@ internal sealed class RepairCommand(IDocumentOpener opener) : IToolCommand
     private static void WriteText(TextWriter writer, PdfRepairReport report, string output)
     {
         writer.WriteLine(report.IsEmpty
-            ? $"Nothing to repair: {ToolText.Printable(output)} written as it was ({report.BytesWritten} bytes)."
-            : $"Repaired into {ToolText.Printable(output)}: {ToolText.Camel(report.Mode)}, {report.BytesWritten} bytes.");
+            ? $"Nothing to repair: {output.Printable()} written as it was ({report.BytesWritten} bytes)."
+            : $"Repaired into {output.Printable()}: {report.Mode.ToCamelCase()}, {report.BytesWritten} bytes.");
 
         if (report.Applied.Count > 0)
         {
@@ -146,7 +146,7 @@ internal sealed class RepairCommand(IDocumentOpener opener) : IToolCommand
 
             foreach (var remedy in report.Applied)
             {
-                writer.WriteLine($"  {ToolText.Camel(remedy.Kind),-24}{remedy.Finding.RuleId}  {ToolText.Printable(remedy.Description)}");
+                writer.WriteLine($"  {remedy.Kind.ToCamelCase(),-24}{remedy.Finding.RuleId}  {remedy.Description.Printable()}");
             }
         }
 
@@ -157,7 +157,7 @@ internal sealed class RepairCommand(IDocumentOpener opener) : IToolCommand
 
             foreach (var exclusion in report.LeftAlone)
             {
-                writer.WriteLine($"  {ToolText.Camel(exclusion.Reason),-24}{exclusion.Finding.RuleId}  {ToolText.Printable(exclusion.Finding.Message)}");
+                writer.WriteLine($"  {exclusion.Reason.ToCamelCase(),-24}{exclusion.Finding.RuleId}  {exclusion.Finding.Message.Printable()}");
             }
         }
 
@@ -168,7 +168,7 @@ internal sealed class RepairCommand(IDocumentOpener opener) : IToolCommand
 
             foreach (var loss in report.Losses)
             {
-                writer.WriteLine($"  {ToolText.Camel(loss.Kind),-24}{ToolText.Printable(loss.Description)}");
+                writer.WriteLine($"  {loss.Kind.ToCamelCase(),-24}{loss.Description.Printable()}");
             }
         }
 
@@ -183,7 +183,7 @@ internal sealed class RepairCommand(IDocumentOpener opener) : IToolCommand
     {
         writer.WriteStartObject();
         writer.WriteString("$schema", SchemaUri);
-        writer.WriteString("mode", ToolText.Camel(report.Mode));
+        writer.WriteString("mode", report.Mode.ToCamelCase());
 
         if (report.Revision is { } revision)
         {
@@ -199,13 +199,13 @@ internal sealed class RepairCommand(IDocumentOpener opener) : IToolCommand
         foreach (var remedy in report.Applied)
         {
             writer.WriteStartObject();
-            writer.WriteString("kind", ToolText.Camel(remedy.Kind));
+            writer.WriteString("kind", remedy.Kind.ToCamelCase());
             writer.WriteString("ruleId", remedy.Finding.RuleId);
-            writer.WriteString("severity", ToolText.Camel(remedy.Finding.Severity));
+            writer.WriteString("severity", remedy.Finding.Severity.ToCamelCase());
 
             if (remedy.Object is { } id)
             {
-                ToolJsonObjects.WriteObjectId(writer, "object", id);
+                writer.WriteObjectId("object", id);
             }
 
             if (remedy.Revision is { } remedyRevision)
@@ -230,9 +230,9 @@ internal sealed class RepairCommand(IDocumentOpener opener) : IToolCommand
         foreach (var exclusion in report.LeftAlone)
         {
             writer.WriteStartObject();
-            writer.WriteString("reason", ToolText.Camel(exclusion.Reason));
+            writer.WriteString("reason", exclusion.Reason.ToCamelCase());
             writer.WriteString("ruleId", exclusion.Finding.RuleId);
-            writer.WriteString("severity", ToolText.Camel(exclusion.Finding.Severity));
+            writer.WriteString("severity", exclusion.Finding.Severity.ToCamelCase());
             writer.WriteString("message", exclusion.Finding.Message);
             writer.WriteEndObject();
         }
@@ -244,7 +244,7 @@ internal sealed class RepairCommand(IDocumentOpener opener) : IToolCommand
         foreach (var loss in report.Losses)
         {
             writer.WriteStartObject();
-            writer.WriteString("kind", ToolText.Camel(loss.Kind));
+            writer.WriteString("kind", loss.Kind.ToCamelCase());
 
             if (loss.PageIndex is { } page)
             {
@@ -262,7 +262,7 @@ internal sealed class RepairCommand(IDocumentOpener opener) : IToolCommand
 
         writer.WriteEndArray();
 
-        ToolJsonObjects.WriteDiagnostics(writer, "diagnostics", report.Diagnostics);
+        writer.WriteDiagnostics("diagnostics", report.Diagnostics);
         writer.WriteEndObject();
     }
 }

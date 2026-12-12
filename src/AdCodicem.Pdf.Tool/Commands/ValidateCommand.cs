@@ -23,7 +23,7 @@ internal sealed class ValidateCommand(IDocumentOpener opener) : IToolCommand
     /// <inheritdoc/>
     public ToolExitCode Run(ToolArguments arguments, ToolConsole console, CancellationToken cancellationToken)
     {
-        var path = ToolCommandArguments.Single(arguments, "FILE");
+        var path = arguments.Single("FILE");
         var profile = ProfileOf(arguments.Value(Profile.Name));
         var options = PdfValidatorOptions.Default with { Profile = profile, IncludeContentRules = !arguments.Has(NoContent.Name) };
 
@@ -32,7 +32,7 @@ internal sealed class ValidateCommand(IDocumentOpener opener) : IToolCommand
 
         if (arguments.Has(ToolOption.Json.Name))
         {
-            ToolJson.Write(console, report, static (writer, report) => report.WriteJson(writer));
+            console.WriteJson(report, static (writer, report) => report.WriteJson(writer));
         }
         else
         {
@@ -53,8 +53,8 @@ internal sealed class ValidateCommand(IDocumentOpener opener) : IToolCommand
     {
         foreach (var finding in report.Findings)
         {
-            writer.WriteLine($"{ToolText.Camel(finding.Severity),-12}{finding.RuleId}  {finding.Location}");
-            writer.WriteLine($"            {ToolText.Printable(finding.Message)}");
+            writer.WriteLine($"{finding.Severity.ToCamelCase(),-12}{finding.RuleId}  {finding.Location}");
+            writer.WriteLine($"            {finding.Message.Printable()}");
         }
 
         if (report.Findings.Count > 0)

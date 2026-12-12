@@ -95,6 +95,20 @@ internal sealed class ToolArguments
         return new ToolArguments(positionals, options, help);
     }
 
+    /// <summary>The one positional argument the verb takes, named <paramref name="name"/> in a message.</summary>
+    /// <exception cref="ToolUsageException">There is none, or more than one.</exception>
+    public string Single(string name) => Positionals.Count switch
+    {
+        1 => Positionals[0],
+        0 => throw new ToolUsageException($"Missing argument: {name}."),
+        _ => throw new ToolUsageException($"Unexpected argument '{Positionals[1]}': one {name} is expected."),
+    };
+
+    /// <summary>The value of <paramref name="option"/>, which the verb requires.</summary>
+    /// <exception cref="ToolUsageException">The option was not given.</exception>
+    public string Required(ToolOption option) =>
+        Value(option.Name) ?? throw new ToolUsageException($"Missing option: {option.Alias ?? option.Name} {option.ValueName}.");
+
     /// <summary>Whether the option named <paramref name="name"/> was given.</summary>
     public bool Has(string name) => _options.ContainsKey(name);
 

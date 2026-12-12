@@ -162,14 +162,14 @@ public class ToolApplicationTests
     [InlineData("", "")]
     public void Printable_text_escapes_every_control_character(string text, string expected)
     {
-        ToolText.Printable(text).Should().Be(expected);
+        text.Printable().Should().Be(expected);
     }
 
     [Fact]
     public void An_enumeration_member_is_named_in_camel_case()
     {
-        ToolText.Camel(ToolExitCode.OutputFailed).Should().Be("outputFailed");
-        ToolText.Camel((ToolExitCode)42).Should().Be("42");
+        ToolExitCode.OutputFailed.ToCamelCase().Should().Be("outputFailed");
+        ((ToolExitCode)42).ToCamelCase().Should().Be("42");
     }
 
     private sealed class FixedCommand : IToolCommand

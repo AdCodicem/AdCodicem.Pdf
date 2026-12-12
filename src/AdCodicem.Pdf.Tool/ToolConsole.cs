@@ -1,4 +1,6 @@
 using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
 
 namespace AdCodicem.Pdf.Cli;
 
@@ -27,6 +29,32 @@ internal sealed class ToolConsole : IDisposable
 
     /// <summary>The standard error.</summary>
     public TextWriter Error { get; }
+
+    /// <summary>
+    /// The layout of every JSON the tool writes, the validation report's: indented by two spaces, lines ended by a line
+    /// feed, and only what JSON requires escaped.
+    /// </summary>
+    public static JsonWriterOptions JsonOptions { get; } = new()
+    {
+        Indented = true,
+        IndentSize = 2,
+        NewLine = "\n",
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    /// <summary>Writes one JSON document to the standard output, as <paramref name="write"/> writes it, then a line feed.</summary>
+    public void WriteJson<TState>(TState state, Action<Utf8JsonWriter, TState> write)
+    {
+        Out.Flush();
+
+        using (var writer = new Utf8JsonWriter(OutputStream, JsonOptions))
+        {
+            write(writer, state);
+        }
+
+        OutputStream.WriteByte((byte)'\n');
+        OutputStream.Flush();
+    }
 
     /// <inheritdoc/>
     public void Dispose()

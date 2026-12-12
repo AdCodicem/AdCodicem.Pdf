@@ -13,7 +13,7 @@ namespace AdCodicem.Pdf.Cli;
 internal sealed class InfoCommand(IDocumentOpener opener) : IToolCommand
 {
     /// <summary>The schema the JSON follows.</summary>
-    public const string SchemaUri = ToolJson.SchemaBase + "adpdf-info-1.json";
+    public const string SchemaUri = "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-info-1.json";
 
     private static readonly (string Json, PdfName Key)[] InfoKeys =
     [
@@ -42,14 +42,14 @@ internal sealed class InfoCommand(IDocumentOpener opener) : IToolCommand
     /// <inheritdoc/>
     public ToolExitCode Run(ToolArguments arguments, ToolConsole console, CancellationToken cancellationToken)
     {
-        var path = ToolCommandArguments.Single(arguments, "FILE");
+        var path = arguments.Single("FILE");
 
         using var document = opener.Open(path, allowEncrypted: true);
         var summary = Summarize(document, cancellationToken);
 
         if (arguments.Has(ToolOption.Json.Name))
         {
-            ToolJson.Write(console, summary, WriteJson);
+            console.WriteJson(summary, WriteJson);
         }
         else
         {
@@ -80,13 +80,13 @@ internal sealed class InfoCommand(IDocumentOpener opener) : IToolCommand
 
     private static void WriteText(TextWriter writer, DocumentSummary summary)
     {
-        writer.WriteLine($"{"Version:",-16}{(summary.Version is null ? "unknown" : ToolText.Printable(summary.Version))}");
+        writer.WriteLine($"{"Version:",-16}{(summary.Version is null ? "unknown" : summary.Version.Printable())}");
         writer.WriteLine($"{"Encrypted:",-16}{(summary.Encrypted ? "yes" : "no")}");
         writer.WriteLine($"{"Objects:",-16}{summary.Objects}");
 
         foreach (var (name, value) in summary.Metadata)
         {
-            writer.WriteLine($"{char.ToUpperInvariant(name[0]) + name[1..] + ":",-16}{ToolText.Printable(value)}");
+            writer.WriteLine($"{char.ToUpperInvariant(name[0]) + name[1..] + ":",-16}{value.Printable()}");
         }
 
         var history = summary.History;
@@ -95,16 +95,16 @@ internal sealed class InfoCommand(IDocumentOpener opener) : IToolCommand
 
         foreach (var signature in summary.Signatures)
         {
-            var field = signature.FieldName is null ? "" : $" '{ToolText.Printable(signature.FieldName)}'";
+            var field = signature.FieldName is null ? "" : $" '{signature.FieldName.Printable()}'";
             var revision = signature.Revision is { } index ? $", closes revision {index}" : "";
-            writer.WriteLine($"  {ToolText.Camel(signature.Kind)}{field}: {ToolText.Camel(signature.Coverage)}{revision}");
+            writer.WriteLine($"  {signature.Kind.ToCamelCase()}{field}: {signature.Coverage.ToCamelCase()}{revision}");
         }
 
         writer.WriteLine($"{"Reader:",-16}{(summary.Repaired ? "repaired on opening" : "read as written")}, {summary.Diagnostics.Count} diagnostics");
 
         foreach (var diagnostic in summary.Diagnostics)
         {
-            writer.WriteLine($"  {ToolText.Camel(diagnostic.Severity),-17}{diagnostic.Code}  {ToolText.Printable(diagnostic.Message)}");
+            writer.WriteLine($"  {diagnostic.Severity.ToCamelCase(),-17}{diagnostic.Code}  {diagnostic.Message.Printable()}");
         }
     }
 
@@ -151,7 +151,7 @@ internal sealed class InfoCommand(IDocumentOpener opener) : IToolCommand
 
         writer.WriteStartObject("reader");
         writer.WriteBoolean("repaired", summary.Repaired);
-        ToolJsonObjects.WriteDiagnostics(writer, "diagnostics", summary.Diagnostics);
+        writer.WriteDiagnostics("diagnostics", summary.Diagnostics);
         writer.WriteEndObject();
 
         writer.WriteEndObject();
@@ -160,7 +160,7 @@ internal sealed class InfoCommand(IDocumentOpener opener) : IToolCommand
     private static void WriteSignature(Utf8JsonWriter writer, PdfSignatureInfo signature)
     {
         writer.WriteStartObject();
-        writer.WriteString("kind", ToolText.Camel(signature.Kind));
+        writer.WriteString("kind", signature.Kind.ToCamelCase());
 
         if (signature.FieldName is { } field)
         {
@@ -172,7 +172,7 @@ internal sealed class InfoCommand(IDocumentOpener opener) : IToolCommand
             writer.WriteString("subFilter", subFilter);
         }
 
-        writer.WriteString("coverage", ToolText.Camel(signature.Coverage));
+        writer.WriteString("coverage", signature.Coverage.ToCamelCase());
 
         if (signature.Revision is { } revision)
         {
