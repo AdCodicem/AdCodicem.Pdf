@@ -20,6 +20,8 @@ public class PageTreeRefereeTests(PythonRefereeContainer referee)
         ["vendor/pdf-association/handwritten-dict-is-stream.pdf"] =
             "its one page is a stream, whose dictionary the reader reads as the page, and the manifest counts; qpdf lists no page",
         ["documents/damaged/finereader8-frb-sr0115-examiner-guidance-truncated-tail.pdf"] = "pikepdf cannot open it: the page tree's root went with the tail",
+        ["documents/damaged/pdfmaker707-word-va-esig-developer-guide-zeroed-block.pdf"] =
+            "pikepdf cannot open it: the block zeroed held the page tree's root, which qpdf finds no other way",
         ["documents/damaged/qpdf-objstm-report-no-xref.pdf"] = "pikepdf cannot open it: its trailer went with its cross-reference stream",
         ["documents/damaged/reportlab-subscription-form-truncated-tail.pdf"] = "pikepdf cannot open it: the page tree's root went with the tail",
     };
