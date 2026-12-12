@@ -17991,7 +17991,8 @@
         ],
         "findings": [
           "file.startxref-wrong",
-          "file.root-invalid"
+          "file.root-invalid",
+          "page-tree.page-orphaned"
         ],
         "catalogRecoverable": false,
         "hasExtractableText": false,
@@ -18099,7 +18100,8 @@
         ],
         "findings": [
           "file.startxref-wrong",
-          "object.key-missing"
+          "object.key-missing",
+          "page-tree.page-orphaned"
         ],
         "hasExtractableText": false,
         "refereeCheckSucceeds": false,
@@ -18373,7 +18375,8 @@
         ],
         "findings": [
           "file.startxref-wrong",
-          "object.reference-missing"
+          "object.reference-missing",
+          "page-tree.page-orphaned"
         ],
         "hasExtractableText": false,
         "refereeCheckSucceeds": false,
@@ -18588,7 +18591,8 @@
         ],
         "findings": [
           "file.startxref-wrong",
-          "page-tree.kids-missing"
+          "page-tree.kids-missing",
+          "page-tree.page-orphaned"
         ],
         "hasExtractableText": false,
         "refereeCheckSucceeds": false,
