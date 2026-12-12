@@ -74,14 +74,21 @@ public readonly record struct PdfValidationLocation
     }
 
     /// <summary>A location at a byte offset of the file.</summary>
-    internal static PdfValidationLocation AtPosition(long position)
+    /// <param name="position">The offset, from 0; the file's length designates its end.</param>
+    /// <returns>The location.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="position"/> is negative.</exception>
+    public static PdfValidationLocation AtPosition(long position)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(position);
         return new PdfValidationLocation(null, position, null);
     }
 
     /// <summary>A location at an object, and at the offset it was read from when that is known.</summary>
-    internal static PdfValidationLocation OfObject(PdfObjectId id, long? position = null)
+    /// <param name="id">The object.</param>
+    /// <param name="position">The offset the object was read from, or null.</param>
+    /// <returns>The location.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="position"/> is negative.</exception>
+    public static PdfValidationLocation OfObject(PdfObjectId id, long? position = null)
     {
         if (position is { } offset)
         {
@@ -92,7 +99,12 @@ public readonly record struct PdfValidationLocation
     }
 
     /// <summary>A location at an object on a page — the page itself, or an object it holds.</summary>
-    internal static PdfValidationLocation OnPage(int pageIndex, PdfObjectId id, long? position = null)
+    /// <param name="pageIndex">The page, from 0, in the order of the page tree.</param>
+    /// <param name="id">The object on the page: a location on a page always names one.</param>
+    /// <param name="position">The offset the object was read from, or null.</param>
+    /// <returns>The location.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="pageIndex"/> or <paramref name="position"/> is negative.</exception>
+    public static PdfValidationLocation OnPage(int pageIndex, PdfObjectId id, long? position = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(pageIndex);
 

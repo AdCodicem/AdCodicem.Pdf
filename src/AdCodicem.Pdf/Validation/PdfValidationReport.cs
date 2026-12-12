@@ -26,6 +26,32 @@ public sealed class PdfValidationReport
     private readonly HashSet<string> _ruleIds;
     private readonly IReadOnlyList<string> _profileRuleIds;
 
+    /// <summary>
+    /// Initializes the report a validation under <paramref name="profile"/> would give that kept every finding of
+    /// <paramref name="findings"/>: a caller's test builds with it what a substitute of <see cref="IPdfValidator"/> returns
+    /// (ADR 64).
+    /// </summary>
+    /// <param name="profile">The profile the report names, such as <see cref="ValidationProfile.Structural"/>.</param>
+    /// <param name="findings">The findings, in the order the report lists them; each is counted under its severity.</param>
+    /// <param name="skippedRuleIds">The identifiers of the profile's rules that did not run, or null for none.</param>
+    /// <remarks>
+    /// The report keeps every finding: <see cref="SuppressedCount"/> is 0, and <see cref="Contains"/> answers true for the
+    /// rule of each.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="profile"/> or <paramref name="findings"/> is null, or one of <paramref name="findings"/> or of
+    /// <paramref name="skippedRuleIds"/> is.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// A finding's rule, or a skipped rule, is not one of <paramref name="profile"/>'s <see cref="ValidationProfile.RuleIds"/>;
+    /// or a skipped rule reported a finding.
+    /// </exception>
+    public PdfValidationReport(
+        ValidationProfile profile, IEnumerable<PdfValidationFinding> findings, IEnumerable<string>? skippedRuleIds = null)
+        : this(profile, Copy(profile, findings, skippedRuleIds, out var ruleIds, out var counts, out var skipped), ruleIds, counts[0], counts[1], counts[2], 0, skipped)
+    {
+    }
+
     internal PdfValidationReport(
         ValidationProfile profile,
         List<PdfValidationFinding> findings,
@@ -156,6 +182,68 @@ public sealed class PdfValidationReport
 
         using var writer = new System.Text.Json.Utf8JsonWriter(stream, ValidationReportJson.Options);
         WriteJson(writer);
+    }
+
+    /// <summary>
+    /// Copies what a caller gives the public constructor, checked against the profile, and counts the findings by severity:
+    /// errors, warnings, then information.
+    /// </summary>
+    private static List<PdfValidationFinding> Copy(
+        ValidationProfile profile,
+        IEnumerable<PdfValidationFinding> findings,
+        IEnumerable<string>? skippedRuleIds,
+        out HashSet<string> ruleIds,
+        out int[] counts,
+        out IReadOnlyList<string> skipped)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        ArgumentNullException.ThrowIfNull(findings);
+
+        var known = new HashSet<string>(profile.RuleIds, StringComparer.Ordinal);
+        var kept = new List<PdfValidationFinding>();
+        ruleIds = new HashSet<string>(StringComparer.Ordinal);
+        counts = new int[3];
+
+        foreach (var finding in findings)
+        {
+            ArgumentNullException.ThrowIfNull(finding, nameof(findings));
+
+            if (!known.Contains(finding.RuleId))
+            {
+                throw new ArgumentException($"The rule {finding.RuleId} is not one of the profile {profile.Name}'s.", nameof(findings));
+            }
+
+            kept.Add(finding);
+            ruleIds.Add(finding.RuleId);
+            counts[finding.Severity switch
+            {
+                PdfValidationSeverity.Error => 0,
+                PdfValidationSeverity.Warning => 1,
+                _ => 2,
+            }]++;
+        }
+
+        var skips = new List<string>();
+
+        foreach (var id in skippedRuleIds ?? [])
+        {
+            ArgumentNullException.ThrowIfNull(id, nameof(skippedRuleIds));
+
+            if (!known.Contains(id))
+            {
+                throw new ArgumentException($"The rule {id} is not one of the profile {profile.Name}'s.", nameof(skippedRuleIds));
+            }
+
+            if (ruleIds.Contains(id))
+            {
+                throw new ArgumentException($"The rule {id} reported a finding, so it ran.", nameof(skippedRuleIds));
+            }
+
+            skips.Add(id);
+        }
+
+        skipped = skips.AsReadOnly();
+        return kept;
     }
 
     /// <inheritdoc/>

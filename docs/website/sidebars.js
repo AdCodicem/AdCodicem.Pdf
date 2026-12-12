@@ -36,6 +36,7 @@ const sidebars = {
         'guides/repairing-a-document',
         'guides/installing-the-tool',
         'guides/use-the-command-line-tool',
+        'guides/substitute-the-services-in-tests',
       ],
     },
     {

@@ -34,6 +34,17 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Left.** `merge`, `pages` and `attachments` wait for slices 2, 8 and 11 ([#881], [#887], [#890]); `info` gains pages,
   labels, outline, fields, attachments and claims as their slices land. The slice stays open.
 
+## 2026-12-12 — The services' results built by a caller's test (#898)
+
+- **Why.** A caller that depends on `IPdfValidator` or `IPdfRepairer` substitutes it in its tests, and the substitute has
+  to return a report: until now only the library could build one (ADR 64).
+- **Public constructors**, each checking what the library's own results hold: `PdfValidationFinding` and the three
+  factories of `PdfValidationLocation`; `PdfValidationReport`, which counts errors, warnings and information from the
+  findings and refuses a rule outside the profile, or a skipped rule that reported; `PdfRepairRemedy`,
+  `PdfRepairExclusion`, `PdfRepairLoss` and `PdfRepairReport`, whose collections are copied. `PdfRepairPlan` stays made
+  by `Analyze` alone, since `Apply` consumes it.
+- **Documented** in a how-to guide, *Substitute the services in tests*, linked from the validation reference.
+
 ## 2026-12-12 — Every service an interface and an implementation (ADR 64)
 
 - **The rule.** Accepting ADR 63, the maintainer (Clément) made it a rule for the whole library: every service is an

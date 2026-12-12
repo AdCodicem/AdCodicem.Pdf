@@ -6,8 +6,38 @@ namespace AdCodicem.Pdf.Repair;
 /// </summary>
 public sealed class PdfRepairLoss
 {
-    internal PdfRepairLoss(PdfRepairLossKind kind, string description, long? position = null, int? pageIndex = null)
+    /// <summary>
+    /// Initializes a loss, as a report lists one: a caller's test builds with it the report a substitute of
+    /// <see cref="IPdfRepairer"/> returns (ADR 64).
+    /// </summary>
+    /// <param name="kind">What was lost.</param>
+    /// <param name="description">What was lost and where, for people.</param>
+    /// <param name="position">The byte offset in the damaged file the loss relates to, or null.</param>
+    /// <param name="pageIndex">The page, from 0, whose content the loss touches, or null.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="description"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="kind"/> is not one of <see cref="PdfRepairLossKind"/>, or <paramref name="position"/> or
+    /// <paramref name="pageIndex"/> is negative.
+    /// </exception>
+    public PdfRepairLoss(PdfRepairLossKind kind, string description, long? position = null, int? pageIndex = null)
     {
+        ArgumentNullException.ThrowIfNull(description);
+
+        if (kind is < PdfRepairLossKind.StreamData or > PdfRepairLossKind.Page)
+        {
+            throw new ArgumentOutOfRangeException(nameof(kind), kind, "The kind is not one of PdfRepairLossKind.");
+        }
+
+        if (position is { } offset)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(offset, nameof(position));
+        }
+
+        if (pageIndex is { } page)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(page, nameof(pageIndex));
+        }
+
         Kind = kind;
         Description = description;
         Position = position;
