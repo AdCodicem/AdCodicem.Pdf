@@ -45,6 +45,23 @@ public class ValidatorTests
     }
 
     [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Performance",
+        "CA1859:Use concrete types when possible for improved performance",
+        Justification = "The test calls through the interface a caller depends on.")]
+    public void A_caller_that_depends_on_the_interface_validates_as_the_validator_does()
+    {
+        var options = new PdfValidatorOptions { FindingCapacity = 7 };
+        IPdfValidator validator = new PdfValidator(options);
+
+        using var document = PdfDocument.Open(SoundFile());
+        var report = validator.Validate(document);
+
+        validator.Options.Should().BeSameAs(options);
+        report.ToString().Should().Be("structural 1: errors 0, warnings 0, information 0");
+    }
+
+    [Fact]
     public void The_structural_profile_names_the_rules_it_runs_in_order()
     {
         ValidationProfile.Structural.RuleIds.Should().Equal(

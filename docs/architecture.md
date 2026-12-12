@@ -52,7 +52,7 @@ IO/           PdfLexer (tokens), PdfObjectParser (objects), Filters/ (Flate with
               ASCII85, ASCIIHex, RunLength, DCT and JPX passed through), XRef/ (classic tables,
               cross-reference streams, object streams, the /Prev chain, rebuilding),
               PdfWriter (forward-only output).
-Documents/    PdfDocument (open, save), PdfReaderOptions and PdfReaderLimits, PdfPage,
+Documents/    IPdfReader and PdfReader (open), PdfDocument (save), PdfReaderOptions and PdfReaderLimits, PdfPage,
               PdfPageCollection, attribute inheritance, cross-document deep copy, assembly.
 Fonts/        TrueType and OpenType parsing, metrics, subsetting, Type0/CIDFontType2 embedding,
               the ToUnicode CMap, the font registry and family resolution.
@@ -62,7 +62,7 @@ Security/     RC4 and AES decryption and encryption, permissions; MD5, RC4 and A
               the platform lacks them, browser WebAssembly first (ADR 41).
 Diagnostics/  PdfDiagnostics: anomalies, repairs, guards reached, conformance losses; PdfException
               and its typed subclasses.
-Validation/   PdfValidator, the rule engine and the structural profile: findings with stable rule
+Validation/   IPdfValidator and PdfValidator, the rule engine and the structural profile: findings with stable rule
               identifiers, a severity, a location and a remedy hint (ADR 36, severities ADR 45). The
               structural rules read the reader's internals: what it recorded of the file's structure,
               the file's own index, whether an object the index holds could be produced, and, per

@@ -10,8 +10,8 @@ namespace AdCodicem.Pdf.Validation;
 /// <remarks>
 /// <para>
 /// A validator holds no state beyond its options, so one instance serves any number of threads and can be
-/// registered as a singleton. A <see cref="PdfDocument"/>, on the other hand, belongs to one thread at a time,
-/// validation included.
+/// registered as a singleton, as the <see cref="IPdfValidator"/> its callers depend on. A <see cref="PdfDocument"/>, on the
+/// other hand, belongs to one thread at a time, validation included.
 /// </para>
 /// <para>
 /// Validation reads through the document lazily, once it has settled the index as the next paragraph says, and within
@@ -40,13 +40,13 @@ namespace AdCodicem.Pdf.Validation;
 /// stream's decoding reads that a stream on a loop holds (#313).
 /// </para>
 /// </remarks>
-public sealed class PdfValidator
+public sealed class PdfValidator : IPdfValidator
 {
     /// <summary>Initializes a validator.</summary>
     /// <param name="options">How to validate; <see cref="PdfValidatorOptions.Default"/> when null.</param>
     public PdfValidator(PdfValidatorOptions? options = null) => Options = options ?? PdfValidatorOptions.Default;
 
-    /// <summary>Gets how this validator validates.</summary>
+    /// <inheritdoc/>
     public PdfValidatorOptions Options { get; }
 
     /// <summary>Validates a document against the profile of <see cref="Options"/>.</summary>
