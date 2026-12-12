@@ -33,7 +33,7 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **The remote corpus.** Run 242 failed four remote damaged documents, which the review's debts mended; runs 243 and 244
   failed qpdf on PDFBox's zeroed object stream, paid in [#857]; 245 and 246 were green; 247 found the orphaned page of
   four iPRES documents that the rebuilt index now shows, declared in the manifest by [#875], no code changed; 248 was
-  canceled by the job's 80-minute bound while its referee step ran, which [#876] raised to 100 minutes, its one acceptance failure the quadratic walk [#874] removed. The closing run: 249, green on `main` at `f90d8b5` ([#876] merged), with all 242 remote documents.
+  canceled by the job's 80-minute bound while its referee step ran, which [#876] raised to 100 minutes before the maintainer kept it at 80 (run 249 took 52), its one acceptance failure the quadratic walk [#874] removed. The closing run: 249, green on `main` at `f90d8b5` ([#876] merged), with all 242 remote documents.
 - **Corpus**: 194 committed documents (10 generated, 36 derived, 148 contributed) and 242 remote, 436 in the manifest.
 - **Left, elsewhere**: [#810] under M08; [#815], [#869], [#65] and [#66] under M06; [#829] and [#873] under M23.
 - **Next**: M06 — pages and case-file assembly, not started.

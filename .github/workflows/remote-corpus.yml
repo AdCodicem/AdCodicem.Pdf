@@ -27,9 +27,9 @@ jobs:
   remote:
     name: Acceptance over the remote corpus
     runs-on: ubuntu-latest
-    # The job's own bound must hold its steps' bounds: about 30 minutes of acceptance tests, the referees' 50, and
-    # the set-up and fetch around them. At 80 a run whose referees took 48 minutes was cut short in their step.
-    timeout-minutes: 100
+    # Kept at 80 by the maintainer's choice (#876 reverted): a run takes about 55 minutes, and a bound near it
+    # makes a slowdown of the library or of its tests fail the run rather than pass unnoticed.
+    timeout-minutes: 80
     permissions:
       contents: read
     env:

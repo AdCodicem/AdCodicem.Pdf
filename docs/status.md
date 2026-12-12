@@ -45,7 +45,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   - **The remote corpus.** Runs 242 to 244 found remote damaged documents a repair did not make sound, paid in the
     review's debts and in [#857] (the members of an object stream read in part, written again); runs 245 and 246 were
     green; run 247 found the orphaned page of four iPRES documents the rebuilt index now shows, declared in the manifest
-    by [#875]; run 248 was canceled by the job's 80-minute bound, which [#876] raised to 100 minutes, its one timing
+    by [#875]; run 248 was canceled by the job's 80-minute bound, which [#876] raised to 100 minutes before the maintainer kept it at 80 (run 249 took 52), its one timing
     failure the quadratic walk [#874] removed. The closing run: 249, green on `main` at `f90d8b5` ([#876] merged), with all 242 remote documents.
   - **Moved out**: [#810] (a resumable inflater) to M08; [#815] (the tables a rebuild's scan found, read again) and
     [#869] (a plain save of a file whose page tree the index lost writes no page) to M06; the `help wanted` [#65] and
