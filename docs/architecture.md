@@ -80,6 +80,10 @@ Repair/       IPdfRepairer and PdfRepairer, the decision layer between the reade
               document's change set for the time of a save, conservative (an incremental update that
               keeps every signed revision) or a full rewrite, takes them back after it, and reports
               what was changed and what was lost.
+DependencyInjection/
+              The registration of the services for Microsoft.Extensions.DependencyInjection (ADR 64), whose
+              abstractions .NET 11's shared framework holds: singletons built with immutable options, which
+              the library's own binder sets from configuration, without reflection.
 ```
 
 Diagnostics and findings answer different questions. A diagnostic is the reader's account of what it did

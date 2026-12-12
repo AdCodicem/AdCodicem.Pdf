@@ -1,0 +1,182 @@
+using System.Globalization;
+using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Repair;
+using AdCodicem.Pdf.Validation;
+using Microsoft.Extensions.Configuration;
+
+namespace AdCodicem.Pdf.DependencyInjection;
+
+/// <summary>
+/// Sets the library's options from a configuration section, as the configuration overloads of
+/// <see cref="Microsoft.Extensions.DependencyInjection.PdfServiceCollectionExtensions"/> say, without reflection: each key
+/// names an init-only property, set with a <c>with</c> expression.
+/// </summary>
+/// <remarks>
+/// <c>Microsoft.Extensions.Configuration.Binder</c> is not used: its source generator skips init-only properties, and its
+/// reflection binder is a package the core does not take (invariant 1), is not compatible with trimming, and sets the
+/// properties of the options' default instances in place.
+/// </remarks>
+internal static class PdfOptionsBinder
+{
+    private static readonly OptionBinding<PdfReaderLimits>[] LimitBindings =
+    [
+        new(nameof(PdfReaderLimits.MaxDecodedStreamLength), static (limits, section) => limits with { MaxDecodedStreamLength = Int32(section) }),
+        new(nameof(PdfReaderLimits.MaxStreamLength), static (limits, section) => limits with { MaxStreamLength = Int32(section) }),
+        new(nameof(PdfReaderLimits.MaxObjectLength), static (limits, section) => limits with { MaxObjectLength = Int32(section) }),
+        new(nameof(PdfReaderLimits.MaxXRefSectionLength), static (limits, section) => limits with { MaxXRefSectionLength = Int32(section) }),
+        new(nameof(PdfReaderLimits.MaxXRefSectionCount), static (limits, section) => limits with { MaxXRefSectionCount = Int32(section) }),
+        new(nameof(PdfReaderLimits.MaxTrailerLength), static (limits, section) => limits with { MaxTrailerLength = Int32(section) }),
+        new(nameof(PdfReaderLimits.MaxIndexEntries), static (limits, section) => limits with { MaxIndexEntries = Int32(section) }),
+        new(nameof(PdfReaderLimits.MaxFilterChainLength), static (limits, section) => limits with { MaxFilterChainLength = Int32(section) }),
+        new(nameof(PdfReaderLimits.MaxRebuildReadPasses), static (limits, section) => limits with { MaxRebuildReadPasses = Int32(section) }),
+        new(nameof(PdfReaderLimits.MaxObjectStreamDecodePasses), static (limits, section) => limits with { MaxObjectStreamDecodePasses = Int32(section) }),
+        new(nameof(PdfReaderLimits.MaxNestingDepth), static (limits, section) => limits with { MaxNestingDepth = Int32(section) }),
+        new(nameof(PdfReaderLimits.MaxNestedLoads), static (limits, section) => limits with { MaxNestedLoads = Int32(section) }),
+        new(nameof(PdfReaderLimits.MaxContentCheckLength), static (limits, section) => limits with { MaxContentCheckLength = Int32(section) }),
+        new(nameof(PdfReaderLimits.MaxSignatureClassifications), static (limits, section) => limits with { MaxSignatureClassifications = Int32(section) }),
+    ];
+
+    private static readonly OptionBinding<PdfReaderOptions>[] ReaderBindings =
+    [
+        new(nameof(PdfReaderOptions.ObjectCacheCapacity), static (options, section) => options with { ObjectCacheCapacity = Int32(section) }),
+        new(nameof(PdfReaderOptions.DiagnosticCapacity), static (options, section) => options with { DiagnosticCapacity = Int32(section) }),
+        new(nameof(PdfReaderOptions.ThrowOnEncrypted), static (options, section) => options with { ThrowOnEncrypted = Boolean(section) }),
+        new(nameof(PdfReaderOptions.ThrowOnLimit), static (options, section) => options with { ThrowOnLimit = Boolean(section) }),
+        new(nameof(PdfReaderOptions.Limits), static (options, section) => options with { Limits = Bind(section, options.Limits, LimitBindings) }),
+    ];
+
+    private static readonly OptionBinding<PdfValidatorOptions>[] ValidatorBindings =
+    [
+        new(nameof(PdfValidatorOptions.Profile), static (options, section) => options with { Profile = Profile(section) }),
+        new(nameof(PdfValidatorOptions.FindingCapacity), static (options, section) => options with { FindingCapacity = Int32(section) }),
+        new(nameof(PdfValidatorOptions.IncludeContentRules), static (options, section) => options with { IncludeContentRules = Boolean(section) }),
+    ];
+
+    /// <summary>
+    /// The repair's options configuration sets. <see cref="PdfRepairOptions.DocumentId"/> is not one of them: a file
+    /// identifier belongs to one document, never to every repair an application makes.
+    /// </summary>
+    private static readonly OptionBinding<PdfRepairOptions>[] RepairBindings =
+    [
+        new(nameof(PdfRepairOptions.Mode), static (options, section) => options with { Mode = Mode(section) }),
+        new(nameof(PdfRepairOptions.AllowInvalidatingSignatures), static (options, section) => options with { AllowInvalidatingSignatures = Boolean(section) }),
+    ];
+
+    /// <summary>What a value of an <see cref="int"/> option is, a number past its range included.</summary>
+    private static readonly string WholeNumber = string.Create(CultureInfo.InvariantCulture, $"a whole number from {int.MinValue} to {int.MaxValue}");
+
+    /// <summary>The profiles a validator's <c>Profile</c> key names, by their <see cref="ValidationProfile.Name"/>.</summary>
+    internal static ValidationProfile[] Profiles { get; } = [ValidationProfile.Structural];
+
+    /// <summary>Sets reader options from a configuration section.</summary>
+    /// <param name="configuration">The section whose keys name the options.</param>
+    /// <param name="options">The options so far.</param>
+    /// <returns>The options with the section's values.</returns>
+    /// <exception cref="InvalidOperationException">A key is not an option, or a value is refused.</exception>
+    public static PdfReaderOptions Bind(IConfiguration configuration, PdfReaderOptions options) => Bind(configuration, options, ReaderBindings);
+
+    /// <summary>Sets validator options from a configuration section.</summary>
+    /// <param name="configuration">The section whose keys name the options.</param>
+    /// <param name="options">The options so far.</param>
+    /// <returns>The options with the section's values.</returns>
+    /// <exception cref="InvalidOperationException">A key is not an option, or a value is refused.</exception>
+    public static PdfValidatorOptions Bind(IConfiguration configuration, PdfValidatorOptions options) => Bind(configuration, options, ValidatorBindings);
+
+    /// <summary>Sets repair options from a configuration section.</summary>
+    /// <param name="configuration">The section whose keys name the options.</param>
+    /// <param name="options">The options so far.</param>
+    /// <returns>The options with the section's values.</returns>
+    /// <exception cref="InvalidOperationException">A key is not an option, or a value is refused.</exception>
+    public static PdfRepairOptions Bind(IConfiguration configuration, PdfRepairOptions options) => Bind(configuration, options, RepairBindings);
+
+    private static TOptions Bind<TOptions>(IConfiguration configuration, TOptions options, OptionBinding<TOptions>[] bindings)
+    {
+        if (configuration is IConfigurationSection { Value.Length: > 0 } value)
+        {
+            throw new InvalidOperationException($"'{value.Path}' is a section of options, not a value.");
+        }
+
+        foreach (var section in configuration.GetChildren())
+        {
+            var binding = Find(bindings, section.Key) ?? throw new InvalidOperationException(
+                $"'{section.Path}' is not an option of {typeof(TOptions).Name} that configuration sets; those are " +
+                $"{string.Join(", ", bindings.Select(static binding => binding.Name))}.");
+
+            if (string.IsNullOrEmpty(section.Value) && !section.GetChildren().Any())
+            {
+                continue;
+            }
+
+            try
+            {
+                options = binding.Apply(options, section);
+            }
+            catch (ArgumentException exception)
+            {
+                throw new InvalidOperationException($"'{section.Path}' is refused: {exception.Message}", exception);
+            }
+        }
+
+        return options;
+    }
+
+    private static OptionBinding<TOptions>? Find<TOptions>(OptionBinding<TOptions>[] bindings, string key)
+    {
+        foreach (var binding in bindings)
+        {
+            if (string.Equals(binding.Name, key, StringComparison.OrdinalIgnoreCase))
+            {
+                return binding;
+            }
+        }
+
+        return null;
+    }
+
+    private static string Value(IConfigurationSection section) =>
+        section.Value ?? throw new InvalidOperationException($"'{section.Path}' takes a value, not a section.");
+
+    private static int Int32(IConfigurationSection section) =>
+        int.TryParse(Value(section), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : throw Refused(section, WholeNumber);
+
+    private static bool Boolean(IConfigurationSection section) =>
+        bool.TryParse(Value(section), out var value) ? value : throw Refused(section, "true or false");
+
+    /// <summary>A mode by its name alone: <see cref="Enum.TryParse{TEnum}(string?, bool, out TEnum)"/> takes numbers and lists of names too.</summary>
+    private static PdfRepairMode Mode(IConfigurationSection section)
+    {
+        var name = Value(section);
+        foreach (var mode in Enum.GetValues<PdfRepairMode>())
+        {
+            if (string.Equals(mode.ToString(), name, StringComparison.OrdinalIgnoreCase))
+            {
+                return mode;
+            }
+        }
+
+        throw Refused(section, $"one of {string.Join(", ", Enum.GetNames<PdfRepairMode>())}");
+    }
+
+    private static ValidationProfile Profile(IConfigurationSection section)
+    {
+        var name = Value(section);
+        foreach (var profile in Profiles)
+        {
+            if (string.Equals(profile.Name, name, StringComparison.OrdinalIgnoreCase))
+            {
+                return profile;
+            }
+        }
+
+        throw Refused(section, $"the name of a profile: {string.Join(", ", Profiles.Select(static profile => profile.Name))}");
+    }
+
+    private static InvalidOperationException Refused(IConfigurationSection section, string expected) =>
+        new($"'{section.Path}' is '{section.Value}', which is not {expected}.");
+
+    /// <summary>A key a configuration section may hold, and how it sets the options.</summary>
+    /// <typeparam name="TOptions">The options record the key sets.</typeparam>
+    /// <param name="Name">The key, which is the property's name.</param>
+    /// <param name="Apply">Gives the options with the section's value.</param>
+    private sealed record OptionBinding<TOptions>(string Name, Func<TOptions, IConfigurationSection, TOptions> Apply);
+}
