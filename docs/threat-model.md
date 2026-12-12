@@ -1014,16 +1014,17 @@ arguments are the caller's; every byte of the files is hostile, and so is every 
   resizing the index no more often than doubling it ([#164]), as it holds chains whose older sections number past a
   stale `/Size`, each the least of three measures, 5 % over its figure. Every job that runs the tests on a change, and
   the documentation's deployment, stops after fifteen minutes. Throughput is not held in CI yet ([#38]).
-- **The mutation campaign** (`FuzzingTests`, `FuzzingSeeds`, `.github/workflows/fuzz.yml`) has three targets: open a
+- **The mutation campaign** (`FuzzingTests`, `FuzzingValidationTests`, `FuzzingParserTests`, `FuzzingSeeds`,
+  `.github/workflows/fuzz.yml`) has three targets, a class each so that the runner runs them side by side: open a
   mutated document, resolve every indexed object and decode every stream without an image filter; validate every mutant
   the reader opens, no exception allowed; and parse the object at each `N G obj` header a scan of the mutant finds, at
   most 512 a mutant, whole with its stream and `endobj`, no exception allowed ([#158]); an object stream's members,
   which have no header, are read as its data, not parsed. Mutations flip bits, rewrite digits, truncate, overwrite 1 to
   64 random bytes, or break an `endstream` or `obj`. Each opening, validation and parse must finish within 5 seconds of
   the thread's processor time, checked once it returns, and allocate under 64 MB. Seeds are unencrypted corpus documents
-  of 120 KB at most, read under the default limits. Every commit runs 104 seeds 60 times each; each night runs the
-  smallest seed of each of the 32 reader structures plus 16 in rotation, 20,000 times each, every seed reached within
-  five runs.
+  of 120 KB at most, read under the default limits. Every commit runs 128 seeds 60 times each; each night runs the
+  smallest seed of each of the 39 reader structures plus 16 in rotation, 20,000 times each, every seed reached within
+  six runs.
 - **Properties** (`PropertyTests`, FsCheck): the lexer, the parser, the number parsers, text strings over every Unicode
   scalar value, written in UTF-16BE behind FE FF outside printable ASCII, window edges, the limits' validation over
   every int and the end-of-file rule; 200 cases per commit with a fixed seed, 50,000 a night seeded from the run number.

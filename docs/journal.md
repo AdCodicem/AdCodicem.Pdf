@@ -7,6 +7,24 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-12 — Nightly fuzzing: the three targets side by side
+
+- **Measured.** The campaign's fuzzing step took 7 to 26 minutes up to night 87, then 43 to 47 on nights 88 and 90, and
+  night 89 met the job's 60-minute bound. On the same seeds, with 1,000 mutations each, `de8cf69` (night 87) took 73 s and
+  `main` 148 s; a probe over three seeds bisected the jump to #799: the Flate line-ending search, which every mutant whose
+  zlib data decodes whole against a checksum that disagrees pays up to `SearchFactor` (64) times its decoding, made opening
+  a mutant three to four times dearer. The seeds #795 added cost 30 s more.
+- **Not chosen.** A `SearchFactor` of 32 cut a mutant's cost by about a third and lost 4 of the committed corpus's 16
+  repairs (16 lost at 8); fewer iterations would fuzz less. The search's own fix, a resumable inflater, is #810 (M08). The
+  60-minute bound is kept (the maintainer's rule: a bound is a performance signal).
+- **Done, the maintainer's choice.** The three targets were one class, which xUnit runs one test after another: the
+  nightly ran on one of the runner's four cores. The validator's target is now `FuzzingValidationTests` and the parser's
+  `FuzzingParserTests` (with its header scan and its 512-header cap), sharing `FuzzingTests`' mutations and budgets; the
+  same 171 tests run on night 89's share in 1 min 44 s instead of 3 min 06 at 1,000 mutations, some 35 minutes of the
+  nightly's 20,000 where it needed about 62.
+- **Threat model.** The campaign's paragraph names the three classes and its counts as they are: 128 seeds on a commit,
+  39 reader structures, every seed within six nights.
+
 ## 2026-12-12 — Nightly fuzzing: a field list naming a field under another generation
 
 - **Found.** Fuzzing night 90 (`f37508c`, rotation 90) failed on two mutants of signed seeds,
