@@ -13,7 +13,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   [M06 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/7) — [#815], [#869], and the `help wanted`
   [#65] and [#66].
 - **Last milestone closed**: **M05 — Repair** (`docs/milestones/M05.md`), on 2026-12-12: its exit criteria ticked,
-  the remote row on `Remote corpus` run REMOTE_RUN_TODO, and every issue filed under the
+  the remote row on `Remote corpus` run 249, green on `main` at `f90d8b5` ([#876] merged), with all 242 remote documents, and every issue filed under the
   [M05 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/6) closed, 56 of 56. It opened on 2026-12-10
   ([#794], ADR 62); its slices were issues [#786] to [#793], the adversarial review last.
   - **What it delivered.** A repair service in the core, `IPdfRepairer` and `PdfRepairer`: `Analyze(document,
@@ -45,8 +45,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   - **The remote corpus.** Runs 242 to 244 found remote damaged documents a repair did not make sound, paid in the
     review's debts and in [#857] (the members of an object stream read in part, written again); runs 245 and 246 were
     green; run 247 found the orphaned page of four iPRES documents the rebuilt index now shows, declared in the manifest
-    by [#875]; run 248 was canceled by the job's 80-minute bound, which [#876] raises to 100 minutes, its one timing
-    failure the quadratic walk [#874] removed. The closing run: REMOTE_RUN_TODO.
+    by [#875]; run 248 was canceled by the job's 80-minute bound, which [#876] raised to 100 minutes, its one timing
+    failure the quadratic walk [#874] removed. The closing run: 249, green on `main` at `f90d8b5` ([#876] merged), with all 242 remote documents.
   - **Moved out**: [#810] (a resumable inflater) to M08; [#815] (the tables a rebuild's scan found, read again) and
     [#869] (a plain save of a file whose page tree the index lost writes no page) to M06; the `help wanted` [#65] and
     [#66] to M06; [#829] (tighter isolation tests, an FsCheck property) and [#873] (a mutant of the freeing pass killed
@@ -433,7 +433,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   BenchmarkDotNet 0.16.0-preview.2, the first that knows .NET 11; against `main`, the lexer and the rebuild's scan are as
   fast or faster, a comment now searched a vector at a time ([#491]).
 - **Closed before M02**: **M01 — Object model and tolerant reading**, on 2026-09-14.
-- **Tests**: for M05's closing, `Remote corpus` run REMOTE_RUN_TODO. For M04's closing, on `main` at `0d3a2ee`, `Remote corpus` run 241 with all 242 remote documents: 23,050
+- **Tests**: for M05's closing, `Remote corpus` run 249, green on `main` at `f90d8b5` ([#876] merged), with all 242 remote documents. For M04's closing, on `main` at `0d3a2ee`, `Remote corpus` run 241 with all 242 remote documents: 23,050
   acceptance tests, 23,041 passed and 9 skipped — the guard's theory on the six encrypted signed files, refused for
   their encryption, the laziness test on the two [#47] documents and the private manifest the runner lacks —, and
   8,651 referee checks, 8,485 passed and 166 skipped where the referee cannot judge the original. For M03's closing,
@@ -694,7 +694,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   hand-made one; round 2, two lenses over the fixes, no blocker or major, 3 minors; round 3, one lens, no blocker or
   major, a minor the final pass fixed; the maintainer chose after rounds 1 and 2 to fix their minors in a further
   round; the rest filed as [#381] ([#382]).
-- **CI**: for M05's closing, REMOTE_RUN_TODO. Before it, green on `main` at `0d3a2ee`, [#781] merged (CI run 2171), where `Remote corpus` run 241 is green too.
+- **CI**: for M05's closing, green on `main` at `f90d8b5`, [#876] merged, where `Remote corpus` run 249 is green too. Before it, green on `main` at `0d3a2ee`, [#781] merged (CI run 2171), where `Remote corpus` run 241 is green too.
   Before it, green on `main` at `a2bd2b4`, [#778] merged (CI run 2169), where `Remote corpus` run 240 is green too. Before it, green
   on `main` at `b4213f4`, [#692] merged (CI run 1986), where `Remote corpus` run 229 is green too. Before it, red on `main` at `950be49`, [#690] merged (CI run 1976): `Build and unit tests` ran past its 30 minutes
   twice, which [#692] paid; `Remote corpus` run 228 was green there. Before it, green on `main` at `c9c8628`, [#684]
@@ -780,7 +780,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   under attribution-only licenses (`docs/corpus-sources.md`). Beside them, a **remote
   corpus** of 242 documents we may use but not redistribute, fetched at a pinned SHA-256 and size (ADR 32),
   88 of them out of their authors' archive (ADR 33), 5 out of web.archive.org, and tested every night by `Remote
-  corpus`, last green in run REMOTE_RUN_TODO, for M05's closing. Since
+  corpus`, last green in run 249, for M05's closing. Since
   [#204] and [#291], 104 of them — the iPRES archive and two Government of Canada forms among them — come from the
   project's own copy in [AdCodicem/AdCodicem.Pdf.Corpus](https://github.com/AdCodicem/AdCodicem.Pdf.Corpus)
   (ADR 51), and the job keeps what it fetched in an encrypted Actions cache. All 436 are described in `tests/corpus/manifest.json`.
@@ -1089,7 +1089,7 @@ with it (`docs/roadmap.md`).
 
 M05 — repair (`docs/milestones/M05.md`), closed on 2026-12-12: the twelve issues its review filed under it, [#817] to
 [#828], paid in [#831], [#834], [#836], [#843] and [#845], and the debts their reviews and the referees found, [#832] to
-[#872], paid in [#842] to [#874]; its exit criteria ticked, the remote row on `Remote corpus` run REMOTE_RUN_TODO; the
+[#872], paid in [#842] to [#874]; its exit criteria ticked, the remote row on `Remote corpus` run 249; the
 `repair` feature available.
 
 M04 — revisions and signature coverage (`docs/milestones/M04.md`), closed on 2026-12-10: the five issues its review filed
