@@ -7,6 +7,17 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-12 — The services' results built by a caller's test (#898)
+
+- **Why.** A caller that depends on `IPdfValidator` or `IPdfRepairer` substitutes it in its tests, and the substitute has
+  to return a report: until now only the library could build one (ADR 64).
+- **Public constructors**, each checking what the library's own results hold: `PdfValidationFinding` and the three
+  factories of `PdfValidationLocation`; `PdfValidationReport`, which counts errors, warnings and information from the
+  findings and refuses a rule outside the profile, or a skipped rule that reported; `PdfRepairRemedy`,
+  `PdfRepairExclusion`, `PdfRepairLoss` and `PdfRepairReport`, whose collections are copied. `PdfRepairPlan` stays made
+  by `Analyze` alone, since `Apply` consumes it.
+- **Documented** in a how-to guide, *Substitute the services in tests*, linked from the validation reference.
+
 ## 2026-12-12 — Every service an interface and an implementation (ADR 64)
 
 - **The rule.** Accepting ADR 63, the maintainer (Clément) made it a rule for the whole library: every service is an

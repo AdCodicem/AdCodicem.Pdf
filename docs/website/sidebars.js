@@ -34,6 +34,7 @@ const sidebars = {
         'guides/save-a-document',
         'guides/revisions',
         'guides/repairing-a-document',
+        'guides/substitute-the-services-in-tests',
       ],
     },
     {
