@@ -154,7 +154,15 @@ public class PublicApiTests
     private static string Generate(string package)
     {
         var assembly = Packages.Single(entry => entry.Name == package).Assembly;
-        var text = new StringBuilder(assembly.GeneratePublicApi(Options).ReplaceLineEndings("\n")).Append('\n');
+        // An assembly with no public type ends with its attributes' line feed: one line feed ends the text either way.
+        var api = assembly.GeneratePublicApi(Options).ReplaceLineEndings("\n");
+        var text = new StringBuilder(api);
+
+        if (!api.EndsWith('\n'))
+        {
+            text.Append('\n');
+        }
+
         var methods = assembly.GetExportedTypes()
             .SelectMany(type => type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
                 .Where(method => method.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false)
