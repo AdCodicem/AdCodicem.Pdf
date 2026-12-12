@@ -181,11 +181,13 @@ The report lists the remedies applied, the findings left alone with their reason
 up to its damage, an object the index lists that could not be read at all, dropped so that what referred to it reads
 `null`, references set to `null` because they named an object the file lacks — or left out, from a dictionary and from
 a page's array of content streams, which lists streams only, whether the page's dictionary holds it or names it as an
-object of its own, in either mode, a page the tree derived again attaches or gathers included —, a duplicate definition dropped, the pages readers
+object of its own, in either mode, a page the tree derived again attaches or gathers included, and an orphaned page the
+repair leaves alone too —, a duplicate definition dropped, the pages readers
 counted that the page tree dropped — kids that named no page, or a page listed already, a loss of their own kind, `Page` —,
 unreferenced objects and leading bytes a rebuild left out. A loss that
 touches one page names it: a kid the page tree loses is named by the page it held in the damaged tree, and a page that
-drew with a reference to nothing by its index in the tree written, a tree derived again included. Content that several
+drew with a reference to nothing by its index in the tree written, a tree derived again included; an orphaned page left
+out of the tree has no index, and what it lost is counted with the other references, on no page. Content that several
 pages share — a content stream, or an array of them stored as an object of its own — names the first of them.
 
 A page whose content could not be recovered is reported as such, never quietly written blank. A repair cannot bring back
