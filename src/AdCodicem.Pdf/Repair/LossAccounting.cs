@@ -123,6 +123,8 @@ internal sealed class LossAccounting
 
         foreach (var remedy in plan.Remedies)
         {
+            monitor.Check();
+
             if (remedy is { Kind: PdfRepairRemedyKind.NullReference, Object: { } holder } &&
                 document.GetRecorded(holder) is PdfArray array && MayListContents(document, array))
             {
@@ -147,8 +149,10 @@ internal sealed class LossAccounting
     /// Notes each of <paramref name="unplaced"/>, arrays a remedy names that no page of the tree draws with, that an orphaned
     /// page names as its <c>/Contents</c>: one <paramref name="plan"/> lists — its remedy's, or the finding it leaves alone —,
     /// each read once, as recorded; and, where the validation counted orphans past its cap of findings, which the page tree's
-    /// repair attaches all the same, any page of the index, read once in the order the file holds them, as that repair reads
-    /// them, until each array is found.
+    /// repair attaches all the same, each object of the index that repair takes for one — as the orphan rule does, a page the
+    /// tree does not reach, of <c>/Type /Page</c> with a <c>/Parent</c> or a <c>/Contents</c>, that no reader limit cut —,
+    /// read once in the order the file holds them, as that repair reads them, until each array is found; one whose remedy the
+    /// caller took out is among those the plan leaves alone. The token is checked once an object.
     /// </summary>
     private void FindOrphanContentArrays(PdfDocument document, PdfRepairPlan plan, HashSet<int> unplaced, ref OperationMonitor monitor)
     {
@@ -156,7 +160,8 @@ internal sealed class LossAccounting
         {
             if (remedy.Finding.RuleId == PdfValidationRuleIds.PageTreePageOrphaned && remedy.Object is { } orphan)
             {
-                NoteOrphan(document, orphan, unplaced, ref monitor);
+                monitor.Check();
+                NoteOrphan(document, orphan, unplaced);
             }
         }
 
@@ -164,7 +169,8 @@ internal sealed class LossAccounting
         {
             if (exclusion.Finding is { RuleId: PdfValidationRuleIds.PageTreePageOrphaned, Location.Object: { } orphan })
             {
-                NoteOrphan(document, orphan, unplaced, ref monitor);
+                monitor.Check();
+                NoteOrphan(document, orphan, unplaced);
             }
         }
 
@@ -173,6 +179,8 @@ internal sealed class LossAccounting
             return;
         }
 
+        var tree = PageTreeWalk.Run(document);
+
         foreach (var (number, generation) in PageTreeRepair.InFileOrder(document, ref monitor))
         {
             if (_orphanContentArrays?.Count == unplaced.Count)
@@ -180,18 +188,29 @@ internal sealed class LossAccounting
                 return;
             }
 
-            NoteOrphan(document, new PdfObjectId(number, generation), unplaced, ref monitor);
+            monitor.Check();
+
+            if (!tree.IsPage(number) && !tree.Nodes.Contains(number) && IsOrphan(document, new PdfObjectId(number, generation)))
+            {
+                NoteOrphan(document, new PdfObjectId(number, generation), unplaced);
+            }
         }
     }
+
+    /// <summary>
+    /// Whether object <paramref name="id"/>, as the file holds it, is what the orphan rule and the page tree's repair take for
+    /// a page: of <c>/Type /Page</c>, with a <c>/Parent</c> or a <c>/Contents</c>, and no reader limit cut it.
+    /// </summary>
+    private static bool IsOrphan(PdfDocument document, PdfObjectId id) =>
+        document.GetRecorded(id) is PdfDictionary page && page.GetName(PdfName.Type) == PdfName.Page &&
+        (page.ContainsKey(PdfName.Parent) || page.ContainsKey(PdfName.Contents)) && !document.Reader.IsCutAtLimit(id.Number);
 
     /// <summary>
     /// Notes the array of <paramref name="unplaced"/> that <paramref name="orphan"/>'s <c>/Contents</c> names, where it is a
     /// page that names one.
     /// </summary>
-    private void NoteOrphan(PdfDocument document, PdfObjectId orphan, HashSet<int> unplaced, ref OperationMonitor monitor)
+    private void NoteOrphan(PdfDocument document, PdfObjectId orphan, HashSet<int> unplaced)
     {
-        monitor.Check();
-
         if (document.GetRecorded(orphan) is PdfDictionary page && page.GetName(PdfName.Type) == PdfName.Page &&
             page.GetRaw(PdfName.Contents) is PdfReference stored &&
             unplaced.Contains(stored.Id.Number) && !ReferenceNulling.Dangles(document, stored))
@@ -416,18 +435,25 @@ internal sealed class LossAccounting
     /// The pages whose content each object is, and where each object the file writes starts: built at the first loss that
     /// may touch a page, once a repair.
     /// </summary>
-    private sealed class PageContents
+    internal sealed class PageContents
     {
         private readonly Dictionary<int, int> _pages;
         private readonly long[] _starts;
         private readonly int[] _numbers;
 
-        private PageContents(Dictionary<int, int> pages, long[] starts, int[] numbers)
+        private PageContents(Dictionary<int, int> pages, long[] starts, int[] numbers, long itemsWalked)
         {
+            ItemsWalked = itemsWalked;
             _pages = pages;
             _starts = starts;
             _numbers = numbers;
         }
+
+        /// <summary>
+        /// The items of the arrays of content streams <see cref="Of"/> walked: each array once, written in a page or stored as an
+        /// object of its own however many pages name it (#872).
+        /// </summary>
+        public long ItemsWalked { get; }
 
         /// <summary>
         /// Reads which page each content stream belongs to — the first page that draws it, whatever order the pages are met
@@ -444,6 +470,7 @@ internal sealed class LossAccounting
             var pages = new Dictionary<int, int>(SeededComparer.Instance);
             var index = document.Reader.Index;
             Dictionary<(long Number, int Generation), int>? stored = null;
+            var walked = 0L;
 
             foreach (var (number, page) in PageTreeWalk.Run(document).PageIndexes)
             {
@@ -470,7 +497,7 @@ internal sealed class LossAccounting
                 }
                 else if (contents is PdfArray array)
                 {
-                    DrawsEach(pages, array, page);
+                    walked += DrawsEach(pages, array, page);
                 }
             }
 
@@ -482,7 +509,7 @@ internal sealed class LossAccounting
 
                     if (document.GetRecorded(new PdfObjectId((int)number, generation)) is PdfArray array)
                     {
-                        DrawsEach(pages, array, page);
+                        walked += DrawsEach(pages, array, page);
                     }
                 }
             }
@@ -504,7 +531,7 @@ internal sealed class LossAccounting
             var startArray = starts.ToArray();
             var numberArray = numbers.ToArray();
             Array.Sort(startArray, numberArray);
-            return new PageContents(pages, startArray, numberArray);
+            return new PageContents(pages, startArray, numberArray, walked);
         }
 
         /// <summary>Gives the index of the page whose content object <paramref name="number"/> is, or null.</summary>
@@ -523,8 +550,11 @@ internal sealed class LossAccounting
             return at >= 0 ? PageOf(_numbers[at]) : null;
         }
 
-        /// <summary>Notes each content stream <paramref name="array"/> lists as drawn by page <paramref name="page"/>.</summary>
-        private static void DrawsEach(Dictionary<int, int> pages, PdfArray array, int page)
+        /// <summary>
+        /// Notes each content stream <paramref name="array"/> lists as drawn by page <paramref name="page"/>; returns the items
+        /// walked.
+        /// </summary>
+        private static int DrawsEach(Dictionary<int, int> pages, PdfArray array, int page)
         {
             foreach (var item in array)
             {
@@ -533,6 +563,8 @@ internal sealed class LossAccounting
                     Draws(pages, part.Id.Number, page);
                 }
             }
+
+            return array.Count;
         }
 
         private static void Draws(Dictionary<int, int> pages, int number, int page)

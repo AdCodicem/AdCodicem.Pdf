@@ -446,6 +446,22 @@ public sealed class RepairHostileTests
     }
 
     [Theory]
+    [InlineData(SharedContentsPages / 4)]
+    [InlineData(SharedContentsPages)]
+    public void The_loss_accounting_walks_an_array_of_content_streams_many_pages_share_once(int pages)
+    {
+        // The array holds as many items as there are pages, each of which names it: walked once a page that names it, its
+        // items would be walked the square of the pages (#872).
+        using var document = PdfDocument.Open(SharedContents(pages, pastTheCap: false));
+        var monitor = default(OperationMonitor);
+
+        var contents = LossAccounting.PageContents.Of(document, ref monitor);
+
+        contents.ItemsWalked.Should().Be(pages, "the one array the pages share is walked once");
+        contents.PageOf(4).Should().Be(0, "the first page draws with the array's streams");
+    }
+
+    [Theory]
     [MemberData(nameof(Modes))]
     public void A_page_of_many_entries_among_the_pages_attached_costs_what_it_holds_once(PdfRepairMode mode)
     {

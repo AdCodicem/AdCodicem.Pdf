@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.IO.XRef;
 using AdCodicem.Pdf.Objects;
 using AdCodicem.Pdf.Repair;
@@ -2823,21 +2824,23 @@ public sealed class RepairTests
         again.Remedies.Should().BeEmpty($"the repaired file needs no repair: {string.Join("; ", again.Remedies)}");
     }
 
-    public static TheoryData<PdfRepairMode, bool> OrphansPastTheCapNamingArrays => new()
+    public static TheoryData<PdfRepairMode, string> OrphansPastTheCapNamingArrays => new()
     {
-        { PdfRepairMode.Conservative, true },
-        { PdfRepairMode.Rebuild, true },
-        { PdfRepairMode.Conservative, false },
+        { PdfRepairMode.Conservative, "page" },
+        { PdfRepairMode.Rebuild, "page" },
+        { PdfRepairMode.Conservative, "no-parent" },
+        { PdfRepairMode.Conservative, "not-page" },
     };
 
     [Theory]
     [MemberData(nameof(OrphansPastTheCapNamingArrays))]
-    public void A_stored_content_array_an_orphan_past_the_cap_names_leaves_the_reference_out_where_its_own_remedy_takes_it(PdfRepairMode mode, bool page)
+    public void A_stored_content_array_an_orphan_past_the_cap_names_leaves_the_reference_out_where_its_own_remedy_takes_it(PdfRepairMode mode, string kind)
     {
         // More orphans than the validation keeps findings, each before orphan 9,000 by number, which the catalog's /OpenAction
         // reaches and whose array 8 names object 11, which the file lacks: the array's finding is kept, the orphan's falls past
         // the cap, and the page is attached all the same, the array's reference left out (#870). Where object 9,000 is no page,
-        // the array is no array of content streams, and the reference is written null.
+        // the array is no array of content streams, and the reference is written null; a page with no /Parent is an orphan
+        // still, which its /Contents makes one, as the orphan rule takes it.
         var orphans = new PdfValidatorOptions().FindingCapacity + 10;
         var builder = new TestPdfBuilder()
             .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /OpenAction [9000 0 R /Fit] >>")
@@ -2845,7 +2848,12 @@ public sealed class RepairTests
             .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
             .Stream(4, string.Empty, "BT ET")
             .WithObject(8, "[11 0 R 4 0 R]")
-            .WithObject(9000, page ? "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> /Contents 8 0 R >>" : "<< /Type /Foo /Contents 8 0 R >>");
+            .WithObject(9000, kind switch
+            {
+                "page" => "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> /Contents 8 0 R >>",
+                "no-parent" => "<< /Type /Page /MediaBox [0 0 200 200] /Resources << >> /Contents 8 0 R >>",
+                _ => "<< /Type /Foo /Contents 8 0 R >>",
+            });
 
         for (var index = 0; index < orphans; index++)
         {
@@ -2858,7 +2866,7 @@ public sealed class RepairTests
         var holder = repaired.Catalog.GetArray(PdfName.Get("OpenAction"))![0].AsDictionary()!;
         var written = holder.GetRaw(PdfName.Contents).Should().BeOfType<PdfReference>().Which.Resolve().Should().BeOfType<PdfArray>().Which;
 
-        if (!page)
+        if (kind == "not-page")
         {
             written.Should().HaveCount(2, "only an array of content streams has its references to nothing left out");
             written[0].Should().BeOfType<PdfNull>();
@@ -2939,27 +2947,104 @@ public sealed class RepairTests
         written[0].Should().BeOfType<PdfNull>();
     }
 
-    [Fact]
-    public void A_stored_content_array_a_page_a_limit_cut_names_gets_null_beside_the_orphans_the_rule_judged()
+    public static TheoryData<PdfRepairMode, bool> ModesAndCap => new()
+    {
+        { PdfRepairMode.Conservative, false },
+        { PdfRepairMode.Rebuild, false },
+        { PdfRepairMode.Conservative, true },
+        { PdfRepairMode.Rebuild, true },
+    };
+
+    [Theory]
+    [MemberData(nameof(ModesAndCap))]
+    public void A_stored_content_array_a_page_a_limit_cut_names_gets_null_beside_the_orphans_the_rule_judged(PdfRepairMode mode, bool pastTheCap)
     {
         // A limit cut page 5, past its /Contents, which names array 6: the orphan rule judges every page outside the tree but
         // that one, and lists orphan 7, which the tree's repair attaches no more than page 5 beside a sound tree. Array 6, whose
-        // reference to nothing has its own remedy, is written as any array, its reference null.
-        var input = new TestPdfBuilder()
+        // reference to nothing has its own remedy, is written as any array, its reference null — whether or not more orphans
+        // than the validation keeps findings have the repair look through the index for them, which passes over page 5 as the
+        // rule does.
+        var orphans = pastTheCap ? new PdfValidatorOptions().FindingCapacity + 10 : 0;
+        var builder = new TestPdfBuilder()
             .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /Extra 5 0 R >>")
             .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
             .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
             .Stream(4, string.Empty, "BT ET")
             .WithObject(5, $"<< /Type /Page /Parent 2 0 R /Contents 6 0 R /Junk ({new string('x', 20_000)}) >>")
             .WithObject(6, "[11 0 R 4 0 R]")
-            .WithObject(7, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> /Contents 4 0 R >>")
-            .BuildClassic(1, trailerEntries: Id);
+            .WithObject(7, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> /Contents 4 0 R >>");
+
+        for (var index = 0; index < orphans; index++)
+        {
+            builder.WithObject(20 + index, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>");
+        }
+
         var options = new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 16 * 1024 } };
-        using var document = PdfDocument.Open(input, options);
+        using var document = PdfDocument.Open(builder.BuildClassic(1, trailerEntries: Id), options);
+        var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
+        var plan = repairer.Analyze(document, cancellationToken: Token);
+        plan.LeftAlone.Should().Contain(exclusion => exclusion.Finding.RuleId == PdfValidationRuleIds.PageTreePageOrphaned && exclusion.Finding.Location.Object == new PdfObjectId(7));
+        plan.LeftAlone.Should().NotContain(exclusion => exclusion.Finding.RuleId == PdfValidationRuleIds.PageTreePageOrphaned && exclusion.Finding.Location.Object == new PdfObjectId(5));
+        (plan.Validation.SuppressedCount > 0).Should().Be(pastTheCap);
+        plan.Remedies.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.NullReference && remedy.Object == new PdfObjectId(6));
+        var output = new MemoryStream();
+
+        _ = repairer.Apply(plan, output, cancellationToken: Token);
+
+        using var repaired = PdfDocument.Open(output.ToArray());
+        var page = repaired.Catalog.GetRaw(PdfName.Get("Extra")).Should().BeOfType<PdfReference>().Which.Resolve().Should().BeOfType<PdfDictionary>().Which;
+        var written = page.GetRaw(PdfName.Contents).Should().BeOfType<PdfReference>().Which.Resolve().Should().BeOfType<PdfArray>().Which;
+        written.Should().HaveCount(2, $"the repair takes for an array of content streams only one an orphan the rule judges names ({mode})");
+        written[0].Resolved().Should().BeOfType<PdfNull>();
+    }
+
+    [Fact]
+    public void The_loss_accounting_walks_each_array_of_content_streams_once()
+    {
+        // Page 3 holds its array; pages 5 and 9 name array 7, page 6 array 8: one, two and three items, each array walked once.
+        var input = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R 5 0 R 6 0 R 9 0 R] /Count 4 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> /Contents [4 0 R] >>")
+            .Stream(4, string.Empty, "BT ET")
+            .WithObject(5, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> /Contents 7 0 R >>")
+            .WithObject(6, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> /Contents 8 0 R >>")
+            .WithObject(7, "[4 0 R 4 0 R]")
+            .WithObject(8, "[4 0 R 4 0 R 4 0 R]")
+            .WithObject(9, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> /Contents 7 0 R >>")
+            .BuildClassic(1, trailerEntries: Id);
+        using var document = PdfDocument.Open(input);
+        var monitor = default(OperationMonitor);
+
+        var contents = LossAccounting.PageContents.Of(document, ref monitor);
+
+        contents.ItemsWalked.Should().Be(6);
+        contents.PageOf(7).Should().Be(1, "the second page is the first that names array 7");
+        contents.PageOf(8).Should().Be(2);
+    }
+
+    [Fact]
+    public void A_stored_content_array_a_node_typed_as_a_page_names_gets_null_where_orphans_lie_past_the_cap()
+    {
+        // Node 10, typed /Page, lists page 3 and names array 6 as its /Contents: the tree takes it for a node, the orphan rule
+        // for no orphan, and the repair looking through the index for the orphans past the cap passes over it as the rule does.
+        var orphans = new PdfValidatorOptions().FindingCapacity + 10;
+        var builder = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [10 0 R] /Count 1 >>")
+            .WithObject(3, "<< /Type /Page /Parent 10 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
+            .Stream(4, string.Empty, "BT ET")
+            .WithObject(6, "[11 0 R 4 0 R]")
+            .WithObject(10, "<< /Type /Page /Parent 2 0 R /Kids [3 0 R] /Count 1 /Contents 6 0 R >>");
+
+        for (var index = 0; index < orphans; index++)
+        {
+            builder.WithObject(20 + index, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>");
+        }
+
+        using var document = PdfDocument.Open(builder.BuildClassic(1, trailerEntries: Id));
         var plan = Conservative.Analyze(document, cancellationToken: Token);
-        plan.LeftAlone.Should().ContainSingle(exclusion => exclusion.Finding.RuleId == PdfValidationRuleIds.PageTreePageOrphaned)
-            .Which.Finding.Location.Object.Should().Be(new PdfObjectId(7));
-        plan.Validation.SuppressedCount.Should().Be(0);
+        plan.Validation.SuppressedCount.Should().BePositive();
         plan.Remedies.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.NullReference && remedy.Object == new PdfObjectId(6));
         var output = new MemoryStream();
 
@@ -2967,7 +3052,7 @@ public sealed class RepairTests
 
         using var repaired = PdfDocument.Open(output.ToArray());
         var written = repaired.GetObject(new PdfObjectId(6)).Should().BeOfType<PdfArray>().Which;
-        written.Should().HaveCount(2, "the repair takes for an array of content streams only one an orphan the rule judged names");
+        written.Should().HaveCount(2, "a node of the tree is no orphan");
         written[0].Should().BeOfType<PdfNull>();
     }
 
