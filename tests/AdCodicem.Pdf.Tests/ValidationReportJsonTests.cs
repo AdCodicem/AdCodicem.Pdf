@@ -12,7 +12,8 @@ namespace AdCodicem.Pdf.Tests;
 /// </summary>
 public class ValidationReportJsonTests
 {
-    private static readonly Lazy<JsonSchema> Schema = new(() => JsonSchema.FromText(File.ReadAllText(SchemaPath)));
+    /// <summary>The schema, built once: the schema registry refuses a second registration of its URI.</summary>
+    internal static readonly Lazy<JsonSchema> Schema = new(() => JsonSchema.FromText(File.ReadAllText(SchemaPath)));
 
     private static string SchemaPath => Path.Combine(Corpus.Root, "..", "..", "docs", "website", "static", "schemas", "validation-report-1.json");
 

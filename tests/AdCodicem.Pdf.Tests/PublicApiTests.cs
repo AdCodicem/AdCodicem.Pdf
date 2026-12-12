@@ -18,8 +18,15 @@ namespace AdCodicem.Pdf.Tests;
 /// </remarks>
 public class PublicApiTests
 {
-    /// <summary>The assembly of each package <c>src/AdCodicem.Pdf.Packages.slnf</c> builds, by its name.</summary>
-    private static readonly Assembly[] Packages = [typeof(PdfDocument).Assembly];
+    /// <summary>
+    /// The assembly of each package <c>src/AdCodicem.Pdf.Packages.slnf</c> builds, under its project's name: the tool's
+    /// assembly is named <c>adpdf</c>, after the command its Native AOT binary is.
+    /// </summary>
+    private static readonly (string Name, Assembly Assembly)[] Packages =
+    [
+        ("AdCodicem.Pdf", typeof(PdfDocument).Assembly),
+        ("AdCodicem.Pdf.Tool", typeof(Cli.ToolApplication).Assembly),
+    ];
 
     /// <summary>
     /// How the baseline is written: a record class as a record, which a <c>with</c> expression can copy; every namespace,
@@ -49,7 +56,7 @@ public class PublicApiTests
 
     private static string BaselineDirectory => Path.Combine(FeatureTables.RepositoryRoot, "tests", "AdCodicem.Pdf.Tests", "PublicApi");
 
-    public static TheoryData<string> PackageNames() => new(Packages.Select(package => package.GetName().Name!));
+    public static TheoryData<string> PackageNames() => new(Packages.Select(package => package.Name));
 
     [Theory]
     [MemberData(nameof(PackageNames))]
@@ -76,7 +83,7 @@ public class PublicApiTests
             .Select(project => Path.GetFileNameWithoutExtension(project.GetString()!))
             .Order(StringComparer.Ordinal);
 
-        Packages.Select(package => package.GetName().Name!).Order(StringComparer.Ordinal)
+        Packages.Select(package => package.Name).Order(StringComparer.Ordinal)
             .Should().Equal(packed, "a package the solution packs gets its baseline when it is added (M12.1 adds its own)");
         Directory.GetFiles(BaselineDirectory, "*.txt").Select(Path.GetFileNameWithoutExtension).Order(StringComparer.Ordinal)
             .Should().Equal(packed, "a baseline is a package's");
@@ -86,7 +93,7 @@ public class PublicApiTests
     public void A_public_member_added_or_removed_without_its_baseline_is_a_difference_and_none_is_one()
     {
         // What the comparison above sees, shown on the real API: a member added to the API, and one removed from it.
-        var generated = Generate(Packages[0].GetName().Name!);
+        var generated = Generate(Packages[0].Name);
         var lines = generated.Split('\n');
         var member = Array.FindIndex(lines, line => line.Contains("public AdCodicem.Pdf.Objects.PdfObject GetObject(AdCodicem.Pdf.Objects.PdfObjectId id)", StringComparison.Ordinal));
         member.Should().BePositive("the document's GetObject is public");
@@ -130,7 +137,7 @@ public class PublicApiTests
         // The generator reads a positional record struct as a struct, and leaves out its Deconstruct and its equality: the
         // list Generate appends keeps them, so that a record struct whose positional parameters change, or that stops being
         // one, changes the baseline.
-        var generated = Generate(Packages[0].GetName().Name!);
+        var generated = Generate(Packages[0].Name);
 
         generated.Should().Contain(
             "// AdCodicem.Pdf.Objects.PdfObjectId.Deconstruct(out System.Int32 Number, out System.Int32 Generation) : System.Void\n");
@@ -146,7 +153,7 @@ public class PublicApiTests
     /// </summary>
     private static string Generate(string package)
     {
-        var assembly = Packages.Single(assembly => assembly.GetName().Name == package);
+        var assembly = Packages.Single(entry => entry.Name == package).Assembly;
         var text = new StringBuilder(assembly.GeneratePublicApi(Options).ReplaceLineEndings("\n")).Append('\n');
         var methods = assembly.GetExportedTypes()
             .SelectMany(type => type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)

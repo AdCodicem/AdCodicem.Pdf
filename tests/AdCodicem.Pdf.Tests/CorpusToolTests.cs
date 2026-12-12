@@ -15,7 +15,6 @@ public class CorpusToolTests
 {
     private static readonly Lazy<JsonSchema> InfoSchema = new(() => LoadSchema("adpdf-info-1.json"));
     private static readonly Lazy<JsonSchema> RepairSchema = new(() => LoadSchema("adpdf-repair-1.json"));
-    private static readonly Lazy<JsonSchema> ValidationSchema = new(() => LoadSchema("validation-report-1.json"));
 
     public static TheoryData<string> AllDocuments => [.. Corpus.Paths];
 
@@ -60,7 +59,7 @@ public class CorpusToolTests
 
         run.ExitCode.Should().Be(report.HasErrors ? ToolExitCode.Findings : ToolExitCode.Success, file);
         using var json = JsonDocument.Parse(run.Output);
-        Evaluate(ValidationSchema.Value, json, file);
+        Evaluate(ValidationReportJsonTests.Schema.Value, json, file);
         json.RootElement.GetProperty("counts").GetProperty("errors").GetInt32().Should().Be(report.ErrorCount, file);
         json.RootElement.GetProperty("findings").GetArrayLength().Should().Be(report.Findings.Count, file);
     }
