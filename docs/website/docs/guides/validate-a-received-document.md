@@ -35,6 +35,12 @@ else
 
 The document stays open after validation, and is yours to dispose.
 
+With ASP.NET Core, register it once and depend on the interface, which a test can substitute:
+
+```csharp
+builder.Services.AddSingleton<IPdfValidator>(new PdfValidator());
+```
+
 ## Tell the sender what is wrong
 
 Every finding says which rule found it, where, what is wrong, and what would put it right:
