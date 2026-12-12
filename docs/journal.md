@@ -7,6 +7,25 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-12 — Nightly fuzzing: a field list naming a field under another generation
+
+- **Found.** Fuzzing night 90 (`f37508c`, rotation 90) failed on two mutants of signed seeds,
+  `pyhanko-contract-locked-field-changed.pdf` seed 3151 and `pyhanko-contract-shadow-replace-field.pdf` seed 4351: validating
+  them threw `ArgumentOutOfRangeException` from `ChangeClassifier.CompareField`, through `SignatureForbiddenChangeRule`. An E1
+  (invariant 4), on a one-byte damage: `/Fields [ 7 5 R …]` for `7 0 R`.
+- **Cause.** A reference under a generation its object does not carry reads as null (ISO 32000-2, 7.3.10). `ChangeRoles`
+  records the number the form's `/Fields` names as a field's role before resolving it, with the index of the field above it,
+  −1 at the top; the field dictionary never read, the role keeps −1. `GetObject(int)` reads the object whatever its
+  generation, so the classification of that object redefined compared it as a field, index −1.
+- **Fix.** `CompareField` takes a field role with no field as another change, as `ClassOfFieldObject` does for one added:
+  conservative, never a fill. `ChangeClassificationTests` holds it on a hand-made file whose form names the text field
+  `6 1 R`, under a certification that allows fills.
+- **Mutation** (ADR 53): the guard's condition dropped, negated and shifted by one: every mutant killed, by the new test,
+  `A_field_filled_in_is_a_fill_…` and `CorpusSignatureTests`.
+- **Left.** Night 89 was canceled by the job's 60-minute bound, and nights 88 to 90 took 43 to 47 minutes where nights 61
+  to 87 took 7 to 26, the campaign growing from 156 tests to 171 with the seeds #795 added. Investigated apart; the bound
+  is not raised.
+
 ## 2026-12-12 — M06 slice 12, first half: `adpdf` with `info`, `validate` and `repair` ([#891])
 
 - **Delivered.** `src/AdCodicem.Pdf.Tool`, the package `AdCodicem.Pdf.Tool` (a .NET tool installing `adpdf`), packed

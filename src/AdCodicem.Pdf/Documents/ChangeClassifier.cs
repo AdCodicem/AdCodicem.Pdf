@@ -827,11 +827,14 @@ internal sealed class ChangeClassifier
 
     /// <summary>
     /// A field or a widget compared key by key: a fill changes a field's value, its appearance and its look; a signature field
-    /// unsigned in the signed revision may be signed, with its appearance and its lock; anything else is another change.
+    /// unsigned in the signed revision may be signed, with its appearance and its lock; anything else is another change. An
+    /// item of the form's <c>/Fields</c> that resolves to no dictionary — a reference under a generation its object does not
+    /// carry reads as null — leaves the number it names a field's role with no field (<see cref="ChangeRoles"/>): that object
+    /// rewritten is another change, as it is added (<see cref="ClassOfFieldObject"/>).
     /// </summary>
     private Classified CompareField(PdfObject? older, PdfObject? newer, int index)
     {
-        if (older is not PdfDictionary before || newer is not PdfDictionary node)
+        if (index < 0 || older is not PdfDictionary before || newer is not PdfDictionary node)
         {
             return new Classified(PdfChangeClass.Other, index);
         }
