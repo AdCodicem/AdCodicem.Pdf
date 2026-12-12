@@ -295,11 +295,69 @@ public class ToolCommandTests
         RepairCommand.LeavesErrors(repairer.Apply(plan, new MemoryStream())).Should().BeFalse();
     }
 
+    [Fact]
+    public void Repair_text_lists_what_it_left_alone_and_says_faults_remain()
+    {
+        using var directory = new TempDirectory();
+        var output = Path.Combine(directory.Path, "out.pdf");
+
+        var run = ToolRun.Of("repair", Corpus.PathOf("documents/damaged/invoice-junk-prefix.pdf"), "-o", output);
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, "a warning left alone is no error");
+        run.Output.Should().StartWith("Nothing to repair: ")
+            .And.Contain("\nLeft alone:\n  needsRebuild            file.header-offset  ")
+            .And.EndWith("\n\nThe file still has faults the repair could not mend.\n");
+
+        using var json = JsonDocument.Parse(ToolRun.Of("repair", Corpus.PathOf("documents/damaged/invoice-junk-prefix.pdf"), "-o", output, "--json").Output);
+        var left = json.RootElement.GetProperty("leftAlone")[0];
+        left.GetProperty("reason").GetString().Should().Be("needsRebuild");
+        left.GetProperty("ruleId").GetString().Should().Be("file.header-offset");
+        left.GetProperty("severity").GetString().Should().Be("warning");
+        left.GetProperty("message").GetString().Should().NotBeNullOrEmpty();
+        json.RootElement.TryGetProperty("revision", out _).Should().BeFalse("a repair that applies nothing writes no revision");
+    }
+
+    [Fact]
+    public void Repair_answers_findings_when_it_leaves_an_error_and_writes_the_saves_diagnostics()
+    {
+        using var directory = new TempDirectory();
+        var output = Path.Combine(directory.Path, "out.pdf");
+
+        ToolRun.Of("repair", Corpus.PathOf("vendor/opf-format-corpus/distiller7-pscript5-census-housing-units-2005.pdf"), "-o", output)
+            .ExitCode.Should().Be(ToolExitCode.Findings);
+
+        var run = ToolRun.Of("repair", Corpus.PathOf("documents/damaged/pdfmaker707-word-va-esig-developer-guide-zeroed-block.pdf"), "-o", output, "--json");
+        using var json = JsonDocument.Parse(run.Output);
+        var diagnostic = json.RootElement.GetProperty("diagnostics")[0];
+        diagnostic.GetProperty("severity").GetString().Should().Be("information");
+        diagnostic.GetProperty("code").GetString().Should().Be("write.metadata-synchronized");
+        diagnostic.TryGetProperty("position", out _).Should().BeFalse("the diagnostic names no place in the file");
+    }
+
+    [Fact]
+    public void An_encrypted_file_a_repair_cannot_write_back_ends_with_the_unreadable_code()
+    {
+        using var directory = new TempDirectory();
+        var command = new RepairCommand(new EncryptedOpener());
+
+        var run = ToolRun.Of(new ToolApplication([command]), "repair", Encrypted, "-o", Path.Combine(directory.Path, "out.pdf"));
+
+        run.ExitCode.Should().Be(ToolExitCode.Unreadable);
+        run.Error.Should().Be($"adpdf: {Encrypted}: the document is encrypted, which this version cannot write back.\n");
+    }
+
     private static string ReportJson(string path, PdfValidatorOptions options)
     {
         using var document = PdfDocument.Open(path);
         using var buffer = new MemoryStream();
         new PdfValidator(options).Validate(document).WriteJson(buffer);
         return Encoding.UTF8.GetString(buffer.ToArray());
+    }
+
+    /// <summary>Opens every file, an encrypted one included, whatever the verb asks.</summary>
+    private sealed class EncryptedOpener : IDocumentOpener
+    {
+        public PdfDocument Open(string path, bool allowEncrypted) =>
+            PdfDocument.Open(path, PdfReaderOptions.Default with { ThrowOnEncrypted = false });
     }
 }

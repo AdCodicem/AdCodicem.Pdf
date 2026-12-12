@@ -52,6 +52,17 @@ public class ToolApplicationTests
             .And.Contain("  -h, --help ");
     }
 
+    [Theory]
+    [InlineData("info", "Usage: adpdf info FILE [options]\n")]
+    [InlineData("validate", "Usage: adpdf validate FILE [options]\n")]
+    public void Each_verbs_help_starts_with_its_synopsis(string verb, string synopsis)
+    {
+        var run = ToolRun.Of(verb, "-h");
+
+        run.ExitCode.Should().Be(ToolExitCode.Success);
+        run.Output.Should().StartWith(synopsis).And.Contain("  --json ");
+    }
+
     [Fact]
     public void The_version_is_the_assemblys()
     {
