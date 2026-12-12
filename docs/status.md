@@ -18,6 +18,10 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     the AOT binary weighs 9.79 MB, System.CommandLine would add 0.7 MB. `ci.yml`'s `tool` job builds the AOT binary for
     `linux-x64`, `win-x64` and `osx-arm64` and holds the Linux one to the .NET tool over the corpus. `merge`, `pages` and
     `attachments` wait for slices 2, 8 and 11 ([#881], [#887], [#890]).
+- **Nightly fuzzing** (2026-12-12): night 90 found a crash of the change classification on a form whose `/Fields` names a
+  field under a generation it does not carry, fixed in `ChangeClassifier.CompareField`. Nights 88 to 90 took 43 to 47
+  minutes where earlier nights took 7 to 26, and night 89 was canceled at the job's 60-minute bound: the slowdown is
+  investigated, the bound kept.
 - **Last milestone closed**: **M05 — Repair** (`docs/milestones/M05.md`), on 2026-12-12: its exit criteria ticked,
   the remote row on `Remote corpus` run 249, green on `main` at `f90d8b5` ([#876] merged), with all 242 remote documents, and every issue filed under the
   [M05 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/6) closed, 56 of 56. It opened on 2026-12-10
