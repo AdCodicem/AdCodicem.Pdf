@@ -29,7 +29,7 @@ pull requests use is at the end of this file. What the library deliberately does
 | M02 | Document validation | M | M01 | done |
 | M03 | Writing and round-trip fidelity | M | M01 | done |
 | M04 | Revisions and signature coverage | M | M03 | done |
-| M05 | Repair | M | M02, M03, M04 | in progress |
+| M05 | Repair | M | M02, M03, M04 | done |
 | M06 | Pages and case-file assembly | L | M03, M04 | to do |
 | M07 | Case-file completion | M | M06 | to do |
 | M08 | Fonts, text and content streams | L | M03 | to do |

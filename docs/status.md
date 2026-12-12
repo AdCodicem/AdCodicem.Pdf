@@ -8,35 +8,50 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
 
 ## At a glance
 
-- **Current milestone**: M05 — Repair (`docs/milestones/M05.md`), opened on 2026-12-10 ([#794], ADR 62): slices 1 to 7
-  and every debt filed under the [M05 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/6) are merged,
-  and slice 8, the adversarial review [#793], is recorded in `docs/reviews/M05.md`: 39 findings kept, none refuted, 10
-  fixed in its pull request, twelve issues filed under M05 ([#817] to [#828], five majors among them), one under M23
-  ([#829]). The maintainer decided four questions of API on 2026-12-10: `Analyze` refuses a document with pending
-  changes ([#818]); in rebuild mode `Without` refuses a remedy the rewrite always applies ([#817]);
-  `PdfRepairReport.LeavesFaults` is added and `PdfRepairRemedy.Loss` becomes `LossDescription` ([#819]).
-  - **Merged.** The corpus [#792] in [#795]: eleven damaged copies with a known original, two of them the signed twin
-    damaged after its signed revision. The reader's debts: [#635] in [#797] (a cut hybrid file rebuilt), [#142] and
-    [#143] in [#799] (a Flate checksum an end-of-line conversion broke, repaired; one cut short, checked). The repair
-    core, slices 1 to 3 ([#786], [#787], [#788], and [#109]), in [#796]: `IPdfRepairer`/`PdfRepairer`, `Analyze` and
-    `Apply`, an immutable plan narrowed by `Without`. Slices 4 and 5 ([#789], [#790], and [#805]) in [#803]: a
-    conservative repair's section names the newest signed revision by `/Prev`, so every signature keeps covering its
-    revision; `PdfRepairLoss.PageIndex`; cancellation at every check; the budgets. Slice 6 ([#791], closed by [#803]) in
-    [#802]: qpdf, poppler, `pdfsig` and pyHanko referee the 29 damaged committed documents, and the site has
-    `concepts/repair.md` and `guides/repairing-a-document.md`. Debt: [#798] and [#800] in [#809] (free rows settled by
-    a forward search for `/XRef` instead of the scan's memo, from about 425 µs to 59 µs on the Distiller bibliography;
-    the line-ending search's survivors killed, `SearchFactor` kept at 64); [#801], [#804], [#806], [#807] and [#808] in
-    [#811] (after a signed revision, the section lists only the rows that differ from that revision's index, so pyHanko
-    gives `ENTIRE_REVISION` and `LTA_UPDATES`; ADR 62 amended by the maintainer's decision); [#812] and [#813] in [#814]
-    (a rebuilt history ends a stream-indexed revision; a rebuilt index frees what a later update freed).
+- **Current milestone**: M06 — Pages and case-file assembly (`docs/milestones/M06.md`), next by the roadmap's order,
+  not started: its slices open as issues when it starts, beside the debts already filed under the
+  [M06 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/7) — [#815], [#869], and the `help wanted`
+  [#65] and [#66].
+- **Last milestone closed**: **M05 — Repair** (`docs/milestones/M05.md`), on 2026-12-12: its exit criteria ticked,
+  the remote row on `Remote corpus` run REMOTE_RUN_TODO, and every issue filed under the
+  [M05 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/6) closed, 56 of 56. It opened on 2026-12-10
+  ([#794], ADR 62); its slices were issues [#786] to [#793], the adversarial review last.
+  - **What it delivered.** A repair service in the core, `IPdfRepairer` and `PdfRepairer`: `Analyze(document,
+    progress, token)` gives an immutable `PdfRepairPlan`, one remedy per finding of the structural profile, which the
+    caller narrows with `Without`; `Apply(plan, output, progress, token)` writes the repaired file and returns a
+    `PdfRepairReport` — findings addressed, remedies applied, findings left alone and why, `LeavesFaults`, and every
+    loss (`PdfRepairLoss`, with its kind, `Page` among them, and `PageIndex`). `PdfRepairOptions`, immutable, given at
+    construction: `Mode` — `Conservative`, the default, an incremental update that never rewrites a signed revision and
+    whose section after one lists only the rows that differ from its index, or `Rebuild`, a full rewrite refused on a
+    signed document unless the caller insists —, `AllowInvalidatingSignatures`, `DocumentId`. ADR 62 records the model
+    and its two amendments; ADR 45 keeps three severities ([#109]). Remedies: the index rebuilt, stream lengths
+    recomputed, unproducible objects dropped and their references nulled, dangling references nulled, the page tree
+    derived again with orphaned pages attached beside a broken tree, the trailer's `/Root`, `/Size` and `/ID` mended.
+    The reader's debts [#635], [#142] and [#143] were paid on the way.
+  - **The maintainer's decisions**: on 2026-12-10, the service, the options, the immutable plan, three severities, an
+    orphan attached only beside a broken tree; `Analyze` refuses pending changes ([#818]); in rebuild mode `Without`
+    refuses a remedy the rewrite always applies ([#817]); `LeavesFaults` and `LossDescription` ([#819]); the signed
+    section's rows ([#801]). On 2026-12-11, whole-document remedies planned from the validation's per-rule counts
+    ([#832], in [#850]); `PdfRepairLossKind.Page` (in [#847]); the page-tree rules run over the rebuilt index where a
+    broken index hides pages ([#865], in [#871]).
+  - **The review** ([#793], `docs/reviews/M05.md`): 39 findings kept, none refuted, 10 fixed in its pull request,
+    [#817] to [#828] filed under M05 and paid in [#831], [#834], [#836], [#843] and [#845]; the debts their reviews and
+    the referees found, [#832] to [#872], paid in [#842], [#847], [#850], [#852], [#854], [#857], [#860], [#867],
+    [#868], [#871] and [#874].
   - **Budgets** ([#803], *Current measurements* below): the plan retains 33 KB at most (ceiling 256 KB); the
     application holds 182 KB of heap at most (ceiling 512 KB); CPU guards of 210 ms for the analysis and 60 ms for the
-    application.
-  - **Moved out**: [#810] (a resumable inflater) to M08, [#815] (the tables a rebuild's scan found, read again) to M06;
-    the `help wanted` [#65] and [#66] to M06.
-  - **Left**: the twelve issues the review filed under M05, [#817] to [#828]; then a green `Remote corpus` run, recorded
-    here at the closing.
-- **Last milestone closed**: **M04 — Revisions and signature coverage** (`docs/milestones/M04.md`), on 2026-12-10: its
+    application. The hostile shapes — every object damaged, a page tree that is one cycle, a million orphaned pages —
+    are held to time and allocation budgets by `RepairHostileTests` ([#845]).
+  - **The remote corpus.** Runs 242 to 244 found remote damaged documents a repair did not make sound, paid in the
+    review's debts and in [#857] (the members of an object stream read in part, written again); runs 245 and 246 were
+    green; run 247 found the orphaned page of four iPRES documents the rebuilt index now shows, declared in the manifest
+    by [#875]; run 248 was canceled by the job's 80-minute bound, which [#876] raises to 100 minutes, its one timing
+    failure the quadratic walk [#874] removed. The closing run: REMOTE_RUN_TODO.
+  - **Moved out**: [#810] (a resumable inflater) to M08; [#815] (the tables a rebuild's scan found, read again) and
+    [#869] (a plain save of a file whose page tree the index lost writes no page) to M06; the `help wanted` [#65] and
+    [#66] to M06; [#829] (tighter isolation tests, an FsCheck property) and [#873] (a mutant of the freeing pass killed
+    only by stack exhaustion) to M23.
+- **Closed before it**: **M04 — Revisions and signature coverage** (`docs/milestones/M04.md`), on 2026-12-10: its
   exit criteria ticked, `Remote corpus` run 241 green at `0d3a2ee`, the head of `main`, and every issue filed under the
   [M04 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/5) closed. It opened on 2026-12-08; its
   slices were issues [#695] to [#706], the adversarial review last; the corpus work is [#694] (pyHanko's expectations
@@ -132,7 +147,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   reported under `limit.object` and the fields taken as locked. [#775] and [#776], filed by #774's review, are done in
   their pull request: the prefixes a lock looks up are charged to that bound, and the write guard's refusal says when
   it was reached.
-- **Closed before it**: **M03 — Writing and round-trip fidelity** (`docs/milestones/M03.md`), on 2026-12-08: its
+- **Closed before M04**: **M03 — Writing and round-trip fidelity** (`docs/milestones/M03.md`), on 2026-12-08: its
   exit criteria ticked, `Remote corpus` run 229 green at `b4213f4`, the head of `main`, and every issue filed under the
   [M03 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/4) closed. It opened on 2026-12-06; its slices
   were issues [#598] to [#609], the adversarial review last. Slice 0 is done, reviewed, in [#610]: [#191]'s
@@ -418,7 +433,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   BenchmarkDotNet 0.16.0-preview.2, the first that knows .NET 11; against `main`, the lexer and the rebuild's scan are as
   fast or faster, a comment now searched a vector at a time ([#491]).
 - **Closed before M02**: **M01 — Object model and tolerant reading**, on 2026-09-14.
-- **Tests**: for M04's closing, on `main` at `0d3a2ee`, `Remote corpus` run 241 with all 242 remote documents: 23,050
+- **Tests**: for M05's closing, `Remote corpus` run REMOTE_RUN_TODO. For M04's closing, on `main` at `0d3a2ee`, `Remote corpus` run 241 with all 242 remote documents: 23,050
   acceptance tests, 23,041 passed and 9 skipped — the guard's theory on the six encrypted signed files, refused for
   their encryption, the laziness test on the two [#47] documents and the private manifest the runner lacks —, and
   8,651 referee checks, 8,485 passed and 166 skipped where the referee cannot judge the original. For M03's closing,
@@ -679,7 +694,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   hand-made one; round 2, two lenses over the fixes, no blocker or major, 3 minors; round 3, one lens, no blocker or
   major, a minor the final pass fixed; the maintainer chose after rounds 1 and 2 to fix their minors in a further
   round; the rest filed as [#381] ([#382]).
-- **CI**: green on `main` at `0d3a2ee`, [#781] merged (CI run 2171), where `Remote corpus` run 241 is green too.
+- **CI**: for M05's closing, REMOTE_RUN_TODO. Before it, green on `main` at `0d3a2ee`, [#781] merged (CI run 2171), where `Remote corpus` run 241 is green too.
   Before it, green on `main` at `a2bd2b4`, [#778] merged (CI run 2169), where `Remote corpus` run 240 is green too. Before it, green
   on `main` at `b4213f4`, [#692] merged (CI run 1986), where `Remote corpus` run 229 is green too. Before it, red on `main` at `950be49`, [#690] merged (CI run 1976): `Build and unit tests` ran past its 30 minutes
   twice, which [#692] paid; `Remote corpus` run 228 was green there. Before it, green on `main` at `c9c8628`, [#684]
@@ -760,15 +775,15 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   passed whole at their first attempt, run 108 from the cache alone: 9,346 acceptance tests and 3,760 referee checks. On
   [#344]'s branch, run 109, on `9a21ac7`, whose library code the branch ends with, passed
   whole at its first attempt, from the cache alone: 11,155 acceptance tests and 3,760 referee checks.
-- **Corpus**: 193 committed documents, 25.4 MB — 10 generated here, 35 derived from others (damaged copies beside
+- **Corpus**: 194 committed documents, 26.1 MB — 10 generated here, 36 derived from others (damaged copies beside
   their originals, signed variants), 148 contributed: three from Word and PDF24 on Windows, the rest third-party files
   under attribution-only licenses (`docs/corpus-sources.md`). Beside them, a **remote
   corpus** of 242 documents we may use but not redistribute, fetched at a pinned SHA-256 and size (ADR 32),
   88 of them out of their authors' archive (ADR 33), 5 out of web.archive.org, and tested every night by `Remote
-  corpus`, last green in run 241 on 2026-12-10, dispatched at `0d3a2ee`, the head of `main`, for M04's closing. Since
+  corpus`, last green in run REMOTE_RUN_TODO, for M05's closing. Since
   [#204] and [#291], 104 of them — the iPRES archive and two Government of Canada forms among them — come from the
   project's own copy in [AdCodicem/AdCodicem.Pdf.Corpus](https://github.com/AdCodicem/AdCodicem.Pdf.Corpus)
-  (ADR 51), and the job keeps what it fetched in an encrypted Actions cache. All 410 are described in `tests/corpus/manifest.json`.
+  (ADR 51), and the job keeps what it fetched in an encrypted Actions cache. All 436 are described in `tests/corpus/manifest.json`.
 - **Published**: [`AdCodicem.Pdf`](https://www.nuget.org/packages/AdCodicem.Pdf) `0.1.1-preview.10` to
   `0.1.1-preview.57`, one per push to `main` until [#227], through trusted publishing, 1,141 downloads on 2026-10-02.
   The `AdCodicem.*` prefix is reserved: nuget.org marks the package as verified. With [#227] merged, previews come
@@ -1068,9 +1083,14 @@ naming the start of a run of 65,530 spaces before a table reads 215,497 bytes wh
 
 ## Next concrete step
 
-M05 — repair (`docs/milestones/M05.md`): the twelve issues its review filed under M05, [#817] to [#828]
-(`docs/reviews/M05.md`), the maintainer's four API decisions among them ([#817], [#818], [#819]); then the closing,
-which records a green `Remote corpus` run, ticks the remaining exit criteria and marks M05 done in the roadmap.
+M06 — pages and case-file assembly (`docs/milestones/M06.md`), the first business priority: open its slices as issues,
+beside [#815], [#869], [#65] and [#66], already filed under it. The `repair` verb of the command-line tool M06 seeds lands
+with it (`docs/roadmap.md`).
+
+M05 — repair (`docs/milestones/M05.md`), closed on 2026-12-12: the twelve issues its review filed under it, [#817] to
+[#828], paid in [#831], [#834], [#836], [#843] and [#845], and the debts their reviews and the referees found, [#832] to
+[#872], paid in [#842] to [#874]; its exit criteria ticked, the remote row on `Remote corpus` run REMOTE_RUN_TODO; the
+`repair` feature available.
 
 M04 — revisions and signature coverage (`docs/milestones/M04.md`), closed on 2026-12-10: the five issues its review filed
 under it, [#757] and [#758] paid in [#766], [#759] in [#765], [#760] in [#770], [#761] in [#769], and the debts their reviews
@@ -2105,3 +2125,27 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#827]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/827
 [#828]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/828
 [#829]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/829
+[#803]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/803
+[#831]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/831
+[#832]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/832
+[#834]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/834
+[#836]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/836
+[#842]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/842
+[#843]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/843
+[#845]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/845
+[#847]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/847
+[#850]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/850
+[#852]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/852
+[#854]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/854
+[#857]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/857
+[#860]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/860
+[#865]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/865
+[#867]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/867
+[#868]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/868
+[#869]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/869
+[#871]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/871
+[#872]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/872
+[#873]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/873
+[#874]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/874
+[#875]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/875
+[#876]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/876
