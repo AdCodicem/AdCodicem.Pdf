@@ -91,7 +91,7 @@ public class CorpusToolTests
         var output = Path.Combine(directory.Path, "pages.pdf");
         int count;
 
-        using (var source = PdfDocument.Open(Corpus.PathOf(file)))
+        using (var source = new PdfReader().Open(Corpus.PathOf(file)))
         {
             count = source.Pages.Count;
         }
@@ -111,7 +111,7 @@ public class CorpusToolTests
         Evaluate(PagesSchema.Value, json, file);
         json.RootElement.GetProperty("bytesWritten").GetInt64().Should().Be(new FileInfo(output).Length, file);
 
-        using var edited = PdfDocument.Open(output);
+        using var edited = new PdfReader().Open(output);
         edited.Pages.Count.Should().Be(2, file);
     }
 

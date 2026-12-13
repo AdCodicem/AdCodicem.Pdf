@@ -232,7 +232,7 @@ public class ToolPagesTests
 
         ToolRun.Of("pages", input, "-o", output, "insert-blank", "1", "--size", size).ExitCode.Should().Be(ToolExitCode.Success);
 
-        using var document = PdfDocument.Open(output);
+        using var document = new PdfReader().Open(output);
         document.Pages[0].MediaBox.Should().Be(new PdfRectangle(0, 0, width, height));
         document.Pages.Count.Should().Be(6);
     }
@@ -299,7 +299,7 @@ public class ToolPagesTests
         refused.Error.Should().Contain("--allow-invalidating-signatures");
 
         ToolRun.Of("pages", signed, "-o", output, "rotate", "1", "--incremental").ExitCode.Should().Be(ToolExitCode.Success);
-        using var document = PdfDocument.Open(output);
+        using var document = new PdfReader().Open(output);
         document.Pages[0].Rotate.Should().Be(90);
         document.GetSignatures().Should().ContainSingle();
     }
@@ -344,13 +344,13 @@ public class ToolPagesTests
 
     private static int[] Widths(string path)
     {
-        using var document = PdfDocument.Open(path);
+        using var document = new PdfReader().Open(path);
         return [.. document.Pages.Select(page => (int)page.MediaBox.Width)];
     }
 
     private static int[] Rotations(string path)
     {
-        using var document = PdfDocument.Open(path);
+        using var document = new PdfReader().Open(path);
         return [.. document.Pages.Select(page => page.Rotate)];
     }
 }

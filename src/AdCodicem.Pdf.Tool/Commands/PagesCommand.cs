@@ -91,7 +91,7 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
         return ToolExitCode.Success;
     }
 
-    private static int Edit(PdfPageCollection pages, PageAction action, PageRanges ranges, string? to, int degrees, PdfRectangle? size, string input)
+    private static int Edit(IPdfPageCollection pages, PageAction action, PageRanges ranges, string? to, int degrees, PdfRectangle? size, string input)
     {
         try
         {
@@ -116,7 +116,7 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
     }
 
     /// <summary>Keeps the pages named, in the order named: the others are removed, then the kept ones put in order.</summary>
-    private static int Select(PdfPageCollection pages, IReadOnlyList<int> named)
+    private static int Select(IPdfPageCollection pages, IReadOnlyList<int> named)
     {
         var kept = new bool[pages.Count];
 
@@ -166,7 +166,7 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
         return named.Count;
     }
 
-    private static int Remove(PdfPageCollection pages, IReadOnlyList<int> named)
+    private static int Remove(IPdfPageCollection pages, IReadOnlyList<int> named)
     {
         if (named.Count == pages.Count)
         {
@@ -177,7 +177,7 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
         return named.Count;
     }
 
-    private static int Rotate(PdfPageCollection pages, IReadOnlyList<int> named, int degrees)
+    private static int Rotate(IPdfPageCollection pages, IReadOnlyList<int> named, int degrees)
     {
         foreach (var index in named)
         {
@@ -191,7 +191,7 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
     /// Moves the pages named, in the order named, before the page at <paramref name="place"/> as the document numbers it
     /// now — or last, when it is the page count —, the first page named there and each next one after the one before.
     /// </summary>
-    private static int Move(PdfPageCollection pages, IReadOnlyList<int> named, int place)
+    private static int Move(IPdfPageCollection pages, IReadOnlyList<int> named, int place)
     {
         var moving = new bool[pages.Count];
 
@@ -233,7 +233,7 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
     }
 
     /// <summary>Adds a blank page before each page named — after the last when it names the place past it —, the latest first, so that the places hold.</summary>
-    private static int InsertBlank(PdfPageCollection pages, IReadOnlyList<int> named, PdfRectangle? size)
+    private static int InsertBlank(IPdfPageCollection pages, IReadOnlyList<int> named, PdfRectangle? size)
     {
         var places = named.ToArray();
         Array.Sort(places);
@@ -249,7 +249,7 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
         return places.Length;
     }
 
-    private static PdfSaveResult Save(PdfDocument document, string output, PdfSaveOptions options, CancellationToken cancellationToken)
+    private static PdfSaveResult Save(IPdfDocument document, string output, PdfSaveOptions options, CancellationToken cancellationToken)
     {
         try
         {
