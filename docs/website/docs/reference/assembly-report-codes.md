@@ -27,3 +27,14 @@ says each one's meaning.
 | `assembly.widget-removed` | A field's widget lay on a page removed ([`WidgetRemoved`](api/AdCodicem.Pdf.Documents.PdfOperationCodes.md#AdCodicem_Pdf_Documents_PdfOperationCodes_WidgetRemoved)) |
 | `assembly.field-removed` | A field went: its widget, merged with it, lay on a page removed, or every one of its widgets did ([`FieldRemoved`](api/AdCodicem.Pdf.Documents.PdfOperationCodes.md#AdCodicem_Pdf_Documents_PdfOperationCodes_FieldRemoved)) |
 | `assembly.thread-shortened` | Beads of an article lay on pages removed: they left the article, which went when none was left ([`ThreadShortened`](api/AdCodicem.Pdf.Documents.PdfOperationCodes.md#AdCodicem_Pdf_Documents_PdfOperationCodes_ThreadShortened)) |
+
+## Codes a copy of pages reports
+
+`PdfPageCollection.Extract` reports what the copy left out in its result's `Report`; a page index is then the page's in the
+document written.
+
+| Code | Raised when |
+|---|---|
+| `assembly.catalog-entry-dropped` | A key of the catalog is not carried by a copy of pages; one entry per key ([`CatalogEntryDropped`](api/AdCodicem.Pdf.Documents.PdfOperationCodes.md#AdCodicem_Pdf_Documents_PdfOperationCodes_CatalogEntryDropped)) |
+| `assembly.page-reference-dropped` | Values copied referred to pages not copied, and now refer to nothing; the message counts the pages ([`PageReferenceDropped`](api/AdCodicem.Pdf.Documents.PdfOperationCodes.md#AdCodicem_Pdf_Documents_PdfOperationCodes_PageReferenceDropped)) |
+| `assembly.blank-page-written` | A page copied was a kid the file lacks, and was written blank ([`BlankPageWritten`](api/AdCodicem.Pdf.Documents.PdfOperationCodes.md#AdCodicem_Pdf_Documents_PdfOperationCodes_BlankPageWritten)) |

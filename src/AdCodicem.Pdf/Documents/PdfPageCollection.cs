@@ -62,6 +62,33 @@ public sealed class PdfPageCollection : IPdfPageCollection
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
     /// <inheritdoc/>
+    public PdfSaveResult Extract(
+        Stream output, ReadOnlySpan<PdfPageIndex> indexes, PdfSaveOptions? options = null, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default)
+    {
+        if (indexes.IsEmpty)
+        {
+            throw new ArgumentException("No page is named: a document written needs one at least.", nameof(indexes));
+        }
+
+        return PageAssemblyWriter.Write([new PageAssemblyWriter.Part(_document, Numbers(indexes))], output, options, new OperationMonitor(progress, cancellationToken));
+    }
+
+    /// <summary>Gives the list of pages, walked again when the document changed since it was walked.</summary>
+    internal PageList Listed() => List();
+
+    private static int[] Numbers(ReadOnlySpan<PdfPageIndex> indexes)
+    {
+        var numbers = new int[indexes.Length];
+
+        for (var i = 0; i < indexes.Length; i++)
+        {
+            numbers[i] = indexes[i];
+        }
+
+        return numbers;
+    }
+
+    /// <inheritdoc/>
     public void Rotate(PdfPageIndex index, PdfPageRotation turn)
     {
         var page = this[index];

@@ -181,6 +181,7 @@ namespace AdCodicem.Pdf.Documents
     {
         AdCodicem.Pdf.Documents.PdfPage this[AdCodicem.Pdf.Documents.PdfPageIndex index] { get; }
         void AddBlank(AdCodicem.Pdf.Documents.PdfRectangle size);
+        AdCodicem.Pdf.Documents.PdfSaveResult Extract(System.IO.Stream output, System.ReadOnlySpan<AdCodicem.Pdf.Documents.PdfPageIndex> indexes, AdCodicem.Pdf.Documents.PdfSaveOptions? options = null, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default);
         void InsertBlank(AdCodicem.Pdf.Documents.PdfPageIndex index, AdCodicem.Pdf.Documents.PdfRectangle size);
         void Move(AdCodicem.Pdf.Documents.PdfPageIndex from, AdCodicem.Pdf.Documents.PdfPageIndex to);
         void RemoveAt([System.Runtime.CompilerServices.ParamCollection] [System.Runtime.CompilerServices.ScopedRef] System.ReadOnlySpan<AdCodicem.Pdf.Documents.PdfPageIndex> indexes);
@@ -299,11 +300,14 @@ namespace AdCodicem.Pdf.Documents
     }
     public static class PdfOperationCodes
     {
+        public const string BlankPageWritten = "assembly.blank-page-written";
+        public const string CatalogEntryDropped = "assembly.catalog-entry-dropped";
         public const string FieldRemoved = "assembly.field-removed";
         public const string LinkRemoved = "assembly.link-removed";
         public const string NamedDestinationRemoved = "assembly.named-destination-removed";
         public const string OpenActionRemoved = "assembly.open-action-removed";
         public const string OutlineDestinationRemoved = "assembly.outline-destination-removed";
+        public const string PageReferenceDropped = "assembly.page-reference-dropped";
         public const string StructureContentRemoved = "assembly.structure-content-removed";
         public const string ThreadShortened = "assembly.thread-shortened";
         public const string WidgetRemoved = "assembly.widget-removed";
