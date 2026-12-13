@@ -749,6 +749,63 @@ public class PageCopyTests
         result.Report.Count(PdfOperationCodes.PageReferenceDropped).Should().Be(0);
     }
 
+    [Fact]
+    public void An_object_named_many_times_in_one_value_is_keyed_once()
+    {
+        // A thousand references to one profile of 256 KB: keyed again at each, it would be decoded a thousand times.
+        var profile = new byte[256 * 1024];
+        var references = new StringBuilder();
+
+        for (var i = 0; i < 1000; i++)
+        {
+            references.Append("5 0 R ");
+        }
+
+        var builder = Builder(
+            Catalog,
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R /Resources << /Properties << /P 4 0 R >> >> >>",
+            $"[{references}]");
+        builder.Stream(5, "/N 3 /Filter /FlateDecode", Deflate(profile));
+        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        _ = document.Pages.Extract(new MemoryStream(), Indexes(0));
+
+        (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(50L * profile.Length);
+    }
+
+    [Fact]
+    public void Values_alike_that_name_two_missing_objects_stay_two_values()
+    {
+        using var document = Open(
+            Catalog,
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R /Resources << /ColorSpace << /A 4 0 R /B 5 0 R >> >> >>",
+            "[/Indexed /DeviceRGB 1 8 0 R]",
+            "[/Indexed /DeviceRGB 1 9 0 R]");
+
+        using var extracted = Extract(document, 0);
+
+        Resource(extracted, 0, PdfName.Get("ColorSpace"), "A").Should().NotBe(Resource(extracted, 0, PdfName.Get("ColorSpace"), "B"));
+    }
+
+    [Fact]
+    public void Values_alike_that_name_a_node_with_no_page_stay_two_values()
+    {
+        using var document = Open(
+            Catalog,
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 1 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R /Resources << /ExtGState << /A 5 0 R /B 6 0 R >> >> >>",
+            "<< /Type /Pages /Kids [] /Count 0 >>",
+            "<< /Type /ExtGState /X 4 0 R >>",
+            "<< /Type /ExtGState /X 4 0 R >>");
+
+        using var extracted = Extract(document, 0);
+
+        Resource(extracted, 0, PdfName.Get("ExtGState"), "A").Should().NotBe(Resource(extracted, 0, PdfName.Get("ExtGState"), "B"));
+    }
+
     private static PdfPageIndex[] Indexes(params int[] values)
     {
         var indexes = new PdfPageIndex[values.Length];
