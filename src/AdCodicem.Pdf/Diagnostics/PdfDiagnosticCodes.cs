@@ -887,4 +887,13 @@ public static class PdfDiagnosticCodes
     /// completes.
     /// </summary>
     public const string RevisionUnattributedBytes = "revision.unattributed-bytes";
+
+    /// <summary>
+    /// The page tree lists nodes or pages again past what the document's pages can be listed with
+    /// (<see cref="Documents.PdfDocument.Pages"/>): the pages a page or a node listed again adds are bounded by the number of
+    /// objects the index holds, which no valid tree reaches, a valid tree listing each page once (ISO 32000-1, 7.7.3.2); a
+    /// tree listing nodes again may list 2^63 pages in a few hundred bytes. The pages are listed up to the first that would
+    /// pass it, and the rest left out. Warning, with no position, reported once each time the pages are listed.
+    /// </summary>
+    public const string PagesRepeatsCut = "pages.repeats-cut";
 }

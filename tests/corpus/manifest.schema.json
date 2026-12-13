@@ -357,7 +357,8 @@
               "write.metadata-synchronized",
               "revision.end-not-found",
               "revision.trailing-bytes",
-              "revision.unattributed-bytes"
+              "revision.unattributed-bytes",
+              "pages.repeats-cut"
             ]
           },
           "uniqueItems": true

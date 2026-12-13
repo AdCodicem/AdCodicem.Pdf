@@ -21,6 +21,9 @@ internal sealed class PdfChangeSet
 {
     private readonly Dictionary<int, PdfChange> _changes = new(SeededComparer.Instance);
 
+    /// <summary>What the edits reported beyond what was asked of them, in the order they were made.</summary>
+    private List<PdfOperationEntry> _reported = [];
+
     /// <summary>Gets the number of object numbers changed, added or removed, but for the pages <see cref="Reattachment"/> holds.</summary>
     public int Count => _changes.Count;
 
@@ -88,7 +91,7 @@ internal sealed class PdfChangeSet
     /// <summary>Gives a change set that holds what this one holds, which neither shares an edit made after with the other.</summary>
     internal PdfChangeSet Clone()
     {
-        var copy = new PdfChangeSet { HighestNumber = HighestNumber, InfoChanged = InfoChanged, Info = Info, Reattachment = Reattachment, Restated = Restated, ContentsLeftOut = ContentsLeftOut };
+        var copy = new PdfChangeSet { HighestNumber = HighestNumber, InfoChanged = InfoChanged, Info = Info, Reattachment = Reattachment, Restated = Restated, ContentsLeftOut = ContentsLeftOut, _reported = [.. _reported] };
 
         foreach (var (number, change) in _changes)
         {
@@ -97,6 +100,12 @@ internal sealed class PdfChangeSet
 
         return copy;
     }
+
+    /// <summary>Gives what the edits reported, as a report.</summary>
+    internal PdfOperationReport Report() => _reported.Count == 0 ? PdfOperationReport.Empty : new PdfOperationReport([.. _reported]);
+
+    /// <summary>Records what an edit reported beyond what was asked of it.</summary>
+    internal void Report(PdfOperationEntry entry) => _reported.Add(entry);
 
     /// <summary>Records <paramref name="change"/> in place of what its number held.</summary>
     internal void Record(PdfChange change)

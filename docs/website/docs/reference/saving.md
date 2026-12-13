@@ -54,6 +54,7 @@ built and equal by value.
 | `Mode` | The mode the file was written in |
 | `ObjectsWritten` | The objects the file holds, its free entry aside: its object streams and cross-reference stream included; for an update, the objects its revision holds |
 | `Diagnostics` | What the save changed as it wrote, under the [codes a save reports](diagnostics.md#codes-a-save-reports); the document's own diagnostics are not repeated there |
+| `Report` | What the page edits it wrote did beyond what was asked of them — a reference to a page removed dropped by its owner —, under the [operation codes](assembly-report-codes.md); empty when there were none |
 
 ## What a full rewrite writes
 

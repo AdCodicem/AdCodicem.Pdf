@@ -236,7 +236,7 @@ internal sealed class UpdateWriter : IPdfReferenceMap
             }
 
             await CopyFile(reader, output, buffer, async, cancellationToken).ConfigureAwait(false);
-            return new PdfSaveResult(source.Length, PdfVersionRequirements.Format(declared), PdfSaveMode.Incremental, 0, diagnostics);
+            return new PdfSaveResult(source.Length, PdfVersionRequirements.Format(declared), PdfSaveMode.Incremental, 0, diagnostics) { Report = document.PendingReport };
         }
 
         // A cross-reference stream raises nothing: the update writes one only after a file that has one.
@@ -255,7 +255,7 @@ internal sealed class UpdateWriter : IPdfReferenceMap
         if (empty && !raise)
         {
             await CopyFile(reader, output, buffer, async, cancellationToken).ConfigureAwait(false);
-            return new PdfSaveResult(source.Length, PdfVersionRequirements.Format(version), PdfSaveMode.Incremental, 0, diagnostics);
+            return new PdfSaveResult(source.Length, PdfVersionRequirements.Format(version), PdfSaveMode.Incremental, 0, diagnostics) { Report = document.PendingReport };
         }
 
         var trailer = document.Trailer;
@@ -342,7 +342,7 @@ internal sealed class UpdateWriter : IPdfReferenceMap
 
             if (guard.JudgeOnly)
             {
-                return new PdfSaveResult(0, PdfVersionRequirements.Format(version), PdfSaveMode.Incremental, writer.Count, diagnostics);
+                return new PdfSaveResult(0, PdfVersionRequirements.Format(version), PdfSaveMode.Incremental, writer.Count, diagnostics) { Report = document.PendingReport };
             }
 
             SignatureGuard.Refuse(guard.Broken, options, diagnostics);
@@ -365,7 +365,8 @@ internal sealed class UpdateWriter : IPdfReferenceMap
             PdfSaveMode.Incremental,
             writer.Count,
             diagnostics,
-            new CrossReferencePlan(stream, ObjectStreams: false));
+            new CrossReferencePlan(stream, ObjectStreams: false))
+        { Report = document.PendingReport };
     }
 
     /// <summary>

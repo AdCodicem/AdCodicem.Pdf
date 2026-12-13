@@ -177,6 +177,14 @@ The fourteen `limit.*` codes report the reader's own limits, not faults of the f
 | `revision.trailing-bytes` | Bytes lie past the newest revision's end — junk after the last `%%EOF`, an update the chain does not reach —; the message counts them. Information ([`RevisionTrailingBytes`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCodes.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCodes_RevisionTrailingBytes)) |
 | `revision.unattributed-bytes` | Between one revision's end and the first byte the next wrote stands something other than white space and comments that starts no section and that no row of that revision or a later one names: an update the chain skips, a later save's `/Prev` naming an older section. Word's and PDFMaker's layouts, whose gaps a later `/XRefStm` indexes, are not reported. Those bytes belong to no revision; the message counts them. Warning ([`RevisionUnattributedBytes`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCodes.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCodes_RevisionUnattributedBytes)) |
 
+### Codes the page list reports
+
+`PdfDocument.Pages` reports in the document's diagnostics each time it lists the pages.
+
+| Code | Raised when |
+|---|---|
+| `pages.repeats-cut` | The page tree lists nodes or pages again past the number of objects the index holds, which no valid tree reaches: the pages are listed up to the first that would pass it, the rest left out. Warning, with no position ([`PagesRepeatsCut`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCodes.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCodes_PagesRepeatsCut)) |
+
 ### Codes a save reports
 
 A save reports in its own diagnostics, `PdfSaveResult.Diagnostics`, never in the document's: what it changed of the

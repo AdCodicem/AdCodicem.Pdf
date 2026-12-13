@@ -135,6 +135,10 @@ public sealed class PdfName : PdfObject, IEquatable<PdfName>
     public static readonly PdfName Parent = Get("Parent");
     public static readonly PdfName MediaBox = Get("MediaBox");
     public static readonly PdfName CropBox = Get("CropBox");
+    public static readonly PdfName BleedBox = Get("BleedBox");
+    public static readonly PdfName TrimBox = Get("TrimBox");
+    public static readonly PdfName ArtBox = Get("ArtBox");
+    public static readonly PdfName UserUnit = Get("UserUnit");
     public static readonly PdfName Resources = Get("Resources");
     public static readonly PdfName Contents = Get("Contents");
     public static readonly PdfName Rotate = Get("Rotate");

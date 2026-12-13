@@ -52,6 +52,7 @@ namespace AdCodicem.Pdf.Diagnostics
         public const string ObjectStreamMemberMoved = "object-stream.member-moved";
         public const string ObjectStreamMemberStream = "object-stream.member-stream";
         public const string ObjectStreamUnreadable = "object-stream.unreadable";
+        public const string PagesRepeatsCut = "pages.repeats-cut";
         public const string RevisionEndNotFound = "revision.end-not-found";
         public const string RevisionTrailingBytes = "revision.trailing-bytes";
         public const string RevisionUnattributedBytes = "revision.unattributed-bytes";
@@ -202,6 +203,7 @@ namespace AdCodicem.Pdf.Documents
         public bool IsReadOnly { get; }
         public int ObjectCount { get; }
         public System.Collections.Generic.IEnumerable<int> ObjectNumbers { get; }
+        public AdCodicem.Pdf.Documents.PdfPageCollection Pages { get; }
         public AdCodicem.Pdf.Objects.PdfDictionary Trailer { get; }
         public string? Version { get; }
         public bool WasRepaired { get; }
@@ -285,10 +287,65 @@ namespace AdCodicem.Pdf.Documents
         Never = 1,
         Generate = 2,
     }
+    public static class PdfOperationCodes
+    {
+        public const string FieldRemoved = "assembly.field-removed";
+        public const string LinkRemoved = "assembly.link-removed";
+        public const string NamedDestinationRemoved = "assembly.named-destination-removed";
+        public const string OpenActionRemoved = "assembly.open-action-removed";
+        public const string OutlineDestinationRemoved = "assembly.outline-destination-removed";
+        public const string StructureContentRemoved = "assembly.structure-content-removed";
+        public const string ThreadShortened = "assembly.thread-shortened";
+        public const string WidgetRemoved = "assembly.widget-removed";
+    }
+    public sealed record PdfOperationEntry : System.IEquatable<AdCodicem.Pdf.Documents.PdfOperationEntry>
+    {
+        public PdfOperationEntry(string Code, string Message, int? PageIndex = default, AdCodicem.Pdf.Objects.PdfObjectId? ObjectId = default, int? Part = default) { }
+        public string Code { get; init; }
+        public string Message { get; init; }
+        public AdCodicem.Pdf.Objects.PdfObjectId? ObjectId { get; init; }
+        public int? PageIndex { get; init; }
+        public int? Part { get; init; }
+    }
+    public sealed class PdfOperationReport
+    {
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationReport Empty;
+        public PdfOperationReport(System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Documents.PdfOperationEntry> entries) { }
+        public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Documents.PdfOperationEntry> Entries { get; }
+        public bool IsEmpty { get; }
+        public bool Contains(string code) { }
+        public int Count(string code) { }
+    }
     public enum PdfOutputVersion
     {
         Pdf17 = 0,
         Pdf20 = 1,
+    }
+    public sealed class PdfPage
+    {
+        public AdCodicem.Pdf.Documents.PdfRectangle ArtBox { get; }
+        public AdCodicem.Pdf.Documents.PdfRectangle BleedBox { get; }
+        public AdCodicem.Pdf.Documents.PdfRectangle CropBox { get; }
+        public AdCodicem.Pdf.Objects.PdfDictionary Dictionary { get; }
+        public AdCodicem.Pdf.Objects.PdfObjectId? Id { get; }
+        public int Index { get; }
+        public bool IsStandIn { get; }
+        public AdCodicem.Pdf.Documents.PdfRectangle MediaBox { get; }
+        public AdCodicem.Pdf.Objects.PdfDictionary? Resources { get; }
+        public int Rotate { get; }
+        public AdCodicem.Pdf.Documents.PdfRectangle TrimBox { get; }
+        public double UserUnit { get; }
+    }
+    public sealed class PdfPageCollection : System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Documents.PdfPage>, System.Collections.Generic.IReadOnlyCollection<AdCodicem.Pdf.Documents.PdfPage>, System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Documents.PdfPage>, System.Collections.IEnumerable
+    {
+        public int Count { get; }
+        public AdCodicem.Pdf.Documents.PdfPage this[int index] { get; }
+        public void AddBlank(AdCodicem.Pdf.Documents.PdfRectangle size) { }
+        public System.Collections.Generic.IEnumerator<AdCodicem.Pdf.Documents.PdfPage> GetEnumerator() { }
+        public void InsertBlank(int index, AdCodicem.Pdf.Documents.PdfRectangle size) { }
+        public void Move(int from, int to) { }
+        public void RemoveAt([System.Runtime.CompilerServices.ParamCollection] [System.Runtime.CompilerServices.ScopedRef] System.ReadOnlySpan<int> indexes) { }
+        public void Rotate(int index, int degrees) { }
     }
     public readonly struct PdfProgress : System.IEquatable<AdCodicem.Pdf.Documents.PdfProgress>
     {
@@ -348,6 +405,25 @@ namespace AdCodicem.Pdf.Documents
         public bool ThrowOnLimit { get; init; }
         public static AdCodicem.Pdf.Documents.PdfReaderOptions Default { get; }
     }
+    public readonly struct PdfRectangle : System.IEquatable<AdCodicem.Pdf.Documents.PdfRectangle>
+    {
+        public static readonly AdCodicem.Pdf.Documents.PdfRectangle Letter;
+        public PdfRectangle(double x1, double y1, double x2, double y2) { }
+        public double Bottom { get; }
+        public double Height { get; }
+        public bool IsEmpty { get; }
+        public double Left { get; }
+        public double Right { get; }
+        public double Top { get; }
+        public double Width { get; }
+        public bool Equals(AdCodicem.Pdf.Documents.PdfRectangle other) { }
+        public override bool Equals(object? obj) { }
+        public override int GetHashCode() { }
+        public AdCodicem.Pdf.Documents.PdfRectangle? IntersectionWith(AdCodicem.Pdf.Documents.PdfRectangle other) { }
+        public override string ToString() { }
+        public static bool operator !=(AdCodicem.Pdf.Documents.PdfRectangle left, AdCodicem.Pdf.Documents.PdfRectangle right) { }
+        public static bool operator ==(AdCodicem.Pdf.Documents.PdfRectangle left, AdCodicem.Pdf.Documents.PdfRectangle right) { }
+    }
     public sealed class PdfRevision
     {
         public long? End { get; }
@@ -395,6 +471,7 @@ namespace AdCodicem.Pdf.Documents
         public AdCodicem.Pdf.Diagnostics.PdfDiagnostics Diagnostics { get; }
         public AdCodicem.Pdf.Documents.PdfSaveMode Mode { get; }
         public int ObjectsWritten { get; }
+        public AdCodicem.Pdf.Documents.PdfOperationReport Report { get; }
         public string Version { get; }
     }
     public sealed class PdfSignatureChanges
@@ -539,7 +616,9 @@ namespace AdCodicem.Pdf.Objects
         public static readonly AdCodicem.Pdf.Objects.PdfName ASCII85Decode;
         public static readonly AdCodicem.Pdf.Objects.PdfName ASCIIHexDecode;
         public static readonly AdCodicem.Pdf.Objects.PdfName Annots;
+        public static readonly AdCodicem.Pdf.Objects.PdfName ArtBox;
         public static readonly AdCodicem.Pdf.Objects.PdfName BitsPerComponent;
+        public static readonly AdCodicem.Pdf.Objects.PdfName BleedBox;
         public static readonly AdCodicem.Pdf.Objects.PdfName CCITTFaxDecode;
         public static readonly AdCodicem.Pdf.Objects.PdfName Catalog;
         public static readonly AdCodicem.Pdf.Objects.PdfName Colors;
@@ -588,7 +667,9 @@ namespace AdCodicem.Pdf.Objects
         public static readonly AdCodicem.Pdf.Objects.PdfName Size;
         public static readonly AdCodicem.Pdf.Objects.PdfName StructTreeRoot;
         public static readonly AdCodicem.Pdf.Objects.PdfName Subtype;
+        public static readonly AdCodicem.Pdf.Objects.PdfName TrimBox;
         public static readonly AdCodicem.Pdf.Objects.PdfName Type;
+        public static readonly AdCodicem.Pdf.Objects.PdfName UserUnit;
         public static readonly AdCodicem.Pdf.Objects.PdfName Version;
         public static readonly AdCodicem.Pdf.Objects.PdfName W;
         public static readonly AdCodicem.Pdf.Objects.PdfName XObject;
@@ -1012,6 +1093,13 @@ namespace Microsoft.Extensions.DependencyInjection
 // AdCodicem.Pdf.Documents.PdfFileRange.ToString() : System.String
 // AdCodicem.Pdf.Documents.PdfFileRange.op_Equality(AdCodicem.Pdf.Documents.PdfFileRange left, AdCodicem.Pdf.Documents.PdfFileRange right) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfFileRange.op_Inequality(AdCodicem.Pdf.Documents.PdfFileRange left, AdCodicem.Pdf.Documents.PdfFileRange right) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfOperationEntry.Deconstruct(out System.String Code, out System.String Message, out System.Nullable<System.Int32> PageIndex, out System.Nullable<AdCodicem.Pdf.Objects.PdfObjectId> ObjectId, out System.Nullable<System.Int32> Part) : System.Void
+// AdCodicem.Pdf.Documents.PdfOperationEntry.Equals(AdCodicem.Pdf.Documents.PdfOperationEntry other) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfOperationEntry.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfOperationEntry.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Documents.PdfOperationEntry.ToString() : System.String
+// AdCodicem.Pdf.Documents.PdfOperationEntry.op_Equality(AdCodicem.Pdf.Documents.PdfOperationEntry left, AdCodicem.Pdf.Documents.PdfOperationEntry right) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfOperationEntry.op_Inequality(AdCodicem.Pdf.Documents.PdfOperationEntry left, AdCodicem.Pdf.Documents.PdfOperationEntry right) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfProgress.Deconstruct(out AdCodicem.Pdf.Documents.PdfProgressStage Stage, out System.Int64 Completed, out System.Int64 Total) : System.Void
 // AdCodicem.Pdf.Documents.PdfProgress.Equals(AdCodicem.Pdf.Documents.PdfProgress other) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfProgress.Equals(System.Object obj) : System.Boolean
