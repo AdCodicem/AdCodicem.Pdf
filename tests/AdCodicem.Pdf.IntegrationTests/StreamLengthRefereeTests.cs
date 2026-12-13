@@ -128,8 +128,8 @@ public class StreamLengthRefereeTests(RefereeContainer referee)
     /// </summary>
     private static List<(int Number, long DataStart, int Length)> StreamsWhoseLengthIsWrong(byte[] bytes)
     {
-        using var document = PdfDocument.Open(
-            bytes, PdfReaderOptions.Default with { Limits = PdfReaderLimits.Unbounded, DiagnosticCapacity = int.MaxValue });
+        using var document = new PdfReader(PdfReaderOptions.Default with { Limits = PdfReaderLimits.Unbounded, DiagnosticCapacity = int.MaxValue }).Open(
+            bytes);
         var streams = new Dictionary<long, (int Number, int Length)>();
 
         foreach (var number in document.ObjectNumbers.ToList())

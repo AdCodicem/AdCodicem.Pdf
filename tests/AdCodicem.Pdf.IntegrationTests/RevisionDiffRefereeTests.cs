@@ -57,7 +57,7 @@ public class RevisionDiffRefereeTests(PythonRefereeContainer referee, RefereeOut
             {
                 var entry = Corpus.Get(file);
                 var copies = RevisionCopies.Write(output, file, "revision-diff", leftOut);
-                using var document = PdfDocument.Open(Corpus.PathOf(file), CorpusOptions.For(entry), cancellationToken: token);
+                using var document = new PdfReader(CorpusOptions.For(entry)).Open(Corpus.PathOf(file), cancellationToken: token);
                 var history = document.GetRevisions(cancellationToken: token);
 
                 for (var at = 1; at < copies.Count; at++)

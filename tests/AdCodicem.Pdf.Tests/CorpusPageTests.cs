@@ -23,7 +23,7 @@ public class CorpusPageTests
     {
         var entry = Corpus.Get(file);
         Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(Every_page_resolves_what_it_inherits)), $"{entry.Name}: {entry.Expect.Unsupported}");
-        using var document = PdfDocument.Open(Corpus.PathOf(file), CorpusReadingTests.OptionsFor(entry) with { ThrowOnEncrypted = false });
+        using var document = new PdfReader(CorpusReadingTests.OptionsFor(entry) with { ThrowOnEncrypted = false }).Open(Corpus.PathOf(file));
 
         var pages = document.Pages;
 
@@ -49,7 +49,7 @@ public class CorpusPageTests
     {
         Assert.SkipUnless(File.Exists(Corpus.PathOf(file)), $"{file} is remote and was not fetched for this run");
         var entry = Corpus.Get(file);
-        using var document = PdfDocument.Open(Corpus.PathOf(file), CorpusReadingTests.OptionsFor(entry) with { ThrowOnEncrypted = false });
+        using var document = new PdfReader(CorpusReadingTests.OptionsFor(entry) with { ThrowOnEncrypted = false }).Open(Corpus.PathOf(file));
 
         document.Pages.Count.Should().Be(expected);
 
@@ -69,12 +69,12 @@ public class CorpusPageTests
         const string File = "documents/stress/reportlab-journal-1000-pages.pdf";
         var bytes = Corpus.Read(File);
 
-        using (var warm = PdfDocument.Open(bytes))
+        using (var warm = new PdfReader().Open(bytes))
         {
             _ = warm.Pages.Count;
         }
 
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         _ = document.Catalog;
 
         // The index is read with the catalog; what is measured is the walk and the list.

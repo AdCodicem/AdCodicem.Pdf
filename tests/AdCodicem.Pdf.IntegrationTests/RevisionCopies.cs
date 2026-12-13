@@ -30,7 +30,7 @@ internal static class RevisionCopies
     /// </summary>
     public static List<RevisionCopy> Write(RefereeOutput output, string file, string prefix, List<string> leftOut)
     {
-        using var document = PdfDocument.Open(Corpus.PathOf(file), CorpusOptions.For(Corpus.Get(file)));
+        using var document = new PdfReader(CorpusOptions.For(Corpus.Get(file))).Open(Corpus.PathOf(file));
         var history = document.GetRevisions();
         var copies = new List<RevisionCopy>();
 

@@ -39,7 +39,7 @@ public sealed class RepairBoundaryTests
     [MemberData(nameof(Inevitable))]
     public void A_rebuild_plan_refuses_to_take_out_a_remedy_the_full_rewrite_applies_anyway(string damage, PdfRepairRemedyKind kind)
     {
-        using var document = PdfDocument.Open(Input(damage));
+        using var document = new PdfReader().Open(Input(damage));
 
         var rebuild = Rebuild.Analyze(document, cancellationToken: Token);
         var inevitable = rebuild.Remedies.First(remedy => remedy.Kind == kind);
@@ -59,7 +59,7 @@ public sealed class RepairBoundaryTests
     [MemberData(nameof(Inevitable))]
     public void A_rebuild_refuses_a_plan_whose_caller_took_out_what_the_full_rewrite_applies_anyway(string damage, PdfRepairRemedyKind kind)
     {
-        using var document = PdfDocument.Open(Input(damage));
+        using var document = new PdfReader().Open(Input(damage));
         var conservative = Conservative.Analyze(document, cancellationToken: Token);
         var narrowed = conservative.Without(conservative.Remedies.First(remedy => remedy.Kind == kind));
         var output = new MemoryStream();
@@ -79,7 +79,7 @@ public sealed class RepairBoundaryTests
             .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
             .WithObject(4, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
             .BuildClassic(1, trailerEntries: Id);
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         var plan = Rebuild.Analyze(document, cancellationToken: Token);
         var tree = plan.Remedies.First(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree);
 
@@ -102,7 +102,7 @@ public sealed class RepairBoundaryTests
     public void A_rebuild_reports_the_bytes_before_the_header_it_drops_and_no_others(int prefix)
     {
         byte[] input = [.. Enumerable.Repeat((byte)'j', prefix), .. Sound().BuildClassic(1, trailerEntries: Id)];
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
 
         var report = Rebuild.Apply(Rebuild.Analyze(document, cancellationToken: Token), new MemoryStream(), cancellationToken: Token);
 
@@ -122,7 +122,7 @@ public sealed class RepairBoundaryTests
     [Fact]
     public void A_fault_a_conservative_repair_leaves_because_its_caller_took_the_remedy_out_is_flagged()
     {
-        using var document = PdfDocument.Open(Input("no-xref"));
+        using var document = new PdfReader().Open(Input("no-xref"));
         var plan = Conservative.Analyze(document, cancellationToken: Token);
 
         var report = Conservative.Apply(plan.Without(plan.Remedies.First(remedy => remedy.Kind == PdfRepairRemedyKind.RebuildIndex)), new MemoryStream(), cancellationToken: Token);
@@ -137,7 +137,7 @@ public sealed class RepairBoundaryTests
         // The update cannot put right what the signed revision's trailer writes: its /Root names no catalog, an error.
         var signed = SignedHistory.Signed();
         var input = Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(signed).Replace("/Root 1 0 R", "/Rxxx 1 0 R", StringComparison.Ordinal));
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
 
         var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), new MemoryStream(), cancellationToken: Token);
 
@@ -149,7 +149,7 @@ public sealed class RepairBoundaryTests
     public void A_warning_a_conservative_repair_leaves_for_a_rebuild_is_flagged()
     {
         // Bytes before the header: the file reads as written, a warning, and only a rebuild moves the header to the start.
-        using var document = PdfDocument.Open(Input("junk"));
+        using var document = new PdfReader().Open(Input("junk"));
 
         var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), new MemoryStream(), cancellationToken: Token);
 
@@ -172,7 +172,7 @@ public sealed class RepairBoundaryTests
             .WithObject(3, "<< /Type /Page /Parent 2 0 R /Resources << >> >>")
             .WithObject(4, "<< /Type /Page /Parent 2 0 R /Resources << >> >>")
             .BuildClassic(1, trailerEntries: Id);
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
         var plan = repairer.Analyze(document, cancellationToken: Token);
         var orphan = plan.Remedies.Single(remedy => remedy.Kind == PdfRepairRemedyKind.ReattachPage);
@@ -192,7 +192,7 @@ public sealed class RepairBoundaryTests
             .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
             .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
             .BuildClassic(9, trailerEntries: Id);
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
 
         var plan = Conservative.Analyze(document, cancellationToken: Token);
         var output = new MemoryStream();
@@ -209,7 +209,7 @@ public sealed class RepairBoundaryTests
             .Should().Throw<PdfWriteException>("a file written without a catalog is no PDF");
 
         // Its other faults keep their remedies: the lost catalog is only its own finding's.
-        using var unindexed = PdfDocument.Open(new TestPdfBuilder()
+        using var unindexed = new PdfReader().Open(new TestPdfBuilder()
             .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
             .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
             .BuildClassic(9, includeXRef: false));
@@ -230,7 +230,7 @@ public sealed class RepairBoundaryTests
             .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
             .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>");
         var input = root == "page" ? builder.BuildClassic(3, trailerEntries: Id) : builder.WithObject(5, "<< /Foo 1 >>").BuildClassic(5, trailerEntries: Id);
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
 
         var plan = repairer.Analyze(document, cancellationToken: Token);
@@ -248,7 +248,7 @@ public sealed class RepairBoundaryTests
         // Object 3 written twice, and no index: the rebuilt index keeps the second.
         var whole = Encoding.ASCII.GetString(Sound().BuildClassic(1, includeXRef: false));
         var input = Encoding.ASCII.GetBytes(whole + "\n3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << >> /Contents 4 0 R >>\nendobj\n");
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
 
         var conservative = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), new MemoryStream(), cancellationToken: Token);
         var rebuild = Rebuild.Apply(Rebuild.Analyze(document, cancellationToken: Token), new MemoryStream(), cancellationToken: Token);
@@ -270,7 +270,7 @@ public sealed class RepairBoundaryTests
         var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
         long checks;
 
-        using (var document = PdfDocument.Open(input))
+        using (var document = new PdfReader().Open(input))
         {
             var report = repairer.Apply(repairer.Analyze(document, cancellationToken: Token), new MemoryStream(), cancellationToken: Token);
             report.Losses.Should().Contain(loss => loss.Kind == PdfRepairLossKind.StreamData && loss.PageIndex == 0);
@@ -281,7 +281,7 @@ public sealed class RepairBoundaryTests
 
         for (var cancelAt = 1L; cancelAt <= checks; cancelAt++)
         {
-            using var document = PdfDocument.Open(input);
+            using var document = new PdfReader().Open(input);
             var plan = repairer.Analyze(document, cancellationToken: Token);
             var output = new MemoryStream();
 
@@ -318,7 +318,7 @@ public sealed class RepairBoundaryTests
             .WithObject(10, "9 0 R")
             .BuildClassic(1, trailerEntries: Id);
 
-        using (var document = PdfDocument.Open(looping))
+        using (var document = new PdfReader().Open(looping))
         {
             var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), new MemoryStream(), cancellationToken: Token);
             report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.Reference).Which.PageIndex.Should().Be(0);
@@ -330,7 +330,7 @@ public sealed class RepairBoundaryTests
             .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
             .BuildClassic(9, trailerEntries: Id)).Replace("/Root 9 0 R", "/Rxxx 9 0 R", StringComparison.Ordinal));
 
-        using (var document = PdfDocument.Open(rootless))
+        using (var document = new PdfReader().Open(rootless))
         {
             var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), new MemoryStream(), cancellationToken: Token);
             report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.Reference).Which.PageIndex.Should().BeNull();
@@ -343,7 +343,7 @@ public sealed class RepairBoundaryTests
     {
         // The analysis reads every object the index lists, so no file makes the remedies or the save first meet a loss: the
         // reader's report is made here by hand, after the reckoning before the save.
-        using (var sound = PdfDocument.Open(Sound().BuildClassic(1, trailerEntries: Id)))
+        using (var sound = new PdfReader().Open(Sound().BuildClassic(1, trailerEntries: Id)))
         {
             var monitor = default(OperationMonitor);
             var accounting = LossAccounting.Before(sound, Conservative.Analyze(sound, cancellationToken: Token), rebuild: false, ref monitor);
@@ -361,7 +361,7 @@ public sealed class RepairBoundaryTests
         // A content stream the file was cut inside: the reckoning walked the pages, which places a later loss too.
         var whole = Sound().Stream(8, string.Empty, "BT /F1 12 Tf (Cut) Tj ET").BuildClassic(1, includeXRef: false);
         var text = Encoding.Latin1.GetString(whole).Replace("/Contents 4 0 R", "/Contents 8 0 R", StringComparison.Ordinal);
-        using var cut = PdfDocument.Open(Encoding.Latin1.GetBytes(text[..text.LastIndexOf("Tj ET", StringComparison.Ordinal)]));
+        using var cut = new PdfReader().Open(Encoding.Latin1.GetBytes(text[..text.LastIndexOf("Tj ET", StringComparison.Ordinal)]));
         var walked = default(OperationMonitor);
         var reckoned = LossAccounting.Before(cut, Conservative.Analyze(cut, cancellationToken: Token), rebuild: false, ref walked);
         var first = cut.Diagnostics.First(diagnostic => diagnostic.Code == PdfDiagnosticCodes.StreamTruncated);

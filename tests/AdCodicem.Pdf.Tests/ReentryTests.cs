@@ -21,7 +21,7 @@ public sealed class ReentryTests
     [Fact]
     public void A_save_started_from_a_validations_reporter_is_refused_and_the_validation_goes_on()
     {
-        using var document = PdfDocument.Open(Minimal());
+        using var document = new PdfReader().Open(Minimal());
         Exception? refused = null;
         var reporter = new Once(() => refused = Catch(() => document.Save(new MemoryStream())));
 
@@ -34,7 +34,7 @@ public sealed class ReentryTests
     [Fact]
     public void A_save_or_a_validation_started_from_a_saves_reporter_is_refused_and_the_save_goes_on()
     {
-        using var document = PdfDocument.Open(Minimal());
+        using var document = new PdfReader().Open(Minimal());
         Exception? save = null;
         Exception? validation = null;
         var reporter = new Once(() =>
@@ -54,7 +54,7 @@ public sealed class ReentryTests
     [Fact]
     public void A_change_or_a_save_started_from_an_incremental_updates_reporter_is_refused_and_the_update_goes_on()
     {
-        using var document = PdfDocument.Open(Minimal());
+        using var document = new PdfReader().Open(Minimal());
         var info = new PdfDictionary();
         info.Set(PdfName.Get("Title"), PdfString.FromText("Updated"));
         document.SetInfo(info);
@@ -80,7 +80,7 @@ public sealed class ReentryTests
     [Fact]
     public void An_asynchronous_save_started_during_another_is_refused_at_the_call()
     {
-        using var document = PdfDocument.Open(Minimal());
+        using var document = new PdfReader().Open(Minimal());
         Exception? refused = null;
         ValueTask<PdfSaveResult> returned = default;
         var reporter = new Once(() => refused = Catch(() => returned = document.SaveAsync(new MemoryStream())));
@@ -94,7 +94,7 @@ public sealed class ReentryTests
     [Fact]
     public async Task A_save_started_from_the_output_stream_of_an_asynchronous_save_is_refused()
     {
-        using var document = PdfDocument.Open(Minimal());
+        using var document = new PdfReader().Open(Minimal());
         Exception? refused = null;
         var output = new CallingStream(() => refused = Catch(() => document.Save(new MemoryStream())));
 
@@ -108,7 +108,7 @@ public sealed class ReentryTests
     public void A_save_to_a_path_started_during_another_is_refused_before_the_path_is_touched()
     {
         // The directory does not exist: a save that went as far as making its temporary file would fail on it instead.
-        using var document = PdfDocument.Open(Minimal());
+        using var document = new PdfReader().Open(Minimal());
         var path = Path.Combine(Path.GetTempPath(), $"adcodicem-absent-{Guid.NewGuid():N}", "out.pdf");
         Exception? refused = null;
         var reporter = new Once(() => refused = Catch(() => document.Save(path)));
@@ -127,7 +127,7 @@ public sealed class ReentryTests
     public void A_change_made_during_a_save_is_refused_and_the_save_writes_the_document_as_it_began(string change)
     {
         // The first report comes before the first object is written: a change recorded then would be written.
-        using var document = PdfDocument.Open(Minimal());
+        using var document = new PdfReader().Open(Minimal());
         var before = Saved(document);
         Exception? refused = null;
         var output = new MemoryStream();
@@ -142,7 +142,7 @@ public sealed class ReentryTests
     [Fact]
     public void A_change_made_from_the_output_stream_of_a_save_is_refused()
     {
-        using var document = PdfDocument.Open(Minimal());
+        using var document = new PdfReader().Open(Minimal());
         var before = Saved(document);
         Exception? refused = null;
         var output = new CallingStream(() => refused = Catch(() => Change(document, "set")));
@@ -156,7 +156,7 @@ public sealed class ReentryTests
     [Fact]
     public async Task A_document_whose_asynchronous_save_has_not_completed_refuses_a_change_a_save_and_a_validation()
     {
-        using var document = PdfDocument.Open(Minimal());
+        using var document = new PdfReader().Open(Minimal());
         var before = Saved(document);
         var output = new GatedStream();
 
@@ -181,7 +181,7 @@ public sealed class ReentryTests
     [Fact]
     public async Task A_document_whose_asynchronous_save_has_not_completed_refuses_a_read_and_its_save_reads_on()
     {
-        using var document = PdfDocument.Open(ManyPages());
+        using var document = new PdfReader().Open(ManyPages());
         var before = Saved(document);
         var page = document.GetObject(1).Should().BeOfType<PdfDictionary>().Subject.GetDictionary(PdfName.Pages)!.GetRaw(PdfName.Get("Kids"));
         using var numbers = document.ObjectNumbers.GetEnumerator();
@@ -229,7 +229,7 @@ public sealed class ReentryTests
     [Fact]
     public async Task An_asynchronous_save_reads_on_after_its_waits_whatever_flows_and_its_stream_reads_only_before_waiting()
     {
-        using var document = PdfDocument.Open(ManyPages());
+        using var document = new PdfReader().Open(ManyPages());
         var before = Saved(document);
         var output = new ReadingStream(document);
         Task saving;
@@ -254,7 +254,7 @@ public sealed class ReentryTests
     {
         // A stream of four megabytes: its data is copied a megabyte at a time, each piece reported, then written through a write
         // that resumes the save on the thread pool.
-        using var document = PdfDocument.Open(new TestPdfBuilder()
+        using var document = new PdfReader().Open(new TestPdfBuilder()
             .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
             .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
             .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R >>")
@@ -325,7 +325,7 @@ public sealed class ReentryTests
     {
         // Each write completes from a thread of its own that has a synchronization context: the save's frame that awaited it
         // runs there, and the frames above it, which cannot run inline under that context, on the thread pool.
-        using var document = PdfDocument.Open(ManyPages());
+        using var document = new PdfReader().Open(ManyPages());
         var before = Saved(document);
         var output = new ContextCompletedStream();
 
@@ -342,7 +342,7 @@ public sealed class ReentryTests
     public void A_saves_reporter_reads_on_the_saves_thread_under_another_execution_context()
     {
         // The reporter runs the read in a context captured before the save, which does not name it: the save's thread does.
-        using var document = PdfDocument.Open(Minimal());
+        using var document = new PdfReader().Open(Minimal());
         var captured = ExecutionContext.Capture()!;
         Exception? read = null;
         var reporter = new Once(() => ExecutionContext.Run(captured, _ => read = Catch(() => _ = document.ObjectCount), null));
@@ -355,7 +355,7 @@ public sealed class ReentryTests
     [Fact]
     public async Task A_document_disposed_while_its_asynchronous_save_has_not_completed_does_not_throw_and_the_save_fails()
     {
-        var document = PdfDocument.Open(ManyPages());
+        var document = new PdfReader().Open(ManyPages());
         var output = new GatedStream();
 
         var saving = document.SaveAsync(output, cancellationToken: TestContext.Current.CancellationToken);
@@ -371,7 +371,7 @@ public sealed class ReentryTests
     [Fact]
     public void A_document_whose_save_failed_saves_and_changes_again()
     {
-        using var document = PdfDocument.Open(Minimal());
+        using var document = new PdfReader().Open(Minimal());
 
         FluentActions.Invoking(() => document.Save(new FailingStream())).Should().Throw<IOException>();
         FluentActions.Invoking(() => document.SaveAsync(new FailingStream()).AsTask().GetAwaiter().GetResult()).Should().Throw<IOException>();
@@ -383,7 +383,7 @@ public sealed class ReentryTests
     [Fact]
     public void A_change_made_from_a_validations_reporter_is_refused_and_the_validation_goes_on()
     {
-        using var document = PdfDocument.Open(Minimal());
+        using var document = new PdfReader().Open(Minimal());
         var before = Saved(document);
         var expected = new PdfValidator().Validate(document);
         Exception? refused = null;
@@ -400,7 +400,7 @@ public sealed class ReentryTests
     public void A_save_or_a_change_started_from_inside_a_read_of_the_source_is_refused()
     {
         using var source = new CallbackSource(Minimal());
-        using var document = PdfDocument.Open(source, null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         Exception? save = null;
         Exception? change = null;
         source.OnNextRead = () =>
@@ -421,7 +421,7 @@ public sealed class ReentryTests
     {
         // The first change settles the index, reading the file alone: no object is loaded then, and no rebuild runs.
         using var source = new CallbackSource(Minimal());
-        using var document = PdfDocument.Open(source, null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         Exception? save = null;
         Exception? change = null;
         source.OnNextRead = () =>
@@ -444,7 +444,7 @@ public sealed class ReentryTests
         // A validation canceled in its rebuild leaves it to what next describes the index, which runs it outside any
         // operation and any read of an object.
         using var source = new CallbackSource(CancellationTests.File("misplaced"));
-        using var document = PdfDocument.Open(source, null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         using var cancellation = new CancellationTokenSource();
         var canceling = new ProgressRecorder(cancellation: cancellation, cancelWhen: (_, report) => report.Stage == PdfProgressStage.Rebuilding);
         FluentActions.Invoking(() => new PdfValidator().Validate(document, canceling, cancellation.Token)).Should().Throw<OperationCanceledException>();

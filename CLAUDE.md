@@ -78,7 +78,8 @@ third-party PDFs, table of contents, bookmarks, continuous pagination).
 ## Architecture invariants — not negotiable
 
 1. **The core `AdCodicem.Pdf` has no dependencies**, neither NuGet nor native, and stays compatible with
-   Native AOT and trimming.
+   Native AOT and trimming. The core is two packages (ADR 64): `AdCodicem.Pdf.Abstractions`, which depends on
+   nothing, and `AdCodicem.Pdf`, which depends on the abstractions alone, at exactly its own version.
 2. **Nothing loads a whole document into memory.** Objects are read lazily, output is written forward-only,
    and memory follows the heaviest page rather than the size of the file.
 3. **No allocation in hot loops** — parsing, layout, writing: `Span<T>`, `ArrayPool<T>`, reused buffers.

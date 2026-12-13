@@ -29,7 +29,7 @@ public sealed class RevisionCompareTests
         file.Table($"/Size 8 /Root 1 0 R /Prev {original}", rows: [(4, four), (5, five), (7, seven)], subsections: null);
         var bytes = FreeSix(file.Bytes);
 
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var history = document.GetRevisions();
         var reports = new List<PdfProgress>();
         var diff = history.Compare(history.Revisions[0], history.Revisions[1], new SynchronousProgress(reports.Add));
@@ -66,7 +66,7 @@ public sealed class RevisionCompareTests
         file.Raw(StreamObject(4, after, filter, second));
         file.Table($"/Size 5 /Root 1 0 R /Prev {original}", rows: [(4, four)]);
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
         var diff = history.Compare(history.Revisions[0], history.Revisions[1]);
 
@@ -86,7 +86,7 @@ public sealed class RevisionCompareTests
         file.Raw(StreamWith(4, after, "data"));
         file.Table($"/Size 5 /Root 1 0 R /Prev {original}", rows: [(4, four)]);
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
 
         history.Compare(history.Revisions[0], history.Revisions[1]).Changed.Should().Equal(new PdfObjectId(4, 0));
@@ -116,7 +116,7 @@ public sealed class RevisionCompareTests
         file.Raw($"4 0 obj\n{after}\nendobj\n");
         file.Table($"/Size 5 /Root 1 0 R /Prev {original}", rows: [(4, four)]);
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
         var diff = history.Compare(history.Revisions[0], history.Revisions[1]);
 
@@ -146,7 +146,7 @@ public sealed class RevisionCompareTests
         file.Raw(second);
         file.CompressedStream(13, $"/Root 1 0 R /Prev {original}", 12, [1, 2, 3]);
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
         var diff = history.Compare(history.Revisions[0], history.Revisions[1]);
 
@@ -170,7 +170,7 @@ public sealed class RevisionCompareTests
         file.Raw("5 0 obj\n<< /Type /Catalog /Pages 2 0 R /Lang (fr) >>\nendobj\n");
         file.Table($"/Size 6 /Root 5 0 R /Prev {original}", rows: [(5, five)]);
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
         var diff = history.Compare(history.Revisions[0], history.Revisions[1]);
 
@@ -192,7 +192,7 @@ public sealed class RevisionCompareTests
         file.Raw(StreamObject(4, new string('a', 400), "/Filter /FlateDecode", CompressionLevel.NoCompression));
         file.Table($"/Size 5 /Root 1 0 R /Prev {original}", rows: [(4, four)]);
 
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = new PdfReaderLimits { MaxDecodedStreamLength = 100 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxDecodedStreamLength = 100 } }).Open(file.Bytes);
         var history = document.GetRevisions();
 
         history.Compare(history.Revisions[0], history.Revisions[1]).Changed.Should().Equal(new PdfObjectId(4, 0));
@@ -224,7 +224,7 @@ public sealed class RevisionCompareTests
             rows: [],
             subsections: $"0 1\n0000000000 65535 f \n5 1\n{five:D10} 00000 n \n10 1\n0000000000 00001 f \n12 1\n{twelve:D10} 00000 n \n");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
         var diff = history.Compare(history.Revisions[0], history.Revisions[1]);
 
@@ -244,7 +244,7 @@ public sealed class RevisionCompareTests
         file.Raw(StreamWith(4, "<< /Length {length} >>", "AAAAAAAAyyyyyy"));
         file.Table($"/Size 5 /Root 1 0 R /Prev {original}", rows: [(4, four)]);
 
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = new PdfReaderLimits { MaxStreamLength = 8 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxStreamLength = 8 } }).Open(file.Bytes);
         var history = document.GetRevisions();
         var diff = history.Compare(history.Revisions[0], history.Revisions[1]);
 
@@ -269,7 +269,7 @@ public sealed class RevisionCompareTests
         file.Raw(StreamWith(4, "<< /Length {length} >>", after));
         file.Table($"/Size 5 /Root 1 0 R /Prev {original}", rows: [(4, four)]);
 
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = new PdfReaderLimits { MaxStreamLength = 8 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxStreamLength = 8 } }).Open(file.Bytes);
         var history = document.GetRevisions();
 
         history.Compare(history.Revisions[0], history.Revisions[1]).Changed.Should().Equal(new PdfObjectId(4, 0));
@@ -285,7 +285,7 @@ public sealed class RevisionCompareTests
         file.Raw(StreamWith(4, "<< /Length {length} >>", "data"));
         file.Table($"/Size 5 /Root 1 0 R /Prev {original}", rows: [(4, four)]);
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
 
         history.Compare(history.Revisions[0], history.Revisions[1]).RewrittenUnchanged.Should().Equal(new PdfObjectId(4, 0));
@@ -308,7 +308,7 @@ public sealed class RevisionCompareTests
         file.Raw(StreamWith(4, "<< /Length {length} /Filter /FlateDecode >>", Encoding.Latin1.GetString(data[..^newerCut])));
         file.Table($"/Size 5 /Root 1 0 R /Prev {original}", rows: [(4, four)]);
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
 
         var diff = history.Compare(history.Revisions[0], history.Revisions[1]);
@@ -329,7 +329,7 @@ public sealed class RevisionCompareTests
             previous = file.Table($"/Size 5 /Root 1 0 R /Prev {previous}", rows: [(4, four)]);
         }
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
 
         history.Revisions.Should().HaveCount(49);
@@ -349,7 +349,7 @@ public sealed class RevisionCompareTests
         file.Raw("4 1 obj\n(same)\nendobj\n");
         file.Table($"/Size 5 /Root 1 0 R /Prev {original}", rows: [], subsections: $"0 1\n0000000000 65535 f \n4 1\n{four:D10} 00001 n \n");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
 
         history.Compare(history.Revisions[0], history.Revisions[1]).Changed.Should().Equal(new PdfObjectId(4, 1));
@@ -362,7 +362,7 @@ public sealed class RevisionCompareTests
         var original = file.Table("/Size 4 /Root 1 0 R");
         file.Table($"/Size 4 /Root 1 0 R /Prev {original}", rows: [], subsections: "0 0\n");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
 
         history.Compare(history.Revisions[0], history.Revisions[1]).IsEmpty.Should().BeTrue();
@@ -375,8 +375,8 @@ public sealed class RevisionCompareTests
         var original = file.Table("/Size 4 /Root 1 0 R");
         file.Table($"/Size 4 /Root 1 0 R /Prev {original}", rows: []);
 
-        using var document = PdfDocument.Open(file.Bytes);
-        using var other = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
+        using var other = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
         var foreign = other.GetRevisions().Revisions[1];
 
@@ -397,7 +397,7 @@ public sealed class RevisionCompareTests
         file.Raw("garbage\n");
         file.Table($"/Size 4 /Root 1 0 R /Prev {original}", rows: []);
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
 
         history.Revisions[0].End.Should().BeNull();
@@ -415,7 +415,7 @@ public sealed class RevisionCompareTests
         var original = file.Table("/Size 12 /Root 1 0 R");
         file.Table($"/Size 12 /Root 1 0 R /Prev {original} /XRefStm {stream}", rows: [], subsections: "0 0\n");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
 
         document.GetObject(4).Should().BeOfType<PdfString>();
@@ -434,7 +434,7 @@ public sealed class RevisionCompareTests
         file.Raw("5 0 obj\n2\nendobj\n");
         file.Table($"/Size 6 /Root 1 0 R /Prev {original}", rows: [(4, four), (5, five)]);
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
         var reports = new List<PdfProgress>();
         history.Compare(history.Revisions[0], history.Revisions[1], new SynchronousProgress(reports.Add));
@@ -478,7 +478,7 @@ public sealed class RevisionCompareTests
         var second = file.Table($"/Size 5 /Root 1 0 R /Prev {original}", rows: [(4, two)]);
         file.Table($"/Size 5 /Root 1 0 R /Prev {second}", rows: [(4, one)]);
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
 
         history.Compare(history.Revisions[1], history.Revisions[2]).Changed.Should().Equal(new PdfObjectId(4, 0));
@@ -495,7 +495,7 @@ public sealed class RevisionCompareTests
         file.Raw("4 0 obj\n(new)\nendobj\n");
         file.Table($"/Size 5 /Root 1 0 R /Prev {original}", rows: [(4, four - 2)], subsections: null);
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
 
         history.Compare(history.Revisions[0], history.Revisions[1]).Added.Should().Equal(new PdfObjectId(4, 0));
@@ -518,7 +518,7 @@ public sealed class RevisionCompareTests
         file.Raw("4 0 obj\n(new)\nendobj\n");
         file.Table($"/Size 5 /Root 1 0 R /Prev {original}", rows: [(4, four + off)], subsections: null);
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
         var diff = history.Compare(history.Revisions[0], history.Revisions[1]);
 
@@ -534,7 +534,7 @@ public sealed class RevisionCompareTests
         var original = file.Table("/Size 7 /Root 1 0 R", rows: [(1, -1), (2, -1), (3, -1)]);
         file.Table($"/Size 7 /Root 1 0 R /Prev {original}", rows: [(6, -1)]);
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
 
         history.Compare(history.Revisions[0], history.Revisions[1]).IsEmpty.Should().BeTrue();
@@ -548,7 +548,7 @@ public sealed class RevisionCompareTests
         var original = file.Table("/Size 4 /Root 1 0 R");
         file.CompressedStream(25, $"/Root 1 0 R /Prev {original}", 20, [7]);
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
         var diff = history.Compare(history.Revisions[0], history.Revisions[1]);
 
@@ -567,7 +567,7 @@ public sealed class RevisionCompareTests
         file.Raw("6 1 obj\n(again)\nendobj\n");
         file.Table($"/Size 7 /Root 1 0 R /Prev {freed}", subsections: $"0 1\n0000000000 65535 f \n6 1\n{six:D10} 00001 n \n");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
         var diff = history.Compare(history.Revisions[1], history.Revisions[2]);
 
@@ -585,7 +585,7 @@ public sealed class RevisionCompareTests
         file.Raw(ObjectStream(10, [(20, "(changed)")]));
         file.Table($"/Size 21 /Root 1 0 R /Prev {original}", rows: [(10, ten)]);
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
 
         history.Compare(history.Revisions[0], history.Revisions[1]).IsEmpty.Should().BeTrue();
@@ -600,7 +600,7 @@ public sealed class RevisionCompareTests
         file.Raw("5 0 obj\n(five)\nendobj\n");
         file.CompressedStream(13, $"/Root 1 0 R /Prev {original}", 10, [1, 2, 3]);
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
         var diff = history.Compare(history.Revisions[0], history.Revisions[1]);
 
@@ -618,7 +618,7 @@ public sealed class RevisionCompareTests
         var original = file.CompressedStream(11, "/Root 1 0 R", 10, [1, 2, 4]);
         file.CompressedStream(13, $"/Root 1 0 R /Prev {original}", 10, [1, 2, 99, 4]);
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
 
         history.Compare(history.Revisions[0], history.Revisions[1]).Changed.Should().Equal(new PdfObjectId(4, 0));
@@ -633,7 +633,7 @@ public sealed class RevisionCompareTests
         var original = file.Table("/Size 5 /Root 1 0 R");
         file.Table($"/Size 5 /Root 1 0 R /Prev {original}", subsections: $"0 1\n0000000000 65535 f \n4 1\n{four:D10} 00001 n \n");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
 
         history.Compare(history.Revisions[0], history.Revisions[1]).IsEmpty.Should().BeFalse();
@@ -648,7 +648,7 @@ public sealed class RevisionCompareTests
         file.Raw("0 0 obj\n(zero)\nendobj\n");
         file.Table($"/Size 4 /Root 1 0 R /Prev {original}", subsections: $"0 1\n{zero:D10} 00000 n \n");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
 
         history.Compare(history.Revisions[0], history.Revisions[1]).IsEmpty.Should().BeTrue();
@@ -660,9 +660,9 @@ public sealed class RevisionCompareTests
         var file = new RevisionFile();
         var original = file.Table("/Size 4 /Root 1 0 R");
         var second = file.Table($"/Size 4 /Root 1 0 R /Prev {original}", rows: []);
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         file.Table($"/Size 4 /Root 1 0 R /Prev {second}", rows: []);
-        using var other = PdfDocument.Open(file.Bytes);
+        using var other = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
         var foreign = other.GetRevisions().Revisions;
 
@@ -679,7 +679,7 @@ public sealed class RevisionCompareTests
         var four = file.Position;
         file.Raw($"4 0 obj\n{after}\nendobj\n");
         file.Table($"/Size 5 /Root 1 0 R /Prev {original}", rows: [(4, four)]);
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
         return history.Compare(history.Revisions[0], history.Revisions[1]);
     }

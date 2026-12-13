@@ -18,7 +18,7 @@ that fails leaves the file that was there:
 ```csharp
 using AdCodicem.Pdf.Documents;
 
-using var document = PdfDocument.Open("received.pdf");
+using var document = new PdfReader().Open("received.pdf");
 var result = document.Save("copy.pdf");
 ```
 
@@ -42,7 +42,7 @@ save:
 ```csharp
 app.MapGet("/copy", async (HttpContext context) =>
 {
-    using var document = PdfDocument.Open("received.pdf");
+    using var document = new PdfReader().Open("received.pdf");
     context.Response.ContentType = "application/pdf";
     await document.SaveAsync(context.Response.Body, cancellationToken: context.RequestAborted);
 });

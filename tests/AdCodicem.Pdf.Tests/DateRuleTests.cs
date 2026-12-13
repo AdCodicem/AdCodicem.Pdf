@@ -267,7 +267,7 @@ public class DateRuleTests
             "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
             "<< /Type /Page /Parent 2 0 R /ACME 4 0 R /ACMF 9 0 R /MediaBox [0 0 595 842] /Resources << >> /Rotate 4 0 R >>",
             "90").Replace("/Root 1 0 R", "/Root 1 0 R /Prev 999999", StringComparison.Ordinal) + "4 0 obj\n(x)\nendobj\n";
-        using var document = PdfDocument.Open(PdfTemplate.Build(template));
+        using var document = new PdfReader().Open(PdfTemplate.Build(template));
 
         ArlingtonWalk.Run(document, PageTreeWalk.Run(document)).DatesMalformed.Should().BeEmpty();
     }
@@ -296,7 +296,7 @@ public class DateRuleTests
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Resources << >> /Annots [<< /Type /Annot /Subtype /Text /Rect [0 0 1 1] /CreationDate <8F2A41C3> >>] >>",
             "<< /Filter /Standard /V 1 /R 2 /O <" + new string('0', 64) + "> /U <" + new string('0', 64) + "> /P -4 >>")
             .Replace("/Root 1 0 R", "/Root 1 0 R /Encrypt 4 0 R /ID [<01> <01>]", StringComparison.Ordinal);
-        using var document = PdfDocument.Open(PdfTemplate.Build(template), new PdfReaderOptions { ThrowOnEncrypted = false });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnEncrypted = false }).Open(PdfTemplate.Build(template));
         document.Trailer.RemoveEntry(PdfName.Encrypt);
 
         new PdfValidator().Validate(document).Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.MetadataDateMalformed);

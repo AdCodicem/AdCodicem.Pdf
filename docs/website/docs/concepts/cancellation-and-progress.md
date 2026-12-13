@@ -82,7 +82,7 @@ off — answers to no token and reports nowhere.
 
 The reader reads a file in small, random, synchronous reads, served at once by a file or by memory; making each await
 would cost every lazy read of every caller, for nothing. What cannot be read synchronously is a network stream: ASP.NET
-Core refuses a synchronous read of a request body by default. `PdfDocument.OpenAsync` serves it: it reads the stream
+Core refuses a synchronous read of a request body by default. `PdfReader.OpenAsync` serves it: it reads the stream
 through `ReadAsync` alone into memory, under the token, then opens the document from there, synchronously. It treats a
 stream as `Open(Stream)` does — a `MemoryStream` that exposes its buffer read where it is, any other copied, a seekable
 one included —: read lazily, every later read of the document would be a synchronous read of that stream. Only a

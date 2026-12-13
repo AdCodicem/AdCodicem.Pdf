@@ -46,7 +46,7 @@ public class StreamLengthTests
         var file = Document((StreamNumber, Stream(data.Length, data)), (6, "(after)"));
 
         using var source = new StrictCountingSource(file);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         var beforeLoading = source.BytesRead;
 
         var stream = document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required();
@@ -66,7 +66,7 @@ public class StreamLengthTests
         var file = Document((StreamNumber, Stream(data.Length - 40, data)));
         var dataStart = DataStartOf(file, StreamNumber);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var stream = document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required();
 
         stream.GetRawBytes().Length.Should().Be(data.Length);
@@ -95,7 +95,7 @@ public class StreamLengthTests
         // that follows, which the file can hold.
         var file = Document((StreamNumber, Stream(3 * Window, "short data")), (6, "(" + new string('p', 4 * Window) + ")"));
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var stream = document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required();
 
         Encoding.ASCII.GetString(stream.GetRawBytes().Span).Should().Be("short data");
@@ -114,7 +114,7 @@ public class StreamLengthTests
         var dataStart = DataStartOf(file, StreamNumber);
         var next = HeaderOf(file, 6);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var stream = document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required();
 
         stream.Data.Length.Should().Be(data.Length + 1);
@@ -145,7 +145,7 @@ public class StreamLengthTests
         var data = Data(3 * Window);
         var file = Document((StreamNumber, Stream(data.Length, data, end: "\nendstreak")));
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var stream = document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required();
 
         stream.Data.Length.Should().Be(data.Length);
@@ -164,7 +164,7 @@ public class StreamLengthTests
         var file = Document((StreamNumber, Stream(3 * Window, "short data", end: string.Empty)), (6, "(" + new string('p', 4 * Window) + ")"));
 
         using var source = new StrictCountingSource(file);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         var beforeLoading = source.BytesRead;
 
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().Data.Length.Should().Be("short data".Length);
@@ -183,7 +183,7 @@ public class StreamLengthTests
             "%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n" +
             Invariant($"5 0 obj\n<< /Length {data.Length} >>\nstream\n{data}"));
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().Data.Length.Should().Be(data.Length);
 
         document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.StreamLengthInvalid).Which.Message.Should().Be(
@@ -202,7 +202,7 @@ public class StreamLengthTests
         // Each report a stream's length earns, with one byte declared, or taken as its data, before object 6 (#241).
         var file = Document((StreamNumber, stream), (6, "(next)"));
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         _ = document.GetObject(new PdfObjectId(StreamNumber));
 
         document.Diagnostics.Should().ContainSingle().Which.Message.Should().Be(
@@ -220,7 +220,7 @@ public class StreamLengthTests
             "%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n" +
             "5 0 obj\n" + stream);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         _ = document.GetObject(new PdfObjectId(StreamNumber));
 
         document.Diagnostics.Should().ContainSingle(d => d.Position == DataStartOf(file, StreamNumber)).Which.Message.Should().Be(message);
@@ -240,7 +240,7 @@ public class StreamLengthTests
             "%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n" +
             Invariant($"5 0 obj\n<< /Length {data.Length} >>\nstream\n{data}") + new string(' ', PdfObjectParser.EndObjLookahead + pastFirstRead));
 
-        using var document = PdfDocument.Open(new StrictCountingSource(file), options: null, ownsSource: true);
+        using var document = new PdfReader().Open(new StrictCountingSource(file), ownsSource: true);
 
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().Data.Length.Should().Be(data.Length);
         document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.StreamLengthInvalid).Which.Message.Should().Be(
@@ -261,7 +261,7 @@ public class StreamLengthTests
             100_000,
             Invariant($"{Streams + 3} 0 obj\n<< /Length {data.Length} >>\nstream\n{data}{new string(' ', PdfObjectParser.EndObjLookahead + 10)}\nendstream\nendobj\n"));
         using var source = new StrictCountingSource(file);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
 
         for (var number = 3; number <= Streams + 2; number++)
         {
@@ -286,7 +286,7 @@ public class StreamLengthTests
         const int Blanks = 100_000;
         var data = Data(3 * Window);
         var file = Document((StreamNumber, Stream(data.Length, data, end: new string(' ', Blanks))), (6, "(after)"));
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var stream = document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required();
 
@@ -302,7 +302,7 @@ public class StreamLengthTests
         // may refuse as it may any read past its end (#167). A stream of one byte beside it is read.
         var file = Document((StreamNumber, Stream(0, string.Empty)), (6, Stream(1, "x")));
         using var source = new StrictCountingSource(file);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         var empty = document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required();
         var one = document.GetObject(new PdfObjectId(6)).AsStream().Required();
         var before = source.BytesRead;
@@ -330,7 +330,7 @@ public class StreamLengthTests
         var file = Document((StreamNumber, Stream(data.Length, data, end: gap + "endstream")), (6, "(six)"));
 
         using var source = new StrictCountingSource(file);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         var beforeLoading = source.BytesRead;
         var stream = document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required();
 
@@ -357,7 +357,7 @@ public class StreamLengthTests
         var data = Data(length);
         var file = Document((StreamNumber, Stream(data.Length, data, end: new string(' ', spaces) + "endstream")), (6, "(six)"));
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().Data.Length.Should().Be(data.Length);
 
         document.Diagnostics.Should().BeEmpty();
@@ -386,7 +386,7 @@ public class StreamLengthTests
             (6, Stream(5, "world")),
             (7, "(" + new string('p', 30_000) + ")"));
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var stream = document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required();
 
         Encoding.ASCII.GetString(stream.GetRawBytes().Span).Should().Be(data);
@@ -408,7 +408,7 @@ public class StreamLengthTests
         var file = Document((StreamNumber, Stream(5 * Window, data, end: "\n7 0 obj\n(seven)")), (6, "(six)"));
         var seven = Encoding.Latin1.GetString(file).IndexOf("\n7 0 obj", StringComparison.Ordinal) + 1;
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().Data.Length.Should().Be(data.Length + 1);
 
         document.Diagnostics.Should().ContainSingle().Which.Message.Should().Be(
@@ -434,7 +434,7 @@ public class StreamLengthTests
         var zerosEnd = (int)DataStartOf(file, 7) + 20;
         Array.Clear(file, dataStart + (2 * Window), zerosEnd - (dataStart + (2 * Window)));
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         document.GetObject(new PdfObjectId(6)).Should().BeSameAs(PdfNull.Instance);
         document.WasRepaired.Should().BeTrue("object 6 is nowhere near where the index places it");
         var stream = document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required();
@@ -458,7 +458,7 @@ public class StreamLengthTests
             .WithObject(6, Stream(5, "hello"))
             .BuildClassic(rootNumber: 1, includeXRef: false);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         document.WasRepaired.Should().BeTrue();
         var stream = document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required();
 
@@ -480,7 +480,7 @@ public class StreamLengthTests
         var twelve = HeaderOf(file, 12);
         var dataStart = DataStartOf(file, StreamNumber);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var stream = document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required();
 
         stream.Data.Length.Should().Be(data.Length + "\nendstreax".Length);
@@ -530,7 +530,7 @@ public class StreamLengthTests
         file.Table(7, rows, "/Size 7 /Root 1 0 R");
         var bytes = file.Bytes;
 
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().Data.Length.Should().Be(data.Length);
 
         document.Reader.TryGetStreamLengthFault(StreamNumber, out var fault).Should().BeTrue();
@@ -561,7 +561,7 @@ public class StreamLengthTests
         rows[7] = file.Object(7, "(seven)");
         file.Table(8, rows, "/Size 8 /Root 1 0 R");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().RawLength.Should().Be(data.Length);
 
         document.Diagnostics.Where(d => d.Code == PdfDiagnosticCodes.StreamLengthInvalid).Should().ContainSingle().Which.Message.Should().Be(
@@ -625,7 +625,7 @@ public class StreamLengthTests
             };
         }
 
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var stream = document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required();
 
         document.Reader.TryGetStreamLengthFault(StreamNumber, out var fault).Should().BeTrue();
@@ -678,7 +678,7 @@ public class StreamLengthTests
         bytes[rows[7]] = 0;
         bytes[rows[7] + 1] = (byte)'X';
 
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().RawLength.Should().Be((int)(rows[6] - dataStart));
 
         document.Reader.TryGetStreamLengthFault(StreamNumber, out var fault).Should().BeTrue();
@@ -720,7 +720,7 @@ public class StreamLengthTests
         var bytes = EndObjAfterLine(data, between, shifted ? between.Length - "\r\nendstream\r".Length : 0, out var six);
         var dataStart = DataStartOf(bytes, StreamNumber);
 
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var stream = document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required();
 
         Encoding.ASCII.GetString(stream.GetRawBytes().Span).Should().Be(data);
@@ -755,7 +755,7 @@ public class StreamLengthTests
         var file = EndObjAfterLine(data, between, 0, out _);
         var dataStart = DataStartOf(file, StreamNumber);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().RawLength.Should().Be(taken);
 
         document.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCodes.StreamTruncated);
@@ -782,13 +782,13 @@ public class StreamLengthTests
         using var source = new ShortCountSource(file, (offset, held) => offset == declaredEnd && held == between.Length ? held - 1 : held);
         long wholeSpent;
 
-        using (var whole = PdfDocument.Open(file))
+        using (var whole = new PdfReader().Open(file))
         {
             whole.GetObject(new PdfObjectId(StreamNumber));
             wholeSpent = whole.Reader.EndStreamSearchBytes;
         }
 
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().RawLength.Should().Be(taken);
 
         document.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCodes.StreamTruncated);
@@ -839,7 +839,7 @@ public class StreamLengthTests
         rows[StreamNumber] = DataStartOf(bytes, StreamNumber) + 10;
         file.Table(7, rows, "/Size 7 /Root 1 0 R");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().Data.Length.Should().Be(data.Length);
 
         document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.StreamTruncated).Which.Message.Should().Be(
@@ -858,7 +858,7 @@ public class StreamLengthTests
         var data = Data(1302);
         var bytes = ZerosOverObjectSix(data, shift, out var rows);
 
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().Data.Length.Should().Be(data.Length);
 
         document.Reader.TryGetStreamLengthFault(StreamNumber, out var fault).Should().BeTrue();
@@ -879,7 +879,7 @@ public class StreamLengthTests
         var bytes = ZerosOverObjectSix(data, -400, out var rows);
         var dataStart = DataStartOf(bytes, StreamNumber);
 
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().Data.Length.Should().Be((int)(rows[6] - dataStart));
 
         document.Reader.TryGetStreamLengthFault(StreamNumber, out var fault).Should().BeTrue();
@@ -899,7 +899,7 @@ public class StreamLengthTests
         var dataStart = DataStartOf(bytes, StreamNumber);
         using var source = new ShortCountSource(bytes, (offset, held) => offset == rows[6] + PdfObjectParser.EndObjLookahead ? 0 : held);
 
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().RawLength.Should().Be((int)(rows[6] - dataStart));
 
         document.Reader.TryGetStreamLengthFault(StreamNumber, out var fault).Should().BeTrue();
@@ -967,7 +967,7 @@ public class StreamLengthTests
             "% erased\n"u8.CopyTo(bytes.AsSpan((int)six));
         }
 
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().Data.Length.Should().Be(data.Length);
 
         document.Reader.TryGetStreamLengthFault(StreamNumber, out var fault).Should().BeTrue();
@@ -999,7 +999,7 @@ public class StreamLengthTests
         var dataStart = DataStartOf(bytes, StreamNumber);
         Array.Clear(bytes, (int)dataStart + 1500, (int)(rows[6] + pastRow - dataStart - 1500));
 
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().Data.Length.Should().Be((int)(rows[6] - dataStart));
 
         document.Reader.TryGetStreamLengthFault(StreamNumber, out var fault).Should().BeTrue();
@@ -1033,7 +1033,7 @@ public class StreamLengthTests
         rows[8] = spaces + 2;
         file.Table(9, rows, "/Size 9 /Root 1 0 R");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().Data.Length.Should().Be(data.Length);
 
         document.Reader.EndStreamSearchBytes.Should().BeLessThanOrEqualTo(2 * 1050);
@@ -1070,7 +1070,7 @@ public class StreamLengthTests
         file.Table(9, rows, "/Size 9 /Root 1 0 R");
         using var source = new OffsetCountingSource(file.Bytes);
 
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().RawLength.Should().Be(301);
         document.GetObject(new PdfObjectId(8)).AsStream().Required().RawLength.Should().Be(before + 10);
 
@@ -1099,7 +1099,7 @@ public class StreamLengthTests
         var bytes = file.Bytes;
         Array.Clear(bytes, (int)rows[6], PdfFileReader.EndStreamSearchChunk);
 
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().Data.Length.Should().Be(data.Length);
 
         document.Reader.EndStreamSearchBytes.Should().BeLessThan(PdfObjectParser.EndObjLookahead);
@@ -1125,7 +1125,7 @@ public class StreamLengthTests
         var bytes = file.Bytes;
         Array.Clear(bytes, (int)rows[6], PdfFileReader.EndStreamSearchChunk);
 
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().Data.Length.Should().Be(data.Length);
 
         document.Reader.EndStreamSearchBytes.Should().BeLessThan(PdfObjectParser.EndObjLookahead);
@@ -1142,7 +1142,7 @@ public class StreamLengthTests
         var row = probe.Length - 20;
         var length = row + 10 - DataStartOf(probe, StreamNumber);
 
-        using var document = PdfDocument.Open(Written(data, row, length));
+        using var document = new PdfReader().Open(Written(data, row, length));
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().RawLength.Should().Be((int)length);
 
         document.Reader.TryGetStreamLengthFault(StreamNumber, out var fault).Should().BeTrue();
@@ -1175,7 +1175,7 @@ public class StreamLengthTests
         var data = Data(300);
         var row = Written(data, 0).Length;
 
-        using var document = PdfDocument.Open(Written(data, row));
+        using var document = new PdfReader().Open(Written(data, row));
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().Data.Length.Should().Be(data.Length);
 
         document.Reader.TryGetStreamLengthFault(StreamNumber, out var fault).Should().BeTrue();
@@ -1212,7 +1212,7 @@ public class StreamLengthTests
         };
         file.Table(6, rows, "/Size 6 /Root 1 0 R");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().RawLength.Should().Be(2);
     }
 
@@ -1230,9 +1230,9 @@ public class StreamLengthTests
         var data = Data(3 * Window);
         var file = EndObjAfterLine(data, between, 0, out _);
         var declaredEnd = DataStartOf(file, StreamNumber) + data.Length;
-        using var whole = PdfDocument.Open(file);
-        using var none = PdfDocument.Open(
-            new ShortCountSource(file, (offset, held) => offset == declaredEnd && held == between.Length ? 0 : held), options: null, ownsSource: true);
+        using var whole = new PdfReader().Open(file);
+        using var none = new PdfReader().Open(
+            new ShortCountSource(file, (offset, held) => offset == declaredEnd && held == between.Length ? 0 : held), ownsSource: true);
 
         foreach (var document in (PdfDocument[])[whole, none])
         {
@@ -1261,7 +1261,7 @@ public class StreamLengthTests
         rows[7] = file.Object(7, "(seven)");
         file.Table(8, rows, "/Size 8 /Root 1 0 R");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().RawLength.Should().Be(data.Length);
 
         document.Reader.EndStreamSearchBytes.Should().BeGreaterThanOrEqualTo(2L * (data.Length - Window));
@@ -1280,7 +1280,7 @@ public class StreamLengthTests
         var declaredEnd = DataStartOf(file, StreamNumber) + data.Length;
         using var source = new ShortCountSource(file, (offset, held) => offset == declaredEnd && held == Between.Length ? held - 1 : held);
 
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().RawLength.Should().Be(data.Length);
 
         source.ShortReads.Should().Be(0);
@@ -1299,7 +1299,7 @@ public class StreamLengthTests
         var file = Written(length, place);
         using var source = new ShortCountSource(file, (offset, held) => offset == place - 1 && held == PdfObjectParser.EndObjLookahead + 1 ? held - 1 : held);
 
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().RawLength.Should().Be(length);
 
         source.ShortReads.Should().Be(0);
@@ -1336,7 +1336,7 @@ public class StreamLengthTests
         var seven = HeaderOf(file, 7);
         using var source = new ShortCountSource(file, (offset, held) => offset == seven && held == PdfObjectParser.EndObjLookahead ? held - 1 : held);
 
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().RawLength.Should().Be(50);
 
         source.ShortReads.Should().Be(0);
@@ -1392,7 +1392,7 @@ public class StreamLengthTests
             file.Table(8, rows, "/Size 8 /Root 1 0 R");
         }
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().RawLength.Should().Be(endsFile ? 200 : 100);
     }
 
@@ -1411,7 +1411,7 @@ public class StreamLengthTests
         using var source = new StrictCountingSource(file);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 512 } };
 
-        using var document = PdfDocument.Open(source, options, ownsSource: false);
+        using var document = new PdfReader(options).Open(source, ownsSource: false);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().RawLength.Should().Be(50);
 
         document.Reader.TryGetStreamLengthFault(StreamNumber, out var fault).Should().BeTrue();
@@ -1458,7 +1458,7 @@ public class StreamLengthTests
         file.Table(8, rows, "/Size 8 /Root 1 0 R");
         using var source = new ShortCountSource(file.Bytes, (offset, held) => offset == nine - 1 && held == PdfObjectParser.EndObjLookahead + 1 ? 3 : held);
 
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().RawLength.Should().Be(600);
 
         source.ShortReads.Should().Be(1);
@@ -1485,7 +1485,7 @@ public class StreamLengthTests
         file.Table(8, rows, "/Size 8 /Root 1 0 R");
         using var source = new ShortCountSource(file.Bytes, (offset, held) => offset == spelled - 1 && held == PdfObjectParser.EndObjLookahead + 1 ? 3 : held);
 
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().RawLength.Should().Be(50);
 
         document.Reader.TryGetStreamLengthFault(StreamNumber, out var fault).Should().BeTrue();
@@ -1502,7 +1502,7 @@ public class StreamLengthTests
         const int Streams = 10;
         var file = NestedStreamsLeavingTheSearchesAFewBytes(
             Streams, "13 0 obj\n<< /Length 100000 >>\nstream\n" + Data(3 * Window), Data(500) + "\n", "15 0 obj\n(fifteen)\nendobj\n");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         for (var number = 3; number <= Streams + 2; number++)
         {
@@ -1528,7 +1528,7 @@ public class StreamLengthTests
         var file = NestedStreamsLeavingTheSearchesAFewBytes(
             Streams, "13 0 obj\n<< /Length 50 >>\nstream\n" + Data(300), Data(300) + "\nendstream\nendobj\n", "15 0 obj\n(fifteen)\nendobj\n");
         using var source = new StrictCountingSource(file);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
 
         for (var number = 3; number <= Streams + 2; number++)
         {
@@ -1556,7 +1556,7 @@ public class StreamLengthTests
             "15 0 obj\n(fifteen)\nendobj\n",
             "16 0 obj\n<< /Length 50 >>\nstream\n" + Data(3 * Window) + "\nendobj\n",
             "17 0 obj\n(seventeen)\nendobj\n");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         for (var number = 3; number <= Streams + 3; number++)
         {
@@ -1585,7 +1585,7 @@ public class StreamLengthTests
             new string(' ', 200) + Data(50) + "\nendobj\n",
             "16 0 obj\n(sixteen)\nendobj\n");
         using var source = new StrictCountingSource(file);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
 
         for (var number = 3; number <= Streams + 3; number++)
         {
@@ -1618,7 +1618,7 @@ public class StreamLengthTests
         rows[7] = file.Object(7, "(" + new string('p', 2 * PdfFileReader.EndStreamSearchChunk) + ")");
         file.Table(8, rows, "/Size 8 /Root 1 0 R");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().Data.Length.Should().Be(data.Length);
 
         document.Reader.TryGetStreamLengthFault(StreamNumber, out var fault).Should().BeTrue();
@@ -1640,7 +1640,7 @@ public class StreamLengthTests
         var row = Written(data, 0, blank, run).Length - back;
         var bytes = Written(data, row, blank, run);
 
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().Data.Length.Should().Be(data.Length);
 
         document.Reader.TryGetStreamLengthFault(StreamNumber, out var fault).Should().BeTrue();
@@ -1688,7 +1688,7 @@ public class StreamLengthTests
         file.Table(7, rows, "/Size 7 /Root 1 0 R");
         var source = new CutShortSource(file.Bytes);
 
-        using var document = PdfDocument.Open(source, options: null, ownsSource: true);
+        using var document = new PdfReader().Open(source, ownsSource: true);
         source.CutAt((int)blank + 100);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().Data.Length.Should().Be(data.Length);
 
@@ -1738,7 +1738,7 @@ public class StreamLengthTests
 
         file.Table(10 + missing, rows, Invariant($"/Size {10 + missing} /Root 1 0 R"));
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var stream = document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required();
 
         stream.Data.Length.Should().Be(stopsAtRow ? (int)(placed - dataStart) : data.Length + 100);
@@ -1810,7 +1810,7 @@ public class StreamLengthTests
             (6, "(" + new string('p', 2000) + ")"));
         var dataStart = DataStartOf(file, StreamNumber);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var stream = document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required();
 
         document.Reader.TryGetStreamLengthFault(StreamNumber, out var fault).Should().BeTrue();
@@ -1853,7 +1853,7 @@ public class StreamLengthTests
             Rewrite(file, 6, header + "12 0 obj".Length);
         }
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().Data.Length.Should().Be((int)(header - dataStart), "the data runs to the header");
 
         document.Reader.TryGetStreamLengthFault(StreamNumber, out var fault).Should().BeTrue();
@@ -1878,7 +1878,7 @@ public class StreamLengthTests
         };
         file.Table(3, rows, "/Size 3 /Root 1 0 R");
         var bytes = file.Bytes;
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var provider = (IPdfStreamDataProvider)document.Reader;
 
         var search = provider.FindEndStream(
@@ -1901,7 +1901,7 @@ public class StreamLengthTests
         // the header or the first read of the file past them does, the parser holding none of the data.
         const string Head = "12 0 obj\nendobj\n";
         byte[] file = [.. Encoding.ASCII.GetBytes(Head), .. Document()];
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var provider = (IPdfStreamDataProvider)document.Reader;
         ReadOnlySpan<byte> buffered = held ? file.AsSpan(0, Head.Length) : [];
 
@@ -1952,7 +1952,7 @@ public class StreamLengthTests
                     (StreamNumber, Stream(length + 400, data, end: "\n" + text + "\nendstream", width: 7)),
                     (6, "(" + new string('p', 2000) + ")"));
 
-                using var document = PdfDocument.Open(file);
+                using var document = new PdfReader().Open(file);
                 var stream = document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required();
 
                 var because = Invariant($"the text starts {at - edge} bytes from the edge at {edge}");
@@ -2009,7 +2009,7 @@ public class StreamLengthTests
             (6, "(" + new string('p', 2000) + ")"));
         var dataStart = DataStartOf(file, StreamNumber);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var stream = document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required();
 
         document.Reader.TryGetStreamLengthFault(StreamNumber, out var fault).Should().BeTrue();
@@ -2081,7 +2081,7 @@ public class StreamLengthTests
         var options = maxObjectLength is { } most
             ? PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxObjectLength = most } }
             : PdfReaderOptions.Default;
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
         int[] first = rebuiltFirst ? [8, 50] : [50, 8];
 
         foreach (var number in first.Concat(Enumerable.Range(10, 29)))
@@ -2146,7 +2146,7 @@ public class StreamLengthTests
 
             """));
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().Data.Length.Should().Be(data.Length);
 
         document.Reader.IsEndObjMissing(StreamNumber, out _).Should().Be(missing);
@@ -2188,7 +2188,7 @@ public class StreamLengthTests
 
             """));
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().Data.Length.Should().Be(data.Length);
 
         document.Reader.TryGetStreamLengthFault(StreamNumber, out var fault).Should().BeTrue();
@@ -2207,7 +2207,7 @@ public class StreamLengthTests
         var data = Data(3 * Window);
         var file = Document((StreamNumber, Stream(data.Length, data, end: "\nendstream" + new string(' ', 200) + next + "(unwritten)")));
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().Data.Length.Should().Be(data.Length);
 
         document.Reader.IsEndObjMissing(StreamNumber, out _).Should().Be(missing);
@@ -2222,7 +2222,7 @@ public class StreamLengthTests
             "%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n" +
             Invariant($"5 0 obj\n<< /Length {data.Length} >>\nstream\n{data}\nendstream"));
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().Data.Length.Should().Be(data.Length);
 
         document.Reader.IsEndObjMissing(StreamNumber, out _).Should().BeTrue();
@@ -2245,7 +2245,7 @@ public class StreamLengthTests
         var file = Document((StreamNumber, Stream(length, data, width: 4)), (6, "(" + new string('p', 2 * Window) + ")"));
 
         using var source = new StrictCountingSource(file);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         var beforeLoading = source.BytesRead;
 
         var stream = document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required();
@@ -2267,7 +2267,7 @@ public class StreamLengthTests
         var file = Document((StreamNumber, Stream(data.Length, data)), (6, "(" + new string('p', 4 * Window) + ")"));
 
         using var source = new StrictCountingSource(file);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         var beforeLoading = source.BytesRead;
 
         var stream = document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required();
@@ -2297,7 +2297,7 @@ public class StreamLengthTests
         static long Read(byte[] file, out PdfDiagnostics diagnostics)
         {
             using var source = new StrictCountingSource(file);
-            using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+            using var document = new PdfReader().Open(source, ownsSource: false);
             var beforeLoading = source.BytesRead;
 
             document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().Data.Length.Should().Be(4096);
@@ -2324,7 +2324,7 @@ public class StreamLengthTests
         var file = Document([.. objects]);
 
         using var source = new StrictCountingSource(file);
-        using var document = PdfDocument.Open(source, PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }, ownsSource: false);
+        using var document = new PdfReader(PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }).Open(source, ownsSource: false);
         var first = document.GetObject(new PdfObjectId(StreamNumber));
 
         for (var number = 10; number < 80; number++)
@@ -2360,7 +2360,7 @@ public class StreamLengthTests
         var dataStart = DataStartOf(file, StreamNumber);
 
         using var source = new LoggingSource(file);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         source.Forget();
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required();
 
@@ -2392,7 +2392,7 @@ public class StreamLengthTests
         var dataStart = DataStartOf(file, 8);
 
         using var source = new LoggingSource(file);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         source.Forget();
 
         document.GetObject(new PdfObjectId(7)).Should().BeOfType<PdfString>();
@@ -2441,7 +2441,7 @@ public class StreamLengthTests
 
         var file = Document([.. objects]);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var stream = document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required();
 
         Encoding.ASCII.GetString(stream.GetRawBytes().Span).Should().Be("hello");
@@ -2468,7 +2468,7 @@ public class StreamLengthTests
         // A name gives itself any byte through #xx: the message writes them back that way, and holds none (#159).
         var file = Document((StreamNumber, "<< /Length /X#0Aforged#20line#1B#9B >>\nstream\nhello\nendstream"));
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         _ = document.GetObject(new PdfObjectId(StreamNumber));
 
         var diagnostic = document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.StreamLengthInvalid).Which;
@@ -2492,7 +2492,7 @@ public class StreamLengthTests
             builder.WithObject(number, "(filler)");
         }
 
-        using var document = PdfDocument.Open(builder.BuildWithXRefStream(rootNumber: 1, compressedObjects: [2, 3]), PdfReaderOptions.Default with { ObjectCacheCapacity = 64 });
+        using var document = new PdfReader(PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }).Open(builder.BuildWithXRefStream(rootNumber: 1, compressedObjects: [2, 3]));
 
         for (var round = 0; round < 3; round++)
         {
@@ -2516,7 +2516,7 @@ public class StreamLengthTests
         Encoding.ASCII.GetBytes("9999999999").CopyTo(file, row);
         Array.Clear(file, (int)HeaderOf(file, 6), "6 0 obj".Length);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required();
 
         document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.StreamLengthInvalid)
@@ -2538,7 +2538,7 @@ public class StreamLengthTests
         var end = text.IndexOf(" >>", dictionary, StringComparison.Ordinal);
         text = text[..dictionary] + "/Length 5 0 R".PadRight(end - dictionary) + text[end..];
 
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text));
+        using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(text));
         document.GetObject(new PdfObjectId(7)).Should().BeOfType<PdfStream>();
 
         document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.StreamLengthInvalid)
@@ -2587,7 +2587,7 @@ public class StreamLengthTests
             Invariant($"5 0 obj\n<< /Length {data.Length} >>\nstream\n{data}\r\n\n\nendobj \n6 0 obj\n(six)\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n"));
         var dataStart = DataStartOf(file, StreamNumber);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().Data.Length.Should().Be(data.Length);
 
         var diagnostic = document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.StreamTruncated).Which;
@@ -2616,7 +2616,7 @@ public class StreamLengthTests
         var dataStart = DataStartOf(file, StreamNumber);
         var rest = file.Length - dataStart;
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().Data.Length.Should().Be((int)rest);
 
         var diagnostic = document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.StreamTruncated).Which;
@@ -2635,7 +2635,7 @@ public class StreamLengthTests
             "%PDF-1.7\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [] /Count 0 >> endobj\n" +
             Invariant($"5 0 obj << /Length 20000 >>\nstream\n{data}"));
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().Data.Length.Should().Be(data.Length);
 
         document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.StreamTruncated)
@@ -2660,7 +2660,7 @@ public class StreamLengthTests
         var file = Document((StreamNumber, "<< >>\nstream\n" + Data(3 * Window) + "\nendstream"));
         var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxObjectLength = Window } };
 
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().Data.Length.Should().Be(3 * Window);
 
         document.Diagnostics.Should().ContainSingle().Which.Message.Should().Be(
@@ -2681,7 +2681,7 @@ public class StreamLengthTests
         var file = Document((StreamNumber, dictionary + "\n" + Data(100) + "\nendstream"));
         var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 - "eam".Length } };
 
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
         document.GetObject(new PdfObjectId(StreamNumber));
 
         document.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCodes.LimitObject);
@@ -2705,7 +2705,7 @@ public class StreamLengthTests
         var seven = text.LastIndexOf(Invariant($"{text.LastIndexOf("\n7 0 obj", StringComparison.Ordinal) + 1:D10} 00000 n"), StringComparison.Ordinal);
         Encoding.ASCII.GetBytes("0000000009").CopyTo(file, seven);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         document.GetObject(new PdfObjectId(StreamNumber));
         document.Reader.TryGetStreamLengthFault(StreamNumber, out _).Should().BeTrue("the chain places the copy whose length is wrong");
 
@@ -2737,7 +2737,7 @@ public class StreamLengthTests
         built.CopyTo(file, Junk);
         var next = HeaderOf(file, 6);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var stream = document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required();
 
         document.Reader.HeaderOffset.Should().Be(Junk);
@@ -2770,7 +2770,7 @@ public class StreamLengthTests
         var row = Encoding.Latin1.GetString(file).LastIndexOf(Invariant($"{header:D10} 00000 n"), StringComparison.Ordinal);
         Encoding.ASCII.GetBytes(Invariant($"{header + 200:D10}")).CopyTo(file, row);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var stream = document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required();
 
         stream.Data.Length.Should().Be(data.Length);
@@ -2825,7 +2825,7 @@ public class StreamLengthTests
             """));
 
         using var source = new LoggingSource(file);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         source.Forget();
 
         document.GetObject(new PdfObjectId(3)).Should().BeSameAs(PdfNull.Instance);
@@ -2867,7 +2867,7 @@ public class StreamLengthTests
         Rewrite(file, 8, 9);
         var seven = HeaderOf(file, 7);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         if (rebuiltFirst)
         {
@@ -2905,7 +2905,7 @@ public class StreamLengthTests
         var row = Encoding.Latin1.GetString(file).LastIndexOf(Invariant($"{header:D10} 00000 n"), StringComparison.Ordinal);
         Encoding.ASCII.GetBytes(Invariant($"{header + 1:D10}")).CopyTo(file, row);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         if (nextReadFirst)
         {
@@ -2944,7 +2944,7 @@ public class StreamLengthTests
         var dataStart = DataStartOf(file, StreamNumber);
 
         using var source = new LoggingSource(file);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         source.Forget();
 
         document.Reader.ChainIndex.Should().BeNull("no index was written");
@@ -2980,7 +2980,7 @@ public class StreamLengthTests
         var data = Data(3 * Window);
         var file = LengthObjectOffItsEntry(data, out var tenAt);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCodes.XRefOffsetAdjusted && d.Position == tenAt);
         document.Reader.ChainIndex.Should().NotBeSameAs(document.Reader.Index, "correcting object 10's entry copied the index first");
         document.Reader.ChainIndex!.TryGet(10, out var written).Should().BeTrue();
@@ -3020,7 +3020,7 @@ public class StreamLengthTests
             var data = Data(length);
             var file = Document((StreamNumber, Stream(length - 100, data, end: endOfLine + "endstream", width: 7)));
 
-            using var document = PdfDocument.Open(file);
+            using var document = new PdfReader().Open(file);
             var stream = document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required();
 
             stream.Data.Length.Should().Be(length, Invariant($"the keyword starts {keyword - firstReadEnd} bytes from the edge"));
@@ -3038,7 +3038,7 @@ public class StreamLengthTests
         var (file, head) = NestedStreams(Streams, Declared);
 
         using var source = new StrictCountingSource(file);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         var opened = source.BytesRead;
 
         for (var number = 3; number <= Streams + 2; number++)
@@ -3081,7 +3081,7 @@ public class StreamLengthTests
         var readFifth = staleRow && !reading.StartsWith("in order", StringComparison.Ordinal);
         var gap = reading.Contains("white space", StringComparison.Ordinal) ? 2 * PdfObjectParser.EndObjLookahead : 1;
         var file = HostileInputTests.Overlapping(Streams, filler: 100_000, staleRow: staleRow, headerGap: gap, lead: " ");
-        using var document = PdfDocument.Open(file, PdfReaderOptions.Default with { ObjectCacheCapacity = 64 });
+        using var document = new PdfReader(PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }).Open(file);
         int[] order = readFifth ? [0, 1, 2, 3, Streams - 1, .. Enumerable.Range(4, Streams - 5)] : [.. Enumerable.Range(0, Streams)];
         var streams = new PdfStream[Streams];
 
@@ -3187,7 +3187,7 @@ public class StreamLengthTests
         };
         var gap = rows.EndsWith("obj lies past a first read", StringComparison.Ordinal) ? 2 * PdfObjectParser.EndObjLookahead : 1;
         var file = HostileInputTests.Overlapping(Streams, filler: 100_000, headerGap: gap, lead: lead, rowShift: rowShift, decoys: decoys, decoyAt: decoyAt);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var streams = Enumerable.Range(0, Streams).Select(k => document.GetObject(new PdfObjectId(3 + k)).AsStream().Required()).ToArray();
 
         var first = Array.FindIndex(streams, stream => stream.Data.Length != stream.Dictionary.GetInteger(PdfName.Length));
@@ -3217,7 +3217,7 @@ public class StreamLengthTests
         // before the reader counts, the next four keep their data whole; past it, each one's data ends at object 9, nearly
         // all of it, until what they so keep totals four times the file: four of them; the others read empty (#280).
         var file = HostileInputTests.NestedInStrings(20, 100_000, placedFromEnd: 100);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var placed = file.AsSpan().IndexOf("\n9 0 obj"u8) + 1;
         var kept = new List<string>();
 
@@ -3241,7 +3241,7 @@ public class StreamLengthTests
         var file = HostileInputTests.NestedInStrings(20, 100_000, placedFromEnd: 100);
         var placed = file.AsSpan().IndexOf("\n9 0 obj"u8) + 1;
         var source = new CutShortSource(file);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: true);
+        using var document = new PdfReader().Open(source, ownsSource: true);
 
         for (var number = 10; number < 18; number++)
         {
@@ -3272,7 +3272,7 @@ public class StreamLengthTests
     /// <summary>Reads streams 10 to 29 of <paramref name="file"/> in turn, and gives the length of each one's data.</summary>
     private static List<int> DataLengths(byte[] file)
     {
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var lengths = new List<int>();
 
         for (var number = 10; number < 30; number++)
@@ -3308,7 +3308,7 @@ public class StreamLengthTests
         }
 
         file.Table(75, rows, "/Size 75 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes, PdfReaderOptions.Default with { ObjectCacheCapacity = 64 });
+        using var document = new PdfReader(PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }).Open(file.Bytes);
         PdfStream? last = null;
 
         for (var pass = 0; pass < 8; pass++)
@@ -3346,7 +3346,7 @@ public class StreamLengthTests
         }
 
         file.Table(63, rows, "/Size 63 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes, PdfReaderOptions.Default with { ObjectCacheCapacity = 16 });
+        using var document = new PdfReader(PdfReaderOptions.Default with { ObjectCacheCapacity = 16 }).Open(file.Bytes);
         long parsed = 0;
 
         for (var pass = 0; pass < 10; pass++)
@@ -3385,7 +3385,7 @@ public class StreamLengthTests
         }
 
         file.Table(63, rows, "/Size 63 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes, PdfReaderOptions.Default with { ObjectCacheCapacity = 16 });
+        using var document = new PdfReader(PdfReaderOptions.Default with { ObjectCacheCapacity = 16 }).Open(file.Bytes);
         long parsed = 0;
 
         for (var pass = 0; pass < 20; pass++)
@@ -3416,7 +3416,7 @@ public class StreamLengthTests
         // where it ended, and nothing is said again (#280).
         var file = HostileInputTests.NestedInStrings(20, 100_000, placedFromEnd: 100, entries: "/Prev 1 0 R");
         var placed = file.AsSpan().IndexOf("\n9 0 obj"u8) + 1;
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         for (var number = 11; number < 22; number++)
         {
@@ -3446,7 +3446,7 @@ public class StreamLengthTests
         // stream 10 again, which ends there again and says so: once (#280).
         var file = NestedInStringsWithAnUnindexedLength(20, 100_000, placedFromEnd: 100);
         var placed = file.AsSpan().IndexOf("\n9 0 obj"u8) + 1;
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         for (var number = 11; number < 22; number++)
         {
@@ -3528,7 +3528,7 @@ public class StreamLengthTests
         // reads it whole whatever rows it holds (#387).
         const int Streams = 200;
         var file = HostileInputTests.NestedInStrings(Streams, 1024 * 1024, shortBy: 1, lengthDigits: 7);
-        using var document = PdfDocument.Open(file, PdfReaderOptions.Default with { ObjectCacheCapacity = 4 });
+        using var document = new PdfReader(PdfReaderOptions.Default with { ObjectCacheCapacity = 4 }).Open(file);
         var first = Read();
         var again = Read();
         Read();
@@ -3560,7 +3560,7 @@ public class StreamLengthTests
         // reported before (#280).
         var file = NestedInStringsWithALengthRedefined(20, 100_000, placedFromEnd: 100);
         var placed = file.AsSpan().IndexOf("\n9 0 obj"u8) + 1;
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var first = document.GetObject(new PdfObjectId(10)).AsStream().Required();
 
         for (var number = 11; number < 22; number++)
@@ -3659,7 +3659,7 @@ public class StreamLengthTests
         // ends at stream 10's header, the first place an index gives inside it past 5's own entries — the chain's row, and
         // the rebuilt index's definition, which follows 6's there with nothing between (#280).
         var (file, dataStart, declared, again, nested) = ObjectStreamTheChainMisplacesBeforeNestedStreams();
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         for (var number = 11; number < 30; number++)
         {
@@ -3746,7 +3746,7 @@ public class StreamLengthTests
         // index is being made. Counted, the lengths would have kept as much as lengths taken unread may past the eighth
         // section, and the rows of the last ones, the catalog's among them, would have read empty (#280).
         var file = OverlappingCrossReferenceStreams(12, 20_000);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.WasRepaired.Should().BeFalse();
         document.Catalog.Required().IsOfType(PdfName.Catalog).Should().BeTrue();
@@ -3838,7 +3838,7 @@ public class StreamLengthTests
         // made for object 10, which, read again, keeps its data (#280).
         var file = HeadersOnOneCommentLineWithALengthRedefined(12, 100_000);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 1 } };
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
         var read = Enumerable.Range(10, 12).Select(number => document.GetObject(new PdfObjectId(number)).AsStream().Required().Data.Length).ToList();
 
         document.GetObject(new PdfObjectId(4));
@@ -3899,7 +3899,7 @@ public class StreamLengthTests
         var kept = (int)(placed - start);
         var padding = Enumerable.Range(1000, kept).First(pad => 4L * (bytes.Length + pad) % kept == 0);
         (bytes, start, placed) = Build(padding);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var provider = (IPdfStreamDataProvider)document.Reader;
         var fits = ((4 * bytes.Length) - kept) / kept;
 
@@ -3942,7 +3942,7 @@ public class StreamLengthTests
         var (bytes, placed) = Build(0);
         (bytes, placed) = Build(bytes.Length - 10);
         using var source = new StrictCountingSource(bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         var provider = (IPdfStreamDataProvider)document.Reader;
 
         provider.TakeUnread(90, 0, 4 * bytes.Length, out _);
@@ -3953,7 +3953,7 @@ public class StreamLengthTests
         var (tail, decoy) = BuildWithTail(0);
         (tail, decoy) = BuildWithTail(tail.Length - 12);
         using var tailSource = new StrictCountingSource(tail);
-        using var tailDocument = PdfDocument.Open(tailSource, options: null, ownsSource: false);
+        using var tailDocument = new PdfReader().Open(tailSource, ownsSource: false);
         var tailProvider = (IPdfStreamDataProvider)tailDocument.Reader;
         tailProvider.TakeUnread(90, 0, 4 * tail.Length, out _);
         tailProvider.TakeUnread(91, 0, 4 * tail.Length, out _);
@@ -4011,7 +4011,7 @@ public class StreamLengthTests
         file.Raw(new string(' ', 1000));
         file.Table(5, rows, "/Size 5 /Root 1 0 R /Prev 1 0 R");
         var bytes = file.Bytes;
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var provider = (IPdfStreamDataProvider)document.Reader;
         document.GetObject(new PdfObjectId(500)).Should().Be(PdfNull.Instance);
         document.WasRepaired.Should().BeTrue();
@@ -4044,7 +4044,7 @@ public class StreamLengthTests
         file.Table(4, rows, "/Size 4 /Root 1 0 R");
         var bytes = file.Bytes;
         using var source = new StrictCountingSource(bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         var provider = (IPdfStreamDataProvider)document.Reader;
 
         provider.TakeUnread(90, 0, 4 * bytes.Length, out _);
@@ -4072,7 +4072,7 @@ public class StreamLengthTests
         file.Raw(new string(' ', 1000));
         file.Table(9, rows, "/Size 9 /Root 1 0 R");
         var bytes = file.Bytes;
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var provider = (IPdfStreamDataProvider)document.Reader;
         var start = rows[3] + 10;
 
@@ -4104,7 +4104,7 @@ public class StreamLengthTests
         file.Raw(new string(' ', 1000));
         file.Table(5, rows, "/Size 5 /Root 1 0 R");
         var bytes = file.Bytes;
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var provider = (IPdfStreamDataProvider)document.Reader;
         var four = PdfFileReader.UncountedUnreadPasses * bytes.Length;
 
@@ -4143,7 +4143,7 @@ public class StreamLengthTests
         Encoding.ASCII.GetBytes("9999999999").CopyTo(file, eight);
         Encoding.ASCII.GetBytes(Invariant($"{HeaderOf(file, StreamNumber) + 3:D10}")).CopyTo(file, nine);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().Data.Length.Should().Be(data.Length);
 
         document.Reader.TryGetStreamLengthFault(StreamNumber, out var fault).Should().BeTrue();
@@ -4159,7 +4159,7 @@ public class StreamLengthTests
         var data = Data(3 * Window);
         var file = MillionEntries(Size, data);
 
-        using var document = Measure(() => PdfDocument.Open(file));
+        using var document = Measure(() => new PdfReader().Open(file));
 
         var (first, second) = Measure(() => (
             document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required(),
@@ -4188,7 +4188,7 @@ public class StreamLengthTests
             .BuildClassic(rootNumber: 1);
 
         using var source = new StrictCountingSource(file);
-        using var document = PdfDocument.Open(source, PdfReaderOptions.Default, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         var opened = source.BytesRead;
 
         var allocated = GC.GetAllocatedBytesForCurrentThread();
@@ -4214,7 +4214,7 @@ public class StreamLengthTests
             Streams,
             100_000,
             Invariant($"{Streams + 3} 0 obj\n<< /Length {data.Length + 400} >>\nstream\n{data}\n12 % endstream {new string('c', 3 * Window)}\n0 obj\n(twelve)\nendobj\n"));
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         for (var number = 3; number <= Streams + 2; number++)
         {
@@ -4238,7 +4238,7 @@ public class StreamLengthTests
             Streams,
             100_000,
             Invariant($"{Streams + 3} 0 obj\n<< /Length {data.Length + 400} >>\nstream\n{data}\n12 % endstream\n0 obj\n(twelve)\nendobj\n"));
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         for (var number = 3; number <= Streams + 2; number++)
         {
@@ -4263,7 +4263,7 @@ public class StreamLengthTests
             .WithObject(StreamNumber, Invariant($"<< /Length {data.Length + 400} >>\nstream\n{data}\n12 % endstream {new string('c', 3 * Window)}\n0 obj\n(twelve)\nendobj"))
             .BuildClassic(rootNumber: 1);
         var source = new CutShortSource(file);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: true);
+        using var document = new PdfReader().Open(source, ownsSource: true);
 
         source.CutAt((int)HeaderOf(file, StreamNumber) + Window + 100);
         var stream = document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required();
@@ -4285,7 +4285,7 @@ public class StreamLengthTests
             .WithObject(2, "<< /Type /Pages /Kids [] /Count 0 >>")
             .WithObject(StreamNumber, Invariant($"<< /Length {data.Length + 400} >>\nstream\n{data}\n% endstream\n{comments}"))
             .BuildClassic(rootNumber: 1);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var stream = document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required();
 
@@ -4311,7 +4311,7 @@ public class StreamLengthTests
         var file = builder.WithObject(StreamNumber, Invariant($"<< /Length {Length - 100} >>\nstream\n") + Data(Length)).BuildClassic(rootNumber: 1);
 
         using var source = new StrictCountingSource(file);
-        using var document = PdfDocument.Open(source, PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }, ownsSource: false);
+        using var document = new PdfReader(PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }).Open(source, ownsSource: false);
         var opened = source.BytesRead;
 
         var allocated = GC.GetAllocatedBytesForCurrentThread();
@@ -4343,7 +4343,7 @@ public class StreamLengthTests
         var file = Document((StreamNumber, Stream(data.Length - 40, data)), (6, "(" + new string('p', 4 * Window) + ")"));
         var source = new CutShortSource(file);
 
-        using var document = PdfDocument.Open(source, options: null, ownsSource: true);
+        using var document = new PdfReader().Open(source, ownsSource: true);
         source.CutAt((int)DataStartOf(file, StreamNumber) + Window + 100);
         var stream = document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required();
 
@@ -4363,7 +4363,7 @@ public class StreamLengthTests
         var file = Document((StreamNumber, Stream(100_000, data)), (6, "(six)"));
         var source = new CutShortSource(file);
 
-        using var document = PdfDocument.Open(source, options: null, ownsSource: true);
+        using var document = new PdfReader().Open(source, ownsSource: true);
         source.CutAt((int)HeaderOf(file, StreamNumber) + Window + past);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required();
 
@@ -4380,7 +4380,7 @@ public class StreamLengthTests
         var data = Data(3 * Window);
         var text = "%PDF-1.7\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n" +
             "2 0 obj << /Type /Pages /Kids [] /Count 0 >> endobj\n5 0 obj << /Length 99999 >>\nstream\n" + data + "\nendstream";
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text));
+        using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(text));
 
         document.GetObject(new PdfObjectId(5)).AsStream().Required().RawLength.Should().Be(data.Length);
         document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.StreamLengthInvalid)
@@ -4396,7 +4396,7 @@ public class StreamLengthTests
     {
         // GovDocs1's DEA extract, typeset by Distiller 3: its lengths run two bytes past the data, and three of its streams
         // run past the window, where the length was taken as declared.
-        using var document = PdfDocument.Open(Corpus.Read("vendor/opf-format-corpus/distiller3-dea-cfr-damaged.pdf"));
+        using var document = new PdfReader().Open(Corpus.Read("vendor/opf-format-corpus/distiller3-dea-cfr-damaged.pdf"));
 
         var stream = document.GetObject(new PdfObjectId(number)).AsStream().Required();
 
@@ -4444,7 +4444,7 @@ public class StreamLengthTests
         string file, int number, long dataStart, int length, string message)
     {
         var entry = Corpus.Get(file);
-        using var document = PdfDocument.Open(Corpus.Read(file), CorpusOptions(entry));
+        using var document = new PdfReader(CorpusOptions(entry)).Open(Corpus.Read(file));
 
         // Read as the acceptance tests read it: every object, so that a rebuild of the index happens where it does there.
         foreach (var each in document.ObjectNumbers.ToList())
@@ -4466,7 +4466,7 @@ public class StreamLengthTests
         // bytes to the end of the file, through object 5, the table and the trailer (#174).
         const string File = "remote/ipres2017/t02-05-01-014-endstream-keyword-missing.pdf";
         Assert.SkipUnless(Corpus.Paths.Contains(File), $"{File} is a remote document this machine did not fetch");
-        using var document = PdfDocument.Open(Corpus.Read(File), CorpusOptions(Corpus.Get(File)));
+        using var document = new PdfReader(CorpusOptions(Corpus.Get(File))).Open(Corpus.Read(File));
 
         foreach (var each in document.ObjectNumbers.ToList())
         {
@@ -4790,7 +4790,7 @@ public class StreamLengthTests
         // Its data starts where the file ends, holding nothing, as with the line feed after the keyword (#174).
         var text = "%PDF-1.7\n1 0 obj << /Type /Catalog /Pages 2 0 R /Metadata 5 0 R >> endobj\n" +
             "2 0 obj << /Type /Pages /Kids [] /Count 0 >> endobj\n5 0 obj << /Length 10 >>\n" + tail;
-        using var document = PdfDocument.Open(Encoding.ASCII.GetBytes(text));
+        using var document = new PdfReader().Open(Encoding.ASCII.GetBytes(text));
 
         document.GetObject(new PdfObjectId(5)).AsStream().Required().RawLength.Should().Be(0);
         document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.StreamTruncated).Which.Message.Should().Be(
@@ -4804,7 +4804,7 @@ public class StreamLengthTests
     {
         // A /Length 7 bytes short ends on the "%" of the data: the rest of the line read as a comment before the endstream,
         // which confirmed the length, and the 7 bytes were lost in silence. A comment counts only after white space.
-        using var document = PdfDocument.Open(OneStream("<< /Length 3 >>\nstream\nabc%\u00e9\u00ff\u0001xyz\nendstream"));
+        using var document = new PdfReader().Open(OneStream("<< /Length 3 >>\nstream\nabc%\u00e9\u00ff\u0001xyz\nendstream"));
 
         document.GetObject(new PdfObjectId(4)).AsStream().Required().RawLength.Should().Be(10);
         document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.StreamLengthInvalid)
@@ -4817,7 +4817,7 @@ public class StreamLengthTests
     public void A_comment_after_white_space_where_the_length_ends_confirms_it(string data)
     {
         // A comment is white space between the data and its endstream (ISO 32000-1, 7.2.3), once white space comes before it.
-        using var document = PdfDocument.Open(OneStream("<< /Length 3 >>\nstream\n" + data));
+        using var document = new PdfReader().Open(OneStream("<< /Length 3 >>\nstream\n" + data));
 
         document.GetObject(new PdfObjectId(4)).AsStream().Required().RawLength.Should().Be(3);
         document.Diagnostics.Should().BeEmpty();
@@ -4828,7 +4828,7 @@ public class StreamLengthTests
     {
         // With no endstream, the endobj after the declared length kept "abc", the comment it skipped lost "%xyz": the endobj
         // after the data ends it instead.
-        using var document = PdfDocument.Open(OneStream("<< /Length 3 >>\nstream\nabc%xyz"));
+        using var document = new PdfReader().Open(OneStream("<< /Length 3 >>\nstream\nabc%xyz"));
 
         document.GetObject(new PdfObjectId(4)).AsStream().Required().RawLength.Should().Be(7);
         document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.StreamTruncated)
@@ -4847,7 +4847,7 @@ public class StreamLengthTests
         // length was kept, or the data took in the endobj. A comment after it is white space (ISO 32000-1, 7.2.3).
         foreach (var length in new[] { 3, 20_000 })
         {
-            using var document = PdfDocument.Open(OneStream(
+            using var document = new PdfReader().Open(OneStream(
                 "<< /Length " + length.ToString(CultureInfo.InvariantCulture) + " >>\nstream\nhello" + tail, endObj: false));
 
             document.GetObject(new PdfObjectId(4)).AsStream().Required().RawLength.Should().Be(5);
@@ -4866,7 +4866,7 @@ public class StreamLengthTests
         // header — none, or a number —, and nothing but an end of line between it and the next object, where the search
         // ends: the bytes the parser holds reach that object, and no header can end past the keyword, which ends the data
         // as the first endstream does (#261).
-        using var document = PdfDocument.Open(OneStream("<< /Length 20000 >>\nstream\nhello\n" + before + "% endstream\n", endObj: false));
+        using var document = new PdfReader().Open(OneStream("<< /Length 20000 >>\nstream\nhello\n" + before + "% endstream\n", endObj: false));
 
         document.GetObject(new PdfObjectId(4)).AsStream().Required().RawLength.Should().Be(("hello\n" + before + "% ").Length);
     }
@@ -4880,7 +4880,7 @@ public class StreamLengthTests
         var file = Document((StreamNumber, Stream(20_000, "hello", end: string.Empty)));
 
         using var source = new StrictCountingSource(file);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         var beforeLoading = source.BytesRead;
 
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().RawLength.Should().Be((int)(file.Length - DataStartOf(file, StreamNumber)));
@@ -4895,7 +4895,7 @@ public class StreamLengthTests
     public void An_endobj_a_token_follows_past_its_comments_ends_no_data(string tail)
     {
         // What follows the endobj past its comments is a token: the endobj is the data's, and the data runs to the next object.
-        using var document = PdfDocument.Open(OneStream("<< /Length 20000 >>\nstream\nhello" + tail, endObj: false));
+        using var document = new PdfReader().Open(OneStream("<< /Length 20000 >>\nstream\nhello" + tail, endObj: false));
 
         document.GetObject(new PdfObjectId(4)).AsStream().Required().RawLength.Should().BeGreaterThan(5);
         document.Diagnostics.Should().NotContain(entry => entry.Message.EndsWith("after 5 bytes.", StringComparison.Ordinal));
@@ -4976,7 +4976,7 @@ public class StreamLengthTests
         var measured = NestedStreams(streams, 100_000, [.. after, Padding(padding, Measured)]).File;
         long spent;
 
-        using (var document = PdfDocument.Open(measured))
+        using (var document = new PdfReader().Open(measured))
         {
             for (var number = 3; number <= streams + 2; number++)
             {
@@ -5024,7 +5024,7 @@ public class StreamLengthTests
         var bytes = file.Bytes;
         var endStream = Encoding.Latin1.GetString(bytes).IndexOf("endstream\n" + follower, (int)rows[3], StringComparison.Ordinal);
         using var source = new OffsetCountingSource(bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
 
         document.GetObject(new PdfObjectId(3)).AsStream().Required().Data.Length.Should().Be(text.Length == 0 ? 0 : 20_000);
         document.Reader.IsEndObjMissing(3, out _).Should().Be(follower != "endobj");
@@ -5040,7 +5040,7 @@ public class StreamLengthTests
         // the data reads empty. What follows its data's start is the body, read whole with the object, but where an object
         // whose data so reads empty ends is unknown, and its endobj is not said to be missing (#280).
         var file = HostileInputTests.HeadersOnOneCommentLine(40, 2000, "/Length 7");
-        using var document = PdfDocument.Open(file, PdfReaderOptions.Default with { ObjectCacheCapacity = 4 });
+        using var document = new PdfReader(PdfReaderOptions.Default with { ObjectCacheCapacity = 4 }).Open(file);
 
         for (var number = 10; number < 50; number++)
         {
@@ -5059,7 +5059,7 @@ public class StreamLengthTests
         // length taken unread, far within what such lengths may keep. Each number keeps the data whole, and the wrong length is
         // said once (#280).
         var file = HostileInputTests.HeadersOnOneCommentLine(3, 1000, "/Length 7");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         for (var number = 10; number < 13; number++)
         {
@@ -5083,7 +5083,7 @@ public class StreamLengthTests
             Streams,
             Invariant($"{Streams + 3} 0 obj\n<< /Length 3 >>\nstream\nabcdef\nendstream{new string(' ', 100)}\nendobj\n"),
             Invariant($"{Streams + 4} 0 obj\n<< /Length 5 >>\nstream\n{new string('y', 20_000)}\nendstream\nendobj\n"));
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         for (var number = 3; number <= Streams + 2; number++)
         {
@@ -5109,7 +5109,7 @@ public class StreamLengthTests
         var file = NestedStreamsLeavingTheSearchesAFewBytes(
             Streams,
             Invariant($"{Streams + 3} 0 obj\n<< /Length 5 >>\nstream\n{new string('y', 20_000)}\nendstream{new string(' ', 100)}\nxyz\nendobj\n"));
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         for (var number = 3; number <= Streams + 2; number++)
         {
@@ -5141,7 +5141,7 @@ public class StreamLengthTests
             100_000,
             Invariant($"{Streams + 3} 0 obj\n<< /Length {Streams + 4} 0 R >>\nstream\n{data}\nendstream\nendobj\n"),
             Invariant($"{Streams + 4} 0 obj\n{new string(' ', 2000)}{data.Length}\nendobj\n"));
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } }).Open(file);
 
         for (var number = 3; number <= Streams + 2; number++)
         {
@@ -5175,7 +5175,7 @@ public class StreamLengthTests
         var limits = guard == "cut"
             ? PdfReaderLimits.Default with { MaxObjectLength = 1024 }
             : PdfReaderLimits.Default with { MaxIndexEntries = Streams + 4 };
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
         for (var number = 3; number <= Streams + 2; number++)
         {
@@ -5201,7 +5201,7 @@ public class StreamLengthTests
         const int Streams = 30;
         const int Declared = 10_000_000;
         var (file, _) = NestedStreams(Streams, Declared);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         for (var number = 3; number <= Streams + 2; number++)
         {
@@ -5235,7 +5235,7 @@ public class StreamLengthTests
         // one byte, which no endstream follows within the bytes read with its object, and keeps it (#241).
         const int Streams = 30;
         var (file, _) = NestedStreams(Streams, 100_000, Invariant($"{Streams + 3} 0 obj\n<< /Length 1 >>\nstream\nX{Data(3 * Window)}\nendobj\n"));
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         for (var number = 3; number <= Streams + 2; number++)
         {
@@ -5259,7 +5259,7 @@ public class StreamLengthTests
         var tail = ") >>\nstream\n";
         var stream = head + new string('p', Window - head.Length - tail.Length) + tail + "X";
         var (file, _) = NestedStreams(Streams, 100_000, stream, Invariant($"{Streams + 4} 0 obj\n(next)\nendobj\n"));
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         for (var number = 3; number <= Streams + 2; number++)
         {
@@ -5282,7 +5282,7 @@ public class StreamLengthTests
         // nothing is placed, reads empty, and says so (#280).
         const int Streams = 30;
         var file = HostileInputTests.NestedInStrings(Streams, 100_000, shortBy: 1);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         for (var number = 10; number < 10 + Streams; number++)
         {
@@ -5315,7 +5315,7 @@ public class StreamLengthTests
         const int Streams = 30;
         var after = Enumerable.Range(Streams + 3, 70).Select(number => Invariant($"{number} 0 obj\n({number})\nendobj\n")).ToArray();
         var (file, _) = NestedStreams(Streams, 10_000_000, after);
-        using var document = PdfDocument.Open(file, PdfReaderOptions.Default with { ObjectCacheCapacity = 64 });
+        using var document = new PdfReader(PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }).Open(file);
 
         for (var number = 3; number <= Streams + 2; number++)
         {
@@ -5362,7 +5362,7 @@ public class StreamLengthTests
 
         file.Table(80, rows, "/Size 80 /Root 1 0 R");
         using var source = new StrictCountingSource(file.Bytes);
-        using var document = PdfDocument.Open(source, PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }, ownsSource: false);
+        using var document = new PdfReader(PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }).Open(source, ownsSource: false);
 
         document.GetObject(new PdfObjectId(4)).AsStream().Required().RawLength.Should().Be(length);
 
@@ -5396,7 +5396,7 @@ public class StreamLengthTests
             "\n" + new string(' ', 100) + "endstreamx\nendobj\n");
         rows[6] = file.Object(6, "(six)");
         file.Table(7, rows, "/Size 7 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.GetObject(new PdfObjectId(4)).AsStream().Required().RawLength.Should().Be(length);
         document.Reader.IsEndObjMissing(4, out _).Should().BeTrue();
@@ -5412,7 +5412,7 @@ public class StreamLengthTests
         const int Length = 9000;
         var text = "%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n" +
             Invariant($"4 0 obj\n<< /Length {Length} >>\nstream\n") + new string('a', Length) + new string(' ', 200) + end;
-        using var document = PdfDocument.Open(Encoding.ASCII.GetBytes(text));
+        using var document = new PdfReader().Open(Encoding.ASCII.GetBytes(text));
 
         document.GetObject(new PdfObjectId(4)).AsStream().Required().RawLength.Should().Be(Length);
 
@@ -5438,7 +5438,7 @@ public class StreamLengthTests
         var unread = Gapped(Streams + 3, new string(' ', 200) + "endstream\nendobj\n", out var length);
         var unseen = Gapped(Streams + 4, new string(' ', 50) + "endstream     endobj\n", out _);
         var (file, _) = NestedStreams(Streams, 100_000, unread, unseen);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         for (var number = 3; number <= Streams + 2; number++)
         {
@@ -5468,7 +5468,7 @@ public class StreamLengthTests
         // and what follows it, its object's endobj, is read from the bytes the search holds, the file not asked there (#296).
         const string Head = "%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n3 0 obj\n<< /Length 7 >>\nstream\n";
         using var source = new GeneratedFile(Head, int.MaxValue, "\nendstream\nendobj\n", HeadersIn(Head, 1, 2, 3));
-        using var document = PdfDocument.Open(source, new PdfReaderOptions { Limits = PdfReaderLimits.Unbounded }, ownsSource: false);
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Unbounded }).Open(source, ownsSource: false);
         var stream = document.GetObject(new PdfObjectId(3)).AsStream().Required();
 
         stream.Data.Length.Should().Be(int.MaxValue);
@@ -5485,7 +5485,7 @@ public class StreamLengthTests
         // leaves where the object ends unknown, not missing (#296).
         const string Head = "%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n3 0 obj\n<< >>\nstream\n";
         using var source = new GeneratedFile(Head, int.MaxValue + 1L, "\nendstream\nendobj\n", HeadersIn(Head, 1, 2, 3));
-        using var document = PdfDocument.Open(source, new PdfReaderOptions { Limits = PdfReaderLimits.Unbounded }, ownsSource: false);
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Unbounded }).Open(source, ownsSource: false);
         var stream = document.GetObject(new PdfObjectId(3)).AsStream().Required();
 
         stream.Data.Length.Should().Be(int.MaxValue);
@@ -5515,7 +5515,7 @@ public class StreamLengthTests
         head.Append("\nobj<< >>stream\n");
         const string Tail = "\nendobj\n4 0 obj\nnull\nendobj\n";
         using var source = new GeneratedFile(head.ToString(), int.MaxValue + 1L, Tail, rows, new() { [4] = Tail.IndexOf("4 0 obj", StringComparison.Ordinal) });
-        using var document = PdfDocument.Open(source, new PdfReaderOptions { Limits = PdfReaderLimits.Unbounded }, ownsSource: false);
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Unbounded }).Open(source, ownsSource: false);
         var lengths = Enumerable.Range(10, 10).Select(number => document.GetObject(new PdfObjectId(number)).AsStream().Required().Data.Length).ToList();
 
         lengths.Should().Equal([.. Enumerable.Repeat(int.MaxValue, 9), 0]);

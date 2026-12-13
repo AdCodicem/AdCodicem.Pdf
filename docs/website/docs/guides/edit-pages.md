@@ -18,7 +18,7 @@ lists what a save reports of the edits.
 ```csharp
 using AdCodicem.Pdf.Documents;
 
-using var document = PdfDocument.Open("scan.pdf");
+using var document = new PdfReader().Open("scan.pdf");
 document.Pages.Rotate(0, 90);
 document.Pages.Rotate(3, -90);
 document.Save("scan-turned.pdf");

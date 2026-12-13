@@ -8,7 +8,10 @@ read first is [`CLAUDE.md`](CLAUDE.md).
 
 ```
 src/
-  AdCodicem.Pdf/            the core: object model, reader, writer, pages, fonts. No dependencies at all.
+  AdCodicem.Pdf.Abstractions/  the core's contracts: service interfaces, IPdfDocument, object model, options, reports,
+                            diagnostics. No dependencies at all.
+  AdCodicem.Pdf/            the core's implementation: reader, writer, pages, validation rules, repair, the services
+                            and their registration. Depends on the abstractions alone, at its own version.
   AdCodicem.Pdf.Tool/       adpdf, the command-line tool: a .NET tool and a Native AOT binary per platform, over
                             the core alone, with its own argument parser
 tests/
@@ -76,7 +79,7 @@ written out in [`docs/architecture.md`](docs/architecture.md).
 
 - **The public .NET API** of the packages, documented on the [documentation site](https://adcodicem.github.io/AdCodicem.Pdf/), its reference generated from the XML documentation.
   Its inputs are bytes, streams and file paths the caller hands over, and every byte of a document is hostile
-  (invariant 4, [`docs/threat-model.md`](docs/threat-model.md)); a stream `PdfDocument.OpenAsync` reads asynchronously,
+  (invariant 4, [`docs/threat-model.md`](docs/threat-model.md)); a stream `PdfReader.OpenAsync` reads asynchronously,
   and the long operations take the caller's `CancellationToken` and `IProgress<PdfProgress>`
   ([ADR 61](docs/adr/0061-long-operations-take-a-token-and-report-their-progress.md)). Its outputs are objects,
   diagnostics and bytes written forward-only: to a stream the caller owns, or, through `PdfDocument.Save(path)` and
@@ -111,7 +114,10 @@ written out in [`docs/architecture.md`](docs/architecture.md).
 
 ## Dependency policy
 
-- **The core depends on nothing** (invariant 1), which `ci.yml` checks in the packed nuspec on every pull request; the
+- **The core depends on nothing** (invariant 1), which `ci.yml` checks in the packed nuspecs on every pull request. The
+  core is two packages: `AdCodicem.Pdf.Abstractions`, which declares no dependency, and `AdCodicem.Pdf`, which declares
+  the abstractions alone, at exactly its own version, since each shows the other its internals
+  ([ADR 64](docs/adr/0064-every-service-is-an-interface-and-an-implementation.md)). The
   `Microsoft.Extensions` abstractions its registration for dependency injection uses are part of .NET 11's shared
   framework, not packages ([ADR 64](docs/adr/0064-every-service-is-an-interface-and-an-implementation.md)). A
   satellite takes a dependency only where a decision record allows it — SkiaSharp and HarfBuzzSharp in `.Html` and

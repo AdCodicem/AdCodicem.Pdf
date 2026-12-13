@@ -28,7 +28,7 @@ public class ChangeSetRefereeTests(PythonRefereeContainer referee, RefereeOutput
 
         var written = output.PathOf("change-set-edited.pdf");
 
-        using (var document = PdfDocument.Open(Corpus.PathOf(Document), CorpusOptions.For(Corpus.Get(Document)), cancellationToken: TestContext.Current.CancellationToken))
+        using (var document = new PdfReader(CorpusOptions.For(Corpus.Get(Document))).Open(Corpus.PathOf(Document), cancellationToken: TestContext.Current.CancellationToken))
         {
             var info = new PdfDictionary();
             info.Set(TitleKey, PdfString.FromText(Title));
@@ -39,7 +39,7 @@ public class ChangeSetRefereeTests(PythonRefereeContainer referee, RefereeOutput
             _ = document.Save(written, cancellationToken: TestContext.Current.CancellationToken);
         }
 
-        using var saved = PdfDocument.Open(written, cancellationToken: TestContext.Current.CancellationToken);
+        using var saved = new PdfReader().Open(written, cancellationToken: TestContext.Current.CancellationToken);
         var infoId = ((PdfReference)saved.Trailer.GetRaw(PdfName.Info)!).Id;
         var rootId = ((PdfReference)saved.Trailer.GetRaw(PdfName.Root)!).Id;
         var addedId = ((PdfReference)saved.Catalog!.GetRaw(AddedKey)!).Id;
@@ -67,7 +67,7 @@ public class ChangeSetRefereeTests(PythonRefereeContainer referee, RefereeOutput
         Assert.SkipWhen(unreadable is not null, $"pikepdf cannot read {file}: {unreadable}");
 
         var written = IncrementalOutput.Write(output, file, out var result);
-        using var saved = PdfDocument.Open(written, CorpusOptions.For(entry), cancellationToken: TestContext.Current.CancellationToken);
+        using var saved = new PdfReader(CorpusOptions.For(entry)).Open(written, cancellationToken: TestContext.Current.CancellationToken);
 
         // The title is brought into the packet, where there is one the library edits (#647) — and, in 2.0, only there.
         var edited = !result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataNotMoved) && !result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataConflict);

@@ -50,7 +50,7 @@ public class HiddenEndFlateBenchmarks
         };
 
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } };
-        _document = PdfDocument.Open(HiddenEnd(data), options);
+        _document = new PdfReader(options).Open(HiddenEnd(data));
         _stream = (PdfStream)_document.GetObject(new PdfObjectId(4))!;
         _ = _stream.GetRawBytes();
     }

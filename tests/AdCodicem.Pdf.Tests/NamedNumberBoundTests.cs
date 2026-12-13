@@ -33,7 +33,7 @@ public sealed class NamedNumberBoundTests
     [MemberData(nameof(HugeNames))]
     public void A_huge_number_the_file_names_leaves_numbers_to_give_and_is_reported_once(string shape)
     {
-        using var document = PdfDocument.Open(Huge(shape));
+        using var document = new PdfReader().Open(Huge(shape));
 
         var added = document.AddObject(PdfString.FromText("note"));
         var second = document.AddObject(PdfNull.Instance);
@@ -47,14 +47,14 @@ public sealed class NamedNumberBoundTests
     [MemberData(nameof(HugeNames))]
     public void An_update_past_a_huge_number_reopens_with_the_new_object(string shape)
     {
-        using var document = PdfDocument.Open(Huge(shape));
+        using var document = new PdfReader().Open(Huge(shape));
         NoteInCatalog(document);
 
         var output = new MemoryStream();
         document.Save(output, Incremental);
 
         Reports(document.Diagnostics).Should().Be(1);
-        using var updated = PdfDocument.Open(output.ToArray());
+        using var updated = new PdfReader().Open(output.ToArray());
         updated.GetObject(6).Should().BeOfType<PdfString>().Which.ToText().Should().Be("note");
         updated.Catalog!.Get(Note).Should().BeOfType<PdfString>();
     }
@@ -63,14 +63,14 @@ public sealed class NamedNumberBoundTests
     [MemberData(nameof(HugeNames))]
     public void A_full_rewrite_past_a_huge_number_reopens_with_the_new_object(string shape)
     {
-        using var document = PdfDocument.Open(Huge(shape));
+        using var document = new PdfReader().Open(Huge(shape));
         NoteInCatalog(document);
 
         var output = new MemoryStream();
         document.Save(output);
 
         Reports(document.Diagnostics).Should().Be(1);
-        using var rewritten = PdfDocument.Open(output.ToArray());
+        using var rewritten = new PdfReader().Open(output.ToArray());
         rewritten.WasRepaired.Should().BeFalse();
         rewritten.Catalog!.Get(Note).Should().BeOfType<PdfString>().Which.ToText().Should().Be("note");
     }
@@ -78,7 +78,7 @@ public sealed class NamedNumberBoundTests
     [Fact]
     public void An_update_that_numbers_its_own_objects_past_a_huge_size_is_not_refused()
     {
-        using var document = PdfDocument.Open(Huge("size 2147483649"));
+        using var document = new PdfReader().Open(Huge("size 2147483649"));
         var catalog = ((PdfDictionary)document.GetObject(1)).Clone();
         catalog.Set(PdfName.Get("Extra"), new PdfStream(new PdfDictionary(), PdfStreamData.FromMemory("abc"u8.ToArray())));
         document.SetObject(new PdfObjectId(1), catalog);
@@ -86,7 +86,7 @@ public sealed class NamedNumberBoundTests
         var output = new MemoryStream();
         document.Save(output, Incremental);
 
-        using var updated = PdfDocument.Open(output.ToArray());
+        using var updated = new PdfReader().Open(output.ToArray());
         ((PdfReference)updated.Catalog![PdfName.Get("Extra")]!).Id.Should().Be(new PdfObjectId(6));
         Reports(document.Diagnostics).Should().Be(1);
     }
@@ -102,7 +102,7 @@ public sealed class NamedNumberBoundTests
         var text = trailer.StartsWith("/Info", StringComparison.Ordinal)
             ? Text(Small(trailer))
             : Text(Small()).Replace("/Size 6", trailer, StringComparison.Ordinal);
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text), Limited(20));
+        using var document = new PdfReader(Limited(20)).Open(Encoding.Latin1.GetBytes(text));
 
         document.AddObject(PdfNull.Instance).Id.Number.Should().Be(expected);
         Reports(document.Diagnostics).Should().Be(reports);
@@ -117,7 +117,7 @@ public sealed class NamedNumberBoundTests
     public void A_reference_inside_an_object_counts_up_to_the_limit_above_the_highest_defined(string body, int expected, int reports)
     {
         // A number counted at the window's top and one left out just past it: the first number given skips the one left out.
-        using var document = PdfDocument.Open(Small(extra: body), Limited(20));
+        using var document = new PdfReader(Limited(20)).Open(Small(extra: body));
 
         document.AddObject(PdfNull.Instance).Id.Number.Should().Be(expected);
         Reports(document.Diagnostics).Should().Be(reports);
@@ -129,7 +129,7 @@ public sealed class NamedNumberBoundTests
     public void The_object_stream_a_compressed_entry_names_counts_up_to_the_limit_above_the_highest_defined(int stream, int expected, int reports)
     {
         // Objects 0 to 3 and object 4 placed in object stream `stream`: the highest number defined is 4.
-        using var document = PdfDocument.Open(CompressedIn(stream), Limited(20));
+        using var document = new PdfReader(Limited(20)).Open(CompressedIn(stream));
 
         document.AddObject(PdfNull.Instance).Id.Number.Should().Be(expected);
         Reports(document.Diagnostics).Should().Be(reports);
@@ -138,7 +138,7 @@ public sealed class NamedNumberBoundTests
     [Fact]
     public void New_numbers_skip_each_number_left_out_and_give_the_numbers_between()
     {
-        using var document = PdfDocument.Open(Small(extra: "[26 0 R 40 0 R 26 0 R 41 0 R]"), Limited(20));
+        using var document = new PdfReader(Limited(20)).Open(Small(extra: "[26 0 R 40 0 R 26 0 R 41 0 R]"));
 
         var given = Add(document, 36);
 
@@ -153,7 +153,7 @@ public sealed class NamedNumberBoundTests
         // #667: a small file naming 1001 0 R, past a third of its length, and /Size 2147483647 skips those two numbers alone,
         // not the whole range between them.
         var text = Text(Small(extra: "[1001 0 R]")).Replace("/Size 6", "/Size 2147483647", StringComparison.Ordinal);
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text));
+        using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(text));
 
         var given = Add(document, 1100);
 
@@ -167,7 +167,7 @@ public sealed class NamedNumberBoundTests
     public void Numbers_left_out_repeated_many_times_are_kept_once_each()
     {
         var names = string.Join(' ', Enumerable.Repeat("27 0 R 26 0 R", 40));
-        using var document = PdfDocument.Open(Small(extra: $"[{names} 29 0 R]"), Limited(20));
+        using var document = new PdfReader(Limited(20)).Open(Small(extra: $"[{names} 29 0 R]"));
 
         Add(document, 23).Should().Equal([.. Enumerable.Range(6, 20), 28, 30, 31]);
     }
@@ -182,7 +182,7 @@ public sealed class NamedNumberBoundTests
         // a higher one is not.
         var order = descending ? Enumerable.Range(26, 70).Reverse() : Enumerable.Range(26, 70);
         var names = string.Join(' ', order.Select(number => string.Create(CultureInfo.InvariantCulture, $"{number} 0 R")));
-        using var document = PdfDocument.Open(Small(extra: $"[{names} 200 0 R]"), Limited(20));
+        using var document = new PdfReader(Limited(20)).Open(Small(extra: $"[{names} 200 0 R]"));
 
         Add(document, 22).Should().Equal([.. Enumerable.Range(6, 20), 201, 202]);
         Report(document.Diagnostics).Message.Should().Contain("Object number 26,").And.Contain("(the highest left out is 200)")
@@ -192,7 +192,7 @@ public sealed class NamedNumberBoundTests
     [Fact]
     public void An_update_numbers_its_own_objects_between_the_numbers_left_out_once_the_numbers_below_are_spent()
     {
-        using var document = PdfDocument.Open(Small(extra: "[26 0 R 28 0 R]"), Limited(20));
+        using var document = new PdfReader(Limited(20)).Open(Small(extra: "[26 0 R 28 0 R]"));
         Add(document, 20);
         var catalog = ((PdfDictionary)document.GetObject(1)).Clone();
         catalog.Set(PdfName.Get("A"), new PdfStream(new PdfDictionary(), PdfStreamData.FromMemory("a"u8.ToArray())));
@@ -202,7 +202,7 @@ public sealed class NamedNumberBoundTests
         var output = new MemoryStream();
         document.Save(output, Incremental);
 
-        using var updated = PdfDocument.Open(output.ToArray(), Limited(40));
+        using var updated = new PdfReader(Limited(40)).Open(output.ToArray());
         int[] numbers = [((PdfReference)updated.Catalog![PdfName.Get("A")]!).Id.Number, ((PdfReference)updated.Catalog[PdfName.Get("B")]!).Id.Number];
         numbers.Should().BeEquivalentTo([27, 29]);
         updated.GetObject(26).Should().BeOfType<PdfNull>();
@@ -222,7 +222,7 @@ public sealed class NamedNumberBoundTests
         var file = SaveTests.Alternating(members, SaveTests.Catalog(string.Empty), "/Root 1 0 R /Info 2147483647 0 R");
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 }, ThrowOnLimit = throwOnLimit };
 
-        using (var document = PdfDocument.Open(file, options))
+        using (var document = new PdfReader(options).Open(file))
         {
             var refusal = FluentActions.Invoking(() => document.AddObject(PdfNull.Instance)).Should().Throw<PdfLimitExceededException>().Which;
 
@@ -238,7 +238,7 @@ public sealed class NamedNumberBoundTests
             Reports(document.Diagnostics).Should().Be(1);
         }
 
-        using (var document = PdfDocument.Open(file, options))
+        using (var document = new PdfReader(options).Open(file))
         {
             var catalog = ((PdfDictionary)document.GetObject(1)).Clone();
             catalog.Set(PdfName.Get("S"), new PdfStream(new PdfDictionary(), PdfStreamData.FromMemory("s"u8.ToArray())));
@@ -249,7 +249,7 @@ public sealed class NamedNumberBoundTests
                 .Which.Code.Should().Be(PdfDiagnosticCodes.LimitObjectStreamDecodes, "the update numbers the stream as AddObject would");
         }
 
-        using var whole = PdfDocument.Open(file);
+        using var whole = new PdfReader().Open(file);
         whole.AddObject(PdfNull.Instance).Id.Number.Should().Be(151);
         Reports(whole.Diagnostics).Should().Be(1);
     }
@@ -257,7 +257,7 @@ public sealed class NamedNumberBoundTests
     [Fact]
     public void An_update_numbers_its_own_objects_past_a_number_left_out_next_to_the_window()
     {
-        using var document = PdfDocument.Open(Small(extra: "[25 0 R 26 0 R]"), Limited(20));
+        using var document = new PdfReader(Limited(20)).Open(Small(extra: "[25 0 R 26 0 R]"));
         var catalog = ((PdfDictionary)document.GetObject(1)).Clone();
         catalog.Set(PdfName.Get("Extra"), new PdfStream(new PdfDictionary(), PdfStreamData.FromMemory("abc"u8.ToArray())));
         document.SetObject(new PdfObjectId(1), catalog);
@@ -265,7 +265,7 @@ public sealed class NamedNumberBoundTests
         var output = new MemoryStream();
         document.Save(output, Incremental);
 
-        using var updated = PdfDocument.Open(output.ToArray(), Limited(20));
+        using var updated = new PdfReader(Limited(20)).Open(output.ToArray());
         ((PdfReference)updated.Catalog![PdfName.Get("Extra")]!).Id.Should().Be(new PdfObjectId(27));
         updated.GetObject(25).Should().BeOfType<PdfNull>();
         updated.GetObject(26).Should().BeOfType<PdfNull>();
@@ -280,7 +280,7 @@ public sealed class NamedNumberBoundTests
         var length = Small(trailer: "/Info 100 0 R").Length;
         var number = (length / 3) + past;
         number.ToString(CultureInfo.InvariantCulture).Length.Should().Be(3, "the file's length does not change with the number");
-        using var document = PdfDocument.Open(Small(trailer: $"/Info {number} 0 R"));
+        using var document = new PdfReader().Open(Small(trailer: $"/Info {number} 0 R"));
 
         document.AddObject(PdfNull.Instance).Id.Number.Should().Be(counts ? number + 1 : 6);
         Reports(document.Diagnostics).Should().Be(counts ? 0 : 1);
@@ -292,7 +292,7 @@ public sealed class NamedNumberBoundTests
     [InlineData("object", "named by a reference inside object 5,")]
     public void The_report_names_the_least_number_left_out_and_where_the_file_names_it(string shape, string where)
     {
-        using var document = PdfDocument.Open(Huge(shape == "size" ? "size 2147483647" : shape));
+        using var document = new PdfReader().Open(Huge(shape == "size" ? "size 2147483647" : shape));
 
         document.AddObject(PdfNull.Instance);
 
@@ -306,7 +306,7 @@ public sealed class NamedNumberBoundTests
     [Fact]
     public void The_report_names_the_least_and_the_highest_number_left_out()
     {
-        using var document = PdfDocument.Open(Small(trailer: "/Info 902 0 R", extra: "[901 0 R << /A 900 0 R >>]"), Limited(100));
+        using var document = new PdfReader(Limited(100)).Open(Small(trailer: "/Info 902 0 R", extra: "[901 0 R << /A 900 0 R >>]"));
 
         document.AddObject(PdfNull.Instance);
 
@@ -316,7 +316,7 @@ public sealed class NamedNumberBoundTests
     [Fact]
     public void The_report_names_a_compressed_entrys_object_stream()
     {
-        using var document = PdfDocument.Open(CompressedIn(200), Limited(20));
+        using var document = new PdfReader(Limited(20)).Open(CompressedIn(200));
 
         document.AddObject(PdfNull.Instance);
 
@@ -328,7 +328,7 @@ public sealed class NamedNumberBoundTests
     {
         var input = Small(trailer: "/Info 2147483647 0 R", extra: "[[[[[[1 0 R]]]]]]");
         var limits = PdfReaderLimits.Default with { MaxNestingDepth = 4 };
-        using var document = PdfDocument.Open(input, new PdfReaderOptions { ThrowOnLimit = true, Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnLimit = true, Limits = limits }).Open(input);
 
         FluentActions.Invoking(() => document.AddObject(PdfNull.Instance)).Should().Throw<PdfLimitExceededException>();
 
@@ -339,7 +339,7 @@ public sealed class NamedNumberBoundTests
     public void A_number_the_index_defines_past_the_window_is_named_without_report()
     {
         // Object 500, defined in a file of a few hundred bytes, lies past a third of its length; the catalog names it.
-        using var document = PdfDocument.Open(DefinedPastAThird());
+        using var document = new PdfReader().Open(DefinedPastAThird());
 
         document.AddObject(PdfNull.Instance).Id.Number.Should().Be(501);
         Reports(document.Diagnostics).Should().Be(0);
@@ -348,7 +348,7 @@ public sealed class NamedNumberBoundTests
     [Fact]
     public void The_report_names_where_the_least_number_left_out_is_first_named()
     {
-        using var document = PdfDocument.Open(Small(trailer: "/Info 900 0 R", extra: "[900 0 R]"), Limited(20));
+        using var document = new PdfReader(Limited(20)).Open(Small(trailer: "/Info 900 0 R", extra: "[900 0 R]"));
 
         document.AddObject(PdfNull.Instance);
 
@@ -358,7 +358,7 @@ public sealed class NamedNumberBoundTests
     [Fact]
     public void A_number_above_the_range_left_out_is_not_brought_back_into_it()
     {
-        using var document = PdfDocument.Open(Small(extra: "[26 0 R]"), Limited(20));
+        using var document = new PdfReader(Limited(20)).Open(Small(extra: "[26 0 R]"));
         document.SetObject(new PdfObjectId(50), PdfNull.Instance);
 
         document.AddObject(PdfNull.Instance).Id.Number.Should().Be(51);
@@ -368,7 +368,7 @@ public sealed class NamedNumberBoundTests
     public void The_highest_int_the_file_names_is_never_given_when_new_numbers_reach_it()
     {
         // The last number a new object can take is kept among the numbers left out and skipped, which leaves none to give.
-        using var document = PdfDocument.Open(Huge("object"));
+        using var document = new PdfReader().Open(Huge("object"));
         document.SetObject(new PdfObjectId(int.MaxValue - 1), PdfNull.Instance);
 
         FluentActions.Invoking(() => document.AddObject(PdfNull.Instance)).Should().Throw<InvalidOperationException>();
@@ -379,7 +379,7 @@ public sealed class NamedNumberBoundTests
     {
         // Twenty-one numbers left out, 26 to 46: the twenty least are kept, and 46, the last and highest, is skipped alone.
         var names = string.Join(' ', Enumerable.Range(26, 21).Select(number => string.Create(CultureInfo.InvariantCulture, $"{number} 0 R")));
-        using var document = PdfDocument.Open(Small(extra: $"[{names}]"), Limited(20));
+        using var document = new PdfReader(Limited(20)).Open(Small(extra: $"[{names}]"));
 
         Add(document, 22).Should().Equal([.. Enumerable.Range(6, 20), 47, 48]);
     }
@@ -391,7 +391,7 @@ public sealed class NamedNumberBoundTests
         // one by one, and no number past them is skipped.
         var names = string.Join(' ', Enumerable.Range(26, 20).Select(number => string.Create(CultureInfo.InvariantCulture, $"{number} 0 R")));
         var text = Text(Small(extra: $"[{names}]")).Replace("/Size 6", "/Size 2147483649", StringComparison.Ordinal);
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text), Limited(20));
+        using var document = new PdfReader(Limited(20)).Open(Encoding.Latin1.GetBytes(text));
 
         Add(document, 22).Should().Equal([.. Enumerable.Range(6, 20), 46, 47]);
         Report(document.Diagnostics).Message.Should().NotContain("past the last kept");
@@ -403,7 +403,7 @@ public sealed class NamedNumberBoundTests
         // Seventeen numbers left out under a limit of sixteen, the least last: the room fills with the sixteen first, and 26 still
         // takes the place of 42, which is skipped past the last kept, 41.
         var names = string.Join(' ', Enumerable.Range(26, 17).Reverse().Select(number => string.Create(CultureInfo.InvariantCulture, $"{number} 0 R")));
-        using var document = PdfDocument.Open(Small(extra: $"[{names}]"), Limited(16));
+        using var document = new PdfReader(Limited(16)).Open(Small(extra: $"[{names}]"));
 
         Add(document, 22).Should().Equal([.. Enumerable.Range(6, 20), 43, 44]);
     }
@@ -421,7 +421,7 @@ public sealed class NamedNumberBoundTests
         // Sixteen copies of 2147483646 fill the room, which keeps one once rid of repeats; 2147483647, met then, is kept too:
         // nothing was dropped yet, and new numbers skip both, leaving none.
         var names = string.Concat(Enumerable.Repeat("2147483646 0 R ", 16)) + "2147483647 0 R";
-        using var document = PdfDocument.Open(Small(extra: $"[{names}]"));
+        using var document = new PdfReader().Open(Small(extra: $"[{names}]"));
         document.SetObject(new PdfObjectId(int.MaxValue - 2), PdfNull.Instance);
 
         FluentActions.Invoking(() => document.AddObject(PdfNull.Instance)).Should().Throw<InvalidOperationException>(
@@ -434,7 +434,7 @@ public sealed class NamedNumberBoundTests
         // A hundred thousand distinct numbers past the window: gathered, sorted once each time the room fills and then grown,
         // they take milliseconds; sorted at every number, they would take minutes.
         var names = string.Join(' ', Enumerable.Range(1_000_000, 100_000).Select(number => string.Create(CultureInfo.InvariantCulture, $"{number} 0 R")));
-        using var document = PdfDocument.Open(Small(extra: $"[{names}]"));
+        using var document = new PdfReader().Open(Small(extra: $"[{names}]"));
         var clock = System.Diagnostics.Stopwatch.StartNew();
 
         document.AddObject(PdfNull.Instance).Id.Number.Should().Be(6);
@@ -451,14 +451,14 @@ public sealed class NamedNumberBoundTests
         var file = Small(extra: $"[{names}]");
         long read;
 
-        using (var reading = PdfDocument.Open(file))
+        using (var reading = new PdfReader().Open(file))
         {
             var before = GC.GetAllocatedBytesForCurrentThread();
             _ = reading.GetObject(5);
             read = GC.GetAllocatedBytesForCurrentThread() - before;
         }
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var start = GC.GetAllocatedBytesForCurrentThread();
 
         document.AddObject(PdfNull.Instance).Id.Number.Should().Be(6);

@@ -61,7 +61,7 @@ public class PageTreeRuleTests
     [Fact]
     public void A_tree_whose_pages_inherit_their_box_and_resources_is_sound()
     {
-        using var document = PdfDocument.Open(PdfTemplate.Build(Tree));
+        using var document = new PdfReader().Open(PdfTemplate.Build(Tree));
 
         new PdfValidator().Validate(document).Findings.Should().BeEmpty();
         PageTreeWalk.Run(document).PageCount.Should().Be(3);
@@ -96,7 +96,7 @@ public class PageTreeRuleTests
     {
         var file = TreeWith("/Kids [5 0 R 6 0 R] /Count 2", "/Kids [5 0 R 2 0 R 6 0 R] /Count 2");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var report = new PdfValidator().Validate(document);
 
         Single(report, PdfValidationRuleIds.PageTreeCycle).Message.Should().Be(
@@ -121,7 +121,7 @@ public class PageTreeRuleTests
     {
         var file = TreeWith("/Kids [3 0 R 4 0 R] /Count 3", "/Kids [3 0 R 4 0 R 3 0 R] /Count 4");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var report = new PdfValidator().Validate(document);
 
         var finding = Single(report, PdfValidationRuleIds.PageTreeNodeRepeated);
@@ -137,7 +137,7 @@ public class PageTreeRuleTests
     {
         var file = TreeWith("/Kids [3 0 R 4 0 R] /Count 3", "/Kids [3 0 R 4 0 R 4 0 R] /Count 5");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var report = new PdfValidator().Validate(document);
 
         Single(report, PdfValidationRuleIds.PageTreeNodeRepeated).Message.Should().Be(
@@ -165,7 +165,7 @@ public class PageTreeRuleTests
 
         foreach (var capacity in (int[])[0, 1000])
         {
-            using var document = PdfDocument.Open(file);
+            using var document = new PdfReader().Open(file);
             var report = new PdfValidator(new PdfValidatorOptions { FindingCapacity = capacity }).Validate(document);
 
             report.Contains(PdfValidationRuleIds.PageTreeNodeRepeated).Should().BeTrue();
@@ -208,7 +208,7 @@ public class PageTreeRuleTests
 
         static PdfValidationReport Validate(byte[] file, int capacity, out bool repaired)
         {
-            using var document = PdfDocument.Open(file);
+            using var document = new PdfReader().Open(file);
             var report = new PdfValidator(new PdfValidatorOptions { FindingCapacity = capacity }).Validate(document);
             repaired = document.WasRepaired;
             return report;
@@ -221,7 +221,7 @@ public class PageTreeRuleTests
         // Objects 3 and 4 are placed in object streams the index lacks: no entry is broken, but the streams cannot serve what
         // the index places in them. Object 5, a page the tree does not list, is left out all the same, and said so (#866).
         var file = HostileInputTests.CompressedRows(3, number => (2, 4_000_000 + number, 0), (5, "<< /Type /Page /Parent 2 0 R >>"));
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -245,7 +245,7 @@ public class PageTreeRuleTests
     {
         var file = TreeWith("/Type /Pages /Parent 2 0 R /Kids [5 0 R 6 0 R] /Count 2", node);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var report = new PdfValidator().Validate(document);
 
         var finding = Single(report, PdfValidationRuleIds.PageTreeKidsMissing);
@@ -291,7 +291,7 @@ public class PageTreeRuleTests
     {
         var file = TreeWith("/Kids [3 0 R 4 0 R] /Count 3", $"/Kids [3 0 R {kid} 4 0 R] /Count 4");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var report = new PdfValidator().Validate(document);
 
         var finding = Single(report, PdfValidationRuleIds.PageTreeKidInvalid);
@@ -320,7 +320,7 @@ public class PageTreeRuleTests
             ? TreeWith("/Kids [3 0 R 4 0 R] /Count 3", $"/Kids [{kids}] /Count 4")
             : TreeWith("/Kids [3 0 R 4 0 R] /Count 3", $"/Kids [{kids}] /Count 4", seventh);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var report = new PdfValidator().Validate(document);
 
         // The object a chain leads through is the one that names the object the file lacks, as ObjectGraph reports it.
@@ -390,7 +390,7 @@ public class PageTreeRuleTests
     {
         var file = TreeWith("<< /Type /Page /Parent 2 0 R >>\nendobj", "<< /Type /Page /Parent 2 0 R /Length 0 >>\nstream\n\nendstream\nendobj");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var report = new PdfValidator().Validate(document);
 
         var finding = report.Findings.Should().ContainSingle().Which;
@@ -406,7 +406,7 @@ public class PageTreeRuleTests
     {
         var file = TreeWith("/Resources << >> >>\nendobj", "/Resources << >> /Length 0 >>\nstream\n\nendstream\nendobj");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var report = new PdfValidator().Validate(document);
 
         PageTreeWalk.Run(document).PageCount.Should().Be(3);
@@ -418,7 +418,7 @@ public class PageTreeRuleTests
     {
         var file = TreeWith("/Kids [5 0 R 6 0 R] /Count 2", "/Kids [5 0 R << /Type /Page /Length 0 >>\nstream\n\nendstream] /Count 2");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var report = new PdfValidator().Validate(document);
 
         var finding = Single(report, PdfValidationRuleIds.PageTreeKidInvalid);
@@ -495,7 +495,7 @@ public class PageTreeRuleTests
                 "/Kids [5 0 R 6 0 R << /Type /Pages /Kids [null << /Type /Page /MediaBox 7 >>] /Count 3 /MediaBox [0 0 5] >>] /Count 4",
                 StringComparison.Ordinal));
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var report = new PdfValidator().Validate(document);
         var node = PdfValidationLocation.OfObject(new PdfObjectId(4));
 
@@ -573,7 +573,7 @@ public class PageTreeRuleTests
             "<< /Size 4 /Root 1 0 R >>",
             "<< /Size 4 /Root << /Type /Catalog /Pages << /Type /Pages /Kids [3 0 R] /Count 2 >> >> >>");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var finding = Single(new PdfValidator().Validate(document), PdfValidationRuleIds.PageTreeCountMismatch);
 
         finding.Message.Should().Be("The page tree node under /Root/Pages of the trailer gives /Count 2, and 1 page lies below it.");
@@ -588,7 +588,7 @@ public class PageTreeRuleTests
         // stream of its own, a node, listing page 3 and object 99, which the file lacks. Its kid is judged as any node's,
         // the tree's to report, located at the document since no trailer in the file holds it.
         var file = PdfTemplate.SoundWith("trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n{xref:1}\n", string.Empty);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         document.Reader.TrailerLocation.Should().Be(-1);
         var node = new PdfDictionary();
         node.Set(PdfName.Type, PdfName.Pages);
@@ -624,7 +624,7 @@ public class PageTreeRuleTests
         }
 
         file.Table(132, rows, "/Size 132 /Root << /Type /Catalog /Pages << /Type /Pages /Kids [100 0 R 7] /Count 2147483649 /MediaBox [0 0 1 1] /Resources << >> >> >>");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         var finding = Single(new PdfValidator().Validate(document), PdfValidationRuleIds.PageTreeKidInvalid);
 
@@ -707,7 +707,7 @@ public class PageTreeRuleTests
         // Object 5's header is gone: its entry leads nowhere, and a rebuild does not find it either.
         var file = PdfTemplate.Build(Tree.Replace("5 0 obj\n", "5 0 obk\n", StringComparison.Ordinal));
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var report = new PdfValidator().Validate(document);
 
         report.Contains(PdfValidationRuleIds.XRefEntryBroken).Should().BeTrue();
@@ -733,7 +733,7 @@ public class PageTreeRuleTests
             [(1, "<< /Type /Catalog /Pages 2 0 R >>"), (2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")]);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 1 } };
 
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
         var report = new PdfValidator().Validate(document);
 
         report.Contains(PdfValidationRuleIds.XRefCheckedInPart).Should().BeTrue();
@@ -780,7 +780,7 @@ public class PageTreeRuleTests
         // The node's /Count is read when the walk enters it, so that its frame keeps what the node gives rather than the node
         // (#201): one that names an integer is judged as an integer written there, and one that names anything else — a
         // string, a page below the node, the node itself — is not this rule's.
-        using var document = PdfDocument.Open(TreeWith("/Kids [5 0 R 6 0 R] /Count 2", "/Kids [5 0 R 6 0 R] " + count, seventh));
+        using var document = new PdfReader().Open(TreeWith("/Kids [5 0 R 6 0 R] /Count 2", "/Kids [5 0 R 6 0 R] " + count, seventh));
 
         var report = new PdfValidator().Validate(document);
 
@@ -1016,7 +1016,7 @@ public class PageTreeRuleTests
                 CultureInfo.InvariantCulture,
                 $"xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 8 /Root 1 0 R /Prev {first - 3} >>\nstartxref\n{built.Length}\n%%EOF\n")),
         ];
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections[1].State.Should().Be(XRefSectionState.Relocated);
         Single(new PdfValidator().Validate(document), PdfValidationRuleIds.PageTreePageOrphaned).Location.Object.Should().Be(new PdfObjectId(7));
@@ -1031,8 +1031,8 @@ public class PageTreeRuleTests
             .Replace("xref\n0 7\n", "7 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> >>\nendobj\n8 0 obj\n(eight)\nendobj\nxref\n0 9\n", StringComparison.Ordinal)
             .Replace("{row:6}\n", "{row:6}\n{row:7}\n{row:8}\n", StringComparison.Ordinal)
             .Replace("/Size 7", "/Size 9", StringComparison.Ordinal));
-        using var whole = PdfDocument.Open(built);
-        using var cut = PdfDocument.Open(built, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 8 } });
+        using var whole = new PdfReader().Open(built);
+        using var cut = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 8 } }).Open(built);
 
         Single(new PdfValidator().Validate(whole), PdfValidationRuleIds.PageTreePageOrphaned).Location.Object.Should().Be(new PdfObjectId(7));
         cut.Reader.Structure.Sections[0].CutByLimit.Should().BeTrue();
@@ -1050,8 +1050,8 @@ public class PageTreeRuleTests
         // the chain's sections say: given a structure no file produces that says so of a section whose index was left whole, it
         // judges object 7 orphaned as it does read as the file writes it (#865).
         var file = WithObject(7, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> >>");
-        using var whole = PdfDocument.Open(file);
-        using var notWhole = PdfDocument.Open(file);
+        using var whole = new PdfReader().Open(file);
+        using var notWhole = new PdfReader().Open(file);
         var section = notWhole.Reader.Structure.Sections.Should().ContainSingle().Which;
         section.State = Enum.Parse<XRefSectionState>(state);
         section.Incomplete = incomplete;
@@ -1075,7 +1075,7 @@ public class PageTreeRuleTests
         // The entry of node 4, or of the root 2, leads to bytes that hold no object: the index the reader rebuilt lacks it, and
         // the pages it listed are pages the tree does not list (#865). Nothing a guard hid: the tree is read in part all the
         // same, and every rule but this one judges what it read as before.
-        using var document = PdfDocument.Open(Lose(PdfTemplate.Build(Tree), lost));
+        using var document = new PdfReader().Open(Lose(PdfTemplate.Build(Tree), lost));
         var report = new PdfValidator().Validate(document);
         var walk = PageTreeWalk.Run(document);
 
@@ -1100,7 +1100,7 @@ public class PageTreeRuleTests
             .WithObject(4, new string(' ', 1000) + "(four)" + new string(' ', 100))
             .WithObject(5, "<< /Type /Page /Parent 4 0 R >>")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } }).Open(file);
         var report = new PdfValidator().Validate(document);
         var walk = PageTreeWalk.Run(document);
 
@@ -1120,7 +1120,7 @@ public class PageTreeRuleTests
             .WithObject(2, "5")
             .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var report = new PdfValidator().Validate(document);
         var walk = PageTreeWalk.Run(document);
 
@@ -1145,7 +1145,7 @@ public class PageTreeRuleTests
             .WithObject(8, "(eight)")
             .WithObject(9, "<< /Type /Pages /Kids [] /Count 0 >>")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 8 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 8 } }).Open(file);
 
         var walk = PageTreeWalk.Run(document);
 
@@ -1165,7 +1165,7 @@ public class PageTreeRuleTests
             .WithObject(2, "<< /Type /Pages /Kids 7 0 R /Count 1 >>")
             .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var walk = PageTreeWalk.Run(document);
 
@@ -1178,7 +1178,7 @@ public class PageTreeRuleTests
     {
         // Node 4 names its kids through array 7, whose entry leads to bytes that hold no object: the walk lists no page below
         // it, and is not read in part, the index having lost the array (#865).
-        using var document = PdfDocument.Open(Lose(TreeWith("/Kids [5 0 R 6 0 R]", "/Kids 7 0 R", "[5 0 R 6 0 R]"), 7));
+        using var document = new PdfReader().Open(Lose(TreeWith("/Kids [5 0 R 6 0 R]", "/Kids 7 0 R", "[5 0 R 6 0 R]"), 7));
         var report = new PdfValidator().Validate(document);
         var walk = PageTreeWalk.Run(document);
 
@@ -1193,7 +1193,7 @@ public class PageTreeRuleTests
         // Page 7, which the tree does not list, is freed by an update whose object 8's entry leads to nothing: the reader
         // rebuilds its index, whose scan finds page 7 again, and which frees it as the update did (#866).
         var page = WithObject(7, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> >>");
-        using var document = PdfDocument.Open(DeletingUpdate(page, 7));
+        using var document = new PdfReader().Open(DeletingUpdate(page, 7));
         var report = new PdfValidator().Validate(document);
 
         Validate(page).Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeTrue("the page is orphaned before the update");
@@ -1211,8 +1211,8 @@ public class PageTreeRuleTests
         var page = WithObject(7, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> >>");
         var freeing = TestPdfBuilder.AppendIncrementalUpdate(page, 1, [(1, "<< /Type /Catalog /Pages 2 0 R >>")], freed: [7]);
         var file = DeletingUpdate(freeing, null);
-        using var whole = PdfDocument.Open(file);
-        using var cut = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 1 } });
+        using var whole = new PdfReader().Open(file);
+        using var cut = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 1 } }).Open(file);
 
         new PdfValidator().Validate(whole).Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse("the update deleted the page");
         var report = new PdfValidator().Validate(cut);
@@ -1237,8 +1237,8 @@ public class PageTreeRuleTests
         var freeing = file.Position;
         file.Raw(RebuiltFreeRowsTests.XRefStream(6, $"/Prev {original}", "[4 1]", RebuiltFreeRowsTests.Rows((4, 0, 0, 1)), "startxref\n{at}\n%%EOF\n", freeing));
         file.Raw(RebuiltFreeRowsTests.XRefStream(7, $"/Prev {freeing}", "[0 1]", RebuiltFreeRowsTests.Rows((0, 0, 0, 255)), "startxref\n999999\n%%EOF\n", file.Position));
-        using var whole = PdfDocument.Open(file.Bytes);
-        using var cut = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 1 } });
+        using var whole = new PdfReader().Open(file.Bytes);
+        using var cut = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 1 } }).Open(file.Bytes);
 
         whole.WasRepaired.Should().BeTrue();
         new PdfValidator().Validate(whole).Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse("the update deleted the page");
@@ -1264,7 +1264,7 @@ public class PageTreeRuleTests
         file.Raw("2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
         var freeing = file.Position;
         file.Raw(RebuiltFreeRowsTests.XRefStream(6, $"/Prev {original}", "[4 2]", RebuiltFreeRowsTests.Rows((4, 0, 0, 1)), "startxref\n999999\n%%EOF\n", freeing));
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         var report = new PdfValidator().Validate(document);
 
@@ -1295,8 +1295,8 @@ public class PageTreeRuleTests
         var two = text.LastIndexOf("\n2 0 obj", StringComparison.Ordinal) + 1;
         file.Patch("{two}", $"{two:D10} 00000 n ");
         var bytes = file.Bytes;
-        using var rebuilt = PdfDocument.Open(bytes);
-        using var chained = PdfDocument.Open(System.Text.Encoding.Latin1.GetBytes(
+        using var rebuilt = new PdfReader().Open(bytes);
+        using var chained = new PdfReader().Open(System.Text.Encoding.Latin1.GetBytes(
             System.Text.Encoding.Latin1.GetString(bytes).Replace("startxref\n999999", $"startxref\n{text.LastIndexOf("xref\n0 1", StringComparison.Ordinal)}", StringComparison.Ordinal)));
 
         rebuilt.Reader.ChainIndex.Should().BeNull();
@@ -1319,7 +1319,7 @@ public class PageTreeRuleTests
         file.Raw(new string(' ', 70_000) + "\n");
         file.Table("/Size 5 /Root 1 0 R", tail: "startxref\n{blank}\n%%EOF\n");
         file.Patch("{blank}", blank.ToString(CultureInfo.InvariantCulture));
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         var report = new PdfValidator().Validate(document);
 
@@ -1338,7 +1338,7 @@ public class PageTreeRuleTests
             "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>\nendobj\n" +
             "4 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>\nendobj\n");
         file.Table("/Size 5 /Root 1 0 R", tail: "startxref\n999999\n%%EOF\n");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.Reader.ChainIndex.Should().BeNull();
         document.Reader.ScannedTrailerKeywords.Should().ContainSingle();
@@ -1404,7 +1404,7 @@ public class PageTreeRuleTests
     {
         // No file can hold it — the parser drops an entry whose value is null —, nor can a caller, the catalog read-only since
         // ADR 59: the reader's own setter places it, for the walk's defense.
-        using var document = PdfDocument.Open(PdfTemplate.Build(Tree));
+        using var document = new PdfReader().Open(PdfTemplate.Build(Tree));
         document.Catalog!.SetEntry(PdfName.Pages, PdfNull.Instance);
 
         var walk = PageTreeWalk.Run(document);
@@ -1427,10 +1427,10 @@ public class PageTreeRuleTests
         // Two hundred blanks put what follows them past the reader's limit: valid, and read whole without it.
         var file = PdfTemplate.SoundWith(text, string.Format(CultureInfo.InvariantCulture, padded, new string(' ', 200)));
 
-        using var whole = PdfDocument.Open(file);
+        using var whole = new PdfReader().Open(file);
         new PdfValidator().Validate(whole).Findings.Should().BeEmpty("the file is sound");
 
-        using var document = PdfDocument.Open(file, CutAt(128));
+        using var document = new PdfReader(CutAt(128)).Open(file);
 
         new PdfValidator().Validate(document).Findings.Should().BeEmpty("what lies past the cut is the limit's, not the file's");
         document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitObject);
@@ -1449,7 +1449,7 @@ public class PageTreeRuleTests
             .Replace("/Type /Catalog /Pages 2 0 R", "/Type /Catalog /Pages " + pages, StringComparison.Ordinal)
             .Replace("<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "(" + new string('x', 300) + ")", StringComparison.Ordinal));
 
-        using var document = PdfDocument.Open(file, CutAt(128));
+        using var document = new PdfReader(CutAt(128)).Open(file);
 
         PageTreeWalk.Run(document).Partial.Should().Be(partial);
         document.Reader.IsCutAtLimit(2).Should().BeTrue();
@@ -1463,7 +1463,7 @@ public class PageTreeRuleTests
             "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
             "<< /Type /Pages /Parent 3 0 R /MediaBox [0 0 5] /Kids [3 0 R] /Count 1" + new string(' ', 200) + ">>");
 
-        using var document = PdfDocument.Open(file, CutAt(128));
+        using var document = new PdfReader(CutAt(128)).Open(file);
 
         new PdfValidator().Validate(document).Findings.Should().BeEmpty();
     }
@@ -1476,7 +1476,7 @@ public class PageTreeRuleTests
             "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
             "<< /Type /Pages /Count 2 /Kids [3 0 R" + new string(' ', 100) + "3 0" + new string(' ', 100) + "R] >>");
 
-        using var document = PdfDocument.Open(file, CutAt(160));
+        using var document = new PdfReader(CutAt(160)).Open(file);
         var walk = PageTreeWalk.Run(document);
 
         new PdfValidator().Validate(document).Findings.Should().BeEmpty("neither number is a kid, nor is the count judged");
@@ -1494,7 +1494,7 @@ public class PageTreeRuleTests
                 StringComparison.Ordinal)
             .Replace("/Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >>", "/Parent 2 0 R", StringComparison.Ordinal));
 
-        using var document = PdfDocument.Open(file, CutAt(128));
+        using var document = new PdfReader(CutAt(128)).Open(file);
 
         new PdfValidator().Validate(document).Findings.Should().BeEmpty("the node may give the box and the resources past the cut");
     }
@@ -1507,7 +1507,7 @@ public class PageTreeRuleTests
             .Replace("<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Pages /Kids [3 0 R] /Count 1" + new string(' ', 200) + ">>", StringComparison.Ordinal)
             .Replace("/Parent 2 0 R /MediaBox [0 0 595 842]", "/Parent 3 0 R /MediaBox [0 0 0 842]", StringComparison.Ordinal));
 
-        using var document = PdfDocument.Open(file, CutAt(128));
+        using var document = new PdfReader(CutAt(128)).Open(file);
         var report = new PdfValidator().Validate(document);
 
         report.Findings.Select(finding => (finding.RuleId, finding.Message)).Should().Equal(
@@ -1522,7 +1522,7 @@ public class PageTreeRuleTests
             "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
             "<< /Type /Pages /Count 1 /Kids [3 0 R << /Type /Page >>]" + new string(' ', 200) + ">>");
 
-        using var document = PdfDocument.Open(file, CutAt(128));
+        using var document = new PdfReader(CutAt(128)).Open(file);
 
         new PdfValidator().Validate(document).Findings.Should().BeEmpty();
         PageTreeWalk.Run(document).PageCount.Should().Be(2, "a dictionary is no fragment of a reference");
@@ -1535,7 +1535,7 @@ public class PageTreeRuleTests
             "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
             "<< /Type /Pages /Count 1 /Kids [3 0 R << /Type /Page /Length 0 >>\nstream\n\nendstream]" + new string(' ', 200) + ">>");
 
-        using var document = PdfDocument.Open(file, CutAt(128));
+        using var document = new PdfReader(CutAt(128)).Open(file);
 
         new PdfValidator().Validate(document).Findings.Should().BeEmpty("what the cut array holds is not judged");
         PageTreeWalk.Run(document).PageCount.Should().Be(2, "a stream is no fragment of a reference");
@@ -1553,7 +1553,7 @@ public class PageTreeRuleTests
                 "<< /Type /Page /Parent 2 0 R /Length 0 >>\nstream\n\nendstream",
                 StringComparison.Ordinal));
 
-        using var document = PdfDocument.Open(file, CutAt(128));
+        using var document = new PdfReader(CutAt(128)).Open(file);
 
         var finding = Single(new PdfValidator().Validate(document), PdfValidationRuleIds.PageTreeKidInvalid);
         finding.Location.Object.Should().Be(new PdfObjectId(3));
@@ -1571,7 +1571,7 @@ public class PageTreeRuleTests
             .Replace("{row:3}\n", "{row:3}\n{row:4}\n", StringComparison.Ordinal)
             .Replace("/Size 4", "/Size 5", StringComparison.Ordinal));
 
-        using var document = PdfDocument.Open(file, CutAt(128));
+        using var document = new PdfReader(CutAt(128)).Open(file);
         var walk = PageTreeWalk.Run(document);
 
         new PdfValidator().Validate(document).Findings.Should().BeEmpty();
@@ -1584,7 +1584,7 @@ public class PageTreeRuleTests
     {
         var file = PdfTemplate.SoundWith("<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Catalog" + new string(' ', 200) + "/Pages 2 0 R >>");
 
-        using var document = PdfDocument.Open(file, CutAt(128));
+        using var document = new PdfReader(CutAt(128)).Open(file);
         var walk = PageTreeWalk.Run(document);
 
         new PdfValidator().Validate(document).Findings.Should().BeEmpty("the tree may lie past the cut");
@@ -1602,7 +1602,7 @@ public class PageTreeRuleTests
             .Replace("{row:3}\n", "{row:3}\n{row:4}\n", StringComparison.Ordinal)
             .Replace("/Size 4", "/Size 5", StringComparison.Ordinal));
 
-        using var document = PdfDocument.Open(file, CutAt(128));
+        using var document = new PdfReader(CutAt(128)).Open(file);
 
         new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse();
         Validate(file).Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeTrue("read whole, page 3 lists no kid");
@@ -1620,7 +1620,7 @@ public class PageTreeRuleTests
             .Replace("{row:3}\n", "{row:3}\n{free}\n{free}\n{free}\n{row:7}\n", StringComparison.Ordinal)
             .Replace("/Size 4", "/Size 8", StringComparison.Ordinal));
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var report = new PdfValidator().Validate(document);
 
         var cycle = Single(report, PdfValidationRuleIds.PageTreeCycle);
@@ -1654,7 +1654,7 @@ public class PageTreeRuleTests
         }
 
         file.Table(10 + Arrays, rows, string.Create(CultureInfo.InvariantCulture, $"/Size {10 + Arrays} /Root 1 0 R"));
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var started = ThreadCpuTime.Used;
 
         var report = new PdfValidator().Validate(document);
@@ -1682,7 +1682,7 @@ public class PageTreeRuleTests
         file.Table(9, rows, "/Size 9 /Root 1 0 R");
 
         var whole = Validate(file.Bytes);
-        using var document = PdfDocument.Open(file.Bytes, CutAt(128));
+        using var document = new PdfReader(CutAt(128)).Open(file.Bytes);
         var cut = new PdfValidator().Validate(document);
 
         whole.Findings.Should().BeEmpty("node 8 lists pages 3 and 6, whose /Parent names it");
@@ -1700,7 +1700,7 @@ public class PageTreeRuleTests
             "<< /Parent 2 0 R" + new string(' ', 200) + "/Type /Pages /Kids [5 0 R 6 0 R] /Count 2 >>",
             StringComparison.Ordinal));
 
-        using var document = PdfDocument.Open(file, CutAt(128));
+        using var document = new PdfReader(CutAt(128)).Open(file);
 
         new PdfValidator().Validate(document).Findings.Should().BeEmpty();
     }
@@ -1713,7 +1713,7 @@ public class PageTreeRuleTests
             "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
             "<< /Type /Pages /Kids [3 0 R 9 0 R] /Count 2" + new string(' ', 200) + ">>");
 
-        using var document = PdfDocument.Open(file, CutAt(128));
+        using var document = new PdfReader(CutAt(128)).Open(file);
         var report = new PdfValidator().Validate(document);
 
         Single(report, PdfValidationRuleIds.ObjectReferenceMissing).Message.Should().Be(
@@ -1734,7 +1734,7 @@ public class PageTreeRuleTests
             .Replace("{row:6}\n", "{row:6}\n{row:7}\n", StringComparison.Ordinal)
             .Replace("/Size 7", "/Size 8", StringComparison.Ordinal));
 
-        using var document = PdfDocument.Open(file, CutAt(128));
+        using var document = new PdfReader(CutAt(128)).Open(file);
         var report = new PdfValidator().Validate(document);
 
         Single(report, PdfValidationRuleIds.PageTreeNodeRepeated).Message.Should().Be(
@@ -1754,7 +1754,7 @@ public class PageTreeRuleTests
             .Replace("{row:6}\n", "{row:6}\n{row:7}\n", StringComparison.Ordinal)
             .Replace("/Size 7", "/Size 8", StringComparison.Ordinal));
 
-        using var document = PdfDocument.Open(file, CutAt(128));
+        using var document = new PdfReader(CutAt(128)).Open(file);
         var report = new PdfValidator().Validate(document);
 
         Single(report, PdfValidationRuleIds.PageTreeMediaBoxInvalid).Location.Should().Be(PdfValidationLocation.OnPage(2, new PdfObjectId(5)));
@@ -1771,7 +1771,7 @@ public class PageTreeRuleTests
         var pages = Encoding.Latin1.GetString(file).IndexOf("/Pages" + new string(' ', 200), StringComparison.Ordinal);
         var header = Encoding.Latin1.GetString(file).IndexOf("7 0 obj", StringComparison.Ordinal);
 
-        using var document = PdfDocument.Open(file, CutAt(pages - header + "/Page".Length));
+        using var document = new PdfReader(CutAt(pages - header + "/Page".Length)).Open(file);
         var report = new PdfValidator().Validate(document);
 
         document.GetObject(new PdfObjectId(7)).AsDictionary().Required().GetRaw(PdfName.Type).Should().BeNull("the cut parted /Pages");
@@ -1790,8 +1790,8 @@ public class PageTreeRuleTests
             "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
             "<< /Type /Pages /Count 2 /Kids [3 0 R << /Type /Pages /Kids [] >>]" + new string(' ', 200) + ">>");
 
-        using var pageDocument = PdfDocument.Open(page, CutAt(128));
-        using var nodeDocument = PdfDocument.Open(node, CutAt(128));
+        using var pageDocument = new PdfReader(CutAt(128)).Open(page);
+        using var nodeDocument = new PdfReader(CutAt(128)).Open(node);
 
         new PdfValidator().Validate(pageDocument).Findings.Should().BeEmpty();
         new PdfValidator().Validate(nodeDocument).Findings.Should().BeEmpty();
@@ -1816,7 +1816,7 @@ public class PageTreeRuleTests
             .Replace("{row:3}\n", "{row:3}\n{row:4}\n{row:5}\n{row:6}\n", StringComparison.Ordinal)
             .Replace("/Size 4", "/Size 7", StringComparison.Ordinal));
 
-        using var document = PdfDocument.Open(file, CutAt(128));
+        using var document = new PdfReader(CutAt(128)).Open(file);
         var findings = new PdfValidator().Validate(document).Findings.Where(finding => finding.RuleId.StartsWith("page-tree.", StringComparison.Ordinal));
 
         findings.Select(finding => finding.Message).Should().BeSubsetOf(
@@ -1835,7 +1835,7 @@ public class PageTreeRuleTests
             .Replace("{row:3}\n", "{row:3}\n{row:4}\n", StringComparison.Ordinal)
             .Replace("/Size 4", "/Size 5", StringComparison.Ordinal));
 
-        using var document = PdfDocument.Open(file, CutAt(128));
+        using var document = new PdfReader(CutAt(128)).Open(file);
 
         new PdfValidator().Validate(document).Findings.Should().BeEmpty();
     }
@@ -1853,7 +1853,7 @@ public class PageTreeRuleTests
             .Replace("{row:3}\n", "{row:3}\n{row:4}\n", StringComparison.Ordinal)
             .Replace("/Size 4", "/Size 5", StringComparison.Ordinal));
 
-        using var document = PdfDocument.Open(file, CutAt(128));
+        using var document = new PdfReader(CutAt(128)).Open(file);
 
         document.GetObject(new PdfObjectId(2)).AsDictionary().Required().GetRaw(PdfName.Count).Should().BeOfType<PdfInteger>().Which.Value.Should().Be(5);
         new PdfValidator().Validate(document).Findings.Should().BeEmpty("the node is cut, and what it lacks may lie past the cut");
@@ -1866,7 +1866,7 @@ public class PageTreeRuleTests
         // Review of #175 (L5-04): the /Pages read before the cut names an object the file lacks; past the cut may lie more.
         var file = PdfTemplate.SoundWith("<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Catalog /Pages 9 0 R" + new string(' ', 200) + "/Lang (en) >>");
 
-        using var document = PdfDocument.Open(file, CutAt(128));
+        using var document = new PdfReader(CutAt(128)).Open(file);
         var report = new PdfValidator().Validate(document);
 
         PageTreeWalk.Run(document).Partial.Should().BeTrue();
@@ -1877,7 +1877,7 @@ public class PageTreeRuleTests
     public void What_was_read_before_validating_changes_nothing()
     {
         var file = TreeWith("/Kids [3 0 R 4 0 R] /Count 3", "/Kids [3 0 R 9 0 R 4 0 R 3 0 R] /Count 3");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var validator = new PdfValidator();
 
         var before = validator.Validate(document);
@@ -1912,7 +1912,7 @@ public class PageTreeRuleTests
 
         builder.WithObject(depth + 2, $"<< /Type /Page /Parent {depth + 1} 0 R /MediaBox [0 0 595 842] /Resources << >> >>");
 
-        using var document = PdfDocument.Open(builder.BuildClassic(rootNumber: 1));
+        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
         var report = new PdfValidator().Validate(document);
 
         report.Findings.Should().BeEmpty();
@@ -1930,11 +1930,11 @@ public class PageTreeRuleTests
         // and at 30,000 once its code was compiled in full. The kids written in the array fill the report before the page's
         // finding: the media box rule alone keeps it.
         const int Depth = 50_000;
-        using var document = PdfDocument.Open(PdfTemplate.Build(PdfTemplate.Sound));
+        using var document = new PdfReader().Open(PdfTemplate.Build(PdfTemplate.Sound));
         document.Catalog!.SetEntry(PdfName.Pages, NestedNodes(Depth));
         var mediaBox = new PdfValidatorOptions
         {
-            Profile = new ValidationProfile("media box", 1, [new PageTreeMediaBoxInvalidRule()]),
+            Profile = ValidationProfileRules.Create("media box", 1, [new PageTreeMediaBoxInvalidRule()]),
         };
 
         var report = Stacks.Run(Stacks.Large, () => new PdfValidator().Validate(document));
@@ -1963,13 +1963,13 @@ public class PageTreeRuleTests
         // array then holds, and under 50,000 far deeper than any stack: at that rate, some 2,400 nodes overflow the suite's
         // large stack, 1.5 MB, which the test runs on. The kids written in the array fill the report before the object rules:
         // the rule is run alone.
-        using var document = PdfDocument.Open(PdfTemplate.Build(PdfTemplate.Sound));
+        using var document = new PdfReader().Open(PdfTemplate.Build(PdfTemplate.Sound));
         var page = new PdfDictionary();
         page.Set(PdfName.Resources, new PdfReference(new PdfObjectId(9999), document.Reader));
         document.Catalog!.SetEntry(PdfName.Pages, NestedNodes(depth, page));
         var references = new PdfValidatorOptions
         {
-            Profile = new ValidationProfile("references", 1, [new ReferenceMissingRule()]),
+            Profile = ValidationProfileRules.Create("references", 1, [new ReferenceMissingRule()]),
         };
 
         var report = Stacks.Run(Stacks.Large, () => new PdfValidator(references).Validate(document));
@@ -1984,7 +1984,7 @@ public class PageTreeRuleTests
     {
         // A stream read from a file is an object of its own, whose dictionary a search enters with its path empty; one a
         // caller wrote in a page lies under the page's path, which the search keeps as it enters the stream's dictionary.
-        using var document = PdfDocument.Open(PdfTemplate.Build(PdfTemplate.Sound));
+        using var document = new PdfReader().Open(PdfTemplate.Build(PdfTemplate.Sound));
         var dictionary = new PdfDictionary();
         dictionary.Set(PdfName.Get("DecodeParms"), new PdfReference(new PdfObjectId(9999), document.Reader));
         var page = new PdfDictionary();
@@ -2003,7 +2003,7 @@ public class PageTreeRuleTests
         // to nothing did, and overflowed a stack of 1 MB as soon (#168). It searches in a loop, whatever the depth: the test
         // runs on the suite's large stack, 1.5 MB.
         const int Depth = 50_000;
-        using var document = PdfDocument.Open(PdfTemplate.Build(PdfTemplate.Sound));
+        using var document = new PdfReader().Open(PdfTemplate.Build(PdfTemplate.Sound));
         var resources = new PdfDictionary();
         resources.Set(PdfName.Get("ProcSet"), new PdfArray([PdfName.Get("PDF"), PdfName.Get("Text\0")]));
         var page = new PdfDictionary();
@@ -2011,7 +2011,7 @@ public class PageTreeRuleTests
         document.Catalog!.SetEntry(PdfName.Pages, NestedNodes(Depth, page));
         var names = new PdfValidatorOptions
         {
-            Profile = new ValidationProfile("names", 1, [new NameNullCharacterRule()]),
+            Profile = ValidationProfileRules.Create("names", 1, [new NameNullCharacterRule()]),
         };
 
         var report = Stacks.Run(Stacks.Large, () => new PdfValidator(names).Validate(document));
@@ -2031,8 +2031,8 @@ public class PageTreeRuleTests
         // its findings write.
         const int Few = 1_000;
         const int Many = 4_000;
-        using var few = PdfDocument.Open(PdfTemplate.Build(PdfTemplate.Sound));
-        using var many = PdfDocument.Open(PdfTemplate.Build(PdfTemplate.Sound));
+        using var few = new PdfReader().Open(PdfTemplate.Build(PdfTemplate.Sound));
+        using var many = new PdfReader().Open(PdfTemplate.Build(PdfTemplate.Sound));
         few.Catalog!.SetEntry(PdfName.Pages, NestedNodes(Few));
         many.Catalog!.SetEntry(PdfName.Pages, NestedNodes(Many));
 
@@ -2061,7 +2061,7 @@ public class PageTreeRuleTests
 
         builder.WithObject(levels + 2, "<< /Type /Page /MediaBox [0 0 595 842] /Resources << >> >>");
 
-        using var document = PdfDocument.Open(builder.BuildClassic(rootNumber: 1));
+        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
         var started = ThreadCpuTime.Used;
         var report = new PdfValidator().Validate(document);
         var used = ThreadCpuTime.Used - started;
@@ -2085,7 +2085,7 @@ public class PageTreeRuleTests
             (5, "<< /Type /Page /Parent 3 0 R >>"),
             (6, "<< /Type /Page /Parent 3 0 R >>"),
             (7, "[5 0 R 6 0 R]"));
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -2104,7 +2104,7 @@ public class PageTreeRuleTests
             (2, "<< /Type /Pages /Kids 7 0 R /Count 2 /MediaBox [0 0 1 1] /Resources << >> >>"),
             (3, "<< /Type /Page /Parent 2 0 R >>"),
             (7, "[3 0 R 7 0 R]"));
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -2125,7 +2125,7 @@ public class PageTreeRuleTests
             (5, "<< /Type /Page /Parent 3 0 R >>"),
             (6, "<< /Type /Page /Parent 3 0 R >>"),
             (7, "[5 0 R 6 0 R]"));
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -2148,7 +2148,7 @@ public class PageTreeRuleTests
             (4, "<< /Type /Pages /Parent 2 0 R /Kids 7 0 R /Count 0 >>"),
             (5, "<< /Type /Pages /Parent 2 0 R /Kids [3 0 R] /Count 0 >>"),
             (7, "[3 0 R]"));
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -2179,10 +2179,10 @@ public class PageTreeRuleTests
                 (5, "<< /Type /Page /Parent 4 0 R >>"),
                 (7, "[5 0 R]"));
 
-        using var whole = PdfDocument.Open(file);
+        using var whole = new PdfReader().Open(file);
         new PdfValidator().Validate(whole).Contains(rule).Should().BeTrue("read whole, the node gives the array again");
 
-        using var document = PdfDocument.Open(file, CutAt(128));
+        using var document = new PdfReader(CutAt(128)).Open(file);
 
         var report = new PdfValidator().Validate(document);
         report.Contains(rule).Should().BeFalse(string.Join("; ", report.Findings));
@@ -2225,7 +2225,7 @@ public class PageTreeRuleTests
             (5, "<< /Type /Pages /Parent 2 0 R /Kids [3 0 R] /Count 2 >>"),
             (6, "<< /Type /Page /Parent 3 0 R >>"),
             (7, "<< /Type /Page /Parent 3 0 R >>"));
-        using var document = PdfDocument.Open(file, CutAt(128));
+        using var document = new PdfReader(CutAt(128)).Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -2273,7 +2273,7 @@ public class PageTreeRuleTests
             objects.Add((link, string.Create(CultureInfo.InvariantCulture, $"{(link < 41 ? link + 1 : 3)} 0 R")));
         }
 
-        using var document = PdfDocument.Open(Objects([.. objects]));
+        using var document = new PdfReader().Open(Objects([.. objects]));
 
         var report = new PdfValidator().Validate(document);
 
@@ -2354,7 +2354,7 @@ public class PageTreeRuleTests
                 (6, "<< /Type /Page /Parent 3 0 R >>"),
                 (7, "[5 0 R 6 0 R]"),
                 (8, "<< /Type /Page /Parent 2 0 R >>"));
-        using var document = PdfDocument.Open(file, CutAt(128));
+        using var document = new PdfReader(CutAt(128)).Open(file);
 
         var walk = PageTreeWalk.Run(document);
 
@@ -2379,7 +2379,7 @@ public class PageTreeRuleTests
         Tower(10, 72);
         Tower(100, 131);
 
-        using var document = PdfDocument.Open(Objects([.. objects]));
+        using var document = new PdfReader().Open(Objects([.. objects]));
         var report = new PdfValidator().Validate(document);
         var walk = PageTreeWalk.Run(document);
 
@@ -2418,7 +2418,7 @@ public class PageTreeRuleTests
         Doubling(objects, 10, 72, page: 4);
         Doubling(objects, 100, 131, page: 4);
 
-        using var document = PdfDocument.Open(Objects([.. objects]));
+        using var document = new PdfReader().Open(Objects([.. objects]));
         var report = new PdfValidator().Validate(document);
 
         report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.PageTreeNodeRepeated).Should().HaveCount(
@@ -2545,7 +2545,7 @@ public class PageTreeRuleTests
             objects.Add((5, "6 0 R"));
         }
 
-        using var document = PdfDocument.Open(Objects([.. objects]), CutAt(200));
+        using var document = new PdfReader(CutAt(200)).Open(Objects([.. objects]));
 
         var report = new PdfValidator().Validate(document);
 
@@ -2575,7 +2575,7 @@ public class PageTreeRuleTests
             _ => [(2, blanks + "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 1 1] /Resources << >> >>"), (3, "<< /Type /Page /Parent 2 0 R >>")],
         };
         var file = Objects(objects);
-        using var document = PdfDocument.Open(file, CutAt(200));
+        using var document = new PdfReader(CutAt(200)).Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -2620,7 +2620,7 @@ public class PageTreeRuleTests
             _ => [(2, "<< /Type /Pages /Kids [9 0 R] /Count 1 /MediaBox [0 0 1 1] /Resources << >> >>"), (3, "<< /Type /Page /Parent 2 0 R >>"), (9, "3 " + blanks + "0 R")],
         };
         var file = Objects(objects);
-        using var document = PdfDocument.Open(file, CutAt(200));
+        using var document = new PdfReader(CutAt(200)).Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -2651,7 +2651,7 @@ public class PageTreeRuleTests
             (2, "<< /Type /Pages /Kids [4 0 R] /Count 1 >>"),
             (4, "<< " + type + "/Parent 2 0 R /Kids 9 0 R /MediaBox [0 0 1 1] /Resources << >> >>"),
             (9, "(" + blanks + ")"));
-        using var document = PdfDocument.Open(file, CutAt(200));
+        using var document = new PdfReader(CutAt(200)).Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -2680,7 +2680,7 @@ public class PageTreeRuleTests
             (2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /Resources << >> >>"),
             (3, "<< /Type /Page /Parent 2 0 R /MediaBox " + box + " >>"),
             (9, new string(' ', 300) + "0"));
-        using var document = PdfDocument.Open(file, CutAt(200));
+        using var document = new PdfReader(CutAt(200)).Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -2709,7 +2709,7 @@ public class PageTreeRuleTests
         var nine = file.Object(9, "612");
         var table = file.Position;
         file.Raw(string.Create(CultureInfo.InvariantCulture, $"xref\n0 4\n0000000000 65535 f \n{catalog:D10} 00000 n \n{pages:D10} 00000 n \n{page:D10} 00000 n \n8 1\n{eight:D10} 00000 n \n10 1\n0000000000 00000 f \n9 1\n{nine:D10} 00000 n \ntrailer\n<< /Size 11 /Root 1 0 R >>\nstartxref\n{table}\n%%EOF\n"));
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 5, MaxObjectLength = 200 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 5, MaxObjectLength = 200 } }).Open(file.Bytes);
 
         var report = new PdfValidator().Validate(document);
 
@@ -2730,7 +2730,7 @@ public class PageTreeRuleTests
         var nine = file.Object(9, "[3 0 R]");
         var table = file.Position;
         file.Raw(string.Create(CultureInfo.InvariantCulture, $"xref\n0 5\n0000000000 65535 f \n{catalog:D10} 00000 n \n{pages:D10} 00000 n \n{three:D10} 00000 n \n{four:D10} 00000 n \n10 1\n0000000000 00000 f \n9 1\n{nine:D10} 00000 n \ntrailer\n<< /Size 11 /Root 1 0 R >>\nstartxref\n{table}\n%%EOF\n"));
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 6 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 6 } }).Open(file.Bytes);
 
         var report = new PdfValidator().Validate(document);
 
@@ -2765,7 +2765,7 @@ public class PageTreeRuleTests
             (5, "<< /Type /Page /Parent 3 0 R >>"),
             (6, "<< /Type /Page /Parent 3 0 R >>"),
             (8, "[5 0 R 6 0 R]"));
-        using var document = PdfDocument.Open(file, CutAt(128));
+        using var document = new PdfReader(CutAt(128)).Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -2794,7 +2794,7 @@ public class PageTreeRuleTests
             (5, "<< /Type /Page /Parent 3 0 R >>"),
             (6, "<< /Type /Page /Parent 3 0 R >>"),
             (8, "[5 0 R 6 0 R]"));
-        using var document = PdfDocument.Open(file, CutAt(128));
+        using var document = new PdfReader(CutAt(128)).Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -2845,7 +2845,7 @@ public class PageTreeRuleTests
             (5, "<< /Type /Pages /Parent 3 0 R /Kids 9 0 R /Count 1 >>"),
             (6, "<< /Type /Page /Parent 5 0 R >>"),
             (9, new string(' ', 300) + "[6 0 R]"));
-        using var document = PdfDocument.Open(file, CutAt(200));
+        using var document = new PdfReader(CutAt(200)).Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -2976,7 +2976,7 @@ public class PageTreeRuleTests
                 "<< /Size 4 /Root << /Type /Catalog /Pages << /Type /Pages /Kids [3 0 R] /Pad (" + new string('x', 400) + ") /Count 1 /MediaBox [0 0 1 1] /Resources << >> >> >> >>",
                 StringComparison.Ordinal));
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 300, MaxXRefSectionLength = 128 } };
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -2996,7 +2996,7 @@ public class PageTreeRuleTests
         var file = PdfTemplate.SoundWith(
             "<< /Type /Catalog /Pages 2 0 R >>",
             "<< /Type /Catalog /Pages << /Type /Pages /Kids [98 0 R 3 0 R] /Count 2 >>" + " /Pad (" + new string('x', 300) + ") >>");
-        using var document = PdfDocument.Open(file, CutAt(128));
+        using var document = new PdfReader(CutAt(128)).Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -3118,7 +3118,7 @@ public class PageTreeRuleTests
 
     private static PdfValidationReport Validate(byte[] file)
     {
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         return new PdfValidator().Validate(document);
     }
 }

@@ -31,7 +31,7 @@ public sealed class WriterTests
     {
         var (bytes, contents) = WriteDocument();
 
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         document.Diagnostics.Should().BeEmpty();
         document.Version.Should().Be("1.7");
         document.Catalog![Type].Should().Be(PdfName.Catalog);
@@ -119,7 +119,7 @@ public sealed class WriterTests
             writer.Finish(Catalog(writer));
         }
 
-        using var document = PdfDocument.Open(output.ToArray());
+        using var document = new PdfReader().Open(output.ToArray());
         var stream = document.GetObject(id).Should().BeOfType<PdfStream>().Subject;
         stream.Dictionary[Filter].Should().Be(PdfName.Get("FlateDecode"));
         stream.RawLength.Should().BeLessThan(data.Length / 10);
@@ -148,7 +148,7 @@ public sealed class WriterTests
             writer.Finish(Catalog(writer));
         }
 
-        using var document = PdfDocument.Open(output.ToArray());
+        using var document = new PdfReader().Open(output.ToArray());
         var stream = document.GetObject(id).Should().BeOfType<PdfStream>().Subject;
         stream.Dictionary[Filter].Should().Be(PdfName.Get("FlateDecode"));
         stream.Decode().ToArray().Should().Equal(data);
@@ -271,7 +271,7 @@ public sealed class WriterTests
             writer.Finish(trailer);
         }
 
-        using var document = PdfDocument.Open(output.ToArray());
+        using var document = new PdfReader().Open(output.ToArray());
         document.Diagnostics.Should().BeEmpty();
     }
 
@@ -477,7 +477,7 @@ public sealed class WriterTests
             writer.Finish(trailer);
         }
 
-        using var document = PdfDocument.Open(output.ToArray());
+        using var document = new PdfReader().Open(output.ToArray());
         document.Diagnostics.Should().BeEmpty();
         document.GetObject(201).Should().Be(PdfInteger.Create(199));
         Rows(output.ToArray()).Should().HaveCount(201);

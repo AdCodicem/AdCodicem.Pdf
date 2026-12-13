@@ -248,8 +248,8 @@ public partial class FlateRefereeTests(RefereeContainer referee)
     /// </remarks>
     private static (HashSet<long> CutShort, HashSet<long> Excused) StreamsFoundCutShort(byte[] bytes)
     {
-        using var document = PdfDocument.Open(
-            bytes, PdfReaderOptions.Default with { Limits = PdfReaderLimits.Unbounded, DiagnosticCapacity = int.MaxValue });
+        using var document = new PdfReader(PdfReaderOptions.Default with { Limits = PdfReaderLimits.Unbounded, DiagnosticCapacity = int.MaxValue }).Open(
+            bytes);
 
         foreach (var number in document.ObjectNumbers.ToList())
         {
@@ -286,7 +286,7 @@ public partial class FlateRefereeTests(RefereeContainer referee)
     /// </remarks>
     private static List<(int Number, long DataStart, byte[] Decoded, bool Corrupt, byte[]? AsHeld)> StreamsFoundDamaged(byte[] bytes)
     {
-        using var document = PdfDocument.Open(bytes, PdfReaderOptions.Default with { Limits = PdfReaderLimits.Unbounded });
+        using var document = new PdfReader(PdfReaderOptions.Default with { Limits = PdfReaderLimits.Unbounded }).Open(bytes);
         var found = new List<(int, long, byte[], bool, byte[]?)>();
 
         foreach (var number in document.ObjectNumbers.ToList())

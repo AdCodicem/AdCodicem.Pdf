@@ -19,6 +19,31 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   held to its schema; the AOT comparison runs `pages` too.
 - **Left.** `merge` and `attachments` wait for slices 11 and 8 ([#890], [#887]).
 
+## 2026-12-13 — The abstractions in a package of their own, and documents opened through `PdfReader` ([#901], [#897])
+
+- **Done, as ADR 64 decided.** `AdCodicem.Pdf.Abstractions` holds the contracts: the service interfaces, the new
+  `IPdfDocument`, `IPdfRevision`, `IPdfRevisionHistory`, `IPdfPageCollection` and `IPdfRepairPlan`, the object model, the
+  options, results, reports, diagnostics and exceptions, `PdfFileSource`, `PdfProgress`, and `ValidationProfile` as a
+  descriptor naming its rules by identifier. `AdCodicem.Pdf` keeps the reader, writer, filters, rules, repair, services
+  and registration. Namespaces are unchanged; M06's slice 1 and 2 types (`PdfPage`, `PdfRectangle`, the operation
+  report) went to the abstractions, `PageTreeEditor` and the other internals stayed.
+- **Shape.** The concrete classes keep their concrete members (`PdfReader.Open` gives a `PdfDocument`) and implement the
+  interfaces explicitly where the type differs, so a caller of the implementation loses nothing. A real service given a
+  document or a plan it did not make refuses it with an `ArgumentException` (`PdfDocument.Of`, `PdfRepairPlan.Of`); a
+  history refuses a revision it does not hold, a substitute included.
+- **Bound tightly.** The abstractions show their internals to the implementation, which depends on exactly their
+  version: NuGet writes a project reference as a floor (NuGet/Home#5556), so a target of `AdCodicem.Pdf.csproj` brackets
+  the version of a reference marked `ExactVersion`. `ci.yml`'s invariant 1 check now reads both nuspecs: the abstractions
+  declare nothing, the implementation the abstractions alone at `[version]`. CLAUDE.md's invariant 1 says so.
+- **Withdrawn.** `PdfDocument.Open` and `OpenAsync`, every overload: 4,191 calls in the tests, samples and integration
+  tests were rewritten by a script to `new PdfReader(options).Open(...)`, one by hand where an `out` variable fed the
+  options; the benchmarks keep a static reader, so a measured call allocates nothing more. The tool's opener gives an
+  `IPdfDocument`.
+- **Validation.** The structural profile's 85 identifiers are written in the abstractions and its rules in
+  `ValidationProfileRules`; a test holds the two lists to each other, order and content rules included.
+- **Held.** `PublicApiTests` has a baseline per package, `SeededComparerTests` reads both assemblies, the inlining check
+  keeps the lexer inlined in every optimized tier.
+
 ## 2026-12-12 — Nightly fuzzing: the three targets side by side
 
 - **Measured.** The campaign's fuzzing step took 7 to 26 minutes up to night 87, then 43 to 47 on nights 88 and 90, and
@@ -4803,3 +4828,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#903]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/903
 [#887]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/887
 [#890]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/890
+[#897]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/897
+[#901]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/901

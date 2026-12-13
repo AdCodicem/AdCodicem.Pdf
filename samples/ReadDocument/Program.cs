@@ -13,7 +13,7 @@ if (args.Length != 1)
     return 1;
 }
 
-using var document = PdfDocument.Open(args[0]);
+using var document = new PdfReader().Open(args[0]);
 
 Console.WriteLine($"PDF version     {document.Version ?? "none declared"}");
 Console.WriteLine($"Objects         {document.ObjectCount}");

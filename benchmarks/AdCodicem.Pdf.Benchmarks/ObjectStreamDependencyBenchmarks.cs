@@ -42,6 +42,8 @@ namespace AdCodicem.Pdf.Benchmarks;
 [MemoryDiagnoser]
 public class ObjectStreamDependencyBenchmarks
 {
+    private static readonly PdfReader Reader = new();
+
     /// <summary>How many Flate steps the nests' streams take, each its parameters a stream heading a nest.</summary>
     private const int Steps = 64;
 
@@ -72,7 +74,7 @@ public class ObjectStreamDependencyBenchmarks
     public string Parameters { get; set; } = "shared";
 
     [GlobalSetup]
-    public void Setup() => _document = PdfDocument.Open(Parameters switch
+    public void Setup() => _document = Reader.Open(Parameters switch
     {
         "nests" => CreateNests(StreamCount),
         "holders" => CreateHolders(StreamCount),

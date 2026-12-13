@@ -163,7 +163,7 @@ public class ValidationRefereeTests(RefereeContainer referee)
     /// </summary>
     private static PdfValidationReport Validate(CorpusDocument entry)
     {
-        using var document = PdfDocument.Open(Corpus.Read(entry.File), CorpusOptions.For(entry));
+        using var document = new PdfReader(CorpusOptions.For(entry)).Open(Corpus.Read(entry.File));
         return new PdfValidator().Validate(document);
     }
 

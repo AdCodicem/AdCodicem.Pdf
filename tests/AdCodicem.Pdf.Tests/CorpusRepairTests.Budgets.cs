@@ -74,7 +74,7 @@ public sealed partial class CorpusRepairTests
         {
             var token = TestContext.Current.CancellationToken;
             var bytes = Corpus.Read(CorpusReadingTests.LargestDocument);
-            using var document = PdfDocument.Open(damaged ? Damage.StartXRefWrong(bytes) : bytes);
+            using var document = new PdfReader().Open(damaged ? Damage.StartXRefWrong(bytes) : bytes);
             var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
 
             // A first repair reads every object, the history and the signatures, fills the shared pools, and gives the output's
@@ -134,7 +134,7 @@ public sealed partial class CorpusRepairTests
         {
             var token = TestContext.Current.CancellationToken;
             var bytes = Corpus.Read(CorpusReadingTests.LargestDocument);
-            using var document = PdfDocument.Open(damage == "orphaned" ? Damage.KidsBlanked(bytes, 1006) : Damage.PagesNamingNothing(bytes));
+            using var document = new PdfReader().Open(damage == "orphaned" ? Damage.KidsBlanked(bytes, 1006) : Damage.PagesNamingNothing(bytes));
             var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
 
             var total = repairer.Apply(repairer.Analyze(document, cancellationToken: token), Stream.Null, cancellationToken: token).BytesWritten;

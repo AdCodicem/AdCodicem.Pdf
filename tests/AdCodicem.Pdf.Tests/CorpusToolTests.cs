@@ -53,7 +53,7 @@ public class CorpusToolTests
     public void Validate_writes_the_librarys_report_on_every_document(string file)
     {
         var path = Corpus.PathOf(file);
-        using var document = PdfDocument.Open(path, PdfReaderOptions.Default with { ThrowOnEncrypted = false });
+        using var document = new PdfReader(PdfReaderOptions.Default with { ThrowOnEncrypted = false }).Open(path);
         var report = new PdfValidator().Validate(document, cancellationToken: TestContext.Current.CancellationToken);
 
         var run = ToolRun.Of("validate", path, "--json");
@@ -79,7 +79,7 @@ public class CorpusToolTests
         Evaluate(RepairSchema.Value, json, file);
         json.RootElement.GetProperty("bytesWritten").GetInt64().Should().Be(new FileInfo(output).Length, file);
 
-        using var repaired = PdfDocument.Open(output);
+        using var repaired = new PdfReader().Open(output);
         repaired.Catalog.Should().NotBeNull(file);
     }
 

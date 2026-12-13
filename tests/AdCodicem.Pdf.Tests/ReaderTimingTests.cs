@@ -55,7 +55,7 @@ public class ReaderTimingTests
 
         static void ReadEvery(byte[] file, int count)
         {
-            using var document = PdfDocument.Open(file);
+            using var document = new PdfReader().Open(file);
             var arrays = 0;
 
             for (var i = 0; i < count; i++)
@@ -113,7 +113,7 @@ public class ReaderTimingTests
 
         static void ReadObjectFive(byte[] file)
         {
-            using var document = PdfDocument.Open(file);
+            using var document = new PdfReader().Open(file);
             document.GetObject(new PdfObjectId(5)).Should().BeAssignableTo<PdfDictionary>();
         }
     }
@@ -227,7 +227,7 @@ public class ReaderTimingTests
 
         static void ReadEvery(byte[] file, int count)
         {
-            using var document = PdfDocument.Open(file);
+            using var document = new PdfReader().Open(file);
             var dictionaries = 0;
 
             for (var i = 0; i < count; i++)
@@ -272,8 +272,8 @@ public class ReaderTimingTests
         const int Small = 50_000;
         const int Large = 4 * Small;
         const int Probes = 4;
-        using var small = PdfDocument.Open(Packed(Small, shape));
-        using var large = PdfDocument.Open(Packed(Large, shape));
+        using var small = new PdfReader().Open(Packed(Small, shape));
+        using var large = new PdfReader().Open(Packed(Large, shape));
         small.Reader.SettleIndex();
         large.Reader.SettleIndex();
 
@@ -345,7 +345,7 @@ public class ReaderTimingTests
 
         static void Open(byte[] file)
         {
-            using var document = PdfDocument.Open(file);
+            using var document = new PdfReader().Open(file);
             document.ObjectCount.Should().Be(Count + 3);
         }
     }
@@ -361,8 +361,8 @@ public class ReaderTimingTests
         // the chains: the walk without the memo then cost 1.9 times as much, within the bound. The measure is the ratio, the
         // best walk of each, run in turn.
         const int Streams = 2000;
-        using var shortChains = PdfDocument.Open(HostileInputTests.SharedChains(Streams, links: 4, oneStep: true));
-        using var longChains = PdfDocument.Open(HostileInputTests.SharedChains(Streams, links: 31, oneStep: true));
+        using var shortChains = new PdfReader().Open(HostileInputTests.SharedChains(Streams, links: 4, oneStep: true));
+        using var longChains = new PdfReader().Open(HostileInputTests.SharedChains(Streams, links: 31, oneStep: true));
 
         var (shortTime, longTime) = BestOfEach(() => ObjectStreamDependencies.Run(shortChains), () => ObjectStreamDependencies.Run(longChains));
 
@@ -397,8 +397,8 @@ public class ReaderTimingTests
         const int Few = 16;
         const int Many = 256;
         var options = nests.StartsWith("with more heads", StringComparison.Ordinal) ? new PdfReaderOptions { ObjectCacheCapacity = 1024 } : null;
-        using var few = PdfDocument.Open(Nests(Few), options);
-        using var many = PdfDocument.Open(Nests(Many), options);
+        using var few = new PdfReader(options).Open(Nests(Few));
+        using var many = new PdfReader(options).Open(Nests(Many));
 
         var (fewTime, manyTime) = BestOfEach(() => ObjectStreamDependencies.Run(few), () => ObjectStreamDependencies.Run(many));
 
@@ -442,8 +442,8 @@ public class ReaderTimingTests
             "chains eight times as long" => (HostileInputTests.MemberChains(2000, holdersShare: false, links: 4), HostileInputTests.MemberChains(2000, holdersShare: false, links: 31)),
             _ => (HostileInputTests.MemberChains(2000, holdersShare: false, links: 4, inFile: true, twice), HostileInputTests.MemberChains(2000, holdersShare: false, links: 31, inFile: true, twice)),
         };
-        using var smallDocument = PdfDocument.Open(small);
-        using var largeDocument = PdfDocument.Open(large);
+        using var smallDocument = new PdfReader().Open(small);
+        using var largeDocument = new PdfReader().Open(large);
 
         if (twice)
         {
@@ -483,8 +483,8 @@ public class ReaderTimingTests
         const int Small = 2000;
         const int Large = 4 * Small;
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxFilterChainLength = Large } };
-        using var small = PdfDocument.Open(HostileInputTests.ChainedObjectStreams(shape, Small), options);
-        using var large = PdfDocument.Open(HostileInputTests.ChainedObjectStreams(shape, Large), options);
+        using var small = new PdfReader(options).Open(HostileInputTests.ChainedObjectStreams(shape, Small));
+        using var large = new PdfReader(options).Open(HostileInputTests.ChainedObjectStreams(shape, Large));
 
         ObjectStreamDependencies.Run(small).CircularStreams.Should().HaveCount(HostileInputTests.CircularAmongChainedObjectStreams(shape, Small));
         ObjectStreamDependencies.Run(large).CircularStreams.Should().HaveCount(HostileInputTests.CircularAmongChainedObjectStreams(shape, Large));
@@ -525,8 +525,8 @@ public class ReaderTimingTests
         // leaves out go through every number the index holds, and before #155 looked each up in the map's one bucket, 4.2 s
         // against 2.3 ms. The measure is the ratio, the best validation of each, run in turn.
         const int Count = 34_167;
-        using var colliding = PdfDocument.Open(CollidingNumbers.Table(CollidingNumbers.Numbers(Count, CollidingNumbers.TableSize, colliding: true)));
-        using var ordered = PdfDocument.Open(CollidingNumbers.Table(CollidingNumbers.Numbers(Count, CollidingNumbers.TableSize, colliding: false)));
+        using var colliding = new PdfReader().Open(CollidingNumbers.Table(CollidingNumbers.Numbers(Count, CollidingNumbers.TableSize, colliding: true)));
+        using var ordered = new PdfReader().Open(CollidingNumbers.Table(CollidingNumbers.Numbers(Count, CollidingNumbers.TableSize, colliding: false)));
         var validator = new PdfValidator();
 
         var (orderedTime, collidingTime) = BestOfEach(() => validator.Validate(ordered), () => validator.Validate(colliding));
@@ -559,7 +559,7 @@ public class ReaderTimingTests
 
         static void Open(byte[] file)
         {
-            using var document = PdfDocument.Open(file);
+            using var document = new PdfReader().Open(file);
             document.WasRepaired.Should().BeTrue();
             document.ObjectCount.Should().Be(Count + 2);
         }
@@ -588,7 +588,7 @@ public class ReaderTimingTests
 
         static void ResolveAll(byte[] file)
         {
-            using var document = PdfDocument.Open(file);
+            using var document = new PdfReader().Open(file);
             var array = document.GetObject(new PdfObjectId(3)).AsArray().Required();
             var integers = 0;
 
@@ -611,8 +611,8 @@ public class ReaderTimingTests
         const int Count = 30_000;
         const int References = 100_000;
         var size = CollidingNumbers.GrownSize(Count);
-        using var colliding = PdfDocument.Open(CollidingNumbers.ReachedFree(CollidingNumbers.Numbers(Count, size, colliding: true), References));
-        using var ordered = PdfDocument.Open(CollidingNumbers.ReachedFree(CollidingNumbers.Numbers(Count, size, colliding: false), References));
+        using var colliding = new PdfReader().Open(CollidingNumbers.ReachedFree(CollidingNumbers.Numbers(Count, size, colliding: true), References));
+        using var ordered = new PdfReader().Open(CollidingNumbers.ReachedFree(CollidingNumbers.Numbers(Count, size, colliding: false), References));
         var validator = new PdfValidator();
 
         var (orderedTime, collidingTime) = BestOfEach(() => validator.Validate(ordered), () => validator.Validate(colliding));
@@ -642,8 +642,8 @@ public class ReaderTimingTests
         const int Small = 20_000;
         const int Large = 4 * Small;
         var options = new PdfReaderOptions { ObjectCacheCapacity = 64 };
-        using var small = PdfDocument.Open(Node(Small), options);
-        using var large = PdfDocument.Open(Node(Large), options);
+        using var small = new PdfReader(options).Open(Node(Small));
+        using var large = new PdfReader(options).Open(Node(Large));
         small.Reader.SettleIndex();
         large.Reader.SettleIndex();
 
@@ -734,7 +734,7 @@ public class ReaderTimingTests
 
         void Open(byte[] file, int streams)
         {
-            using var document = PdfDocument.Open(file, options);
+            using var document = new PdfReader(options).Open(file);
             document.Reader.Structure.Sections.Should().HaveCount(streams + 2);
             document.Diagnostics.Should().OnlyContain(d => d.Code == PdfDiagnosticCodes.XRefSectionUnreadable);
             document.Reader.ChainIndex!.TryGet(3, out _).Should().BeFalse("past 4,096 ranges, every number is refused");
@@ -766,7 +766,7 @@ public class ReaderTimingTests
 
         static void Open(byte[] file)
         {
-            using var document = PdfDocument.Open(file);
+            using var document = new PdfReader().Open(file);
             document.Reader.Structure.Sections.Should().HaveCount(2);
         }
 
@@ -817,7 +817,7 @@ public class ReaderTimingTests
 
         static void Open(byte[] file, bool apart)
         {
-            using var document = PdfDocument.Open(file);
+            using var document = new PdfReader().Open(file);
             var index = document.Reader.ChainIndex!;
             index.TryGet(3, out _).Should().BeTrue();
             index.TryGet(First + 1, out _).Should().Be(apart);
@@ -853,7 +853,7 @@ public class ReaderTimingTests
 
         static int Search(byte[] file, int length)
         {
-            using var document = PdfDocument.Open(file);
+            using var document = new PdfReader().Open(file);
             var data = document.GetObject(new PdfObjectId(3)).AsStream().Required().RawLength;
             data.Should().Be(length);
             return data;
@@ -914,7 +914,7 @@ public class ReaderTimingTests
 
         static void Open(byte[] file)
         {
-            using var document = PdfDocument.Open(file);
+            using var document = new PdfReader().Open(file);
             document.WasRepaired.Should().BeTrue();
             document.Catalog.IsOfType(PdfName.Catalog).Should().BeTrue();
         }
@@ -983,7 +983,7 @@ public class ReaderTimingTests
 
         static void Open(byte[] file)
         {
-            using var document = PdfDocument.Open(file);
+            using var document = new PdfReader().Open(file);
             document.WasRepaired.Should().BeTrue();
             document.ObjectCount.Should().Be(1, "object 5's header, judged from its own line, is taken");
         }
@@ -1017,7 +1017,7 @@ public class ReaderTimingTests
 
         static void Scan(byte[] file)
         {
-            using var document = PdfDocument.Open(file);
+            using var document = new PdfReader().Open(file);
             document.Reader.GetScanMemo().IsWhole.Should().BeTrue();
             document.WasRepaired.Should().BeFalse();
         }
@@ -1060,7 +1060,7 @@ public class ReaderTimingTests
 
         static int Open(byte[] file)
         {
-            using var document = PdfDocument.Open(file);
+            using var document = new PdfReader().Open(file);
             document.WasRepaired.Should().BeTrue();
             return document.Catalog?.Count ?? 0;
         }

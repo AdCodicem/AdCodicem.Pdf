@@ -25,6 +25,7 @@ public class PublicApiTests
     private static readonly (string Name, Assembly Assembly)[] Packages =
     [
         ("AdCodicem.Pdf", typeof(PdfDocument).Assembly),
+        ("AdCodicem.Pdf.Abstractions", typeof(IPdfDocument).Assembly),
         ("AdCodicem.Pdf.Tool", typeof(Cli.ToolApplication).Assembly),
     ];
 
@@ -136,8 +137,8 @@ public class PublicApiTests
     {
         // The generator reads a positional record struct as a struct, and leaves out its Deconstruct and its equality: the
         // list Generate appends keeps them, so that a record struct whose positional parameters change, or that stops being
-        // one, changes the baseline.
-        var generated = Generate(Packages[0].Name);
+        // one, changes the baseline. PdfObjectId is one of the abstractions (ADR 64).
+        var generated = Generate("AdCodicem.Pdf.Abstractions");
 
         generated.Should().Contain(
             "// AdCodicem.Pdf.Objects.PdfObjectId.Deconstruct(out System.Int32 Number, out System.Int32 Generation) : System.Void\n");

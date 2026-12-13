@@ -194,11 +194,11 @@ public class CorpusReadingTests
         if (entry.Expect.Encrypted)
         {
             // Decryption arrives in M16; until then the refusal must be typed and immediate.
-            Timed(entry, "refusing", () => FluentThrow<PdfEncryptedException>(() => PdfDocument.Open(bytes, OptionsFor(entry))));
+            Timed(entry, "refusing", () => FluentThrow<PdfEncryptedException>(() => new PdfReader(OptionsFor(entry)).Open(bytes)));
             return;
         }
 
-        using var document = Timed(entry, "opening", () => PdfDocument.Open(bytes, OptionsFor(entry)));
+        using var document = Timed(entry, "opening", () => new PdfReader(OptionsFor(entry)).Open(bytes));
 
         ExpectCatalog(document, entry, $"{entry.Name} has no document catalog");
         document.WasRepaired.Should().Be(entry.Expect.IndexRebuilt, $"{entry.Name}: unexpected rebuild state");
@@ -243,8 +243,8 @@ public class CorpusReadingTests
         Assert.SkipWhen(
             entry.Expect.IsUnsupportedIn(nameof(A_document_holds_each_report_once_however_often_its_streams_are_decoded)),
             $"{entry.Name}: {entry.Expect.Unsupported}");
-        using var document = PdfDocument.Open(
-            Corpus.PathOf(entry.File), OptionsFor(entry) with { ThrowOnEncrypted = false, DiagnosticCapacity = int.MaxValue });
+        using var document = new PdfReader(OptionsFor(entry) with { ThrowOnEncrypted = false, DiagnosticCapacity = int.MaxValue }).Open(
+            Corpus.PathOf(entry.File));
 
         ReadEverything(document);
         ReadEverything(document);
@@ -262,7 +262,7 @@ public class CorpusReadingTests
         // time, and the validator a fourth: its fault was held four times, and is held once (#144).
         const string File = "remote/pdfbox/distiller6-zeroed-object-stream-pdfbox3947.pdf";
         Assert.SkipUnless(Corpus.Paths.Contains(File), $"{File} is a remote document this machine did not fetch");
-        using var document = PdfDocument.Open(Corpus.PathOf(File), OptionsFor(Corpus.Get(File)) with { DiagnosticCapacity = int.MaxValue });
+        using var document = new PdfReader(OptionsFor(Corpus.Get(File)) with { DiagnosticCapacity = int.MaxValue }).Open(Corpus.PathOf(File));
 
         ReadEverything(document);
         new PdfValidator().Validate(document);
@@ -282,8 +282,8 @@ public class CorpusReadingTests
         // document's: the validator then judged the attachment's font as the document's, and said its /DescendantFonts held
         // an array. The scan delimits the embedded file's data, and takes none of what it holds (#171).
         var file = Damaged(Corpus.Read("vendor/bfo/bfo-pdfa2b-embedded-pdf.pdf"), damage);
-        using var sound = PdfDocument.Open(Corpus.PathOf("vendor/bfo/bfo-pdfa2b-embedded-pdf.pdf"));
-        using var document = PdfDocument.Open(file);
+        using var sound = new PdfReader().Open(Corpus.PathOf("vendor/bfo/bfo-pdfa2b-embedded-pdf.pdf"));
+        using var document = new PdfReader().Open(file);
 
         document.WasRepaired.Should().BeTrue();
 
@@ -309,8 +309,8 @@ public class CorpusReadingTests
         // and the scan took the attachment's headers and its trailer, and served its catalog and objects as the document's.
         // What follows the attachment's header up to the end of the cut file is the attachment's (#512).
         var original = Corpus.Read("vendor/bfo/bfo-pdfa2b-embedded-pdf.pdf");
-        using var sound = PdfDocument.Open(original);
-        using var document = PdfDocument.Open(original.AsMemory(0, cut));
+        using var sound = new PdfReader().Open(original);
+        using var document = new PdfReader().Open(original.AsMemory(0, cut));
 
         document.WasRepaired.Should().BeTrue();
         document.ObjectNumbers.Should().BeEquivalentTo(Enumerable.Range(1, 10));
@@ -333,8 +333,8 @@ public class CorpusReadingTests
         // stream, ranked where that stream lies, the portfolio's objects 55, 63 and 64, which read as null (#171, #189).
         const string File = "remote/opf-format-corpus/acrobat9-portfolio-signed-3d.pdf";
         Assert.SkipUnless(Corpus.Paths.Contains(File), $"{File} is a remote document this machine did not fetch");
-        using var sound = PdfDocument.Open(Corpus.PathOf(File));
-        using var document = PdfDocument.Open(Damaged(Corpus.Read(File), damage));
+        using var sound = new PdfReader().Open(Corpus.PathOf(File));
+        using var document = new PdfReader().Open(Damaged(Corpus.Read(File), damage));
 
         document.WasRepaired.Should().BeTrue();
         document.GetObject(new PdfObjectId(56)).AsDictionary().Required().IsOfType(PdfName.Catalog).Should().BeTrue();
@@ -354,8 +354,8 @@ public class CorpusReadingTests
         // the index is rebuilt, the scan reads the marker as a comment that ends with itself, and takes the update's
         // definition, as a read of the sound file serves it (#171).
         Assert.SkipUnless(Corpus.Paths.Contains(file), $"{file} is a remote document this machine did not fetch");
-        using var sound = PdfDocument.Open(Corpus.PathOf(file));
-        using var document = PdfDocument.Open(Damaged(Corpus.Read(file), "startxref named off by seven bytes"));
+        using var sound = new PdfReader().Open(Corpus.PathOf(file));
+        using var document = new PdfReader().Open(Damaged(Corpus.Read(file), "startxref named off by seven bytes"));
 
         document.WasRepaired.Should().BeTrue();
         document.GetObject(number).ToString().Should().Be(sound.GetObject(number).ToString());
@@ -369,7 +369,7 @@ public class CorpusReadingTests
         // A signature's /Reason says "truck trailer", and an outline item's /Title "the trailer dictionary": damaged so that
         // the index is rebuilt, the scan took each for a trailer keyword, and noted the token after it. It delimits the
         // object, and takes nothing a string holds (#171).
-        using var document = PdfDocument.Open(Damaged(Corpus.Read(file), "startxref named off by seven bytes"));
+        using var document = new PdfReader().Open(Damaged(Corpus.Read(file), "startxref named off by seven bytes"));
 
         document.WasRepaired.Should().BeTrue();
         document.Diagnostics.Contains(PdfDiagnosticCodes.SyntaxUnexpectedToken).Should().BeFalse();
@@ -382,8 +382,8 @@ public class CorpusReadingTests
         // index is rebuilt, the expansion of the object streams loaded 5, to tell whether it is one, before 11's members were
         // in the index, and reported its length unreadable (#393).
         const string File = "documents/invoice/pdf24-invoice-fr.pdf";
-        using var sound = PdfDocument.Open(Corpus.PathOf(File));
-        using var document = PdfDocument.Open(Damaged(Corpus.Read(File), "startxref named off by seven bytes"));
+        using var sound = new PdfReader().Open(Corpus.PathOf(File));
+        using var document = new PdfReader().Open(Damaged(Corpus.Read(File), "startxref named off by seven bytes"));
 
         document.WasRepaired.Should().BeTrue();
         document.Diagnostics.Contains(PdfDiagnosticCodes.StreamLengthInvalid).Should().BeFalse();
@@ -406,7 +406,7 @@ public class CorpusReadingTests
         // its encrypted strings and streams: it merges a cross-reference stream's trailer keys too (#154).
         var bytes = Damaged(Corpus.Read(file), damage);
 
-        FluentActions.Invoking(() => PdfDocument.Open(bytes)).Should().Throw<PdfEncryptedException>();
+        FluentActions.Invoking(() => new PdfReader().Open(bytes)).Should().Throw<PdfEncryptedException>();
     }
 
     /// <summary>
@@ -457,7 +457,7 @@ public class CorpusReadingTests
         try
         {
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fa-IR");
-            using var document = PdfDocument.Open(Corpus.PathOf(entry.File), OptionsFor(entry) with { ThrowOnEncrypted = false });
+            using var document = new PdfReader(OptionsFor(entry) with { ThrowOnEncrypted = false }).Open(Corpus.PathOf(entry.File));
             ReadEverything(document);
             var report = new PdfValidator().Validate(document);
 
@@ -498,7 +498,7 @@ public class CorpusReadingTests
         var source = new CountingSource(Corpus.Read(file));
         var size = source.Length;
 
-        using var document = PdfDocument.Open(source, OptionsFor(entry), ownsSource: false);
+        using var document = new PdfReader(OptionsFor(entry)).Open(source, ownsSource: false);
         document.Catalog.Required();
 
         var readAtOpen = source.BytesRead;
@@ -517,7 +517,7 @@ public class CorpusReadingTests
 
         // A first reading pays what any first call does once, the reader's statics and the names it interns, as much
         // as another test did not pay it first: measured after it, the figure is the document's alone (#193).
-        using (var first = PdfDocument.Open(bytes, OptionsFor(entry)))
+        using (var first = new PdfReader(OptionsFor(entry)).Open(bytes))
         {
             CountPages(first);
         }
@@ -526,7 +526,7 @@ public class CorpusReadingTests
         // measure whatever else happens to be running.
         int pages;
         var before = GC.GetAllocatedBytesForCurrentThread();
-        using (var document = PdfDocument.Open(bytes, OptionsFor(entry)))
+        using (var document = new PdfReader(OptionsFor(entry)).Open(bytes))
         {
             pages = CountPages(document);
         }
@@ -555,7 +555,7 @@ public class CorpusReadingTests
             $"{entry.Name}: {entry.Expect.Unsupported}");
 
         var bytes = Corpus.Read(file);
-        using var document = Timed(entry, "opening", () => PdfDocument.Open(bytes, OptionsFor(entry)));
+        using var document = Timed(entry, "opening", () => new PdfReader(OptionsFor(entry)).Open(bytes));
 
         ExpectCatalog(document, entry, $"{entry.Name}: qpdf recovers a catalog here, so must we");
         Timed(entry, "reading every object of", () => ReadEverything(document));
@@ -577,7 +577,7 @@ public class CorpusReadingTests
         // groff's startxref is wrong, and its index rebuilt. An update rewrote objects 45, 64, 65 and 304 under generation 1,
         // and references them so: the rebuilt entries record it, where they once said 0 (#118). qpdf's reconstruction
         // records 45/1, 64/1, 65/1 and 304/1 at the same offsets.
-        using var document = PdfDocument.Open(Corpus.Read("vendor/opf-format-corpus/groff-distiller405-mac-usgs-gps-noise-spectra.pdf"));
+        using var document = new PdfReader().Open(Corpus.Read("vendor/opf-format-corpus/groff-distiller405-mac-usgs-gps-noise-spectra.pdf"));
 
         document.WasRepaired.Should().BeTrue();
 
@@ -603,7 +603,7 @@ public class CorpusReadingTests
         // it met the fault, "invalid distance too far back" in each — within a block, where the unit tests' streams
         // fault at the start of one. qpdf keeps none of these three streams, so its referee cannot say how much the
         // reader keeps of them: this does, on the corpus CI always has.
-        using var document = PdfDocument.Open(Corpus.Read(file));
+        using var document = new PdfReader().Open(Corpus.Read(file));
         var diagnostics = new PdfDiagnostics();
 
         var decoded = document.GetObject(number).AsStream().Required().Decode(diagnostics);
@@ -671,7 +671,7 @@ public class CorpusReadingTests
         var entry = Corpus.Get(file);
         var raised = LimitsFor(entry.ReaderLimits!);
 
-        using (var document = PdfDocument.Open(Corpus.Read(file)))
+        using (var document = new PdfReader().Open(Corpus.Read(file)))
         {
             ReadEverything(document);
             var reached = document.Diagnostics.Where(diagnostic => diagnostic.Code.StartsWith("limit.", StringComparison.Ordinal)).ToList();
@@ -684,7 +684,7 @@ public class CorpusReadingTests
 
         // Opened to throw, the same document throws from whichever operation reaches the guard — here the
         // decoding, long after opening succeeded.
-        using var strict = PdfDocument.Open(Corpus.Read(file), PdfReaderOptions.Default with { ThrowOnLimit = true });
+        using var strict = new PdfReader(PdfReaderOptions.Default with { ThrowOnLimit = true }).Open(Corpus.Read(file));
         var thrown = FluentActions.Invoking(() => ReadEverything(strict)).Should().Throw<PdfLimitExceededException>().Which;
         NamesARaisedLimit($"PdfReaderLimits.{thrown.LimitName}", raised).Should().BeTrue(
             $"{entry.Name}: {thrown.LimitName} is not among the limits its entry raises");

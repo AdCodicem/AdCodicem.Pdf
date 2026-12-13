@@ -47,7 +47,7 @@ public class ReadOrderSweepTests
 
     private static List<string> Findings(CorpusDocument entry, Action<PdfDocument> before)
     {
-        using var document = PdfDocument.Open(Corpus.Read(entry.File), CorpusOptions.For(entry));
+        using var document = new PdfReader(CorpusOptions.For(entry)).Open(Corpus.Read(entry.File));
         before(document);
         return [.. new PdfValidator().Validate(document).Findings.Select(finding => finding.ToString())];
     }

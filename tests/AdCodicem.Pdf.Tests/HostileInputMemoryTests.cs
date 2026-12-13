@@ -45,7 +45,7 @@ public class HostileInputMemoryTests
         file.CrossReferenceStream(30, 31, rows, "/Root 1 0 R");
         var bytes = file.Bytes;
         var before = Retained();
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         for (var k = 0; k < Streams; k++)
         {
@@ -83,7 +83,7 @@ public class HostileInputMemoryTests
         const int Streams = 300;
         var file = HostileInputTests.Overlapping(Streams, filler: 1024 * 1024, objectStreams: true);
         var before = Retained();
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         new PdfValidator().Validate(document);
 
@@ -108,7 +108,7 @@ public class HostileInputMemoryTests
         // catalog again, keeping the containers it goes through in the array the walk keeps its own in, which lives as long
         // as the graph: once the fault is found, the search lets go of them, as the walk does of each container it leaves
         // (#168). The array is watched through a weak reference once the catalog no longer holds it.
-        using var document = PdfDocument.Open(PdfTemplate.Build(PdfTemplate.Sound));
+        using var document = new PdfReader().Open(PdfTemplate.Build(PdfTemplate.Sound));
         var (graph, array) = PlaceFaultUnderTheCatalog(document, fault);
 
         document.Catalog!.RemoveEntry(PdfName.Get("Zz"));
@@ -154,7 +154,7 @@ public class HostileInputMemoryTests
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static (PdfObject Held, WeakReference Data) OpenDecodeAndDispose(byte[] file)
     {
-        var document = PdfDocument.Open(file);
+        var document = new PdfReader().Open(file);
         var stream = HostileInputTests.StreamNumber(0);
         document.Reader.KeptObjectStreamData(stream).IsEmpty.Should().BeTrue("nothing is decoded before an object is read");
         document.GetObject(new PdfObjectId(HostileInputTests.PackedNumber(0, 0))).AsDictionary().Required();
@@ -202,7 +202,7 @@ public class HostileInputMemoryTests
             "startxref\n{xref:1}\n%%EOF\n");
 
         var before = GC.GetAllocatedBytesForCurrentThread();
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCodes.LimitTrailer);
@@ -233,7 +233,7 @@ public class HostileInputMemoryTests
             fieldLock: "/Action /All",
             extraObjects: "1: " + SignedHistory.Catalog(fields: "[4 0 R 6 0 R 30 0 R]") + "\n" + fields);
         var bytes = SignedHistory.Update(signed, filled.ToString());
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var signature = document.GetSignatures().Single();
         var before = Retained();
 
@@ -244,7 +244,7 @@ public class HostileInputMemoryTests
         changes.Changes[0].FieldName.Should().HaveLength(longName.Length + 3, "the name is made when asked");
         kept.Should().BeLessThan(8L * 1024 * 1024, "the changes keep the links the fields share, not 64 names of a megabyte");
 
-        using var edited = PdfDocument.Open(signed);
+        using var edited = new PdfReader().Open(signed);
         edited.SetObject(new PdfObjectId(100), Fill(edited.GetObject(new PdfObjectId(100))!));
         var refusal = FluentActions.Invoking(() => edited.Save(new MemoryStream(), new PdfSaveOptions { Mode = PdfSaveMode.Incremental }))
             .Should().Throw<PdfSignatureInvalidationException>().Which;
@@ -284,7 +284,7 @@ public class HostileInputMemoryTests
         var signed = SignedHistory.Signed(
             fieldLock: "/Action /Include /Fields [(Elsewhere)]",
             extraObjects: "1: " + SignedHistory.Catalog(fields: "[4 0 R 6 0 R 30 0 R]") + "\n" + fields);
-        using var document = PdfDocument.Open(SignedHistory.Update(signed, filled.ToString()));
+        using var document = new PdfReader().Open(SignedHistory.Update(signed, filled.ToString()));
         var signature = document.GetSignatures().Single();
         var before = GC.GetAllocatedBytesForCurrentThread();
 
@@ -313,7 +313,7 @@ public class HostileInputMemoryTests
         const int Bound = 4 * 1024 * 1024;
         var source = new SamplingSource(NestedChain(64, Bound - 1));
         var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = Bound } };
-        using var document = PdfDocument.Open(source, options, ownsSource: true);
+        using var document = new PdfReader(options).Open(source, ownsSource: true);
         var before = GC.GetTotalMemory(forceFullCollection: true);
         source.Sampling = true;
 
@@ -354,7 +354,7 @@ public class HostileInputMemoryTests
 
         builder.WithObject(Links + 3, "null");
         var source = new SamplingSource(builder.BuildClassic(rootNumber: 1));
-        using var document = PdfDocument.Open(source, PdfReaderOptions.Default with { ObjectCacheCapacity = 8 }, ownsSource: true);
+        using var document = new PdfReader(PdfReaderOptions.Default with { ObjectCacheCapacity = 8 }).Open(source, ownsSource: true);
         document.Reader.SettleIndex();
         var pages = Validation.PageTreeWalk.Run(document);
         var before = GC.GetTotalMemory(forceFullCollection: true);
@@ -399,7 +399,7 @@ public class HostileInputMemoryTests
                 .WithObject(5, "(five)")
                 .WithObject(6, "[" + references + "]")
                 .BuildClassic(rootNumber: 1);
-            using var document = PdfDocument.Open(file);
+            using var document = new PdfReader().Open(file);
             document.Reader.SettleIndex();
             var pages = Validation.PageTreeWalk.Run(document);
             _ = document.GetObject(6);
@@ -439,7 +439,7 @@ public class HostileInputMemoryTests
                 builder.WithObject(10 + k, "(object)").WithObject(1_000 + k, "[" + objects + "]");
             }
 
-            using var document = PdfDocument.Open(builder.BuildClassic(rootNumber: 1));
+            using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
             document.Reader.SettleIndex();
             var pages = Validation.PageTreeWalk.Run(document);
             var before = GC.GetAllocatedBytesForCurrentThread();
@@ -471,7 +471,7 @@ public class HostileInputMemoryTests
 
         builder.WithObject(last + 1, string.Create(CultureInfo.InvariantCulture, $"<< /Type /Page /Parent {last} 0 R /MediaBox [0 0 612 792] /Resources << >> >>"));
         var source = new SamplingSource(builder.BuildClassic(rootNumber: 1)) { Every = 4 };
-        using var document = PdfDocument.Open(source, PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }, ownsSource: true);
+        using var document = new PdfReader(PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }).Open(source, ownsSource: true);
         document.Reader.SettleIndex();
         var before = GC.GetTotalMemory(forceFullCollection: true);
         source.Sampling = true;
@@ -587,7 +587,7 @@ public class HostileInputMemoryTests
             builder.WithObject(node, string.Create(CultureInfo.InvariantCulture, $"<< {kids}/Limits [(a) (z)] /Names [{names}] >>"));
         }
 
-        using var document = PdfDocument.Open(builder.BuildClassic(rootNumber: 1), PdfReaderOptions.Default with { ObjectCacheCapacity = 64 });
+        using var document = new PdfReader(PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }).Open(builder.BuildClassic(rootNumber: 1));
         document.Reader.SettleIndex();
         var pages = Validation.PageTreeWalk.Run(document);
         var before = GC.GetTotalMemory(forceFullCollection: true);
@@ -605,7 +605,7 @@ public class HostileInputMemoryTests
     private static long ArlingtonWalkHeld(byte[] file, out Validation.ArlingtonWalk walk)
     {
         var source = new SamplingSource(file) { Every = 4 };
-        using var document = PdfDocument.Open(source, PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }, ownsSource: true);
+        using var document = new PdfReader(PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }).Open(source, ownsSource: true);
         document.Reader.SettleIndex();
         var pages = Validation.PageTreeWalk.Run(document);
         var before = GC.GetTotalMemory(forceFullCollection: true);
@@ -649,7 +649,7 @@ public class HostileInputMemoryTests
         rows[3] = (1, file.Object(3, all.Append(']').ToString()), 0);
         file.CrossReferenceStream(Arrays + 10, Arrays + 11, rows, "/Root 1 0 R");
         var source = new SamplingSource(file.Bytes) { Every = 16 };
-        using var document = PdfDocument.Open(source, PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }, ownsSource: true);
+        using var document = new PdfReader(PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }).Open(source, ownsSource: true);
         var before = GC.GetTotalMemory(forceFullCollection: true);
         source.Sampling = true;
 
@@ -693,7 +693,7 @@ public class HostileInputMemoryTests
 
         file.CrossReferenceStream(3000, 3001, rows, "/Root 1 0 R");
         var source = new SamplingSource(file.Bytes) { Every = 16 };
-        using var document = PdfDocument.Open(source, PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }, ownsSource: true);
+        using var document = new PdfReader(PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }).Open(source, ownsSource: true);
         var before = GC.GetTotalMemory(forceFullCollection: true);
         source.Sampling = true;
 
@@ -735,7 +735,7 @@ public class HostileInputMemoryTests
 
         file.CrossReferenceStream(3000, 3001, rows, "/Root 1 0 R");
         var source = new SamplingSource(file.Bytes) { Every = 16 };
-        using var document = PdfDocument.Open(source, PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }, ownsSource: true);
+        using var document = new PdfReader(PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }).Open(source, ownsSource: true);
         var before = GC.GetTotalMemory(forceFullCollection: true);
         source.Sampling = true;
 
@@ -788,7 +788,7 @@ public class HostileInputMemoryTests
 
         file.CrossReferenceStream(next, next + 1, rows, "/Root 1 0 R");
         var source = new SamplingSource(file.Bytes) { Every = 32 };
-        using var document = PdfDocument.Open(source, PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }, ownsSource: true);
+        using var document = new PdfReader(PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }).Open(source, ownsSource: true);
         var before = GC.GetTotalMemory(forceFullCollection: true);
         source.Sampling = true;
 
@@ -916,7 +916,7 @@ public class HostileInputMemoryTests
         // elements as a chain of filters has steps, and of parameters what a step reads, and the walk keeps no more: kept
         // whole, the 199 arrays held another 13 MB at once.
         var source = new SamplingSource(HostileInputTests.WaitingArrays(200, 5000, key)) { Every = 16 };
-        using var document = PdfDocument.Open(source, PdfReaderOptions.Default, ownsSource: true);
+        using var document = new PdfReader().Open(source, ownsSource: true);
         var before = GC.GetTotalMemory(forceFullCollection: true);
         source.Sampling = true;
 
@@ -937,7 +937,7 @@ public class HostileInputMemoryTests
         // 9 MB in all. It keeps as many as the reader caches, the oldest let go first, and read again when walked again
         // (#312): kept for every stream that waits, they held 31 MB at once.
         var source = new SamplingSource(HostileInputTests.WaitingArrays(400, 5000, "/Columns", placed: true)) { Every = 16 };
-        using var document = PdfDocument.Open(source, PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }, ownsSource: true);
+        using var document = new PdfReader(PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }).Open(source, ownsSource: true);
         var before = GC.GetTotalMemory(forceFullCollection: true);
         source.Sampling = true;
 
@@ -980,7 +980,7 @@ public class HostileInputMemoryTests
                 [.. Enumerable.Range(10, 16_000), .. Enumerable.Range(10, 16_000)]),
         };
         var before = Retained();
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
         var opening = FluentActions.Invoking(() => document.GetObject(new PdfObjectId(first)));
         var guard = opening.Should().Throw<PdfLimitExceededException>().Which;
         var thrown = new HashSet<(string Code, string Message)>();
@@ -1117,7 +1117,7 @@ public class HostileInputMemoryTests
         }
 
         var source = new SamplingSource(builder.BuildClassic(1)) { Every = 16 };
-        using var document = PdfDocument.Open(source, new PdfReaderOptions { ObjectCacheCapacity = 64 }, ownsSource: true);
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(source, ownsSource: true);
         var before = GC.GetTotalMemory(forceFullCollection: true);
         source.Sampling = true;
 
@@ -1146,7 +1146,7 @@ public class HostileInputMemoryTests
         }
 
         var source = new SamplingSource(builder.BuildClassic(1)) { Every = 16 };
-        using var document = PdfDocument.Open(source, new PdfReaderOptions { ObjectCacheCapacity = 64 }, ownsSource: true);
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(source, ownsSource: true);
         var catalog = document.Catalog;
         var before = GC.GetTotalMemory(forceFullCollection: true);
         source.Sampling = true;

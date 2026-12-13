@@ -19,6 +19,26 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- ADR 64: the abstractions show their internals to this assembly, so the package depends on exactly the version it
+         was built with (ExactVersion, read by the target below). -->
+    <ProjectReference Include="../AdCodicem.Pdf.Abstractions/AdCodicem.Pdf.Abstractions.csproj" ExactVersion="true" />
+  </ItemGroup>
+
+  <!-- NuGet writes a project reference as a minimum version (NuGet/Home#5556): the version of each reference marked
+       ExactVersion is put in brackets before the nuspec is generated, so the package asks for that version alone. -->
+  <Target Name="PinExactProjectReferenceVersions" BeforeTargets="GenerateNuspec">
+    <ItemGroup>
+      <_ExactProjectReference Include="@(ProjectReference->'%(FullPath)')" Condition="'%(ProjectReference.ExactVersion)' == 'true'" />
+      <_LooseProjectReference Include="@(_ProjectReferencesWithVersions)" Exclude="@(_ExactProjectReference)" />
+      <_PinnedProjectReference Include="@(_ProjectReferencesWithVersions)" Exclude="@(_LooseProjectReference)" />
+      <_ProjectReferencesWithVersions Remove="@(_PinnedProjectReference)" />
+      <_ProjectReferencesWithVersions Include="@(_PinnedProjectReference)">
+        <ProjectVersion>[%(_PinnedProjectReference.ProjectVersion)]</ProjectVersion>
+      </_ProjectReferencesWithVersions>
+    </ItemGroup>
+  </Target>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="AdCodicem.Pdf.Tests" />
     <!-- The writer's synthetic outputs are put to the referees before Save makes the writer reachable (M03, slice 2). -->
     <InternalsVisibleTo Include="AdCodicem.Pdf.IntegrationTests" />

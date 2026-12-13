@@ -23,7 +23,7 @@ public class SyntaxFaultTests
     public void A_construct_the_file_ends_inside_is_reported_where_it_opens(string value, string what)
     {
         var file = PdfTemplate.Build(PdfTemplate.SoundEndingWith(Header + value));
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.GetObject(new PdfObjectId(4)).Should().NotBeSameAs(PdfNull.Instance);
 
@@ -46,7 +46,7 @@ public class SyntaxFaultTests
         // report is all that says it was cut short.
         var file = Packed(value, last: true);
         var opens = PdfTemplate.OffsetOf(file, value) - DataStart(file);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.GetObject(new PdfObjectId(4)).Should().NotBeSameAs(PdfNull.Instance);
 
@@ -68,7 +68,7 @@ public class SyntaxFaultTests
         // read from where the header places them, and its report names what cut it short.
         var file = Packed(value, last: false);
         var opens = PdfTemplate.OffsetOf(file, value) - DataStart(file);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var open = document.GetObject(new PdfObjectId(4));
 
@@ -99,7 +99,7 @@ public class SyntaxFaultTests
         const string Opening = "\n<< /Root 1 0 R /Size 4 /Pad (";
         var padding = (64 * 1024) - Opening.Length - ") ".Length - cut.Length;
         var file = Rebuilt("trailer" + Opening + new string('x', padding) + ") " + cut + rest);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.WasRepaired.Should().BeTrue();
         document.Diagnostics.Should().NotContain(entry => entry.Code.StartsWith("syntax.", StringComparison.Ordinal), shape);
@@ -110,7 +110,7 @@ public class SyntaxFaultTests
     public void A_rebuild_reports_a_trailer_the_file_ends_inside()
     {
         var file = Rebuilt("trailer\n<< /Size 4 /Root 1 0 R");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.WasRepaired.Should().BeTrue();
         var report = document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.SyntaxTruncatedObject).Subject;
@@ -131,7 +131,7 @@ public class SyntaxFaultTests
             .Replace("xref\n0 4\n", $"4 0 obj\n{value}\nendobj\n5 0 obj\n<< /Foo 7 /Author (a) >>\nendobj\nxref\n0 6\n", StringComparison.Ordinal)
             .Replace("{row:3}\n", "{row:3}\n{row:4}\n{row:5}\n", StringComparison.Ordinal)
             .Replace("/Size 4", "/Size 6", StringComparison.Ordinal));
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var read = document.GetObject(new PdfObjectId(4));
 
@@ -154,7 +154,7 @@ public class SyntaxFaultTests
         // object 5's endobj, and the object read as ending with one, its missing endobj unreported (#230). The next object's
         // header ends it, the cut reported once, and the object lacks its endobj.
         var file = FourLostItsEnd(value);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var read = document.GetObject(new PdfObjectId(4));
 
@@ -176,7 +176,7 @@ public class SyntaxFaultTests
         // The innermost dictionary took object 5's /Foo and /Author and closed at its >>: it ends at the header, which is
         // reported where it opens, and the containers around it end there too (#230).
         var file = FourLostItsEnd("<< /A [1 << /B 2");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var outer = document.GetObject(new PdfObjectId(4)).AsDictionary().Required();
         var array = outer.GetArray(PdfName.Get("A")).Required();
@@ -201,7 +201,7 @@ public class SyntaxFaultTests
         // before the number or the generation: none is a header, as the search for a stream's endstream takes one, and the
         // array goes on, a stray obj reported, to object 5's header (#230).
         var file = FourLostItsEnd(value);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.GetObject(new PdfObjectId(4)).AsArray().Required().Should().HaveCount(count);
         document.Diagnostics.Count(entry => entry.Code == PdfDiagnosticCodes.SyntaxUnexpectedToken).Should().Be(strays);
@@ -220,7 +220,7 @@ public class SyntaxFaultTests
         // endstream and the scan that rebuilds an index do (#261): object 6's header, comments inside it, ends the array
         // object 4 left open, where it once read on to object 5's header.
         var file = FourLostItsEnd(value);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.GetObject(new PdfObjectId(4)).AsArray().Required().Should().ContainSingle();
         document.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCodes.SyntaxUnexpectedToken);
@@ -237,7 +237,7 @@ public class SyntaxFaultTests
         // generation that is the last — the first is every other header's — ends the array object 4 left open, which keeps
         // its one element, the cut reported where the array opens and nothing read as a stray token.
         var file = FourLostItsEnd(value);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.GetObject(new PdfObjectId(4)).AsArray().Required().Should().ContainSingle()
             .Which.Should().BeOfType<PdfInteger>().Which.Value.Should().Be(1);
@@ -255,7 +255,7 @@ public class SyntaxFaultTests
             .Replace("xref\n0 4\n", "4 0 obj\n[1 2 6 0 obj 3]\nendobj\nxref\n0 5\n", StringComparison.Ordinal)
             .Replace("{row:3}\n", "{row:3}\n{row:4}\n", StringComparison.Ordinal)
             .Replace("/Size 4", "/Size 5", StringComparison.Ordinal));
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.GetObject(new PdfObjectId(4)).AsArray().Required().Should().HaveCount(2);
         document.Diagnostics.Should().ContainSingle().Which.Message.Should().Be("An object header ended the object inside an array, which was never closed.");
@@ -267,7 +267,7 @@ public class SyntaxFaultTests
     {
         // A member has no header, and is followed by none: text in it that reads as one is a stray obj, as it was (#230).
         var file = Packed("[1 2 5 0 obj 3]", last: true);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.GetObject(new PdfObjectId(4)).AsArray().Required().Should().HaveCount(6);
         document.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCodes.SyntaxUnexpectedToken);
@@ -279,7 +279,7 @@ public class SyntaxFaultTests
         // Past the depth the parser follows, the containers are skipped to their end: an endobj, and now the next object's
         // header, ends them (#230).
         var file = FourLostItsEnd(new string('[', 200));
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.GetObject(new PdfObjectId(4)).Should().BeOfType<PdfArray>();
         document.GetObject(new PdfObjectId(5)).AsDictionary().Required().Should().HaveCount(2);
@@ -300,7 +300,7 @@ public class SyntaxFaultTests
         var trailer = text.IndexOf("/Root 1 0 R >>", StringComparison.Ordinal) + "/Root 1 0 R".Length;
         Encoding.ASCII.GetBytes("   ").CopyTo(file, trailer);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Trailer.ContainsKey(PdfName.Info).Should().BeFalse();
         document.Trailer.ContainsKey(PdfName.Type).Should().BeFalse();
@@ -334,7 +334,7 @@ public class SyntaxFaultTests
             [4] = file.Object(4, body),
         };
         file.Table(5, rows, "/Size 5 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = Limit } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = Limit } }).Open(file.Bytes);
 
         document.GetObject(new PdfObjectId(4));
 
@@ -407,7 +407,7 @@ public class SyntaxFaultTests
         };
         file.Table(5, rows, "/Size 5 /Root 1 0 R");
         var limit = "4 0 obj\n".Length + text.IndexOf("objx", StringComparison.Ordinal) + kept.Length;
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = limit } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = limit } }).Open(file.Bytes);
 
         document.GetObject(new PdfObjectId(4));
 
@@ -437,7 +437,7 @@ public class SyntaxFaultTests
         };
         file.Table(7, rows, "/Size 7 /Root 1 0 R");
         var limit = "4 0 obj\n".Length + 100 + kept.Length;
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = limit } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = limit } }).Open(file.Bytes);
 
         document.GetObject(new PdfObjectId(4));
 
@@ -463,7 +463,7 @@ public class SyntaxFaultTests
         };
         file.Table(5, rows, "/Size 5 /Root 1 0 R");
         var limit = ("4 0 obj\n" + body + "\nendobj").Length;
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = limit } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = limit } }).Open(file.Bytes);
 
         document.GetObject(new PdfObjectId(4));
 
@@ -497,22 +497,22 @@ public class SyntaxFaultTests
         var text = Encoding.Latin1.GetString(file);
         var header = text.IndexOf(string.Create(CultureInfo.InvariantCulture, $"\n{number} 0 obj\n"), StringComparison.Ordinal) + 1;
         var limit = text.IndexOf("endobj", header, StringComparison.Ordinal) + "endobj".Length - header;
-        using var whole = PdfDocument.Open(file);
+        using var whole = new PdfReader().Open(file);
 
-        using (var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = limit } }))
+        using (var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = limit } }).Open(file))
         {
             document.GetObject(new PdfObjectId(3)).AsDictionary().Should().NotBeNull();
             document.Reader.Structure.Sections.Should().OnlyContain(section => !section.CutByLimit && section.ChainHiddenByGuard == null);
             document.Diagnostics.Select(entry => entry.Code).Should().Equal(whole.Diagnostics.Select(entry => entry.Code));
         }
 
-        using (var cut = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = limit - 1 } }))
+        using (var cut = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = limit - 1 } }).Open(file))
         {
             cut.Diagnostics.Select(entry => entry.Code).Should().Contain(PdfDiagnosticCodes.LimitObject);
         }
 
-        var throwing = () => PdfDocument.Open(
-            file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = limit }, ThrowOnLimit = true }).Dispose();
+        var throwing = () => new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = limit }, ThrowOnLimit = true }).Open(
+            file).Dispose();
         throwing.Should().NotThrow();
 
         // Object 9's value, the first table's offset, given to spaces: the object holds nothing but its endobj.
@@ -548,16 +548,16 @@ public class SyntaxFaultTests
         file.Table(5, rows, "/Size 5 /Root 1 0 R");
         var limit = ("4 0 obj\n" + padded + "\nendobj").Length;
 
-        using var exact = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = limit } });
-        using var larger = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = limit + 1 } });
+        using var exact = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = limit } }).Open(file.Bytes);
+        using var larger = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = limit + 1 } }).Open(file.Bytes);
 
         exact.GetObject(new PdfObjectId(4)).ToString().Should().Be(larger.GetObject(new PdfObjectId(4)).ToString());
         exact.Reader.IsCutAtLimit(4).Should().BeFalse();
         Of4(exact).Should().Equal(Of4(larger));
         exact.Reader.IsEndObjMissing(4, out _).Should().Be(larger.Reader.IsEndObjMissing(4, out _));
 
-        var throwing = () => PdfDocument.Open(
-            file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = limit }, ThrowOnLimit = true }).GetObject(new PdfObjectId(4));
+        var throwing = () => new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = limit }, ThrowOnLimit = true }).Open(
+            file.Bytes).GetObject(new PdfObjectId(4));
         throwing.Should().NotThrow();
 
         // What is reported of object 4, which starts at rows[4].
@@ -582,7 +582,7 @@ public class SyntaxFaultTests
             [4] = file.Object(4, body),
         };
         file.Table(5, rows, "/Size 5 /Root 1 0 R");
-        return PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = limit } });
+        return new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = limit } }).Open(file.Bytes);
     }
 
     /// <summary>
@@ -604,7 +604,7 @@ public class SyntaxFaultTests
         // A trailer read despite a fault of its syntax may hold another value than its writer meant: the trailer is malformed,
         // whichever fault it is.
         var file = PdfTemplate.SoundWith("<< /Size 4 /Root 1 0 R >>", $"<< /Size 4 /Root 1 0 R {entry} >>");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -619,7 +619,7 @@ public class SyntaxFaultTests
     {
         // The data is ASCII hexadecimal: the filter given last decodes it, as every reader but pypdf decodes it.
         var file = PdfTemplate.Build(PdfTemplate.SoundEndingWith($"4 0 obj\n<< {filters} /Length 11 >>\nstream\n48656C6C6F>\nendstream\nendobj\n"));
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var stream = document.GetObject(new PdfObjectId(4)).AsStream().Required();
 
@@ -633,7 +633,7 @@ public class SyntaxFaultTests
         // A writer that gives a key twice may have meant either value; one that agrees with itself is still read despite a
         // fault of its syntax.
         var file = PdfTemplate.SoundWith("<< /Size 4 /Root 1 0 R >>", "<< /Size 4 /Root 1 0 R /Root 1 0 R >>");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -653,7 +653,7 @@ public class SyntaxFaultTests
             builder.WithObject(number, "null");
         }
 
-        using var document = PdfDocument.Open(builder.BuildClassic(rootNumber: 1), new PdfReaderOptions { ObjectCacheCapacity = 64 });
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(builder.BuildClassic(rootNumber: 1));
 
         for (var pass = 0; pass < 3; pass++)
         {
@@ -683,8 +683,8 @@ public class SyntaxFaultTests
             builder.WithObject(number, "null");
         }
 
-        using var document = PdfDocument.Open(
-            builder.BuildClassic(rootNumber: 1), new PdfReaderOptions { ObjectCacheCapacity = 64, DiagnosticCapacity = capacity });
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64, DiagnosticCapacity = capacity }).Open(
+            builder.BuildClassic(rootNumber: 1));
 
         for (var pass = 0; pass < 2; pass++)
         {
@@ -707,7 +707,7 @@ public class SyntaxFaultTests
             .WithObject(2, "<< /Type /Pages /Kids [] /Count 0 >>")
             .WithObject(4, "<< /X 4 >>")
             .BuildWithXRefStream(rootNumber: 1, compressedObjects: [4], objectStreamEntries: "/Junk )");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         _ = document.GetObject(new PdfObjectId(4));
         _ = new PdfValidator().Validate(document);
@@ -726,7 +726,7 @@ public class SyntaxFaultTests
             .Replace("{row:1}\n", "{row:1:0:1500}\n", StringComparison.Ordinal)
             .Replace("{row:3}\n", "{row:3}\n{row:4}\n", StringComparison.Ordinal)
             .Replace("<< /Size 4 /Root 1 0 R >>", "<< /Size 5 /Root 4 0 R >>", StringComparison.Ordinal));
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.WasRepaired.Should().BeTrue();
         document.Diagnostics.Should().ContainSingle(entry => entry.Code.StartsWith("syntax.", StringComparison.Ordinal))
@@ -740,7 +740,7 @@ public class SyntaxFaultTests
         var file = PdfTemplate.Build(PdfTemplate.Sound
             .Replace("{row:1}\n", "{row:1:0:999999}\n", StringComparison.Ordinal)
             .Replace("<< /Size 4 /Root 1 0 R >>", "<< /Size 4 /Root 1 0 R ) >>", StringComparison.Ordinal));
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -764,7 +764,7 @@ public class SyntaxFaultTests
             : Rebuilt(tail + " >>\n" + new string(' ', 200));
         using var source = new CutShortSource(file);
         source.CutAt((int)PdfTemplate.OffsetOf(file, tail) + tail.Length);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
 
         document.WasRepaired.Should().Be(!chained);
         document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.SyntaxTruncatedObject)
@@ -787,7 +787,7 @@ public class SyntaxFaultTests
             .WithObject(3, value)
             .WithObject(4, "(" + new string('x', 10_000) + ")")
             .BuildClassic(rootNumber: 1);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         _ = document.GetObject(new PdfObjectId(3));
 
@@ -811,7 +811,7 @@ public class SyntaxFaultTests
         }
 
         var file = builder.BuildWithXRefStream(rootNumber: 1, compressedObjects: [.. Enumerable.Range(3, 77)]);
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { ObjectCacheCapacity = 64 });
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(file);
 
         for (var pass = 0; pass < 3; pass++)
         {

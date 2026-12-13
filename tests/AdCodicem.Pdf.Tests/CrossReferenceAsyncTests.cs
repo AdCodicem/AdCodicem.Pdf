@@ -21,7 +21,7 @@ public sealed class CrossReferenceAsyncTests
     public async Task An_asynchronous_save_with_streams_writes_the_synchronous_bytes_through_WriteAsync_alone(string file)
     {
         var token = TestContext.Current.CancellationToken;
-        using var document = PdfDocument.Open(Corpus.Read(file), cancellationToken: token);
+        using var document = new PdfReader().Open(Corpus.Read(file), cancellationToken: token);
         var synchronous = new MemoryStream();
         var expected = document.Save(synchronous, Streams, cancellationToken: token);
         using var output = new AsyncOnlyWriteStream(yields: true);

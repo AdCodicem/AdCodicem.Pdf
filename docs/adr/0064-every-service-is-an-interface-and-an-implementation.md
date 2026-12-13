@@ -124,5 +124,7 @@ if the document, and the few other types that carry an operation, stand behind a
   is corrected when the milestone opens.
 - One more package, `AdCodicem.Pdf.Abstractions`, to version, pack, document and publish, under the release process
   every package follows; `PublicApiTests` holds a baseline for each.
+- Invariant 1 reads the core as its two packages: the abstractions declare no dependency, and `AdCodicem.Pdf` the
+  abstractions alone, at exactly its own version, which `ci.yml` checks in the packed nuspecs.
 - `PdfReaderOptions.Limits` starts as an instance of its own rather than `PdfReaderLimits.Default`, so that a binder a
   caller uses, which sets properties in place, cannot change the limits of every other reader.

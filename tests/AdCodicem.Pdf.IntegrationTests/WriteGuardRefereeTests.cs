@@ -29,7 +29,7 @@ public class WriteGuardRefereeTests(PythonRefereeContainer referee, RefereeOutpu
         var token = TestContext.Current.CancellationToken;
         var written = output.PathOf("write-guard-page-changed.pdf");
 
-        using (var document = PdfDocument.Open(Corpus.PathOf(Certified), cancellationToken: token))
+        using (var document = new PdfReader().Open(Corpus.PathOf(Certified), cancellationToken: token))
         {
             var kid = (PdfReference)document.Catalog!.GetDictionary(PdfName.Pages)!.GetArray(PdfName.Kids)![0];
             var page = ((PdfDictionary)document.GetObject(kid.Id)).Clone();
@@ -55,7 +55,7 @@ public class WriteGuardRefereeTests(PythonRefereeContainer referee, RefereeOutpu
         var token = TestContext.Current.CancellationToken;
         var written = output.PathOf("write-guard-info-edited.pdf");
 
-        using (var document = PdfDocument.Open(Corpus.PathOf(Certified), cancellationToken: token))
+        using (var document = new PdfReader().Open(Corpus.PathOf(Certified), cancellationToken: token))
         {
             var info = document.Info!.Clone();
             info.Set(PdfName.Get("Producer"), new PdfString("Edited"u8.ToArray()));
@@ -81,7 +81,7 @@ public class WriteGuardRefereeTests(PythonRefereeContainer referee, RefereeOutpu
         var token = TestContext.Current.CancellationToken;
         var written = output.PathOf("write-guard-security-store.pdf");
 
-        using (var document = PdfDocument.Open(Corpus.PathOf(Certified), cancellationToken: token))
+        using (var document = new PdfReader().Open(Corpus.PathOf(Certified), cancellationToken: token))
         {
             var catalogId = ((PdfReference)document.Trailer.GetRaw(PdfName.Root)!).Id;
             var catalog = document.Catalog!.Clone();

@@ -18,6 +18,8 @@ namespace AdCodicem.Pdf.Benchmarks;
 [MemoryDiagnoser]
 public class ClassificationBenchmarks
 {
+    private static readonly PdfReader Reader = new();
+
     private const string EuDssSheet = "remote/eu-dss/excel365-nowina-25-signatures-dss-vri.pdf";
 
     /// <summary>Gets the documents measured.</summary>
@@ -41,7 +43,7 @@ public class ClassificationBenchmarks
     [Benchmark(Description = "Classify the changes after each signature")]
     public int ClassifyEach()
     {
-        using var document = PdfDocument.Open(Path.Combine(Corpus.Root, Document));
+        using var document = Reader.Open(Path.Combine(Corpus.Root, Document));
         var changes = 0;
 
         foreach (var signature in document.GetSignatures())

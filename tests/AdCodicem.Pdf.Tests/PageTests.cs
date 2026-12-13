@@ -405,6 +405,6 @@ public class PageTests
             builder.WithObject(index + 1, bodies[index]);
         }
 
-        return PdfDocument.Open(builder.BuildClassic(rootNumber: 1));
+        return new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
     }
 }

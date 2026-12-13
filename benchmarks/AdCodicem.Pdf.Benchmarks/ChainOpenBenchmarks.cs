@@ -19,6 +19,8 @@ namespace AdCodicem.Pdf.Benchmarks;
 [MemoryDiagnoser]
 public class ChainOpenBenchmarks
 {
+    private static readonly PdfReader Reader = new();
+
     private const int Revisions = 1023;
 
     private string _path = string.Empty;
@@ -49,7 +51,7 @@ public class ChainOpenBenchmarks
     [Benchmark(Description = "Open a chain of 1,024 sections from a file")]
     public int Open()
     {
-        using var document = PdfDocument.Open(_path);
+        using var document = Reader.Open(_path);
         return document.ObjectCount;
     }
 

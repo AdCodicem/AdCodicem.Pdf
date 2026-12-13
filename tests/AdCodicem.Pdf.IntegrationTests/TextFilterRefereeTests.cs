@@ -100,7 +100,7 @@ public class TextFilterRefereeTests(RefereeContainer referee)
     /// <summary>Decodes object 4 of <paramref name="file"/> as the reader does, with what it reports.</summary>
     private static (byte[] Decoded, PdfDiagnostics Reports) Read(byte[] file)
     {
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var reports = new PdfDiagnostics();
         var decoded = document.GetObject(new PdfObjectId(4)).AsStream()!.Decode(reports).ToArray();
         return (decoded, reports);

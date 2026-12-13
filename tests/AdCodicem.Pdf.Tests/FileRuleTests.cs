@@ -71,7 +71,7 @@ public class FileRuleTests
     {
         // A count of one in the singular, in the reader's report and in the rule's finding (#241).
         var file = Encoding.Latin1.GetBytes(before).Concat(PdfTemplate.Build(PdfTemplate.Sound)).ToArray();
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.XRefOffsetAdjusted).Which.Message.Should().Be(
             $"The PDF header starts {count} into the file; offsets were shifted accordingly.");
@@ -212,7 +212,7 @@ public class FileRuleTests
         // The reader says why every section it does not find is not there; the rule, given a record no file produces
         // that says nothing, still writes a sentence.
         var file = PdfTemplate.Build(PdfTemplate.Sound);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         document.Reader.Structure.Sections[0].State = XRefSectionState.NotFound;
         var context = new ValidationContext(document, capacity: 16);
 
@@ -263,7 +263,7 @@ public class FileRuleTests
         var file = PdfTemplate.Build(PdfTemplate.Sound[..PdfTemplate.Sound.IndexOf("xref\n", StringComparison.Ordinal)] +
             "startxref\n{xref:1}\n%%EOF\nxref\n0 4\n{free}\n{row:1}\n{row:2}\n{row:3}\n" + dictionary);
         var limits = sectionLength > 0 ? PdfReaderLimits.Default with { MaxXRefSectionLength = sectionLength } : PdfReaderLimits.Default;
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -330,7 +330,7 @@ public class FileRuleTests
         // The keyword followed by no dictionary loses the trailer, and with it the older sections it would name: the table is
         // read in part, the catalog found among its rows, and the index rebuilt only once the validation settles it (#322).
         var file = PdfTemplate.SoundWith("<< /Size 4 /Root 1 0 R >>", "/Size 4 /Root 1 0 R >>");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.WasRepaired.Should().BeFalse("what the table lost is looked for when it is asked for");
         document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(
@@ -368,7 +368,7 @@ public class FileRuleTests
         // A one and 400 zeros reads as null, a syntax fault that loses the entry; a one and 300 zeros, an integer past a
         // long, reads as the real nearest to it, which is no fault.
         var file = PdfTemplate.SoundWith("<< /Size 4 /Root 1 0 R >>", "<< /Size 4 /Root 1 0 R /Big 1" + new string('0', zeros) + " >>");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -403,7 +403,7 @@ public class FileRuleTests
         var file = PdfTemplate.Build(
             PdfTemplate.Sound[..PdfTemplate.Sound.IndexOf("xref\n", StringComparison.Ordinal)] + table +
             $"trailer\n<< /Size {rows} /Root 1 0 R /ID [(abc" + new string('x', 10_000) + "\nstartxref\n{xref:1}\n%%EOF\n");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = Validate(file);
 
@@ -421,7 +421,7 @@ public class FileRuleTests
         var file = TrailerEndingTheTableWindow(0);
         var padding = PdfTemplate.OffsetOf(file, "xref\n0 3000") + (64 * 1024) - (PdfTemplate.OffsetOf(file, "/K >>") + "/K >>".Length);
         file = TrailerEndingTheTableWindow((int)padding);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -456,7 +456,7 @@ public class FileRuleTests
         var file = PdfTemplate.Build(
             PdfTemplate.Sound[..PdfTemplate.Sound.IndexOf("xref\n", StringComparison.Ordinal)] + table +
             "trailer\n<< /Size 3000 /Root 1 0 R ) /Pad (" + new string('x', 10_000) + ") >>\nstartxref\n{xref:1}\n%%EOF\n");
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 1024 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 1024 } }).Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -469,7 +469,7 @@ public class FileRuleTests
     {
         // Two stray values, and room for one diagnostic: the second error is dropped, and still counts.
         var file = PdfTemplate.SoundWith("<< /Size 4 /Root 1 0 R >>", "<< /Size 4 7 /Root 1 0 R 8 >>");
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { DiagnosticCapacity = 1 });
+        using var document = new PdfReader(new PdfReaderOptions { DiagnosticCapacity = 1 }).Open(file);
 
         Single(new PdfValidator().Validate(document), PdfValidationRuleIds.FileTrailerMalformed).Message.Should().Be(
             $"The trailer at offset {PdfTemplate.OffsetOf(file, "trailer")} is not a well-formed dictionary: the reader read it despite syntax errors.");
@@ -487,7 +487,7 @@ public class FileRuleTests
     public void A_trailer_without_root_is_an_error_naming_the_catalog_the_reader_took()
     {
         var file = PdfTemplate.SoundWith("<< /Size 4 /Root 1 0 R >>", "<< /Size 4 >>");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var finding = Single(new PdfValidator().Validate(document), PdfValidationRuleIds.FileRootInvalid);
 
@@ -571,7 +571,7 @@ public class FileRuleTests
             .Replace("<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Outlines >>", StringComparison.Ordinal)
             .Replace("{row:1}", "{row:3}", StringComparison.Ordinal)
             .Replace("/Root 1 0 R", "/Root 9 0 R", StringComparison.Ordinal));
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -591,7 +591,7 @@ public class FileRuleTests
         var file = PdfTemplate.Build(PdfTemplate.Spread
             .Replace("{row:1}", "{row:3}", StringComparison.Ordinal)
             .Replace("/Root 1 0 R", "/Root 9 0 R", StringComparison.Ordinal));
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.WasRepaired.Should().BeTrue();
         document.Trailer.GetRaw(PdfName.Root).Should().BeOfType<PdfReference>().Which.Id.Should().Be(new PdfObjectId(1));
@@ -668,7 +668,7 @@ public class FileRuleTests
         // chain read it and a rebuild serves it otherwise since.
         var file = PdfTemplate.Build(template);
         var options = maxObjectLength > 0 ? new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = maxObjectLength } } : null;
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         Single(new PdfValidator().Validate(document), PdfValidationRuleIds.FileRootInvalid).Message.Should().Be(message);
     }
@@ -694,7 +694,7 @@ public class FileRuleTests
             file = Encoding.Latin1.GetBytes(string.Concat(text.AsSpan(0, startXRef), "9", text.AsSpan(text.IndexOf('\n', startXRef))));
         }
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -720,7 +720,7 @@ public class FileRuleTests
         // document's.
         var text = Encoding.Latin1.GetString(PdfTemplate.Build(PdfTemplate.Sound));
         var file = Encoding.Latin1.GetBytes(text[..text.IndexOf("xref\n", StringComparison.Ordinal)]);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         document.Trailer.SetEntry(PdfName.Root, document.GetObject(1));
 
         var finding = Single(new PdfValidator().Validate(document), PdfValidationRuleIds.FileRootDirect);
@@ -741,7 +741,7 @@ public class FileRuleTests
         var file = PdfTemplate.SoundWith(
             "<< /Size 4 /Root 1 0 R >>", $"<< /Size 4 /Root {root}{new string('x', 400)}) /Type /Catalog /Pages 2 0 R >> >>");
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 300, MaxXRefSectionLength = 128 } };
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -757,7 +757,7 @@ public class FileRuleTests
         // after its /Root: no reader takes a dictionary left open for a trailer, and the rebuild merges none, so the finding
         // says no trailer gives /Root — what the reader read, the file holding no catalog either (#381).
         var file = Encoding.Latin1.GetBytes("%PDF-1.7\n5 0 obj\n<< /Type /XRef /Size 6 /W [1 4 2] /Root 1 0 R /Length 70 /Index [0 6");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -782,7 +782,7 @@ public class FileRuleTests
         file.Raw(string.Create(
             CultureInfo.InvariantCulture,
             $"xref\n0 1\n0000000000 65535 f \n2 2\n{newPages:D10} 00000 n \n{newPage:D10} 00000 n \n21 1\n0000000000 00001 f \ntrailer\n<< /Size 22 /Prev 21 0 R >>\nstartxref\n{newest}\n%%EOF\n"));
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         Single(new PdfValidator().Validate(document), PdfValidationRuleIds.FileRootInvalid).Message.Should().Be("The trailer has no /Root." + RebuiltToOne);
     }
@@ -805,7 +805,7 @@ public class FileRuleTests
             8,
             new() { [1] = (2, 6, 0), [2] = (1, pages, 0), [3] = (1, page, 0), [6] = (1, stream, 0) },
             string.Create(CultureInfo.InvariantCulture, $"/Root 1 0 R /Prev {oldest}"));
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         Single(new PdfValidator().Validate(document), PdfValidationRuleIds.FileRootInvalid).Message.Should().Be(
             "The trailer's /Root names object 1 0, which read as null through the cross-reference chain." + RebuiltToOne);
@@ -825,7 +825,7 @@ public class FileRuleTests
         file.Raw(string.Create(
             CultureInfo.InvariantCulture,
             $"xref\n0 1\n0000000000 65535 f \n3 1\n{newPage:D10} 00000 n \n21 1\n0000000000 00001 f \ntrailer\n<< /Size 22 /Prev 21 0 R >>\nstartxref\n{newest}\n%%EOF\n"));
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         Single(new PdfValidator().Validate(document), PdfValidationRuleIds.FileRootInvalid).Message.Should().Be(
             "The trailer has no /Root. The reader rebuilt the index, whose trailer gives one.");
@@ -838,7 +838,7 @@ public class FileRuleTests
         // last definition, which gives neither /Type nor /Pages: no catalog is served, though the older one is whole, which
         // the finding does not deny (#132).
         var file = PdfTemplate.Build(SoundObjects + "xref\n0 4\n{free}\n{row:1}\n{row:2}\n{row:3}\ntrailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n9\n%%EOF\n1 0 obj\n<< /Ty");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         Single(new PdfValidator().Validate(document), PdfValidationRuleIds.FileRootInvalid).Message.Should().Be(
             "The trailer's /Root names object 1 0, which is a dictionary that is not a document catalog. No object the reader could read is a catalog.");
@@ -854,7 +854,7 @@ public class FileRuleTests
             "9 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\nxref\n0 10\n{free}\n" +
             string.Concat(Enumerable.Range(1, 9).Select(number => string.Create(CultureInfo.InvariantCulture, $"{{row:{number}}}\n"))) +
             "trailer\n<< /Size 10 /Root 1 0 R >>\nstartxref\n9\n%%EOF\n";
-        using var document = PdfDocument.Open(PdfTemplate.Build(template), new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 6 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 6 } }).Open(PdfTemplate.Build(template));
 
         var report = new PdfValidator().Validate(document);
 
@@ -870,7 +870,7 @@ public class FileRuleTests
         // the reader read whole is a catalog, but the cut one may be, or an object stream that holds one (#132, ADR 34).
         var template = Outlines + "5 0 obj\n<<" + new string(' ', 200) + "/Type /Catalog /Pages 2 0 R >>\nendobj\n" +
             "xref\n0 4\n{free}\n{row:1}\n{row:2}\n{row:3}\ntrailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n99999\n%%EOF\n";
-        using var document = PdfDocument.Open(PdfTemplate.Build(template), CutAt(128));
+        using var document = new PdfReader(CutAt(128)).Open(PdfTemplate.Build(template));
 
         var report = new PdfValidator().Validate(document);
 
@@ -889,7 +889,7 @@ public class FileRuleTests
         var template = Outlines +
             string.Concat(Enumerable.Range(4, 9).Select(number => string.Create(CultureInfo.InvariantCulture, $"{number} 0 obj\n<< /F {number} >>\nendobj\n"))) +
             "13 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\nxref\n0 4\n{free}\n{row:1}\n{row:2}\n{row:3}\ntrailer\n<< /Size 14 /Root 13 0 R >>\nstartxref\n{xref:1}\n%%EOF\n";
-        using var document = PdfDocument.Open(PdfTemplate.Build(template), new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 8 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 8 } }).Open(PdfTemplate.Build(template));
 
         var report = new PdfValidator().Validate(document);
 
@@ -932,7 +932,7 @@ public class FileRuleTests
         var text = Encoding.Latin1.GetString(file);
         var startXRef = text.LastIndexOf("startxref\n", StringComparison.Ordinal) + "startxref\n".Length;
         file = Encoding.Latin1.GetBytes(string.Concat(text.AsSpan(0, startXRef), "99999", text.AsSpan(text.IndexOf('\n', startXRef))));
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -964,7 +964,7 @@ public class FileRuleTests
         var text = Encoding.Latin1.GetString(file.Bytes);
         var bytes = Encoding.Latin1.GetBytes(text[..text.LastIndexOf("startxref", StringComparison.Ordinal)] + "startxref\n9\n%%EOF\n");
         var limits = raised ? PdfReaderLimits.Default with { MaxTrailerLength = 1024 * 1024 } : PdfReaderLimits.Default;
-        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(bytes);
 
         var report = new PdfValidator().Validate(document);
 
@@ -993,7 +993,7 @@ public class FileRuleTests
         file.CrossReferenceStream(6, 8, rows, "/Root 1 0 R", header: "6 0 obj" + new string(' ', PdfFileReader.XRefWindow));
         rows[5] = (1, rows[2].Field2 + 2, 0);
         file.CrossReferenceStream(7, 8, rows, "/ID [<01> <02>]");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         document.Reader.CatalogFoundAs.Should().Be(1);
         _ = document.GetObject(new PdfObjectId(5));
 
@@ -1027,7 +1027,7 @@ public class FileRuleTests
         file = Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(file)
             .Replace("/Root 1 0 R", root, StringComparison.Ordinal)
             .Replace(string.Create(CultureInfo.InvariantCulture, $"startxref\n{PdfTemplate.OffsetOf(file, "xref\n")}\n"), "startxref\n9\n", StringComparison.Ordinal));
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -1047,7 +1047,7 @@ public class FileRuleTests
         // /Cata or /Catalo (#279), and the catalog reads with no /Type, which the rule does not take for another type: what
         // the catalog lacks may lie past the cut, and nothing is rebuilt for it (#175).
         var file = PdfTemplate.Build(PdfTemplate.Sound);
-        using var document = PdfDocument.Open(file, CutAt(maxObjectLength));
+        using var document = new PdfReader(CutAt(maxObjectLength)).Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -1062,7 +1062,7 @@ public class FileRuleTests
     {
         // An older catalog, object 5, with a tree of its own, which the reader took for the catalog and walked.
         var file = OlderCatalogBeside(cut: true);
-        using var document = PdfDocument.Open(file, CutAt(128));
+        using var document = new PdfReader(CutAt(128)).Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -1072,7 +1072,7 @@ public class FileRuleTests
         PageTreeWalk.Run(document).PageCount.Should().Be(0, "the tree lies past the cut");
 
         // Read whole, object 1 is the catalog, and the older tree's page one no reader shows.
-        using var whole = PdfDocument.Open(file);
+        using var whole = new PdfReader().Open(file);
         new PdfValidator().Validate(whole).Findings.Select(finding => (finding.RuleId, finding.Location.Object)).Should().Equal(
             (PdfValidationRuleIds.PageTreePageOrphaned, new PdfObjectId(7)));
     }
@@ -1083,7 +1083,7 @@ public class FileRuleTests
         // Object 1 is read whole and is no catalog; object 8, which nothing names, is the one a limit cuts.
         var file = PdfTemplate.Build(OlderCatalogBesideTemplate(cut: false)
             .Replace("<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Outlines >>", StringComparison.Ordinal));
-        using var document = PdfDocument.Open(file, CutAt(128));
+        using var document = new PdfReader(CutAt(128)).Open(file);
 
         var finding = Single(new PdfValidator().Validate(document), PdfValidationRuleIds.FileRootInvalid);
 
@@ -1116,7 +1116,7 @@ public class FileRuleTests
         // A trailer the chain gave comes with the section that holds it; the rule, given a structure no file produces
         // — a chain read without a section, the index rebuilt from a file without startxref —, locates the finding at
         // the document rather than at no offset.
-        using var document = PdfDocument.Open(PdfTemplate.SoundWith("startxref\n{xref:1}\n", string.Empty));
+        using var document = new PdfReader().Open(PdfTemplate.SoundWith("startxref\n{xref:1}\n", string.Empty));
         var structure = document.Reader.Structure;
         structure.Sections.Should().BeEmpty();
         structure.ChainRead = true;
@@ -1308,7 +1308,7 @@ public class FileRuleTests
         // 0, which would make it 1: the chain gave no index, and the objects the rebuild found number up to 3. The row, its
         // offset written short of ten digits, is not in the 20-byte form either.
         var file = PdfTemplate.SoundWith("0 4\n{free}\n{row:1}\n{row:2}\n{row:3}\n", "0 1\n{off:1} 65536 n\n");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -1326,7 +1326,7 @@ public class FileRuleTests
         // MaxXRefSectionCount at 1 lets the reader read: the chain is cut at the file's first byte, and the older sections it
         // leaves unread may number the objects that /Size counts. The table's own rows, which make it 4, do not judge it.
         var file = PdfTemplate.SoundWith("<< /Size 4 /Root 1 0 R >>", "<< /Size 9 /Root 1 0 R /Prev 0 >>");
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 1 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 1 } }).Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -1343,8 +1343,8 @@ public class FileRuleTests
         // #168: one finding a section, as many as the chain has; those past the room are counted, the newest written first.
         const int Sections = 100;
         var (file, tables) = HostileInputTests.SectionsGivingAWrongSize(Sections);
-        using var document = PdfDocument.Open(file);
-        var profile = new ValidationProfile("size", 1, [new SizeWrongRule()]);
+        using var document = new PdfReader().Open(file);
+        var profile = ValidationProfileRules.Create("size", 1, [new SizeWrongRule()]);
 
         var report = new PdfValidator(new PdfValidatorOptions { Profile = profile, FindingCapacity = capacity }).Validate(document);
 
@@ -1540,7 +1540,7 @@ public class FileRuleTests
 
     private static PdfValidationReport Validate(byte[] file)
     {
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         return new PdfValidator().Validate(document);
     }
 

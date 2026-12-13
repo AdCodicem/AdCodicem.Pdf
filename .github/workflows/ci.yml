@@ -134,17 +134,30 @@ jobs:
           version="${version#AdCodicem.Pdf.}"
           ALLOW_ANY_VERSION=true .github/scripts/verify-packages.sh artifacts/packages "$version" "$(.github/scripts/package-ids.sh)"
 
-      # Invariant 1: the core has no dependency, NuGet or native. A PackageReference added under
-      # src/AdCodicem.Pdf would show here as a <dependency> of its nuspec.
+      # Invariant 1: the core has no dependency, NuGet or native. The core is two packages (ADR 64): the abstractions
+      # declare no dependency, and AdCodicem.Pdf the abstractions alone, at exactly its own version. A PackageReference
+      # added under either would show here as a <dependency> of its nuspec.
       - name: The core declares no dependency
         run: |
           set -euo pipefail
-          dependencies="$(unzip -p artifacts/packages/AdCodicem.Pdf.[0-9]*.nupkg '*.nuspec' | { grep -oP '<dependency\b[^>]*\bid="\K[^"]+' || true; })"
+          shopt -s nullglob
+          core=(artifacts/packages/AdCodicem.Pdf.[0-9]*.nupkg)
+          abstractions=(artifacts/packages/AdCodicem.Pdf.Abstractions.[0-9]*.nupkg)
+          (( ${#abstractions[@]} == 1 )) || { echo "::error::Expected one AdCodicem.Pdf.Abstractions package, found ${#abstractions[@]}." >&2; exit 1; }
+          version="$(basename "${core[0]}" .nupkg)"
+          version="${version#AdCodicem.Pdf.}"
+          dependencies="$(unzip -p "${abstractions[0]}" '*.nuspec' | { grep -oP '<dependency\b[^>]*\bid="\K[^"]+' || true; })"
           if [[ -n "$dependencies" ]]; then
-            echo "::error::AdCodicem.Pdf declares dependencies, which invariant 1 forbids: $(paste -sd ' ' <<<"$dependencies")" >&2
+            echo "::error::AdCodicem.Pdf.Abstractions declares dependencies, which invariant 1 forbids: $(paste -sd ' ' <<<"$dependencies")" >&2
             exit 1
           fi
-          echo "AdCodicem.Pdf declares no dependency."
+          dependencies="$(unzip -p "${core[0]}" '*.nuspec' | { grep -oP '<dependency\b[^>]*/>' || true; })"
+          expected="<dependency id=\"AdCodicem.Pdf.Abstractions\" version=\"[$version]\" exclude=\"Build,Analyzers\" />"
+          if [[ "$dependencies" != "$expected" ]]; then
+            echo "::error::AdCodicem.Pdf must depend on AdCodicem.Pdf.Abstractions $version exactly, and on nothing else (invariant 1, ADR 64); its nuspec declares: $(paste -sd ' ' <<<"${dependencies:-nothing}")" >&2
+            exit 1
+          fi
+          echo "AdCodicem.Pdf.Abstractions declares no dependency; AdCodicem.Pdf, the abstractions alone, at [$version]."
 
       - name: Upload packages
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

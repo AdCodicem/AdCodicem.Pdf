@@ -133,7 +133,7 @@ public sealed class XmpPacketTests
     {
         var bytes = OutputVersionTests.Minimal("/Metadata 5 0 R").WithObject(4, "<< /CreationDate (D:2020) >>")
             .Stream(5, "/Type /Metadata /Subtype /XML", "<not xml").BuildClassic(1, trailerEntries: "/Info 4 0 R");
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         var result = document.Save(new MemoryStream(), new PdfSaveOptions { Version = PdfOutputVersion.Pdf20 });
 
@@ -149,7 +149,7 @@ public sealed class XmpPacketTests
         var bytes = OutputVersionTests.Minimal("/Metadata 5 0 R").WithObject(4, "<< /Title (T) >>")
             .WithObject(5, $"<< /Type /Metadata /Subtype /XML /Length 9 0 R >>\nstream\n{packet}\nendstream\nendobj\n(not an object)")
             .WithObject(9, $"{new string(' ', 4096)}{packet.Length}").BuildClassic(1, trailerEntries: "/Info 4 0 R");
-        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 2048 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 2048 } }).Open(bytes);
         document.Catalog.GetStream(PdfName.Metadata)!.Data.CutByGuard.Should().BeTrue("the shape this test is for");
 
         var result = document.Save(new MemoryStream(), new PdfSaveOptions { Version = PdfOutputVersion.Pdf20 });

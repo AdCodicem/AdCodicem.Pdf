@@ -37,7 +37,7 @@ public sealed class CrossReferenceStreamWriterTests
             writer.Finish(Trailer(catalog));
         });
 
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         document.Catalog![Pages].Resolved().Should().BeOfType<PdfDictionary>().Subject[Type].Should().Be(Pages);
         document.Catalog.Get(Values).Should().BeOfType<PdfStream>().Subject.GetRawBytes().ToArray().Should().Equal("0 0 m"u8.ToArray());
         document.Diagnostics.Should().BeEmpty();
@@ -65,7 +65,7 @@ public sealed class CrossReferenceStreamWriterTests
             writer.Finish(Trailer(catalog));
         }, objectStreams: false);
 
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var startxref = StartXRef(bytes);
 
         foreach (var (number, entry) in document.Reader.Index)
@@ -135,7 +135,7 @@ public sealed class CrossReferenceStreamWriterTests
             writer.Finish(Trailer(catalog));
         });
 
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         Groups(document).Should().Equal(100, 100, 51);
 
         for (var i = 0; i < ids.Count; i++)
@@ -173,7 +173,7 @@ public sealed class CrossReferenceStreamWriterTests
             writer.Finish(Trailer(catalog));
         });
 
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         Groups(document).Should().Equal(7, 5);
         document.Reader.Index.TryGet(large.Number, out var entry).Should().BeTrue();
         entry.Kind.Should().Be(XRefEntryKind.Regular, "an object larger than a group is written on its own");
@@ -206,7 +206,7 @@ public sealed class CrossReferenceStreamWriterTests
             writer.Finish((PdfDictionary)trailer, "permanent"u8);
         });
 
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var written = document.Trailer;
         written.GetRaw(PdfName.Get("Prev")).Should().BeNull();
         written.GetRaw(PdfName.Get("XRefStm")).Should().BeNull();
@@ -231,7 +231,7 @@ public sealed class CrossReferenceStreamWriterTests
             writer.Finish(Trailer(catalog));
         });
 
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var id = document.Trailer[PdfName.ID].Should().BeOfType<PdfArray>().Subject;
         var expected = SHA256.HashData(bytes.AsSpan(0, (int)StartXRef(bytes)))[..16];
 
@@ -268,7 +268,7 @@ public sealed class CrossReferenceStreamWriterTests
             writer.Finish(Trailer(catalog));
         });
 
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         document.Trailer.GetInteger(PdfName.Size).Should().Be(3, "the free head, the catalog and the cross-reference stream");
         Groups(document).Should().BeEmpty();
         document.Diagnostics.Should().BeEmpty();
@@ -330,7 +330,7 @@ public sealed class CrossReferenceStreamWriterTests
             writer.Finish(Trailer(catalog));
         });
 
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         document.Catalog!.ContainsKey(PdfName.Version).Should().BeFalse();
         document.Reader.Index.TryGet(1, out var entry).Should().BeTrue();
         entry.Kind.Should().Be(XRefEntryKind.Compressed);
@@ -415,7 +415,7 @@ public sealed class CrossReferenceStreamWriterTests
 
     private static List<long> Widths(byte[] bytes)
     {
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         document.Diagnostics.Should().BeEmpty();
         return [.. document.Trailer[W].Should().BeOfType<PdfArray>().Subject.Select(width => ((PdfInteger)width).Value)];
     }

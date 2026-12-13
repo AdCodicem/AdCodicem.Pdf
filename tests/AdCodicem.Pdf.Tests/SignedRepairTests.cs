@@ -120,7 +120,7 @@ public sealed class SignedRepairTests
             "entry" => EntryShifted(signed, 8),
             _ => Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(signed).Replace("/Root 1 0 R", "/Rxxx 1 0 R", StringComparison.Ordinal)),
         };
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         var plan = Conservative.Analyze(document, cancellationToken: Token);
         var output = new MemoryStream();
 
@@ -156,7 +156,7 @@ public sealed class SignedRepairTests
                 $"xref\n900 1\n{position:D10} 00000 n \ntrailer\n<< /Size {(update < updates ? 2000 : 3)} /Root 1 0 R /Prev {previous} >>\nstartxref\n{section}\n%%EOF\n")));
         }
 
-        using var document = PdfDocument.Open(input.ToArray());
+        using var document = new PdfReader().Open(input.ToArray());
         var plan = Conservative.Analyze(document, cancellationToken: Token);
         plan.Validation.Contains(Validation.PdfValidationRuleIds.XRefObjectPastSize).Should().BeTrue();
         plan.Validation.Findings.Should().NotContain(finding => finding.RuleId == Validation.PdfValidationRuleIds.XRefObjectPastSize);
@@ -187,7 +187,7 @@ public sealed class SignedRepairTests
         }
 
         var input = SignedHistory.Update(SignedHistory.Signed(), objects.ToString());
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         var plan = Conservative.Analyze(document, cancellationToken: Token);
         plan.Validation.Findings.Should().NotContain(finding => finding.RuleId.StartsWith("page-tree.", StringComparison.Ordinal));
 
@@ -196,7 +196,7 @@ public sealed class SignedRepairTests
         // Not through Repair: the ten references to nothing past the cap are left to a repair of the repaired document.
         var report = Conservative.Apply(plan, output, cancellationToken: Token);
 
-        using var repaired = PdfDocument.Open(output.ToArray());
+        using var repaired = new PdfReader().Open(output.ToArray());
         plan.Remedies.Should().ContainSingle(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree)
             .Which.RequiresRebuild.Should().BeFalse("the tree is derived again in the update, whatever revision it lies in");
         report.Applied.Should().ContainSingle(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree);
@@ -225,7 +225,7 @@ public sealed class SignedRepairTests
     {
         // A certification that allows no change, over a catalog that names an object the file lacks.
         var input = SignedHistory.Signed(docMdp: "1", catalogEntries: "/Extra 99 0 R ");
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         var plan = Conservative.Analyze(document, cancellationToken: Token);
         plan.Remedies.Should().ContainSingle(remedy => remedy.Kind == PdfRepairRemedyKind.NullReference).Which.Revision.Should().Be(0);
 
@@ -443,7 +443,7 @@ public sealed class SignedRepairTests
         var signed = Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(SignedHistory.Signed(extraObjects: "10: << /A 1 >>", catalogEntries: "/Extra 10 0 R "))
             .Replace("10 0 obj", "%0 0 obj", StringComparison.Ordinal));
         var input = UpdatedEntryShifted(SignedThenUpdated(signed));
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         var output = new MemoryStream();
 
         var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), output, cancellationToken: Token);
@@ -488,7 +488,7 @@ public sealed class SignedRepairTests
         var free = text.IndexOf("0000000000 65535 f", text.IndexOf("\nxref", StringComparison.Ordinal), StringComparison.Ordinal);
         var row = free + ((text.IndexOf('\n', free) + 1 - free) * 10);
         var input = UpdatedEntryShifted(SignedThenUpdated(Encoding.Latin1.GetBytes(text[..row] + "0000099999" + text[(row + 10)..])));
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         var output = new MemoryStream();
 
         var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), output, cancellationToken: Token);
@@ -508,14 +508,14 @@ public sealed class SignedRepairTests
         var updated = Encoding.Latin1.GetString(SignedHistory.Update(Encoding.Latin1.GetBytes(signed), "10: << /B 1 >>"));
         var at = updated.LastIndexOf("10 0 obj", StringComparison.Ordinal);
         var input = Encoding.Latin1.GetBytes(updated[..at] + "%0 0 obj" + updated[(at + "10 0 obj".Length)..]);
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         var output = new MemoryStream();
 
         var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), output, cancellationToken: Token);
 
         report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.ObjectContent).Which.Position.Should().Be(at);
         output.ToArray().AsSpan(0, input.Length).SequenceEqual(input).Should().BeTrue("the signed bytes are kept");
-        using var repaired = PdfDocument.Open(output.ToArray());
+        using var repaired = new PdfReader().Open(output.ToArray());
         repaired.GetObject(new Objects.PdfObjectId(10)).Should().BeOfType<Objects.PdfNull>();
     }
 
@@ -530,7 +530,7 @@ public sealed class SignedRepairTests
         using var disposal = repaired;
 
         report.Revision.Should().Be(1);
-        using (var document = PdfDocument.Open(input))
+        using (var document = new PdfReader().Open(input))
         {
             document.Reader.Index.TryGet(10, out var entry).Should().BeTrue();
             entry.Kind.Should().Be(IO.XRef.XRefEntryKind.Free, "the index holds the gap's free row");
@@ -587,7 +587,7 @@ public sealed class SignedRepairTests
         var holder = System.Text.RegularExpressions.Regex.Match(text, @"(\d+) 0 obj\s*<<\s*/Type /ObjStm").Groups[1].Value;
         var input = SignedHistory.Update(SignedFiles.Cover(built, built.Length), $"{holder}: {SignedHistory.Stream("6 0 << /Extra false >>", "/Type /ObjStm /N 2 /First 4")}", trailer: string.Empty);
 
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         var output = new MemoryStream();
 
         var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), output, cancellationToken: Token);
@@ -601,7 +601,7 @@ public sealed class SignedRepairTests
         report.Revision.Should().BeNull("a repair that applies no remedy appends no revision (#863)");
         report.BytesWritten.Should().Be(input.Length);
         output.ToArray().Should().Equal(input, "the file is written as it is");
-        using var repaired = PdfDocument.Open(output.ToArray());
+        using var repaired = new PdfReader().Open(output.ToArray());
         CoversItsRevision(repaired, 0);
         Conservative.Analyze(repaired, cancellationToken: Token).Remedies
             .Should().Contain(remedy => remedy.Finding.RuleId == Validation.PdfValidationRuleIds.XRefObjectStreamBroken, "what the report leaves is still there");
@@ -617,7 +617,7 @@ public sealed class SignedRepairTests
         var signed = SignedFiles.Cover(built, built.Length);
         var holder = int.Parse(System.Text.RegularExpressions.Regex.Match(Encoding.Latin1.GetString(signed), @"(\d+) 0 obj\s*<<\s*/Type /ObjStm").Groups[1].Value, CultureInfo.InvariantCulture);
         var input = StreamIndexedUpdate(signed, holder);
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         var output = new MemoryStream();
 
         var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), output, cancellationToken: Token);
@@ -628,7 +628,7 @@ public sealed class SignedRepairTests
             .Which.Remedy!.Object!.Value.Number.Should().Be(holder);
         var appended = Encoding.Latin1.GetString(output.ToArray(), input.Length, (int)output.Length - input.Length);
         System.Text.RegularExpressions.Regex.IsMatch(appended, "(?m)^20 0 obj").Should().BeTrue("the member of stream 30 is written again");
-        using var repaired = PdfDocument.Open(output.ToArray());
+        using var repaired = new PdfReader().Open(output.ToArray());
         CoversItsRevision(repaired, 0);
     }
 
@@ -641,7 +641,7 @@ public sealed class SignedRepairTests
             .BuildWithXRefStream(1, compressedObjects: [6, 7]);
         var signed = SignedFiles.Cover(built, built.Length);
         var holder = int.Parse(System.Text.RegularExpressions.Regex.Match(Encoding.Latin1.GetString(signed), @"(\d+) 0 obj\s*<<\s*/Type /ObjStm").Groups[1].Value, CultureInfo.InvariantCulture);
-        using var document = PdfDocument.Open(StreamIndexedUpdate(signed, holder, shift: 1));
+        using var document = new PdfReader().Open(StreamIndexedUpdate(signed, holder, shift: 1));
 
         var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), new MemoryStream(), cancellationToken: Token);
 
@@ -663,7 +663,7 @@ public sealed class SignedRepairTests
         var signed = SignedFiles.Cover(built, built.Length);
         var holder = int.Parse(System.Text.RegularExpressions.Regex.Match(Encoding.Latin1.GetString(signed), @"(\d+) 0 obj\s*<<\s*/Type /ObjStm").Groups[1].Value, CultureInfo.InvariantCulture);
         var input = MemberUpdate(signed, holder, unproduced: unproduced);
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         var output = new MemoryStream();
 
         var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), output, cancellationToken: Token);
@@ -685,7 +685,7 @@ public sealed class SignedRepairTests
         var signed = SignedFiles.Cover(built, built.Length);
         var holder = int.Parse(System.Text.RegularExpressions.Regex.Match(Encoding.Latin1.GetString(signed), @"(\d+) 0 obj\s*<<\s*/Type /ObjStm").Groups[1].Value, CultureInfo.InvariantCulture);
         var input = MemberUpdate(signed, holder, lying: true);
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         var output = new MemoryStream();
 
         var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), output, cancellationToken: Token);
@@ -831,7 +831,7 @@ public sealed class SignedRepairTests
         var row = text.IndexOf("0000000000 65535 f", StringComparison.Ordinal) + 20;
         signed = Encoding.Latin1.GetBytes(text[..row] + text.IndexOf("8 0 obj", StringComparison.Ordinal).ToString("D10", CultureInfo.InvariantCulture) + text[(row + 10)..]);
         var input = Damage.StartXRefWrong(SignedThenUpdated(signed));
-        using (var document = PdfDocument.Open(input))
+        using (var document = new PdfReader().Open(input))
         {
             var signedRevision = document.GetRevisions(cancellationToken: Token).Revisions[0];
             using var view = document.OpenRevision(signedRevision.End!.Value, signedRevision.StartXRef!.Value, default);
@@ -851,7 +851,7 @@ public sealed class SignedRepairTests
     {
         // A range that covers nothing ends at offset 0 (#804): the update, cut before its %%EOF, has no end to place it at.
         var input = SignedThenUpdated(SignedFiles.Patch(SignedHistory.Signed(), 0, 0, 0, 0))[..^"%%EOF\n".Length];
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
 
         var plan = Conservative.Analyze(document, cancellationToken: Token);
 
@@ -950,12 +950,12 @@ public sealed class SignedRepairTests
 
     private static (PdfRepairReport Report, PdfDocument Repaired) Repair(byte[] input, out byte[] bytes)
     {
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         var output = new MemoryStream();
         var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), output, cancellationToken: Token);
         bytes = output.ToArray();
         bytes.AsSpan(0, input.Length).SequenceEqual(input).Should().BeTrue("a conservative repair keeps every byte the file had");
-        var repaired = PdfDocument.Open(bytes);
+        var repaired = new PdfReader().Open(bytes);
         repaired.WasRepaired.Should().BeFalse("the repaired file opens without repair");
         Conservative.Analyze(repaired, cancellationToken: Token).Remedies.Should().OnlyContain(remedy => remedy.RequiresRebuild, "a repaired document needs no repair again");
         return (report, repaired);

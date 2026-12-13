@@ -196,6 +196,24 @@ public sealed class PdfReader : IPdfReader
     public PdfDocument Open(PdfFileSource source, bool ownsSource, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default) =>
         PdfDocument.Open(source, Options, ownsSource, new OperationMonitor(progress, cancellationToken));
 
+    IPdfDocument IPdfReader.Open(string path, IProgress<PdfProgress>? progress, CancellationToken cancellationToken) =>
+        Open(path, progress, cancellationToken);
+
+    IPdfDocument IPdfReader.Open(ReadOnlyMemory<byte> bytes, IProgress<PdfProgress>? progress, CancellationToken cancellationToken) =>
+        Open(bytes, progress, cancellationToken);
+
+    IPdfDocument IPdfReader.Open(Stream stream, IProgress<PdfProgress>? progress, CancellationToken cancellationToken) =>
+        Open(stream, progress, cancellationToken);
+
+    IPdfDocument IPdfReader.Open(PdfFileSource source, bool ownsSource, IProgress<PdfProgress>? progress, CancellationToken cancellationToken) =>
+        Open(source, ownsSource, progress, cancellationToken);
+
+    // OpenAsync refuses a null stream at the call; the interface's does too, the task wrapped only once it is made.
+    ValueTask<IPdfDocument> IPdfReader.OpenAsync(Stream stream, IProgress<PdfProgress>? progress, CancellationToken cancellationToken) =>
+        AsDocument(OpenAsync(stream, progress, cancellationToken));
+
+    private static async ValueTask<IPdfDocument> AsDocument(ValueTask<PdfDocument> opening) => await opening.ConfigureAwait(false);
+
     private async ValueTask<PdfDocument> OpenBufferedAsync(Stream stream, IProgress<PdfProgress>? progress, CancellationToken cancellationToken)
     {
         var source = await PdfFileSource.FromStreamAsync(stream, cancellationToken).ConfigureAwait(false);

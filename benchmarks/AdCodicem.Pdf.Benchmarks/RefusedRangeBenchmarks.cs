@@ -20,6 +20,8 @@ namespace AdCodicem.Pdf.Benchmarks;
 [MemoryDiagnoser]
 public class RefusedRangeBenchmarks
 {
+    private static readonly PdfReader Reader = new();
+
     private const int Rows = 262_144;
     private const int Ranges = 4096;
 
@@ -44,7 +46,7 @@ public class RefusedRangeBenchmarks
     [Benchmark(Description = "Open a table of 262,144 rows under a lost stream's refused numbers")]
     public int Open()
     {
-        using var document = PdfDocument.Open(_document);
+        using var document = Reader.Open(_document);
         return document.ObjectCount;
     }
 

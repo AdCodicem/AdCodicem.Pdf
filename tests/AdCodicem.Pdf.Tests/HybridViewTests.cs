@@ -104,8 +104,8 @@ public sealed class HybridViewTests
     [InlineData(0)]
     public void A_cut_hybrid_file_reads_every_object_its_object_streams_hold(int cut)
     {
-        using var whole = PdfDocument.Open(Corpus.Read(WordInvoice));
-        using var document = PdfDocument.Open(cut > 0 ? WordInvoiceCut(cut) : WordInvoiceWithoutLastStartXRef());
+        using var whole = new PdfReader().Open(Corpus.Read(WordInvoice));
+        using var document = new PdfReader().Open(cut > 0 ? WordInvoiceCut(cut) : WordInvoiceWithoutLastStartXRef());
 
         NullNumbers(document, 163).Should().Equal(NullNumbers(whole, 163), "every object the whole file holds is read");
         document.WasRepaired.Should().BeTrue();
@@ -117,7 +117,7 @@ public sealed class HybridViewTests
     [Fact]
     public void The_report_counts_the_free_rows_no_header_gives_and_names_the_table_and_the_stream()
     {
-        using var document = PdfDocument.Open(WordInvoiceCut(180));
+        using var document = new PdfReader().Open(WordInvoiceCut(180));
 
         _ = document.GetObject(30);
 
@@ -129,7 +129,7 @@ public sealed class HybridViewTests
     [Fact]
     public void Opening_a_cut_hybrid_file_rebuilds_nothing_until_a_free_row_is_read()
     {
-        using var document = PdfDocument.Open(WordInvoiceCut(180));
+        using var document = new PdfReader().Open(WordInvoiceCut(180));
 
         document.WasRepaired.Should().BeFalse("the document opens through regular rows alone");
         document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefHybridStreamUnreached);
@@ -142,7 +142,7 @@ public sealed class HybridViewTests
     public void Settling_the_index_of_a_cut_hybrid_file_rebuilds_it_before_any_free_row_is_read()
     {
         // The validator settles the index before its first rule (ADR 50).
-        using var document = PdfDocument.Open(WordInvoiceCut(180));
+        using var document = new PdfReader().Open(WordInvoiceCut(180));
 
         document.Reader.SettleIndex();
 
@@ -159,7 +159,7 @@ public sealed class HybridViewTests
             "trailer\n<< /Size 6 /Root 1 0 R >>",
             "trailer\n<< /Size 6 /Root 1 0 R /Prev 3 0 R >>",
             StringComparison.Ordinal);
-        using var document = PdfDocument.Open(PdfTemplate.Build(template));
+        using var document = new PdfReader().Open(PdfTemplate.Build(template));
 
         document.WasRepaired.Should().BeFalse();
         document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefHybridStreamUnreached);
@@ -175,7 +175,7 @@ public sealed class HybridViewTests
         var template = HiddenPage()
             .Replace("trailer\n<< /Size 6 /Root 1 0 R >>", "trailer\n<< /Size 6 /Root 1 0 R /Prev {off:5} >>", StringComparison.Ordinal)
             .Replace("/Filter /ASCIIHexDecode /Length 42", "/Filter /ASCIIHexDecode /Length 3 0 R", StringComparison.Ordinal);
-        using var document = PdfDocument.Open(PdfTemplate.Build(template));
+        using var document = new PdfReader().Open(PdfTemplate.Build(template));
 
         document.GetObject(3).Should().BeOfType<PdfNull>();
         document.Reader.SettleIndex();
@@ -185,7 +185,7 @@ public sealed class HybridViewTests
     [Fact]
     public void A_whole_hybrid_file_is_read_through_its_cross_reference_stream_without_a_rebuild()
     {
-        using var document = PdfDocument.Open(Corpus.Read(WordInvoice));
+        using var document = new PdfReader().Open(Corpus.Read(WordInvoice));
 
         NullNumbers(document, 163).Should().BeEmpty();
         new PdfValidator().Validate(document, cancellationToken: TestContext.Current.CancellationToken);
@@ -196,7 +196,7 @@ public sealed class HybridViewTests
     [Fact]
     public void A_free_row_hiding_an_object_stream_member_is_read_through_a_rebuild()
     {
-        using var document = PdfDocument.Open(PdfTemplate.Build(HiddenPage()));
+        using var document = new PdfReader().Open(PdfTemplate.Build(HiddenPage()));
 
         document.GetObject(3).Should().BeOfType<PdfDictionary>().Which.IsOfType(PdfName.Get("Page")).Should().BeTrue();
         document.WasRepaired.Should().BeTrue();
@@ -207,7 +207,7 @@ public sealed class HybridViewTests
     public void A_free_row_of_a_file_that_holds_no_cross_reference_stream_reads_as_null()
     {
         // The stream is of another type: no cross-reference stream may index the object stream's members.
-        using var document = PdfDocument.Open(PdfTemplate.Build(HiddenPage(streamType: "/Other")));
+        using var document = new PdfReader().Open(PdfTemplate.Build(HiddenPage(streamType: "/Other")));
 
         document.GetObject(3).Should().BeOfType<PdfNull>();
         new PdfValidator().Validate(document, cancellationToken: TestContext.Current.CancellationToken);
@@ -220,7 +220,7 @@ public sealed class HybridViewTests
     {
         // Object 3 is defined in the file as well as in the object stream: its row is that of an object an update deleted.
         var template = HiddenPage().Replace("4 0 obj\n", "3 0 obj\n(deleted)\nendobj\n4 0 obj\n", StringComparison.Ordinal);
-        using var document = PdfDocument.Open(PdfTemplate.Build(template));
+        using var document = new PdfReader().Open(PdfTemplate.Build(template));
 
         document.GetObject(3).Should().BeOfType<PdfNull>();
         document.GetObject(4).Should().BeOfType<PdfNull>("the object stream's header is in the file too");
@@ -231,7 +231,7 @@ public sealed class HybridViewTests
     public void Reading_object_zero_rebuilds_nothing()
     {
         // Object 0 heads the free list, whatever the file holds.
-        using var document = PdfDocument.Open(PdfTemplate.Build(HiddenPage()));
+        using var document = new PdfReader().Open(PdfTemplate.Build(HiddenPage()));
 
         document.GetObject(0).Should().BeOfType<PdfNull>();
         document.WasRepaired.Should().BeFalse();
@@ -245,7 +245,7 @@ public sealed class HybridViewTests
             "trailer\n<< /Size 6 /Root 1 0 R >>",
             "trailer\n<< /Size 6 /Root 1 0 R /Prev {off:5} >>",
             StringComparison.Ordinal);
-        using var document = PdfDocument.Open(PdfTemplate.Build(template));
+        using var document = new PdfReader().Open(PdfTemplate.Build(template));
 
         document.GetObject(3).Should().BeOfType<PdfNull>();
         new PdfValidator().Validate(document, cancellationToken: TestContext.Current.CancellationToken);
@@ -258,7 +258,7 @@ public sealed class HybridViewTests
     {
         // The table is cut within row 4: rows 0 to 3 are read, the page's free row among them.
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = 95 } };
-        using var document = PdfDocument.Open(PdfTemplate.Build(HiddenPage()), options);
+        using var document = new PdfReader(options).Open(PdfTemplate.Build(HiddenPage()));
 
         document.GetObject(3).Should().BeOfType<PdfNull>();
         new PdfValidator().Validate(document, cancellationToken: TestContext.Current.CancellationToken);
@@ -272,7 +272,7 @@ public sealed class HybridViewTests
     {
         // Six rows fit; the scan's eight headers do not.
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 6 } };
-        using var document = PdfDocument.Open(PdfTemplate.Build(HiddenPage(unindexed: Unindexed)), options);
+        using var document = new PdfReader(options).Open(PdfTemplate.Build(HiddenPage(unindexed: Unindexed)));
 
         // Settling meets the bound first, and reports it; a read of the free row reports it no more.
         document.Reader.SettleIndex();
@@ -294,7 +294,7 @@ public sealed class HybridViewTests
         // another name —, and the search for it answers in the scan's place (#798).
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 6 } };
         byte[] bytes = [.. PdfTemplate.Build(HiddenPage(streamType, Unindexed)), .. Encoding.ASCII.GetBytes(tail)];
-        using var document = PdfDocument.Open(bytes, options);
+        using var document = new PdfReader(options).Open(bytes);
 
         document.Reader.SettleIndex();
 
@@ -309,7 +309,7 @@ public sealed class HybridViewTests
         // The name's last byte is the file's: the scan is made, and reaches the bound, though it takes no stream for one.
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 6 } };
         byte[] bytes = [.. PdfTemplate.Build(HiddenPage("/Other", Unindexed)), .. "%/XRef"u8];
-        using var document = PdfDocument.Open(bytes, options);
+        using var document = new PdfReader(options).Open(bytes);
 
         document.Reader.SettleIndex();
 
@@ -326,7 +326,7 @@ public sealed class HybridViewTests
         // second: the stream is found, and the free row read through a rebuild.
         var bytes = HiddenPageWithNameAt(1024 * 1024 + pastWindow, "/XRef");
 
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         document.GetObject(3).Should().BeOfType<PdfDictionary>();
         document.WasRepaired.Should().BeTrue();
@@ -338,7 +338,7 @@ public sealed class HybridViewTests
         // /XRefStm, whose first five bytes end the window: the byte after them, read at the next window's start, continues
         // the name, and the scan is not made.
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 6 } };
-        using var document = PdfDocument.Open(HiddenPageWithNameAt(1024 * 1024, "/XRefStm", Unindexed), options);
+        using var document = new PdfReader(options).Open(HiddenPageWithNameAt(1024 * 1024, "/XRefStm", Unindexed));
 
         document.Reader.SettleIndex();
 
@@ -354,8 +354,8 @@ public sealed class HybridViewTests
         var bytes = PdfTemplate.Build(HiddenPage("/Other"));
         var searched = new CountingSource(bytes);
         var memoized = new CountingSource(bytes);
-        using var document = PdfDocument.Open(searched, options: null, ownsSource: false);
-        using var scanned = PdfDocument.Open(memoized, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(searched, ownsSource: false);
+        using var scanned = new PdfReader().Open(memoized, ownsSource: false);
         _ = scanned.Reader.GetScanMemo();
         var opened = searched.BytesRead;
         var memoOpened = memoized.BytesRead;
@@ -375,7 +375,7 @@ public sealed class HybridViewTests
     {
         // The source claims three bytes more than it gives: the search's window is short, which ends the data.
         using var source = new ShortSource(PdfTemplate.Build(HiddenPage("/Other")), missing: 3);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
 
         document.GetObject(3).Should().BeOfType<PdfNull>();
         document.WasRepaired.Should().BeFalse();
@@ -419,7 +419,7 @@ public sealed class HybridViewTests
     public void A_document_opened_to_throw_on_a_guard_throws_at_each_free_row_the_scan_bound_keeps_unanswered()
     {
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 6 }, ThrowOnLimit = true };
-        using var document = PdfDocument.Open(PdfTemplate.Build(HiddenPage(unindexed: Unindexed)), options);
+        using var document = new PdfReader(options).Open(PdfTemplate.Build(HiddenPage(unindexed: Unindexed)));
 
         document.Reader.SettleIndex();
         document.WasRepaired.Should().BeFalse("settling leaves the guard to a load");

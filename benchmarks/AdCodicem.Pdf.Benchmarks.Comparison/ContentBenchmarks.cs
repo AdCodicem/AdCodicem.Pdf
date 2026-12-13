@@ -19,6 +19,8 @@ namespace AdCodicem.Pdf.Benchmarks.Comparison;
 [MemoryDiagnoser]
 public class ContentBenchmarks
 {
+    private static readonly AdCodicem.Pdf.Documents.PdfReader Reader = new();
+
     private byte[] _bytes = [];
 
     [ParamsSource(nameof(Documents))]
@@ -32,7 +34,7 @@ public class ContentBenchmarks
     [Benchmark(Baseline = true, Description = "AdCodicem.Pdf")]
     public long AdCodicem()
     {
-        using var document = PdfDocument.Open(_bytes);
+        using var document = Reader.Open(_bytes);
         var root = document.Catalog.GetDictionary(PdfName.Pages);
         return root is null ? 0 : DecodePages(root, [], depth: 0);
     }

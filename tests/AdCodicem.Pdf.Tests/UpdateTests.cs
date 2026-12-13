@@ -27,7 +27,7 @@ public sealed class UpdateTests
     public void An_empty_change_set_writes_the_file_as_it_is()
     {
         var input = Classic();
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         var output = new MemoryStream();
 
         var result = document.Save(output, Incremental);
@@ -45,7 +45,7 @@ public sealed class UpdateTests
     public void An_empty_change_set_written_in_the_version_the_file_declares_writes_it_as_it_is()
     {
         var input = Classic(version: "1.4");
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         var output = new MemoryStream();
 
         var result = document.Save(output, Incremental with { Version = PdfOutputVersion.Pdf17 });
@@ -53,7 +53,7 @@ public sealed class UpdateTests
         result.Version.Should().Be("1.7");
         output.Length.Should().BeGreaterThan(input.Length, "1.7 is later than the 1.4 the file declares, which the catalog's /Version raises");
 
-        using var same = PdfDocument.Open(Classic(version: "2.0"));
+        using var same = new PdfReader().Open(Classic(version: "2.0"));
         var unchanged = new MemoryStream();
         var lower = same.Save(unchanged, Incremental with { Version = PdfOutputVersion.Pdf17 });
         unchanged.ToArray().Should().Equal(Classic(version: "2.0"), "a file is never written below the version it declares");
@@ -66,7 +66,7 @@ public sealed class UpdateTests
     {
         // 1.9, which ISO 32000 does not define, is read as 1.7: asking 1.7 or nothing copies the same bytes, and both report it.
         var input = Classic(version: "1.9");
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         var plain = new MemoryStream();
         var versioned = new MemoryStream();
 
@@ -88,7 +88,7 @@ public sealed class UpdateTests
         // A developer extension of base 2.0 would raise a document written anew; the copy keeps the file's 1.7, and says
         // nothing of a raise.
         var input = Minimal("/Extensions << /ADBE << /BaseVersion /2.0 /ExtensionLevel 3 >> >> ").WithObject(4, "<< /Title (Original) >>").BuildClassic(1, trailerEntries: "/Info 4 0 R");
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         var output = new MemoryStream();
 
         var result = document.Save(output, Incremental);
@@ -102,14 +102,14 @@ public sealed class UpdateTests
     public void An_update_appends_a_section_of_the_newest_sections_kind_whose_prev_names_it(string shape)
     {
         var input = Shape(shape);
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         document.WasRepaired.Should().BeFalse();
         var newest = document.Reader.Structure.Sections.First(section => section.State is XRefSectionState.Read or XRefSectionState.Relocated && !section.IsHybridStream);
 
         var output = SetTitle(document, "Updated", out var result);
 
         output.AsSpan(0, input.Length).SequenceEqual(input).Should().BeTrue();
-        using var updated = PdfDocument.Open(output);
+        using var updated = new PdfReader().Open(output);
         updated.WasRepaired.Should().BeFalse();
         updated.Info.GetText(Title).Should().Be("Updated");
 
@@ -126,7 +126,7 @@ public sealed class UpdateTests
     public void A_table_update_lists_its_objects_in_subsections_and_its_trailer_keeps_the_previous_entries()
     {
         var input = Classic(trailer: "/Info 4 0 R /Custom (kept) /ID [<0102> <0304>]");
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         var page = (PdfDictionary)document.GetObject(3);
         var changed = page.Clone();
         changed.Set(PdfName.Get("Rotate"), PdfInteger.Create(90));
@@ -147,7 +147,7 @@ public sealed class UpdateTests
         tail.Should().Contain("/Custom (kept)").And.Contain("/Size 7").And.Contain($"/Prev {StartXRef(input)}");
         tail.Should().EndWith("%%EOF\n");
 
-        using var updated = PdfDocument.Open(output.ToArray());
+        using var updated = new PdfReader().Open(output.ToArray());
         updated.GetObject(3).Should().BeOfType<PdfDictionary>().Which.GetInteger(PdfName.Get("Rotate")).Should().Be(90);
         updated.GetObject(5).Should().BeOfType<PdfString>().Which.ToText().Should().Be("new");
         updated.Info.GetText(Title).Should().Be("Updated");
@@ -162,7 +162,7 @@ public sealed class UpdateTests
     {
         byte[] Save(string id)
         {
-            using var document = PdfDocument.Open(Classic(trailer: $"/ID [<0102> {id}]"));
+            using var document = new PdfReader().Open(Classic(trailer: $"/ID [<0102> {id}]"));
             return SetTitle(document, "Updated", out _);
         }
 
@@ -170,17 +170,17 @@ public sealed class UpdateTests
         Save("<0304>").Should().Equal(first, "the same update writes the same bytes");
         Changing(Save("<0305>")).Should().NotEqual(Changing(first), "the previous identifier is hashed first");
 
-        using var supplied = PdfDocument.Open(Classic());
+        using var supplied = new PdfReader().Open(Classic());
         supplied.SetInfo(Info("Updated"));
         var output = new MemoryStream();
         _ = supplied.Save(output, Incremental with { DocumentId = new PdfDocumentId([9], [8]) });
-        using var reopened = PdfDocument.Open(output.ToArray());
+        using var reopened = new PdfReader().Open(output.ToArray());
         ((PdfString)reopened.Trailer.GetArray(PdfName.ID)![0]).Bytes.ToArray().Should().Equal([9]);
         Changing(output.ToArray()).Should().Equal([8]);
 
         static byte[] Changing(byte[] file)
         {
-            using var document = PdfDocument.Open(file);
+            using var document = new PdfReader().Open(file);
             return ((PdfString)document.Trailer.GetArray(PdfName.ID)![1]).Bytes.ToArray();
         }
     }
@@ -202,7 +202,7 @@ public sealed class UpdateTests
             input = input[..^1];
         }
 
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         var output = SetTitle(document, "Updated", out var result);
         result.CrossReference.Stream.Should().Be(shape == "stream");
         var text = Text(output);
@@ -214,7 +214,7 @@ public sealed class UpdateTests
         end.Should().BeGreaterThan(input.Length);
         var hashed = System.Security.Cryptography.SHA256.HashData([3, 4, .. output.AsSpan(input.Length, end - input.Length)]);
 
-        using var updated = PdfDocument.Open(output);
+        using var updated = new PdfReader().Open(output);
         var id = updated.Trailer.GetArray(PdfName.ID)!;
         ((PdfString)id[0]).Bytes.ToArray().Should().Equal([1, 2]);
         ((PdfString)id[1]).Bytes.ToArray().Should().Equal(hashed[..16], "the changing identifier is the first 16 bytes of the hash");
@@ -227,7 +227,7 @@ public sealed class UpdateTests
         foreach (var (claimed, number) in ((int, int)[])[(2, 5), (9, 9)])
         {
             var input = Encoding.Latin1.GetBytes(Text(Classic()).Replace("/Size 5", $"/Size {claimed}", StringComparison.Ordinal));
-            using var document = PdfDocument.Open(input);
+            using var document = new PdfReader().Open(input);
             var added = document.AddObject(PdfInteger.Create(1));
             var output = new MemoryStream();
             _ = document.Save(output, Incremental);
@@ -235,7 +235,7 @@ public sealed class UpdateTests
             added.Id.Number.Should().Be(number);
             Text(output)[input.Length..].Should().Contain($"/Size {number + 1}", $"a trailer claiming /Size {claimed} counts nothing");
 
-            using var changed = PdfDocument.Open(input);
+            using var changed = new PdfReader().Open(input);
             changed.SetObject(new PdfObjectId(3), new PdfDictionary());
             var unchanged = new MemoryStream();
             _ = changed.Save(unchanged, Incremental);
@@ -247,7 +247,7 @@ public sealed class UpdateTests
     public void A_removed_object_is_a_free_entry_its_generation_raised_in_a_list_object_zero_heads()
     {
         var input = Minimal().WithObject(5, "(five)").WithObject(6, "(six)").BuildClassic(1, trailerEntries: "/Info 4 0 R");
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         document.RemoveObject(new PdfObjectId(5));
         document.RemoveObject(new PdfObjectId(6, 65_535));
 
@@ -256,7 +256,7 @@ public sealed class UpdateTests
         var tail = Text(output)[input.Length..];
 
         tail.Should().Contain("xref\n0 1\n0000000005 65535 f\r\n5 2\n0000000006 00001 f\r\n0000000000 65535 f\r\n");
-        using var updated = PdfDocument.Open(output.ToArray());
+        using var updated = new PdfReader().Open(output.ToArray());
         updated.GetObject(5).Should().Be(PdfNull.Instance);
         updated.GetObject(6).Should().Be(PdfNull.Instance);
         updated.WasRepaired.Should().BeFalse();
@@ -268,7 +268,7 @@ public sealed class UpdateTests
         // The file defines 5 at generation 2 and 6 at 0; the caller names 5 at 0, below it, and 6 at 3, above it: each free row
         // is raised past the later of the two, so that no reader takes the object in use for the free entry's next one.
         var input = WithGeneration(Minimal().WithObject(5, "(five)").WithObject(6, "(six)").BuildClassic(1), 5, 2);
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         document.Reader.Index.TryGet(5, out var entry).Should().BeTrue();
         entry.Generation.Should().Be(2);
         document.RemoveObject(new PdfObjectId(5));
@@ -278,7 +278,7 @@ public sealed class UpdateTests
         _ = document.Save(output, Incremental);
 
         Text(output)[input.Length..].Should().Contain("5 2\n0000000006 00003 f\r\n0000000000 00004 f\r\n");
-        using var updated = PdfDocument.Open(output.ToArray());
+        using var updated = new PdfReader().Open(output.ToArray());
         updated.GetObject(5).Should().Be(PdfNull.Instance);
         updated.WasRepaired.Should().BeFalse();
     }
@@ -297,7 +297,7 @@ public sealed class UpdateTests
             ? Text(Minimal().WithObject(4, "<< /Title (Original) >>").BuildWithXRefStream(1, compressedObjects: [2, 3])).Replace("/Type /XRef", $"/Type /XRef {entry}", StringComparison.Ordinal)
             : Text(Classic()).Replace("/Root 1 0 R", $"/Root 1 0 R {entry}", StringComparison.Ordinal);
         var input = Encoding.Latin1.GetBytes(file);
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         document.WasRepaired.Should().BeFalse();
         document.SetInfo(Info("Updated"));
 
@@ -305,7 +305,7 @@ public sealed class UpdateTests
         var result = document.Save(output, Incremental);
 
         result.CrossReference.Stream.Should().Be(stream);
-        using var updated = PdfDocument.Open(output.ToArray());
+        using var updated = new PdfReader().Open(output.ToArray());
         updated.WasRepaired.Should().BeFalse();
         updated.Info.GetText(Title).Should().Be("Updated");
         var extra = updated.Trailer.GetRaw(PdfName.Get("Extra"));
@@ -341,7 +341,7 @@ public sealed class UpdateTests
         var input = Encoding.Latin1.GetBytes(key == "/Size"
             ? text.Replace("/Size 5", $"/Size {Stream}", StringComparison.Ordinal)
             : text.Replace("/Root 1 0 R", $"/Root 1 0 R {key} {Stream}", StringComparison.Ordinal));
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         document.Trailer.GetRaw(PdfName.Get(key[1..])).Should().BeOfType<PdfStream>();
         document.SetInfo(Info("Updated"));
 
@@ -355,7 +355,7 @@ public sealed class UpdateTests
     public void A_stream_update_lists_free_entries_and_its_own_stream_in_its_rows()
     {
         var input = Minimal().WithObject(5, "(five)").BuildWithXRefStream(1, compressedObjects: [2, 3, 5]);
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         document.RemoveObject(new PdfObjectId(5));
         document.SetInfo(Info("Updated"));
 
@@ -363,7 +363,7 @@ public sealed class UpdateTests
         var result = document.Save(output, Incremental);
 
         result.CrossReference.Stream.Should().BeTrue();
-        using var updated = PdfDocument.Open(output.ToArray());
+        using var updated = new PdfReader().Open(output.ToArray());
         updated.WasRepaired.Should().BeFalse();
         updated.GetObject(5).Should().Be(PdfNull.Instance);
         updated.Info.GetText(Title).Should().Be("Updated");
@@ -377,16 +377,16 @@ public sealed class UpdateTests
     {
         var full = Classic();
         var input = full[..^1];
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         var output = SetTitle(document, "Updated", out _);
 
         output[input.Length].Should().Be((byte)'\n');
-        using var updated = PdfDocument.Open(output);
+        using var updated = new PdfReader().Open(output);
         updated.WasRepaired.Should().BeFalse();
         updated.Info.GetText(Title).Should().Be("Updated");
 
         var carriage = Encoding.Latin1.GetBytes(Text(input) + "\r");
-        using var ended = PdfDocument.Open(carriage);
+        using var ended = new PdfReader().Open(carriage);
         var after = SetTitle(ended, "Updated", out _);
         after[carriage.Length].Should().NotBe((byte)'\n', "a carriage return ends the line");
     }
@@ -395,7 +395,7 @@ public sealed class UpdateTests
     public void Offsets_are_written_in_the_frame_the_files_own_count_in()
     {
         var input = Encoding.Latin1.GetBytes("MacBinary junk\n" + Text(Classic()));
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         var header = document.Reader.HeaderOffset;
         header.Should().Be(15);
 
@@ -404,7 +404,7 @@ public sealed class UpdateTests
         var table = tail.IndexOf("xref", StringComparison.Ordinal) + input.Length;
 
         tail.Should().Contain($"startxref\n{table - header}\n");
-        using var updated = PdfDocument.Open(output);
+        using var updated = new PdfReader().Open(output);
         updated.Info.GetText(Title).Should().Be("Updated");
         updated.Reader.Structure.Sections[0].WasRelocated.Should().BeFalse();
         updated.Reader.Structure.Sections[1].WasRelocated.Should().BeFalse();
@@ -424,13 +424,13 @@ public sealed class UpdateTests
                 CultureInfo.InvariantCulture,
                 $"xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 5 /Root 1 0 R /Info 4 0 R /Prev {first - 3} >>\nstartxref\n{built.Length}\n%%EOF\n")),
         ];
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         document.Reader.Structure.Sections[1].State.Should().Be(XRefSectionState.Relocated);
 
         var output = SetTitle(document, "Updated", out _);
 
         Text(output)[input.Length..].Should().Contain($"/Prev {built.Length}");
-        using var updated = PdfDocument.Open(output);
+        using var updated = new PdfReader().Open(output);
         updated.WasRepaired.Should().BeFalse();
         updated.Reader.Structure.Sections[2].State.Should().Be(XRefSectionState.Relocated);
         updated.Info.GetText(Title).Should().Be("Updated");
@@ -442,7 +442,7 @@ public sealed class UpdateTests
     public void A_file_whose_index_was_rebuilt_gets_a_section_listing_every_object_without_prev(bool stream)
     {
         var input = stream ? WithoutStartXRef(Minimal().BuildWithXRefStream(1, compressedObjects: [2, 3])) : Minimal().BuildClassic(1, includeXRef: false);
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         document.SetInfo(Info("Updated"));
         document.WasRepaired.Should().BeTrue();
 
@@ -450,7 +450,7 @@ public sealed class UpdateTests
         var result = document.Save(output, Incremental);
 
         result.CrossReference.Stream.Should().Be(stream);
-        using var updated = PdfDocument.Open(output.ToArray());
+        using var updated = new PdfReader().Open(output.ToArray());
         updated.WasRepaired.Should().BeFalse("the section appended lists every object where the reader found it");
         updated.Reader.Structure.Sections.Should().ContainSingle();
         updated.Reader.Structure.Sections[0].Trailer!.ContainsKey(Prev).Should().BeFalse();
@@ -480,7 +480,7 @@ public sealed class UpdateTests
         text.Append("xref\n").Append(beforeHeader ? "3 1\n-000000001 00000 n \n" : string.Empty);
         text.Append(CultureInfo.InvariantCulture, $"0 2\n{catalog:D10} 00000 n \n0000099999 00000 n \n");
         text.Append(CultureInfo.InvariantCulture, $"trailer\n<</Size 4/Root 1 0 R/Prev {first}>>\nstartxref\n{second}\n%%EOF\n");
-        using var document = PdfDocument.Open(Encoding.ASCII.GetBytes(text.ToString()), new PdfReaderOptions { Limits = new PdfReaderLimits { MaxXRefSectionCount = 1 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxXRefSectionCount = 1 } }).Open(Encoding.ASCII.GetBytes(text.ToString()));
         _ = document.Catalog;
         document.WasRepaired.Should().BeTrue();
         document.Reader.Index.TryGet(0, out var zero).Should().BeTrue();
@@ -502,7 +502,7 @@ public sealed class UpdateTests
     public void A_rebuilt_index_that_places_an_object_before_the_header_is_refused()
     {
         var input = Encoding.Latin1.GetBytes("9 0 obj\n(before)\nendobj\n" + Text(Minimal().BuildClassic(1, includeXRef: false)));
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         document.SetInfo(Info("Updated"));
         document.Reader.Index.TryGet(9, out var entry).Should().BeTrue();
         entry.Offset.Should().BeNegative();
@@ -516,7 +516,7 @@ public sealed class UpdateTests
     public void The_version_is_raised_through_the_catalog_and_the_catalog_the_caller_changed_carries_it()
     {
         var input = Classic(version: "1.4");
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         var output = new MemoryStream();
 
         var result = document.Save(output, Incremental with { Version = PdfOutputVersion.Pdf20 });
@@ -526,7 +526,7 @@ public sealed class UpdateTests
         result.ObjectsWritten.Should().Be(3);
         result.Diagnostics.Contains(PdfDiagnosticCodes.WriteVersionRaised).Should().BeTrue();
         Text(output)[input.Length..].Should().StartWith("1 0 obj\n").And.Contain("/Version /2.0 /Metadata 5 0 R>>");
-        using (var updated = PdfDocument.Open(output.ToArray()))
+        using (var updated = new PdfReader().Open(output.ToArray()))
         {
             updated.Version.Should().Be("2.0");
         }
@@ -537,7 +537,7 @@ public sealed class UpdateTests
         var edited = new MemoryStream();
         _ = document.Save(edited, Incremental with { Version = PdfOutputVersion.Pdf20 });
 
-        using var reopened = PdfDocument.Open(edited.ToArray());
+        using var reopened = new PdfReader().Open(edited.ToArray());
         reopened.Version.Should().Be("2.0");
         reopened.Catalog.GetText(PdfName.Get("Lang")).Should().Be("fr");
         Text(edited)[input.Length..].Should().Contain("1 0 obj").And.NotContain("2 0 obj");
@@ -546,7 +546,7 @@ public sealed class UpdateTests
     [Fact]
     public void A_utf8_string_the_caller_set_raises_the_version()
     {
-        using var document = PdfDocument.Open(Classic());
+        using var document = new PdfReader().Open(Classic());
         var info = new PdfDictionary();
         info.Set(Title, new PdfString(new byte[] { 0xEF, 0xBB, 0xBF, (byte)'a' }));
         document.SetInfo(info);
@@ -554,14 +554,14 @@ public sealed class UpdateTests
 
         document.Save(output, Incremental).Version.Should().Be("2.0");
 
-        using var updated = PdfDocument.Open(output.ToArray());
+        using var updated = new PdfReader().Open(output.ToArray());
         updated.Version.Should().Be("2.0");
     }
 
     [Fact]
     public void A_catalog_the_caller_set_without_the_version_the_file_declared_is_given_it_back()
     {
-        using var document = PdfDocument.Open(Minimal("/Version /1.7").BuildClassic(1, version: "1.4"));
+        using var document = new PdfReader().Open(Minimal("/Version /1.7").BuildClassic(1, version: "1.4"));
         var catalog = new PdfDictionary();
         catalog.Set(PdfName.Type, PdfName.Get("Catalog"));
         catalog.Set(PdfName.Get("Pages"), document.Catalog!.GetRaw(PdfName.Get("Pages"))!);
@@ -570,14 +570,14 @@ public sealed class UpdateTests
 
         document.Save(output, Incremental).Version.Should().Be("1.7");
 
-        using var updated = PdfDocument.Open(output.ToArray());
+        using var updated = new PdfReader().Open(output.ToArray());
         updated.Version.Should().Be("1.7", "the file declared 1.7, and is never written below it");
     }
 
     [Fact]
     public void A_raise_a_feature_needs_is_reported_once()
     {
-        using var document = PdfDocument.Open(Classic(version: "1.4"));
+        using var document = new PdfReader().Open(Classic(version: "1.4"));
         var info = new PdfDictionary();
         info.Set(Title, new PdfString(new byte[] { 0xEF, 0xBB, 0xBF, (byte)'a' }));
         document.SetInfo(info);
@@ -599,7 +599,7 @@ public sealed class UpdateTests
         text = text[..row] + (original.Length - 40).ToString("D10", CultureInfo.InvariantCulture) + text[(row + 10)..];
         var at = text.LastIndexOf("9 0 obj", StringComparison.Ordinal);
         var input = Encoding.Latin1.GetBytes(text[..at] + "4 0 obX" + text[(at + 7)..]);
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         _ = document.GetObject(9);
         document.SetInfo(Info("Updated"));
         document.WasRepaired.Should().BeTrue();
@@ -607,7 +607,7 @@ public sealed class UpdateTests
         var output = new MemoryStream();
         document.Save(output, Incremental).CrossReference.Stream.Should().BeTrue();
 
-        using var reopened = PdfDocument.Open(output.ToArray());
+        using var reopened = new PdfReader().Open(output.ToArray());
         reopened.WasRepaired.Should().BeFalse();
         ((PdfDictionary)reopened.GetObject(3)).IsOfType(PdfName.Get("Page")).Should().BeTrue();
     }
@@ -615,7 +615,7 @@ public sealed class UpdateTests
     [Fact]
     public void A_raise_with_no_catalog_object_to_carry_it_is_refused()
     {
-        using var document = PdfDocument.Open(new TestPdfBuilder().WithObject(1, "5").BuildClassic(1));
+        using var document = new PdfReader().Open(new TestPdfBuilder().WithObject(1, "5").BuildClassic(1));
         var output = new MemoryStream();
 
         FluentActions.Invoking(() => document.Save(output, Incremental with { Version = PdfOutputVersion.Pdf20 }))
@@ -626,9 +626,9 @@ public sealed class UpdateTests
     [Fact]
     public void Options_an_update_cannot_follow_are_refused()
     {
-        using var table = PdfDocument.Open(Classic());
+        using var table = new PdfReader().Open(Classic());
         table.SetInfo(Info("Updated"));
-        using var stream = PdfDocument.Open(Minimal().BuildWithXRefStream(1));
+        using var stream = new PdfReader().Open(Minimal().BuildWithXRefStream(1));
         stream.SetInfo(Info("Updated"));
 
         FluentActions.Invoking(() => table.Save(new MemoryStream(), Incremental with { ObjectStreams = PdfObjectStreamMode.Generate }))
@@ -637,7 +637,7 @@ public sealed class UpdateTests
             .Should().Throw<ArgumentException>().WithMessage("*newest section is a classic table*");
         FluentActions.Invoking(() => stream.Save(new MemoryStream(), Incremental with { CrossReference = PdfCrossReferenceFormat.Table }))
             .Should().Throw<ArgumentException>().WithMessage("*newest section is a cross-reference stream*");
-        using var unedited = PdfDocument.Open(Classic());
+        using var unedited = new PdfReader().Open(Classic());
         FluentActions.Invoking(() => unedited.Save(new MemoryStream(), Incremental with { CrossReference = PdfCrossReferenceFormat.Stream }))
             .Should().Throw<ArgumentException>("an empty change set is held to the same options");
 
@@ -653,7 +653,7 @@ public sealed class UpdateTests
             .WithObject(4, "<< /FT /Sig /T (Signature1) /V 5 0 R >>")
             .WithObject(5, "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <00> >>")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         FluentActions.Invoking(() => document.Save(new MemoryStream())).Should().Throw<PdfSignatureInvalidationException>().WithMessage("*PdfSaveMode.Incremental*");
         document.SetInfo(Info("Updated"));
         var output = new MemoryStream();
@@ -667,7 +667,7 @@ public sealed class UpdateTests
     [Fact]
     public void An_encrypted_document_is_refused()
     {
-        using var document = PdfDocument.Open(Corpus.PathOf("documents/secured/qpdf-invoice-aes256.pdf"), new PdfReaderOptions { ThrowOnEncrypted = false });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnEncrypted = false }).Open(Corpus.PathOf("documents/secured/qpdf-invoice-aes256.pdf"));
 
         FluentActions.Invoking(() => document.Save(new MemoryStream(), Incremental)).Should().Throw<PdfEncryptedException>();
     }
@@ -675,7 +675,7 @@ public sealed class UpdateTests
     [Fact]
     public void References_are_written_as_they_are_but_for_one_that_names_nothing_and_one_of_another_document()
     {
-        using var document = PdfDocument.Open(Classic());
+        using var document = new PdfReader().Open(Classic());
         var value = new PdfDictionary();
         value.Set(PdfName.Get("Page"), new PdfReference(new PdfObjectId(3), document.ObjectSource));
         value.Set(PdfName.Get("Nothing"), new PdfReference(new PdfObjectId(3)));
@@ -688,7 +688,7 @@ public sealed class UpdateTests
         Text(output).Should().Contain("<</Page 3 0 R /Items [null]>>");
         result.Diagnostics.Contains(PdfDiagnosticCodes.WriteDanglingReference).Should().BeTrue();
 
-        using var other = PdfDocument.Open(Classic());
+        using var other = new PdfReader().Open(Classic());
         var foreign = new PdfDictionary();
         foreign.Set(PdfName.Get("Page"), new PdfReference(new PdfObjectId(3), other.ObjectSource));
         document.AddObject(foreign);
@@ -700,7 +700,7 @@ public sealed class UpdateTests
     [Fact]
     public void A_stream_the_caller_set_is_written_with_its_data_and_one_held_directly_as_an_object_of_its_own()
     {
-        using var document = PdfDocument.Open(Classic());
+        using var document = new PdfReader().Open(Classic());
         var data = new PdfStream(new PdfDictionary(), PdfStreamData.FromMemory(Encoding.ASCII.GetBytes("BT ET")));
         var holder = new PdfDictionary();
         holder.Set(PdfName.Get("Direct"), data);
@@ -712,7 +712,7 @@ public sealed class UpdateTests
         var result = document.Save(output, Incremental);
 
         result.ObjectsWritten.Should().Be(3);
-        using var updated = PdfDocument.Open(output.ToArray());
+        using var updated = new PdfReader().Open(output.ToArray());
         var written = (PdfDictionary)updated.GetObject(held.Id);
         var direct = written.GetRaw(PdfName.Get("Direct")).Should().BeOfType<PdfReference>().Subject;
         written.GetRaw(PdfName.Get("Again")).Should().BeOfType<PdfReference>().Which.Id.Should().Be(direct.Id, "the same stream of the caller's is one object");
@@ -726,7 +726,7 @@ public sealed class UpdateTests
     {
         var input = Classic();
         using var source = new CutShortSource(input);
-        using var document = PdfDocument.Open(source, null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         document.SetInfo(Info("Updated"));
         _ = document.GetObject(3);
         source.CutAt(input.Length - 10);
@@ -763,7 +763,7 @@ public sealed class UpdateTests
 
         static PdfDocument Edited(byte[] input)
         {
-            var document = PdfDocument.Open(input);
+            var document = new PdfReader().Open(input);
             document.SetInfo(Info("Updated"));
             document.AddObject(new PdfStream(new PdfDictionary(), PdfStreamData.FromMemory(new byte[(2 * DocumentRewriter.CopyBufferLength) + 1])));
             return document;
@@ -773,7 +773,7 @@ public sealed class UpdateTests
     [Fact]
     public async Task An_asynchronous_update_never_calls_the_streams_synchronous_write_and_writes_what_a_synchronous_one_writes()
     {
-        using var document = PdfDocument.Open(LongClassic());
+        using var document = new PdfReader().Open(LongClassic());
         document.SetInfo(Info("Updated"));
         var synchronous = new MemoryStream();
         _ = document.Save(synchronous, Incremental);
@@ -790,7 +790,7 @@ public sealed class UpdateTests
     public void An_update_reports_its_objects_then_the_copy_of_the_file()
     {
         var input = LongClassic();
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         document.SetInfo(Info("Updated"));
         var reports = new ProgressRecorder();
 
@@ -814,7 +814,7 @@ public sealed class UpdateTests
     public void A_stream_the_trailer_holds_direct_is_counted_among_the_objects_the_update_reports_writing()
     {
         var input = Encoding.Latin1.GetBytes(Text(Classic()).Replace("/Root 1 0 R", "/Root 1 0 R /Extra <</Length 3>>stream\nabc\nendstream", StringComparison.Ordinal));
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         document.SetInfo(Info("Updated"));
         var reports = new ProgressRecorder();
 
@@ -831,7 +831,7 @@ public sealed class UpdateTests
 
         try
         {
-            using var document = PdfDocument.Open(Classic());
+            using var document = new PdfReader().Open(Classic());
             document.SetInfo(Info("Updated"));
             var target = Path.Combine(directory.FullName, "updated.pdf");
             var expected = new MemoryStream();

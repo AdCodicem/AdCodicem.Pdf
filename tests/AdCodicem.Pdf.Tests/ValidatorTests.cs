@@ -17,7 +17,7 @@ public class ValidatorTests
     [Fact]
     public void A_sound_document_has_nothing_to_report_under_the_structural_profile()
     {
-        using var document = PdfDocument.Open(SoundFile());
+        using var document = new PdfReader().Open(SoundFile());
 
         var report = new PdfValidator().Validate(document);
 
@@ -36,7 +36,7 @@ public class ValidatorTests
         validator.Options.Profile.Should().BeSameAs(ValidationProfile.Structural);
         validator.Options.FindingCapacity.Should().Be(1000);
 
-        using var document = PdfDocument.Open(SoundFile());
+        using var document = new PdfReader().Open(SoundFile());
         var report = validator.Validate(document);
 
         report.ProfileName.Should().Be("structural");
@@ -54,7 +54,7 @@ public class ValidatorTests
         var options = new PdfValidatorOptions { FindingCapacity = 7 };
         IPdfValidator validator = new PdfValidator(options);
 
-        using var document = PdfDocument.Open(SoundFile());
+        using var document = new PdfReader().Open(SoundFile());
         var report = validator.Validate(document);
 
         validator.Options.Should().BeSameAs(options);
@@ -156,7 +156,7 @@ public class ValidatorTests
     [Fact]
     public void Findings_come_in_the_profile_s_order_then_in_the_order_each_rule_found_them()
     {
-        var profile = new ValidationProfile(
+        var profile = ValidationProfileRules.Create(
             "ordered",
             2,
             [
@@ -164,7 +164,7 @@ public class ValidatorTests
                 new ReportingRule("test.second", PdfValidationSeverity.Error, 1),
                 new ReportingRule("test.third", PdfValidationSeverity.Information, 2),
             ]);
-        using var document = PdfDocument.Open(SoundFile());
+        using var document = new PdfReader().Open(SoundFile());
 
         var report = new PdfValidator(new PdfValidatorOptions { Profile = profile }).Validate(document);
 
@@ -197,7 +197,7 @@ public class ValidatorTests
         var profile = Profile(
             new ReportingRule("test.many", PdfValidationSeverity.Warning, 5),
             new ReportingRule("test.late", PdfValidationSeverity.Error, 1));
-        using var document = PdfDocument.Open(SoundFile());
+        using var document = new PdfReader().Open(SoundFile());
 
         var report = new PdfValidator(new PdfValidatorOptions { Profile = profile, FindingCapacity = 2 }).Validate(document);
 
@@ -220,7 +220,7 @@ public class ValidatorTests
     public void A_capacity_of_zero_keeps_no_finding_and_still_counts_them()
     {
         var profile = Profile(new ReportingRule("test.many", PdfValidationSeverity.Information, 3));
-        using var document = PdfDocument.Open(SoundFile());
+        using var document = new PdfReader().Open(SoundFile());
 
         var report = new PdfValidator(new PdfValidatorOptions { Profile = profile, FindingCapacity = 0 }).Validate(document);
 
@@ -284,7 +284,7 @@ public class ValidatorTests
         // writes a finding gets it while there is some; past it, its finding is counted, under its id, and not written.
         var asking = new AskingRule("test.asking", PdfValidationSeverity.Error, 3);
         var profile = Profile(new ReportingRule("test.first", PdfValidationSeverity.Warning, 2), asking);
-        using var document = PdfDocument.Open(SoundFile());
+        using var document = new PdfReader().Open(SoundFile());
 
         var report = new PdfValidator(new PdfValidatorOptions { Profile = profile, FindingCapacity = 3 }).Validate(document);
 
@@ -306,7 +306,7 @@ public class ValidatorTests
             new CountingRule("test.errors", PdfValidationSeverity.Error, 2),
             new CountingRule("test.warnings", PdfValidationSeverity.Warning, 3),
             new CountingRule("test.information", PdfValidationSeverity.Information, 4));
-        using var document = PdfDocument.Open(SoundFile());
+        using var document = new PdfReader().Open(SoundFile());
 
         var report = new PdfValidator(new PdfValidatorOptions { Profile = profile }).Validate(document);
 
@@ -331,7 +331,7 @@ public class ValidatorTests
             new CountingRule("test.warnings", PdfValidationSeverity.Warning, int.MaxValue, times: 2),
             new CountingRule("test.information", PdfValidationSeverity.Information, int.MaxValue, times: 2),
             new ReportingRule("test.kept", PdfValidationSeverity.Error, 1));
-        using var document = PdfDocument.Open(SoundFile());
+        using var document = new PdfReader().Open(SoundFile());
 
         var report = new PdfValidator(new PdfValidatorOptions { Profile = profile }).Validate(document);
 
@@ -350,7 +350,7 @@ public class ValidatorTests
         var profile = Profile(
             new ReportingRule("test.reported", PdfValidationSeverity.Error, 1001),
             new CountingRule("test.counted", PdfValidationSeverity.Error, int.MaxValue));
-        using var document = PdfDocument.Open(SoundFile());
+        using var document = new PdfReader().Open(SoundFile());
 
         var report = new PdfValidator(new PdfValidatorOptions { Profile = profile, FindingCapacity = 1000 }).Validate(document);
 
@@ -378,7 +378,7 @@ public class ValidatorTests
         // The analysis made with the report's room writes a thousand findings, its rule reports them and counts the rest,
         // one more than an int counts: the findings not kept stay at their greatest, not short by those the rule reported.
         var profile = Profile(new AnalyzingRule("test.analyzed", PdfValidationSeverity.Error, (long)int.MaxValue + 1001));
-        using var document = PdfDocument.Open(SoundFile());
+        using var document = new PdfReader().Open(SoundFile());
 
         var report = new PdfValidator(new PdfValidatorOptions { Profile = profile, FindingCapacity = 1000 }).Validate(document);
 
@@ -420,7 +420,7 @@ public class ValidatorTests
 
         static PdfValidationReport Validate(byte[] bytes, PdfReaderLimits limits, int capacity)
         {
-            using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = limits });
+            using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(bytes);
             return new PdfValidator(new PdfValidatorOptions { FindingCapacity = capacity }).Validate(document);
         }
     }
@@ -446,7 +446,7 @@ public class ValidatorTests
         // #168: a rule that writes its findings itself asks the report for room before it writes each, and counts one the
         // report has no room for without writing its message: once the report is full, judging the file costs no message.
         var (bytes, limits) = Faulty.Value[file];
-        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(bytes);
         var rule = ValidationProfile.Structural.Rules.Single(each => each.Id == ruleId);
 
         var allocated = Allocations.Least(
@@ -480,7 +480,7 @@ public class ValidatorTests
             new ReportingRule("test.first", PdfValidationSeverity.Warning, 3),
             new ReportingRule("test.second", PdfValidationSeverity.Error, 2));
         var validator = new PdfValidator(new PdfValidatorOptions { Profile = profile });
-        using var document = PdfDocument.Open(SoundFile());
+        using var document = new PdfReader().Open(SoundFile());
 
         var first = validator.Validate(document);
         var second = validator.Validate(document);
@@ -491,7 +491,7 @@ public class ValidatorTests
     [Fact]
     public void Validation_leaves_the_document_open_and_readable()
     {
-        using var document = PdfDocument.Open(SoundFile());
+        using var document = new PdfReader().Open(SoundFile());
 
         new PdfValidator().Validate(document);
 
@@ -501,7 +501,7 @@ public class ValidatorTests
     [Fact]
     public void Validating_a_disposed_document_throws()
     {
-        var document = PdfDocument.Open(SoundFile());
+        var document = new PdfReader().Open(SoundFile());
         document.Dispose();
 
         var validating = () => new PdfValidator().Validate(document);
@@ -513,7 +513,7 @@ public class ValidatorTests
     public void Validating_a_disposed_document_throws_before_any_rule_runs()
     {
         // Whatever the rules read: one that never touches the file must not validate a closed document either.
-        var document = PdfDocument.Open(SoundFile());
+        var document = new PdfReader().Open(SoundFile());
         document.Dispose();
         var profile = Profile(new ReportingRule("test.blind", PdfValidationSeverity.Warning, 1));
 
@@ -553,8 +553,8 @@ public class ValidatorTests
     [Fact]
     public void A_profile_needs_a_name_and_a_version_of_at_least_one()
     {
-        var unnamed = () => new ValidationProfile("", 1, []);
-        var unversioned = () => new ValidationProfile("test", 0, []);
+        var unnamed = () => ValidationProfileRules.Create("", 1, []);
+        var unversioned = () => ValidationProfileRules.Create("test", 0, []);
 
         unnamed.Should().Throw<ArgumentException>();
         unversioned.Should().Throw<ArgumentOutOfRangeException>();
@@ -571,7 +571,7 @@ public class ValidatorTests
             .BuildClassic(rootNumber: 1);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 128 }, ThrowOnLimit = true };
         var profile = Profile(new ResolvingRule(new PdfObjectId(3)));
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         var validating = () => new PdfValidator(new PdfValidatorOptions { Profile = profile }).Validate(document);
 
@@ -588,7 +588,7 @@ public class ValidatorTests
             .BuildClassic(rootNumber: 1);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 128 } };
         var profile = Profile(new ResolvingRule(new PdfObjectId(3)));
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         var report = new PdfValidator(new PdfValidatorOptions { Profile = profile }).Validate(document);
 
@@ -693,7 +693,7 @@ public class ValidatorTests
             .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> >>")
             .BuildClassic(rootNumber: 1);
 
-    private static ValidationProfile Profile(params IValidationRule[] rules) => new("test", 1, rules);
+    private static ValidationProfile Profile(params IValidationRule[] rules) => ValidationProfileRules.Create("test", 1, rules);
 
     /// <summary>
     /// Makes an analysis with a room of <paramref name="room"/> that counts <paramref name="count"/> findings, writing those

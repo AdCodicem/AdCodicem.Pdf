@@ -28,7 +28,7 @@ public class VeraPdfRoundTripTests(VeraPdfContainer referee, RefereeOutput outpu
         var written = output.PathOf(string.Create(CultureInfo.InvariantCulture, $"verapdf-rewrite-{file.Replace('/', '_')}"));
         PdfSaveResult result;
 
-        using (var document = PdfDocument.Open(Corpus.PathOf(file), CorpusOptions.For(entry), cancellationToken: TestContext.Current.CancellationToken))
+        using (var document = new PdfReader(CorpusOptions.For(entry)).Open(Corpus.PathOf(file), cancellationToken: TestContext.Current.CancellationToken))
         {
             result = document.Save(written, new PdfSaveOptions { AllowInvalidatingSignatures = true }, cancellationToken: TestContext.Current.CancellationToken);
         }
@@ -44,7 +44,7 @@ public class VeraPdfRoundTripTests(VeraPdfContainer referee, RefereeOutput outpu
         // Parts 2 to 4 admit cross-reference streams and object streams: written with them, the claim holds as well.
         var streams = output.PathOf(string.Create(CultureInfo.InvariantCulture, $"verapdf-streams-{file.Replace('/', '_')}"));
 
-        using (var document = PdfDocument.Open(Corpus.PathOf(file), CorpusOptions.For(entry), cancellationToken: TestContext.Current.CancellationToken))
+        using (var document = new PdfReader(CorpusOptions.For(entry)).Open(Corpus.PathOf(file), cancellationToken: TestContext.Current.CancellationToken))
         {
             result = document.Save(streams, new PdfSaveOptions { AllowInvalidatingSignatures = true, CrossReference = PdfCrossReferenceFormat.Stream, ObjectStreams = PdfObjectStreamMode.Generate }, cancellationToken: TestContext.Current.CancellationToken);
         }

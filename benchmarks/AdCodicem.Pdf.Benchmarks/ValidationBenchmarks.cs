@@ -21,6 +21,8 @@ namespace AdCodicem.Pdf.Benchmarks;
 [MemoryDiagnoser]
 public class ValidationBenchmarks
 {
+    private static readonly PdfReader Reader = new();
+
     private readonly PdfValidator _validator = new();
     private readonly CountingProgress _progress = new();
     // A live token, never canceled, shared by every instance and disposed of with the process.
@@ -36,7 +38,7 @@ public class ValidationBenchmarks
     public void Setup()
     {
         _bytes = SyntheticDocument.Create(PageCount, contentBytes: 4096);
-        _document = PdfDocument.Open(_bytes);
+        _document = Reader.Open(_bytes);
         _pages = PageTreeWalk.Run(_document);
     }
 
@@ -56,21 +58,21 @@ public class ValidationBenchmarks
     [Benchmark(Description = "Open and validate under the structural profile")]
     public int OpenAndValidate()
     {
-        using var document = PdfDocument.Open(_bytes);
+        using var document = Reader.Open(_bytes);
         return _validator.Validate(document).Findings.Count;
     }
 
     [Benchmark(Description = "Open")]
     public int Open()
     {
-        using var document = PdfDocument.Open(_bytes);
+        using var document = Reader.Open(_bytes);
         return document.ObjectCount;
     }
 
     [Benchmark(Description = "Open and settle the index")]
     public int OpenAndSettle()
     {
-        using var document = PdfDocument.Open(_bytes);
+        using var document = Reader.Open(_bytes);
         document.Reader.SettleIndex();
         return document.ObjectCount;
     }

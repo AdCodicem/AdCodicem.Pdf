@@ -81,7 +81,7 @@ using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Objects;
 using AdCodicem.Pdf.Validation;
 
-using var document = PdfDocument.Open("invoice.pdf");
+using var document = new PdfReader().Open("invoice.pdf");
 
 var pages = document.Catalog.GetDictionary(PdfName.Pages);
 Console.WriteLine($"Version:     {document.Version}");

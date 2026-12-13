@@ -22,7 +22,7 @@ var options = new PdfReaderOptions
     ObjectCacheCapacity = 32_768,   // more memory, fewer re-reads
 };
 
-using var document = PdfDocument.Open("catalog.pdf", options);
+using var document = new PdfReader(options).Open("catalog.pdf");
 ```
 
 The cache keeps at least 64 objects: a smaller value reads as 64. Measure before and after: the cache only pays off

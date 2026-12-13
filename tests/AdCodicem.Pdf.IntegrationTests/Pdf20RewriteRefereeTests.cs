@@ -23,7 +23,7 @@ public class Pdf20RewriteRefereeTests(RefereeContainer referee, RefereeOutput ou
 
         var written = output.PathOf($"pdf20-check-{file.Replace('/', '_')}");
 
-        using (var document = PdfDocument.Open(Corpus.PathOf(file), CorpusOptions.For(entry), cancellationToken: TestContext.Current.CancellationToken))
+        using (var document = new PdfReader(CorpusOptions.For(entry)).Open(Corpus.PathOf(file), cancellationToken: TestContext.Current.CancellationToken))
         {
             _ = document.Save(written, new PdfSaveOptions { Version = PdfOutputVersion.Pdf20, AllowInvalidatingSignatures = true }, cancellationToken: TestContext.Current.CancellationToken);
         }

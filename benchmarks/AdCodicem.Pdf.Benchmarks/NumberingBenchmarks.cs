@@ -16,6 +16,8 @@ namespace AdCodicem.Pdf.Benchmarks;
 [MemoryDiagnoser]
 public class NumberingBenchmarks
 {
+    private static readonly PdfReader Reader = new();
+
     private byte[] _file = [];
     private PdfDocument? _document;
 
@@ -26,7 +28,7 @@ public class NumberingBenchmarks
     [IterationSetup(Target = nameof(FirstObject))]
     public void OpenAndEdit()
     {
-        _document = PdfDocument.Open(_file);
+        _document = Reader.Open(_file);
         _document.SetObject(new PdfObjectId(1), _document.GetObject(1));
     }
 

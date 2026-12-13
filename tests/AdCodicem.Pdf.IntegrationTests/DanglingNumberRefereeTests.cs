@@ -37,7 +37,7 @@ public class DanglingNumberRefereeTests(RefereeContainer referee, RefereeOutput 
         int added;
         int dangling;
 
-        using (var document = PdfDocument.Open(Input(trailer, body), cancellationToken: TestContext.Current.CancellationToken))
+        using (var document = new PdfReader().Open(Input(trailer, body), cancellationToken: TestContext.Current.CancellationToken))
         {
             var reference = document.AddObject(PdfString.FromText(Note));
             added = reference.Id.Number;
