@@ -1,0 +1,138 @@
+using System.Text;
+using AdCodicem.Pdf.Objects;
+
+namespace AdCodicem.Pdf.Documents;
+
+/// <summary>
+/// Reads a name tree (ISO 32000-1, 7.9.6) into its pairs, in the order the tree gives them: the embedded files, the named
+/// destinations and the other trees of the catalog's <c>/Names</c>, which a merge carries and the attachments list.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The walk is iterative, from an explicit stack, each node opened once: an indirect node by its number, a direct one — a root
+/// written in its holder, a kid a producer wrote directly where ISO 32000 asks for an indirect object — by its identity, so that
+/// a tree whose kids name an ancestor, or one node twice, ends. A direct node nests no deeper than the parser let it
+/// (<see cref="PdfReaderLimits.MaxNestingDepth"/>). Each node's <c>/Kids</c> are walked before its <c>/Names</c>, in order;
+/// ISO 32000 gives a node one or the other, and a node that has both gives what each holds. <c>/Limits</c> is not read: a
+/// reader that trusts it skips what a wrong one hides.
+/// </para>
+/// <para>
+/// A pair whose key is not a string is left out, and so is the last key of an array of odd length; a key met again keeps the
+/// value it was first met with, as a search through the tree finds that one first. Each is counted in the
+/// <see cref="NameTreeFaults"/> the walk gives back. The values are given as the tree holds them, references unresolved. What
+/// the walk keeps is one entry per pair, the pairs the file holds, and a number or an identity per node.
+/// </para>
+/// </remarks>
+internal static class NameTreeReader
+{
+    /// <summary>Reads the pairs of the name tree whose root is <paramref name="root"/>.</summary>
+    /// <param name="document">The document the tree is read from, whose operation's monitor is checked at each node.</param>
+    /// <param name="root">The tree's root, as its holder holds it: a reference, a dictionary, or null for no tree.</param>
+    /// <returns>The pairs, in the tree's order, each key once.</returns>
+    /// <exception cref="OperationCanceledException">The monitor's token was canceled.</exception>
+    public static List<(PdfString Key, PdfObject Value)> Read(PdfDocument document, PdfObject? root) => Read(document, root, out _);
+
+    /// <summary>Reads the pairs of the name tree whose root is <paramref name="root"/>, counting what it left out.</summary>
+    /// <param name="document">The document the tree is read from, whose operation's monitor is checked at each node.</param>
+    /// <param name="root">The tree's root, as its holder holds it: a reference, a dictionary, or null for no tree.</param>
+    /// <param name="faults">What the walk left out: nodes met again or no dictionary, pairs without a string key, keys met again.</param>
+    /// <returns>The pairs, in the tree's order, each key once.</returns>
+    /// <exception cref="OperationCanceledException">The monitor's token was canceled.</exception>
+    public static List<(PdfString Key, PdfObject Value)> Read(PdfDocument document, PdfObject? root, out NameTreeFaults faults)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        var pairs = new List<(PdfString Key, PdfObject Value)>();
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        var numbers = new HashSet<PdfObjectId>();
+        var direct = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
+        var pending = new Stack<(PdfObject? Node, PdfArray? Names)>();
+        var nodes = 0;
+        var skipped = 0;
+        var repeated = 0;
+
+        if (root is not null)
+        {
+            pending.Push((root, null));
+        }
+
+        while (pending.Count > 0)
+        {
+            document.Reader.Monitor.Check();
+            var (raw, held) = pending.Pop();
+
+            // The pairs of a node that has kids as well, taken once its kids are.
+            if (held is not null)
+            {
+                Take(held, pairs, keys, ref skipped, ref repeated);
+                continue;
+            }
+
+            // A node met again — a kid that names an ancestor, one node listed twice — gives nothing more.
+            if (raw is PdfReference reference && !numbers.Add(reference.Id))
+            {
+                nodes++;
+                continue;
+            }
+
+            var resolved = raw!.Resolve();
+
+            if (resolved is not PdfDictionary node || (raw is not PdfReference && !direct.Add(node)))
+            {
+                // A missing node, which resolves to null, holds no pair; any other value is no node.
+                nodes += resolved is PdfNull ? 0 : 1;
+                continue;
+            }
+
+            // The kids, pushed last first, are walked in order, before the node's own pairs, which follow them on the stack.
+            if (node.GetRaw(PdfName.Kids).AsArray() is { } kids)
+            {
+                if (node.GetRaw(PdfName.Names).AsArray() is { Count: > 0 } own)
+                {
+                    pending.Push((null, own));
+                }
+
+                for (var at = kids.Count - 1; at >= 0; at--)
+                {
+                    pending.Push((kids[at], null));
+                }
+
+                continue;
+            }
+
+            if (node.GetRaw(PdfName.Names).AsArray() is { } names)
+            {
+                Take(names, pairs, keys, ref skipped, ref repeated);
+            }
+        }
+
+        faults = new NameTreeFaults(nodes, skipped, repeated);
+        return pairs;
+    }
+
+    /// <summary>Takes the pairs of one node's <c>/Names</c> array.</summary>
+    private static void Take(PdfArray names, List<(PdfString Key, PdfObject Value)> pairs, HashSet<string> keys, ref int skipped, ref int repeated)
+    {
+        var at = 0;
+
+        for (; at + 1 < names.Count; at += 2)
+        {
+            if (names[at].Resolve() is not PdfString key)
+            {
+                skipped++;
+                continue;
+            }
+
+            // Latin-1 gives each byte its own character: two keys are one string when their bytes are equal.
+            if (!keys.Add(Encoding.Latin1.GetString(key.Bytes.Span)))
+            {
+                repeated++;
+                continue;
+            }
+
+            pairs.Add((key, names[at + 1]));
+        }
+
+        skipped += names.Count - at;
+    }
+
+}

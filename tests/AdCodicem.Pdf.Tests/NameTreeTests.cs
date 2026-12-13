@@ -1,0 +1,272 @@
+using System.Text;
+using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.IO;
+using AdCodicem.Pdf.Objects;
+
+namespace AdCodicem.Pdf.Tests;
+
+/// <summary>
+/// The name trees a merge carries and the attachments list (M06): read in the tree's order, each node once, whatever the file
+/// does wrong; written balanced, sorted, limited, and read back as written.
+/// </summary>
+public class NameTreeTests
+{
+    [Fact]
+    public void A_tree_of_several_levels_gives_its_pairs_in_order()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles 3 0 R >> >>",
+            "<< /Type /Pages /Kids [] /Count 0 >>",
+            "<< /Kids [4 0 R 5 0 R] >>",
+            "<< /Limits [(a) (b)] /Names [(a) 1 (b) 2] >>",
+            "<< /Kids [6 0 R] >>",
+            "<< /Names [(c) 3 (d) 4] >>");
+
+        var pairs = NameTreeReader.Read(document, Tree(document), out var faults);
+
+        Keys(pairs).Should().Equal("a", "b", "c", "d");
+        pairs.Select(pair => ((PdfInteger)pair.Value).Value).Should().Equal(1, 2, 3, 4);
+        faults.IsClean.Should().BeTrue();
+    }
+
+    [Fact]
+    public void A_node_with_kids_and_names_gives_its_kids_pairs_then_its_own()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles 3 0 R >> >>",
+            "<< /Type /Pages /Kids [] /Count 0 >>",
+            "<< /Kids [4 0 R] /Names [(z) 26] >>",
+            "<< /Names [(a) 1] >>");
+
+        Keys(NameTreeReader.Read(document, Tree(document))).Should().Equal("a", "z");
+    }
+
+    [Fact]
+    public void A_kid_that_names_an_ancestor_or_one_node_twice_is_read_once()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles 3 0 R >> >>",
+            "<< /Type /Pages /Kids [] /Count 0 >>",
+            "<< /Kids [4 0 R 4 0 R 3 0 R] >>",
+            "<< /Names [(a) 1] >>");
+
+        var pairs = NameTreeReader.Read(document, Tree(document), out var faults);
+
+        Keys(pairs).Should().Equal("a");
+        faults.Should().Be(new NameTreeFaults(2, 0, 0));
+    }
+
+    [Fact]
+    public void A_direct_kid_is_read_and_a_missing_one_holds_nothing()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Kids [<< /Names [(a) 1] >> 9 0 R 4 0 R] >> >> >>",
+            "<< /Type /Pages /Kids [] /Count 0 >>",
+            "null",
+            "<< /Names [(b) 2] >>");
+
+        var pairs = NameTreeReader.Read(document, Tree(document), out var faults);
+
+        Keys(pairs).Should().Equal("a", "b");
+        faults.IsClean.Should().BeTrue("a kid the file lacks is a missing object, which holds nothing");
+    }
+
+    [Fact]
+    public void A_kid_that_is_no_dictionary_is_counted()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Kids [3 0 R 4 0 R] >> >> >>",
+            "<< /Type /Pages /Kids [] /Count 0 >>",
+            "42",
+            "<< /Names [(b) 2] >>");
+
+        var pairs = NameTreeReader.Read(document, Tree(document), out var faults);
+
+        Keys(pairs).Should().Equal("b");
+        faults.Should().Be(new NameTreeFaults(1, 0, 0));
+    }
+
+    [Fact]
+    public void A_key_that_is_no_string_and_a_dangling_key_are_left_out()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [/a 1 (b) 2 (c)] >> >> >>",
+            "<< /Type /Pages /Kids [] /Count 0 >>");
+
+        var pairs = NameTreeReader.Read(document, Tree(document), out var faults);
+
+        Keys(pairs).Should().Equal("b");
+        faults.Should().Be(new NameTreeFaults(0, 2, 0));
+    }
+
+    [Fact]
+    public void A_key_met_again_keeps_its_first_value()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Kids [3 0 R 4 0 R] >> >> >>",
+            "<< /Type /Pages /Kids [] /Count 0 >>",
+            "<< /Names [(a) 1 (a) 2] >>",
+            "<< /Names [<61> 3] >>");
+
+        var pairs = NameTreeReader.Read(document, Tree(document), out var faults);
+
+        pairs.Should().ContainSingle().Which.Value.Should().Be(PdfInteger.Create(1));
+        faults.Should().Be(new NameTreeFaults(0, 0, 2));
+    }
+
+    [Fact]
+    public void No_root_gives_no_pair()
+    {
+        using var document = Open("<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [] /Count 0 >>");
+
+        NameTreeReader.Read(document, null).Should().BeEmpty();
+        NameTreeReader.Read(document, PdfInteger.Create(3), out var faults).Should().BeEmpty();
+        faults.Nodes.Should().Be(1);
+    }
+
+    [Fact]
+    public void A_walk_under_an_operation_stops_when_it_is_canceled()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [(a) 1] >> >> >>",
+            "<< /Type /Pages /Kids [] /Count 0 >>");
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        document.Reader.BeginOperation(new OperationMonitor(null, cancellation.Token));
+
+        try
+        {
+            var reading = () => NameTreeReader.Read(document, Tree(document));
+
+            reading.Should().Throw<OperationCanceledException>();
+        }
+        finally
+        {
+            document.Reader.EndOperation();
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(32)]
+    [InlineData(33)]
+    [InlineData(1025)]
+    [InlineData(1100)]
+    public void A_tree_written_reads_back_as_its_pairs_balanced_and_limited(int count)
+    {
+        var sorted = Enumerable.Range(0, count)
+            .Select(i => (Key: new PdfString(Encoding.ASCII.GetBytes(i.ToString("D5", System.Globalization.CultureInfo.InvariantCulture))), Value: (PdfObject)PdfInteger.Create(i)))
+            .ToList();
+
+        using var document = Written(sorted);
+
+        var pairs = NameTreeReader.Read(document, Tree(document), out var faults);
+
+        faults.IsClean.Should().BeTrue();
+        pairs.Select(pair => ((PdfInteger)pair.Value).Value).Should().Equal(Enumerable.Range(0, count).Select(i => (long)i));
+        var root = (PdfDictionary)Tree(document)!.Resolve();
+        root.ContainsKey(PdfName.Get("Limits")).Should().BeFalse("the root of a name tree has no limits");
+        Nodes(root).Should().AllSatisfy(node =>
+        {
+            var size = node.GetArray(PdfName.Kids)?.Count ?? (node.GetArray(PdfName.Names)!.Count / 2);
+            size.Should().BeLessThanOrEqualTo(NameTreeWriter.FanOut);
+        });
+        Nodes(root).Where(node => !ReferenceEquals(node, root)).Should().AllSatisfy(node =>
+        {
+            var limits = node.GetArray(PdfName.Get("Limits"))!;
+            var keys = Keys(NameTreeReader.Read(document, node));
+            limits.Resolved(0).Should().BeOfType<PdfString>().Which.ToText().Should().Be(keys[0]);
+            limits.Resolved(1).Should().BeOfType<PdfString>().Which.ToText().Should().Be(keys[^1]);
+        });
+    }
+
+    [Fact]
+    public void Pairs_out_of_order_or_repeated_are_refused()
+    {
+        var unsorted = new List<(PdfString, PdfObject)> { (PdfString.FromText("b"), PdfNull.Instance), (PdfString.FromText("a"), PdfNull.Instance) };
+        var repeated = new List<(PdfString, PdfObject)> { (PdfString.FromText("a"), PdfNull.Instance), (PdfString.FromText("a"), PdfNull.Instance) };
+
+        ((Action)(() => NameTreeWriter.Build(unsorted, _ => throw new InvalidOperationException()))).Should().Throw<ArgumentException>();
+        ((Action)(() => NameTreeWriter.Build(repeated, _ => throw new InvalidOperationException()))).Should().Throw<ArgumentException>();
+    }
+
+    [Fact]
+    public void Keys_sort_by_their_bytes()
+    {
+        NameTreeWriter.Compare(new PdfString("B"u8.ToArray()), new PdfString("a"u8.ToArray())).Should().BeNegative("B is 0x42, a 0x61");
+        NameTreeWriter.Compare(new PdfString("a"u8.ToArray()), new PdfString("ab"u8.ToArray())).Should().BeNegative();
+        NameTreeWriter.Compare(new PdfString("ab"u8.ToArray()), new PdfString("ab"u8.ToArray(), hexadecimal: true)).Should().Be(0);
+    }
+
+    private static PdfObject? Tree(PdfDocument document) =>
+        document.Catalog.GetDictionary(PdfName.Names)?.GetRaw(PdfName.Get("EmbeddedFiles"));
+
+    private static List<string> Keys(List<(PdfString Key, PdfObject Value)> pairs) => [.. pairs.Select(pair => pair.Key.ToText())];
+
+    private static List<PdfDictionary> Nodes(PdfDictionary root)
+    {
+        var nodes = new List<PdfDictionary>();
+        var pending = new Stack<PdfDictionary>([root]);
+
+        while (pending.Count > 0)
+        {
+            var node = pending.Pop();
+            nodes.Add(node);
+
+            if (node.GetArray(PdfName.Kids) is { } kids)
+            {
+                for (var i = 0; i < kids.Count; i++)
+                {
+                    pending.Push((PdfDictionary)kids.Resolved(i));
+                }
+            }
+        }
+
+        return nodes;
+    }
+
+    private static PdfDocument Written(List<(PdfString Key, PdfObject Value)> sorted)
+    {
+        var output = new MemoryStream();
+
+        using (var writer = new PdfWriter(output, "1.7"))
+        {
+            var root = NameTreeWriter.Write(writer, sorted, BalancedPageTree.OwnNumbers.Instance, objectStreams: false);
+            var pages = writer.Reserve();
+            writer.WriteObject(pages, Dictionary((PdfName.Type, PdfName.Pages), (PdfName.Kids, new PdfArray()), (PdfName.Count, PdfInteger.Create(0))));
+            var catalog = writer.Reserve();
+            writer.WriteObject(catalog, Dictionary(
+                (PdfName.Type, PdfName.Catalog),
+                (PdfName.Pages, new PdfReference(pages)),
+                (PdfName.Names, Dictionary((PdfName.Get("EmbeddedFiles"), new PdfReference(root))))));
+            writer.Finish(Dictionary((PdfName.Root, new PdfReference(catalog))));
+        }
+
+        return new PdfReader().Open(output.ToArray());
+    }
+
+    private static PdfDictionary Dictionary(params (PdfName Key, PdfObject Value)[] entries)
+    {
+        var dictionary = new PdfDictionary(entries.Length);
+
+        foreach (var (key, value) in entries)
+        {
+            dictionary.Set(key, value);
+        }
+
+        return dictionary;
+    }
+
+    private static PdfDocument Open(params string[] bodies)
+    {
+        var builder = new TestPdfBuilder();
+
+        for (var index = 0; index < bodies.Length; index++)
+        {
+            builder.WithObject(index + 1, bodies[index]);
+        }
+
+        return new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
+    }
+}

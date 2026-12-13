@@ -7,6 +7,19 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-13 — M06 slice 8, first step: name trees read and written ([#887])
+
+- **Done.** `NameTreeReader` reads a name tree (ISO 32000-1, 7.9.6) into its pairs in the tree's order — kids before a
+  node's own pairs, an explicit stack, each indirect node once by number and each direct one by identity, `/Limits` never
+  trusted —, leaving out a pair whose key is no string, a dangling key and a key met again, each counted in
+  `NameTreeFaults`. `NameTreeWriter` writes one balanced from pairs sorted by bytes: 32 pairs a leaf and 32 kids a node,
+  `/Limits` on all but the root, into a `PdfWriter` or through a callback that adds each node to a document's changes.
+- **Why first.** Slices 4 (named destinations) and 8 (embedded files) both merge name trees, in parallel threads: the
+  helpers land on their own so that neither writes its own.
+- **Held.** `NameTreeTests`: order across levels, a node with kids and names, cycles and repeated kids, direct and
+  missing kids, keys that are no strings, a repeated key, cancellation, and trees of 0 to 1,100 pairs written and read
+  back balanced and limited.
+
 ## 2026-12-13 — M06 slice 3: pages copied into a new document ([#882])
 
 - **Done.** `PdfPageCollection.Extract(output, indexes, options, progress, token)` writes the pages named into a new
