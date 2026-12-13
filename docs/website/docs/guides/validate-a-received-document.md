@@ -19,7 +19,7 @@ using AdCodicem.Pdf.Validation;
 
 var validator = new PdfValidator();
 
-using var document = PdfDocument.Open("received-from-supplier.pdf");
+using var document = new PdfReader().Open("received-from-supplier.pdf");
 var report = validator.Validate(document);
 
 if (report.HasErrors)

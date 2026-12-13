@@ -15,6 +15,8 @@ namespace AdCodicem.Pdf.Benchmarks;
 [MemoryDiagnoser]
 public class ReaderBenchmarks
 {
+    private static readonly PdfReader Reader = new();
+
     private readonly CountingProgress _progress = new();
     // A live token, never canceled, shared by every instance and disposed of with the process.
     private static readonly CancellationTokenSource Cancellation = new();
@@ -29,21 +31,21 @@ public class ReaderBenchmarks
     [Benchmark(Description = "Index the document")]
     public int Open()
     {
-        using var document = PdfDocument.Open(_document);
+        using var document = Reader.Open(_document);
         return document.ObjectCount;
     }
 
     [Benchmark(Description = "Index the document under a token and a reporter")]
     public int OpenWithTokenAndReporter()
     {
-        using var document = PdfDocument.Open(_document, progress: _progress, cancellationToken: Cancellation.Token);
+        using var document = Reader.Open(_document, progress: _progress, cancellationToken: Cancellation.Token);
         return document.ObjectCount;
     }
 
     [Benchmark(Description = "Index, then read every page")]
     public int OpenAndWalkPages()
     {
-        using var document = PdfDocument.Open(_document);
+        using var document = Reader.Open(_document);
         var kids = document.Catalog.GetDictionary(PdfName.Pages).GetArray(PdfName.Kids);
         var total = 0;
 

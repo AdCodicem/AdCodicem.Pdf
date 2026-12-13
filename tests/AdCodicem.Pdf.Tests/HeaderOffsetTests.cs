@@ -48,7 +48,7 @@ public sealed class HeaderOffsetTests
         // read it as one past the end of the file instead, and name the sum exactly.
         var file = Updated(entries, Largest);
         var update = PdfTemplate.OffsetOf(file, "xref\n4 1");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var section = document.Reader.Structure.Sections.Should().ContainSingle(s => s.NamedBy == naming).Which;
         section.NamedOffset.Should().Be(long.MaxValue);
@@ -71,7 +71,7 @@ public sealed class HeaderOffsetTests
     public void A_startxref_past_what_a_long_holds_once_the_header_is_added_lies_outside_the_file()
     {
         var file = Shifted(PdfTemplate.Sound.Replace("startxref\n{xref:1}", "startxref\n" + Largest, StringComparison.Ordinal));
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var first = document.Reader.Structure.Sections[0];
         first.NamedOffset.Should().Be(long.MaxValue);
@@ -105,7 +105,7 @@ public sealed class HeaderOffsetTests
 
             """).Replace("{offset}", offset, StringComparison.Ordinal));
         var update = PdfTemplate.OffsetOf(file, "xref\n4 1");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var structure = document.Reader.Structure;
         structure.LoopOffset.Should().Be(offset == Largest ? long.MaxValue : 1000004);
@@ -131,7 +131,7 @@ public sealed class HeaderOffsetTests
         // section, and no loop is made (#156).
         var file = Updated("/Prev {offset} /XRefStm {offset}", offset);
         var update = PdfTemplate.OffsetOf(file, "xref\n4 1");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.LoopOffset.Should().Be(-1);
         var chain = document.Diagnostics
@@ -148,7 +148,7 @@ public sealed class HeaderOffsetTests
     {
         // Each is outside the file, and neither is the other: the chain compares what the file writes.
         var file = Updated("/XRefStm {offset} /Prev 9223372036854775806", Largest);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.LoopOffset.Should().Be(-1);
         new PdfValidator().Validate(document).Findings.Where(f => f.RuleId == PdfValidationRuleIds.XRefSectionNotFound).Select(f => f.Message)
@@ -169,7 +169,7 @@ public sealed class HeaderOffsetTests
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 1 } };
         var file = Updated("/Prev {offset}", Largest, four, size);
         var update = PdfTemplate.OffsetOf(file, "xref\n4 1");
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         var structure = document.Reader.Structure;
         structure.ChainCutAt.Should().Be(long.MaxValue);
@@ -198,7 +198,7 @@ public sealed class HeaderOffsetTests
         // The position recorded for an offset past what a long holds is the largest long, and only the offset as written
         // gives the sum exactly.
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 1 } };
-        using var document = PdfDocument.Open(Updated("/Prev {offset}", offset), options);
+        using var document = new PdfReader(options).Open(Updated("/Prev {offset}", offset));
 
         document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.LimitXRefSectionCount).Which.Message.Should().Contain(
             $"the chain goes on at offset {named}, outside the file.");
@@ -214,7 +214,7 @@ public sealed class HeaderOffsetTests
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 1 }, ThrowOnLimit = true };
         var file = Updated("/Prev {offset}", offset);
 
-        var thrown = FluentActions.Invoking(() => PdfDocument.Open(file, options)).Should().Throw<PdfLimitExceededException>().Which;
+        var thrown = FluentActions.Invoking(() => new PdfReader(options).Open(file)).Should().Throw<PdfLimitExceededException>().Which;
 
         thrown.Position.Should().Be(PdfTemplate.OffsetOf(file, "xref\n4 1"));
         thrown.Message.Should().Contain($"the chain goes on at offset {named}, outside the file.");
@@ -229,7 +229,7 @@ public sealed class HeaderOffsetTests
             .Replace("4 1\n{row:4}", "4 1\n{row:4}\n9 1\n{row:9}", StringComparison.Ordinal)
             .Replace("{entries}", "/Prev 9 0 R", StringComparison.Ordinal)
             .Replace("/Size 5", "/Size 10", StringComparison.Ordinal));
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         Single(new PdfValidator().Validate(document), PdfValidationRuleIds.FileTrailerValueWrong).Message.Should().Contain(
             "its /Prev as the reference 9 0 R, where ISO 32000-1 makes it direct (Table 15)");
@@ -250,7 +250,7 @@ public sealed class HeaderOffsetTests
         junk.Length.Should().Be(19);
         var file = junk.Concat(built).ToArray();
         var update = PdfTemplate.OffsetOf(file, "xref\n4 1");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var prev = document.Reader.Structure.Sections.Should().ContainSingle(s => s.NamedBy == "/Prev").Which;
         prev.State.Should().Be(IO.XRef.XRefSectionState.NotFound);
@@ -270,7 +270,7 @@ public sealed class HeaderOffsetTests
     public void An_entry_past_what_a_long_holds_once_the_header_is_added_places_its_object_outside_the_file(string row, string named)
     {
         var file = Shifted(PdfTemplate.Sound.Replace("{row:3}", row + " 00000 n", StringComparison.Ordinal));
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.GetObject(new PdfObjectId(3)).AsDictionary().IsOfType(PdfName.Page).Should().BeTrue("the rebuild finds it");
         document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.XRefEntryOutOfRange).Which.Message.Should().Be(
@@ -286,7 +286,7 @@ public sealed class HeaderOffsetTests
         // Six hundred bytes before the header: the wrapped sum, less the search's radius, did not wrap back, and the
         // search read the file's first kilobyte, where it found the object.
         var file = Shifted(PdfTemplate.Sound.Replace("{row:3}", Largest + " 00000 n", StringComparison.Ordinal), junk: 600);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.GetObject(new PdfObjectId(3)).AsDictionary().IsOfType(PdfName.Page).Should().BeTrue("the rebuild finds it");
         Relocations(document).Should().BeEmpty();
@@ -305,7 +305,7 @@ public sealed class HeaderOffsetTests
         // from -3, whatever precedes the header (#175).
         var file = Shifted(PdfTemplate.Sound.Replace("{row:3}", "-3 00000 n", StringComparison.Ordinal), junk);
         var three = PdfTemplate.OffsetOf(file, "3 0 obj");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -331,7 +331,7 @@ public sealed class HeaderOffsetTests
         // The probe (an unreadable header) and the dependency walk (a real /N) located their finding at -3, and validating
         // threw. So would the probe for a stream that is no object stream, and the walk for one whose /Length names the
         // object it holds, which the walk locates on its own (#167).
-        using var document = PdfDocument.Open(ObjectStreamAtNegativeRow(dictionary, junk));
+        using var document = new PdfReader().Open(ObjectStreamAtNegativeRow(dictionary, junk));
 
         var finding = Single(new PdfValidator().Validate(document), rule);
 
@@ -348,7 +348,7 @@ public sealed class HeaderOffsetTests
         // the stream holds was not checked, at the stream, and at no offset its row gives (#167).
         var file = ObjectStreamAtNegativeRow("/Type /ObjStm /N 1 /First 4 /Pad (" + new string('x', 200) + ") /Length 11", junk);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 128 } };
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         var finding = Single(new PdfValidator().Validate(document), PdfValidationRuleIds.XRefCheckedInPart);
 
@@ -368,7 +368,7 @@ public sealed class HeaderOffsetTests
         // object past 128 bytes, which the padded dictionary runs past.
         var file = ObjectStreamAtTheFirstByte(dictionary.Replace("{pad}", new string('x', 200), StringComparison.Ordinal));
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 128 } };
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         var finding = Single(new PdfValidator().Validate(document), rule);
 
@@ -381,7 +381,7 @@ public sealed class HeaderOffsetTests
         // The search reaches 512 bytes either side of an entry: nothing of the file lies within reach of this one, whose
         // neighborhood was worked out from 0 until now.
         var file = PdfTemplate.SoundWith("{row:3}", "-9223372036854775000 00000 n");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.GetObject(new PdfObjectId(3)).AsDictionary().IsOfType(PdfName.Page).Should().BeTrue("the rebuild finds it");
         Relocations(document).Should().BeEmpty();
@@ -399,7 +399,7 @@ public sealed class HeaderOffsetTests
             .Replace("/Pages 2 0 R >>", "/Pages 2 0 R /Test 4 0 R >>", StringComparison.Ordinal)
             .Replace("startxref\n{xref:1}", "startxref\n999999", StringComparison.Ordinal);
         var file = Encoding.Latin1.GetBytes(Before).Concat(PdfTemplate.Build(template)).ToArray();
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.GetObject(new PdfObjectId(4)).Should().BeOfType<PdfString>().Which.ToText().Should().Be("before the header");
         document.Diagnostics.Contains(PdfDiagnosticCodes.XRefEntryOutOfRange).Should().BeFalse();
@@ -421,7 +421,7 @@ public sealed class HeaderOffsetTests
             .Replace("{row:3}\n", "{row:3}\n0000000000 00000 n \n", StringComparison.Ordinal)
             .Replace("/Size 4", "/Size 5", StringComparison.Ordinal);
         var file = Encoding.Latin1.GetBytes(Before).Concat(PdfTemplate.Build(template)).ToArray();
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.GetObject(new PdfObjectId(4)).Should().BeOfType<PdfString>().Which.ToText().Should().Be("before the header");
         document.Reader.Index.TryGet(4, out var entry).Should().BeTrue();
@@ -440,7 +440,7 @@ public sealed class HeaderOffsetTests
         // they shift from is found where they place it, the junk counted, and object 4 is served from the definition 100
         // bytes before its row, not the nearer one.
         var (file, row) = NearbyFiles.FourNear(NearbyFiles.FoursAmongNeighbors, "4 0 obj\n(first", 100, neighborShift: 100, junk: junk);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.GetObject(new PdfObjectId(4)).Should().BeOfType<PdfString>().Which.ToText().Should().Be("first four");
         Relocations(document).Should().ContainSingle().Which.Position.Should().Be(row - 100);
@@ -464,7 +464,7 @@ public sealed class HeaderOffsetTests
         rows[1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
         rows[2] = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>");
         file.Table(5, rows, "/Size 5 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         rows[3].Should().Be(lowest);
         document.GetObject(new PdfObjectId(4)).Should().BeOfType<PdfString>().Which.ToText().Should().Be("first four");
@@ -494,7 +494,7 @@ public sealed class HeaderOffsetTests
         var file = older + Header + Body + padding +
                    "xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 5 /Root 1 0 R /Prev 0 >>\n" +
                    string.Create(CultureInfo.InvariantCulture, $"startxref\n{newer}\n%%EOF\n");
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(file));
+        using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(file));
 
         var section = document.Reader.Structure.Sections.Should().ContainSingle(s => s.NamedBy == "/Prev").Which;
         section.State.Should().Be(IO.XRef.XRefSectionState.Relocated);
@@ -521,7 +521,7 @@ public sealed class HeaderOffsetTests
             .Replace("{row:3}\n", "{row:3}\n0000000000 00000 n \n" + row + " 00000 n \n", StringComparison.Ordinal)
             .Replace("/Size 4", "/Size 6", StringComparison.Ordinal);
         var file = Encoding.Latin1.GetBytes(before).Concat(PdfTemplate.Build(template)).ToArray();
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.GetObject(new PdfObjectId(4)).Should().BeOfType<PdfStream>().Which.RawLength.Should().Be(200);
         document.Diagnostics.Should().Contain(d =>
@@ -540,7 +540,7 @@ public sealed class HeaderOffsetTests
             .Replace("%PDF-1.7\n", "%PDF-1.7\n%" + new string('x', 12000) + "\n", StringComparison.Ordinal)
             .Replace("startxref\n{xref:1}", "startxref\n999999", StringComparison.Ordinal);
         var file = Encoding.Latin1.GetBytes(before).Concat(PdfTemplate.Build(template)).ToArray();
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         _ = document.GetObject(new PdfObjectId(4));
 
@@ -580,7 +580,7 @@ public sealed class HeaderOffsetTests
         }
 
         text.Append(CultureInfo.InvariantCulture, $"trailer\n<< /Size 80 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n");
-        using var document = PdfDocument.Open(Shifted(text.ToString()));
+        using var document = new PdfReader().Open(Shifted(text.ToString()));
 
         _ = document.GetObject(new PdfObjectId(10));
 
@@ -612,7 +612,7 @@ public sealed class HeaderOffsetTests
         file[rows + (7 * 7) + 2] = (byte)(row >> 16);
         file[rows + (7 * 7) + 3] = (byte)(row >> 8);
         file[rows + (7 * 7) + 4] = (byte)row;
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.GetObject(new PdfObjectId(6)).AsDictionary()!.GetText(PdfName.Get("Title")).Should().Be("six");
 
@@ -691,7 +691,7 @@ public sealed class HeaderOffsetTests
     /// <summary>What the reader reports of the file and what validating it finds, by code, in order.</summary>
     private static (string[] Diagnostics, string[] Findings) Codes(byte[] file, PdfReaderOptions? options = null)
     {
-        using var document = PdfDocument.Open(file, options ?? new PdfReaderOptions());
+        using var document = new PdfReader(options ?? new PdfReaderOptions()).Open(file);
         var report = new PdfValidator().Validate(document);
         return ([.. document.Diagnostics.Select(d => d.Code).Order(StringComparer.Ordinal)],
             [.. report.Findings.Select(f => f.RuleId).Order(StringComparer.Ordinal)]);

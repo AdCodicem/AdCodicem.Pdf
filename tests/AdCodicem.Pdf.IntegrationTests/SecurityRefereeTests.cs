@@ -93,7 +93,7 @@ public partial class SecurityRefereeTests(RefereeContainer referee)
     /// <summary>Validates a document as the corpus's own tests do, encrypted or not.</summary>
     private static PdfValidationReport Validate(CorpusDocument entry)
     {
-        using var document = PdfDocument.Open(Corpus.Read(entry.File), CorpusOptions.For(entry));
+        using var document = new PdfReader(CorpusOptions.For(entry)).Open(Corpus.Read(entry.File));
         return new PdfValidator().Validate(document);
     }
 

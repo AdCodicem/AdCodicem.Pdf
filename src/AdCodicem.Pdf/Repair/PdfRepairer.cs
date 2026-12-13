@@ -9,7 +9,7 @@ namespace AdCodicem.Pdf.Repair;
 
 /// <summary>
 /// Repairs documents under the options it was built with (ADR 62): <see cref="Analyze"/> plans the remedies, each justified
-/// by a finding of the structural profile; <see cref="Apply(PdfRepairPlan, Stream, IProgress{PdfProgress}?, CancellationToken)"/>
+/// by a finding of the structural profile; <see cref="Apply(IPdfRepairPlan, Stream, IProgress{PdfProgress}?, CancellationToken)"/>
 /// writes the repaired file and reports what changed and what was lost.
 /// </summary>
 /// <remarks>
@@ -62,6 +62,7 @@ public sealed class PdfRepairer : IPdfRepairer
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="document"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="document"/> is not one a <see cref="PdfReader"/> opened.</exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     /// <exception cref="InvalidOperationException">
     /// The document's change set holds edits not yet saved; or a save or a validation runs on the document.
@@ -70,8 +71,8 @@ public sealed class PdfRepairer : IPdfRepairer
     /// A read reached one of the reader's limits, and the document was opened with <see cref="PdfReaderOptions.ThrowOnLimit"/>.
     /// </exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
-    public PdfRepairPlan Analyze(PdfDocument document, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default) =>
-        AnalyzeUnder(document, new OperationMonitor(progress, cancellationToken), Options.Mode);
+    public PdfRepairPlan Analyze(IPdfDocument document, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default) =>
+        AnalyzeUnder(PdfDocument.Of(document), new OperationMonitor(progress, cancellationToken), Options.Mode);
 
     /// <summary>Applies <paramref name="plan"/>, writing the repaired file into <paramref name="output"/>.</summary>
     /// <param name="plan">A plan <see cref="Analyze"/> made, of a document unchanged since.</param>
@@ -96,7 +97,9 @@ public sealed class PdfRepairer : IPdfRepairer
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="plan"/> or <paramref name="output"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="output"/> does not write.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="plan"/> is not one <see cref="Analyze"/> made, or <paramref name="output"/> does not write.
+    /// </exception>
     /// <exception cref="ObjectDisposedException">The plan's document was disposed.</exception>
     /// <exception cref="InvalidOperationException">
     /// The plan's document changed since the plan was made; or a save or a validation runs on it; or the repair is a rebuild,
@@ -111,7 +114,7 @@ public sealed class PdfRepairer : IPdfRepairer
     /// <exception cref="PdfWriteException">The save cannot write the repaired document, as the save says.</exception>
     /// <exception cref="IOException">The output failed, or the file the document reads changed since it was read.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
-    public PdfRepairReport Apply(PdfRepairPlan plan, Stream output, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default)
+    public PdfRepairReport Apply(IPdfRepairPlan plan, Stream output, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(output);
 
@@ -120,7 +123,7 @@ public sealed class PdfRepairer : IPdfRepairer
             throw new ArgumentException("The stream does not write.", nameof(output));
         }
 
-        return ApplyUnder(plan, new OperationMonitor(progress, cancellationToken), (document, options, monitor) => document.SaveUnder(output, options, monitor));
+        return ApplyUnder(PdfRepairPlan.Of(plan), new OperationMonitor(progress, cancellationToken), (document, options, monitor) => document.SaveUnder(output, options, monitor));
     }
 
     /// <summary>Applies <paramref name="plan"/>, writing the repaired file at <paramref name="path"/>.</summary>
@@ -133,7 +136,10 @@ public sealed class PdfRepairer : IPdfRepairer
     /// <param name="cancellationToken">Cancels the repair.</param>
     /// <returns>What the repair changed, what it left alone and why, and what was lost.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="plan"/> or <paramref name="path"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="path"/> is empty, or names no file a file can be written beside.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="plan"/> is not one <see cref="Analyze"/> made, or <paramref name="path"/> is empty, or names no file a
+    /// file can be written beside.
+    /// </exception>
     /// <exception cref="ObjectDisposedException">The plan's document was disposed.</exception>
     /// <exception cref="InvalidOperationException">
     /// The plan's document changed since the plan was made; or a save or a validation runs on it; or the repair is a rebuild,
@@ -148,11 +154,14 @@ public sealed class PdfRepairer : IPdfRepairer
     /// <exception cref="PdfWriteException">The save cannot write the repaired document, as the save says.</exception>
     /// <exception cref="IOException">The file could not be written, or the file the document reads changed since it was read.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
-    public PdfRepairReport Apply(PdfRepairPlan plan, string path, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default)
+    public PdfRepairReport Apply(IPdfRepairPlan plan, string path, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
-        return ApplyUnder(plan, new OperationMonitor(progress, cancellationToken), (document, options, monitor) => document.SaveUnder(path, options, monitor));
+        return ApplyUnder(PdfRepairPlan.Of(plan), new OperationMonitor(progress, cancellationToken), (document, options, monitor) => document.SaveUnder(path, options, monitor));
     }
+
+    IPdfRepairPlan IPdfRepairer.Analyze(IPdfDocument document, IProgress<PdfProgress>? progress, CancellationToken cancellationToken) =>
+        Analyze(document, progress, cancellationToken);
 
     internal static PdfRepairPlan AnalyzeUnder(PdfDocument document, OperationMonitor monitor, PdfRepairMode mode = PdfRepairMode.Conservative)
     {

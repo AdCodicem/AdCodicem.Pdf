@@ -59,7 +59,7 @@ public sealed class CancellationTests
         string expected;
         string[] diagnostics;
 
-        using (var document = PdfDocument.Open(bytes))
+        using (var document = new PdfReader().Open(bytes))
         {
             before = [.. document.ObjectNumbers];
             expected = Json(Validator.ValidateUnder(document, default));
@@ -72,7 +72,7 @@ public sealed class CancellationTests
 
         for (var cancelAt = 1L; cancelAt <= checks; cancelAt++)
         {
-            using var document = PdfDocument.Open(bytes);
+            using var document = new PdfReader().Open(bytes);
             FluentActions.Invoking(() => Validator.ValidateUnder(document, new OperationMonitor(null, default, cancelAt)))
                 .Should().Throw<OperationCanceledException>($"the validation was canceled at its check {cancelAt}");
 
@@ -112,7 +112,7 @@ public sealed class CancellationTests
         var bytes = File(name);
         var expected = Uninterrupted(bytes);
         using var unused = new CancellationTokenSource();
-        using var counted = PdfDocument.Open(new CancelingSource(bytes, unused, 0), null, ownsSource: true);
+        using var counted = new PdfReader().Open(new CancelingSource(bytes, unused, 0), ownsSource: true);
         var source = (CancelingSource)counted.Source;
         var opened = source.Reads;
         Validator.Validate(counted);
@@ -122,7 +122,7 @@ public sealed class CancellationTests
         Check.One(Settings, Prop.ForAll(Gen.Choose(1, reads).ToArbitrary(), cancelAt =>
         {
             using var cancellation = new CancellationTokenSource();
-            using var document = PdfDocument.Open(new CancelingSource(bytes, cancellation, 0), null, ownsSource: true);
+            using var document = new PdfReader().Open(new CancelingSource(bytes, cancellation, 0), ownsSource: true);
             var canceling = (CancelingSource)document.Source;
             canceling.CancelAtRead = canceling.Reads + cancelAt;
             ValidateOrCancel(document, expected, progress: null, cancellation.Token);
@@ -138,7 +138,7 @@ public sealed class CancellationTests
     public void Each_walk_of_a_validation_answers_to_its_token(string walk)
     {
         // A Word document with object streams, fonts, an outline and links: every walk has something to visit.
-        using var document = PdfDocument.Open(Corpus.Read("vendor/opf-format-corpus/pdfmaker8-word-va-lms-process-reference.pdf"));
+        using var document = new PdfReader().Open(Corpus.Read("vendor/opf-format-corpus/pdfmaker8-word-va-lms-process-reference.pdf"));
         document.Reader.SettleIndex();
         var pages = PageTreeWalk.Run(document);
         var graph = ObjectGraph.Run(document, pages);
@@ -182,19 +182,19 @@ public sealed class CancellationTests
 
         try
         {
-            FluentActions.Invoking(() => PdfDocument.Open(path, cancellationToken: token)).Should().Throw<OperationCanceledException>();
-            FluentActions.Invoking(() => PdfDocument.Open(bytes, cancellationToken: token)).Should().Throw<OperationCanceledException>();
-            FluentActions.Invoking(() => PdfDocument.Open(new MemoryStream(bytes), cancellationToken: token)).Should().Throw<OperationCanceledException>();
+            FluentActions.Invoking(() => new PdfReader().Open(path, cancellationToken: token)).Should().Throw<OperationCanceledException>();
+            FluentActions.Invoking(() => new PdfReader().Open(bytes, cancellationToken: token)).Should().Throw<OperationCanceledException>();
+            FluentActions.Invoking(() => new PdfReader().Open(new MemoryStream(bytes), cancellationToken: token)).Should().Throw<OperationCanceledException>();
 
             var owned = new CancelingSource(bytes, cancellation, 0);
-            FluentActions.Invoking(() => PdfDocument.Open(owned, null, ownsSource: true, cancellationToken: token)).Should().Throw<OperationCanceledException>();
+            FluentActions.Invoking(() => new PdfReader().Open(owned, ownsSource: true, cancellationToken: token)).Should().Throw<OperationCanceledException>();
             owned.Disposed.Should().BeTrue();
 
             using var kept = new CancelingSource(bytes, cancellation, 0);
-            FluentActions.Invoking(() => PdfDocument.Open(kept, null, ownsSource: false, cancellationToken: token)).Should().Throw<OperationCanceledException>();
+            FluentActions.Invoking(() => new PdfReader().Open(kept, ownsSource: false, cancellationToken: token)).Should().Throw<OperationCanceledException>();
             kept.Disposed.Should().BeFalse();
 
-            using var document = PdfDocument.Open(bytes);
+            using var document = new PdfReader().Open(bytes);
             FluentActions.Invoking(() => Validator.Validate(document, cancellationToken: token)).Should().Throw<OperationCanceledException>();
             document.ObjectCount.Should().Be(4);
         }
@@ -211,16 +211,16 @@ public sealed class CancellationTests
     public void Opening_reports_each_stage_it_runs_from_its_start_to_its_end()
     {
         var sound = new ProgressRecorder();
-        PdfDocument.Open(File("sound"), progress: sound).Dispose();
+        new PdfReader().Open(File("sound"), progress: sound).Dispose();
         sound.Reports.Should().Equal(new PdfProgress(PdfProgressStage.Indexing, 0, -1), new PdfProgress(PdfProgressStage.Indexing, 1, 1));
 
         var updated = new ProgressRecorder();
-        PdfDocument.Open(File("updated"), progress: updated).Dispose();
+        new PdfReader().Open(File("updated"), progress: updated).Dispose();
         updated.Reports.Should().Equal(new PdfProgress(PdfProgressStage.Indexing, 0, -1), new PdfProgress(PdfProgressStage.Indexing, 3, 3));
 
         var bytes = File("no-xref");
         var rebuilt = new ProgressRecorder();
-        PdfDocument.Open(bytes, progress: rebuilt).Dispose();
+        new PdfReader().Open(bytes, progress: rebuilt).Dispose();
         rebuilt.Reports.Should().StartWith([new PdfProgress(PdfProgressStage.Indexing, 0, -1)]);
         rebuilt.Reports.Should().ContainInOrder(
             new PdfProgress(PdfProgressStage.Rebuilding, 0, bytes.Length), new PdfProgress(PdfProgressStage.Rebuilding, bytes.Length, bytes.Length));
@@ -235,7 +235,7 @@ public sealed class CancellationTests
         bytes[at + 5] = (byte)'X';
 
         var reports = new ProgressRecorder();
-        PdfDocument.Open(bytes, progress: reports).Dispose();
+        new PdfReader().Open(bytes, progress: reports).Dispose();
         var rebuilding = reports.Reports.Where(report => report.Stage == PdfProgressStage.Rebuilding).ToArray();
         rebuilding.Should().HaveCount(3);
         rebuilding[1].Completed.Should().BeInRange(1, bytes.Length - 1);
@@ -244,7 +244,7 @@ public sealed class CancellationTests
         using var cancellation = new CancellationTokenSource();
         var source = new CancelingSource(bytes, cancellation, 0);
         var canceling = new ProgressRecorder(cancellation: cancellation, cancelWhen: (_, report) => report.Stage == PdfProgressStage.Rebuilding);
-        FluentActions.Invoking(() => PdfDocument.Open(source, null, ownsSource: true, canceling, cancellation.Token))
+        FluentActions.Invoking(() => new PdfReader().Open(source, ownsSource: true, canceling, cancellation.Token))
             .Should().Throw<OperationCanceledException>();
         source.Disposed.Should().BeTrue();
         canceling.Reports[^1].Should().Be(new PdfProgress(PdfProgressStage.Rebuilding, 0, bytes.Length));
@@ -255,7 +255,7 @@ public sealed class CancellationTests
     {
         var reports = new ProgressRecorder();
 
-        using (var document = PdfDocument.Open(File("misplaced")))
+        using (var document = new PdfReader().Open(File("misplaced")))
         {
             Validator.Validate(document, reports);
         }
@@ -275,7 +275,7 @@ public sealed class CancellationTests
     {
         var reports = new ProgressRecorder();
 
-        using (var document = PdfDocument.Open(File("misplaced-large")))
+        using (var document = new PdfReader().Open(File("misplaced-large")))
         {
             Validator.Validate(document, reports);
         }
@@ -291,13 +291,13 @@ public sealed class CancellationTests
         var bytes = File("misplaced");
         long last;
 
-        using (var counted = PdfDocument.Open(new CancelingSource(bytes, cancellation, 0), null, ownsSource: true))
+        using (var counted = new PdfReader().Open(new CancelingSource(bytes, cancellation, 0), ownsSource: true))
         {
             _ = counted.GetObject(3);
             last = ((CancelingSource)counted.Source).Reads;
         }
 
-        using var document = PdfDocument.Open(new CancelingSource(bytes, cancellation, 0), null, ownsSource: true);
+        using var document = new PdfReader().Open(new CancelingSource(bytes, cancellation, 0), ownsSource: true);
         var source = (CancelingSource)document.Source;
 
         // A read sets the rebuild off under no operation; the source throws an OperationCanceledException of its own at the
@@ -318,7 +318,7 @@ public sealed class CancellationTests
         var bytes = File("misplaced");
         var expected = Uninterrupted(bytes);
         using var cancellation = new CancellationTokenSource();
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var canceling = new ProgressRecorder(cancellation: cancellation, cancelWhen: (_, report) => report.Stage == PdfProgressStage.Rebuilding);
         var taken = document.ObjectNumbers;
 
@@ -340,7 +340,7 @@ public sealed class CancellationTests
     {
         using var cancellation = new CancellationTokenSource();
         var reports = new ProgressRecorder();
-        using var document = PdfDocument.Open(File("misplaced"), progress: reports, cancellationToken: cancellation.Token);
+        using var document = new PdfReader().Open(File("misplaced"), progress: reports, cancellationToken: cancellation.Token);
         var opening = reports.Count;
         document.WasRepaired.Should().BeFalse();
         cancellation.Cancel();
@@ -362,9 +362,9 @@ public sealed class CancellationTests
         var bytes = File("updated");
         var token = TestContext.Current.CancellationToken;
 
-        using (var document = await PdfDocument.OpenAsync(new AsyncOnlyStream(bytes, seekable: false), cancellationToken: token))
+        using (var document = await new PdfReader().OpenAsync(new AsyncOnlyStream(bytes, seekable: false), cancellationToken: token))
         {
-            using var synchronous = PdfDocument.Open(bytes);
+            using var synchronous = new PdfReader().Open(bytes);
             document.ObjectCount.Should().Be(synchronous.ObjectCount);
         }
 
@@ -372,13 +372,13 @@ public sealed class CancellationTests
         var seekable = new AsyncOnlyStream(bytes, seekable: true) { Position = 100 };
         var reports = new ProgressRecorder();
 
-        using (var document = await PdfDocument.OpenAsync(seekable, progress: reports, cancellationToken: token))
+        using (var document = await new PdfReader().OpenAsync(seekable, progress: reports, cancellationToken: token))
         {
             document.Version.Should().Be("1.7");
             reports.Reports[^1].Should().Be(new PdfProgress(PdfProgressStage.Indexing, 3, 3));
         }
 
-        using (var document = await PdfDocument.OpenAsync(new MemoryStream(bytes, 0, bytes.Length, writable: false, publiclyVisible: true), cancellationToken: token))
+        using (var document = await new PdfReader().OpenAsync(new MemoryStream(bytes, 0, bytes.Length, writable: false, publiclyVisible: true), cancellationToken: token))
         {
             document.ObjectCount.Should().BeGreaterThan(0);
         }
@@ -391,13 +391,13 @@ public sealed class CancellationTests
         using var cancellation = new CancellationTokenSource();
         var stream = new AsyncOnlyStream(bytes, seekable: false, cancellation, cancelAtRead: 2);
 
-        await FluentActions.Awaiting(async () => await PdfDocument.OpenAsync(stream, cancellationToken: cancellation.Token))
+        await FluentActions.Awaiting(async () => await new PdfReader().OpenAsync(stream, cancellationToken: cancellation.Token))
             .Should().ThrowAsync<OperationCanceledException>();
         stream.AsyncReads.Should().BeLessThan(bytes.Length / 4096);
 
         using var before = new CancellationTokenSource();
         await before.CancelAsync();
-        await FluentActions.Awaiting(async () => await PdfDocument.OpenAsync(new MemoryStream(bytes), cancellationToken: before.Token))
+        await FluentActions.Awaiting(async () => await new PdfReader().OpenAsync(new MemoryStream(bytes), cancellationToken: before.Token))
             .Should().ThrowAsync<OperationCanceledException>();
     }
 
@@ -419,7 +419,7 @@ public sealed class CancellationTests
         static int Open(byte[] bytes, ProgressRecorder? reports, CancellationToken token)
         {
             reports?.Clear();
-            using var document = PdfDocument.Open(bytes, progress: reports, cancellationToken: token);
+            using var document = new PdfReader().Open(bytes, progress: reports, cancellationToken: token);
             return document.ObjectCount;
         }
     }
@@ -433,8 +433,8 @@ public sealed class CancellationTests
         using var cancellation = new CancellationTokenSource();
         var reports = new ProgressRecorder();
 
-        var without = Allocations.Least<PdfDocument, int>(() => PdfDocument.Open(bytes), document => Validate(document, null, default), out _, out _);
-        var with = Allocations.Least<PdfDocument, int>(() => PdfDocument.Open(bytes), document => Validate(document, reports, cancellation.Token), out _, out _);
+        var without = Allocations.Least<PdfDocument, int>(() => new PdfReader().Open(bytes), document => Validate(document, null, default), out _, out _);
+        var with = Allocations.Least<PdfDocument, int>(() => new PdfReader().Open(bytes), document => Validate(document, reports, cancellation.Token), out _, out _);
 
         with.Should().Be(without);
         reports.Count.Should().BeGreaterThan(0);
@@ -456,7 +456,7 @@ public sealed class CancellationTests
 
         try
         {
-            document = PdfDocument.Open(source, null, ownsSource: true, progress, token);
+            document = new PdfReader().Open(source, ownsSource: true, progress, token);
         }
         catch (OperationCanceledException)
         {
@@ -490,14 +490,14 @@ public sealed class CancellationTests
     {
         using var cancellation = new CancellationTokenSource();
         var source = new CancelingSource(bytes, cancellation, 0);
-        using var document = PdfDocument.Open(source, null, ownsSource: true);
+        using var document = new PdfReader().Open(source, ownsSource: true);
         return (source.Reads, document.ObjectCount);
     }
 
     /// <summary>The report an uninterrupted validation of a document fresh from <paramref name="bytes"/> gives, as JSON.</summary>
     private static string Uninterrupted(byte[] bytes)
     {
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         return Json(Validator.Validate(document));
     }
 

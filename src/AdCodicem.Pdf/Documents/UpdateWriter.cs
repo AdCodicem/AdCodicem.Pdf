@@ -211,7 +211,7 @@ internal sealed class UpdateWriter : IPdfReferenceMap
         // rebuild — but for those a signed revision it names by /Prev already places where the index does, which its chain
         // gives (#801).
         var newest = options.RewriteIndex ? null : NewestSection(reader);
-        var chain = options.RewriteIndex ? options.RewriteIndexBase : null;
+        var chain = options.RewriteIndex ? (PdfFileReader?)options.RewriteIndexBase : null;
         empty &= !options.RewriteIndex;
         var stream = newest is not null ? newest.Kind == XRefSectionKind.Stream
             : chain is not null ? ChainUsesStreams(reader, chain)

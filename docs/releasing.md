@@ -10,7 +10,8 @@ prefix; the font set's package followed on 2026-09-27, unclaimed that day too.
 
 | Package | Contents | Ships from |
 |---|---|---|
-| `AdCodicem.Pdf` | Object model, reader, validation and its structural profile; then writer, revisions, pages, fonts, logical structure | M01 |
+| `AdCodicem.Pdf.Abstractions` | The core's contracts: service interfaces, `IPdfDocument`, object model, options, reports and diagnostics ([ADR 64](adr/0064-every-service-is-an-interface-and-an-implementation.md)) | M06 |
+| `AdCodicem.Pdf` | The core's implementation: reader, validation and its structural profile, repair; then writer, revisions, pages, fonts, logical structure | M01 |
 | `AdCodicem.Pdf.Tool` | The command-line tool | M06 |
 | `AdCodicem.Pdf.Fonts` | The OFL font set — Liberation Sans, Serif and Mono — as WOFF2 | M08 |
 | `AdCodicem.Pdf.Barcodes` | Vector barcodes and payment codes | M10 |
@@ -116,8 +117,11 @@ test, benchmark, sample or tool project is restored in the job whose output is p
 restores one package, 2.7 MB (`Microsoft.NET.ILLink.Tasks`, which the SDK adds for trimming); the whole
 solution restored 71, 610 MB, iText, PDFsharp, Testcontainers and BenchmarkDotNet among them. A solution
 filter cannot glob, so `ci.yml` checks on every pull request that every packable project under `src/` is
-packed (`.github/scripts/package-ids.sh`, `verify-packages.sh`), and that the core's nuspec declares no
-dependency (invariant 1).
+packed (`.github/scripts/package-ids.sh`, `verify-packages.sh`), and that the core's nuspecs declare no
+dependency but the abstractions (invariant 1): `AdCodicem.Pdf.Abstractions` none, `AdCodicem.Pdf` the abstractions
+alone, at exactly its own version. Each package shows the other its internals (ADR 64), so the core's project
+reference is marked `ExactVersion`, which a target of its project turns into a bracketed version in the nuspec: NuGet
+writes a project reference as a minimum otherwise.
 
 The command-line tool, `AdCodicem.Pdf.Tool` (M06), is one of them: `PackAsTool` makes its package a .NET tool, which
 installs the command `adpdf` and depends on the core it was packed with. Its Native AOT binaries — `linux-x64`,

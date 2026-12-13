@@ -37,7 +37,7 @@ public class CrossReferenceChainTests
         // which way the section was found, a count of one in the singular (#241).
         var (file, original) = Updated(prevError: error);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         ReadsWhole(document);
         document.WasRepaired.Should().BeFalse();
@@ -57,7 +57,7 @@ public class CrossReferenceChainTests
         // section is reported at opening; the index is rebuilt only when an object it alone indexed is asked for.
         var (file, _) = Updated(prevAt: Offset.FirstObject);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.WasRepaired.Should().BeFalse("nothing asked yet for what the missing section indexed");
         var report = document.Diagnostics.Should().ContainSingle().Which;
@@ -91,7 +91,7 @@ public class CrossReferenceChainTests
         // the offset: one shift was found near the start, and missing past it (#197).
         var named = section - distance;
 
-        using var document = PdfDocument.Open(NearbyFiles.UpdateNamingItsOriginal(section, named));
+        using var document = new PdfReader().Open(NearbyFiles.UpdateNamingItsOriginal(section, named));
 
         var report = document.Diagnostics.Should().ContainSingle().Which;
 
@@ -131,7 +131,7 @@ public class CrossReferenceChainTests
         const long Section = 700;
         var named = Section + before;
 
-        using var document = PdfDocument.Open(NearbyFiles.UpdateNamingItsOriginal(Section, named, stream));
+        using var document = new PdfReader().Open(NearbyFiles.UpdateNamingItsOriginal(Section, named, stream));
 
         var report = document.Diagnostics.Should().ContainSingle().Which;
         report.Code.Should().Be(nearby ? PdfDiagnosticCodes.XRefOffsetAdjusted : PdfDiagnosticCodes.XRefSectionMissing);
@@ -159,7 +159,7 @@ public class CrossReferenceChainTests
         // was once no place to look for a section, and the section missing.
         const long Section = 700;
 
-        using var document = PdfDocument.Open(NearbyFiles.UpdateNamingItsOriginal(Section, Section + 2, 7, streamHeader: header));
+        using var document = new PdfReader().Open(NearbyFiles.UpdateNamingItsOriginal(Section, Section + 2, 7, streamHeader: header));
 
         var report = document.Diagnostics.Should().ContainSingle().Which;
         report.Code.Should().Be(PdfDiagnosticCodes.XRefOffsetAdjusted);
@@ -178,7 +178,7 @@ public class CrossReferenceChainTests
         // its 4 (#197). The section is missing.
         const string Junk = "14 0 obj\n<< /Type /XRef /Size 15 /W [1 4 2] /Index [14 1] /Length 7 >>\nstream\n\u0001\0\0\0\0\0\0\nendstream\nendobj\n";
 
-        using var document = PdfDocument.Open(NearbyFiles.UpdateNamingItsOriginal(1700, 513 - Junk.Length, junk: Junk));
+        using var document = new PdfReader().Open(NearbyFiles.UpdateNamingItsOriginal(1700, 513 - Junk.Length, junk: Junk));
 
         document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefSectionMissing)
             .Which.Position.Should().Be(513);
@@ -211,7 +211,7 @@ public class CrossReferenceChainTests
             CultureInfo.InvariantCulture,
             $"xref\n1 1\n{update:D10} 00000 n\r\ntrailer\n<< /Size 3 /Root 1 0 R /Prev {keyword + past} >>\nstartxref\n{table}\n%%EOF\n"));
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         var report = document.Diagnostics.Should().ContainSingle().Which;
         report.Code.Should().Be(PdfDiagnosticCodes.XRefSectionMissing);
@@ -224,7 +224,7 @@ public class CrossReferenceChainTests
         var (file, _) = Updated(prevAt: Offset.PastTheEnd);
         var naming = Encoding.Latin1.GetString(file).LastIndexOf("\nxref", StringComparison.Ordinal) + 1;
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = document.Diagnostics.Should().ContainSingle().Which;
         report.Code.Should().Be(PdfDiagnosticCodes.XRefSectionMissing);
@@ -244,7 +244,7 @@ public class CrossReferenceChainTests
         var text = original.Insert(trailerEnd, " /XRefStm 99999999");
         var naming = text.LastIndexOf("\nxref", StringComparison.Ordinal) + 1;
 
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text));
+        using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(text));
 
         var report = document.Diagnostics.Should().ContainSingle().Which;
         report.Code.Should().Be(PdfDiagnosticCodes.XRefSectionMissing);
@@ -258,7 +258,7 @@ public class CrossReferenceChainTests
         // The reader says why it rebuilds the whole index, at the startxref keyword, the offset lying outside the file (#323).
         var file = PdfTemplate.Build(PdfTemplate.Sound.Replace("{xref:1}", "99999999", StringComparison.Ordinal));
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCodes.XRefSectionMissing, PdfDiagnosticCodes.XRefRebuilt);
         document.Diagnostics[0].Position.Should().Be(PdfTemplate.OffsetOf(file, "startxref"));
@@ -282,7 +282,7 @@ public class CrossReferenceChainTests
         byte[] prefixed = [.. Encoding.ASCII.GetBytes(new string('j', 101) + "\n"), .. looping];
         var section = Encoding.Latin1.GetString(prefixed).LastIndexOf("\nxref", StringComparison.Ordinal) + 1;
 
-        using var document = PdfDocument.Open(prefixed);
+        using var document = new PdfReader().Open(prefixed);
 
         var cycle = document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.XRefChainCycle).Which;
         cycle.Position.Should().Be(section);
@@ -306,7 +306,7 @@ public class CrossReferenceChainTests
             CultureInfo.InvariantCulture,
             $"xref\n0 1\n0000000000 65535 f\r\ntrailer\n<< /Size 8 /Root 1 0 R /Prev {section} /XRefStm 99999999 >>\nstartxref\n{text.Length}\n%%EOF\n");
 
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text));
+        using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(text));
 
         var cycle = document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.XRefChainCycle).Which;
         cycle.Position.Should().Be(section);
@@ -321,7 +321,7 @@ public class CrossReferenceChainTests
         // The newest section names the older through /Prev, and the older names the newest back.
         var (file, newest, older) = Looping();
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var cycle = document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.XRefChainCycle).Which;
         cycle.Position.Should().Be(newest).And.NotBe(older);
@@ -341,8 +341,8 @@ public class CrossReferenceChainTests
         var (missing, _) = Updated(prevAt: Offset.FirstObject);
         missing = [.. "junk\n"u8, .. missing];
 
-        using var first = PdfDocument.Open(unreadable);
-        using var second = PdfDocument.Open(missing);
+        using var first = new PdfReader().Open(unreadable);
+        using var second = new PdfReader().Open(missing);
 
         first.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.XRefSectionUnreadable).Which.Position.Should().Be(original + 5);
         second.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.XRefSectionMissing).Which.Position.Should().Be(FirstObjectOffset + 5);
@@ -357,7 +357,7 @@ public class CrossReferenceChainTests
         var text = "junk\n" + Encoding.Latin1.GetString(file).Replace("/Prev 99999999", "/Prev 9223372036854775807", StringComparison.Ordinal);
         var naming = text.LastIndexOf("\nxref", StringComparison.Ordinal) + 1;
 
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text));
+        using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(text));
 
         document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.XRefSectionMissing).Which.Position.Should().Be(naming);
     }
@@ -371,7 +371,7 @@ public class CrossReferenceChainTests
         file = Encoding.Latin1.GetBytes(text.Replace("/Prev 99999999", "/Prev " + file.Length.ToString("D8", CultureInfo.InvariantCulture), StringComparison.Ordinal));
         var naming = text.LastIndexOf("\nxref", StringComparison.Ordinal) + 1;
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = document.Diagnostics.Should().ContainSingle().Which;
         report.Code.Should().Be(PdfDiagnosticCodes.XRefSectionMissing);
@@ -389,7 +389,7 @@ public class CrossReferenceChainTests
         // one section. The /XRefStm is read where it names, and is missing, no cross-reference stream lying near it; the
         // /Prev names a section outside the file, missing too (#156).
         var (file, newest, marker) = HybridFiles.NamingTheEndOfTheFile();
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Offset, section.Padding)).Skip(1).Should().Equal(
             ("/XRefStm", XRefSectionState.NotFound, marker, "%%EOF\n".Length),
@@ -411,7 +411,7 @@ public class CrossReferenceChainTests
             Invariant($"/Prev {built.Length:D10} /XRefStm {marker:D10}"),
             Invariant($"/Prev {marker:D10} /XRefStm {built.Length:D10}"),
             StringComparison.Ordinal));
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Offset, section.Padding)).Skip(1).Should().Equal(
             ("/XRefStm", XRefSectionState.NotFound, file.Length, 0),
@@ -428,7 +428,7 @@ public class CrossReferenceChainTests
         // and the chain still reaches the original section through /Prev: nothing it indexes needs a rebuild.
         var (file, _) = Updated(xrefStm: XRefStm.Nowhere);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         ReadsWhole(document);
         document.WasRepaired.Should().BeFalse();
@@ -450,7 +450,7 @@ public class CrossReferenceChainTests
         trailer.Should().BeGreaterThan((int)original, "the original's trailer comes first");
         file = Encoding.Latin1.GetBytes(string.Concat(text.AsSpan(0, trailer), "/Bad 1 ", text.AsSpan(trailer + 7)));
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = document.Diagnostics.Should().ContainSingle().Which;
         report.Code.Should().Be(PdfDiagnosticCodes.XRefSectionUnreadable);
@@ -473,7 +473,7 @@ public class CrossReferenceChainTests
         var trailer = text.IndexOf("trailer", StringComparison.Ordinal);
         file = Encoding.Latin1.GetBytes(string.Concat(text.AsSpan(0, trailer), "tr\u001Biler", text.AsSpan(trailer + 7)));
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.XRefSectionUnreadable).Which.Message.Should().StartWith(
             string.Create(
@@ -494,7 +494,7 @@ public class CrossReferenceChainTests
         var trailer = first ? text.LastIndexOf("trailer", StringComparison.Ordinal) : text.IndexOf("trailer", StringComparison.Ordinal);
         var file = Encoding.Latin1.GetBytes(string.Concat(text.AsSpan(0, trailer), "       ", text.AsSpan(trailer + 7)));
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var sections = document.Reader.Structure.Sections;
         sections.Should().HaveCount(2);
@@ -527,7 +527,7 @@ public class CrossReferenceChainTests
         var file = PdfTemplate.Build(PartialFiles.MiddleTrailer(trailer));
         var middle = PdfTemplate.OffsetOf(file, "xref\n3 1");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Select(d => (d.Code, d.Position, d.Message)).Should().Equal(
             said is null
@@ -564,7 +564,7 @@ public class CrossReferenceChainTests
         var file = PdfTemplate.Build(PartialFiles.FirstTrailer(rows, trailer));
         var table = StartXRef(file);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var codes = document.Diagnostics.Select(d => d.Code).ToList();
         codes.Count(code => code == PdfDiagnosticCodes.XRefSectionUnreadable).Should().Be(said is null ? 0 : 1);
@@ -594,7 +594,7 @@ public class CrossReferenceChainTests
         var table = StartXRef(file);
         var junk = PdfTemplate.OffsetOf(file, "junk");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.XRefSectionUnreadable).Which.Message.Should().Be(Invariant(
             $"The cross-reference table startxref names at offset {table} was read only in part: the row for object 4, at offset {junk}, is not an offset, a generation and n or f, and its trailer keyword is followed by no dictionary; the rows read were kept, and what only the rest of that subsection, or the sections its trailer would name, index is looked for by rebuilding the index."));
@@ -614,7 +614,7 @@ public class CrossReferenceChainTests
         // writes too, and the rebuild serves the new one, as it serves object 3 (#322).
         var (file, update) = PartialFiles.BlankedSubsectionOverOlderRows(blanked, trailer);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Where(d => d.Code == PdfDiagnosticCodes.XRefSectionUnreadable).Select(d => d.Message).Should().Equal(
             read is null
@@ -643,7 +643,7 @@ public class CrossReferenceChainTests
         var file = PdfTemplate.Build(PartialFiles.BeforeTrailerKeyword(between));
         var limits = sectionLength > 0 ? PdfReaderLimits.Default with { MaxXRefSectionLength = sectionLength } : PdfReaderLimits.Default;
 
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
         document.Diagnostics.Select(d => d.Code).Should().Equal(codes);
         document.Reader.Structure.Sections.Should().ContainSingle().Which.Fault.Should().Be(stray is null
@@ -660,7 +660,7 @@ public class CrossReferenceChainTests
         // oldest table: the table cannot be read for the dictionary, and is read on past it to the keyword's (#375).
         var file = PdfTemplate.Build(PartialFiles.MiddleTrailer("<< /Size 5 /Stray true >>\ntrailer\n<< /Size 5 /Kept true /Prev {xref:1} >>"));
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => section.State).Should().Equal(
             XRefSectionState.Read, XRefSectionState.Malformed, XRefSectionState.Read);
@@ -681,7 +681,7 @@ public class CrossReferenceChainTests
         var file = PdfTemplate.Build(PartialFiles.BeforeTrailerKeyword("<< /Size 8 /Root 3 0 R /Pad (" + new string('x', pad) + ") >>" + gap));
         var dictionary = PdfTemplate.OffsetOf(file, "<< /Size 8 /Root 3");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         (PdfTemplate.OffsetOf(file, "trailer") - dictionary).Should().Be(root == 1 ? 64 * 1024 : (64 * 1024) + 1);
         document.Trailer.GetRaw(PdfName.Root).Should().BeOfType<PdfReference>().Which.Id.Number.Should().Be(root);
@@ -698,7 +698,7 @@ public class CrossReferenceChainTests
         var dictionary = PdfTemplate.OffsetOf(file, "<< /Size 8 /Root 3");
         var source = new ReadRecordingSource(file);
 
-        using (PdfDocument.Open(source, options: null, ownsSource: true))
+        using (new PdfReader().Open(source, ownsSource: true))
         {
         }
 
@@ -714,7 +714,7 @@ public class CrossReferenceChainTests
         var file = PdfTemplate.Build(PdfTemplate.Sound[..PdfTemplate.Sound.IndexOf("xref\n", StringComparison.Ordinal)] +
             "startxref\n{xref:1}\n%%EOF\nxref\n0 4\n{free}\n{row:1}\n{row:2}\n{row:3}\n<< /Size 4 /Root 1 0 R >>\ntrailer");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var section = document.Reader.Structure.Sections.Should().ContainSingle().Which;
         section.Fault.Should().Be(Invariant(
@@ -730,7 +730,7 @@ public class CrossReferenceChainTests
         var file = PdfTemplate.Build(PdfTemplate.Sound[..PdfTemplate.Sound.IndexOf("xref\n", StringComparison.Ordinal)] +
             "xref\ntrailer\n[ /Size 4 /Root 1 0 R ]\nstartxref\n{xref:1}\n%%EOF\n");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Select(d => d.Code).Should().StartWith(
             [PdfDiagnosticCodes.XRefSectionEmpty, PdfDiagnosticCodes.XRefSectionUnreadable, PdfDiagnosticCodes.XRefRebuilt]);
@@ -764,7 +764,7 @@ public class CrossReferenceChainTests
             ? said.Replace("{junk}", Invariant($"{PdfTemplate.OffsetOf(file, "junk")}"), StringComparison.Ordinal)
             : said;
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Where(d => d.Code == PdfDiagnosticCodes.XRefSectionUnreadable).Select(d => (d.Position, d.Message)).Should().Equal(
             (table, Invariant($"The cross-reference table startxref names at offset {table} was read only in part: {fault}")));
@@ -784,7 +784,7 @@ public class CrossReferenceChainTests
         var file = PdfTemplate.Build(PartialFiles.FirstTrailer(rows, trailer));
         var table = StartXRef(file);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections[0].NoSubsection.Should().Be(follows is not null);
         document.Diagnostics.Where(d => d.Code == PdfDiagnosticCodes.XRefSectionEmpty).Select(d => (d.Position, d.Message)).Should().Equal(
@@ -806,7 +806,7 @@ public class CrossReferenceChainTests
         var unreadable = (PdfDiagnosticCodes.XRefSectionUnreadable, table, Invariant(
             $"The cross-reference table /Prev names at offset {table + into}, found at offset {table}, was read only in part: its trailer keyword is followed by no dictionary; {(rowed ? "the rows read were kept" : "it read no row")}, and what only the sections its trailer would name index is looked for by rebuilding the index."));
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Where(d => d.Code is PdfDiagnosticCodes.XRefSectionEmpty or PdfDiagnosticCodes.XRefSectionUnreadable)
             .Select(d => (d.Code, d.Position, d.Message)).Should().Equal(
@@ -825,7 +825,7 @@ public class CrossReferenceChainTests
         var (file, table, _) = HybridFiles.NamingATableThatLosesItsTrailerAndPrevFallingInsideItsKeyword(rowed: true, into: 2, lost: "junk junk junk\n");
         var junk = PdfTemplate.OffsetOf(file, "junk");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Where(d => d.Code == PdfDiagnosticCodes.XRefSectionUnreadable).Select(d => (d.Position, d.Message)).Should().Equal((
             table,
@@ -846,7 +846,7 @@ public class CrossReferenceChainTests
         var (file, table) = HybridFiles.TableOverItsOwnStream(count, after, keyword);
         var fault = at is null ? said : said.Replace("{at}", Invariant($"{PdfTemplate.OffsetOf(file, at)}"), StringComparison.Ordinal);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Select(d => (d.Code, d.Position, d.Message)).Should().Equal((
             PdfDiagnosticCodes.XRefSectionUnreadable,
@@ -871,7 +871,7 @@ public class CrossReferenceChainTests
             ? fault.Replace("{foo}", Invariant($"{PdfTemplate.OffsetOf(file, "foo")}"), StringComparison.Ordinal)
             : fault;
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Select(d => d.Code).Should().StartWith([PdfDiagnosticCodes.XRefSectionUnreadable, PdfDiagnosticCodes.XRefRebuilt]);
         document.Diagnostics.Count(d => d.Code == PdfDiagnosticCodes.XRefSectionUnreadable).Should().Be(1);
@@ -888,7 +888,7 @@ public class CrossReferenceChainTests
         var file = PdfTemplate.Build(PdfTemplate.Sound.Replace("{xref:1}", "{off:1}", StringComparison.Ordinal));
         var catalog = PdfTemplate.OffsetOf(file, "1 0 obj");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Select(d => (d.Code, d.Position)).Should().Equal(
             (PdfDiagnosticCodes.XRefSectionMissing, catalog), (PdfDiagnosticCodes.XRefRebuilt, -1L));
@@ -906,7 +906,7 @@ public class CrossReferenceChainTests
         widths.Should().BeGreaterThan((int)original, "the original's stream comes first");
         file = Encoding.Latin1.GetBytes(string.Concat(text.AsSpan(0, widths), "/W[1 -4 2]", text.AsSpan(widths + 10)));
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = document.Diagnostics.Should().ContainSingle().Which;
         report.Code.Should().Be(PdfDiagnosticCodes.XRefSectionUnreadable);
@@ -926,7 +926,7 @@ public class CrossReferenceChainTests
         var (file, stream) = Updated(xrefStm: XRefStm.Present);
         file = Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(file).Replace("/W [1 4 2]", "/W [1 4]  ", StringComparison.Ordinal));
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = document.Diagnostics.Should().ContainSingle().Which;
         report.Code.Should().Be(PdfDiagnosticCodes.XRefSectionUnreadable);
@@ -955,7 +955,7 @@ public class CrossReferenceChainTests
         var (sound, _, _, _) = LostStreamFiles.ThreeRevisions(LostStreamFiles.Unreadable.Replace("/W [1 -4 2]", "/W [1 4 2]", StringComparison.Ordinal));
         var (file, oldest, stream, newest) = LostStreamFiles.ThreeRevisions(LostStreamFiles.Unreadable.Replace("/W [1 -4 2]", widths, StringComparison.Ordinal));
 
-        using (var whole = PdfDocument.Open(sound))
+        using (var whole = new PdfReader().Open(sound))
         {
             whole.Diagnostics.Should().BeEmpty();
             Text(whole, 3).Should().Be("only in the oldest");
@@ -963,7 +963,7 @@ public class CrossReferenceChainTests
             whole.WasRepaired.Should().BeFalse();
         }
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = document.Diagnostics.Should().ContainSingle().Which;
         report.Code.Should().Be(PdfDiagnosticCodes.XRefSectionUnreadable);
@@ -1003,7 +1003,7 @@ public class CrossReferenceChainTests
         var (file, oldest, stream, newest) = LostStreamFiles.ThreeRevisions(
             "/Type /XRef /Size 9 /Index [4 2 7 1] /W [1 4 2] /Filter " + filter, written: new string('x', 21));
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(decoding, PdfDiagnosticCodes.XRefSectionUnreadable);
         document.Diagnostics[1].Message.Should().Be(string.Create(
@@ -1035,7 +1035,7 @@ public class CrossReferenceChainTests
         var (file, oldest, stream, newest) = LostStreamFiles.ThreeRevisions(
             "/Type /XRef /Size 9 /Index [4 2 7 1] /W [1 4 2] /Filter /FlateDecode", written: new string('x', 21), namedShortBy: -3);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(
             PdfDiagnosticCodes.FilterFailed, PdfDiagnosticCodes.XRefOffsetAdjusted, PdfDiagnosticCodes.XRefSectionUnreadable);
@@ -1080,7 +1080,7 @@ public class CrossReferenceChainTests
         var named = stream - namedShortBy;
         (named - oldest).Should().BeLessThan(PdfFileReader.NearbySearchRadius, "the oldest table lies within reach of the search");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(
             decoding, PdfDiagnosticCodes.XRefOffsetAdjusted, PdfDiagnosticCodes.XRefSectionUnreadable);
@@ -1110,7 +1110,7 @@ public class CrossReferenceChainTests
         var (file, oldest, stream, _) = LostStreamFiles.ThreeRevisions(
             "/Type /XRef /Size 9 /Index [4 2 7 1] /W [1 4 2] /Filter /Foo", before: 0, namedShortBy: -3, written: new string('x', 21), header: header);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCodes.XRefOffsetAdjusted);
         document.Diagnostics[0].Message.Should().Be(Invariant(
@@ -1154,7 +1154,7 @@ public class CrossReferenceChainTests
             entries, prev: (at + 30).ToString(CultureInfo.InvariantCulture), before: 0, namedShortBy: -into, written: written, header: header);
         var named = stream + into;
         var data = stream + file.AsSpan((int)stream).IndexOf("\nstream\n"u8) + 8;
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.State, section.Kind, section.Offset)).Should().Equal(
             (XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -1202,7 +1202,7 @@ public class CrossReferenceChainTests
         var at = LostStreamFiles.ThreeRevisions(Readable, before: 0, header: header).Stream;
         var (file, oldest, stream, newest) = LostStreamFiles.ThreeRevisions(
             Readable, prev: (at + 30).ToString(CultureInfo.InvariantCulture), before: 0, namedShortBy: -into, header: header);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.State, section.Kind, section.Offset)).Should().Equal(
             (XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -1239,7 +1239,7 @@ public class CrossReferenceChainTests
             prev: (at + PdfFileReader.NearbySearchRadius).ToString(CultureInfo.InvariantCulture), namedShortBy: -into, header: header);
         var named = stream + into;
         var missing = stream + PdfFileReader.NearbySearchRadius;
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.State, section.Kind, section.Offset)).Should().Equal(
             (XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -1296,7 +1296,7 @@ public class CrossReferenceChainTests
             entries, prev: (at + past).ToString(CultureInfo.InvariantCulture), namedShortBy: -into, header: header);
         var named = stream + into;
         var missing = stream + past;
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.State, section.Kind, section.Offset)).Should().Equal(
             (XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -1391,7 +1391,7 @@ public class CrossReferenceChainTests
             entries, prev: (at + past).ToString(CultureInfo.InvariantCulture), before: before, namedShortBy: -into, header: header);
         var named = stream + into;
         var missing = stream + past;
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.State, section.Kind, section.Offset)).Should().Equal(
             (XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -1437,7 +1437,7 @@ public class CrossReferenceChainTests
             entries, prev: (at + past).ToString(CultureInfo.InvariantCulture), before: before, namedShortBy: -1, header: "-+5 0 %c\nobj");
         var named = stream + 1;
         var missing = stream + past;
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.State, section.Kind, section.Offset)).Should().Equal(
             (XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -1478,7 +1478,7 @@ public class CrossReferenceChainTests
         // stream unreadable. What decoding met is reported once.
         var (file, _, stream) = UndecodedStreamFiles.OverAnOlderTable(filter, data);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.Offset, section.State, section.Fault)).Should().Equal(
             (stream, XRefSectionState.Malformed, "its data could not be decoded"));
@@ -1505,7 +1505,7 @@ public class CrossReferenceChainTests
         // nothing. Only data that filters decode nothing of holds no rows (#221).
         var (file, _, _) = UndecodedStreamFiles.OverAnOlderTable(string.Empty, "\0xxxxxx");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Should().BeEmpty();
         document.GetObject(new PdfObjectId(3)).Should().BeSameAs(PdfNull.Instance);
@@ -1525,7 +1525,7 @@ public class CrossReferenceChainTests
         // the rebuild, which keeps the last definition the file writes, serves the new revision.
         var (file, _, _) = UndecodedStreamFiles.UpdateInZlibData(damagedAt);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         Text(document, 4).Should().Be("new four");
         document.WasRepaired.Should().Be(damagedAt is not null);
@@ -1545,7 +1545,7 @@ public class CrossReferenceChainTests
         // gives /Root (#154): the validator says only what made the stream unreadable.
         var (file, stream) = UndecodedStreamFiles.AloneInDamagedZlibData();
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(
             PdfDiagnosticCodes.FilterFailed, PdfDiagnosticCodes.XRefSectionUnreadable, PdfDiagnosticCodes.XRefRebuilt);
@@ -1572,7 +1572,7 @@ public class CrossReferenceChainTests
         // and the rebuild serves object 3's new revision. What decoding met is reported once.
         var (file, stream) = UndecodedStreamFiles.NamedByTables(naming);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         string.Join(' ', document.Diagnostics.Select(diagnostic => diagnostic.Code)).Should().Be(codes);
         document.Diagnostics.Single(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefSectionUnreadable).Message.Should().StartWith(
@@ -1598,7 +1598,7 @@ public class CrossReferenceChainTests
         // rebuilding the index, which keeps the last definition the file writes, whatever was read before (#208).
         var (file, _, _, _) = LostStreamFiles.ThreeRevisions();
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Should().HaveCount(3, "the chain goes on past the stream");
 
@@ -1625,7 +1625,7 @@ public class CrossReferenceChainTests
         // for by rebuilding the index, and not that none of the rows read before its fault stands, as a table does (#210).
         var file = LostStreamFiles.Chain(2, rows: 5, objects: [], s => s == 0 ? [(-1L, 1L)] : [(3L, 2L)]);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var lost = document.Diagnostics.Where(d => d.Code == PdfDiagnosticCodes.XRefSectionUnreadable).ToList();
         lost.Should().HaveCount(2);
@@ -1652,7 +1652,7 @@ public class CrossReferenceChainTests
         var (file, oldest, stream, _) = LostStreamFiles.ThreeRevisions(
             LostStreamFiles.Unreadable.Replace("/Index [4 2 7 1]", index, StringComparison.Ordinal), nine: nine);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics[0].Message.Should().EndWith(
             "The chain goes on through its /Prev; every object no section read before it indexes is looked for by rebuilding the index, rather than taken from an older section's rows.");
@@ -1682,7 +1682,7 @@ public class CrossReferenceChainTests
             LostStreamFiles.Unreadable.Replace("/Size 9 /Index [4 2 7 1]", size, StringComparison.Ordinal),
             nine: size.Contains(" R", StringComparison.Ordinal) ? "8" : null);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Should().HaveCount(3);
         document.Reader.ChainIndex!.CopyNumbers().Should().BeEquivalentTo(standing);
@@ -1703,7 +1703,7 @@ public class CrossReferenceChainTests
             LostStreamFiles.Unreadable.Replace("/Size 9 /Index [4 2 7 1]", numbering, StringComparison.Ordinal),
             nine: numbering.Contains(" R", StringComparison.Ordinal) ? "9" : null);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Should().HaveCount(3);
         document.Reader.ChainIndex!.CopyNumbers().Should().BeEquivalentTo(standing);
@@ -1727,7 +1727,7 @@ public class CrossReferenceChainTests
             objects: [100, 101, 100 + (2 * streams * each) - 2, 100 + (2 * streams * each) - 1],
             s => Enumerable.Range(0, each).Select(i => (100L + (2 * s) + (2L * streams * i), 1L)));
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var index = document.Reader.ChainIndex!;
         index.TryGet(3, out _).Should().Be(!every, "object 3 is no stream's");
@@ -1751,7 +1751,7 @@ public class CrossReferenceChainTests
             : Enumerable.Range(0, 4096).Select(i => (100L + (2L * i), 1L)).Prepend((7L, 0L));
         var file = LostStreamFiles.Chain(1, rows: 100 + (2 * 5000), objects: [7, 99, 5100], _ => subsections);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var index = document.Reader.ChainIndex!;
         index.TryGet(3, out _).Should().BeTrue();
@@ -1780,7 +1780,7 @@ public class CrossReferenceChainTests
                 objects: [.. Enumerable.Range(4, 66)],
                 s => declared[s].Length == 0 ? [(3, 0)] : declared[s]);
 
-            using var document = PdfDocument.Open(file);
+            using var document = new PdfReader().Open(file);
             var index = document.Reader.ChainIndex!;
 
             for (var number = 3; number < 70; number++)
@@ -1805,7 +1805,7 @@ public class CrossReferenceChainTests
             (LostStreamFiles.ThreeRevisions(LostStreamFiles.Unreadable.Replace("/Type /XRef ", string.Empty, StringComparison.Ordinal)).File, "its /W gives a field a negative width"),
         })
         {
-            using var document = PdfDocument.Open(file);
+            using var document = new PdfReader().Open(file);
 
             document.Reader.Structure.Sections.Should().HaveCount(2);
             document.Reader.Structure.Sections[1].PreviousHandedOn.Should().BeFalse();
@@ -1823,7 +1823,7 @@ public class CrossReferenceChainTests
         var (file, _, stream, _) = LostStreamFiles.ThreeRevisions(
             LostStreamFiles.Unreadable.Replace("/W [1 -4 2]", "/W 9 0 R", StringComparison.Ordinal), nine: "%" + new string('-', 2000) + "\n[1 4 2]");
 
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } }).Open(file);
 
         document.Diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCodes.LimitObject);
         document.Reader.Structure.Sections.Should().HaveCount(2);
@@ -1840,7 +1840,7 @@ public class CrossReferenceChainTests
         // before a guard (#208).
         var (file, oldest, stream, _) = LostStreamFiles.ThreeRevisions();
 
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 2 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 2 } }).Open(file);
 
         document.Diagnostics.Select(d => d.Code).Should().StartWith([PdfDiagnosticCodes.XRefSectionUnreadable, PdfDiagnosticCodes.LimitXRefSectionCount]);
         document.Diagnostics[0].Position.Should().Be(stream);
@@ -1859,7 +1859,7 @@ public class CrossReferenceChainTests
         var oldest = LostStreamFiles.ThreeRevisions().Oldest;
         var (file, _, stream, _) = LostStreamFiles.ThreeRevisions(prev: (oldest + error).ToString(CultureInfo.InvariantCulture));
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCodes.XRefSectionUnreadable, PdfDiagnosticCodes.XRefOffsetAdjusted);
         document.Diagnostics[1].Message.Should().Be(string.Create(
@@ -1882,7 +1882,7 @@ public class CrossReferenceChainTests
         var looped = newest ? at : stream;
         looped.Should().Be(newest ? named : stream, "the newest table lies where it lay with the stream naming itself");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Select(d => d.Code).Should().StartWith([PdfDiagnosticCodes.XRefSectionUnreadable, PdfDiagnosticCodes.XRefChainCycle]);
         document.Diagnostics[1].Message.Should().Be(string.Create(
@@ -1910,8 +1910,8 @@ public class CrossReferenceChainTests
         var (file, _, stream, _) = LostStreamFiles.ThreeRevisions(
             prev: prev, nine: prev == "9 0 R" ? "%" + new string('-', 2000) + "\n" + oldest.ToString(CultureInfo.InvariantCulture) : null);
 
-        using var document = PdfDocument.Open(
-            file, prev == "9 0 R" ? new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } } : null);
+        using var document = new PdfReader(prev == "9 0 R" ? new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } } : null).Open(
+            file);
 
         var lost = document.Diagnostics[0];
         lost.Code.Should().Be(PdfDiagnosticCodes.XRefSectionUnreadable);
@@ -1942,7 +1942,7 @@ public class CrossReferenceChainTests
         var (file, malformed, update) = NearbyFiles.MalformedTableUnderAnUpdate(gap, junk);
         var name = PdfTemplate.OffsetOf(file, "/Bad");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = document.Diagnostics.Should().ContainSingle(d => !d.Message.StartsWith("The PDF header starts", StringComparison.Ordinal)).Which;
         report.Code.Should().Be(PdfDiagnosticCodes.XRefSectionUnreadable);
@@ -1990,7 +1990,7 @@ public class CrossReferenceChainTests
             _ => PdfTemplate.OffsetOf(file, "/Bad 1"),
         };
 
-        using (var whole = PdfDocument.Open(sound))
+        using (var whole = new PdfReader().Open(sound))
         {
             whole.Diagnostics.Should().BeEmpty();
             whole.Reader.Structure.Sections.Should().HaveCount(3);
@@ -2000,8 +2000,8 @@ public class CrossReferenceChainTests
             whole.WasRepaired.Should().BeFalse();
         }
 
-        using var document = PdfDocument.Open(
-            file, sectionLength == 0 ? null : new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = sectionLength } });
+        using var document = new PdfReader(sectionLength == 0 ? null : new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = sectionLength } }).Open(
+            file);
 
         var report = document.Diagnostics.Should().ContainSingle().Which;
         report.Code.Should().Be(PdfDiagnosticCodes.XRefSectionUnreadable);
@@ -2048,7 +2048,7 @@ public class CrossReferenceChainTests
         // before any row, in the first subsection's header: no row contradicts it, and it refuses no number.
         var (file, _, _, _) = FaultedTableFiles.Revisions(fault, size: size, eight: "8");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Should().ContainSingle().Which.Message.Should().EndWith(counts
             ? "the chain goes on through its trailer's /Prev, and the objects numbered below its trailer's /Size, or in the rest of a subsection its faults ended, that no section read before it indexes are looked for by rebuilding the index, rather than taken from an older section's rows."
@@ -2073,7 +2073,7 @@ public class CrossReferenceChainTests
         // no object, and every row the oldest table read stands (#324).
         var (file, oldest, _, _) = FaultedTableFiles.Revisions("header first", size: size, oldestRows: "10 1\n0000000000 00000 x \n");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = document.Diagnostics.Should().ContainSingle(d => d.Position == oldest).Which;
         report.Message.Contains("but for those whose numbers a newer section refused", StringComparison.Ordinal).Should().Be(refused);
@@ -2090,7 +2090,7 @@ public class CrossReferenceChainTests
         // the /Prev reported after it, once, as a lost stream's is, and the chain ends there (#208, #324).
         var (file, _, middle, _) = FaultedTableFiles.Revisions("stray", prev);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCodes.XRefSectionUnreadable, PdfDiagnosticCodes.XRefSectionMissing);
         document.Diagnostics[0].Message.Should().EndWith(
@@ -2111,7 +2111,7 @@ public class CrossReferenceChainTests
         // document's trailer takes no /ID from it (#263, #324).
         var (file, table, _) = HybridFiles.PastALostStream("[10 1]", "junk junk junk\nmore\ntrailer\n<< /Size 9 /ID [<01> <02>] >>\n");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Should().Contain(d => d.Position == table && d.Code == PdfDiagnosticCodes.XRefSectionUnreadable);
         document.Trailer.GetRaw(PdfName.ID).Should().BeNull();
@@ -2130,7 +2130,7 @@ public class CrossReferenceChainTests
         var looped = prev == "{self}" ? middle : at;
         looped.Should().Be(prev == "{self}" ? middle : newest, "the newest table lies where it lay with the table naming 9999");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Select(d => d.Code).Should().StartWith([PdfDiagnosticCodes.XRefSectionUnreadable, PdfDiagnosticCodes.XRefChainCycle]);
         document.Diagnostics[1].Message.Should().Be(Invariant(
@@ -2146,7 +2146,7 @@ public class CrossReferenceChainTests
         var (file, _, middle, _) = FaultedTableFiles.Revisions("header", middles: 3);
         var second = PdfTemplate.OffsetOf(file, "\nxref\n", 3) + 1;
 
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 2 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 2 } }).Open(file);
 
         document.Diagnostics.Select(d => d.Code).Should().StartWith([PdfDiagnosticCodes.XRefSectionUnreadable, PdfDiagnosticCodes.LimitXRefSectionCount]);
         document.Diagnostics[0].Position.Should().Be(middle);
@@ -2168,7 +2168,7 @@ public class CrossReferenceChainTests
         var (file, _, middle, _) = FaultedTableFiles.Revisions("header", prev, trailer: " /Pad (" + new string('p', 300) + ")");
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 200 } };
 
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         var expected = loops
             ? new[] { PdfDiagnosticCodes.LimitTrailer, PdfDiagnosticCodes.XRefSectionUnreadable, PdfDiagnosticCodes.XRefChainCycle }
@@ -2185,7 +2185,7 @@ public class CrossReferenceChainTests
         report.Findings.Where(f => f.Location.Position == middle).Select(f => f.RuleId).Should().Contain(
             [PdfValidationRuleIds.XRefSectionMalformed, PdfValidationRuleIds.XRefCheckedInPart]);
 
-        var throwing = () => PdfDocument.Open(file, options with { ThrowOnLimit = true });
+        var throwing = () => new PdfReader(options with { ThrowOnLimit = true }).Open(file);
         throwing.Should().Throw<PdfLimitExceededException>().Which.LimitName.Should().Be(nameof(PdfReaderLimits.MaxTrailerLength));
     }
 
@@ -2198,7 +2198,7 @@ public class CrossReferenceChainTests
         // (#324 leaves it so).
         var (file, _, middle, _) = FaultedTableFiles.Revisions("row", lead: 4);
 
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = 144 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = 144 } }).Open(file);
 
         document.Diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCodes.LimitXRefSectionLength, PdfDiagnosticCodes.XRefSectionUnreadable);
         var section = document.Reader.Structure.Sections.Should().HaveCount(2).And.Subject.Last();
@@ -2230,7 +2230,7 @@ public class CrossReferenceChainTests
         // reading on starts at the row that is no row all the same, not at that header.
         var (file, oldest, middle, number, fault, trailer) = MisreadPastFault(shape);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = document.Diagnostics.Should().ContainSingle().Which;
         report.Code.Should().Be(PdfDiagnosticCodes.XRefSectionUnreadable);
@@ -2259,7 +2259,7 @@ public class CrossReferenceChainTests
         // the fault ended, so that the oldest table's row for object 8, above that /Size, stands (#433).
         var (file, _, _, _) = FaultedTableFiles.Pdfmaker("head", eight: true);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.ChainIndex!.TryGet(8, out _).Should().BeTrue();
         Text(document, 8).Should().Be("eight");
@@ -2279,7 +2279,7 @@ public class CrossReferenceChainTests
         var (file, _, middle, _) = FaultedTableFiles.Revisions("row then a subsection", lead: 10);
         var cut = (int)(PdfTemplate.OffsetOf(file, "7 1\n", 2) - middle + shift);
 
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = cut } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = cut } }).Open(file);
 
         document.Reader.Structure.Sections.Should().Contain(section => section.Offset == middle && section.CutByLimit);
         document.Reader.ChainIndex!.TryGet(10, out _).Should().BeTrue();
@@ -2303,7 +2303,7 @@ public class CrossReferenceChainTests
             CultureInfo.InvariantCulture,
             $"xref\n0 4\n0000000000 65535 f \n{catalog:D10} 00000 n \n{pages:D10} 00000 x \n0000000005 00000\n10 2\n{five:D10} 00000 n \n{five:D10} 00000 n \ntrai"));
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.Reader.Structure.Sections.Should().ContainSingle().Which.Incomplete.Should().BeTrue();
         document.Reader.ChainIndex!.TryGet(10, out _).Should().BeTrue();
@@ -2318,7 +2318,7 @@ public class CrossReferenceChainTests
         // fault are no rows of the table's, and object 8, which no revision writes, is not indexed (#433).
         var (file, _, _, _) = FaultedTableFiles.Revisions("row then row");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.ChainIndex!.TryGet(8, out _).Should().BeFalse();
         Text(document, 5).Should().Be("five");
@@ -2340,7 +2340,7 @@ public class CrossReferenceChainTests
         var (file, _, middle, newest) = FaultedTableFiles.Pdfmaker("lost", between);
         var bad = PdfTemplate.OffsetOf(file, "/Bad 1");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = document.Diagnostics.Should().ContainSingle().Which;
         report.Code.Should().Be(PdfDiagnosticCodes.XRefSectionUnreadable);
@@ -2368,7 +2368,7 @@ public class CrossReferenceChainTests
         var (file, _, middle, _) = FaultedTableFiles.Revisions("stray (a) (" + new string('a', padding) + "\\\nstartxref)");
         PdfTemplate.OffsetOf(file, "\\\nstartxref").Should().Be(middle + 65535);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var faulted = document.Reader.Structure.Sections.Should().ContainSingle(section => section.Offset == middle).Which;
         faulted.Trailer.Should().BeNull();
@@ -2393,7 +2393,7 @@ public class CrossReferenceChainTests
         file.Raw(newestTable.Replace("##########", faulted.ToString("D10", CultureInfo.InvariantCulture), StringComparison.Ordinal));
         file.Raw(string.Create(CultureInfo.InvariantCulture, $"xref\n0 2\n0000000000 65535 f \n{catalog:D10} 00000 n \n/Bad (open\\"));
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         var section = document.Reader.Structure.Sections.Should().ContainSingle(each => each.Offset == faulted).Which;
         section.State.Should().Be(XRefSectionState.Malformed);
@@ -2408,7 +2408,7 @@ public class CrossReferenceChainTests
         // the end of its line only, ends at the startxref keyword, and takes no other revision's trailer for the table's (#434).
         var (file, _, middle, _) = FaultedTableFiles.Pdfmaker("lost in a string", "startxref\n0\n%%EOF\n%)\ntrailer\n<< /Size 7 /ID [<05> <06>] >>\n");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var faulted = document.Reader.Structure.Sections.Should().ContainSingle(section => section.Offset == middle).Which;
         faulted.Trailer.Should().BeNull();
@@ -2440,7 +2440,7 @@ public class CrossReferenceChainTests
         file.Raw(Invariant(
             $"xref\n0 4\n0000000000 65535 f \n{newest[1]:D10} 00000 n \n{newest[2]:D10} 00000 n \n{newest[3]:D10} 00000 n \ntrailer\n<< /Size 22 /Root 1 0 R /Prev {middle} >>\nstartxref\n{last}\n%%EOF\n"));
 
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = cut } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = cut } }).Open(file.Bytes);
 
         (last - middle).Should().Be(251, "the second cut falls 2 bytes into the newest table's keyword");
         document.Diagnostics.Select(d => (d.Code, d.Position)).Should().Equal((PdfDiagnosticCodes.LimitXRefSectionLength, middle));
@@ -2462,7 +2462,7 @@ public class CrossReferenceChainTests
         var (file, _, middle, _) = FaultedTableFiles.Pdfmaker("dictionary");
         var x = PdfTemplate.OffsetOf(file, " 00000 x") + 7;
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = document.Diagnostics.Should().ContainSingle().Which;
         report.Code.Should().Be(PdfDiagnosticCodes.XRefSectionUnreadable);
@@ -2508,7 +2508,7 @@ public class CrossReferenceChainTests
             $"xref\n0 3\n0000000000 65535 f \n{catalog:D10} 00000 n \n{pages:D10} 00000 n \ntrailer\n<< /Size 8193 /Root 1 0 R /Prev {middle} >>\nstartxref\n{last}\n%%EOF\n"));
         updated.Should().BeGreaterThan(old);
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.Diagnostics.Should().ContainSingle().Which.Message.Should().EndWith(every
             ? "the chain goes on through its trailer's /Prev, and every object no section read before it indexes is looked for by rebuilding the index, rather than taken from an older section's rows."
@@ -2532,7 +2532,7 @@ public class CrossReferenceChainTests
         // it (#324).
         var (file, _, _, _) = FaultedTableFiles.Revisions("row", size: size);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var counted = size == "/Size 8";
         document.Reader.ChainIndex!.TryGet(5, out _).Should().BeFalse("the row for object 5 lies in the subsection the fault ended");
@@ -2556,8 +2556,8 @@ public class CrossReferenceChainTests
         // finds, are what the whole read says and finds, but for the guard (#324, #328).
         var (file, _, middle, _) = FaultedTableFiles.Revisions("stray", prev, trailer: keys + " /Pad (" + new string('p', 70 * 1024) + ")");
 
-        using var whole = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 1024 * 1024 } });
-        using var cut = PdfDocument.Open(file);
+        using var whole = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 1024 * 1024 } }).Open(file);
+        using var cut = new PdfReader().Open(file);
 
         cut.Diagnostics.Select(d => d.Code).Should().StartWith([PdfDiagnosticCodes.LimitTrailer, PdfDiagnosticCodes.XRefSectionUnreadable]);
         cut.Diagnostics.Skip(2).Select(d => (d.Code, d.Message, d.Position)).Should().Equal(
@@ -2585,7 +2585,7 @@ public class CrossReferenceChainTests
         // on through its /Prev to the oldest table (#434).
         var (file, oldest, middle, _) = FaultedTableFiles.Revisions("stray " + stray);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var faulted = document.Reader.Structure.Sections.Should().ContainSingle(section => section.Offset == middle).Which;
         faulted.PreviousHandedOn.Should().BeTrue();
@@ -2606,8 +2606,8 @@ public class CrossReferenceChainTests
             "stray", prev, trailer: " /Pad (" + new string('p', 70 * 1024) + ")", eight: "(" + new string('e', 2048) + ")");
         var limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 };
 
-        using var whole = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits with { MaxTrailerLength = 1024 * 1024 } });
-        using var cut = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var whole = new PdfReader(new PdfReaderOptions { Limits = limits with { MaxTrailerLength = 1024 * 1024 } }).Open(file);
+        using var cut = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
         cut.Reader.Structure.Sections.Should().Contain(section => section.Offset == middle && section.TrailerCutByLimit);
         var judged = Judged(cut);
@@ -2638,7 +2638,7 @@ public class CrossReferenceChainTests
         // is no place to find another section: the stream is missing, and the page is found by rebuilding the index.
         var (file, four, _) = NearbyFiles.HybridNamingAnotherObject(gap, junk);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = document.Diagnostics.Should().ContainSingle(d => !d.Message.StartsWith("The PDF header starts", StringComparison.Ordinal)).Which;
         report.Code.Should().Be(PdfDiagnosticCodes.XRefSectionMissing);
@@ -2661,7 +2661,7 @@ public class CrossReferenceChainTests
         // the chain has read, and no other: the section /Prev names is missing.
         var (file, named, _) = NearbyFiles.TableNamingNoSection(gap);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = document.Diagnostics.Should().ContainSingle().Which;
         report.Code.Should().Be(PdfDiagnosticCodes.XRefSectionMissing);
@@ -2682,7 +2682,7 @@ public class CrossReferenceChainTests
         // and the first table was never read (#188). The update's is passed over, and the first is found where it lies.
         var (file, original, named, _) = NearbyFiles.UpdateNamingBetweenItsTables(115, after);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = document.Diagnostics.Should().ContainSingle().Which;
         report.Code.Should().Be(PdfDiagnosticCodes.XRefOffsetAdjusted);
@@ -2709,7 +2709,7 @@ public class CrossReferenceChainTests
         // first, which indexes the catalog (#208).
         var (file, first, second) = NearbyFiles.MalformedUpdateNearItsOriginal(streams, gap);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         if (streams)
         {
@@ -2760,7 +2760,7 @@ public class CrossReferenceChainTests
         // Object 4 is found by rebuilding the index.
         var (file, first, second) = NearbyFiles.MalformedUpdateNearItsOriginal(streams, gap, shortBy: 7, after: after, sign: sign);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Select(d => d.Code).Should().Equal(
             streams
@@ -2796,7 +2796,7 @@ public class CrossReferenceChainTests
         // the file was rebuilt as it opened. A load reads no keyword there, the line lexed from its start: the word is
         // dropped as any place that holds no section, and the search goes on to the update's table (#171, #281).
         var (file, update, named) = NearbyFiles.UpdateBehindAStrayWord(between);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var sections = document.Reader.Structure.Sections;
         sections[1].State.Should().Be(XRefSectionState.Relocated);
@@ -2819,7 +2819,7 @@ public class CrossReferenceChainTests
         // ends the search, as the keyword ends it where an offset names it (#281).
         var (file, update, _) = NearbyFiles.UpdateBehindAStrayWord(between);
         var keyword = update - between.Length + between.IndexOf('x', StringComparison.Ordinal);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var found = document.Reader.Structure.Sections[1];
         found.State.Should().Be(XRefSectionState.Malformed);
@@ -2845,7 +2845,7 @@ public class CrossReferenceChainTests
             ? "%" + new string('a', letters) + " xref see the table below\n"
             : "9 0 obj\n(" + new string('a', letters) + " xref see the table below)\nendobj\n";
         var (file, update, named) = NearbyFiles.UpdateAfterAStrayLine(line);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var sections = document.Reader.Structure.Sections;
         sections[1].State.Should().Be(XRefSectionState.Relocated);
@@ -2871,7 +2871,7 @@ public class CrossReferenceChainTests
         // object 3's old revision, which the update freed. A load reads no header there, its line lexed from its start: it is
         // dropped as any place that holds no section is, and the search goes on to the update's table (#281).
         var (file, update, named) = NearbyFiles.UpdateBehindAStrayWord(between, deleted: true);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var sections = document.Reader.Structure.Sections;
         sections[1].State.Should().Be(XRefSectionState.Relocated);
@@ -2893,7 +2893,7 @@ public class CrossReferenceChainTests
         // was reported as what the /XRefStm names, and the oldest table's row served object 7's old revision. A load reads no
         // header there: the search goes on to the stream (#156, #281).
         var (file, stream, named) = NearbyFiles.HybridBehindAStrayWord(between);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var read = document.Reader.Structure.Sections.Should().ContainSingle(section => section.IsHybridStream).Which;
         read.State.Should().Be(XRefSectionState.Relocated);
@@ -2922,7 +2922,7 @@ public class CrossReferenceChainTests
         // no /Prev, and the chain ends there, the update's table and the first unread: the index is rebuilt as the document
         // opens, and finds object 3 written twice.
         var (file, update, _) = NearbyFiles.UpdateBehindAStrayWord(between);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var found = document.Reader.Structure.Sections[1];
         found.Offset.Should().Be(update - between.Length + at);
@@ -2954,7 +2954,7 @@ public class CrossReferenceChainTests
         // was asked there whether a token starts, and a signed one at the first byte searched dropped (#197, #327).
         var (file, at, named) = NearbyFiles.StrayHeaderBeforeTheBytesSearched(header, past);
         var number = at + header.AsSpan().IndexOfAnyInRange('0', '9');
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var section = document.Reader.Structure.Sections[1];
 
@@ -3014,7 +3014,7 @@ public class CrossReferenceChainTests
         var digit = at + header.AsSpan().IndexOfAnyInRange('0', '9');
         var within = past == 512;
         var limits = stream == "cut" ? PdfReaderLimits.Default with { MaxTrailerLength = 160 } : PdfReaderLimits.Default;
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
         var expected = new List<(string Code, long Position)>();
 
         if (stream == "cut")
@@ -3102,7 +3102,7 @@ public class CrossReferenceChainTests
         // scan takes nothing inside the stream's data, and the search near the offset tries only what the scan takes: it
         // goes on to the update's table, which frees object 6, and nothing is rebuilt (#171).
         var (file, _, named, update) = NearbyFiles.UpdatePastAWordInStreamData(before ?? LargeAttachment, word, after);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var sections = document.Reader.Structure.Sections;
         (sections.Count, sections[1].State, sections[1].Kind, sections[1].Offset).Should().Be(
@@ -3122,7 +3122,7 @@ public class CrossReferenceChainTests
         // update writes before it: the search goes on to the stream, and object 3 reads as the update wrote it (#171).
         var (file, _, named, stream) = NearbyFiles.HybridPastAWordInStreamData(
             "Example:\n", "12 0 obj\n<< /Type /XRef /Size 13 /W [1 2 1] >>\nendobj\n", StreamDataAfterTheWord);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var found = document.Reader.Structure.Sections[1];
         (found.NamedBy, found.State, found.Kind, found.Offset).Should().Be(("/XRefStm", XRefSectionState.Relocated, XRefSectionKind.Stream, stream));
@@ -3147,7 +3147,7 @@ public class CrossReferenceChainTests
         // the place: the validator gives an error where it gives a warning for a section found where the scan takes it
         // between objects (ADR 45).
         var (file, at, _, _) = UpdatePastAWordInStreamDataOfUnconfirmedLength("Notes on the file format.\n", word, length);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var found = document.Reader.Structure.Sections[1];
         (found.State, found.Kind, found.Offset).Should().Be(
@@ -3179,7 +3179,7 @@ public class CrossReferenceChainTests
         text.Append(Invariant($"{update}\n%%EOF\n"));
         var newest = Append(text, Invariant($"xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 10 /Root 1 0 R /Prev {update + 2} >>\nstartxref\n"));
         text.Append(Invariant($"{newest}\n%%EOF\n"));
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text.ToString()));
+        using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(text.ToString()));
 
         var found = document.Reader.Structure.Sections[1];
         (found.State, found.Kind, found.Offset).Should().Be((XRefSectionState.Relocated, XRefSectionKind.Table, update));
@@ -3212,7 +3212,7 @@ public class CrossReferenceChainTests
         // which cannot be read, and ends the search, the index rebuilt as the document opens (#171, #281).
         var (file, at, _, quoted) = UpdatePastAWordInStreamDataOfUnconfirmedLength(
             "Notes on the file format.\n" + new string('a', letters) + lead, word, "9 0 R", quotesATable: true);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var found = document.Reader.Structure.Sections[1];
         var findings = new PdfValidator().Validate(document).Findings
@@ -3257,7 +3257,7 @@ public class CrossReferenceChainTests
         // catalog, which only the first table indexes, and object 6 read as the rebuild finds it; the validator calls the
         // section unconfirmed, an error (#171, ADR 45).
         var (file, at, named, update) = NearbyFiles.UpdatePastAWordInAnObject(before, word, " tables) >>", gap: taken ? 600 : 0);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var found = document.Reader.Structure.Sections[1];
 
@@ -3301,7 +3301,7 @@ public class CrossReferenceChainTests
         text.Append(Invariant($"{update}\n%%EOF\n"));
         var newest = Append(text, Invariant($"xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 5 /Root 1 0 R /Prev {words + 3} >>\nstartxref\n"));
         text.Append(Invariant($"{newest}\n%%EOF\n"));
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text.ToString()));
+        using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(text.ToString()));
 
         document.Reader.Structure.Sections.Select(section => (section.State, section.Offset)).Should().Equal(
             (XRefSectionState.Read, newest), (XRefSectionState.Relocated, update), (XRefSectionState.Read, oldest));
@@ -3334,7 +3334,7 @@ public class CrossReferenceChainTests
         (four, attached, nine) = newestWritesIt ? WriteAttachedFile(text) : (four, attached, nine);
         var newest = Append(text, Invariant($"xref\n0 1\n0000000000 65535 f \n4 1\n{four:D10} 00000 n \n9 1\n{nine:D10} 00000 n \ntrailer\n<< /Size 10 /Root 1 0 R /Prev {attached + 2} >>\nstartxref\n"));
         text.Append(Invariant($"{newest}\n%%EOF\n"));
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text.ToString()));
+        using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(text.ToString()));
 
         Math.Abs(update - attached).Should().BeLessThan(PdfFileReader.NearbySearchRadius, "the update's table lies within reach");
         (Math.Abs(newest - attached) < Math.Abs(update - attached)).Should().Be(newestWritesIt);
@@ -3373,7 +3373,7 @@ public class CrossReferenceChainTests
         // and is taken, unconfirmed, before any of them is tried or counted toward the places a document may try, and object
         // 3 reads as the update wrote it. Where it names none, the first table is tried first, and taken, shifted (#370).
         var (file, oldest, update, newest) = UpdatePastARunawayString(namesOldest, gap, objects);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         (Math.Abs(update - 3 - oldest) < PdfFileReader.NearbySearchRadius).Should().Be(gap == 0, "the first table lies within reach");
         document.Reader.Structure.Sections.Select(section => (section.State, section.Offset)).Should().Equal(
@@ -3419,7 +3419,7 @@ public class CrossReferenceChainTests
         var (file, at, _, _) = UpdatePastAWordInStreamDataOfUnconfirmedLength(
             "Notes on the file format.\nThe ", "xref", "9 0 R", afterLength: afterLength);
         var options = memoBound > 0 ? new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = memoBound } } : null;
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         var typed = afterLength.StartsWith("12 0 obj", StringComparison.Ordinal);
         var placed = typed ? Encoding.Latin1.GetString(file).IndexOf(afterLength, StringComparison.Ordinal) : at;
@@ -3440,7 +3440,7 @@ public class CrossReferenceChainTests
         // dropped, and the /Prev keeps its place at the update's table: what the /XRefStm names is left to it (#156, #370).
         const string Before = "% the xref table follows\n";
         var (file, oldest, update, newest) = UpdatePastARunawayString(namesOldest: true, before: Before, xrefStmBefore: Before.Length - 4);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, newest),
@@ -3458,7 +3458,7 @@ public class CrossReferenceChainTests
         // reach, and through /XRefStm the place 2 bytes past the word. The search near that place tries stream 12, which the
         // scan takes between objects, before the word: it is taken, shifted, and the /Prev reads the update's table (#370).
         var (file, _, stream, oldest, update, newest, _) = WordInDataBesideStreamTwelve("xrefstm");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, newest),
@@ -3479,7 +3479,7 @@ public class CrossReferenceChainTests
         // names tries stream 12 before the word, and takes it, shifted; the /Prev's search takes the word, the section found
         // moved, which cannot be read, and the index is rebuilt (#370).
         var (file, word, stream, _, _, newest, _) = WordInDataBesideStreamTwelve("xrefstm, prev in the data");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, newest),
@@ -3501,7 +3501,7 @@ public class CrossReferenceChainTests
         // section over, which the chain read, and tries the table it has not read, which the scan takes between objects,
         // before the raw table: it is taken, shifted (#370).
         var (file, oldest, tried, section, newest, newer) = RawTableNamingASectionTheChainRead(stream);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(found => (found.NamedBy, found.State, found.Offset)).Should().Equal(
             stream
@@ -3592,7 +3592,7 @@ public class CrossReferenceChainTests
         // stream is no section the search tries before the word: the word, which a load reads, is the section found moved,
         // which cannot be read, and the index is rebuilt (#370).
         var (file, word, stream, _, _, newest, newer) = WordInDataBesideStreamTwelve(reached);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         (string, XRefSectionState, long)[] before = reached switch
         {
@@ -3707,7 +3707,7 @@ public class CrossReferenceChainTests
         text.Append(Invariant($"{data}\nendstream\nendobj\n"));
         var newest = Append(text, Invariant($"xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 13 /Root 1 0 R /Prev {seven + 10} /XRefStm {stream} >>\nstartxref\n"));
         text.Append(Invariant($"{newest}\n%%EOF\n"));
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text.ToString()));
+        using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(text.ToString()));
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, newest), ("/XRefStm", XRefSectionState.Read, stream), ("/Prev", XRefSectionState.Relocated, oldest));
@@ -3752,7 +3752,7 @@ public class CrossReferenceChainTests
         var hybrid = Append(text, Invariant($"xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 12 /Root 1 0 R /Prev {oldest} /XRefStm {named} >>\nstartxref\n"));
         text.Append(Invariant($"{hybrid}\n%%EOF\n"));
         var limits = maxLength > 0 ? PdfReaderLimits.Default with { MaxXRefSectionLength = maxLength } : PdfReaderLimits.Default;
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text.ToString()), new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(Encoding.Latin1.GetBytes(text.ToString()));
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, hybrid),
@@ -3787,12 +3787,12 @@ public class CrossReferenceChainTests
 
         if (throwOnLimit)
         {
-            var thrown = FluentActions.Invoking(() => PdfDocument.Open(file, options)).Should().Throw<PdfLimitExceededException>().Which;
+            var thrown = FluentActions.Invoking(() => new PdfReader(options).Open(file)).Should().Throw<PdfLimitExceededException>().Which;
             (thrown.LimitName, thrown.Position).Should().Be((nameof(PdfReaderLimits.MaxIndexEntries), leftOut));
             return;
         }
 
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         var found = document.Reader.Structure.Sections[1];
         (found.State, found.Offset).Should().Be((XRefSectionState.Malformed, keyword));
@@ -3829,7 +3829,7 @@ public class CrossReferenceChainTests
         var newest = file.Table(1, new(), Invariant($"/Size 3 /Root 1 0 R /Prev {five + 2} /XRefStm {oldest}"));
         var options = new PdfReaderOptions { ThrowOnLimit = throwOnLimit, Limits = PdfReaderLimits.Default with { MaxIndexEntries = 5 } };
 
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, newest),
@@ -3889,12 +3889,12 @@ public class CrossReferenceChainTests
 
         if (throwOnLimit && !spent)
         {
-            var thrown = FluentActions.Invoking(() => PdfDocument.Open(file, options)).Should().Throw<PdfLimitExceededException>().Which;
+            var thrown = FluentActions.Invoking(() => new PdfReader(options).Open(file)).Should().Throw<PdfLimitExceededException>().Which;
             (thrown.LimitName, thrown.Position).Should().Be((nameof(PdfReaderLimits.MaxIndexEntries), leftOut));
             return;
         }
 
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         document.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal(
             spent
@@ -3927,7 +3927,7 @@ public class CrossReferenceChainTests
         file.Raw(line);
         file.Raw("%" + new string('-', 1200) + "\n");
         file.Table(3, new() { [1] = catalog, [2] = pages }, Invariant($"/Size 3 /Root 1 0 R /Prev {keyword - 50}"));
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         var found = document.Reader.Structure.Sections[1];
         found.State.Should().Be(XRefSectionState.Malformed);
@@ -3963,7 +3963,7 @@ public class CrossReferenceChainTests
         file.Table(3, new() { [1] = catalog, [2] = pages }, Invariant($"/Size 3 /Root 1 0 R /Prev {keyword - 50}"));
         var searched = keyword - 50 - PdfFileReader.NearbySearchRadius - 1;
         (searched - (lineStart - 1)).Should().Be(4096 + farther, "the end of line before the line lies that far before the bytes searched");
-        using var document = PdfDocument.Open(file.Bytes, PastTheScanMemo(pastMemo, 4));
+        using var document = new PdfReader(PastTheScanMemo(pastMemo, 4)).Open(file.Bytes);
 
         var section = document.Reader.Structure.Sections[1];
         section.State.Should().Be(found ? XRefSectionState.Malformed : XRefSectionState.NotFound);
@@ -4001,7 +4001,7 @@ public class CrossReferenceChainTests
         file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \n6 1\n0000000000 00001 f \n20 1\n{twenty:D10} 00000 n \ntrailer\n<< /Size 21 /Root 1 0 R /Prev {oldest} >>\nstartxref\n{update}\n%%EOF\n"));
         var newest = file.Position;
         file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 21 /Root 1 0 R /Prev {named} >>\nstartxref\n{newest}\n%%EOF\n"));
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, newest), ("/Prev", XRefSectionState.Relocated, update), ("/Prev", XRefSectionState.Read, oldest));
@@ -4049,7 +4049,7 @@ public class CrossReferenceChainTests
         text.Append("2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n%").Append('-', 1200).Append('\n');
         var table = text.Length;
         text.Append(Invariant($"xref\n0 3\n0000000000 65535 f \n{catalog:D10} 00000 n \n{pages:D10} 00000 n \ntrailer\n<< /Size 3 /Root 1 0 R /Prev {named} >>\nstartxref\n{table}\n%%EOF\n"));
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text.ToString()));
+        using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(text.ToString()));
 
         var section = document.Reader.Structure.Sections[1];
         section.State.Should().Be(XRefSectionState.Malformed);
@@ -4070,7 +4070,7 @@ public class CrossReferenceChainTests
         // a comment. The word declares nothing, and is dropped, the /Prev's section missing, rather than taken for the
         // section found moved, which cannot be read (#281).
         var (file, update) = NearbyFiles.UpdateNamingACommentPastAHeaderLine("1.7 xref", named, table: 1200);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, update),
@@ -4095,7 +4095,7 @@ public class CrossReferenceChainTests
         {
             var (file, update) = NearbyFiles.UpdateNamingACommentPastAHeaderLine(version, named: 300, table: 650);
             var source = new StrictCountingSource(file);
-            using var document = PdfDocument.Open(source, options: null, ownsSource: true);
+            using var document = new PdfReader().Open(source, ownsSource: true);
             document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
                 ("startxref", XRefSectionState.Read, XRefSectionKind.Table, update),
                 ("/Prev", XRefSectionState.Relocated, XRefSectionKind.Table, 650L));
@@ -4124,7 +4124,7 @@ public class CrossReferenceChainTests
                 ? "4 0 obj [" + string.Concat(Enumerable.Repeat("0 ", 400)) + "] endobj xref 0 1 bad"
                 : "endobj xref 0 1 bad",
             eol);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var found = document.Reader.Structure.Sections[1];
         found.State.Should().Be(XRefSectionState.Malformed);
@@ -4160,7 +4160,7 @@ public class CrossReferenceChainTests
 
         var (state, offset, codes) = await Within(() =>
         {
-            using var document = PdfDocument.Open(source, PastTheScanMemo(true, 7), ownsSource: false);
+            using var document = new PdfReader(PastTheScanMemo(true, 7)).Open(source, ownsSource: false);
             var section = document.Reader.Structure.Sections[1];
             return (section.State, section.Offset, document.Diagnostics.Select(diagnostic => diagnostic.Code).ToArray());
         });
@@ -4184,7 +4184,7 @@ public class CrossReferenceChainTests
 
         var (state, offset, messages, four, repaired) = await Within(() =>
         {
-            using var document = PdfDocument.Open(new CappedReadSource(file, 4096), options: null, ownsSource: true);
+            using var document = new PdfReader().Open(new CappedReadSource(file, 4096), ownsSource: true);
             var section = document.Reader.Structure.Sections[1];
             return (
                 section.State,
@@ -4220,7 +4220,7 @@ public class CrossReferenceChainTests
 
         var (state, offset) = await Within(() =>
         {
-            using var document = PdfDocument.Open(source, PastTheScanMemo(true, 4), ownsSource: false);
+            using var document = new PdfReader(PastTheScanMemo(true, 4)).Open(source, ownsSource: false);
             var section = document.Reader.Structure.Sections[1];
             return (section.State, section.Offset);
         });
@@ -4245,7 +4245,7 @@ public class CrossReferenceChainTests
             "a string of 700 letters" => (NearbyFiles.UpdateAfterAStrayLine("9 0 obj\n(" + new string('a', 700) + " xref see the table below)\nendobj\n").File, 4),
             _ => (NearbyFiles.UpdateBehindAStrayWord(between, deleted: true).File, 3),
         };
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.GetObject(new PdfObjectId(freed)).Should().BeSameAs(PdfNull.Instance);
         document.WasRepaired.Should().BeFalse();
@@ -4261,7 +4261,7 @@ public class CrossReferenceChainTests
         // /XRefStm names instead of a stream, every number refused, and the file rebuilt as it opened. The word is no
         // keyword a load reads: the search goes on to the stream (#156, #281).
         var (file, stream, named) = NearbyFiles.HybridBehindAStrayWord(between);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var read = document.Reader.Structure.Sections.Should().ContainSingle(section => section.IsHybridStream).Which;
         read.State.Should().Be(XRefSectionState.Relocated);
@@ -4282,7 +4282,7 @@ public class CrossReferenceChainTests
         var (file, oldest, next, named) = NearbyFiles.UnreadableTableNearerThanTheNextOne();
         (next - named).Should().BeGreaterThan(named - oldest, "the next table lies farther from the named offset than the oldest does");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCodes.XRefOffsetAdjusted, PdfDiagnosticCodes.XRefSectionUnreadable);
         document.Diagnostics[0].Message.Should().Be(Invariant($"The cross-reference section /Prev names at offset {named} was found 30 bytes before it."));
@@ -4301,7 +4301,7 @@ public class CrossReferenceChainTests
         // next place, the first section where it lies within 512 bytes, or none (#263).
         var (file, first, second) = NearbyFiles.MalformedUpdateNearItsOriginal(streams: true, gap, shortBy: 7, untyped: true);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var section = document.Reader.Structure.Sections[1];
 
@@ -4339,7 +4339,7 @@ public class CrossReferenceChainTests
         var subject = Invariant(
             $"The cross-reference {(kind.StartsWith("table", StringComparison.Ordinal) ? "table" : "stream")} {link} names at offset {section - 7}, found at offset {section}, ");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics[0].Code.Should().Be(PdfDiagnosticCodes.XRefOffsetAdjusted);
         document.Diagnostics[0].Message.Should().Be(Invariant($"The cross-reference section {link} names at offset {section - 7} was found 7 bytes after it."));
@@ -4362,7 +4362,7 @@ public class CrossReferenceChainTests
         // and, being no cross-reference stream whatever its rows hold, as what the /XRefStm names in the stream's place (#156).
         var (file, section, update) = NearbyFiles.SectionNamedShort("table that cannot be read", "/XRefStm");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Select(d => d.Code).Should().Equal(
             PdfDiagnosticCodes.XRefOffsetAdjusted, PdfDiagnosticCodes.XRefSectionUnreadable, PdfDiagnosticCodes.XRefHybridStreamLost);
@@ -4382,7 +4382,7 @@ public class CrossReferenceChainTests
         // table was read there: the loop is seen at once.
         var (file, position, _) = NearbyFiles.UpdateNamingAroundItsOriginal(40, 0, junk);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Where(d => !d.Message.StartsWith("The PDF header starts", StringComparison.Ordinal)).Select(d => d.Code)
             .Should().Equal(PdfDiagnosticCodes.XRefOffsetAdjusted, PdfDiagnosticCodes.XRefChainCycle);
@@ -4402,7 +4402,7 @@ public class CrossReferenceChainTests
         // named, where it found no section and looked for one nearby. Named again, it is a loop, not a place to look again.
         var (file, original, _) = NearbyFiles.UpdateNamingAroundItsOriginal(40, 40);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCodes.XRefOffsetAdjusted, PdfDiagnosticCodes.XRefChainCycle);
         document.Diagnostics[1].Message.Should().EndWith(string.Create(
@@ -4429,7 +4429,7 @@ public class CrossReferenceChainTests
         var moved = file.Table(10, new() { [1] = catalog, [2] = pages, [9] = widths }, Invariant($"/Size 10 /Root 1 0 R /Prev {stream}"));
         file.Raw("%" + new string('-', 1200) + "\n");
         var newest = file.Table(3, new() { [1] = catalog, [2] = pages }, Invariant($"/Size 10 /Root 1 0 R /Prev {named}"));
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, newest),
@@ -4451,7 +4451,7 @@ public class CrossReferenceChainTests
         // table, read again in a loop (#188).
         var (file, original, _) = NearbyFiles.UpdateNamingAroundItsOriginal(-1, 40);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = document.Diagnostics.Should().ContainSingle().Which;
         report.Code.Should().Be(PdfDiagnosticCodes.XRefSectionMissing);
@@ -4471,7 +4471,7 @@ public class CrossReferenceChainTests
         // found by rebuilding the index.
         var (file, _, named) = NearbyFiles.HybridNamingInsideItsStream();
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCodes.XRefSectionMissing, PdfDiagnosticCodes.XRefRebuilt);
         document.Diagnostics[0].Position.Should().Be(named);
@@ -4491,7 +4491,7 @@ public class CrossReferenceChainTests
         // gives no /Type stays a stream that cannot be read.
         var (file, at) = NearbyFiles.StartxrefNamingAnObject(six);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Select(d => d.Code).Where(code => code != PdfDiagnosticCodes.SyntaxKeyRepeated).Should().StartWith(
             [another ? PdfDiagnosticCodes.XRefSectionMissing : PdfDiagnosticCodes.XRefSectionUnreadable, PdfDiagnosticCodes.XRefRebuilt]);
@@ -4524,7 +4524,7 @@ public class CrossReferenceChainTests
         // to, its dictionary no trailer to judge (#281). One that gives no /Type stays a stream that cannot be read.
         var (file, at) = NearbyFiles.TableNamingAnObject(six);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = document.Diagnostics.Should().ContainSingle(d => d.Code != PdfDiagnosticCodes.SyntaxKeyRepeated).Which;
         report.Code.Should().Be(code);
@@ -4559,7 +4559,7 @@ public class CrossReferenceChainTests
         // does not make it missing, as it does where no section is near (#281).
         var (file, at, table) = NearbyFiles.TableNamingAnObjectBeforeATableThatCannotBeRead(six);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Select(d => (d.Code, d.Position)).Should().Equal(
             (PdfDiagnosticCodes.XRefOffsetAdjusted, table), (PdfDiagnosticCodes.XRefSectionUnreadable, table));
@@ -4583,7 +4583,7 @@ public class CrossReferenceChainTests
         // Object 6 is indexed by the update's cross-reference stream only.
         var (file, stream) = Updated(xrefStm: XRefStm.Present, xrefStmError: error);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         Text(document, 6).Should().Be("only in the stream");
         document.WasRepaired.Should().BeFalse();
@@ -4601,7 +4601,7 @@ public class CrossReferenceChainTests
         var (file, _) = Updated(prevAt: Offset.AsReference);
         var update = StartXRef(file);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.WasRepaired.Should().BeFalse();
         var report = document.Diagnostics.Should().ContainSingle().Which;
@@ -4624,7 +4624,7 @@ public class CrossReferenceChainTests
         var (file, original) = Updated(prevAt: Offset.AsReference);
         var update = StartXRef(file);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections
             .Select(section => (section.NamedBy, section.State, section.NamedOffset, section.Offset, section.NamedFrom, section.Fault))
@@ -4649,7 +4649,7 @@ public class CrossReferenceChainTests
             .BuildClassic(rootNumber: 1);
         byte[] file = [.. written, .. Encoding.ASCII.GetBytes($"{number} 0 obj\n(outside the index)\nendobj\n")];
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var page = document.Catalog.GetDictionary(PdfName.Pages)!.GetArray(PdfName.Kids)!.Resolved(0).AsDictionary()!;
 
         page.GetRaw(PdfName.Contents).Resolved().Should().BeSameAs(PdfNull.Instance);
@@ -4687,7 +4687,7 @@ public class CrossReferenceChainTests
         }
 
         var firstUpdate = OffsetAfter(file, sections[0], "xref\n");
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 60 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 60 } }).Open(file);
 
         document.ObjectCount.Should().Be(60);
         document.Catalog.Required().IsOfType(PdfName.Catalog).Should().BeTrue();
@@ -4712,7 +4712,7 @@ public class CrossReferenceChainTests
         var newest = text.LastIndexOf("/Size 8 ", StringComparison.Ordinal);
         var file = Encoding.Latin1.GetBytes(string.Concat(text.AsSpan(0, newest), size, text.AsSpan(newest + "/Size 8 ".Length)));
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.ObjectCount.Should().Be(6);
         document.WasRepaired.Should().BeFalse();
@@ -4733,7 +4733,7 @@ public class CrossReferenceChainTests
         var file = Encoding.Latin1.GetBytes(text.Replace(row, string.Create(CultureInfo.InvariantCulture, $"{pages:D10} 70000 n"), StringComparison.Ordinal));
         var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 2 } };
 
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         document.Reader.Structure.Sections.Should().HaveCount(2);
         document.GetObject(new PdfObjectId(2)).Should().BeSameAs(PdfNull.Instance);
@@ -4754,7 +4754,7 @@ public class CrossReferenceChainTests
             ? PdfReaderLimits.Default with { MaxIndexEntries = 4 }
             : PdfReaderLimits.Default with { MaxXRefSectionLength = 80 };
 
-        using var document = PdfDocument.Open(file, PdfReaderOptions.Default with { Limits = limits });
+        using var document = new PdfReader(PdfReaderOptions.Default with { Limits = limits }).Open(file);
 
         var older = document.Reader.Structure.Sections.Should().HaveCount(2).And.Subject.Last();
         older.Offset.Should().Be(original);
@@ -4776,7 +4776,7 @@ public class CrossReferenceChainTests
         var trailer = text.LastIndexOf("/Root 1 0 R /Prev", StringComparison.Ordinal);
         var file = Encoding.Latin1.GetBytes(text.Insert(trailer + "/Root 1 0 R".Length, $" /Pad ({new string('x', 70 * 1024)})"));
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCodes.LimitTrailer);
         document.Catalog.GetDictionary(PdfName.Pages).Should().BeNull();
@@ -4798,7 +4798,7 @@ public class CrossReferenceChainTests
             .Replace("<< /Type /XRef", $"<< /Pad ({new string('x', 70 * 1024)}) /Type /XRef", StringComparison.Ordinal));
         var file = TestPdfBuilder.AppendIncrementalUpdate(original, rootNumber: 1, [(1, "<< /Type /Catalog /Pages 2 0 R >>")]);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCodes.LimitTrailer);
         document.GetObject(new PdfObjectId(2)).Should().BeSameAs(PdfNull.Instance);
@@ -4836,7 +4836,7 @@ public class CrossReferenceChainTests
             updated.IndexOf("3 0 obj", StringComparison.Ordinal).ToString(CultureInfo.InvariantCulture),
             updated[updated.IndexOf(' ', prev)..]));
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var named = document.Reader.Structure.Sections.Should().HaveCount(2).And.Subject.Last();
         named.CutByLimit.Should().BeFalse();
@@ -4890,7 +4890,7 @@ public class CrossReferenceChainTests
 
         text.Append(CultureInfo.InvariantCulture, $"startxref\n{previous}\n%%EOF\n");
 
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text.ToString()));
+        using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(text.ToString()));
 
         var codes = document.Diagnostics.Select(entry => entry.Code).ToList();
         codes.Count(code => code == PdfDiagnosticCodes.XRefOffsetAdjusted).Should().Be(32);
@@ -4932,7 +4932,7 @@ public class CrossReferenceChainTests
         named.Should().BeGreaterThan(last + 50, "the keyword the file ends with is the nearest place");
         var file = Encoding.Latin1.GetBytes(text.ToString().Replace("##########", named.ToString("D10", CultureInfo.InvariantCulture), StringComparison.Ordinal));
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var adjusted = document.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCodes.XRefOffsetAdjusted).ToList();
         adjusted.Count(entry => entry.Message.EndsWith(" was found 3 bytes before it.", StringComparison.Ordinal)).Should().Be(Tables - 1);
@@ -4947,7 +4947,7 @@ public class CrossReferenceChainTests
         var file = UpdatedThroughAStream(hybrid: false);
         var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 1 } };
 
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         document.Reader.Structure.Sections.Should().ContainSingle().Which.Kind.Should().Be(XRefSectionKind.Stream);
         document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.LimitIndexEntries);
@@ -4973,14 +4973,14 @@ public class CrossReferenceChainTests
             DiagnosticCapacity = capacity,
         };
 
-        using (var document = PdfDocument.Open(file, options))
+        using (var document = new PdfReader(options).Open(file))
         {
             document.GetObject(new PdfObjectId(3)).Should().BeSameAs(PdfNull.Instance);
             document.Reader.GetPresence(3).Should().Be(ObjectPresence.Unindexed);
             document.WasRepaired.Should().BeFalse();
         }
 
-        using var lifted = PdfDocument.Open(file);
+        using var lifted = new PdfReader().Open(file);
         Text(lifted, 3).Should().Be("new three");
     }
 
@@ -5000,7 +5000,7 @@ public class CrossReferenceChainTests
             file = TestPdfBuilder.AppendIncrementalUpdate(file, rootNumber: 1, [(2, "<< /Type /Pages /Kids [] /Count 0 >>")]);
         }
 
-        using (var document = PdfDocument.Open(file))
+        using (var document = new PdfReader().Open(file))
         {
             document.GetObject(new PdfObjectId(3)).Should().BeSameAs(PdfNull.Instance);
             document.Reader.GetPresence(3).Should().Be(ObjectPresence.Unindexed);
@@ -5010,10 +5010,10 @@ public class CrossReferenceChainTests
                 .Which.State.Should().Be(XRefSectionState.Malformed);
         }
 
-        using var lifted = PdfDocument.Open(file, PdfReaderOptions.Default with
+        using var lifted = new PdfReader(PdfReaderOptions.Default with
         {
             Limits = PdfReaderLimits.Default with { MaxTrailerLength = 1024 * 1024 },
-        });
+        }).Open(file);
         Text(lifted, 3).Should().Be("new three");
     }
 
@@ -5029,7 +5029,7 @@ public class CrossReferenceChainTests
         var file = TestPdfBuilder.AppendIncrementalUpdate(written, rootNumber: 1, [(1, "<< /Type /Catalog /Pages 2 0 R >>")]);
         var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 40 } };
 
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         document.GetObject(new PdfObjectId(2)).Should().BeSameAs(PdfNull.Instance);
         document.Reader.GetPresence(2).Should().Be(ObjectPresence.Unindexed);
@@ -5066,7 +5066,7 @@ public class CrossReferenceChainTests
                 .Insert(text.IndexOf(" >>", root, StringComparison.Ordinal) - " /Root 7 0 R".Length, $" /Pad ({new string('x', 70 * 1024)}) /Root 7 0 R");
         }
 
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(file));
+        using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(file));
 
         document.Reader.Structure.Sections.Should().ContainSingle().Which.TrailerCutByLimit.Should().BeTrue();
         document.WasRepaired.Should().BeFalse();
@@ -5103,7 +5103,7 @@ public class CrossReferenceChainTests
             + Packed(4, 200, 5) + "trailer\n<< /Root 1 0 R >>\n%%EOF\n";
         var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 20 } };
 
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text), options);
+        using var document = new PdfReader(options).Open(Encoding.Latin1.GetBytes(text));
 
         document.WasRepaired.Should().BeTrue();
         document.ObjectCount.Should().Be(20);
@@ -5122,7 +5122,7 @@ public class CrossReferenceChainTests
         var file = TestPdfBuilder.AppendIncrementalUpdate(original, rootNumber: 1, [(1, "<< /Type /Catalog /Pages 2 0 R >>")]);
         var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 2 } };
 
-        using (var document = PdfDocument.Open(file, options))
+        using (var document = new PdfReader(options).Open(file))
         {
             document.Catalog.GetDictionary(PdfName.Pages).Should().BeNull();
             document.GetObject(new PdfObjectId(5)).Should().BeSameAs(PdfNull.Instance);
@@ -5132,7 +5132,7 @@ public class CrossReferenceChainTests
             document.Diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCodes.LimitXRefSectionCount);
         }
 
-        using var lifted = PdfDocument.Open(file);
+        using var lifted = new PdfReader().Open(file);
         ReadsWhole(lifted);
         lifted.WasRepaired.Should().BeFalse();
     }
@@ -5146,7 +5146,7 @@ public class CrossReferenceChainTests
         var (file, _) = Updated();
         var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = 120 } };
 
-        using (var document = PdfDocument.Open(file, options))
+        using (var document = new PdfReader(options).Open(file))
         {
             Text(document, 4).Should().Be("updated");
             document.GetObject(new PdfObjectId(5)).Should().BeSameAs(PdfNull.Instance);
@@ -5157,7 +5157,7 @@ public class CrossReferenceChainTests
             document.Diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCodes.LimitXRefSectionLength);
         }
 
-        using var lifted = PdfDocument.Open(file);
+        using var lifted = new PdfReader().Open(file);
         ReadsWhole(lifted);
         lifted.Reader.GetPresence(99).Should().Be(ObjectPresence.Missing);
     }
@@ -5176,7 +5176,7 @@ public class CrossReferenceChainTests
         var file = TestPdfBuilder.AppendIncrementalUpdate(original, rootNumber: 1, [(4, "<< /Length 9 0 R >>\nstream\nhello\nendstream")]);
         var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 1 } };
 
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         document.GetObject(new PdfObjectId(4)).AsStream().Required().GetRawBytes().ToArray().Should().Equal("hello"u8.ToArray());
         document.Reader.GetPresence(9).Should().Be(ObjectPresence.Unindexed);
@@ -5203,7 +5203,7 @@ public class CrossReferenceChainTests
         byte[] file = [.. original, .. head, .. row, .. tail];
         var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 1 } };
 
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         document.Catalog.Should().BeNull("the catalog lies past the guard");
         document.Reader.GetPresence(9).Should().Be(ObjectPresence.Unindexed);
@@ -5219,7 +5219,7 @@ public class CrossReferenceChainTests
         var (file, _) = Updated(originalAsStream: true);
         var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 48 } };
 
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         document.Diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCodes.LimitTrailer);
         Text(document, 4).Should().Be("updated");
@@ -5252,7 +5252,7 @@ public class CrossReferenceChainTests
         ];
         var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = 17 } };
 
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         // The original is kept, the guard's, its keyword read before the cut; but the chain indexes nothing, and a chain a guard
         // leaves no row is read as before (ADR 34): the index is rebuilt at opening. Under a newer section that indexes a row,
@@ -5294,7 +5294,7 @@ public class CrossReferenceChainTests
 
         Append(string.Create(CultureInfo.InvariantCulture, $"\nendstream\nendobj\nstartxref\n{offsets[4]}\n%%EOF\n"));
 
-        using var document = PdfDocument.Open(file.ToArray());
+        using var document = new PdfReader().Open(file.ToArray());
 
         Text(document, 3).Should().Be("three");
         document.WasRepaired.Should().BeFalse();
@@ -5317,7 +5317,7 @@ public class CrossReferenceChainTests
         var file = PdfTemplate.Build(PartialFiles.CutUpdate("3 1\n{row:3}\n" + tail));
         var cut = PdfTemplate.OffsetOf(file, "\nxref\n", 3) + 1;
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = document.Diagnostics.Should().ContainSingle().Which;
         report.Code.Should().Be(PdfDiagnosticCodes.XRefSectionUnreadable);
@@ -5355,7 +5355,7 @@ public class CrossReferenceChainTests
         var cut = PdfTemplate.OffsetOf(file, "\nxref\n", 3) + 1;
         var row = PdfTemplate.OffsetOf(file, "junk junk junk");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Should().ContainSingle().Which.Message.Should().Be(Invariant(
             $"The cross-reference table /Prev names at offset {cut} was read only in part: the row for object 4, at offset {row}, is not an offset, a generation and n or f; the rows read were kept, and what only the rest of the table, or the sections its trailer would name, index is looked for by rebuilding the index."));
@@ -5379,7 +5379,7 @@ public class CrossReferenceChainTests
         var cut = PdfTemplate.OffsetOf(file, "\nxref\n", 2) + 1;
         var row = PdfTemplate.OffsetOf(file, "junk junk junk");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCodes.XRefSectionUnreadable, PdfDiagnosticCodes.TrailerRootRecovered);
         document.Diagnostics[0].Message.Should().Be(Invariant(
@@ -5403,7 +5403,7 @@ public class CrossReferenceChainTests
         var file = PdfTemplate.Build(PartialFiles.CutFirst + tail);
         var cut = PdfTemplate.OffsetOf(file, "\nxref\n", 2) + 1;
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCodes.XRefSectionUnreadable, PdfDiagnosticCodes.TrailerRootRecovered);
         document.Diagnostics[0].Message.Should().StartWith(string.Create(
@@ -5428,7 +5428,7 @@ public class CrossReferenceChainTests
         var file = PdfTemplate.Build(PartialFiles.CutFirst.Replace(
             "0 4\n{free}\n{row:1}\n{row:2}\n{row:3}\n", "0 5\n{free}\n{row:1}\n{row:2}\n{row:3}\n0000000000 00001 f \n", StringComparison.Ordinal) + tail);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.GetObject(new PdfObjectId(4)).Should().BeSameAs(PdfNull.Instance);
         document.WasRepaired.Should().BeFalse();
@@ -5447,7 +5447,7 @@ public class CrossReferenceChainTests
         var file = PdfTemplate.Build(PartialFiles.CutUpdate("3 1\n{row:3}\n" + tail));
         var cut = PdfTemplate.OffsetOf(file, "\nxref\n", 3) + 1;
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics[0].Message.Should().StartWith(Invariant(
             $"The cross-reference table /Prev names at offset {cut} is there but cannot be read: it holds {what} at offset {file.Length - tail.Length}, where a subsection or the trailer should start."));
@@ -5466,7 +5466,7 @@ public class CrossReferenceChainTests
         var file = PdfTemplate.Build(PartialFiles.CutUpdate(rows));
         var cut = PdfTemplate.OffsetOf(file, "\nxref\n", 3) + 1;
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = document.Diagnostics.Should().ContainSingle().Which;
         report.Code.Should().Be(PdfDiagnosticCodes.XRefSectionUnreadable);
@@ -5491,7 +5491,7 @@ public class CrossReferenceChainTests
         var table = PdfTemplate.OffsetOf(file, "\nxref\n") + 1;
         var row = PdfTemplate.OffsetOf(file, string.Create(CultureInfo.InvariantCulture, $"{PdfTemplate.OffsetOf(file, "4 0 obj")} 00000 x"));
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = document.Diagnostics.Should().ContainSingle().Which;
         report.Code.Should().Be(PdfDiagnosticCodes.XRefSectionUnreadable);
@@ -5521,7 +5521,7 @@ public class CrossReferenceChainTests
         var (whole, _, _, _) = PartialFiles.StreamOverOlderRows(hybrid: hybrid);
         var (file, _, stream, _) = PartialFiles.StreamOverOlderRows(rows: 2, hybrid: hybrid);
 
-        using (var sound = PdfDocument.Open(whole))
+        using (var sound = new PdfReader().Open(whole))
         {
             sound.Diagnostics.Should().BeEmpty();
             Text(sound, 7).Should().Be("new seven");
@@ -5529,7 +5529,7 @@ public class CrossReferenceChainTests
             sound.WasRepaired.Should().BeFalse();
         }
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = document.Diagnostics.Should().ContainSingle().Which;
         report.Code.Should().Be(PdfDiagnosticCodes.XRefSectionUnreadable);
@@ -5564,7 +5564,7 @@ public class CrossReferenceChainTests
         var named = shift == 0 ? Invariant($"{stream}") : Invariant($"{stream + shift}, found at offset {stream},");
         var kept = rows == 1 ? "1 row where its /Index and /Size declare 3; the row it holds was kept, and" : "0 rows where its /Index and /Size declare 3;";
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.XRefSectionUnreadable).Which.Message.Should().Be(Invariant(
             $"The cross-reference stream {naming} names at offset {named} was read only in part: it holds {kept} the objects whose rows it lacks are looked for by rebuilding the index where no section read before it indexes them, rather than taken from an older section's rows."));
@@ -5593,7 +5593,7 @@ public class CrossReferenceChainTests
         long held = rows < 3 ? rows : -1;
         var numberEnd = stream + file.AsSpan((int)stream).IndexOf((byte)' ');
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.Kind, section.Offset, section.RowsHeld, section.NumberEnd)).Should().Equal(hybrid
             ? [(XRefSectionKind.Table, table, -1L, -1L), (XRefSectionKind.Stream, stream, held, numberEnd), (XRefSectionKind.Table, oldest, -1L, -1L)]
@@ -5618,7 +5618,7 @@ public class CrossReferenceChainTests
         // (#210).
         var (file, _, stream, _) = PartialFiles.StreamOverOlderRows("/Type /XRef /W [1 -4 2] " + index, hybrid: true);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = document.Diagnostics[0];
         report.Code.Should().Be(PdfDiagnosticCodes.XRefSectionUnreadable);
@@ -5652,7 +5652,7 @@ public class CrossReferenceChainTests
         var (file, stream, _) = PartialFiles.NumberedThroughAReference(index, nine, hybrid: hybrid);
         var every = index != "[4 1 6 2]";
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = document.Diagnostics[0];
         report.Code.Should().Be(PdfDiagnosticCodes.XRefSectionUnreadable);
@@ -5681,7 +5681,7 @@ public class CrossReferenceChainTests
         // number: it says every other object is, beside the row it kept, and every object, where it kept none (#210).
         var (file, stream, _) = PartialFiles.NumberedThroughAReference("[4 1 6 9 0 R]", "2", rows, refused: refused, fourRefused: fourRefused);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefSectionUnreadable && diagnostic.Position == stream).Which.Message.Should().Be(Invariant(
             $"The cross-reference stream /Prev names at offset {stream} was read only in part: it holds {said}."));
@@ -5721,7 +5721,7 @@ public class CrossReferenceChainTests
         var every = ranges == 4096;
         var row = table ? PdfTemplate.OffsetOf(file, "0000000010 00000 x") : -1;
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCodes.XRefSectionUnreadable, PdfDiagnosticCodes.XRefSectionUnreadable);
         document.Diagnostics[1].Position.Should().Be(middle);
@@ -5766,7 +5766,7 @@ public class CrossReferenceChainTests
         var links = hybrid ? Invariant($"/Prev {oldest} /XRefStm {stream}") : Invariant($"/Prev {stream}");
         file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \n8 1\n{eight:D10} 00000 n \ntrailer\n<< /Size 9 /Root 1 0 R {links} >>\nstartxref\n{newest}\n%%EOF\n"));
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.Reader.Structure.Sections.Should().HaveCount(3).And.OnlyContain(section => section.State == XRefSectionState.Read);
         var index = document.Reader.ChainIndex!;
@@ -5798,7 +5798,7 @@ public class CrossReferenceChainTests
         var bytes = file.Bytes;
         var row = PdfTemplate.OffsetOf(bytes, "0000000000 00000 x");
 
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         document.Diagnostics.Select(d => d.Message).Should().Equal(
             Invariant($"The cross-reference stream /Prev names at offset {stream} is there but cannot be read: its /W gives a field a negative width. The chain goes on through its /Prev; every object no section read before it indexes is looked for by rebuilding the index, rather than taken from an older section's rows."),
@@ -5828,7 +5828,7 @@ public class CrossReferenceChainTests
         var (file, middle, _) = PartialFiles.PastALostStream(index, "3 3\n{three} 00000 n \n{four} 00000 n \njunk junk junk\ntrailer\n<< /Size 7 /Prev {oldest} >>\n");
         var row = PdfTemplate.OffsetOf(file, "junk junk junk");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCodes.XRefSectionUnreadable, PdfDiagnosticCodes.XRefSectionUnreadable);
         document.Diagnostics[1].Position.Should().Be(middle);
@@ -5851,7 +5851,7 @@ public class CrossReferenceChainTests
             ? fault.Replace("{junk}", Invariant($"{PdfTemplate.OffsetOf(file, "junk")}"), StringComparison.Ordinal)
             : fault;
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.XRefSectionUnreadable && d.Position == middle).Which.Message.Should().Be(Invariant(
             $"The cross-reference table /Prev names at offset {middle} was read only in part: {said}; it read no row, a newer section having refused every number to the older sections' rows, and every object no section read before it indexes is looked for by rebuilding the index."));
@@ -5875,7 +5875,7 @@ public class CrossReferenceChainTests
         // lost stream refused, is read through a rebuild, as object 3 is where its row does not stand (#208, #210).
         var (file, middle, _) = PartialFiles.PastALostStream(index, table: null, streamRows: rows);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics[1].Position.Should().Be(middle);
         document.Diagnostics[1].Message.Should().Be(Invariant(
@@ -5909,8 +5909,8 @@ public class CrossReferenceChainTests
         var row = PdfTemplate.OffsetOf(file, "65536 n") - 11;
 
         using var document = guarded
-            ? PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = 150 } })
-            : PdfDocument.Open(file);
+            ? new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = 150 } }).Open(file)
+            : new PdfReader().Open(file);
 
         document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.XRefSectionUnreadable && d.Position == middle).Which.Message.Should().Be(Invariant(
             $"The cross-reference table /Prev names at offset {middle} was read only in part: the row for object 3, at offset {row}, gives it generation 65536, outside 0 to 65535; {said}."));
@@ -5943,7 +5943,7 @@ public class CrossReferenceChainTests
         var (file, table) = PartialFiles.GivenTwice(refusedFirst, older);
         var row = PdfTemplate.OffsetOf(file, "65536 n") - 11;
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Should().ContainSingle().Which.Message.Should().Be(Invariant(
             $"The cross-reference table startxref names at offset {table} was read only in part: the row for object 3, at offset {row}, gives it generation 65536, outside 0 to 65535; that row alone was refused, the rows after it read, and its object is looked for by rebuilding the index where no row read before it indexes it, rather than taken from an older section's row."));
@@ -5963,7 +5963,7 @@ public class CrossReferenceChainTests
             "3 2\n{three} 65536 n \n{four} 00000 n \n3 1\n{three} 65536 n \ntrailer\n<< /Size 5 /Root 1 0 R /Prev {oldest} >>\n");
         var row = PdfTemplate.OffsetOf(file, "65536 n") - 11;
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Should().ContainSingle().Which.Message.Should().Be(Invariant(
             $"The cross-reference table startxref names at offset {table} was read only in part: the row for object 3, at offset {row}, gives it generation 65536, outside 0 to 65535; that row alone was refused, the rows after it read, and its object is looked for by rebuilding the index where no row read before it indexes it, rather than taken from an older section's row."));
@@ -5992,7 +5992,7 @@ public class CrossReferenceChainTests
             ? Invariant($"the row for object 5, at offset {PdfTemplate.OffsetOf(file, "junk junk junk")}, is not an offset, a generation and n or f")
             : string.Empty;
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Should().ContainSingle().Which.Message.Should().Be(Invariant(
             $"The cross-reference {kind} startxref names at offset {section} was read only in part: {said.Replace("{fault}", fault, StringComparison.Ordinal)}."));
@@ -6011,7 +6011,7 @@ public class CrossReferenceChainTests
         var (file, middle, _) = PartialFiles.PastALostStream(index, "3 3\n{three} 65536 n \n{four} 00000 n \njunk junk junk\ntrailer\n<< /Size 7 /Prev {oldest} >>\n");
         var row = PdfTemplate.OffsetOf(file, "junk junk junk");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics[1].Position.Should().Be(middle);
         document.Diagnostics[1].Message.Should().Be(Invariant(
@@ -6029,7 +6029,7 @@ public class CrossReferenceChainTests
         var (file, middle, _) = PartialFiles.PastALostStream("[10 1]", "3 3\n{three} 65536 n \n{four} 00000 n \njunk junk junk\nmore\ntrailer\n<< /Size 7 /Prev {oldest} >>\n");
         var row = PdfTemplate.OffsetOf(file, "junk junk junk");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics[1].Message.Should().Be(Invariant(
             $"The cross-reference table /Prev names at offset {middle} is there but cannot be read: the row for object 5, at offset {row}, is not an offset, a generation and n or f. The rows read before the fault, if any, were kept but for those it refused; the chain goes on through its trailer's /Prev, and the objects numbered below its trailer's /Size, or in the rest of a subsection its faults ended, that no section read before it indexes are looked for by rebuilding the index, rather than taken from an older section's rows."));
@@ -6047,7 +6047,7 @@ public class CrossReferenceChainTests
         var file = PdfTemplate.Build(PartialFiles.CutUpdate("3 2\n{off:3} 65536 n \n{row:4}\n"));
         var cut = PdfTemplate.OffsetOf(file, "\nxref\n", 3) + 1;
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Should().ContainSingle().Which.Message.Should().Be(Invariant(
             $"The cross-reference table /Prev names at offset {cut} was read only in part: the file ends before its trailer; the rows read were kept but for those it refused, and what only the rest of the table, or the sections its trailer would name, index is looked for by rebuilding the index."));
@@ -6072,7 +6072,7 @@ public class CrossReferenceChainTests
         var (file, middle, _) = PartialFiles.PastALostStream(index, "3 3\n{three} 00000 n \n{four} 00000 n \njunk junk junk\nmore\ntrailer\n<< /Size 7 /Prev {oldest} >>\n");
         var row = PdfTemplate.OffsetOf(file, "junk junk junk");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics[1].Position.Should().Be(middle);
         document.Diagnostics[1].Message.Should().Be(Invariant(
@@ -6092,7 +6092,7 @@ public class CrossReferenceChainTests
         // indexed to be looked for by rebuilding the index, though the lost stream had refused every number (#208, #210).
         var (file, middle, _) = PartialFiles.PastALostStream(index, table: null, stream: "/Type /XRef /Size 12 /Index [3 3] /W [1 -4 2]");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.XRefSectionUnreadable && d.Position == middle).Which.Message.Should().Be(Invariant(
             $"The cross-reference stream /Prev names at offset {middle} is there but cannot be read: its /W gives a field a negative width. {said}"));
@@ -6117,7 +6117,7 @@ public class CrossReferenceChainTests
         var (file, table, _) = HybridFiles.PastALostStream(index, rest);
         var fault = Invariant($"the row for object 7, at offset {PdfTemplate.OffsetOf(file, "junk junk junk")}, is not an offset, a generation and n or f");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Should().ContainSingle(d => d.Position == table && d.Code == PdfDiagnosticCodes.XRefSectionUnreadable)
             .Which.Message.Should().Be(Invariant($"The cross-reference table /XRefStm names at offset {table} ") + said.Replace("{fault}", fault, StringComparison.Ordinal));
@@ -6134,7 +6134,7 @@ public class CrossReferenceChainTests
         var (file, middle, _) = PartialFiles.PastALostStream("[3 1]", "3 3\n{three} 00000 n \n{four} 00000 n \njunk junk junk\ntrailer\n<< /Size 7 /Prev {oldest} >>\n", shift: 2);
         var row = PdfTemplate.OffsetOf(file, "junk junk junk");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Select(d => d.Code).Should().Equal(
             PdfDiagnosticCodes.XRefSectionUnreadable, PdfDiagnosticCodes.XRefOffsetAdjusted, PdfDiagnosticCodes.XRefSectionUnreadable);
@@ -6162,7 +6162,7 @@ public class CrossReferenceChainTests
         var bytes = file.Bytes;
         var row = PdfTemplate.OffsetOf(bytes, "junk junk junk");
 
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         document.Diagnostics[1].Message.Should().Be(Invariant(
             $"The cross-reference table /Prev names at offset {older} was read only in part: the row for object 5, at offset {row}, is not an offset, a generation and n or f; the rows read were kept but for those whose numbers a newer section refused, and the objects the rest of that subsection numbers are looked for by rebuilding the index where no section read before it indexes them, rather than taken from an older section's rows."));
@@ -6181,7 +6181,7 @@ public class CrossReferenceChainTests
         // served its older revision. Object 3, past the subsection, is read through the oldest table's row (#210).
         var (file, _, middle) = PartialFiles.LostRowOverOlderOnes(count);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Should().ContainSingle().Which.Message.Should().StartWith(string.Create(
             CultureInfo.InvariantCulture,
@@ -6206,7 +6206,7 @@ public class CrossReferenceChainTests
         var five = PdfTemplate.OffsetOf(sound, "5 0 obj");
         var (file, _, _) = PartialFiles.LostRowOverOlderOnes(2, string.Create(CultureInfo.InvariantCulture, $"5 1\n{five:D10} 00000 n \n"));
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Should().ContainSingle();
         document.Reader.ChainIndex!.TryGet(5, out var entry).Should().BeTrue();
@@ -6231,7 +6231,7 @@ public class CrossReferenceChainTests
         (PdfTemplate.OffsetOf(file, "20000 1000") - newest).Should().BeLessThan(PdfFileReader.XRefWindow, "the first window holds every lost subsection");
         (file.Length - newest).Should().BeGreaterThan(PdfFileReader.XRefWindow, "the free rows run past it");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var index = document.Reader.ChainIndex!;
         index.TryGet(3, out _).Should().Be(!every);
@@ -6262,7 +6262,7 @@ public class CrossReferenceChainTests
         var cutAt = PdfTemplate.OffsetOf(file, "20000 1000\n") + "20000 1000\n".Length + (10 * "0000000000 00000 f \n".Length);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = (int)(cutAt - newest) } };
 
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         var table = document.Reader.Structure.Sections.Should().ContainSingle().Which;
         (table.CutByLimit, table.Incomplete).Should().Be((true, true));
@@ -6292,7 +6292,7 @@ public class CrossReferenceChainTests
         var (file, cut) = PartialFiles.CutAfterLostSubsections(lost, prev);
         var naming = prev ? "/Prev" : "startxref";
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var last = document.Reader.Structure.Sections[^1];
         (last.NamedBy, last.Offset, last.Incomplete, last.SubsectionsUnknown).Should().Be((naming, cut, true, true));
@@ -6317,7 +6317,7 @@ public class CrossReferenceChainTests
         // writes them from the highest number down, each meeting the last one lost from below, which was kept apart.
         var file = PartialFiles.LostSubsections(5000, apart: false, descending: descending);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var index = document.Reader.ChainIndex!;
         index.TryGet(3, out _).Should().BeTrue();
@@ -6350,7 +6350,7 @@ public class CrossReferenceChainTests
         var newest = file.Position;
         file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \n{subsections}trailer\n<< /Size 8 /Root 1 0 R /Prev {oldest} >>\nstartxref\n{newest}\n%%EOF\n"));
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         var index = document.Reader.ChainIndex!;
         index.TryGet(3, out _).Should().BeTrue();
@@ -6393,7 +6393,7 @@ public class CrossReferenceChainTests
         var newest = file.Position;
         file.Raw(Invariant($"xref\n{lost}trailer\n<< /Size 10000 /Root 1 0 R /Prev {oldest} >>\nstartxref\n{newest}\n%%EOF\n"));
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         var index = document.Reader.ChainIndex!;
         index.TryGet(3, out _).Should().BeTrue();
@@ -6427,7 +6427,7 @@ public class CrossReferenceChainTests
         var newest = file.Position;
         file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \n{lost}trailer\n<< /Size 10000 /Root 1 0 R /Prev {oldest} >>\nstartxref\n{newest}\n%%EOF\n"));
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         var index = document.Reader.ChainIndex!;
         index.TryGet(3, out _).Should().Be(!every);
@@ -6456,7 +6456,7 @@ public class CrossReferenceChainTests
         var file = PdfTemplate.Build(template);
         var update = PdfTemplate.OffsetOf(file, "\nxref\n", 2) + 1;
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         if (subsections.Length > 0)
         {
@@ -6486,7 +6486,7 @@ public class CrossReferenceChainTests
         // gives no row (#222).
         var file = PdfTemplate.Build(PdfTemplate.Sound.Replace("xref\n0 4\n{free}\n{row:1}\n{row:2}\n{row:3}\n", "xref\n", StringComparison.Ordinal));
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCodes.XRefSectionEmpty, PdfDiagnosticCodes.XRefRebuilt);
         document.Catalog.IsOfType(PdfName.Catalog).Should().BeTrue();
@@ -6508,7 +6508,7 @@ public class CrossReferenceChainTests
                 .Replace("/Root 1 0 R", "/Rot 1 0 R", StringComparison.Ordinal));
         var asked = cut ? 4 : 3;
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCodes.XRefSectionUnreadable, PdfDiagnosticCodes.TrailerRootRecovered);
         document.GetObject(new PdfObjectId(asked)).Should().NotBeSameAs(PdfNull.Instance);
@@ -6534,7 +6534,7 @@ public class CrossReferenceChainTests
             CultureInfo.InvariantCulture,
             $"xref\n0 6\n0000000000 65535 f \n0000000000 00001 f \n{pages:D10} 00000 n \n{page:D10} 65536 n \n0000000000 00001 f \n{catalog:D10} 00000 n \ntrailer\n<< /Size 6 >>\nstartxref\n{table}\n%%EOF\n"));
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.Diagnostics.Where(d => d.Code == PdfDiagnosticCodes.TrailerRootRecovered).Should().ContainSingle()
             .Which.Message.Should().EndWith("the catalog was found as object 5.");
@@ -6555,7 +6555,7 @@ public class CrossReferenceChainTests
         var file = PdfTemplate.Build(PartialFiles.CutUpdate(rows));
         var cut = PdfTemplate.OffsetOf(file, "\nxref\n", 3) + 1;
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections[^1].State.Should().Be(XRefSectionState.Read);
         document.Diagnostics.Should().ContainSingle().Which.Message.Should().StartWith(string.Create(
@@ -6580,7 +6580,7 @@ public class CrossReferenceChainTests
         // that the cut loses the sections the table's trailer would name, which the chain does not follow (#156).
         var (file, _, cut) = PartialFiles.CutTableAnXRefStmNames(rows);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.XRefSectionUnreadable).Which.Message.Should().Be(Invariant(
             $"The cross-reference table /XRefStm names at offset {cut} was read only in part: the file ends before its trailer; the rows read were kept, and every other object no section read before it indexes is looked for by rebuilding the index, rather than taken from an older section's rows."));
@@ -6623,7 +6623,7 @@ public class CrossReferenceChainTests
             ? "every other object no section read before it indexes is looked for by rebuilding the index, rather than taken from an older section's rows."
             : "the objects the rest of that subsection numbers are looked for by rebuilding the index where no section read before it indexes them, rather than taken from an older section's rows.";
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.XRefSectionUnreadable).Which.Message.Should().Be(read
             ? Invariant($"The cross-reference table /XRefStm names at offset {table} was read only in part: {said}; the rows read were kept, and {lost}")
@@ -6657,7 +6657,7 @@ public class CrossReferenceChainTests
         // loses nothing the chain would read, and the table is read whole, its rows standing (#322).
         var (file, table) = PartialFiles.TableAnXRefStmNamesOverOlderRows("6 2\n{six}{seven}trailer\n[ /Size 8 ]\n");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCodes.XRefSectionUnreadable);
         var section = document.Reader.Structure.Sections.Should().ContainSingle(record => record.Offset == table).Which;
@@ -6675,7 +6675,7 @@ public class CrossReferenceChainTests
         // where it was found either, and no older row stands for a number it does not give.
         var (file, table) = PartialFiles.TableAnXRefStmNamesOverOlderRows("6 2\n{six}{seven}/Bad\ntrailer\n<< /Size 8 >>\n", shift: 2);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.XRefOffsetAdjusted).Which.Position.Should().Be(table);
         document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.XRefSectionUnreadable).Which.Message.Should().Be(Invariant(
@@ -6725,7 +6725,7 @@ public class CrossReferenceChainTests
                 $"the row for object 3, at offset {PdfTemplate.OffsetOf(file, $"{page} 65536 n")}, gives it generation 65536, outside 0 to 65535");
         }
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = document.Diagnostics.Should().ContainSingle().Which;
         report.Code.Should().Be(PdfDiagnosticCodes.XRefSectionUnreadable);
@@ -6790,7 +6790,7 @@ public class CrossReferenceChainTests
             };
         }
 
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
         document.Diagnostics.Select(d => d.Code).Should().Equal(
             shape == "table length" ? PdfDiagnosticCodes.LimitXRefSectionLength : PdfDiagnosticCodes.LimitIndexEntries,
@@ -6817,7 +6817,7 @@ public class CrossReferenceChainTests
                 $"xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 4 /Root 1 0 R /Prev {update - 2} >>\nstartxref\n{empty.Length}\n%%EOF\n")),
         ];
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCodes.XRefOffsetAdjusted, PdfDiagnosticCodes.XRefSectionEmpty);
         document.Diagnostics[1].Message.Should().Be(string.Create(
@@ -6839,7 +6839,7 @@ public class CrossReferenceChainTests
         var file = HybridFiles.OldestNaming(Invariant($"{{xref:{table}}}"));
         var oldest = PdfTemplate.OffsetOf(file, "\nxref\n") + 1;
         var named = PdfTemplate.OffsetOf(file, "\nxref\n", table) + 1;
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var sections = document.Reader.Structure.Sections;
         sections.Select(section => section.State).Should().Equal(
@@ -6872,7 +6872,7 @@ public class CrossReferenceChainTests
         var text = Encoding.Latin1.GetString(built).Replace(Invariant($"/Prev {middle} >>"), Invariant($"/Prev {middle - 3} >>"), StringComparison.Ordinal);
         var given = named ? middle - 3 : middle;
         var file = Encoding.Latin1.GetBytes(text.Replace(Invariant($"/XRefStm {middle} "), Invariant($"/XRefStm {given} "), StringComparison.Ordinal));
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var sections = document.Reader.Structure.Sections;
         sections[1].State.Should().Be(XRefSectionState.Relocated);
@@ -6897,7 +6897,7 @@ public class CrossReferenceChainTests
             .Replace("<< /Size 4 /Root 1 0 R >>", "<< /Size 4 /Root 1 0 R" + original + " >>", StringComparison.Ordinal)
             .Replace("/Prev {xref:1}", update, StringComparison.Ordinal));
         var naming = PdfTemplate.OffsetOf(file, "\nxref\n", original.Length > 0 ? 1 : 2) + 1;
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefHybridStreamLost).Which.Message.Should().StartWith(Invariant(
             $"The /XRefStm of the cross-reference table at offset {naming} names offset {named}, {what}: "));
@@ -6950,7 +6950,7 @@ public class CrossReferenceChainTests
         var file = Encoding.Latin1.GetBytes("junk\n" + Encoding.Latin1.GetString(PdfTemplate.Build(SoundUpdated
             .Replace("/Prev {xref:1}", "/XRefStm 0", StringComparison.Ordinal))));
         var naming = PdfTemplate.OffsetOf(file, "\nxref\n", 2) + 1;
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(
             PdfDiagnosticCodes.XRefOffsetAdjusted, PdfDiagnosticCodes.XRefOffsetAdjusted, PdfDiagnosticCodes.XRefHybridStreamLost);
@@ -6973,7 +6973,7 @@ public class CrossReferenceChainTests
         var (file, second) = namesTheFirstByte
             ? Headerless(" /Prev {second}", " /Prev 0 /XRefStm 0", startAtFirst: true)
             : Headerless(string.Empty, " /Prev 0 /XRefStm 99999999", startAtFirst: false);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var codes = document.Diagnostics.Select(diagnostic => diagnostic.Code).ToList();
         codes[0].Should().Be(PdfDiagnosticCodes.HeaderMissing);
@@ -7007,7 +7007,7 @@ public class CrossReferenceChainTests
             Invariant($"/Prev {previous} /XRefStm {previous} >>"), Invariant($"/Prev {previous - 7} /XRefStm {previous - 8} >>"), StringComparison.Ordinal));
         file.Should().HaveCount(built.Length, "the offsets are written in as many digits");
         Encoding.Latin1.GetString(file, (int)previous - 8, 8).Should().Be("\nendobj\n");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var sections = document.Reader.Structure.Sections;
         sections.Select(section => (section.State, section.Offset)).Skip(1).Take(2).Should().Equal(
@@ -7026,7 +7026,7 @@ public class CrossReferenceChainTests
         var file = HybridFiles.FirstNamingTheNewestTwice();
         var first = PdfTemplate.OffsetOf(file, "\nxref\n") + 1;
         var newest = PdfTemplate.OffsetOf(file, "\nxref\n", 2) + 1;
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCodes.XRefHybridStreamLost, PdfDiagnosticCodes.XRefChainCycle);
         document.Diagnostics[0].Message.Should().StartWith(Invariant(
@@ -7042,7 +7042,7 @@ public class CrossReferenceChainTests
         // place, and no stream of either revision (#156).
         var file = HybridFiles.NamingATableNeverRead(firstNamesIt: true);
         var named = PdfTemplate.OffsetOf(file, "\nxref\n", 2) + 1;
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var sections = document.Reader.Structure.Sections;
         sections.Select(section => section.State).Should().Equal(
@@ -7066,7 +7066,7 @@ public class CrossReferenceChainTests
         const long StreamLength = 7L * Rows;
         var file = HybridFiles.TablesNamingOneStream(tables, Rows, every: true);
         using var source = new StrictCountingSource(file);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
 
         source.BytesRead.Should().BeLessThan(
             2 * StreamLength,
@@ -7083,7 +7083,7 @@ public class CrossReferenceChainTests
         // missing once, and the older table's naming recorded as naming what the chain looked for there (#156).
         var hole = PdfTemplate.OffsetOf(HybridFiles.TablesNamingNothing("0000000000"), "%---") + 600;
         var file = HybridFiles.TablesNamingNothing(hole.ToString("D10", CultureInfo.InvariantCulture));
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var sections = document.Reader.Structure.Sections;
         sections.Select(section => section.State).Should().Equal(
@@ -7099,7 +7099,7 @@ public class CrossReferenceChainTests
         // A table's /XRefStm names a stream, but one the chain read through startxref, of a newer revision: no stream of the
         // table's own revision, which alone could index the page (#156).
         var (file, table, stream) = HybridFiles.NamingANewerStream();
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var again = document.Reader.Structure.Sections.Should().ContainSingle(section => section.State == XRefSectionState.NamedAgain).Which;
         again.ReadAs.Should().BeSameAs(document.Reader.Structure.Sections[0]);
@@ -7117,7 +7117,7 @@ public class CrossReferenceChainTests
         var file = HybridFiles.NamingATableNeverRead();
         var named = PdfTemplate.OffsetOf(file, "\nxref\n", 2) + 1;
         var update = PdfTemplate.OffsetOf(file, "\nxref\n", 3) + 1;
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var table = document.Reader.Structure.Sections[1];
         table.NamedBy.Should().Be("/XRefStm");
@@ -7138,8 +7138,8 @@ public class CrossReferenceChainTests
         // The index guard fills at the table the update's /XRefStm names: that the /XRefStm names a table was seen before the
         // cut, and is the file's to report, as the whole read reports it (ADR 34, #156).
         var file = HybridFiles.NamingATableNeverRead();
-        using var whole = PdfDocument.Open(file);
-        using var guarded = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 2 } });
+        using var whole = new PdfReader().Open(file);
+        using var guarded = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 2 } }).Open(file);
 
         guarded.Reader.Structure.Sections[1].CutByLimit.Should().BeTrue();
         var lost = guarded.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefHybridStreamLost).Which;
@@ -7163,7 +7163,7 @@ public class CrossReferenceChainTests
         var table = PdfTemplate.OffsetOf(file, "\nxref\n", 2) + 1;
         var update = PdfTemplate.OffsetOf(file, "\nxref\n", 3) + 1;
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Select(d => d.Code).Should().Equal(
             PdfDiagnosticCodes.XRefSectionUnreadable, PdfDiagnosticCodes.XRefHybridStreamLost, PdfDiagnosticCodes.XRefRebuilt);
@@ -7188,7 +7188,7 @@ public class CrossReferenceChainTests
         var table = PdfTemplate.OffsetOf(file, "\nxref\n", 2) + 1;
         var update = PdfTemplate.OffsetOf(file, "\nxref\n", 3) + 1;
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Select(d => d.Code).Should().Equal(
             PdfDiagnosticCodes.XRefSectionUnreadable,
@@ -7243,8 +7243,8 @@ public class CrossReferenceChainTests
         var newest = PdfTemplate.OffsetOf(file, "\nxref\n", 2) + 1;
 
         using var document = guarded
-            ? PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = 128 } })
-            : PdfDocument.Open(file);
+            ? new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = 128 } }).Open(file)
+            : new PdfReader().Open(file);
 
         var section = document.Reader.Structure.Sections[1];
         section.CutByLimit.Should().Be(guarded);
@@ -7280,7 +7280,7 @@ public class CrossReferenceChainTests
             : links.Contains("{older}", StringComparison.Ordinal) ? PdfTemplate.OffsetOf(file, "xref\n")
             : 99999999;
 
-        using var document = guard is null ? PdfDocument.Open(file) : PdfDocument.Open(file, StoppedSectionFiles.Guard(guard));
+        using var document = guard is null ? new PdfReader().Open(file) : new PdfReader(StoppedSectionFiles.Guard(guard)).Open(file);
 
         var lost = document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.XRefHybridStreamLost).Which;
         lost.Message.Should().StartWith(Invariant($"The /XRefStm of the cross-reference table at offset {section} names offset {named}, {what}: ISO 32000-1 "));
@@ -7318,7 +7318,7 @@ public class CrossReferenceChainTests
         var oldest = PdfTemplate.OffsetOf(file, "\nxref\n") + 1;
         var previous = PreviousSection(file, stream);
         var newest = PdfTemplate.OffsetOf(file, "\nxref\n", stream ? 2 : 3) + 1;
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var sections = document.Reader.Structure.Sections;
         sections.Select(section => (section.State, section.Offset, section.Padding)).Should().Equal(
@@ -7359,7 +7359,7 @@ public class CrossReferenceChainTests
         // served object 7. A /Prev that names no section keeps no place: it looks for its own nearby, and the /XRefStm's
         // search goes on past object 4 to the stream (#156).
         var (file, oldest, _, stream, newest) = HybridFiles.NamingAnObjectBesideTheStream(four, prevShortBy);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, newest),
@@ -7392,7 +7392,7 @@ public class CrossReferenceChainTests
         var (file, oldest, four, stream, newest) = HybridFiles.NamingAnObjectBesideTheStream(
             "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>", partedBy: 300);
         var limits = maxTrailerLength == 0 ? PdfReaderLimits.Default : PdfReaderLimits.Default with { MaxTrailerLength = maxTrailerLength };
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
         if (maxTrailerLength == 160)
         {
@@ -7484,7 +7484,7 @@ public class CrossReferenceChainTests
             < 0 => PdfReaderLimits.Default with { MaxTrailerLength = (int)(file.Length - at) },
             _ => PdfReaderLimits.Default with { MaxTrailerLength = maxTrailerLength },
         };
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
         var sections = document.Reader.Structure.Sections;
 
@@ -7528,7 +7528,7 @@ public class CrossReferenceChainTests
         var (file, oldest, at, stream, _) = HybridFiles.NamingAnObjectBesideTheStream(
             Invariant($"<< /Size 1 /W [1 4 2] /Length {rows.Length} >>\nstream\n{rows}\nendstream"));
         var limits = maxNestingDepth == 0 ? PdfReaderLimits.Default : PdfReaderLimits.Default with { MaxNestingDepth = maxNestingDepth };
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Offset)).Skip(1).Should().Equal(
             maxNestingDepth == 0
@@ -7546,7 +7546,7 @@ public class CrossReferenceChainTests
         // file does, as the /Prev's own reading does: the /Prev keeps no place there, the /XRefStm's search goes on to the
         // stream, and the /Prev looks for its own section nearby and finds the oldest table (#156).
         var (file, oldest, four, stream, newest) = HybridFiles.NamingAnObjectThatEndsTheFile("<< /Type /XRef /Type null");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, newest),
@@ -7576,7 +7576,7 @@ public class CrossReferenceChainTests
         // The /Prev keeps its place there, as its own reading does wherever an object that gives a /W reads as a section:
         // the search stops there, and the /Prev reads object 4, then the oldest table, once (#156).
         var (file, oldest, four, named) = HybridFiles.PrevNamingAStreamBesideTheOldestTable(type);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var sections = document.Reader.Structure.Sections;
         sections.Select(section => (section.NamedBy, section.State, section.Offset)).Skip(1).Should().Equal(
@@ -7605,7 +7605,7 @@ public class CrossReferenceChainTests
         // from its first token: the /Prev reads stream 4 where the look reads it, as a whole read does, and only a
         // dictionary that alone runs past the guard, about 65,750 bytes, is cut, for both, the guard's (#156, #264).
         var (file, oldest, run, four, _, named) = HybridFiles.PrevNamingARunBeforeAStream(200, pad, "inside a string before the run");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var sections = document.Reader.Structure.Sections;
         sections[1].ReadAs.Should().BeSameAs(sections[2]);
@@ -7655,8 +7655,8 @@ public class CrossReferenceChainTests
         // MaxTrailerLength: the /Prev reads stream 4 past the run, and the /XRefStm is read, or left to that /Prev, as a read
         // under a bound of 1 MB reads and leaves them (#156, #188).
         var (file, oldest, runAt, four, stream, at) = HybridFiles.PrevNamingARunBeforeAStream(run, 0, named);
-        using var document = PdfDocument.Open(file);
-        using var whole = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 1024 * 1024 } });
+        using var document = new PdfReader().Open(file);
+        using var whole = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 1024 * 1024 } }).Open(file);
 
         var sections = document.Reader.Structure.Sections;
         var stops = named != "the stream";
@@ -7684,8 +7684,8 @@ public class CrossReferenceChainTests
         // revision of object 7 that stream 4 replaces. The chain ends there, object 7 reading as null until the bound is
         // raised, which reads stream 4 past the run (#188, #289, ADR 34).
         var (file, _, run, _, stream, _) = HybridFiles.PrevNamingARunBeforeAStream(65_537, 0, "the stream");
-        using var document = PdfDocument.Open(file);
-        using var whole = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 1024 * 1024 } });
+        using var document = new PdfReader().Open(file);
+        using var whole = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 1024 * 1024 } }).Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.CutByLimit, section.Offset)).Skip(1).Should().Equal(
             ("/XRefStm", XRefSectionState.Read, false, stream),
@@ -7721,8 +7721,8 @@ public class CrossReferenceChainTests
         var (file, runAt, original, _) = NearbyFiles.UpdateNamingTheSpacesBeforeItsOriginal(run, stream);
         var limits = maxTrailerLength > 0 ? PdfReaderLimits.Default with { MaxTrailerLength = maxTrailerLength } : PdfReaderLimits.Default;
         var raised = maxTrailerLength > 0 ? PdfReaderLimits.Default : PdfReaderLimits.Default with { MaxTrailerLength = 128 * 1024 };
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
-        using var whole = PdfDocument.Open(file, new PdfReaderOptions { Limits = raised });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
+        using var whole = new PdfReader(new PdfReaderOptions { Limits = raised }).Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.CutByLimit, section.Offset)).Skip(1).Should().Equal(
             ("/Prev", XRefSectionState.Malformed, XRefSectionKind.Unknown, true, runAt));
@@ -7754,7 +7754,7 @@ public class CrossReferenceChainTests
         // /Prev (#156, #188). The section the /Prev names is the guard's, cut where it is named and not looked for nearby,
         // the chain ending there (#289).
         var (file, stream, bracket) = HybridFiles.NamingTheTokenBeforeARunOfWhiteSpace(65_537);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var sections = document.Reader.Structure.Sections;
         sections.Select(section => (section.NamedBy, section.State, section.CutByLimit, section.Offset, section.NamedOffset)).Skip(1).Should().Equal(
@@ -7777,7 +7777,7 @@ public class CrossReferenceChainTests
         // chain has not reached, is the guard's too, and object 7, which only that stream indexes, reads as null until the
         // bound is raised (#264, #289).
         var (file, _, run) = HybridFiles.NamingTwoPlacesInARunOfWhiteSpace(65_537);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.CutByLimit, section.Offset, section.NamedOffset)).Skip(1).Should().Equal(
             ("/XRefStm", XRefSectionState.Malformed, true, run + 1, run + 1));
@@ -7807,8 +7807,8 @@ public class CrossReferenceChainTests
         var (file, oldest, runAt, past) = HybridFiles.XRefStmNamingARunBeforeItsSection(run, table);
         var limits = maxTrailerLength > 0 ? PdfReaderLimits.Default with { MaxTrailerLength = maxTrailerLength } : PdfReaderLimits.Default;
         var raised = maxTrailerLength > 0 ? PdfReaderLimits.Default : PdfReaderLimits.Default with { MaxTrailerLength = 1024 * 1024 };
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
-        using var whole = PdfDocument.Open(file, new PdfReaderOptions { Limits = raised });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
+        using var whole = new PdfReader(new PdfReaderOptions { Limits = raised }).Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.CutByLimit, section.Offset)).Skip(1).Should().Equal(
             ("/XRefStm", XRefSectionState.Malformed, XRefSectionKind.Unknown, true, runAt));
@@ -7848,7 +7848,7 @@ public class CrossReferenceChainTests
         // the table's stream, or takes stream 4 where it gives no type, or the /XRefStm reads it where it names it, past the
         // spaces, and the loop is reported as it was (#156, #188).
         var (file, stream, named, four, table, _) = HybridFiles.PrevLoopingBesideTheTablesStream(type, inWhiteSpace);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var sections = document.Reader.Structure.Sections;
         sections.Select(section => (section.NamedBy, section.State, section.Offset)).Skip(1).Should().Equal(
@@ -7891,7 +7891,7 @@ public class CrossReferenceChainTests
         // its rows: the /Prev reads the section in part, and the /XRefStm is left to it (#156, #221, #264).
         var (file, four, named) = HybridFiles.NamingAStreamWhoseKeywordEndsAt(2048, after, filter);
         var limits = PdfReaderLimits.Default with { MaxObjectLength = 1024, MaxTrailerLength = 2048 };
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
         var sections = document.Reader.Structure.Sections;
         sections.Select(section => (section.NamedBy, section.State, section.Offset)).Skip(1).Take(2).Should().Equal(
@@ -7938,7 +7938,7 @@ public class CrossReferenceChainTests
         var newest = file.Position;
         file.Raw(Invariant(
             $"xref\n0 3\n0000000000 65535 f \n{catalog:D10} 00000 n \n{pages:D10} 00000 n \ntrailer\n<< /Size 9 /Root 1 0 R /Prev {eight + 38} /XRefStm {eight + 20} >>\nstartxref\n{newest}\n%%EOF\n"));
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 1 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 1 } }).Open(file.Bytes);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Offset)).Skip(1).Should().Equal(
             ("/XRefStm", XRefSectionState.NamedAgain, eight + 20));
@@ -7955,7 +7955,7 @@ public class CrossReferenceChainTests
         // dropped with it, whatever it met: in a document whose diagnostics hold four entries, the /Prev's own reading,
         // next, reports what it meets there, as far as there is room (#156).
         var (file, _, four, _) = HybridFiles.PrevNamingAStreamBesideTheOldestTable("(a) (b) (c) (d) ");
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { DiagnosticCapacity = 4 });
+        using var document = new PdfReader(new PdfReaderOptions { DiagnosticCapacity = 4 }).Open(file);
 
         document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(
             PdfDiagnosticCodes.XRefHybridStreamLost,
@@ -7975,7 +7975,7 @@ public class CrossReferenceChainTests
         // /Prev then looping back to it, and the /Prev, read next, reads it there, reported once, and goes on through its
         // /Prev to the oldest table (#156, #208).
         var (file, oldest, four, named) = HybridFiles.PrevNamingAStreamBesideTheOldestTable("/Type /XRef ", widths: "[1 -4 2]");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var sections = document.Reader.Structure.Sections;
         sections.Select(section => (section.NamedBy, section.State, section.Offset)).Skip(1).Should().Equal(
@@ -8001,7 +8001,7 @@ public class CrossReferenceChainTests
         // dropped with it, and so is what the search's decoding of object 4 met, which drops the place: the /Prev's own
         // reading, decoding it again, reports it, once.
         var (file, oldest, four, named) = HybridFiles.PrevNamingAStreamBesideTheOldestTable(string.Empty, filter: filter);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var sections = document.Reader.Structure.Sections;
         sections.Select(section => (section.NamedBy, section.State, section.Offset)).Skip(1).Should().Equal(
@@ -8033,7 +8033,7 @@ public class CrossReferenceChainTests
         // decoding reported goes with the place, which the /Prev's own reading, decoding it again, reports once (#221).
         var (file, oldest, four, _) = HybridFiles.PrevNamingAStreamBesideTheOldestTable(
             string.Empty, widths: widths, filter: filter, length: length);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections[^1].Should().Match<XRefSectionRecord>(section =>
             section.NamedBy == "/Prev" && section.State == XRefSectionState.Relocated && section.Offset == oldest);
@@ -8078,7 +8078,7 @@ public class CrossReferenceChainTests
         text.Append(catalog).Append("2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n");
         var table = text.Length;
         text.Append(Invariant($"xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 10 /Root 1 0 R {newest} >>\nstartxref\n{table}\n%%EOF\n"));
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text.ToString()));
+        using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(text.ToString()));
 
         string.Join(", ", document.Reader.Structure.Sections.Skip(1).Select(section => Invariant($"{section.NamedBy} {section.State} {section.Offset}")))
             .Should().Be(expected);
@@ -8125,7 +8125,7 @@ public class CrossReferenceChainTests
         var links = naming == "/Prev" ? Invariant($"/Prev {found - 3}") : Invariant($"/Prev 4 /XRefStm {found - 3}");
         text.Append(Invariant($"xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 14 /Root 1 0 R {links} >>\n"));
         text.Append(Invariant($"startxref\n{newest}\n%%EOF\n"));
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text.ToString()));
+        using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(text.ToString()));
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, (long)newest),
@@ -8167,7 +8167,7 @@ public class CrossReferenceChainTests
         var (file, _, at, stream, _) = HybridFiles.NamingAnObjectBesideTheStream("<< /Pad (none) >>");
         using var source = new CutShortSource(file);
         source.CutWhenReadAt(at, (int)at + 18);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
 
         document.Reader.Structure.Sections[1].Should().Match<XRefSectionRecord>(section =>
             section.NamedBy == "/XRefStm" && section.State == XRefSectionState.Relocated && section.Offset == stream);
@@ -8187,7 +8187,7 @@ public class CrossReferenceChainTests
         long Read(PdfReaderLimits limits)
         {
             var source = new StrictCountingSource(file);
-            using var document = PdfDocument.Open(source, new PdfReaderOptions { Limits = limits }, ownsSource: true);
+            using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(source, ownsSource: true);
             return source.BytesRead;
         }
     }
@@ -8208,7 +8208,7 @@ public class CrossReferenceChainTests
         file.Raw("%" + new string('-', 1200) + "\n");
         file.Table(4, new() { [1] = catalog, [2] = pages, [3] = three }, Invariant($"/Size 5 /Root 1 0 R /Prev {four} /XRefStm {four + 80}"));
         var options = new PdfReaderOptions { DiagnosticCapacity = 8, Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 1 } };
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
 
         document.GetObject(new PdfObjectId(3)).Should().BeOfType<PdfDictionary>();
 
@@ -8229,7 +8229,7 @@ public class CrossReferenceChainTests
         // /Prev keeps: the /XRefStm finds its stream, and the /Prev the oldest table — its search comes to the stream first,
         // which, read as the table's own, it takes only where no other place holds a section (#156).
         var (file, oldest, stream, newest) = HybridFiles.WritingEveryOffsetTooLarge(shift);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, newest),
@@ -8256,7 +8256,7 @@ public class CrossReferenceChainTests
         // near, the table was said to be neither there nor near it, and the file rebuilt as it opened. The /Prev reads it
         // whole, its links with it, and the /XRefStm names what the /Prev read, as where it names what the /Prev names (#156).
         var (file, oldest, middleAt, previous, newest) = HybridFiles.PrevFallingShortOfTheTableBefore(xrefStmShortBy, middle);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var sections = document.Reader.Structure.Sections;
         sections.Select(section => (section.NamedBy, section.State, section.Offset)).Should().Equal(
@@ -8302,7 +8302,7 @@ public class CrossReferenceChainTests
         // the newest, or that table's keyword, which the newest's /Prev read whole once its search came to it: a naming of
         // the table the chain read through that /Prev, not of the reading the newest's /XRefStm made of it (#156).
         var (file, _, middleAt, previous, _) = HybridFiles.PrevFallingShortOfTheTableBefore(1, middle: true, middleXRefStm: before);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var sections = document.Reader.Structure.Sections;
         var again = sections.Should().ContainSingle(section => section.NamedFrom == middleAt && section.NamedBy == "/XRefStm").Which;
@@ -8341,7 +8341,7 @@ public class CrossReferenceChainTests
         // redefined (#210).
         var (file, oldest, stream, newest) = HybridFiles.PrevFallingShortOfTheStreamBefore(seven, fourRefused: fourRefused);
         var every = seven == "no row, its /Index holding a reference";
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var sections = document.Reader.Structure.Sections;
         sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
@@ -8418,7 +8418,7 @@ public class CrossReferenceChainTests
         // stream 6. The /Prev that reads stream 6 again takes from that first reading what the sections read before it
         // refused: every number, and with them its rows, whatever the stream refused itself (#156, #210).
         var (file, oldest, stream, hybrid, lost, newest) = HybridFiles.PrevFallingShortOfTheStreamBeforeALostStream();
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var sections = document.Reader.Structure.Sections;
         sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
@@ -8455,7 +8455,7 @@ public class CrossReferenceChainTests
         // near it (#156). The page, object 3, written again as a string by the oldest revision, is found redefined by the
         // rebuild.
         var (file, _, stream, newest) = HybridFiles.PrevFallingShortOfTheStreamBefore(prev: prev);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var sections = document.Reader.Structure.Sections;
         var codes = document.Diagnostics.Select(diagnostic => diagnostic.Code).ToList();
@@ -8515,7 +8515,7 @@ public class CrossReferenceChainTests
         // rows. Where stream 6 is the nearer, the search takes it before it comes to stream 11, and passes over nothing.
         var (file, oldest, stream, own, newest) = HybridFiles.PrevFallingShortOfTheStreamBeforeTheTablesOwn(ownPrev, shortOfOwn);
         var named = (shortOfOwn ? own : stream) - 7;
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var sections = document.Reader.Structure.Sections;
         sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
@@ -8544,7 +8544,7 @@ public class CrossReferenceChainTests
         Text(document, 10).Should().Be("ten");
         document.WasRepaired.Should().BeTrue();
 
-        using var validated = PdfDocument.Open(file);
+        using var validated = new PdfReader().Open(file);
         var findings = new PdfValidator().Validate(validated).Findings;
         findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.FileRootInvalid || finding.RuleId == PdfValidationRuleIds.XRefChainLoop);
         findings.Should().ContainSingle(finding => finding.RuleId == PdfValidationRuleIds.XRefHybridStreamWrong);
@@ -8567,7 +8567,7 @@ public class CrossReferenceChainTests
         var (file, _, stream, own, newest) = HybridFiles.PrevFallingShortOfTheStreamBeforeTheTablesOwn("nothing", shortOfOwn, streamPrev);
         var named = (shortOfOwn ? own : stream) - 7;
         var taken = streamPrev == "nothing" || shortOfOwn ? own : stream;
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var sections = document.Reader.Structure.Sections;
         sections[0].Should().Match<XRefSectionRecord>(section => section.NamedBy == "startxref" && section.Offset == newest);
@@ -8605,7 +8605,7 @@ public class CrossReferenceChainTests
         // where it comes nearest, before stream 6, which the /XRefStm read in the stream's place. The chain goes on through
         // its /Prev to the oldest table, and is read whole, what both streams index found in the index (#156).
         var (file, oldest, stream, own, newest) = HybridFiles.PrevFallingShortOfTheStreamBeforeTheTablesOwn("the oldest table", shortOfOwn: true);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -8642,7 +8642,7 @@ public class CrossReferenceChainTests
         // /Prev read, the chain goes on through the stream's own /Prev, here the table before (#156).
         var (file, oldest, previous, stream, newest) = HybridFiles.PrevFallingInsideTheTablesOwnStream(ownPrev);
         var taken = ownPrev == "the table before";
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var sections = document.Reader.Structure.Sections;
         sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
@@ -8690,7 +8690,7 @@ public class CrossReferenceChainTests
         // reported as naming what the /Prev read; its own /Prev is reported as the chain finds it, the older sections looked
         // for by rebuilding the index, here as the document opens, the catalog being the oldest table's (#156).
         var (file, _, _, stream, newest) = HybridFiles.PrevFallingInsideTheTablesOwnStream(ownPrev);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var sections = document.Reader.Structure.Sections;
         sections.Take(3).Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
@@ -8715,7 +8715,7 @@ public class CrossReferenceChainTests
             $"The cross-reference section /Prev names at offset {stream + 12} was found 12 bytes before it."));
         document.WasRepaired.Should().BeTrue();
 
-        using var validated = PdfDocument.Open(file);
+        using var validated = new PdfReader().Open(file);
         new PdfValidator().Validate(validated).Findings.Where(finding => finding.Severity == PdfValidationSeverity.Error).Select(finding => finding.RuleId)
             .Should().Equal(PdfValidationRuleIds.XRefSectionNotFound, PdfValidationRuleIds.XRefHybridStreamWrong);
     }
@@ -8729,7 +8729,7 @@ public class CrossReferenceChainTests
         // whose rows cannot be read, and takes the table farther off: the chain is never followed, and nothing of it is
         // reported, as it would be had the stream been taken (#173).
         var (file, previous, stream, _, newest) = HybridFiles.PrevFallingInsideAnUnreadableStreamPastTheTablesOwn();
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().StartWith(
             [
@@ -8766,7 +8766,7 @@ public class CrossReferenceChainTests
         var (file, oldest, stream, newest) = HybridFiles.NamingTheUpdatesStreamAtOrInsideItsNumber(insideItsNumber ? 1 : 0, streamPrev, catalogInStream);
         var named = insideItsNumber ? stream + 1 : stream;
         var taken = streamPrev == "the oldest table";
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             taken
@@ -8846,7 +8846,7 @@ public class CrossReferenceChainTests
             into, streamPrev, catalogInStream: false, header, number);
         var named = stream + into;
         var taken = streamPrev == "the oldest table";
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             taken
@@ -8935,7 +8935,7 @@ public class CrossReferenceChainTests
             into, streamPrev, catalogInStream: false, header, widths: widths, filter: filter, prevFrom: prevPast, fiveFreed: true);
         var named = stream + into;
         var data = stream + file.AsSpan((int)stream).IndexOf("\nstream\n"u8) + 8;
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -8979,7 +8979,7 @@ public class CrossReferenceChainTests
             into, streamPrev, catalogInStream: false, header, prevFrom: prevPast);
         var named = stream + into;
         var taken = streamPrev == "the oldest table";
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             taken
@@ -9021,7 +9021,7 @@ public class CrossReferenceChainTests
         // /Prev reads next (#156, #327).
         var (file, oldest, stream, newest) = HybridFiles.NamingTheUpdatesStreamAtOrInsideItsNumber(
             0, "nothing", catalogInStream: false, "-13 0 obj", widths: widths, filter: filter, prevFrom: 30);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -9066,7 +9066,7 @@ public class CrossReferenceChainTests
             into, "nothing", catalogInStream, header, prevFrom: prevFrom);
         var named = stream + into;
         var previous = stream + prevFrom;
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -9082,7 +9082,7 @@ public class CrossReferenceChainTests
         document.WasRepaired.Should().BeTrue();
         document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCodes.XRefSectionMissing, PdfDiagnosticCodes.XRefRebuilt);
 
-        using var validated = PdfDocument.Open(file);
+        using var validated = new PdfReader().Open(file);
         new PdfValidator().Validate(validated).Findings.Where(finding => finding.Severity == PdfValidationSeverity.Error)
             .Select(finding => (finding.RuleId, finding.Location.Position)).Should().Equal((PdfValidationRuleIds.XRefSectionNotFound, previous));
     }
@@ -9117,7 +9117,7 @@ public class CrossReferenceChainTests
         var named = stream + into;
         var previous = stream + prevFrom;
         var loop = streamPrev == "the table's /Prev";
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             loop
@@ -9149,7 +9149,7 @@ public class CrossReferenceChainTests
         Text(document, 5).Should().Be("old five");
         document.WasRepaired.Should().Be(loop);
 
-        using var validated = PdfDocument.Open(file);
+        using var validated = new PdfReader().Open(file);
         new PdfValidator().Validate(validated).Findings.Where(finding => finding.Severity == PdfValidationSeverity.Error)
             .Select(finding => (finding.RuleId, finding.Location.Position)).Should().Equal(
                 loop
@@ -9177,7 +9177,7 @@ public class CrossReferenceChainTests
         var named = stream + into;
         var previous = stream + prevFrom;
         var data = stream + file.AsSpan((int)stream).IndexOf("\nstream\n"u8) + 8;
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -9199,7 +9199,7 @@ public class CrossReferenceChainTests
         Text(document, 4).Should().Be("four");
         Text(document, 5).Should().Be("old five");
 
-        using var validated = PdfDocument.Open(file);
+        using var validated = new PdfReader().Open(file);
         new PdfValidator().Validate(validated).Findings.Where(finding => finding.Severity == PdfValidationSeverity.Error)
             .Select(finding => (finding.RuleId, finding.Location.Position)).Should().Equal(
                 (PdfValidationRuleIds.XRefSectionMalformed, named), (PdfValidationRuleIds.XRefSectionNotFound, previous));
@@ -9228,7 +9228,7 @@ public class CrossReferenceChainTests
         named.Should().BeLessThan(window, "the window starts past the sign the reading started at");
         using var source = new CutShortSource(file);
         source.CutWhenReadAt(window, (int)stream + file.AsSpan((int)stream).IndexOf("\nstream\n"u8));
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -9252,7 +9252,7 @@ public class CrossReferenceChainTests
         // nearest, which ended the chain there, object 5 lost (#156, #332).
         var (file, oldest, stream, middle, newest) = HybridFiles.NamingTheUpdatesStreamAgainAtOrInsideItsNumber(insideItsNumber);
         var named = insideItsNumber ? stream + 1 : stream;
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -9288,7 +9288,7 @@ public class CrossReferenceChainTests
         var (file, _, stream, middle, newest) = HybridFiles.NamingTheUpdatesStreamAgainAtOrInsideItsNumber(atSecondSign, header, prevFrom);
         var named = atSecondSign ? stream + 1 : stream;
         var previous = stream + prevFrom;
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -9301,7 +9301,7 @@ public class CrossReferenceChainTests
         Text(document, 5).Should().Be("old five");
         document.WasRepaired.Should().BeTrue();
 
-        using var validated = PdfDocument.Open(file);
+        using var validated = new PdfReader().Open(file);
         new PdfValidator().Validate(validated).Findings.Where(finding => finding.Severity == PdfValidationSeverity.Error)
             .Select(finding => (finding.RuleId, finding.Location.Position)).Should().Equal((PdfValidationRuleIds.XRefSectionNotFound, previous));
     }
@@ -9319,7 +9319,7 @@ public class CrossReferenceChainTests
         // reported once the chain is read, as a stream passed over that may hold the table's own rows, its dictionary parsed
         // already.
         var (file, oldest, stream, at, newest) = HybridFiles.PrevFallingShortOfAPlaceBesideTheStream(near, "/Junk } ");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -9357,7 +9357,7 @@ public class CrossReferenceChainTests
         var (file, _, stream, at, newest) = HybridFiles.PrevFallingShortOfAPlaceBesideTheStream(
             "stream 11", "/Pad (" + new string('.', pad) + ") ", streamPrev, prevFirst, sign);
         var limits = maxTrailerLength > 0 ? PdfReaderLimits.Default with { MaxTrailerLength = maxTrailerLength } : PdfReaderLimits.Default;
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -9383,7 +9383,7 @@ public class CrossReferenceChainTests
         // throws as the document opens, where it was passed over and the chain read past it unreported (#156, ADR 34).
         var (file, _, _, _, _) = HybridFiles.PrevFallingShortOfAPlaceBesideTheStream("stream 11", "/Pad (" + new string('.', 70_000) + ") ", "the oldest table");
 
-        var open = () => PdfDocument.Open(file, new PdfReaderOptions { ThrowOnLimit = true });
+        var open = () => new PdfReader(new PdfReaderOptions { ThrowOnLimit = true }).Open(file);
 
         open.Should().Throw<PdfLimitExceededException>().Which.Message.Should().Be(
             "The dictionary of the object read where a cross-reference section may lie runs past 64 KB; only what lies within it was read. Raise PdfReaderLimits.MaxTrailerLength to read past it.");
@@ -9396,7 +9396,7 @@ public class CrossReferenceChainTests
         // oldest table, is another offset than the table's: it is the section the /Prev means, taken where it comes nearest,
         // and the chain goes on through it to the oldest table, read whole (#156).
         var (file, oldest, stream, at, newest) = HybridFiles.PrevFallingShortOfAPlaceBesideTheStream("stream 11", "/Pad (" + new string('.', 70_000) + ") ", "the oldest table");
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 1024 * 1024 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 1024 * 1024 } }).Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -9417,7 +9417,7 @@ public class CrossReferenceChainTests
         // search near the place the /Prev names, which shares with it the attempts the reader allows a document, finds the
         // oldest table (#156).
         var (file, oldest, named, newest) = HybridFiles.NamingAStringAndFallingShortOfTheTableBefore();
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, newest),
@@ -9445,7 +9445,7 @@ public class CrossReferenceChainTests
         // possibly the table's own: stream 6 was taken in its place, read whole, the /XRefStm reported as naming what the
         // /Prev read, and the validator gave an Error for it (#156).
         var (file, first, stream, newest) = HybridFiles.PrevOfZeroNearTheStream(streamPrev);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var sections = document.Reader.Structure.Sections;
 
@@ -9494,7 +9494,7 @@ public class CrossReferenceChainTests
         // place was. The search takes the table, and stream 11, which no link the chain reads names, is reported as a stream
         // passed over, object 5, which only it indexes, missing from the index (#156).
         var (file, stream, own, table, newest) = HybridFiles.PrevOfZeroNearAStreamPastTheOneItsXRefStmRead();
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -9528,7 +9528,7 @@ public class CrossReferenceChainTests
         // where it comes nearest, whatever stream 9's /Prev gives. The chain is read whole: the update's object 5, and its
         // object 7 freed (#156).
         var (file, first, stream, newest) = HybridFiles.PrevFallingShortOfTheFirstRevisionsStream(streamPrev);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -9555,7 +9555,7 @@ public class CrossReferenceChainTests
         // be: the chain ends there, the oldest table unread, and the index is rebuilt as the document opens, the catalog
         // being the oldest table's alone, the validator naming the catalog only the rebuild found (#156, #260, #333).
         var (file, _, middle, stream, newest) = HybridFiles.PrevFallingShortOfAMiddleRevisionsStream();
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -9566,7 +9566,7 @@ public class CrossReferenceChainTests
         document.WasRepaired.Should().BeTrue();
         Text(document, 4).Should().Be("four");
 
-        using var validated = PdfDocument.Open(file);
+        using var validated = new PdfReader().Open(file);
         new PdfValidator().Validate(validated).Findings.Where(finding => finding.Severity == PdfValidationSeverity.Error).Select(finding => finding.RuleId)
             .Should().Equal(PdfValidationRuleIds.FileRootInvalid);
     }
@@ -9609,7 +9609,7 @@ public class CrossReferenceChainTests
                 Older(HybridFiles.PrevFallingShortOfAnOlderRevisionsStream(olderGivesPrev: true, table: "names the stream, quoted nearer"), seven: true),
             _ => First(HybridFiles.PrevFallingShortOfAFirstHybridRevisionsStream()),
         };
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(sections);
         document.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal((PdfDiagnosticCodes.XRefOffsetAdjusted, table));
@@ -9694,7 +9694,7 @@ public class CrossReferenceChainTests
             "its trailer starts past the bytes searched" => HybridFiles.PrevFallingShortOfAnOlderRevisionsStream(olderGivesPrev: true, trailerEndsPast: 70),
             _ => HybridFiles.PrevFallingShortOfAnOlderRevisionsStream(olderGivesPrev: true, table: table),
         };
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -9717,7 +9717,7 @@ public class CrossReferenceChainTests
         // stream: the older table, before the stream, tells nothing of it by its /Prev, and the stream is taken where it comes
         // nearest, object 5 read as it rewrote it and object 8, which only it indexes, found (#472).
         var (file, oldest, table, older, stream, newest) = HybridFiles.StreamUpdateCopyingAnOlderTablesPrev();
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -9741,7 +9741,7 @@ public class CrossReferenceChainTests
         // alone, which leaves its /Prev unread: what its first reading reported of that /Prev, a section missing, is dropped
         // with it, and nothing is recorded of it (#472).
         var (file, _, older, _, _, _) = HybridFiles.PrevFallingShortOfAnOlderRevisionsStream(olderPrevWritten: prev);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCodes.XRefOffsetAdjusted);
         document.Reader.Structure.Sections.Should().NotContain(section => section.State == XRefSectionState.NotFound);
@@ -9762,7 +9762,7 @@ public class CrossReferenceChainTests
         var (file, _, older, _, _, _) = checksum
             ? HybridFiles.PrevFallingShortOfAnOlderRevisionsStream(olderGivesPrev: true, olderChecksumWrong: true)
             : HybridFiles.PrevFallingShortOfAnOlderRevisionsStream(olderPrevWritten: Invariant($"{oldest} /Type /XRef"));
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Where(diagnostic => checksum
                 ? diagnostic.Code == PdfDiagnosticCodes.FilterChecksumMismatch
@@ -9781,7 +9781,7 @@ public class CrossReferenceChainTests
         // the stream standing for its lost rows in silence. The chain ends there, the index incomplete: object 7, and what
         // only the stream and the oldest table index, are found by rebuilding the index once asked for (#281, #333).
         var (file, _, _, previous, stream, newest) = HybridFiles.PrevFallingShortOfAnOlderRevisionsStream(olderGivesPrev: true, table: "unreadable");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -9803,7 +9803,7 @@ public class CrossReferenceChainTests
         // which the chain has reached and which tells nothing, then to the stream's table, which tells it and is tried in its
         // place, read whole (#333).
         var (file, oldest, older, previous, _, _) = HybridFiles.PrevFallingShortOfAnOlderRevisionsStream(olderGivesPrev: true, reachedBeside: true);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().ContainInOrder(
             ("/Prev", XRefSectionState.Relocated, XRefSectionKind.Table, previous),
@@ -9822,14 +9822,14 @@ public class CrossReferenceChainTests
         var (file, _, _, previous, _, _) = HybridFiles.PrevFallingShortOfAnOlderRevisionsStream(prevThroughCut: true);
         var guard = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } };
 
-        using (var document = PdfDocument.Open(file, guard))
+        using (var document = new PdfReader(guard).Open(file))
         {
             document.Reader.Structure.Sections[2].Should().Match<XRefSectionRecord>(
                 section => section.NamedBy == "/Prev" && section.State == XRefSectionState.Relocated && section.Offset == previous);
             document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().NotContain(PdfDiagnosticCodes.LimitObject);
         }
 
-        var opening = () => PdfDocument.Open(file, guard with { ThrowOnLimit = true }).Dispose();
+        var opening = () => new PdfReader(guard with { ThrowOnLimit = true }).Open(file).Dispose();
         opening.Should().NotThrow();
     }
 
@@ -9842,7 +9842,7 @@ public class CrossReferenceChainTests
         // keyword starts a revision that tells a stream: stream 12 tells nothing, and the stream is taken where it comes
         // nearest, as an older revision's (#333).
         var (file, _, older, _, stream, newest) = HybridFiles.PrevFallingShortOfAnOlderRevisionsStream(table: "lost its keyword past a stream");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -9857,7 +9857,7 @@ public class CrossReferenceChainTests
         // integer the R of a reference does not follow is no reference, and the /XRefStm names the stream, which gives way
         // to the table, tried in its place (#333).
         var (file, _, _, previous, _, _) = HybridFiles.PrevFallingShortOfAnOlderRevisionsStream(table: "names the stream before a stray integer");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections[2].Should().Match<XRefSectionRecord>(
             section => section.NamedBy == "/Prev" && section.Kind == XRefSectionKind.Table && section.Offset == previous);
@@ -9871,7 +9871,7 @@ public class CrossReferenceChainTests
         // as a keyword, not the header's number, and the table tells nothing. The stream is found moved, and its /Prev leads
         // to the oldest table (#333).
         var (file, oldest, older, _, newest) = HybridFiles.NamingTheEndOfFileMarkerGluedToAStream();
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Skip(2).Should().Equal(
             ("/Prev", XRefSectionState.Relocated, XRefSectionKind.Stream, older),
@@ -9888,7 +9888,7 @@ public class CrossReferenceChainTests
         // keyword in a comment, and is dropped. The stream, tried again right past it, is not told again, though it lies at
         // offset 0, and is taken where it comes nearest, the chain ending there (#333).
         var (file, second, stream, newest) = HybridFiles.PrevFallingInsideAStreamAtTheFirstByteBesideAQuotedTable();
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -9905,7 +9905,7 @@ public class CrossReferenceChainTests
         // place, whose /XRefStm names the comment's first byte, the first byte of the bytes searched: the first token past
         // it is the stream's header, and the table tells the stream its revision's, tried in its place, read whole (#333).
         var (file, _, _, table, stream, newest) = HybridFiles.PrevFallingFarPastAStreamItsTableNamesFromWhereTheBytesSearchedStart();
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Take(3).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -9923,7 +9923,7 @@ public class CrossReferenceChainTests
         // middle table is never read, and object 7, which only it indexes, reads as null (#333).
         var (file, oldest, older, previous, stream, newest) = HybridFiles.PrevFallingShortOfAnOlderRevisionsStream(
             olderGivesPrev: true, table: "lost its trailer before another table");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var sections = document.Reader.Structure.Sections;
         sections.Select(section => (section.NamedBy, section.Kind, section.Offset)).Take(2).Should().Equal(
@@ -9944,7 +9944,7 @@ public class CrossReferenceChainTests
         // table is tried in its place, read whole (#333).
         var (file, _, _, previous, stream, newest) = HybridFiles.PrevFallingShortOfAnOlderRevisionsStream(
             olderGivesPrev: true, table: "gives no /XRefStm", prevsZero: true);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Take(3).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -9960,7 +9960,7 @@ public class CrossReferenceChainTests
         // gives no integer gives no offset, not offset 0, and tells nothing. The stream is taken where it comes nearest (#333).
         var (file, _, older, _, stream, newest) = HybridFiles.PrevFallingShortOfAnOlderRevisionsStream(
             olderGivesPrev: true, table: "gives a name for /Prev", prevsZero: true);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Take(3).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -9976,7 +9976,7 @@ public class CrossReferenceChainTests
         // table that tells it: this one declares itself a section, and is the section found moved, which cannot be read,
         // the chain going on through its /Prev (#208, #281, #333).
         var (file, oldest, older, _, stream, newest) = HybridFiles.PrevFallingShortOfAnOlderRevisionsStream(olderGivesPrev: true, olderUnreadable: true);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -9994,7 +9994,7 @@ public class CrossReferenceChainTests
         // read again where the search comes to it, as any such stream, rather than giving way to the table that tells it,
         // and the newest table's /XRefStm is reported (#330, #333).
         var (file, oldest, older, previous, _, newest) = HybridFiles.PrevFallingShortOfAnOlderRevisionsStream(olderGivesPrev: true, copied: true);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().ContainInOrder(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -10020,7 +10020,7 @@ public class CrossReferenceChainTests
         // table, fill the bound, and the stream is tried again all the same (#333).
         var (built, oldest, table, older, stream, copy, newest) = HybridFiles.PrevFallingShortOfAStreamWhoseTableOnALongLineCannotBeRead(copyPast);
         var file = spent > 0 ? HybridFiles.UnderPlacesSpent(built, newest, spent).File : built;
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().ContainInOrder(
             ("/XRefStm", XRefSectionState.Read, XRefSectionKind.Stream, stream),
@@ -10039,7 +10039,7 @@ public class CrossReferenceChainTests
         // nearest: a table that gives what its /Prev gives tells only a stream, not another table, and the farther one is not
         // tried in its place (#333).
         var (file, _, nearer, _, _) = HybridFiles.PrevFallingShortOfATableBesideAnotherWithTheSamePrev();
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections[2].Should().Match<XRefSectionRecord>(
             section => section.NamedBy == "/Prev" && section.State == XRefSectionState.Relocated && section.Offset == nearer);
@@ -10058,7 +10058,7 @@ public class CrossReferenceChainTests
         // where it comes nearest, the chain ending there: object 5 reads as the first revision has it, and the middle
         // revision is lost, nothing reported of it but the section found moved, whatever section stands nearer (#333).
         var (file, first, _, stream, newest) = HybridFiles.PrevFallingNearerTheFirstRevisionThanTheMiddleTable(classic);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -10079,7 +10079,7 @@ public class CrossReferenceChainTests
         // the bytes searched tells it but the newest, which the chain has read: it is taken where it comes nearest, and
         // stream 22, never tried, is reported passed over, object 4, which only it indexes, reading as null (#156, #333).
         var (file, first, stream, past, newest) = HybridFiles.PrevFallingIntoTheStreamItsXRefStmReadFarFromTheFirstRevisionsStream();
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -10107,7 +10107,7 @@ public class CrossReferenceChainTests
         // as null (#333).
         var (built, _, older, previous, _, newest) = HybridFiles.PrevFallingShortOfAnOlderRevisionsStream(olderGivesPrev: true);
         var (file, _) = HybridFiles.UnderPlacesSpent(built, newest, spent: 31, shift);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections[3].Should().Match<XRefSectionRecord>(
             section => section.NamedBy == "/Prev" && section.State == XRefSectionState.Relocated && section.Offset == (room ? previous : older));
@@ -10142,7 +10142,7 @@ public class CrossReferenceChainTests
         // the chain is read, its objects missing from the index: object 5 reads as the oldest table writes it, and object 11,
         // the stream itself, as null (#156).
         var (file, oldest, stream, previous, own, hybrid, newest) = HybridFiles.CopyingTheXRefStmIntoLaterTrailers(again, ownPrev);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var sections = document.Reader.Structure.Sections;
         sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
@@ -10176,7 +10176,7 @@ public class CrossReferenceChainTests
         document.GetObject(new PdfObjectId(11)).Should().BeSameAs(PdfNull.Instance);
         document.WasRepaired.Should().BeFalse();
 
-        using var validated = PdfDocument.Open(file);
+        using var validated = new PdfReader().Open(file);
         new PdfValidator().Validate(validated).Findings.Should().NotContain(finding => finding.Severity == PdfValidationSeverity.Error);
     }
 
@@ -10197,7 +10197,7 @@ public class CrossReferenceChainTests
         // once the bound stops new places, the places of the window left untried where it stops them first: stream 11 is
         // taken, which places the catalog, and object 8 reads as null (#156).
         var (file, stream, own, hybrid, newest) = HybridFiles.PrevFallingShortOfTheTablesOwnStreamAmongObjects(objects, spent);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var sections = document.Reader.Structure.Sections;
         sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
@@ -10231,7 +10231,7 @@ public class CrossReferenceChainTests
         // near it by stream 10 as well: stream 11, past it, is passed over for the second revision's table, the chain read
         // whole, and reported once the chain is read (#156).
         var (file, oldest, stream, previous, own, hybrid, newest) = HybridFiles.CopyingTheXRefStmIntoLaterTrailers(again: true, "nothing", shortBy: 7);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var sections = document.Reader.Structure.Sections;
         sections.Where(section => section.NamedBy == "/Prev").Select(section => (section.State, section.Kind, section.Offset)).Should().Equal(
@@ -10256,7 +10256,7 @@ public class CrossReferenceChainTests
         // again. A stream the chain could not read tells nothing of where the table's own stream lies: the search near the
         // third revision's /Prev tries stream 11, the nearest place, and takes it, the chain ending there (#156).
         var (file, _, _, _, own, hybrid, _) = HybridFiles.CopyingTheXRefStmIntoLaterTrailers(again, "nothing", streamLost: true);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections[^1].Should().Match<XRefSectionRecord>(
             section => section.NamedBy == "/Prev" && section.State == XRefSectionState.Relocated && section.Offset == own && section.NamedFrom == hybrid);
@@ -10274,7 +10274,7 @@ public class CrossReferenceChainTests
         // names may be the table's own: the third's searches near its /Prev as any other, nearest first, and takes stream 11,
         // the chain ending there (#156).
         var (file, _, own, middle, _) = HybridFiles.NamingAStreamAgainAboveATableThatNamesNone();
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections[^1].Should().Match<XRefSectionRecord>(
             section => section.NamedBy == "/Prev" && section.State == XRefSectionState.Relocated && section.Offset == own && section.NamedFrom == middle);
@@ -10297,7 +10297,7 @@ public class CrossReferenceChainTests
         var (built, _, _, _, newest) = HybridFiles.NamingAnObjectBesideTheStream(
             "<< /Pad (" + new string('-', 70_000) + ") /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
         var (file, _) = spent > 0 ? HybridFiles.UnderPlacesSpent(built, newest, spent) : (built, newest);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Should().ContainSingle(section => section.NamedBy == "/XRefStm").Which.State
             .Should().Be(spent > 0 ? XRefSectionState.NotFound : XRefSectionState.NamedAgain);
@@ -10324,7 +10324,7 @@ public class CrossReferenceChainTests
         var (built, _, four, _, newest) = HybridFiles.NamingAnObjectBesideTheStream(
             "<< /Pad (" + new string('-', 70_000) + ") /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>", xrefStmInto: 28);
         var (file, _) = spent > 0 ? HybridFiles.UnderPlacesSpent(built, newest, spent) : (built, newest);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Should().ContainSingle(section => section.NamedBy == "/XRefStm").Which.State
             .Should().Be(XRefSectionState.NamedAgain);
@@ -10344,7 +10344,7 @@ public class CrossReferenceChainTests
         // the stream's place, and the stream passed over is a stream the chain read, which nothing reports as passed over
         // (#156).
         var (file, oldest, stream, own, newest) = HybridFiles.PrevFallingShortOfTheStreamBeforeTheTablesOwn("nothing", shortOfOwn: true, oldestNames: "/XRefStm");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -10371,7 +10371,7 @@ public class CrossReferenceChainTests
         // that stream, and the places past it are tried as they are (#156, #188).
         var (file, _, _, own, _) = HybridFiles.PrevFallingShortOfTheStreamBeforeTheTablesOwn(
             "nothing", shortOfOwn: true, "nothing", ownWidths: "[1 -4 2]", streamSign: streamSign);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections[^1].Should().Match<XRefSectionRecord>(
             section => section.NamedBy == "/Prev" && section.State == XRefSectionState.Malformed && section.Offset == own);
@@ -10408,7 +10408,7 @@ public class CrossReferenceChainTests
             ownPrev, shortOfOwn: true, "the oldest table", oldestNames, ownWidths, ownEntries);
         var readable = ownWidths == "[1 4 2]" && !ownEntries.Contains("/Foo", StringComparison.Ordinal);
         var moved = oldestNames == "/Prev, 5 bytes short";
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections[^1].Should().Match<XRefSectionRecord>(
             section => section.NamedBy == (oldestNames == "/XRefStm" ? "/XRefStm" : "/Prev") && section.Kind == XRefSectionKind.Stream &&
@@ -10508,7 +10508,7 @@ public class CrossReferenceChainTests
         var readable = ownWidths == "[1 4 2]";
         var moved = foundMovedAt >= 0;
         var at = own + (moved ? foundMovedAt : into);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections[^1].Should().Match<XRefSectionRecord>(
             section => section.NamedBy == oldestNames && section.Kind == XRefSectionKind.Stream && section.Offset == at &&
@@ -10553,7 +10553,7 @@ public class CrossReferenceChainTests
             "nothing", shortOfOwn: true, "the oldest table", "/XRefStm", into: 1, ownNumber: 20);
         var file = Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(bytes).Replace(
             Invariant($"/Prev {own - 7} /XRefStm {stream} "), Invariant($"/Prev {own + 1} /XRefStm {stream} "), StringComparison.Ordinal));
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -10580,7 +10580,7 @@ public class CrossReferenceChainTests
         // did not read, its objects said to be missing from the index, though object 10, which only it indexes, was read from
         // it (#156).
         var (file, oldest, stream, own, newest, newer) = HybridFiles.NamingTheTablesOwnStreamFromANewerTable(into);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newer),
@@ -10615,7 +10615,7 @@ public class CrossReferenceChainTests
         var limits = PdfReaderLimits.Default;
         limits = maxSections > 0 ? limits with { MaxXRefSectionCount = maxSections } : limits;
         limits = maxObjectLength > 0 ? limits with { MaxObjectLength = maxObjectLength } : limits;
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
         List<(string, XRefSectionState, XRefSectionKind, long)> sections =
         [
@@ -10660,7 +10660,7 @@ public class CrossReferenceChainTests
         // guard reported where the first place left out starts.
         var (file, first, second, table, newest) = HybridFiles.NamingTheFirstStreamAndFallingShortOfTheSecond();
         var limits = maxIndexEntries > 0 ? PdfReaderLimits.Default with { MaxIndexEntries = maxIndexEntries } : PdfReaderLimits.Default;
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
         List<(string, XRefSectionState, XRefSectionKind, long)> sections =
         [
@@ -10697,7 +10697,7 @@ public class CrossReferenceChainTests
         // (#156, #264, ADR 34).
         var (file, _, _, own, _) = HybridFiles.PrevFallingShortOfTheStreamBeforeTheTablesOwn("nothing", shortOfOwn: true);
         var limits = maxSections > 0 ? PdfReaderLimits.Default with { MaxXRefSectionCount = maxSections } : PdfReaderLimits.Default;
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
         document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(
             maxSections > 0
@@ -10732,7 +10732,7 @@ public class CrossReferenceChainTests
         // names the table itself.
         var (file, runAt, _, stream, _, newest) = HybridFiles.PrevNamingWhiteSpaceBeforeTheOldestTable(run);
         var limits = maxTrailerLength > 0 ? PdfReaderLimits.Default with { MaxTrailerLength = maxTrailerLength } : PdfReaderLimits.Default;
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
         var cut = maxTrailerLength > 0 && run > maxTrailerLength;
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.CutByLimit, section.Offset)).Should().Equal(
@@ -10769,7 +10769,7 @@ public class CrossReferenceChainTests
         // missing past 1,000 or 700 spaces, stream 12 moved past 400. A run the guard does not cut leaves stream 12 read.
         var (file, _, own, runAt, older, _, _, _) = HybridFiles.PassingOverAStreamAnOlderTableNamesPastWhiteSpace(runBefore, run, oldestNamesOwn);
         var limits = maxTrailerLength > 0 ? PdfReaderLimits.Default with { MaxTrailerLength = maxTrailerLength } : PdfReaderLimits.Default;
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
         var cut = maxTrailerLength > 0 && run > maxTrailerLength;
 
         document.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal(
@@ -10805,7 +10805,7 @@ public class CrossReferenceChainTests
         var (file, _, own, runAt, older, _, _, _) = HybridFiles.PassingOverAStreamAnOlderTableNamesPastWhiteSpace(
             "the oldest table", run, oldestNamesOwn, unnamedTable);
         var limits = maxTrailerLength > 0 ? PdfReaderLimits.Default with { MaxTrailerLength = maxTrailerLength } : PdfReaderLimits.Default;
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
         if (maxTrailerLength > 0)
         {
@@ -10905,7 +10905,7 @@ public class CrossReferenceChainTests
         var (file, typeAt, oldest, _, own, taken, _) = HybridFiles.PassingOverAStreamAnOlderStreamWithAPaddedTypeNames(
             near, oldestNamesOwn, type, padding, data);
         var limits = window == 0 ? PdfReaderLimits.Default : PdfReaderLimits.Default with { MaxTrailerLength = typeAt + window };
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
         var expected = new List<(string Code, long Position)> { (PdfDiagnosticCodes.XRefOffsetAdjusted, taken) };
 
         if (near == "stream 6")
@@ -11003,7 +11003,7 @@ public class CrossReferenceChainTests
         var (file, typeAt, oldest, _, own, taken, _) = HybridFiles.PassingOverAStreamAnOlderStreamWithAPaddedTypeNames(
             near, oldestNamesOwn, type);
         var limits = window == 0 ? PdfReaderLimits.Default : PdfReaderLimits.Default with { MaxTrailerLength = typeAt + window };
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
         var expected = new List<(string Code, long Position)> { (PdfDiagnosticCodes.XRefOffsetAdjusted, taken) };
 
         if (near == "stream 6")
@@ -11071,7 +11071,7 @@ public class CrossReferenceChainTests
         // nothing, as it does where white space runs past it (#289).
         var (file, typeAt, _, own, named, older, oldest, nine, _) = HybridFiles.PassingOverAStreamAnOlderTableNamesBesideAPaddedStreamItsXRefStmNames(type);
         var limits = window == 0 ? PdfReaderLimits.Default : PdfReaderLimits.Default with { MaxTrailerLength = typeAt + window };
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
         var sections = document.Reader.Structure.Sections;
 
@@ -11124,8 +11124,8 @@ public class CrossReferenceChainTests
         var (file, oldest, typeAt) = StreamSevenWithAPaddedType(alone, type);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = typeAt + window } };
         var keyAlone = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = typeAt } };
-        using var document = PdfDocument.Open(file, options);
-        using var guarded = PdfDocument.Open(file, keyAlone);
+        using var document = new PdfReader(options).Open(file);
+        using var guarded = new PdfReader(keyAlone).Open(file);
 
         var section = document.Reader.Structure.Sections.Single(section => section.Offset == oldest);
         section.State.Should().Be(XRefSectionState.Malformed);
@@ -11255,7 +11255,7 @@ public class CrossReferenceChainTests
         {
             var (file, _, _, own, _, older, oldest, nine, _) = HybridFiles.PassingOverAStreamAnOlderTableNamesBesideAPaddedStreamItsXRefStmNames(header: written);
             read = file;
-            using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+            using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
             var sections = document.Reader.Structure.Sections.Skip(3).Select(section => (section.NamedBy, section.State, section.CutByLimit, section.Offset));
 
             if (cut)
@@ -11279,7 +11279,7 @@ public class CrossReferenceChainTests
         {
             var (file, _, oldest, _, _, _, _) = HybridFiles.PassingOverAStreamAnOlderStreamWithAPaddedTypeNames(near, namesOwn, header: written);
             read = file;
-            using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+            using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
             document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.CutByLimit, section.Offset)).Should().Equal(
                 ("startxref", cut ? XRefSectionState.Malformed : XRefSectionState.Read, cut, oldest));
@@ -11291,7 +11291,7 @@ public class CrossReferenceChainTests
         {
             var (file, _, oldest, _, own, taken, _) = HybridFiles.PassingOverAStreamAnOlderStreamWithAPaddedTypeNames(near, namesOwn, header: written);
             read = file;
-            using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+            using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
             var expected = new List<(string Code, long Position)> { (PdfDiagnosticCodes.XRefOffsetAdjusted, taken) };
 
             if (near == "stream 6")
@@ -11322,7 +11322,7 @@ public class CrossReferenceChainTests
             document.WasRepaired.Should().BeFalse();
         }
 
-        using var validated = PdfDocument.Open(read, new PdfReaderOptions { Limits = limits });
+        using var validated = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(read);
 
         // The guard's words name a dictionary only where the cut met one.
         validated.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitTrailer).Select(diagnostic => diagnostic.Message).Should().Equal(
@@ -11374,8 +11374,8 @@ public class CrossReferenceChainTests
         var (file, _, stream, _) = NearbyFiles.StreamNearAnOlderTable(named, AfterStreamSevensHeader(afterHeader), zeros);
         var limits = maxTrailerLength == 0 ? PdfReaderLimits.Default : PdfReaderLimits.Default with { MaxTrailerLength = maxTrailerLength };
         var raised = maxTrailerLength == 0 ? PdfReaderLimits.Default with { MaxTrailerLength = 128 * 1024 } : PdfReaderLimits.Default;
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
-        using var whole = PdfDocument.Open(file, new PdfReaderOptions { Limits = raised });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
+        using var whole = new PdfReader(new PdfReaderOptions { Limits = raised }).Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.CutByLimit, section.Offset)).Last().Should().Be(
             (named, XRefSectionState.Malformed, XRefSectionKind.Unknown, true, stream));
@@ -11434,8 +11434,8 @@ public class CrossReferenceChainTests
         var (file, _, stream, _) = NearbyFiles.StreamNearAnOlderTable(named, AfterStreamSevensHeader(afterHeader), zeros);
         var limits = maxTrailerLength == 0 ? PdfReaderLimits.Default : PdfReaderLimits.Default with { MaxTrailerLength = maxTrailerLength };
         var raised = maxTrailerLength == 0 ? PdfReaderLimits.Default with { MaxTrailerLength = 128 * 1024 } : PdfReaderLimits.Default;
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
-        using var whole = PdfDocument.Open(file, new PdfReaderOptions { Limits = raised });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
+        using var whole = new PdfReader(new PdfReaderOptions { Limits = raised }).Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.CutByLimit, section.Offset, section.Fault))
             .Should().Equal(whole.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.CutByLimit, section.Offset, section.Fault)));
@@ -11479,8 +11479,8 @@ public class CrossReferenceChainTests
         // rebuilt as the document opens, as for any guard that leaves the chain no section (#429, ADR 34).
         var type = "/Type /Foo" + new string(' ', 70_000) + (pastTheCut == "/W" ? string.Empty : "/Type /XRef");
         var (file, _, stream, _) = NearbyFiles.StreamNearAnOlderTable(named, string.Empty, type: type);
-        using var document = PdfDocument.Open(file);
-        using var whole = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 128 * 1024 } });
+        using var document = new PdfReader().Open(file);
+        using var whole = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 128 * 1024 } }).Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.CutByLimit, section.Offset)).Last().Should().Be(
             (named, XRefSectionState.Malformed, XRefSectionKind.Unknown, true, stream));
@@ -11527,8 +11527,8 @@ public class CrossReferenceChainTests
         // raised reads it, the guard reported first: the /Prev's search near the offset takes the older table, the /XRefStm
         // leaves the stream to the /Prev, and startxref has the index rebuilt (#429, ADR 34).
         var (file, _, stream, _) = NearbyFiles.StreamNearAnOlderTable(named, string.Empty, type: "/Type /Foo >>" + new string(' ', 70_000) + "<<");
-        using var document = PdfDocument.Open(file);
-        using var whole = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 128 * 1024 } });
+        using var document = new PdfReader().Open(file);
+        using var whole = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 128 * 1024 } }).Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.CutByLimit, section.Offset, section.Fault))
             .Should().Equal(whole.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.CutByLimit, section.Offset, section.Fault)));
@@ -11561,8 +11561,8 @@ public class CrossReferenceChainTests
         // guard's, which keeps its report, and the search ends there, the section cut where it was named and the chain ending
         // at it, as where the guard cuts it at the offset named (#429, ADR 34). The bound raised finds stream 7 moved.
         var (file, _, stream, _) = NearbyFiles.StreamNearAnOlderTable(named, string.Empty, LeadingZeros, LeadingZeros + shift);
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = LeadingZeros + maxTrailerLength } });
-        using var whole = PdfDocument.Open(file);
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = LeadingZeros + maxTrailerLength } }).Open(file);
+        using var whole = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.CutByLimit, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, false, document.Reader.Structure.Sections[0].Offset),
@@ -11587,7 +11587,7 @@ public class CrossReferenceChainTests
         // table, nothing thrown (#429).
         var (file, _, _, _) = NearbyFiles.StreamNearAnOlderTable("/Prev", string.Empty, LeadingZeros, LeadingZeros + 8);
 
-        var open = () => PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = LeadingZeros + 14 }, ThrowOnLimit = true });
+        var open = () => new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = LeadingZeros + 14 }, ThrowOnLimit = true }).Open(file);
 
         open.Should().Throw<PdfLimitExceededException>().Which.Message.Should().Be(Invariant(
             $"The dictionary of the object read where a cross-reference section may lie runs past {LeadingZeros + 14} bytes; only what lies within it was read. Raise PdfReaderLimits.MaxTrailerLength to read past it."));
@@ -11602,7 +11602,7 @@ public class CrossReferenceChainTests
         // beyond it, which the /XRefStm read. The search ends there, the section the guard's where the /Prev names it, the
         // chain ending at it (#429, ADR 34).
         var (file, _, stream, at, newest) = HybridFiles.PrevFallingShortOfAPlaceBesideTheStream("stream 12", "/Pad (" + new string('.', 300) + ") ");
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 256 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 256 } }).Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.CutByLimit, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, false, newest),
@@ -11650,7 +11650,7 @@ public class CrossReferenceChainTests
         // digit, where no token starts, it was not reported, as where the comment lies on a line of its own. One a - starts
         // gives no object's number, and is not (#327).
         var (file, oldest, stream, at, newest) = HybridFiles.PrevFallingShortOfAPlacePastTheStream(place, header: header, runOn: runOn);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -11684,7 +11684,7 @@ public class CrossReferenceChainTests
         var (file, oldest, padded, stream, place, newest) = HybridFiles.PrevFallingShortOfAPlacePastAPaddedDictionaryAndTheStream(
             commentParted ? "13 0 %" + new string('-', 80) + "\nobj" : "13 0 obj");
         var limits = maxTrailerLength == 0 ? PdfReaderLimits.Default : PdfReaderLimits.Default with { MaxTrailerLength = maxTrailerLength };
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
         if (maxTrailerLength == 0)
         {
@@ -11727,7 +11727,7 @@ public class CrossReferenceChainTests
         // before the header starts its line within the bytes searched, reported alike. A line that starts more than 4,096
         // bytes before them declares nothing, as for a place that cannot be read, and object 9 is not reported (#156, #171).
         var (file, oldest, stream, at, newest) = HybridFiles.PrevFallingInsideAStreamOnALongLine(lead, lineBroken, strayKeywords: pastMemo);
-        using var document = PdfDocument.Open(file, PastTheScanMemo(pastMemo, 7));
+        using var document = new PdfReader(PastTheScanMemo(pastMemo, 7)).Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -11754,7 +11754,7 @@ public class CrossReferenceChainTests
         {
             var (file, _, stream, at, newest) = HybridFiles.PrevFallingInsideAStreamOnALongLine(600, lineBroken, comesBack: true);
             var source = new StrictCountingSource(file);
-            using var document = PdfDocument.Open(source, options: null, ownsSource: true);
+            using var document = new PdfReader().Open(source, ownsSource: true);
             var opened = source.BytesRead;
 
             document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
@@ -11788,7 +11788,7 @@ public class CrossReferenceChainTests
         var hidden = place.EndsWith("in a comment", StringComparison.Ordinal) || place.EndsWith("in a string", StringComparison.Ordinal);
         var reads = place.StartsWith("a readable", StringComparison.Ordinal) && !hidden;
         var taken = reads || place == "a header on its line";
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections[^1].Should().Match<XRefSectionRecord>(
             section => section.NamedBy == "/Prev" && section.NamedOffset == at - 20 &&
@@ -11829,7 +11829,7 @@ public class CrossReferenceChainTests
         // to the walk's digits. A run that starts with a - makes no object's number, and the section is missing; nor does
         // the rebuild take it for object 9, and load it (#281, #327).
         var (file, _, _, at, _) = HybridFiles.PrevFallingShortOfAPlacePastTheStream("a header on its line", alone: true, header: header);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections[^1].Should().Match<XRefSectionRecord>(
             section => section.NamedBy == "/Prev" && section.NamedOffset == at - 20 &&
@@ -11861,7 +11861,7 @@ public class CrossReferenceChainTests
         // which an end of line ends before obj, holds a %, a comment's or a string's, and at its digit where a comment lies
         // on a line of its own, and is the guard's either way (#281, #327, ADR 34).
         var (file, _, _, at, _) = HybridFiles.PrevFallingShortOfAPlacePastTheStream("a long header on its line", alone: true, header: header);
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 160 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 160 } }).Open(file);
 
         document.Reader.Structure.Sections[^1].Should().Match<XRefSectionRecord>(
             section => section.NamedBy == "/Prev" && section.NamedOffset == at - 20 && section.Offset == at + found &&
@@ -11882,7 +11882,7 @@ public class CrossReferenceChainTests
         // leaves the whole file to a rebuild, which reads every object, stream 11's among them: nothing is reported of the
         // stream passed over then (#156).
         var (file, oldest, own, _) = HybridFiles.PrevFallingShortOfTheTablesOwnStreamInAChainOfEmptySections(oldestFreeRow);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections[^1].Should().Match<XRefSectionRecord>(
             section => section.NamedBy == "/Prev" && section.State == XRefSectionState.Relocated && section.Offset == oldest);
@@ -11908,7 +11908,7 @@ public class CrossReferenceChainTests
         // it, the chain read whole; the chain never reads stream 11, which is reported once, at the stream, by the first
         // search that passed over it (#156).
         var (file, oldest, stream, older, own, middle, newest) = HybridFiles.PassingOverOneStreamTwice();
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -11938,7 +11938,7 @@ public class CrossReferenceChainTests
         // document, the bound stops stream 6, and stream 11 is taken, the chain ending there (#156).
         var (built, _, stream, own, hybrid) = HybridFiles.PrevFallingShortOfTheStreamBeforeTheTablesOwn("nothing", shortOfOwn: false, "the table's /Prev");
         var (file, _) = spent > 0 ? HybridFiles.UnderPlacesSpent(built, hybrid, spent) : (built, hybrid);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var taken = spent > 0 ? own : stream;
         document.Reader.Structure.Sections.Should().ContainSingle(section => section.NamedBy == "/Prev" && section.NamedOffset == stream - 7)
@@ -11994,7 +11994,7 @@ public class CrossReferenceChainTests
         var moved = prevFrom < 0;
         var read = moved ? stream : stream + prevFrom;
         var namedAgain = shape == 3 ? [] : new[] { ("/XRefStm", XRefSectionState.NamedAgain, XRefSectionKind.Unknown, stream) };
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             [
@@ -12062,7 +12062,7 @@ public class CrossReferenceChainTests
         // #332). Past the index's guard, it went unreported; under the section count guard, only the guard was reported.
         var limits = sectionCount ? PdfReaderLimits.Default with { MaxXRefSectionCount = 2 } : PdfReaderLimits.Default with { MaxIndexEntries = 4 };
         var (file, _, stream, table, last) = HybridFiles.NamingAnOlderRevisionsStream(shape, prevFrom, newest: true);
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Offset)).Should().Equal(
             [
@@ -12116,7 +12116,7 @@ public class CrossReferenceChainTests
         // /XRefStm reported as naming what its /Prev names. Named at two bytes, the stream was read twice, as two sections,
         // and nothing reported (#156, #332).
         var (file, oldest, stream, _, newest) = HybridFiles.NamingAStreamFromTwoPlaces(xrefStmFrom, prevFrom, middle: false, header);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -12144,7 +12144,7 @@ public class CrossReferenceChainTests
         // header after a reading one byte in, the naming fell short of it by that byte, an offset found imprecise (#156,
         // #332).
         var (file, oldest, stream, middle, newest) = HybridFiles.NamingAStreamFromTwoPlaces(into, 0, middle: true, header, newestFrom);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var sections = document.Reader.Structure.Sections;
         sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
@@ -12173,7 +12173,7 @@ public class CrossReferenceChainTests
         // Named at its header, the stream was passed over as reached, and stream 6 taken in its place, 149 bytes off (#330,
         // #332).
         var (file, oldest, stream, own, newest, newer) = HybridFiles.NamingTheTablesOwnStreamFromANewerTable(into, "the oldest table", ownRow: "none");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newer),
@@ -12199,7 +12199,7 @@ public class CrossReferenceChainTests
         // place, 149 bytes off, the /XRefStm left to the /Prev; no newer /XRefStm is reported. Stream 11 was read again as
         // an older revision's, the newer table's /XRefStm reported (#466).
         var (file, oldest, stream, own, newest, newer) = HybridFiles.NamingTheTablesOwnStreamFromANewerTable(0, "the oldest table", ownRow);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newer),
@@ -12241,7 +12241,7 @@ public class CrossReferenceChainTests
         var (file, oldest, stream, newest) = HybridFiles.NamingTheUpdatesStreamAtOrInsideItsNumber(
             into, "the oldest table", catalogInStream: false, header, filter: filter, prevFrom: 0);
         var data = stream + file.AsSpan((int)stream).IndexOf("\nstream\n"u8) + 8;
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -12284,7 +12284,7 @@ public class CrossReferenceChainTests
             into, streamPrev, catalogInStream: true, new string('0', zeros) + header, number, prevFrom: prevFrom);
         var moved = zeros == 0;
         var found = stream + file.AsSpan((int)stream).IndexOfAnyInRange((byte)'0', (byte)'9');
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             [
@@ -12315,7 +12315,7 @@ public class CrossReferenceChainTests
         // it, and the chain loops there, where that reading started (#156, #332).
         var (file, oldest, stream, newest) = HybridFiles.NamingTheUpdatesStreamAtOrInsideItsNumber(
             0, "the oldest table", catalogInStream: true, new string('0', 70) + "13 0 obj", prevFrom: 40, oldestPrevFrom: 20);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -12336,7 +12336,7 @@ public class CrossReferenceChainTests
         // a third time. Read again once, the stream is what the chain has read: that /Prev loops, though the stream starts
         // before the oldest table (#330).
         var (file, stream, oldest, middle, newest) = HybridFiles.ReadingAgainAStreamWhosePrevLeadsBackToIt();
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -12370,7 +12370,7 @@ public class CrossReferenceChainTests
         var (file, _, stream, newest) = HybridFiles.NamingTheUpdatesStreamAtOrInsideItsNumber(
             30, "the oldest table", catalogInStream: true, "+-13 0 obj", prevFrom: prevFrom, trailerTail: trailer ? StoppedSectionFiles.CutAfter(string.Empty) : string.Empty);
         var limits = trailer ? PdfReaderLimits.Default : PdfReaderLimits.Default with { MaxIndexEntries = 3 };
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, newest),
@@ -12398,7 +12398,7 @@ public class CrossReferenceChainTests
         // wrongly: only the guard is reported (#330, #332).
         var (file, _, stream, newest) = HybridFiles.NamingTheUpdatesStreamAtOrInsideItsNumber(
             30, "the oldest table", catalogInStream: true, "+-13 0 obj", prevFrom: 1);
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 1 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 1 } }).Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, newest), ("/XRefStm", XRefSectionState.Relocated, stream + 2));
@@ -12417,7 +12417,7 @@ public class CrossReferenceChainTests
         // data, both links of the table reaching one section. The stream passed over is reported once the chain is read
         // (#156, #332).
         var (file, oldest, stream, other, newest) = HybridFiles.PrevNamingTheLastZeroOfALongNumberBesideAnotherStream();
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -12443,7 +12443,7 @@ public class CrossReferenceChainTests
         // that /XRefStm is left to the /Prev, as where the two name one offset (#156). The newest table's /XRefStm, which
         // read the stream from another byte, is reported for nothing (#330).
         var (file, stream, _, middle, newest) = HybridFiles.NamingAStreamAtThreeZerosOfALongNumber(olderTable: false);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -12468,7 +12468,7 @@ public class CrossReferenceChainTests
         // /XRefStm is reported (#330). The stream's /Prev, which names where that reading started, loops there: the chain
         // reads the stream no third time (#188).
         var (file, stream, older, middle, newest) = HybridFiles.NamingAStreamAtThreeZerosOfALongNumber(olderTable: true);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -12503,7 +12503,7 @@ public class CrossReferenceChainTests
         var header = new string('+', signs) + new string('0', zeros) + "11 0 obj";
         var (file, own, table, stream) = HybridFiles.PrevFallingInsideTheNumberOfTheStreamThatNamesIt(header, startxrefFrom, prevFrom, whiteSpace);
         var options = whiteSpace > 0 ? new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 200 } } : null;
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             [
@@ -12528,7 +12528,7 @@ public class CrossReferenceChainTests
         // /XRefStm, but read there only a stream that starts before the table, which the /Prev reads again, as an older
         // revision's: the newer table's /XRefStm is reported, and the chain does not loop (#330).
         var (file, stream, table, newest) = HybridFiles.NamingTheFirstRevisionsStreamAtOffsetZero();
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -12554,7 +12554,7 @@ public class CrossReferenceChainTests
         // reads nothing where it names, and the search near it, which takes no header whose run of signs a - starts (#327),
         // finds the oldest table (#156, #332).
         var (file, oldest, stream, _, newest) = HybridFiles.NamingAStreamFromTwoPlaces(1, 0, middle: false, "-+11 0 obj");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -12576,7 +12576,7 @@ public class CrossReferenceChainTests
         // gives no /Prev and may be the table's own, and takes the oldest table (#156, #332).
         var (file, oldest, stream, newest) = HybridFiles.NamingTheUpdatesStreamAtOrInsideItsNumber(
             0, "nothing", catalogInStream: true, new string('+', signs) + "-13 0 obj", prevFrom: signs);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -12594,7 +12594,7 @@ public class CrossReferenceChainTests
         // no /Prev, as the table's two links reaching one section, the /XRefStm left to the /Prev (#156, #332).
         var (file, _, stream, newest) = HybridFiles.NamingTheUpdatesStreamAtOrInsideItsNumber(
             0, "nothing", catalogInStream: true, new string('+', 63) + "-13 0 obj", prevFrom: 63);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -12614,7 +12614,7 @@ public class CrossReferenceChainTests
         // the stream the /XRefStm read through where its number ends, and takes it, as the table's two links reaching one
         // section (#156, #332).
         var (file, table) = HybridFiles.NamingAStreamAtTheFirstByteOfAFileWithoutAHeader();
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, table),
@@ -12657,7 +12657,7 @@ public class CrossReferenceChainTests
         var (file, at) = HybridFiles.PrevNamingAPlaceInAnObject(body, into, stream, atTheEnd);
         var source = new ReadRecordingSource(file);
 
-        using (PdfDocument.Open(source, options: null, ownsSource: true))
+        using (new PdfReader().Open(source, ownsSource: true))
         {
         }
 
@@ -12677,7 +12677,7 @@ public class CrossReferenceChainTests
         var source = new ReadRecordingSource(file);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 256 } };
 
-        using (var document = PdfDocument.Open(source, options, ownsSource: true))
+        using (var document = new PdfReader(options).Open(source, ownsSource: true))
         {
             document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Contain(PdfDiagnosticCodes.LimitTrailer);
         }
@@ -12701,7 +12701,7 @@ public class CrossReferenceChainTests
         var (file, stream, named) = prevFrom > 0 ? Far(prevFrom) : Near();
         var source = new ReadRecordingSource(file);
 
-        using (PdfDocument.Open(source, options: null, ownsSource: true))
+        using (new PdfReader().Open(source, ownsSource: true))
         {
         }
 
@@ -12737,7 +12737,7 @@ public class CrossReferenceChainTests
             -200, "the oldest table", catalogInStream: true, "+-13 0 obj", prevFrom: 1, four: "(" + new string('x', 300) + stringEnd + ")");
         var source = new ReadRecordingSource(file);
 
-        using (var document = PdfDocument.Open(source, options: null, ownsSource: true))
+        using (var document = new PdfReader().Open(source, ownsSource: true))
         {
             document.Reader.Structure.Sections[^1].Should().Match<XRefSectionRecord>(
                 section => section.NamedBy == "/Prev" && section.Kind == XRefSectionKind.Table);
@@ -12754,7 +12754,7 @@ public class CrossReferenceChainTests
         // within reach of a header's number from the table the /Prev names, but neither holds a number, and the two are two
         // sections. The unnamed table is read in the stream's place, and reported; the /Prev reads its own (#156, #332).
         var (file, oldest, unnamed, previous, newest) = HybridFiles.NamingATableBesideTheOneThePrevNames();
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -12775,7 +12775,7 @@ public class CrossReferenceChainTests
         // header's number, and no one section. The /XRefStm's search near the place it names reads the oldest table in the
         // stream's place, which is reported, and the /Prev's search takes that table (#156, #332).
         var (file, oldest, _, newest) = HybridFiles.NamingTwoPlacesInsideAnObject(body, xrefStmInto, prevInto);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.Kind)).Should().Equal(
             ("startxref", XRefSectionKind.Table), ("/XRefStm", XRefSectionKind.Unknown), ("/Prev", XRefSectionKind.Table));
@@ -12793,7 +12793,7 @@ public class CrossReferenceChainTests
         // section the chain reached, but not the stream the /XRefStm names: the /XRefStm is not reported as naming what its
         // /Prev names (#156, #330).
         var (file, _, stream, middle, newest) = HybridFiles.NamingAStreamFromTwoPlaces(0, 0, middle: true, middleLoops: true);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, newest),
@@ -12825,7 +12825,7 @@ public class CrossReferenceChainTests
         var (file, oldest, previousStream, table, stream, entries, newest) =
             HybridFiles.PrevFallingShortOfTheTableBeforeANewerRevisionsStream(streamPrev);
         var olderRevision = streamPrev == "the oldest table";
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             [
@@ -12864,7 +12864,7 @@ public class CrossReferenceChainTests
         // whatever its own /Prev, and taking it would blame that /XRefStm for what the /Prev got wrong. The section is
         // reported missing, and the index rebuilt (#330). The stream that names the oldest table was taken, and read again.
         var (file, table, stream, _) = HybridFiles.PrevBeforeANewerRevisionsStream("a byte that holds nothing", streamPrev: streamPrev);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().StartWith(
             [(PdfDiagnosticCodes.XRefSectionMissing, table + 1)]);
@@ -12894,7 +12894,7 @@ public class CrossReferenceChainTests
         // the chain ended at the stream, which gives no /Prev, the first revision unread (#330). A free row the table gives
         // the stream's number makes it no revision's own that the table's /Prev is stale at: it starts past that table.
         var (file, table, stream, newest) = HybridFiles.PrevBeforeANewerRevisionsStream(prev, xrefStmToo, freeNine: freeNine);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.Kind, section.Offset)).Take(3).Should().Equal(
             ("startxref", XRefSectionKind.Table, newest),
@@ -12926,7 +12926,7 @@ public class CrossReferenceChainTests
         // rebuilt. It was taken, once every other place was tried, and the newest table's /XRefStm blamed for what the
         // /Prev got wrong (#330).
         var (file, table, stream, entries, newest) = HybridFiles.PrevPastTheSearchRadiusNearItsOwnUpdatesStream(past);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().StartWith(
             [(PdfDiagnosticCodes.XRefSectionMissing, table + past)]);
@@ -12969,7 +12969,7 @@ public class CrossReferenceChainTests
         var (file, oldest, stream, table, newest) = HybridFiles.UpdateWritingItsStreamBeforeItsTables(prevFrom, row, near, tableShortBy);
         var named = stream + prevFrom;
         var own = row is "free" or "in use";
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         (string, XRefSectionState, XRefSectionKind, long) previous = !own
             ? ("/Prev", XRefSectionState.Read, XRefSectionKind.Stream, named)
@@ -13022,7 +13022,7 @@ public class CrossReferenceChainTests
         var (file, _, _, table, _) = HybridFiles.UpdateWritingItsStreamBeforeItsTables(
             0, "in use", trailerTail: trailer ? StoppedSectionFiles.CutAfter(string.Empty) : string.Empty);
         var limits = trailer ? PdfReaderLimits.Default : PdfReaderLimits.Default with { MaxXRefSectionCount = 2 };
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
         document.Diagnostics.Select(diagnostic => diagnostic.Code).First().Should().Be(
             trailer ? PdfDiagnosticCodes.LimitTrailer : PdfDiagnosticCodes.LimitXRefSectionCount);
@@ -13044,7 +13044,7 @@ public class CrossReferenceChainTests
         // revision's all the same: the /Prev is stale, the search near it passes the stream over and finds the oldest table,
         // and no stream is reported lost (#471).
         var (file, oldest, _, _, _) = HybridFiles.UpdateWritingItsStreamBeforeItsTables(prevFrom, "in use", copied: true);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefHybridStreamLost);
         document.Reader.Structure.Sections.Should().Contain(section => section.Offset == oldest && section.State == XRefSectionState.Relocated);
@@ -13060,7 +13060,7 @@ public class CrossReferenceChainTests
         // the fault tells the stream the table's own revision's all the same: the /Prev is stale, the search near it passes
         // the stream over and finds the oldest table, and no /XRefStm is reported (#324, #466).
         var (file, oldest, stream, table, newest) = HybridFiles.UpdateWritingItsStreamBeforeItsTables(0, "in use", rowsTail: "/Bad 1\n");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -13087,7 +13087,7 @@ public class CrossReferenceChainTests
         // stream read where the /Prev names it as any section, and no /XRefStm is reported. Each was read again, the newer
         // /XRefStm reported, and, on the first two, a /Prev looped back to it (#467).
         var (file, _, _, _, named, _) = HybridFiles.StreamAnOlderTablesPrevReachesThroughAnotherPath(path);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal(
             path == "a long run of signs" ? [] : [(PdfDiagnosticCodes.XRefSectionMissing, named), (PdfDiagnosticCodes.XRefRebuilt, -1)]);
@@ -13116,8 +13116,8 @@ public class CrossReferenceChainTests
         // /Prev loops back. Judged again by that /Prev, which leads back to what the chain reached, the stream was passed
         // over, the section reported missing (#330, #332).
         var (file, stream, table, newest) = HybridFiles.NamingAFirstRevisionsStreamFromTwoTables(prevFrom, xrefStmFrom, streamPrev, tableNamesToo);
-        using var document = PdfDocument.Open(file);
-        using var exact = PdfDocument.Open(HybridFiles.NamingAFirstRevisionsStreamFromTwoTables(0, 0, streamPrev, tableNamesToo).File);
+        using var document = new PdfReader().Open(file);
+        using var exact = new PdfReader().Open(HybridFiles.NamingAFirstRevisionsStreamFromTwoTables(0, 0, streamPrev, tableNamesToo).File);
         var looped = streamPrev == "the table" ? table : newest;
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.Kind, section.Offset)).Should().Equal(
@@ -13154,7 +13154,7 @@ public class CrossReferenceChainTests
         // whose own /Prev names the oldest table, and takes it, the newest table's /XRefStm then reported. Where it starts
         // tells against the table whose /Prev each search is near, and is not kept from one search to the next (#330).
         var (file, oldest, first, stream, second, newest) = HybridFiles.StreamPastOneTableAndBeforeAnother();
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, newest),
@@ -13181,7 +13181,7 @@ public class CrossReferenceChainTests
         // at each search, three times (#330).
         var (file, places) = HybridFiles.StreamsPassedOverBySearches();
         using var source = new OffsetCountingSource(file);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
 
         document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(Enumerable.Repeat(PdfDiagnosticCodes.XRefOffsetAdjusted, 3));
         places.Select(place => source.Reads.GetValueOrDefault(place)).Should().Equal(1, 1, 1);
@@ -13195,7 +13195,7 @@ public class CrossReferenceChainTests
         // which the /Prev reads again, and the /XRefStm names what its /Prev reaches too, by another offset. It was said to
         // name what its /Prev names, as where the two name one offset (#330).
         var (file, _, stream, table, _) = HybridFiles.NamingAnOlderRevisionsStream(2, 0, newest: true, xrefStmFrom: 30);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefHybridStreamLost)
             .Select(diagnostic => diagnostic.Message).Should().Contain(Invariant(
@@ -13215,7 +13215,7 @@ public class CrossReferenceChainTests
         // reading it again where its own search finds it, the /XRefStm left to that /Prev. Where the stream lies before the
         // place, the /Prev's search passed it over, a section found not there (#156, #330).
         var (file, oldest, stream, table, last) = HybridFiles.NamingAnOlderRevisionsStream(2, from, newest: true, xrefStmFrom: from);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, last),
@@ -13248,7 +13248,7 @@ public class CrossReferenceChainTests
         // oldest table, the nearest section it has not reached, no /XRefStm reported. Stream 11 was read again, the newest
         // table's /XRefStm reported, and its /Prev looped back to stream 12 (#467).
         var (file, oldest, first, second, table, middle, newest) = HybridFiles.NamingAgainOneStreamAndFallingShortOfAnother(firstNamesSecond);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             [
@@ -13281,7 +13281,7 @@ public class CrossReferenceChainTests
         // told by its own /Prev, which leads to a section the chain has not reached, and read again, through to the oldest
         // table (#156, #330).
         var (file, oldest, first, second, table, middle, newest) = HybridFiles.NamingAgainOneStreamAndFallingShortOfOnePastIt();
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -13312,7 +13312,7 @@ public class CrossReferenceChainTests
         // comes back to it, an older revision's stream, which it reads again: no other place near holds a section (#156,
         // #330).
         var (file, stream, table, newest) = HybridFiles.NamingAgainAStreamWhosePrevNamesWhatTheTablesPrevNames(header, prevFrom);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Take(5).Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -13332,7 +13332,7 @@ public class CrossReferenceChainTests
         // table, which the chain has not reached: an older revision's, which the search near that place reads again as one
         // the chain names, without asking the scan, through to the oldest table (#330).
         var (file, oldest, stream, table, newest) = HybridFiles.NamingAnOlderRevisionsStreamInAnEmbeddedFile();
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -13354,7 +13354,7 @@ public class CrossReferenceChainTests
         // chain reached, which only a /Prev reads again (#330), and comes to what the /Prev names, to which the /XRefStm is
         // left (#156).
         var (file, oldest, stream, middle, newest) = HybridFiles.NamingAStreamFromTwoPlaces(-7, 0, middle: true);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -13373,7 +13373,7 @@ public class CrossReferenceChainTests
         // names it through /Prev, and reads it again. Read again, it is no longer a stream read only through a newer table's
         // /XRefStm: its own /Prev, which names it, ends the chain in a loop (#188, #330).
         var (file, _, stream, table, last) = HybridFiles.NamingAnOlderRevisionsStream(3, 0, newest: true, streamPrev: "itself");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, last),
@@ -13399,7 +13399,7 @@ public class CrossReferenceChainTests
         // The newest table copies the update's /XRefStm, as some writers do: the stream is read once, where the newest names
         // it, and the update's naming, which left no record, is recorded as naming it again (#156).
         var (file, _, older, stream, newest) = HybridFiles.SharedStream(olderSize: 7);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var sections = document.Reader.Structure.Sections;
         sections.Select(section => (section.NamedBy, section.State, section.NamedFrom)).Should().Equal(
@@ -13422,7 +13422,7 @@ public class CrossReferenceChainTests
         // the header itself. The chain knew it had read the stream only by the offset named first, and read it again; it
         // knows where it read each section, and records the update's naming as naming the stream again (#156).
         var (file, stream) = HybridFiles.SharedStreamNamedShort();
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var sections = document.Reader.Structure.Sections;
         sections.Count(section => section.IsHybridStream).Should().Be(1);
@@ -13444,7 +13444,7 @@ public class CrossReferenceChainTests
         // each report on it came out twice, the second naming's imprecise offset among them: the chain knows a section by
         // where its first token starts, and records the second naming, either way, as naming it again (#156).
         var (file, stream) = HybridFiles.SharedStreamNamedTwice(headerFirst, size: 12, eightType: 3);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var sections = document.Reader.Structure.Sections;
         var read = sections.Should().ContainSingle(section => section.IsHybridStream).Which;
@@ -13471,7 +13471,7 @@ public class CrossReferenceChainTests
         // offset read first, reported twice, and found malformed twice. Where it starts is reached all the same, though the
         // chain could not read it, and the second naming records naming it again (#156).
         var (file, stream) = HybridFiles.SharedStreamNamedTwice(headerFirst, widths: "[1 -4 2]");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var sections = document.Reader.Structure.Sections;
         var lost = sections.Should().ContainSingle(section => section.State == XRefSectionState.Malformed).Which;
@@ -13498,7 +13498,7 @@ public class CrossReferenceChainTests
         var (file, _, at, _) = LostStreamFiles.ThreeRevisions(
             prev: (stream - ownShortBy).ToString(CultureInfo.InvariantCulture), namedShortBy: namedShortBy);
         at.Should().Be(stream, "where the stream lies depends on nothing its /Prev or the newest table's says");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().StartWith([PdfDiagnosticCodes.XRefSectionUnreadable, PdfDiagnosticCodes.XRefChainCycle]);
         document.Diagnostics.Count(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefSectionUnreadable).Should().Be(1);
@@ -13523,7 +13523,7 @@ public class CrossReferenceChainTests
         // chain had named, though it named only the place 7 bytes before: the chain reached the stream there, found moved,
         // and could not read it, which the reader and the validator say (#188, #208).
         var (file, _, stream, _) = LostStreamFiles.ThreeRevisions(prev: "{stream}", namedShortBy: 7);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections[1].State.Should().Be(XRefSectionState.Malformed);
         document.Reader.Structure.Sections[1].Offset.Should().Be(stream);
@@ -13550,7 +13550,7 @@ public class CrossReferenceChainTests
         file.Raw(Invariant($"xref\n0 3\n0000000000 65535 f \n{catalog:D10} 00000 n \n{pages:D10} 00000 n \ntrailer\n<< /Size 3 /Root 1 0 R /Prev {nine} >>\nstartxref\n{oldest}\n%%EOF\n"));
         var newest = file.Position;
         file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 3 /Root 1 0 R /Prev {oldest} /XRefStm {nine} >>\nstartxref\n{newest}\n%%EOF\n"));
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.Reader.Structure.Sections[1].State.Should().Be(XRefSectionState.Malformed);
         document.Reader.Structure.LoopTarget.Should().Be(XRefLoopTarget.Named);
@@ -13574,7 +13574,7 @@ public class CrossReferenceChainTests
         file.Raw(Invariant($"xref\n0 3\n0000000000 65535 f \n{catalog:D10} 00000 n \n{pages:D10} 00000 n \ntrailer\n<< /Size 3 /Root 1 0 R /Prev {named} >>\nstartxref\n{oldest}\n%%EOF\n"));
         var newest = file.Position;
         file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 3 /Root 1 0 R /Prev {oldest} /XRefStm {named} >>\nstartxref\n{newest}\n%%EOF\n"));
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         var lost = document.Reader.Structure.Sections[1];
         (lost.State, lost.Offset, lost.Padding).Should().Be((XRefSectionState.Malformed, named, 1));
@@ -13598,7 +13598,7 @@ public class CrossReferenceChainTests
         // place, in the spaces: the loop is placed where the table starts, whatever offset repeats, and each offset that
         // falls short of it is counted once (#188).
         var (file, oldest, middle, _) = NearbyFiles.ChainNamingTheSpacesBeforeTheMiddle(newestShortBy, oldestPrev: oldestShortBy);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var loop = document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefChainCycle).Which;
         loop.Position.Should().Be(middle);
@@ -13619,7 +13619,7 @@ public class CrossReferenceChainTests
         // again the offset the /XRefStm wrote. What the chain recorded there is the /Prev's reading, found moved from another
         // offset: the white space is crossed again, and the loop placed where the table starts (#156, #188).
         var (file, _, middleAt, previous, _) = HybridFiles.PrevFallingShortOfTheTableBefore(1, middle: true, middlePrev: 1);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var loop = document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefChainCycle).Which;
         loop.Position.Should().Be(previous);
@@ -13634,7 +13634,7 @@ public class CrossReferenceChainTests
         // the same offset: a loop placed at the stream, as one byte off is, and one offset that names the white space before
         // it, written twice (#188).
         var (file, stream) = NearbyFiles.StreamNamedShortTwice(prevShortBy: 2);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.LoopOffset.Should().Be(stream);
         document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefChainCycle).Which.Position.Should().Be(stream);
@@ -13656,7 +13656,7 @@ public class CrossReferenceChainTests
         // through a /Prev; and two offsets apart. An offset first met through an /XRefStm left to the /Prev was counted again
         // at its next naming, and one first met through a /Prev was not: each offset, as written, counts once (#156, #188).
         var (file, _, middle, _) = NearbyFiles.ChainNamingTheSpacesBeforeTheMiddle(newestPrev, newestXRefStm, middleXRefStm, oldestPrev, oldestXRefStm);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var finding = new PdfValidator().Validate(document).Findings.Single(finding => finding.RuleId == PdfValidationRuleIds.XRefOffsetImprecise);
         finding.Message.Should().StartWith(count == 1 ? "An offset names the white space" : Invariant($"{count} offsets name the white space"));
@@ -13674,7 +13674,7 @@ public class CrossReferenceChainTests
         var stream = LostStreamFiles.ThreeRevisions(Readable).Stream;
         var (file, _, at, newest) = LostStreamFiles.ThreeRevisions(Readable, prev: (stream - 1).ToString(CultureInfo.InvariantCulture));
         at.Should().Be(stream);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.State, section.Offset)).Should().Equal(
             (XRefSectionState.Read, newest),
@@ -13700,7 +13700,7 @@ public class CrossReferenceChainTests
         var stream = LostStreamFiles.ThreeRevisions(oldestTrailer: " /XRefStm 0000000000").Stream;
         var (file, _, at, _) = LostStreamFiles.ThreeRevisions(oldestTrailer: Invariant($" /XRefStm {stream - 1:D10}"));
         at.Should().Be(stream);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCodes.XRefSectionUnreadable);
         var sections = document.Reader.Structure.Sections;
@@ -13723,7 +13723,7 @@ public class CrossReferenceChainTests
         // /Prev loops back to it at once, and the offset that falls short of it is counted once among the imprecise ones
         // (#156, #188).
         var (file, at) = SectionNamingItsOwnEndOfLine(kind);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Count(diagnostic => diagnostic.Code == code).Should().Be(1);
         var loop = document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefChainCycle).Which;
@@ -13751,7 +13751,7 @@ public class CrossReferenceChainTests
         var text = Encoding.Latin1.GetString(built)
             .Replace(Invariant($"/Prev {middle} >>"), Invariant($"/Prev {middle - 3} >>"), StringComparison.Ordinal)
             .Replace("/XRefStm 0000000000 >>", Invariant($"/Prev {middle - 1:D13} >>"), StringComparison.Ordinal);
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text));
+        using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(text));
 
         var sections = document.Reader.Structure.Sections;
         sections.Select(section => section.State).Should().Equal(XRefSectionState.Read, XRefSectionState.Relocated, XRefSectionState.Read);
@@ -13777,7 +13777,7 @@ public class CrossReferenceChainTests
         // would. It was looked near again, the middle table passed over as read, and the oldest table read in the stream's
         // place, which the middle table's /Prev then looped back to (#156).
         var (file, oldest, middle, newest) = HybridFiles.CopyingAnXRefStmOffThePreviousTable();
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var sections = document.Reader.Structure.Sections;
         sections.Select(section => (section.NamedBy, section.State, section.Offset)).Should().Equal(
@@ -13831,7 +13831,7 @@ public class CrossReferenceChainTests
             file.Object(7, "<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>").Should().Be(farFont);
             var newest = file.Table(8, rows, Invariant($"/Size 8 /Root 1 0 R /Prev {font - 1} /XRefStm {font}"));
             var source = new ReadRecordingSource(file.Bytes);
-            using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+            using var document = new PdfReader().Open(source, ownsSource: false);
 
             document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Offset)).Should().Equal(
                 ("startxref", XRefSectionState.Read, newest),
@@ -13853,7 +13853,7 @@ public class CrossReferenceChainTests
         var previous = PreviousSection(built, stream: false);
         var file = Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(built).Replace(
             Invariant($"/Prev {previous} /XRefStm {previous} >>"), Invariant($"/Prev {previous - 1} /XRefStm {previous - 1} >>"), StringComparison.Ordinal));
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var sections = document.Reader.Structure.Sections;
         sections[1].State.Should().Be(XRefSectionState.NamedAgain);
@@ -13874,7 +13874,7 @@ public class CrossReferenceChainTests
         var text = Encoding.Latin1.GetString(built)
             .Replace(Invariant($"/Prev {middle} >>"), Invariant($"/Prev {middle - 3} >>"), StringComparison.Ordinal)
             .Replace("/XRefStm 0000000000 >>", Invariant($"/XRefStm {middle - 1:D10} >>"), StringComparison.Ordinal);
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text));
+        using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(text));
 
         var sections = document.Reader.Structure.Sections;
         sections[1].State.Should().Be(XRefSectionState.Relocated);
@@ -13891,7 +13891,7 @@ public class CrossReferenceChainTests
         // startxref names the stream two bytes short of its header, where the chain reads it, and the stream's /Prev names it
         // one byte short: a loop at the stream, and two offsets that name the white space before it (#188).
         var (file, stream) = NearbyFiles.StreamNamedShortTwice();
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.Sections.Should().ContainSingle().Which.Padding.Should().Be(2);
         document.Reader.Structure.LoopOffset.Should().Be(stream);
@@ -13907,7 +13907,7 @@ public class CrossReferenceChainTests
         // 7, 400 bytes further back, and reads it in the stream's place: the object is no section the chain reached, so that
         // a naming through the white space before it is a guess of its own (#156).
         var (file, stream, named) = NearbyFiles.ObjectGivingOnlyAWidthNamedTwice();
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var sections = document.Reader.Structure.Sections;
         sections.Select(section => (section.NamedBy, section.State)).Should().Equal(
@@ -13930,7 +13930,7 @@ public class CrossReferenceChainTests
         // ISO 32000-1 reads it, its number indexed as a free one's is, and the section is reported once, its count grouped by
         // thousands (#221). They were skipped in silence, the numbers left out of the index.
         var (file, _, newer) = ReservedRowFiles.Updated(type: 3, more: 1000);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = document.Diagnostics.Should().ContainSingle().Which;
         report.Code.Should().Be(PdfDiagnosticCodes.XRefEntryReserved);
@@ -13956,7 +13956,7 @@ public class CrossReferenceChainTests
         // reads as null; where the update places a newer revision, that row stands. Either way the original's row is the
         // file's, and reported at the section the /Prev names (#221).
         var (file, older, _) = ReservedRowFiles.Updated(newer, newer: newer is not null, olderType: 9);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var three = document.GetObject(new PdfObjectId(3));
 
         var report = document.Diagnostics.Should().ContainSingle().Which;
@@ -13982,7 +13982,7 @@ public class CrossReferenceChainTests
         // places object 3. The stream's row stands, a reference to the null object, and is reported at the stream: the
         // original revision, which the update superseded, was served (#221).
         var (file, stream, _) = ReservedRowFiles.Hybrid();
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = document.Diagnostics.Should().ContainSingle().Which;
         report.Code.Should().Be(PdfDiagnosticCodes.XRefEntryReserved);
@@ -13999,7 +13999,7 @@ public class CrossReferenceChainTests
         // The update's /Prev names the original stream four bytes past its header, where the chain finds it moved: what its
         // rows gave is carried to the section where it was named, and reported where it was found (#221).
         var (file, older, _) = ReservedRowFiles.Updated(type: null, olderType: 3, prevShift: 4);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCodes.XRefOffsetAdjusted, PdfDiagnosticCodes.XRefEntryReserved);
         document.Diagnostics[1].Position.Should().Be(older);
@@ -14019,7 +14019,7 @@ public class CrossReferenceChainTests
         // rebuilt as the validation starts, which reads object 3 as the scan finds it, the original revision's: the finding
         // says the reader read the rows as the null object only until then.
         var (file, _, newer) = ReservedRowFiles.Updated(type: 3, more: 1, missing: 2);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCodes.XRefSectionUnreadable, PdfDiagnosticCodes.XRefEntryReserved);
         document.Diagnostics.Should().OnlyContain(entry => entry.Position == newer);
@@ -14058,7 +14058,7 @@ public class CrossReferenceChainTests
         // way round, the row of type 7 stands, and object 3 reads as null.
         var (file, middle) = ReservedRowFiles.PastARefusal(lost, reserved, newest, refusedRowFirst: refusedRowFirst);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var many = reserved > 1;
         document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.XRefEntryReserved).Which.Message.Should().Be(Invariant(
@@ -14096,7 +14096,7 @@ public class CrossReferenceChainTests
         // it was named, and reported where it was found (#221).
         var (file, middle) = ReservedRowFiles.PastARefusal("/X", shift: 4);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var section = document.Reader.Structure.Sections.Single(s => s.Offset == middle);
         section.State.Should().Be(XRefSectionState.Relocated);
@@ -14542,8 +14542,8 @@ public class CrossReferenceChainTests
             return file.Bytes;
         }
 
-        using var document = PdfDocument.Open(Build(withDecoy: true));
-        using var control = PdfDocument.Open(Build(withDecoy: false));
+        using var document = new PdfReader().Open(Build(withDecoy: true));
+        using var control = new PdfReader().Open(Build(withDecoy: false));
 
         document.GetObject(new PdfObjectId(3)).Should().BeOfType<PdfString>().Which.ToText().Should().Be("new three");
         document.WasRepaired.Should().Be(control.WasRepaired).And.BeFalse();
@@ -14572,7 +14572,7 @@ public class CrossReferenceChainTests
         var previous = stream + "9 0 ".Length + 2 - PdfFileReader.NearbySearchRadius;
         var newest = file.Position;
         file.Raw(Invariant($"xref\n0 3\n0000000000 65535 f \n{catalog:D10} 00000 n \n{pages:D10} 00000 n \ntrailer\n<< /Size 10 /Root 1 0 R /Prev {previous} >>\nstartxref\n{newest}\n%%EOF\n"));
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.GetObject(new PdfObjectId(4)).Should().BeOfType<PdfString>().Which.ToText().Should().Be("four");
         document.WasRepaired.Should().BeTrue();
@@ -14597,7 +14597,7 @@ public class CrossReferenceChainTests
         var older = file.Table(7, rows, "/Size 7 /Root 1 0 R");
         var newest = file.Position;
         file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 7 /Root 1 0 R /Prev {older + 3} >>\nstartxref\n{newest}\n%%EOF\n"));
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         var data = document.GetObject(new PdfObjectId(5)).AsStream().Required().Data;
 
@@ -14636,7 +14636,7 @@ public class CrossReferenceChainTests
         file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 5 /Root 1 0 R /XRefStm {named} /Prev {older + 3} >>\nstartxref\n{newest}\n%%EOF\n"));
         var bytes = file.Bytes;
         bytes.AsSpan().IndexOf("xrefz"u8).Should().Be((int)(named + PdfFileReader.NearbySearchRadius - "xref".Length));
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         document.GetObject(new PdfObjectId(4)).Should().BeOfType<PdfString>().Which.ToText().Should().Be("four");
         document.WasRepaired.Should().BeFalse();

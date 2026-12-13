@@ -26,7 +26,7 @@ public sealed class SignatureGuardTests
     [Fact]
     public void An_info_edit_under_a_certification_that_allows_no_change_is_refused_and_nothing_is_written()
     {
-        using var document = PdfDocument.Open(SignedHistory.Signed(docMdp: "1"));
+        using var document = new PdfReader().Open(SignedHistory.Signed(docMdp: "1"));
         SetProducer(document, "Edited");
         using var output = new MemoryStream();
 
@@ -41,7 +41,7 @@ public sealed class SignatureGuardTests
     [Fact]
     public void An_insisted_update_is_written_and_each_permission_it_breaks_reported()
     {
-        using var document = PdfDocument.Open(SignedHistory.Signed(docMdp: "1"));
+        using var document = new PdfReader().Open(SignedHistory.Signed(docMdp: "1"));
         SetProducer(document, "Edited");
         using var output = new MemoryStream();
 
@@ -49,7 +49,7 @@ public sealed class SignatureGuardTests
 
         result.Diagnostics.Should().ContainSingle(report => report.Code == PdfDiagnosticCodes.WriteSignatureInvalidated)
             .Which.Message.Should().Contain("DocMDP permission of the signature dictionary 5 0 R").And.Contain("as PdfSaveOptions.AllowInvalidatingSignatures allowed");
-        using var written = PdfDocument.Open(output.ToArray());
+        using var written = new PdfReader().Open(output.ToArray());
         var signature = written.GetSignatures().Should().ContainSingle().Which;
         written.ClassifyChanges(signature).Verdict.Should().Be(PdfChangeVerdict.ForbiddenChanges, "what the guard refused, the classification of the file written forbids");
     }
@@ -57,7 +57,7 @@ public sealed class SignatureGuardTests
     [Fact]
     public void A_security_store_added_under_a_certification_that_allows_no_change_is_written()
     {
-        using var document = PdfDocument.Open(SignedHistory.Signed(docMdp: "1"));
+        using var document = new PdfReader().Open(SignedHistory.Signed(docMdp: "1"));
         var store = new PdfDictionary();
         store.Set(PdfName.Get("Certs"), new PdfArray());
         var catalog = document.Catalog!.Clone();
@@ -68,7 +68,7 @@ public sealed class SignatureGuardTests
         var result = document.Save(output, Update);
 
         result.Diagnostics.Should().NotContain(report => report.Code == PdfDiagnosticCodes.WriteSignatureInvalidated);
-        using var written = PdfDocument.Open(output.ToArray());
+        using var written = new PdfReader().Open(output.ToArray());
         written.ClassifyChanges(written.GetSignatures()[0]).Verdict.Should().Be(PdfChangeVerdict.AllowedChanges);
     }
 
@@ -78,7 +78,7 @@ public sealed class SignatureGuardTests
     [InlineData("3", null)]
     public void A_field_filled_in_is_refused_under_a_certification_that_allows_no_fill(string docMdp, PdfSignaturePermissionKind? broken)
     {
-        using var document = PdfDocument.Open(SignedHistory.Signed(docMdp: docMdp));
+        using var document = new PdfReader().Open(SignedHistory.Signed(docMdp: docMdp));
         FillName(document);
         using var output = new MemoryStream();
 
@@ -97,7 +97,7 @@ public sealed class SignatureGuardTests
     [Fact]
     public void A_field_a_lock_names_filled_in_is_refused_for_the_lock()
     {
-        using var document = PdfDocument.Open(SignedHistory.Signed(fieldLock: "/Action /Include /Fields [(Name)]"));
+        using var document = new PdfReader().Open(SignedHistory.Signed(fieldLock: "/Action /Include /Fields [(Name)]"));
         FillName(document);
 
         var refusal = FluentActions.Invoking(() => document.Save(new MemoryStream(), Update)).Should().Throw<PdfSignatureInvalidationException>().Which;
@@ -110,7 +110,7 @@ public sealed class SignatureGuardTests
     [Fact]
     public void An_approval_signature_that_declares_no_permission_lets_any_change_through()
     {
-        using var document = PdfDocument.Open(SignedHistory.Signed());
+        using var document = new PdfReader().Open(SignedHistory.Signed());
         document.SetObject(new PdfObjectId(8, 0), new PdfDictionary());
 
         var result = document.Save(new MemoryStream(), Update);
@@ -121,7 +121,7 @@ public sealed class SignatureGuardTests
     [Fact]
     public void An_empty_change_set_is_never_refused()
     {
-        using var document = PdfDocument.Open(SignedHistory.Signed(docMdp: "1"));
+        using var document = new PdfReader().Open(SignedHistory.Signed(docMdp: "1"));
 
         var result = document.Save(new MemoryStream(), Update);
 
@@ -134,7 +134,7 @@ public sealed class SignatureGuardTests
         // The earlier update already broke the certification with a new page content; the save adds a security store alone.
         var signed = SignedHistory.Signed(docMdp: "1");
         var broken = SignedHistory.Update(signed, $"7: {SignedHistory.Stream("BT /F1 12 Tf 72 700 Td (Other text) Tj ET")}");
-        using var document = PdfDocument.Open(broken);
+        using var document = new PdfReader().Open(broken);
         var catalog = document.Catalog!.Clone();
         catalog.Set(SecurityStore, document.AddObject(new PdfDictionary()));
         document.SetObject(new PdfObjectId(1, 0), catalog);
@@ -148,7 +148,7 @@ public sealed class SignatureGuardTests
     [InlineData("info")]
     public void Taking_away_what_the_signed_revision_held_is_judged_too(string edit)
     {
-        using var document = PdfDocument.Open(SignedHistory.Signed(docMdp: "3"));
+        using var document = new PdfReader().Open(SignedHistory.Signed(docMdp: "3"));
 
         if (edit == "remove")
         {
@@ -168,7 +168,7 @@ public sealed class SignatureGuardTests
     [Fact]
     public void An_object_written_again_identical_breaks_nothing()
     {
-        using var document = PdfDocument.Open(SignedHistory.Signed(docMdp: "1"));
+        using var document = new PdfReader().Open(SignedHistory.Signed(docMdp: "1"));
         document.SetObject(new PdfObjectId(8, 0), ((PdfDictionary)document.GetObject(8)).Clone());
 
         FluentActions.Invoking(() => document.Save(new MemoryStream(), Update)).Should().NotThrow();
@@ -183,7 +183,7 @@ public sealed class SignatureGuardTests
         var text = Encoding.Latin1.GetString(bytes);
         var at = text.LastIndexOf("startxref\n", StringComparison.Ordinal) + "startxref\n".Length;
         bytes[at + 1] = (byte)(bytes[at + 1] == (byte)'9' ? '8' : bytes[at + 1] + 1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         SetProducer(document, "Edited");
 
         document.GetRevisions().IsReliable.Should().BeFalse();
@@ -194,7 +194,7 @@ public sealed class SignatureGuardTests
     public void A_full_rewrite_names_no_field_and_no_permission()
     {
         // An edit the guard would refuse for the certification's permission: a full rewrite refuses for the bytes, as before.
-        using var document = PdfDocument.Open(SignedHistory.Signed(docMdp: "1"));
+        using var document = new PdfReader().Open(SignedHistory.Signed(docMdp: "1"));
         SetProducer(document, "Edited");
 
         var refusal = FluentActions.Invoking(() => document.Save(new MemoryStream())).Should().Throw<PdfSignatureInvalidationException>().Which;
@@ -206,14 +206,14 @@ public sealed class SignatureGuardTests
     [Fact]
     public void The_check_m05_m06_and_m09_make_gives_each_signature_the_change_set_breaks()
     {
-        using var document = PdfDocument.Open(SignedHistory.Signed(docMdp: "2"));
+        using var document = new PdfReader().Open(SignedHistory.Signed(docMdp: "2"));
         document.SetObject(new PdfObjectId(8, 0), new PdfDictionary());
         var monitor = default(OperationMonitor);
 
         var broken = document.WouldBreakSignatures(null, ref monitor);
 
         broken.Should().ContainSingle().Which.Changes.Should().Contain(change => change.Id.Number == 8 && change.BrokenPermission == PdfSignaturePermissionKind.DocMdp);
-        using var unchanged = PdfDocument.Open(SignedHistory.Signed(docMdp: "2"));
+        using var unchanged = new PdfReader().Open(SignedHistory.Signed(docMdp: "2"));
         unchanged.WouldBreakSignatures(null, ref monitor).Should().BeEmpty("an empty change set breaks nothing");
     }
 
@@ -222,7 +222,7 @@ public sealed class SignatureGuardTests
     {
         // A signature dictionary longer than an object may be: where its /Contents ends is not read, and the change is not judged.
         var bytes = SignedHistory.Signed("1", contents: $"<{new string('A', 2 * SignatureBytes.InitialWindow)}>");
-        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = SignatureBytes.InitialWindow } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = SignatureBytes.InitialWindow } }).Open(bytes);
         SetProducer(document, "Edited");
 
         document.GetSignatures().Single().Coverage.Should().Be(PdfSignatureCoverage.Undecidable);
@@ -232,7 +232,7 @@ public sealed class SignatureGuardTests
     [Fact]
     public void Each_permission_a_signature_loses_is_reported_once_however_many_changes_break_it()
     {
-        using var document = PdfDocument.Open(SignedHistory.Signed(docMdp: "1"));
+        using var document = new PdfReader().Open(SignedHistory.Signed(docMdp: "1"));
         document.SetObject(new PdfObjectId(8, 0), new PdfDictionary());
         FillName(document);
 
@@ -245,7 +245,7 @@ public sealed class SignatureGuardTests
     public void An_encrypted_signed_document_is_refused_for_its_encryption_not_judged()
     {
         const string File = "vendor/pikepdf/livecycle-dod-dd293-aes128-xfa.pdf";
-        using var document = PdfDocument.Open(Corpus.PathOf(File), new PdfReaderOptions { ThrowOnEncrypted = false });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnEncrypted = false }).Open(Corpus.PathOf(File));
         document.SetObject(document.AddObject(new PdfDictionary()).Id, new PdfDictionary());
 
         FluentActions.Invoking(() => document.Save(new MemoryStream(), Update)).Should().Throw<PdfEncryptedException>();
@@ -259,9 +259,8 @@ public sealed class SignatureGuardTests
         // An edit refused once the change set exists leaves it empty: AddObject's scan of the numbers the file names meets an
         // array nested past the depth allowed, and the document throws on a limit. The update copies the file, writing no
         // revision, so nothing is judged; one that raises the version is (#758, CorpusSignatureTests).
-        using var document = PdfDocument.Open(
-            SignedHistory.Signed(docMdp: "1", extraObjects: "10: [[[[[[20 0 R]]]]]]"),
-            new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxNestingDepth = 4 } });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxNestingDepth = 4 } }).Open(
+            SignedHistory.Signed(docMdp: "1", extraObjects: "10: [[[[[[20 0 R]]]]]]"));
 
         if (refusedEdit)
         {
@@ -283,7 +282,7 @@ public sealed class SignatureGuardTests
         // A version asked that the file already declares writes no revision: the signatures are listed, since only the save
         // resolves the version, and the file is copied as it is (#758).
         var signed = SignedHistory.Signed(docMdp: "1");
-        using var document = PdfDocument.Open(signed);
+        using var document = new PdfReader().Open(signed);
         using var output = new MemoryStream();
 
         var result = document.Save(output, Update with { Version = PdfOutputVersion.Pdf17 });
@@ -299,7 +298,7 @@ public sealed class SignatureGuardTests
         // forbids, which the guard does not judge on ciphertext; the save refuses the encryption.
         const string File = "remote/canada/livecycle-es10-ircc-imm1344-certified-dynamic-xfa.pdf";
         Assert.SkipUnless(Corpus.Paths.Contains(File), $"{File} is a remote document this machine did not fetch");
-        using var document = PdfDocument.Open(Corpus.PathOf(File), new PdfReaderOptions { ThrowOnEncrypted = false });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnEncrypted = false }).Open(Corpus.PathOf(File));
         document.SetObject(((PdfReference)document.Catalog!.GetRaw(PdfName.Pages)!).Id, new PdfDictionary());
 
         FluentActions.Invoking(() => document.Save(new MemoryStream(), Update)).Should().Throw<PdfEncryptedException>();
@@ -313,9 +312,8 @@ public sealed class SignatureGuardTests
         // Object 10 is longer than an object may be: the guard reads the signed revision's copy to compare the edit with it,
         // the view's reader cuts it, and the report is the document's.
         var big = new string('A', 3 * SignatureBytes.InitialWindow);
-        using var document = PdfDocument.Open(
-            SignedHistory.Signed(docMdp: "2", extraObjects: $"10: << /Big ({big}) >>"),
-            new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 2 * SignatureBytes.InitialWindow } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 2 * SignatureBytes.InitialWindow } }).Open(
+            SignedHistory.Signed(docMdp: "2", extraObjects: $"10: << /Big ({big}) >>"));
         var edit = new PdfDictionary();
 
         if (differs)
@@ -335,7 +333,7 @@ public sealed class SignatureGuardTests
     [Fact]
     public async Task An_asynchronous_save_delivers_the_refusal_in_its_task()
     {
-        using var document = PdfDocument.Open(SignedHistory.Signed(docMdp: "1"));
+        using var document = new PdfReader().Open(SignedHistory.Signed(docMdp: "1"));
         SetProducer(document, "Edited");
 
         var save = document.SaveAsync(new MemoryStream(), Update, cancellationToken: TestContext.Current.CancellationToken);
@@ -349,7 +347,7 @@ public sealed class SignatureGuardTests
     {
         // The history and the signatures are read and kept first, so that the save started while the first writes finds them
         // without an operation of their own that would refuse it: the save's own check must.
-        using var document = PdfDocument.Open(SignedHistory.Signed(docMdp: "1"));
+        using var document = new PdfReader().Open(SignedHistory.Signed(docMdp: "1"));
         SetProducer(document, "Edited");
         _ = document.GetSignatures(cancellationToken: TestContext.Current.CancellationToken);
         Exception? refused = null;
@@ -374,7 +372,7 @@ public sealed class SignatureGuardTests
     [Fact]
     public async Task An_asynchronous_save_canceled_in_the_guard_ends_canceled()
     {
-        using var document = PdfDocument.Open(SignedHistory.Signed(docMdp: "1"));
+        using var document = new PdfReader().Open(SignedHistory.Signed(docMdp: "1"));
         SetProducer(document, "Edited");
         using var cancellation = new CancellationTokenSource();
         await cancellation.CancelAsync();
@@ -389,7 +387,7 @@ public sealed class SignatureGuardTests
     public void The_refusal_names_the_first_change_that_breaks_a_permission_past_those_allowed()
     {
         // DocMDP 2: the field filled in, object 6, is allowed; the font redefined, object 8, is not.
-        using var document = PdfDocument.Open(SignedHistory.Signed(docMdp: "2"));
+        using var document = new PdfReader().Open(SignedHistory.Signed(docMdp: "2"));
         FillName(document);
         document.SetObject(new PdfObjectId(8, 0), new PdfDictionary());
 
@@ -401,7 +399,7 @@ public sealed class SignatureGuardTests
     public void A_certification_no_field_holds_is_named_by_its_dictionary()
     {
         // The catalog, direct in the trailer, holds no form: the certification is the one /Perms names, signature dictionary 5.
-        using var document = PdfDocument.Open(SignedHistory.Signed(docMdp: "1", root: "<< /Type /Catalog /Pages 2 0 R /Perms << /DocMDP 5 0 R >> >>"));
+        using var document = new PdfReader().Open(SignedHistory.Signed(docMdp: "1", root: "<< /Type /Catalog /Pages 2 0 R /Perms << /DocMDP 5 0 R >> >>"));
         document.SetObject(new PdfObjectId(8, 0), new PdfDictionary());
 
         var refusal = FluentActions.Invoking(() => document.Save(new MemoryStream(), Update)).Should().Throw<PdfSignatureInvalidationException>().Which;
@@ -422,7 +420,7 @@ public sealed class SignatureGuardTests
             .Stream(7, string.Empty, "BT /F1 12 Tf 72 700 Td (Signed text) Tj ET")
             .WithObject(8, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(SignedFiles.Cover(bytes, bytes.Length));
+        using var document = new PdfReader().Open(SignedFiles.Cover(bytes, bytes.Length));
         document.SetObject(new PdfObjectId(8, 0), new PdfDictionary());
 
         document.GetSignatures().Should().ContainSingle().Which.Id.Should().BeNull();
@@ -438,7 +436,7 @@ public sealed class SignatureGuardTests
         // DocMDP 3: revision 1 rotated page 3, which the certification forbids. The caller adds an annotation to page 3, which
         // it allows: the page differs from the signed one by its /Rotate as before, a permission it broke already.
         var rotated = SignedHistory.Update(SignedHistory.Signed(docMdp: "3"), $"3: {SignedHistory.Page().Replace(" >>", " /Rotate 90 >>", StringComparison.Ordinal)}");
-        using var document = PdfDocument.Open(rotated);
+        using var document = new PdfReader().Open(rotated);
         var note = new PdfDictionary();
         note.Set(PdfName.Type, PdfName.Get("Annot"));
         note.Set(PdfName.Get("Subtype"), PdfName.Get("Text"));
@@ -457,11 +455,11 @@ public sealed class SignatureGuardTests
     {
         // DocMDP 3: revision 1 freed font 8; removing it again changes nothing the file does not already show.
         var freed = SignedHistory.Update(SignedHistory.Signed(docMdp: "3"), "10: << /Note true >>", freed: [8]);
-        using var document = PdfDocument.Open(freed);
+        using var document = new PdfReader().Open(freed);
         document.RemoveObject(new PdfObjectId(8, 0));
 
         FluentActions.Invoking(() => document.Save(new MemoryStream(), Update)).Should().NotThrow();
-        using var control = PdfDocument.Open(freed);
+        using var control = new PdfReader().Open(freed);
         control.RemoveObject(new PdfObjectId(7, 0));
         FluentActions.Invoking(() => control.Save(new MemoryStream(), Update)).Should().Throw<PdfSignatureInvalidationException>("a page content freed is the save's own");
     }
@@ -472,11 +470,11 @@ public sealed class SignatureGuardTests
         // DocMDP 2: revision 1 filled in field 6, which it allows; the caller's /Info edit comes beside that fill, as the
         // classification of the file written sees it.
         var signed = SignedHistory.Signed(docMdp: "2");
-        using var document = PdfDocument.Open(SignedHistory.Update(signed, $"6: {SignedHistory.TextField("/V (Ada) ")}"));
+        using var document = new PdfReader().Open(SignedHistory.Update(signed, $"6: {SignedHistory.TextField("/V (Ada) ")}"));
         SetProducer(document, "Edited");
 
         FluentActions.Invoking(() => document.Save(new MemoryStream(), Update)).Should().NotThrow();
-        using var alone = PdfDocument.Open(signed);
+        using var alone = new PdfReader().Open(signed);
         SetProducer(alone, "Edited");
         FluentActions.Invoking(() => alone.Save(new MemoryStream(), Update)).Should().Throw<PdfSignatureInvalidationException>("the same edit with no fill beside it stands alone");
     }
@@ -491,7 +489,7 @@ public sealed class SignatureGuardTests
         var entry = (text.IndexOf("\n8 0 obj", StringComparison.Ordinal) + 1).ToString("D10", System.Globalization.CultureInfo.InvariantCulture) + " 00000 n";
         var at = text.IndexOf(entry, text.LastIndexOf("\nxref", StringComparison.Ordinal), StringComparison.Ordinal);
         Encoding.ASCII.GetBytes("0000000009").CopyTo(bytes, at);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         SetProducer(document, "Edited");
         _ = document.GetObject(8);
 
@@ -505,7 +503,7 @@ public sealed class SignatureGuardTests
     public void The_check_judges_the_revision_the_saves_options_write()
     {
         // As a save under PDF 2.0 output writes an XMP packet of its own, the check under the same options judges it.
-        using var document = PdfDocument.Open(SignedHistory.Signed(docMdp: "1"));
+        using var document = new PdfReader().Open(SignedHistory.Signed(docMdp: "1"));
         _ = document.AddObject(new PdfDictionary());
         var monitor = default(OperationMonitor);
 
@@ -518,7 +516,7 @@ public sealed class SignatureGuardTests
     {
         // DocMDP 1 and PDF 2.0 output: the edit itself, an object nothing refers to, breaks nothing, but the update moves /Info's
         // /Producer into an XMP packet the catalog is written again to name, a change of the metadata alone.
-        using var document = PdfDocument.Open(SignedHistory.Signed(docMdp: "1"));
+        using var document = new PdfReader().Open(SignedHistory.Signed(docMdp: "1"));
         _ = document.AddObject(new PdfDictionary());
         var update = Update with { Version = PdfOutputVersion.Pdf20 };
 
@@ -527,7 +525,7 @@ public sealed class SignatureGuardTests
 
         using var output = new MemoryStream();
         _ = document.Save(output, update with { AllowInvalidatingSignatures = true });
-        using var written = PdfDocument.Open(output.ToArray());
+        using var written = new PdfReader().Open(output.ToArray());
         written.ClassifyChanges(written.GetSignatures()[0]).Verdict.Should().Be(PdfChangeVerdict.ForbiddenChanges, "the guard judges what the classification of the file written judges");
     }
 
@@ -536,7 +534,7 @@ public sealed class SignatureGuardTests
     {
         // The signatures and the history are read first; the reporter is then called as the changes are classified, inside the
         // save, which refuses an edit.
-        using var document = PdfDocument.Open(SignedHistory.Signed(docMdp: "1"));
+        using var document = new PdfReader().Open(SignedHistory.Signed(docMdp: "1"));
         _ = document.GetSignatures();
         document.SetObject(new PdfObjectId(8, 0), new PdfDictionary());
         Exception? refused = null;
@@ -557,12 +555,11 @@ public sealed class SignatureGuardTests
     public void A_guard_the_signed_revision_reaches_in_its_page_content_is_reported_in_the_documents_diagnostics()
     {
         // /Info redefined: its class asks whether the signed page draws it, which the signed revision's view reads alone.
-        using var document = PdfDocument.Open(
+        using var document = new PdfReader(OneLoad).Open(
             SignedHistory.Signed(
                 docMdp: "2",
                 page: "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 7 0 R /Resources << /Font << /F1 8 0 R >> /XObject << /X1 12 0 R >> >> /Annots [4 0 R 6 0 R] >>",
-                extraObjects: IndirectLengths),
-            OneLoad);
+                extraObjects: IndirectLengths));
         SetProducer(document, "Edited");
         var monitor = default(OperationMonitor);
 
@@ -575,7 +572,7 @@ public sealed class SignatureGuardTests
     public void A_guard_the_file_with_the_revision_reaches_as_it_walks_its_pages_is_reported_in_the_documents_diagnostics()
     {
         // The edit links stream 12 into page 3's /Annots: only the file with the revision walks it.
-        using var document = PdfDocument.Open(SignedHistory.Signed(docMdp: "2", extraObjects: IndirectLengths), OneLoad);
+        using var document = new PdfReader(OneLoad).Open(SignedHistory.Signed(docMdp: "2", extraObjects: IndirectLengths));
         var page = ((PdfDictionary)document.GetObject(3)).Clone();
         ((PdfArray)page.GetRaw(PdfName.Get("Annots"))!).Add(new PdfReference(new PdfObjectId(12, 0), document.ObjectSource));
         document.SetObject(new PdfObjectId(3, 0), page);
@@ -591,7 +588,7 @@ public sealed class SignatureGuardTests
     {
         // Revision 1 names stream 12 in /Info; the edit takes it out again: only the newest revision's view walks it.
         var input = SignedHistory.Update(SignedHistory.Signed(docMdp: "2", extraObjects: IndirectLengths), "9: << /Producer (Second) /Extra 12 0 R >>");
-        using var document = PdfDocument.Open(input, OneLoad);
+        using var document = new PdfReader(OneLoad).Open(input);
         var info = document.Info!.Clone();
         info.Remove(PdfName.Get("Extra"));
         document.SetInfo(info);
@@ -605,7 +602,7 @@ public sealed class SignatureGuardTests
     [Fact]
     public void The_check_of_an_encrypted_document_finds_nothing_to_judge()
     {
-        using var document = PdfDocument.Open(Corpus.PathOf("vendor/pikepdf/livecycle-dod-dd293-aes128-xfa.pdf"), new PdfReaderOptions { ThrowOnEncrypted = false });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnEncrypted = false }).Open(Corpus.PathOf("vendor/pikepdf/livecycle-dod-dd293-aes128-xfa.pdf"));
         _ = document.AddObject(new PdfDictionary());
         var monitor = default(OperationMonitor);
 
@@ -616,7 +613,7 @@ public sealed class SignatureGuardTests
     public void The_check_refuses_options_no_update_can_be_written_under_whatever_the_document()
     {
         // No signature to judge: the options are refused all the same, as a save under them would be.
-        using var document = PdfDocument.Open(new TestPdfBuilder()
+        using var document = new PdfReader().Open(new TestPdfBuilder()
             .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
             .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
             .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>")
@@ -654,7 +651,7 @@ public sealed class SignatureGuardTests
 
         static PdfDocument Edited(byte[] input)
         {
-            var document = PdfDocument.Open(input);
+            var document = new PdfReader().Open(input);
             document.SetObject(new PdfObjectId(8, 0), new PdfDictionary());
             return document;
         }
@@ -682,7 +679,7 @@ public sealed class SignatureGuardTests
     /// <summary>The positive control of a test whose save is not refused: the font redefined in the same file is.</summary>
     private static void ShouldRefuseFont(byte[] file)
     {
-        using var control = PdfDocument.Open(file);
+        using var control = new PdfReader().Open(file);
         control.SetObject(new PdfObjectId(8, 0), new PdfDictionary());
         FluentActions.Invoking(() => control.Save(new MemoryStream(), Update)).Should().Throw<PdfSignatureInvalidationException>("the font redefined is the save's own");
     }
@@ -706,8 +703,8 @@ public sealed class SignatureGuardTests
     {
         // The update fills field 6, Name, numbered first: its 10 come first, and the eighth kid, which the update never
         // touches, now reads as locked (#775).
-        using var document = PdfDocument.Open(
-            KidsJudgedToTheByte(docMdp: null), new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 16 * 1024 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 16 * 1024 } }).Open(
+            KidsJudgedToTheByte(docMdp: null));
         var name = ((PdfDictionary)document.GetObject(6)!).Clone();
         name.Set(PdfName.Get("V"), new PdfString("Ada"u8.ToArray()));
         document.SetObject(new PdfObjectId(6, 0), name);
@@ -724,7 +721,7 @@ public sealed class SignatureGuardTests
     [Fact]
     public void A_refusal_within_the_lock_checks_name_bound_says_nothing_of_it()
     {
-        using var document = PdfDocument.Open(SignedHistory.Signed(fieldLock: "/Action /Include /Fields [(Name)]"));
+        using var document = new PdfReader().Open(SignedHistory.Signed(fieldLock: "/Action /Include /Fields [(Name)]"));
         var name = ((PdfDictionary)document.GetObject(6)!).Clone();
         name.Set(PdfName.Get("V"), new PdfString("Ada"u8.ToArray()));
         document.SetObject(new PdfObjectId(6, 0), name);
@@ -742,8 +739,8 @@ public sealed class SignatureGuardTests
     {
         // The same kids past the bound under a certification allowing no change: the update replaces a font, which breaks
         // the certification alone, and no field lock reads as newly broken.
-        using var document = PdfDocument.Open(
-            KidsJudgedToTheByte(docMdp: "1"), new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 16 * 1024 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 16 * 1024 } }).Open(
+            KidsJudgedToTheByte(docMdp: "1"));
         document.SetObject(new PdfObjectId(8, 0), new PdfDictionary());
 
         var refusal = FluentActions.Invoking(() => document.Save(new MemoryStream(), Update))
@@ -783,9 +780,8 @@ public sealed class SignatureGuardTests
                 150: << /T (Lock) /FT /Tx /Type /Annot /Subtype /Widget /Rect [0 0 1 1] /P 3 0 R >>
                 {signedKids}
                 """);
-        using var document = PdfDocument.Open(
-            SignedHistory.Update(signed, filledKids.ToString(), root: "50 0 R"),
-            new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 16 * 1024 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 16 * 1024 } }).Open(
+            SignedHistory.Update(signed, filledKids.ToString(), root: "50 0 R"));
         var locked = ((PdfDictionary)document.GetObject(150)!).Clone();
         locked.Set(PdfName.Get("V"), new PdfString("Ada"u8.ToArray()));
         document.SetObject(new PdfObjectId(150, 0), locked);

@@ -301,7 +301,7 @@ public class NavigationRuleTests
         }
 
         file.Table(100 + count, rows, string.Create(CultureInfo.InvariantCulture, $"/Size {100 + count} /Root 1 0 R"));
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var started = ThreadCpuTime.Used;
 
         _ = new PdfValidator().Validate(document);
@@ -525,7 +525,7 @@ public class NavigationRuleTests
     {
         // #168: one finding per destination, as many as the pages list links.
         var links = string.Join(" ", Enumerable.Range(0, 5).Select(index => string.Create(CultureInfo.InvariantCulture, $"<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] /Dest [{index} /Fit] >>")));
-        using var document = PdfDocument.Open(Document(string.Empty, "[" + links + "]", []));
+        using var document = new PdfReader().Open(Document(string.Empty, "[" + links + "]", []));
 
         var report = new PdfValidator(new PdfValidatorOptions { FindingCapacity = 2 }).Validate(document);
 

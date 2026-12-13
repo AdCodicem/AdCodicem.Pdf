@@ -67,6 +67,7 @@ public sealed class PdfValidator : IPdfValidator
     /// validation gives the report an uninterrupted one would have given.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="document"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="document"/> is not one a <see cref="PdfReader"/> opened.</exception>
     /// <exception cref="ObjectDisposedException"><paramref name="document"/> was disposed.</exception>
     /// <exception cref="InvalidOperationException">
     /// A save or another validation runs on <paramref name="document"/>, or it is reading an object or rebuilding its index: the validation was
@@ -80,11 +81,11 @@ public sealed class PdfValidator : IPdfValidator
     /// </exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     public PdfValidationReport Validate(
-        PdfDocument document, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default) =>
-        ValidateUnder(document, new OperationMonitor(progress, cancellationToken));
+        IPdfDocument document, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default) =>
+        ValidateUnder(PdfDocument.Of(document), new OperationMonitor(progress, cancellationToken));
 
     /// <summary>
-    /// Validates a document as <see cref="Validate(PdfDocument, IProgress{PdfProgress}?, CancellationToken)"/> does, under a
+    /// Validates a document as <see cref="Validate(IPdfDocument, IProgress{PdfProgress}?, CancellationToken)"/> does, under a
     /// monitor already made: the tests cancel at each of its checks in turn.
     /// </summary>
     internal PdfValidationReport ValidateUnder(PdfDocument document, OperationMonitor monitor)

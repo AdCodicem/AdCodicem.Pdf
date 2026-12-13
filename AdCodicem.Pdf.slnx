@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/AdCodicem.Pdf/AdCodicem.Pdf.csproj" />
+    <Project Path="src/AdCodicem.Pdf.Abstractions/AdCodicem.Pdf.Abstractions.csproj" />
     <Project Path="src/AdCodicem.Pdf.Tool/AdCodicem.Pdf.Tool.csproj" />
   </Folder>
   <Folder Name="/tests/">

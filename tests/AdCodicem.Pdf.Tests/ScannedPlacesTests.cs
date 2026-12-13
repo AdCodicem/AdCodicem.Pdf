@@ -903,7 +903,7 @@ public class ScannedPlacesTests
         var place = text.Contains("+9", StringComparison.Ordinal) ? text.IndexOf("+9", StringComparison.Ordinal) : text.IndexOf("9 0 obj", StringComparison.Ordinal);
         var (file, at) = Sound(text, place);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var memo = document.Reader.GetScanMemo();
 
         document.WasRepaired.Should().BeFalse();
@@ -949,7 +949,7 @@ public class ScannedPlacesTests
         };
         var (file, _) = Sound(text, 0);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var memo = await Task.Run(document.Reader.GetScanMemo, TestContext.Current.CancellationToken);
 
         memo.IsWhole.Should().BeTrue();
@@ -974,7 +974,7 @@ public class ScannedPlacesTests
         file.Raw("6 0 obj\n<< /Length 17 >>\nstream\n+4 0 obj (\n8 0\n% 7 0 obj 3 endobj\nobj\n" + new string('a', 300) + "\n");
         file.Table(3, rows, "/Size 3 /Root 1 0 R");
 
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 256 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 256 } }).Open(file.Bytes);
         var memo = document.Reader.GetScanMemo();
 
         memo.TryGetHeaderAt(inner, out var cut).Should().BeTrue();
@@ -1027,8 +1027,8 @@ public class ScannedPlacesTests
         };
         file.Table(3, rows, "/Size 3 /Root 1 0 R");
 
-        using var document = PdfDocument.Open(
-            file.Bytes, bounded ? new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 48 } } : null);
+        using var document = new PdfReader(bounded ? new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 48 } } : null).Open(
+            file.Bytes);
         var memo = document.Reader.GetScanMemo();
 
         document.WasRepaired.Should().BeFalse();
@@ -1111,7 +1111,7 @@ public class ScannedPlacesTests
         var table = written.LastIndexOf("\nxref\n", StringComparison.Ordinal) + 1;
         at = word.Length == 0 ? written.LastIndexOf("startxref", StringComparison.Ordinal) + "start".Length : at;
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var memo = document.Reader.GetScanMemo();
 
         memo.TryGetXRefKeywordAt(table, out var tableKind).Should().BeTrue();
@@ -1147,7 +1147,7 @@ public class ScannedPlacesTests
         file.Raw(new string(' ', at - (int)file.Position - 1) + "\n");
         var table = file.Table(3, rows, "/Size 3 /Root 1 0 R");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var memo = document.Reader.GetScanMemo();
 
         table.Should().Be(at);
@@ -1176,7 +1176,7 @@ public class ScannedPlacesTests
         file.Raw(new string(' ', at - (int)file.Position - 1) + "\n");
         file.Raw("trailer\n<< /Size 4 /Root 1 0 R /Info 3 0 R /ID [<01> <02>] >>\nstartxref\n99999999\n%%EOF\n");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var memo = document.Reader.GetScanMemo();
 
         Encoding.Latin1.GetString(file.Bytes).IndexOf("trailer", StringComparison.Ordinal).Should().Be(at);
@@ -1224,7 +1224,7 @@ public class ScannedPlacesTests
             var at = file.Position;
             file.Raw(objects);
             file.Table(3, rows, "/Size 3 /Root 1 0 R");
-            using var document = PdfDocument.Open(file.Bytes);
+            using var document = new PdfReader().Open(file.Bytes);
             var memo = document.Reader.GetScanMemo();
             var places = Headers(memo, at, at + objects.Length)
                 .Select(header => string.Create(CultureInfo.InvariantCulture, $"{header.Number} at {header.Position - at}, {header.Kind}"))
@@ -1251,7 +1251,7 @@ public class ScannedPlacesTests
         var (file, at) = Sound(Text, 0);
         var broken = Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(file).Replace("startxref\n", "startxref\n9", StringComparison.Ordinal));
 
-        using var document = PdfDocument.Open(broken);
+        using var document = new PdfReader().Open(broken);
         var memo = document.Reader.GetScanMemo();
 
         document.WasRepaired.Should().BeTrue();
@@ -1278,7 +1278,7 @@ public class ScannedPlacesTests
             "9 0 obj (nine) endobj\nendstream\nendobj\n8 0 obj\n10\nendobj\n";
         var (file, start) = Sound(text, 0);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var memo = document.Reader.GetScanMemo();
         var kinds = new List<ScannedPlaceKind>();
 
@@ -1304,7 +1304,7 @@ public class ScannedPlacesTests
         const string Text = "5 0 obj\n<< /Length 10 >>\nstream\n0123456789\nendobj\n9 0 % xref\nobj\n(nine)\nendobj\nendstream\nendobj\n";
         var (file, at) = Sound(Text, Text.IndexOf("9 0 %", StringComparison.Ordinal));
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var memo = document.Reader.GetScanMemo();
 
         memo.TryGetHeaderAt(at, out var header).Should().BeTrue();
@@ -1330,7 +1330,7 @@ public class ScannedPlacesTests
         var bytes = file.Bytes;
 
         var source = new StrictCountingSource(bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         var memo = document.Reader.GetScanMemo();
         var before = source.BytesRead;
         document.GetObject(new PdfObjectId(4));
@@ -1367,7 +1367,7 @@ public class ScannedPlacesTests
         keywords.Add(file.Table(3, rows, "/Size 3 /Root 1 0 R"));
         var bytes = file.Bytes;
         var source = new StrictCountingSource(bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
 
         var before = source.BytesRead;
         var memo = document.Reader.GetScanMemo();
@@ -1384,15 +1384,15 @@ public class ScannedPlacesTests
         // before any read, after the rebuild, or after other reads —, and is the same each time.
         var file = Updated(out _);
 
-        using var asked = PdfDocument.Open(file);
+        using var asked = new PdfReader().Open(file);
         var first = asked.Reader.GetScanMemo();
         asked.GetObject(new PdfObjectId(4));
 
-        using var rebuilt = PdfDocument.Open(file);
+        using var rebuilt = new PdfReader().Open(file);
         rebuilt.GetObject(new PdfObjectId(4));
         var second = rebuilt.Reader.GetScanMemo();
 
-        using var read = PdfDocument.Open(file);
+        using var read = new PdfReader().Open(file);
         read.GetObject(new PdfObjectId(1));
         read.GetObject(new PdfObjectId(3));
         var third = read.Reader.GetScanMemo();
@@ -1417,14 +1417,14 @@ public class ScannedPlacesTests
         var file = Updated(out _);
 
         var memoFirst = new StrictCountingSource(file);
-        using var replayed = PdfDocument.Open(memoFirst, options: null, ownsSource: false);
+        using var replayed = new PdfReader().Open(memoFirst, ownsSource: false);
         replayed.Reader.GetScanMemo();
         var before = memoFirst.BytesRead;
         replayed.GetObject(new PdfObjectId(4));
         var replaying = memoFirst.BytesRead - before;
 
         var rebuildFirst = new StrictCountingSource(file);
-        using var scanned = PdfDocument.Open(rebuildFirst, options: null, ownsSource: false);
+        using var scanned = new PdfReader().Open(rebuildFirst, ownsSource: false);
         before = rebuildFirst.BytesRead;
         scanned.GetObject(new PdfObjectId(4));
         var scanning = rebuildFirst.BytesRead - before;
@@ -1456,10 +1456,10 @@ public class ScannedPlacesTests
         file.Raw("3 5 obj\n");
         var bytes = file.Bytes;
 
-        using var replayed = PdfDocument.Open(bytes);
+        using var replayed = new PdfReader().Open(bytes);
         var memo = replayed.Reader.GetScanMemo();
         replayed.GetObject(new PdfObjectId(4));
-        using var scanned = PdfDocument.Open(bytes);
+        using var scanned = new PdfReader().Open(bytes);
         scanned.GetObject(new PdfObjectId(4));
 
         memo.TryGetHeaderAt(last, out var header).Should().BeTrue();
@@ -1493,7 +1493,7 @@ public class ScannedPlacesTests
         file.Raw("3 0 obj\nendobj\n");
         rows[4] = 999_999;
         file.Table(11, rows, "/Size 11 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         if (memoFirst)
         {
@@ -1526,7 +1526,7 @@ public class ScannedPlacesTests
         PadWithComments(file, Piece - 20);
         var last = file.Position;
         file.Raw("7 5 obj" + new string(' ', spaces) + "8 0 obj\n(eight)\nendobj\ntrailer\n<< /Root 1 0 R >>\nstartxref\n999999\n%%EOF\n");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         last.Should().Be(Piece - 20);
         document.Reader.Index.TryGet(7, out var entry).Should().BeTrue();
@@ -1551,7 +1551,7 @@ public class ScannedPlacesTests
         var last = file.Position;
         file.Raw("7 5 obj (five) endobj\ntrailer\n<< /Root 1 0 R >>\nstartxref\n999999\n%%EOF\n");
         var source = new ShortCountSource(file.Bytes, (offset, held) => offset == last ? 7 : held);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: true);
+        using var document = new PdfReader().Open(source, ownsSource: true);
 
         last.Should().Be(Piece - beforeEnd);
         document.Reader.Index.TryGet(7, out var entry).Should().BeTrue();
@@ -1572,7 +1572,7 @@ public class ScannedPlacesTests
         var late = file.ObjectStream(11, [(20, "(from-late)")]);
         file.Raw("trailer\n<< /Root 1 0 R >>\nstartxref\n999999\n%%EOF\n");
         var source = new ShortCountSource(file.Bytes, (offset, held) => offset == late && held == 64 ? 8 : held);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: true);
+        using var document = new PdfReader().Open(source, ownsSource: true);
 
         document.GetObject(new PdfObjectId(20)).AsText().Should().Be("from-late");
         document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.ObjectRedefined)
@@ -1597,7 +1597,7 @@ public class ScannedPlacesTests
         rows[4] = 999_999;
         file.Table(11, rows, "/Size 11 /Root 1 0 R");
         var source = new ShortCountSource(file.Bytes, (offset, held) => offset == header ? 6 : held);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: true);
+        using var document = new PdfReader().Open(source, ownsSource: true);
 
         document.Reader.GetScanMemo();
         document.GetObject(new PdfObjectId(4));
@@ -1622,7 +1622,7 @@ public class ScannedPlacesTests
         file.Raw("3 5 obj\nendobj\n");
         rows[4] = 999_999;
         file.Table(5, rows, "/Size 5 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         if (memoFirst)
         {
@@ -1663,11 +1663,11 @@ public class ScannedPlacesTests
         file.Table(13, rows, "/Size 13 /Root 1 0 R");
         var bytes = file.Bytes;
 
-        using var memoFirst = PdfDocument.Open(bytes);
+        using var memoFirst = new PdfReader().Open(bytes);
         var memo = memoFirst.Reader.GetScanMemo();
         memoFirst.GetObject(new PdfObjectId(4));
 
-        using var rebuildFirst = PdfDocument.Open(bytes);
+        using var rebuildFirst = new PdfReader().Open(bytes);
         rebuildFirst.GetObject(new PdfObjectId(4));
         var madeAfter = rebuildFirst.Reader.GetScanMemo();
 
@@ -1714,12 +1714,12 @@ public class ScannedPlacesTests
         var bytes = file.Bytes;
 
         var memoFirst = new StrictCountingSource(bytes);
-        using var asked = PdfDocument.Open(memoFirst, options: null, ownsSource: false);
+        using var asked = new PdfReader().Open(memoFirst, ownsSource: false);
         var memo = asked.Reader.GetScanMemo();
         var before = memoFirst.BytesRead;
         asked.GetObject(new PdfObjectId(4));
 
-        using var rebuilt = PdfDocument.Open(bytes);
+        using var rebuilt = new PdfReader().Open(bytes);
         rebuilt.GetObject(new PdfObjectId(4));
 
         memo.InScanOrder.Should().BeFalse();
@@ -1748,7 +1748,7 @@ public class ScannedPlacesTests
         var file = Repeated(repeats == "one header repeated at one distance", out var definitions);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 8 } };
 
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
         var made = when == "made before the rebuild" ? document.Reader.GetScanMemo() : null;
         document.GetObject(new PdfObjectId(4));
         var memo = document.Reader.GetScanMemo();
@@ -1791,7 +1791,7 @@ public class ScannedPlacesTests
         file.Raw(text);
         file.Table(3, rows, "/Size 3 /Root 1 0 R");
 
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 10 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 10 } }).Open(file.Bytes);
         var memo = document.Reader.GetScanMemo();
 
         memo.IsWhole.Should().BeFalse();
@@ -1813,7 +1813,7 @@ public class ScannedPlacesTests
         file.Raw(text);
         file.Table(3, rows, "/Size 3 /Root 1 0 R");
 
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 10 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 10 } }).Open(file.Bytes);
         var memo = document.Reader.GetScanMemo();
 
         memo.IsWhole.Should().BeFalse();
@@ -1839,7 +1839,7 @@ public class ScannedPlacesTests
         file.Append("xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Root 1 0 R /Size 4 >>\nstartxref\n999999\n%%EOF\n");
         var options = new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxIndexEntries = 5 } };
 
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(file.ToString()), options);
+        using var document = new PdfReader(options).Open(Encoding.Latin1.GetBytes(file.ToString()));
 
         document.WasRepaired.Should().BeTrue();
         document.GetObject(new PdfObjectId(3)).AsText().Should().Be("third");
@@ -1866,7 +1866,7 @@ public class ScannedPlacesTests
         file.Table(4, rows, "/Size 4 /Root 1 0 R");
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 5 } };
 
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
         var memo = document.Reader.GetScanMemo();
         document.GetObject(new PdfObjectId(3)).AsText().Should().Be("object 3");
         document.Reader.ReachScanMemoBound([sixth]);
@@ -1887,7 +1887,7 @@ public class ScannedPlacesTests
         var file = Repeated(alike: false, out var definitions);
         var options = new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxIndexEntries = 8 } };
 
-        using (var asked = PdfDocument.Open(file, options))
+        using (var asked = new PdfReader(options).Open(file))
         {
             asked.Reader.GetScanMemo().FullAt.Should().Be(definitions[6]);
 
@@ -1899,7 +1899,7 @@ public class ScannedPlacesTests
             }
         }
 
-        using var rebuilt = PdfDocument.Open(file, options);
+        using var rebuilt = new PdfReader(options).Open(file);
         rebuilt.GetObject(new PdfObjectId(4)).Should().BeOfType<PdfNull>();
         rebuilt.GetObject(new PdfObjectId(3)).AsText().Should().Be("newest");
         rebuilt.Reader.GetScanMemo().IsWhole.Should().BeFalse();
@@ -1923,7 +1923,7 @@ public class ScannedPlacesTests
         file.Table(8, rows, "/Size 8 /Root 1 0 R");
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 8 } };
 
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
 
         document.GetObject(new PdfObjectId(5)).AsText().Should().Be("five");
         document.WasRepaired.Should().BeFalse();
@@ -1969,7 +1969,7 @@ public class ScannedPlacesTests
         file.Table(3, rows, "/Size 3 /Root 1 0 R");
         var source = new StrictCountingSource(file.Bytes);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 8 } };
-        using var document = PdfDocument.Open(source, options, ownsSource: false);
+        using var document = new PdfReader(options).Open(source, ownsSource: false);
 
         var before = source.BytesRead;
         var memo = document.Reader.GetScanMemo();
@@ -2030,7 +2030,7 @@ public class ScannedPlacesTests
         var options = new PdfReaderOptions { ThrowOnLimit = throwOnLimit, Limits = PdfReaderLimits.Default with { MaxIndexEntries = 8 } };
         PdfFileSource source = shortReads ? new CappedReadSource(file, 4096) : PdfFileSource.FromMemory(file);
 
-        using var document = PdfDocument.Open(source, options, ownsSource: true);
+        using var document = new PdfReader(options).Open(source, ownsSource: true);
 
         if (boundReached && throwOnLimit)
         {
@@ -2094,7 +2094,7 @@ public class ScannedPlacesTests
         rows[outside == "the entry after object 4's" ? 5 : 3] = 999_999;
         file.Table(6, rows, "/Size 6 /Root 1 0 R");
         var options = new PdfReaderOptions { ThrowOnLimit = throwOnLimit, Limits = PdfReaderLimits.Default with { MaxIndexEntries = 8 } };
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
 
         var report = new PdfValidator().Validate(document);
 
@@ -2169,7 +2169,7 @@ public class ScannedPlacesTests
 
         file.Table(9, rows, "/Size 9 /Root 1 0 R");
         var options = new PdfReaderOptions { ThrowOnLimit = throwOnLimit, Limits = PdfReaderLimits.Default with { MaxIndexEntries = boundFirst ? 20 : 12 } };
-        using var document = PdfDocument.Open(new CappedReadSource(file.Bytes, boundFirst ? Cap : 1 << 20), options, ownsSource: true);
+        using var document = new PdfReader(options).Open(new CappedReadSource(file.Bytes, boundFirst ? Cap : 1 << 20), ownsSource: true);
 
         var served = document.GetObject(new PdfObjectId(4)).AsText();
         var memo = document.Reader.GetScanMemo();
@@ -2217,7 +2217,7 @@ public class ScannedPlacesTests
         rows[5] = 999_999;
         file.Table(6, rows, "/Size 6 /Root 1 0 R");
         var options = new PdfReaderOptions { ThrowOnLimit = throwOnLimit, Limits = PdfReaderLimits.Default with { MaxIndexEntries = 8 } };
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
 
         var report = new PdfValidator().Validate(document);
 
@@ -2250,7 +2250,7 @@ public class ScannedPlacesTests
         rows[3] = file.Padding(3, value);
         file.Table(4, rows, "/Size 4 /Root 1 0 R");
         PdfFileSource source = cap > 0 ? new CappedReadSource(file.Bytes, cap) : PdfFileSource.FromMemory(file.Bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: true);
+        using var document = new PdfReader().Open(source, ownsSource: true);
 
         var memo = document.Reader.GetScanMemo();
         var pagesEnd = rows[2] + "2 0 obj\n".Length + Pages.Length;
@@ -2269,9 +2269,9 @@ public class ScannedPlacesTests
         const string Text = "5 0 obj\n<< /Length 8 0 R >>\nstream\n0123456789\n  xref\n+9 0 obj\n(nine)\n10 0 obj\n(ten)\nendobj\n";
         var (file, at) = Sound(Text, Text.IndexOf("+9", StringComparison.Ordinal));
         var keyword = at - "xref\n".Length;
-        using var whole = PdfDocument.Open(file);
+        using var whole = new PdfReader().Open(file);
         using var source = new CutShortSource(file);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         source.CutWhenReadAt(keyword - PdfObjectParser.EndObjLookahead, (int)keyword - 1);
 
         whole.Reader.GetScanMemo().TryGetHeaderAt(at, out var sound).Should().BeTrue();
@@ -2291,7 +2291,7 @@ public class ScannedPlacesTests
             CultureInfo.InvariantCulture,
             $"%PDF-1.7\n1 0 obj\n{Catalog}\nendobj\n2 0 obj\n{Pages}\nendobj\n5 0 obj\n<< /Type /EmbeddedFile /Length {Data.Length} >>\nstream\n{Data}9 0 obj");
 
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text));
+        using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(text));
         var memo = document.Reader.GetScanMemo();
 
         memo.TryGetHeaderAt(text.IndexOf("7 0 obj", StringComparison.Ordinal), out var inner).Should().BeTrue();
@@ -2312,7 +2312,7 @@ public class ScannedPlacesTests
         var rows = new Dictionary<int, long> { [1] = pdf.Object(1, Catalog), [2] = pdf.Object(2, Pages) };
         pdf.Table(3, rows, "/Size 3 /Root 1 0 R");
 
-        using var document = PdfDocument.Open(pdf.Bytes);
+        using var document = new PdfReader().Open(pdf.Bytes);
         var memo = document.Reader.GetScanMemo();
 
         (at - "xref\n".Length).Should().BeLessThan(PdfObjectParser.EndObjLookahead);
@@ -2332,9 +2332,9 @@ public class ScannedPlacesTests
             "\n9 0 obj\n(nine)\nendobj\n";
         var (file, at) = Sound(text, text.IndexOf("9 0 obj", StringComparison.Ordinal));
         var endStream = Encoding.Latin1.GetString(file).IndexOf("endstream", StringComparison.Ordinal);
-        using var whole = PdfDocument.Open(file);
+        using var whole = new PdfReader().Open(file);
         using var source = new CutShortSource(file);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         source.CutWhenReadAt(endStream - 1, endStream + 5);
 
         whole.Reader.GetScanMemo().TryGetHeaderAt(at, out var sound).Should().BeTrue();
@@ -2360,9 +2360,9 @@ public class ScannedPlacesTests
         var (file, at) = Sound(text, text.IndexOf("8 0 obj", StringComparison.Ordinal));
         var seven = Encoding.Latin1.GetString(file).IndexOf("7 0 obj (a", StringComparison.Ordinal);
         var armed = false;
-        using var whole = PdfDocument.Open(file);
+        using var whole = new PdfReader().Open(file);
         using var source = new ShortCountSource(file, (start, count) => armed && start == seven - 1 ? count / 2 : count);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         armed = true;
 
         whole.Reader.GetScanMemo().TryGetHeaderAt(at, out var sound).Should().BeTrue();
@@ -2386,10 +2386,10 @@ public class ScannedPlacesTests
         var text = "5 0 obj\n<< /Length 6 0 R >>\nstream\n9 0 obj (inner) endobj\nendstream\nendobj\n" + CommentLines(1_048_400) + "6 0 obj\n22\nendobj\n";
         var (file, at) = Sound(text, text.IndexOf("9 0 obj", StringComparison.Ordinal));
         var armed = false;
-        using var whole = PdfDocument.Open(file);
+        using var whole = new PdfReader().Open(file);
         using var source = new ShortCountSource(file, (start, count) =>
             armed && start < 1024 * 1024 && start + count > 1024 * 1024 ? given == "ten bytes" ? 10 : count / 2 : count);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         armed = true;
 
         whole.Reader.GetScanMemo().TryGetHeaderAt(at, out _).Should().BeFalse();
@@ -2414,8 +2414,8 @@ public class ScannedPlacesTests
         file.Raw("%" + new string('-', 5998) + "\n");
         file.Raw("8 0 obj\n10\nendobj\n");
         file.Table(10, rows, "/Size 10 /Root 1 0 R");
-        using var whole = PdfDocument.Open(file.Bytes);
-        using var capped = PdfDocument.Open(new CappedReadSource(file.Bytes, 4096), options: null, ownsSource: true);
+        using var whole = new PdfReader().Open(file.Bytes);
+        using var capped = new PdfReader().Open(new CappedReadSource(file.Bytes, 4096), ownsSource: true);
 
         var full = whole.Reader.GetScanMemo();
         var cut = capped.Reader.GetScanMemo();
@@ -2439,7 +2439,7 @@ public class ScannedPlacesTests
         file.Raw(Data + "endstream\nendobj\n");
         var rows = new Dictionary<int, long> { [1] = file.Object(1, Catalog), [2] = file.Object(2, Pages) };
         file.Table(3, rows, "/Size 3 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         var memo = document.Reader.GetScanMemo();
 
@@ -2468,8 +2468,8 @@ public class ScannedPlacesTests
         var attachedEnd = file.Position;
         file.Raw("\nendobj\n%" + new string('-', 5998) + "\n");
         file.Table(11, rows, "/Size 11 /Root 1 0 R");
-        using var whole = PdfDocument.Open(file.Bytes);
-        using var capped = PdfDocument.Open(new CappedReadSource(file.Bytes, 4096), options: null, ownsSource: true);
+        using var whole = new PdfReader().Open(file.Bytes);
+        using var capped = new PdfReader().Open(new CappedReadSource(file.Bytes, 4096), ownsSource: true);
 
         var full = whole.Reader.GetScanMemo();
         var cut = capped.Reader.GetScanMemo();
@@ -2508,10 +2508,9 @@ public class ScannedPlacesTests
         file.Table(8, rows, "/Size 8 /Root 1 0 R");
         var bytes = file.Bytes;
         var cut = (int)attached + 20;
-        using var whole = PdfDocument.Open(bytes);
-        using var document = PdfDocument.Open(
+        using var whole = new PdfReader().Open(bytes);
+        using var document = new PdfReader().Open(
             new ShortCountSource(bytes, (offset, held) => offset == 0 && held == bytes.Length ? cut : offset > attached && offset < cut ? 1 : held),
-            options: null,
             ownsSource: true);
 
         whole.Reader.GetScanMemo().TryGetHeaderAt(seven, out var sound).Should().BeTrue();
@@ -2541,7 +2540,7 @@ public class ScannedPlacesTests
         rows[4] = header + 3;
         rows[5] = file.Object(5, "(five)");
         file.Table(6, rows, "/Size 6 /Root 1 0 R");
-        using var document = PdfDocument.Open(new CappedReadSource(file.Bytes, Cap), options: null, ownsSource: true);
+        using var document = new PdfReader().Open(new CappedReadSource(file.Bytes, Cap), ownsSource: true);
 
         var four = document.GetObject(new PdfObjectId(4)).AsText();
         var five = document.GetObject(new PdfObjectId(5)).AsText();
@@ -2577,7 +2576,7 @@ public class ScannedPlacesTests
         rows[12] = twelve + 3;
         rows[7] = file.Object(7, "(after)");
         file.Table(13, rows, "/Size 13 /Root 1 0 R");
-        using var document = PdfDocument.Open(new CappedReadSource(file.Bytes, (int)twelve + cut), options: null, ownsSource: true);
+        using var document = new PdfReader().Open(new CappedReadSource(file.Bytes, (int)twelve + cut), ownsSource: true);
 
         var served = document.GetObject(new PdfObjectId(12)).AsText();
         var seven = document.GetObject(new PdfObjectId(7)).AsText();
@@ -2666,7 +2665,7 @@ public class ScannedPlacesTests
             : offset == shortAt ? shortCount
             : offset == shortAt + shortCount && read == "the sweep for comments, short and then empty" ? 0
             : held);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: true);
+        using var document = new PdfReader().Open(source, ownsSource: true);
 
         var twelveServed = document.GetObject(new PdfObjectId(12)).AsText();
         var seven = document.GetObject(new PdfObjectId(7)).AsText();
@@ -2701,9 +2700,9 @@ public class ScannedPlacesTests
         var bytes = file.Bytes;
         var opening = true;
         var source = new ShortCountSource(bytes, (offset, held) => opening && offset == dataStart ? 0 : held);
-        using var emptied = PdfDocument.Open(source, options: null, ownsSource: true);
+        using var emptied = new PdfReader().Open(source, ownsSource: true);
         opening = false;
-        using var whole = PdfDocument.Open(bytes);
+        using var whole = new PdfReader().Open(bytes);
 
         source.ShortReads.Should().Be(0);
 
@@ -2737,7 +2736,7 @@ public class ScannedPlacesTests
         var (file, at) = Sound(text, text.IndexOf("9 0 obj", StringComparison.Ordinal));
         var dataStart = at - text.IndexOf("9 0 obj", StringComparison.Ordinal) + stream.Length;
         var source = new ShortCountSource(file, (offset, held) => offset >= dataStart && offset < dataStart + 13 ? Math.Min(held, 8) : held);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: true);
+        using var document = new PdfReader().Open(source, ownsSource: true);
 
         var memo = document.Reader.GetScanMemo();
 
@@ -2762,7 +2761,7 @@ public class ScannedPlacesTests
         rows[5] = file.Position + 3;
         file.Raw("5 0 obj\n<< /Length 10 >>\nstream\n0123456789\n");
         file.Table(6, rows, "/Size 6 /Root 1 0 R");
-        using var document = PdfDocument.Open(new OverlongSource(file.Bytes, extra), options: null, ownsSource: true);
+        using var document = new PdfReader().Open(new OverlongSource(file.Bytes, extra), ownsSource: true);
 
         var stream = document.GetObject(new PdfObjectId(5));
         var memo = document.Reader.GetScanMemo();
@@ -2800,7 +2799,7 @@ public class ScannedPlacesTests
         file.Raw("trailer\n<< /Size 10 /Root 1 0 R >>\n%%EOF\n");
         var bytes = file.Bytes;
 
-        using var document = PdfDocument.Open(new OverlongSource(bytes, long.MaxValue - bytes.Length), options: null, ownsSource: true);
+        using var document = new PdfReader().Open(new OverlongSource(bytes, long.MaxValue - bytes.Length), ownsSource: true);
         var memo = document.Reader.GetScanMemo();
 
         document.WasRepaired.Should().BeTrue();
@@ -2863,7 +2862,7 @@ public class ScannedPlacesTests
         var given = new HashSet<long>();
         var cut = empty ? dataEnd : glued ? keyword + PdfObjectParser.EndObjLookahead : keyword;
         var source = new ShortCountSource(file.Bytes, (offset, held) => offset == cut && given.Add(offset) ? (empty || glued ? 0 : 4) : held);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: true);
+        using var document = new PdfReader().Open(source, ownsSource: true);
 
         var nine = document.GetObject(new PdfObjectId(9)).AsText();
         var memo = document.Reader.GetScanMemo();
@@ -2889,7 +2888,7 @@ public class ScannedPlacesTests
         var (file, _) = Sound("5 0 obj\n<< /Length 8 0 R >>\nstream\n0123456789\nendobj\n", 0);
         var written = Encoding.Latin1.GetString(file);
         var table = written.LastIndexOf("\nxref\n", StringComparison.Ordinal) + 1;
-        using var document = PdfDocument.Open(new StrictCountingSource(file), options: null, ownsSource: true);
+        using var document = new PdfReader().Open(new StrictCountingSource(file), ownsSource: true);
 
         var memo = document.Reader.GetScanMemo();
 
@@ -2930,8 +2929,8 @@ public class ScannedPlacesTests
             _ => Head + Measured("5 0 obj LENGTH endobj\n6 0 obj\n<< /Type /EmbeddedFile /Length 5 0 R >>\nstream\n[[9 0 obj (nine) endobj\n" + filler + "]]"),
         };
         var file = Encoding.Latin1.GetBytes(text);
-        using var strict = PdfDocument.Open(new StrictCountingSource(file), options: null, ownsSource: true);
-        using var held = PdfDocument.Open(file);
+        using var strict = new PdfReader().Open(new StrictCountingSource(file), ownsSource: true);
+        using var held = new PdfReader().Open(file);
 
         var memo = strict.Reader.GetScanMemo();
 
@@ -2960,7 +2959,7 @@ public class ScannedPlacesTests
         var text = Text(draft.Length - fromEnd - dataStart);
         var (file, at) = Sound(text, text.IndexOf("9 0 obj", StringComparison.Ordinal));
         var source = new ShortCountSource(file, (offset, held) => offset == file.Length - fromEnd ? 0 : held);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: true);
+        using var document = new PdfReader().Open(source, ownsSource: true);
 
         var memo = document.Reader.GetScanMemo();
 
@@ -2985,7 +2984,7 @@ public class ScannedPlacesTests
             ? "5 0 obj\n<< /Length 10 >>\nstream\n0123456789" + new string(' ', 100) + "\nendobj\n9 0 obj\n(nine)\nendobj\n"
             : "8 0 obj\n10\nendobj\n5 0 obj\n<< /Length 8 0 R >>\nstream\n0123456789\n9 0 obj (nine) endobj\nendstream" + new string(' ', 100) + "endobj\n";
         var (file, at) = Sound(text, text.IndexOf("9 0 obj", StringComparison.Ordinal));
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var memo = document.Reader.GetScanMemo();
 
@@ -3024,7 +3023,7 @@ public class ScannedPlacesTests
         var shape = text.ToString();
         var (file, four) = Sound(shape, shape.IndexOf("4 0 obj", StringComparison.Ordinal));
         var six = four + shape.IndexOf("6 0 obj", StringComparison.Ordinal) - shape.IndexOf("4 0 obj", StringComparison.Ordinal);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var memo = document.Reader.GetScanMemo();
 
@@ -3061,7 +3060,7 @@ public class ScannedPlacesTests
         file.Table(9, rows, "/Size 9 /Root 1 0 R");
         var bytes = file.Bytes;
         var source = new StrictCountingSource(bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
 
         var before = source.BytesRead;
         var memo = document.Reader.GetScanMemo();
@@ -3093,7 +3092,7 @@ public class ScannedPlacesTests
         file.Table(3, rows, "/Size 3 /Root 1 0 R");
         var bytes = file.Bytes;
         var source = new StrictCountingSource(bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
 
         var before = source.BytesRead;
         var memo = document.Reader.GetScanMemo();
@@ -3126,7 +3125,7 @@ public class ScannedPlacesTests
         file.Table(3, rows, "/Size 3 /Root 1 0 R");
         var bytes = file.Bytes;
         var source = new StrictCountingSource(bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
 
         var before = source.BytesRead;
         var memo = document.Reader.GetScanMemo();
@@ -3161,7 +3160,7 @@ public class ScannedPlacesTests
             offsets.Add(offset);
             return bytes.Length - 3;
         });
-        using var document = PdfDocument.Open(source, options: null, ownsSource: true);
+        using var document = new PdfReader().Open(source, ownsSource: true);
 
         document.Reader.GetScanMemo();
 
@@ -3265,7 +3264,7 @@ public class ScannedPlacesTests
         file.Table(3, rows, "/Size 3 /Root 1 0 R");
         var cut = past.EndsWith("given short", StringComparison.Ordinal);
         var source = new ShortCountSource(file.Bytes, (offset, held) => cut && offset == Piece - 7 ? 3 : held);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: true);
+        using var document = new PdfReader().Open(source, ownsSource: true);
 
         var memo = document.Reader.GetScanMemo();
 
@@ -3301,7 +3300,7 @@ public class ScannedPlacesTests
         file.Object(8, "10");
         file.Table(3, rows, "/Size 3 /Root 1 0 R");
         var source = new ShortCountSource(file.Bytes, (offset, held) => shortRead && offset == dataEnd - 1 ? 3 : held);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: true);
+        using var document = new PdfReader().Open(source, ownsSource: true);
 
         var memo = document.Reader.GetScanMemo();
 
@@ -3332,7 +3331,7 @@ public class ScannedPlacesTests
         file.Raw("9 0 obj\n10\nendobj\n6 0 obj\n(endstream)\nendobj\n");
         file.Table(3, rows, "/Size 3 /Root 1 0 R");
         var source = new ShortCountSource(file.Bytes, (offset, held) => offset == nine ? 12 : held);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: true);
+        using var document = new PdfReader().Open(source, ownsSource: true);
 
         var memo = document.Reader.GetScanMemo();
 
@@ -3368,7 +3367,7 @@ public class ScannedPlacesTests
         file.Table(3, rows, "/Size 3 /Root 1 0 R");
         var given = tail.Length > 0 ? 64 - tail.Length : 3;
         var source = new ShortCountSource(file.Bytes, (offset, held) => shortRead && offset == end - 64 ? given : held);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: true);
+        using var document = new PdfReader().Open(source, ownsSource: true);
 
         var memo = document.Reader.GetScanMemo();
 
@@ -3392,7 +3391,7 @@ public class ScannedPlacesTests
         var nine = file.Object(9, "(nine)");
         file.Object(8, "0");
         file.Table(3, rows, "/Size 3 /Root 1 0 R");
-        using var document = PdfDocument.Open(new StrictCountingSource(file.Bytes), options: null, ownsSource: true);
+        using var document = new PdfReader().Open(new StrictCountingSource(file.Bytes), ownsSource: true);
 
         var memo = document.Reader.GetScanMemo();
 
@@ -3418,7 +3417,7 @@ public class ScannedPlacesTests
             [3] = file.Object(3, Pages),
         };
         file.Table(4, rows, "/Size 4 /Root 2 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         var memo = document.Reader.GetScanMemo();
 
@@ -3447,7 +3446,7 @@ public class ScannedPlacesTests
             asked = offset == dataStart ? Math.Max(asked, held) : asked;
             return held;
         });
-        using var document = PdfDocument.Open(source, options: null, ownsSource: true);
+        using var document = new PdfReader().Open(source, ownsSource: true);
 
         var memo = document.Reader.GetScanMemo();
 
@@ -3480,7 +3479,7 @@ public class ScannedPlacesTests
         var given = new HashSet<long>();
         var source = new ShortCountSource(file.Bytes, (offset, held) =>
             held > shortCount && offset == pagesEnd && given.Add(offset) ? shortCount : held);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: true);
+        using var document = new PdfReader().Open(source, ownsSource: true);
 
         var section = document.Reader.Structure.Sections[1];
         var memo = document.Reader.GetScanMemo();
@@ -3524,7 +3523,7 @@ public class ScannedPlacesTests
             : offset == stop ? 0
             : held);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 4 } };
-        using var document = PdfDocument.Open(source, options, ownsSource: true);
+        using var document = new PdfReader(options).Open(source, ownsSource: true);
 
         var memo = document.Reader.GetScanMemo();
         var shortReads = source.ShortReads;
@@ -3557,7 +3556,7 @@ public class ScannedPlacesTests
         file.Raw(string.Create(
             CultureInfo.InvariantCulture,
             $"xref\n0 1\n0000000000 65535 f \n4 1\n{four:D10} 00000 n \ntrailer\n<< /Size 5 /Root 1 0 R /Prev {named} >>\nstartxref\n{update}\n%%EOF\n"));
-        using var document = PdfDocument.Open(new CappedReadSource(file.Bytes, Cap), options: null, ownsSource: true);
+        using var document = new PdfReader().Open(new CappedReadSource(file.Bytes, Cap), ownsSource: true);
 
         var section = document.Reader.Structure.Sections[1];
 
@@ -3593,7 +3592,7 @@ public class ScannedPlacesTests
         rows[6] = six + 3;
         rows[7] = 9_999_999;
         file.Table(8, rows, "/Size 8 /Root 1 0 R");
-        using var document = PdfDocument.Open(new CappedReadSource(file.Bytes, 1 << 20), options: null, ownsSource: true);
+        using var document = new PdfReader().Open(new CappedReadSource(file.Bytes, 1 << 20), ownsSource: true);
 
         if (rebuildFirst)
         {
@@ -3625,9 +3624,9 @@ public class ScannedPlacesTests
         var file = Updated(out _);
         var options = new PdfReaderOptions { ThrowOnLimit = true };
 
-        using var unmade = PdfDocument.Open(file, options);
+        using var unmade = new PdfReader(options).Open(file);
         unmade.Reader.ReachScanMemoBound([0, long.MaxValue]);
-        using var whole = PdfDocument.Open(file, options);
+        using var whole = new PdfReader(options).Open(file);
         whole.Reader.GetScanMemo().IsWhole.Should().BeTrue();
         whole.Reader.ReachScanMemoBound([0, long.MaxValue]);
 
@@ -3654,8 +3653,8 @@ public class ScannedPlacesTests
         var bytes = file.Bytes;
         var bounded = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = Keywords + 2 } };
 
-        var wholeAllocated = Allocations.Least(() => PdfDocument.Open(bytes), document => document.Reader.GetScanMemo(), out var wholeDocument, out var whole);
-        var cutAllocated = Allocations.Least(() => PdfDocument.Open(bytes, bounded), document => document.Reader.GetScanMemo(), out var cutDocument, out var cut);
+        var wholeAllocated = Allocations.Least(() => new PdfReader().Open(bytes), document => document.Reader.GetScanMemo(), out var wholeDocument, out var whole);
+        var cutAllocated = Allocations.Least(() => new PdfReader(bounded).Open(bytes), document => document.Reader.GetScanMemo(), out var cutDocument, out var cut);
 
         using (wholeDocument)
         using (cutDocument)
@@ -3685,8 +3684,8 @@ public class ScannedPlacesTests
         var fullFile = Alternating(places);
         var shortFile = Alternating(places - 1);
 
-        var full = Allocations.Least(() => PdfDocument.Open(fullFile, options), document => document.Reader.GetScanMemo(), out var fullDocument, out var fullMemo);
-        var oneShort = Allocations.Least(() => PdfDocument.Open(shortFile, options), document => document.Reader.GetScanMemo(), out var shortDocument, out var shortMemo);
+        var full = Allocations.Least(() => new PdfReader(options).Open(fullFile), document => document.Reader.GetScanMemo(), out var fullDocument, out var fullMemo);
+        var oneShort = Allocations.Least(() => new PdfReader(options).Open(shortFile), document => document.Reader.GetScanMemo(), out var shortDocument, out var shortMemo);
 
         using (fullDocument)
         using (shortDocument)
@@ -3732,7 +3731,7 @@ public class ScannedPlacesTests
             .Append(direct ? string.Empty : "+53 0 obj\n(fifty-three)\n").Append('%').Append('p', padding).Append("\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n");
         var written = text.ToString();
         var file = Encoding.Latin1.GetBytes(written);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var fifty = written.IndexOf("\n50 0 obj", StringComparison.Ordinal) + 1;
         var places = direct ? (written.IndexOf("+51 0 obj", StringComparison.Ordinal), fifty) : (fifty, written.IndexOf("+53 0 obj", StringComparison.Ordinal));
 
@@ -3768,7 +3767,7 @@ public class ScannedPlacesTests
         var keyword = written.IndexOf("xref\n+9", StringComparison.Ordinal);
         var reads = new List<long>();
         using var source = new RecordingSource(Encoding.Latin1.GetBytes(written), reads);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         reads.Clear();
 
         var memo = document.Reader.GetScanMemo();
@@ -3793,7 +3792,7 @@ public class ScannedPlacesTests
             "\ntrailer\n+9 0 obj\n(nine)\n10 0 obj\n(ten)\nendobj\n%" + new string('p', padding) + "\n";
         var (file, at) = Sound(text, text.IndexOf("10 0 obj", StringComparison.Ordinal));
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var memo = document.Reader.GetScanMemo();
 
         file.Length.Should().Be(828 + padding);
@@ -3815,7 +3814,7 @@ public class ScannedPlacesTests
         var second = start + text.IndexOf("\ntrailer", StringComparison.Ordinal) + 1;
         var reads = new List<long>();
         using var source = new RecordingSource(file, reads);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         reads.Clear();
 
         var memo = document.Reader.GetScanMemo();
@@ -3838,7 +3837,7 @@ public class ScannedPlacesTests
         var four = stop - "+4 0 obj 1".Length;
         var reads = new List<long>();
         using var source = new RecordingSource(file, reads);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         reads.Clear();
 
         var memo = document.Reader.GetScanMemo();
@@ -3888,7 +3887,7 @@ public class ScannedPlacesTests
             new string('p', padding) + "\n";
         var (file, at) = Sound(text, text.IndexOf("9 0 obj (nine)", StringComparison.Ordinal));
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var memo = document.Reader.GetScanMemo();
 
         file.Length.Should().Be(3_171 + run + padding);
@@ -3919,7 +3918,7 @@ public class ScannedPlacesTests
             .Append(Data).Append("endstream\nendobj\n%").Append('p', 200_000).Append('\n');
         var written = text.ToString();
         var (file, four) = Sound(written, written.IndexOf("4 0 obj (inner)", StringComparison.Ordinal));
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var memo = document.Reader.GetScanMemo();
 
@@ -3943,18 +3942,18 @@ public class ScannedPlacesTests
         rows[50] = pdf.Object(50, "(fifty)");
         pdf.Table(51, rows, "/Size 51 /Root 1 0 R");
         var file = pdf.Bytes;
-        using var sound = PdfDocument.Open(file);
+        using var sound = new PdfReader().Open(file);
         var fifty = rows[50];
         var reads = new List<long>();
         using (var recording = new RecordingSource(file, reads))
-        using (var recorded = PdfDocument.Open(recording, options: null, ownsSource: false))
+        using (var recorded = new PdfReader().Open(recording, ownsSource: false))
         {
             reads.Clear();
             _ = recorded.Reader.GetScanMemo();
         }
 
         using var source = new FailingSource(file);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         source.FailAt = reads[^1];
 
         FluentActions.Invoking(() => document.Reader.GetScanMemo()).Should().Throw<IOException>();
@@ -3973,14 +3972,14 @@ public class ScannedPlacesTests
         var file = Updated(out _);
         var trailer = Encoding.Latin1.GetString(file).LastIndexOf("trailer", StringComparison.Ordinal) + "trailer".Length;
         using var source = new FailingSource(file);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         var memo = document.Reader.GetScanMemo();
         source.FailAt = trailer;
 
         FluentActions.Invoking(() => document.GetObject(new PdfObjectId(4))).Should().Throw<IOException>();
         document.GetObject(new PdfObjectId(4));
 
-        using var sound = PdfDocument.Open(file);
+        using var sound = new PdfReader().Open(file);
         sound.GetObject(new PdfObjectId(4));
 
         document.Reader.GetScanMemo().Should().BeSameAs(memo);
@@ -4509,7 +4508,7 @@ public class ScannedPlacesTests
             CultureInfo.InvariantCulture,
             $"xref\n0 3\n0000000000 65535 f \n0000000009 00000 n \n{9 + catalog.Length:D10} 00000 n \ntrailer\n<< /Size 3 /Root 1 0 R >>\nstartxref\n{table}\n%%EOF\n"));
         pieces.Add((table, tail));
-        return PdfDocument.Open(new SparseSource(table + tail.Length, pieces), options: null, ownsSource: true);
+        return new PdfReader().Open(new SparseSource(table + tail.Length, pieces), ownsSource: true);
 
         static string Opening(long length) => string.Create(CultureInfo.InvariantCulture, $"7 0 obj\n<< /Length {length:D10} >>\nstream\n");
     }

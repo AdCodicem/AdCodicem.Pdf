@@ -32,6 +32,8 @@ namespace AdCodicem.Pdf.Benchmarks;
 [MemoryDiagnoser]
 public class StreamEndSearchBenchmarks
 {
+    private static readonly PdfReader Reader = new();
+
     /// <summary>How many bytes the stream's data holds.</summary>
     private const int Size = 4 * 1024 * 1024;
 
@@ -102,7 +104,7 @@ public class StreamEndSearchBenchmarks
     [Benchmark(Description = "Search 4 MB of data for a lost endstream")]
     public int Search()
     {
-        using var document = PdfDocument.Open(_document);
+        using var document = Reader.Open(_document);
         return document.GetObject(new PdfObjectId(3)) is PdfStream stream ? stream.RawLength : -1;
     }
 

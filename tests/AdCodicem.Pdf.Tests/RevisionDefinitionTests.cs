@@ -18,7 +18,7 @@ public sealed class RevisionDefinitionTests
     {
         var signed = SignedFiles.WholeFile();
         var updated = TestPdfBuilder.AppendIncrementalUpdate(signed, 1, [(5, BodyOf(signed))]);
-        using var document = PdfDocument.Open(updated);
+        using var document = new PdfReader().Open(updated);
 
         var signature = document.GetSignatures().Should().ContainSingle().Subject;
 
@@ -33,7 +33,7 @@ public sealed class RevisionDefinitionTests
         var body = BodyOf(signed);
         var updated = TestPdfBuilder.AppendIncrementalUpdate(signed, 1, [(5, body)]);
         updated = TestPdfBuilder.AppendIncrementalUpdate(updated, 1, [(5, body)]);
-        using var document = PdfDocument.Open(updated);
+        using var document = new PdfReader().Open(updated);
 
         document.GetSignatures().Should().ContainSingle().Which.Revision.Should().Be(0);
     }
@@ -48,7 +48,7 @@ public sealed class RevisionDefinitionTests
         var freed = (byte[])signed.Clone();
         Encoding.ASCII.GetBytes("0000000000 65535 f\r\n").CopyTo(freed, row);
         var updated = TestPdfBuilder.AppendIncrementalUpdate(freed, 1, [(5, BodyOf(signed))]);
-        using var document = PdfDocument.Open(updated);
+        using var document = new PdfReader().Open(updated);
 
         document.GetSignatures().Should().ContainSingle().Which.Coverage.Should().Be(PdfSignatureCoverage.Malformed);
     }
@@ -61,7 +61,7 @@ public sealed class RevisionDefinitionTests
         var bytes = SignedFiles.Builder().WithObject(5, SignedFiles.Dictionary()).BuildWithXRefStream(1, compressXRefStream: compressed);
         var signed = SignedFiles.Cover(bytes, bytes.Length);
         var updated = TestPdfBuilder.AppendIncrementalUpdate(signed, 1, [(5, BodyOf(signed))]);
-        using var document = PdfDocument.Open(updated);
+        using var document = new PdfReader().Open(updated);
 
         var signature = document.GetSignatures().Should().ContainSingle().Subject;
 
@@ -75,7 +75,7 @@ public sealed class RevisionDefinitionTests
         var bytes = SignedFiles.Builder().WithObject(5, SignedFiles.Dictionary()).BuildWithXRefStream(1, compressedObjects: [5]);
         var signed = SignedFiles.Cover(bytes, bytes.Length);
         var updated = TestPdfBuilder.AppendIncrementalUpdate(signed, 1, [(5, BodyOf(signed))]);
-        using var document = PdfDocument.Open(updated);
+        using var document = new PdfReader().Open(updated);
 
         document.GetSignatures().Should().ContainSingle().Which.Coverage.Should().Be(PdfSignatureCoverage.Malformed);
     }
@@ -94,7 +94,7 @@ public sealed class RevisionDefinitionTests
         var rows = Row(2, 20, 0) + Row(1, holder, 0) + Row(1, at, 0);
         text += $"21 0 obj\n<< /Type /XRef /Size 22 /W [1 4 1] /Index [5 1 20 2] /Root 1 0 R /Prev {prev} /Length {rows.Length} >>\n"
             + $"stream\n{rows}\nendstream\nendobj\nstartxref\n{at}\n%%EOF\n";
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text));
+        using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(text));
         var signature = document.GetSignatures().Should().ContainSingle().Subject;
 
         (signature.Coverage, signature.Revision, signature.Contents).Should().Be((PdfSignatureCoverage.WholeRevision, 0, ContentsOf(signed)));
@@ -109,7 +109,7 @@ public sealed class RevisionDefinitionTests
         // Object stream 6 has no 7 after it, the index 8; junk before the header shifts every offset the file gives (#744). A
         // row one byte early, on the signed revision's last end-of-line, still names a stream written past it.
         var (file, signed) = MovedIntoObjectStream(junk, holder, index, early);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var signature = document.GetSignatures().Should().ContainSingle().Subject;
 
         (signature.Coverage, signature.Revision, signature.Contents).Should().Be((PdfSignatureCoverage.WholeRevision, 0, signed));
@@ -127,7 +127,7 @@ public sealed class RevisionDefinitionTests
         var row = text.LastIndexOf("\n5 1\n", StringComparison.Ordinal) + 5;
         var offset = long.Parse(text.AsSpan(row, 10), System.Globalization.CultureInfo.InvariantCulture);
         var moved = text[..row] + (offset - early).ToString("D10", System.Globalization.CultureInfo.InvariantCulture) + text[(row + 10)..];
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(moved));
+        using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(moved));
         var signature = document.GetSignatures().Should().ContainSingle().Subject;
 
         (signature.Coverage, signature.Revision, signature.Contents).Should().Be((PdfSignatureCoverage.WholeRevision, 0, ContentsOf(signed)));
@@ -140,7 +140,7 @@ public sealed class RevisionDefinitionTests
         // does not: no dictionary is lexed there, and the row's offset, past the signed revision, tells the definition a later one's.
         var signed = SignedFiles.WholeFile();
         var updated = TestPdfBuilder.AppendIncrementalUpdate(signed, 1, [(5, "<< 1 " + BodyOf(signed)[3..])]);
-        using var document = PdfDocument.Open(updated);
+        using var document = new PdfReader().Open(updated);
         var signature = document.GetSignatures().Should().ContainSingle().Subject;
 
         (signature.Coverage, signature.Revision, signature.Contents).Should().Be((PdfSignatureCoverage.WholeRevision, 0, ContentsOf(signed)));
@@ -155,7 +155,7 @@ public sealed class RevisionDefinitionTests
             .WithObject(5, SignedFiles.Dictionary())
             .WithObject(6, "<< /FT /Sig /T (Second) /V 5 0 R /Lock << /Action /All >> >>")
             .BuildWithXRefStream(1, compressedObjects: [5]);
-        using var document = PdfDocument.Open(SignedFiles.Cover(bytes, bytes.Length));
+        using var document = new PdfReader().Open(SignedFiles.Cover(bytes, bytes.Length));
         var signature = document.GetSignatures().Should().ContainSingle().Subject;
 
         signature.Coverage.Should().Be(PdfSignatureCoverage.Malformed);
@@ -172,7 +172,7 @@ public sealed class RevisionDefinitionTests
         var count = text[subsection..text.IndexOf('\n', subsection)];
         var broken = Encoding.Latin1.GetBytes(text[..subsection] + count.Replace(" ", " 9", StringComparison.Ordinal) + text[(subsection + count.Length)..]);
         var updated = TestPdfBuilder.AppendIncrementalUpdate(broken, 1, [(5, BodyOf(signed))]);
-        using var document = PdfDocument.Open(updated);
+        using var document = new PdfReader().Open(updated);
 
         document.GetSignatures().Should().ContainSingle().Which.Coverage.Should().Be(PdfSignatureCoverage.WholeRevision);
     }
@@ -186,7 +186,7 @@ public sealed class RevisionDefinitionTests
         var other = (byte[])signed.Clone();
         Encoding.ASCII.GetBytes("00001").CopyTo(other, row + 11);
         var updated = TestPdfBuilder.AppendIncrementalUpdate(other, 1, [(5, BodyOf(signed))]);
-        using var document = PdfDocument.Open(updated);
+        using var document = new PdfReader().Open(updated);
 
         document.GetSignatures().Should().ContainSingle().Which.Coverage.Should().Be(PdfSignatureCoverage.Malformed);
     }
@@ -204,7 +204,7 @@ public sealed class RevisionDefinitionTests
         var bytes = builder.BuildClassic(1);
         var signed = SignedFiles.Cover(bytes, bytes.Length);
         var updated = TestPdfBuilder.AppendIncrementalUpdate(signed, 1, [(5, BodyOf(signed))]);
-        using var document = PdfDocument.Open(updated);
+        using var document = new PdfReader().Open(updated);
 
         document.GetSignatures().Should().ContainSingle().Which.Coverage.Should().Be(PdfSignatureCoverage.WholeRevision);
     }
@@ -216,7 +216,7 @@ public sealed class RevisionDefinitionTests
         var bytes = SignedFiles.Builder($"/AcroForm << /Fields [] >> /Perms << /UR3 {SignedFiles.Dictionary()} >>").BuildClassic(1);
         var signed = SignedFiles.Cover(bytes, bytes.Length);
         var updated = TestPdfBuilder.AppendIncrementalUpdate(signed, 1, [(1, ObjectBody(signed, 1))]);
-        using var document = PdfDocument.Open(updated);
+        using var document = new PdfReader().Open(updated);
 
         var signature = document.GetSignatures().Should().ContainSingle().Subject;
 
@@ -241,7 +241,7 @@ public sealed class RevisionDefinitionTests
         var broken = Encoding.Latin1.GetBytes(text[..subsection] + $"{parts[0]} {int.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) + 1}" + text[(subsection + line.Length)..]);
         var signed = SignedFiles.Cover(broken, broken.Length);
         var updated = TestPdfBuilder.AppendIncrementalUpdate(signed, 1, [(5, BodyOf(signed))]);
-        using var document = PdfDocument.Open(updated);
+        using var document = new PdfReader().Open(updated);
 
         document.GetSignatures().Should().ContainSingle().Which.Contents.Should().NotBe(ContentsOf(older), "revision 0's /Contents is not the signature's");
     }
@@ -264,7 +264,7 @@ public sealed class RevisionDefinitionTests
         var five = BodyOf(signedTwice);
         var six = bodies[bodies.LastIndexOf("<< /Type /Sig", StringComparison.Ordinal)..(bodies.IndexOf(">>", bodies.LastIndexOf("/Contents", StringComparison.Ordinal), StringComparison.Ordinal) + 2)];
         var updated = TestPdfBuilder.AppendIncrementalUpdate(signedTwice, 1, [(5, five), (6, six)]);
-        using var document = PdfDocument.Open(updated);
+        using var document = new PdfReader().Open(updated);
 
         document.GetSignatures().Select(item => (item.Coverage, item.Revision)).Should().BeEquivalentTo(
             [(PdfSignatureCoverage.WholeRevision, (int?)0), (PdfSignatureCoverage.WholeRevision, (int?)1)]);
@@ -282,7 +282,7 @@ public sealed class RevisionDefinitionTests
         var late = (byte[])signed.Clone();
         Encoding.ASCII.GetBytes((offset + 2).ToString("D10", System.Globalization.CultureInfo.InvariantCulture)).CopyTo(late, row);
         var updated = TestPdfBuilder.AppendIncrementalUpdate(late, 1, [(5, BodyOf(signed))]);
-        using var document = PdfDocument.Open(updated);
+        using var document = new PdfReader().Open(updated);
 
         document.GetSignatures().Should().ContainSingle().Which.Contents.Should().NotBeNull();
     }
@@ -291,7 +291,7 @@ public sealed class RevisionDefinitionTests
     public void An_object_asked_for_twice_is_settled_once_and_one_never_asked_for_is_not_found()
     {
         var file = SignedFiles.WholeFile();
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var definitions = new RevisionDefinitions(document.Reader, Boundaries(file, new PdfXRefSection(XRefAt(file), PdfXRefSectionKind.Table)));
 
         definitions.Want(new PdfObjectId(5, 0), 0);
@@ -311,7 +311,7 @@ public sealed class RevisionDefinitionTests
     public void A_hybrid_tables_unreadable_stream_settles_what_the_table_leaves_out_not_found()
     {
         var file = SignedFiles.WholeFile();
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var definitions = new RevisionDefinitions(
             document.Reader, Boundaries(file, new PdfXRefSection(XRefAt(file), PdfXRefSectionKind.HybridTable, StreamOffset: -1)));
 
@@ -327,7 +327,7 @@ public sealed class RevisionDefinitionTests
     public void Nothing_asked_for_reads_no_section()
     {
         var file = SignedFiles.WholeFile();
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var definitions = new RevisionDefinitions(document.Reader, Boundaries(file, new PdfXRefSection(-1, PdfXRefSectionKind.Table)));
 
         definitions.Resolve();
@@ -370,7 +370,7 @@ public sealed class RevisionDefinitionTests
             "table" => new PdfXRefSection(offset, PdfXRefSectionKind.Table),
             _ => new PdfXRefSection(offset, PdfXRefSectionKind.Stream),
         };
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var definitions = new RevisionDefinitions(document.Reader, Boundaries(file, section));
 
         definitions.Want(new PdfObjectId(5, 0), 0);
@@ -540,7 +540,7 @@ public sealed class RevisionDefinitionTests
         // Revision 0 writes object 5 as another dictionary; revision 1 writes the signature under a section of the given shape;
         // revision 2 writes it again. Its /Contents is lexed in revision 1, in revision 0, or in the newest definition.
         var file = Decoyed(shape);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.GetSignatures().Should().ContainSingle().Which.Contents.Should().Be(Where(file, expected));
     }
@@ -554,7 +554,7 @@ public sealed class RevisionDefinitionTests
         // Object 5 signs revision 1 under a section of the given shape; object 7 signs revision 0; revision 2 writes both again.
         // Revision 0 is read for object 7 alone: what revision 1 settled of object 5 stays.
         var file = TwoSigned(shape);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var signatures = document.GetSignatures();
 
         signatures.Should().HaveCount(2);
@@ -573,7 +573,7 @@ public sealed class RevisionDefinitionTests
     {
         // /UR3 signs revision 0, /UR revision 1, both direct in the catalog that revision 2 writes again: one object asked for
         // in two revisions. A section of revision 1 that cannot give the catalog leaves /UR the newest definition, not /UR3.
-        using var document = PdfDocument.Open(TwoUsageRights(secondFirst, section));
+        using var document = new PdfReader().Open(TwoUsageRights(secondFirst, section));
 
         document.GetSignatures().Select(item => (item.Coverage, item.Revision)).Should().BeEquivalentTo(
             section == "table"
@@ -593,7 +593,7 @@ public sealed class RevisionDefinitionTests
     {
         long Checks(int rewritten)
         {
-            using var document = PdfDocument.Open(Decoyed(shape, rewritten));
+            using var document = new PdfReader().Open(Decoyed(shape, rewritten));
             _ = document.GetSignatures();
             return document.Reader.LastOperationChecks;
         }
@@ -607,7 +607,7 @@ public sealed class RevisionDefinitionTests
     {
         // Revision 1's stream decodes to its one row, then 4,000 bytes the guard cuts: the chain reads the row, and so does this.
         var file = Decoyed(string.Empty, five => FlateStream(Row(1, five, 0), "/Index [5 1]"));
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 1_000 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 1_000 } }).Open(file);
         var signature = document.GetSignatures().Should().ContainSingle().Subject;
 
         (signature.Coverage, signature.Revision, signature.Contents).Should().Be((PdfSignatureCoverage.WholeRevision, 1, Where(file, "signed")));
@@ -618,7 +618,7 @@ public sealed class RevisionDefinitionTests
     {
         // The header's comment runs past the first window: it is lexed again in a larger one, as the chain lexes it (#750).
         var file = Decoyed("stream whose header a comment spreads");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.GetSignatures().Should().ContainSingle().Which.Contents.Should().Be(Where(file, "signed"));
     }
@@ -628,7 +628,7 @@ public sealed class RevisionDefinitionTests
     {
         // The windows grow up to the largest array, which the guard and the bytes of a header past it overrun.
         var file = Decoyed("stream whose header a comment spreads");
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = int.MaxValue } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = int.MaxValue } }).Open(file);
 
         document.GetSignatures().Should().ContainSingle().Which.Contents.Should().Be(Where(file, "signed"));
     }
@@ -638,7 +638,7 @@ public sealed class RevisionDefinitionTests
     {
         // A guard leaves the stream encoded, and it declares no row: the chain loses none and reads on to revision 0 (#750).
         var file = Decoyed("stream left encoded with no row");
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxFilterChainLength = 1 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxFilterChainLength = 1 } }).Open(file);
 
         document.GetSignatures().Should().ContainSingle().Which.Contents.Should().Be(Where(file, "older"));
     }
@@ -647,7 +647,7 @@ public sealed class RevisionDefinitionTests
     public void A_headerless_files_first_revision_places_a_signature_its_table_at_offset_0_indexed()
     {
         var (file, signed, _) = Headerless(xrefStream: false);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var signature = document.GetSignatures().Should().ContainSingle().Subject;
 
         document.GetRevisions().IsReliable.Should().BeTrue();
@@ -658,7 +658,7 @@ public sealed class RevisionDefinitionTests
     public void A_headerless_files_first_revision_places_a_signature_its_stream_at_offset_0_compressed()
     {
         var (file, _, end) = Headerless(xrefStream: true);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var signature = document.GetSignatures().Should().ContainSingle().Subject;
 
         document.GetRevisions().Revisions[0].End.Should().Be(end);
@@ -675,7 +675,7 @@ public sealed class RevisionDefinitionTests
         var unindexed = Encoding.Latin1.GetBytes(text[..xref] + "xref\n0 5\n" + text[(xref + 9)..row] + text[(row + 20)..]);
         var signed = SignedFiles.Cover(unindexed, unindexed.Length);
         var updated = TestPdfBuilder.AppendIncrementalUpdate(signed, 1, [(5, BodyOf(signed))]);
-        using var document = PdfDocument.Open(updated);
+        using var document = new PdfReader().Open(updated);
 
         document.GetSignatures().Should().ContainSingle().Which.Contents.Should().Be(Where(updated, "newest"));
     }
@@ -686,7 +686,7 @@ public sealed class RevisionDefinitionTests
         var bytes = SignedFiles.Builder().WithObject(5, SignedFiles.Dictionary()).BuildWithXRefStream(1, compressedObjects: [5]);
         var signed = SignedFiles.Cover(bytes, bytes.Length);
         var updated = TestPdfBuilder.AppendIncrementalUpdate(signed, 1, [(5, BodyOf(signed))]);
-        using var document = PdfDocument.Open(updated);
+        using var document = new PdfReader().Open(updated);
 
         document.GetSignatures().Should().ContainSingle().Which.Contents.Should().BeNull();
     }
@@ -706,7 +706,7 @@ public sealed class RevisionDefinitionTests
         var xref = text.Length;
         text += $"xref\n4 2\n{four:D10} 00000 n \n{five:D10} 00001 n \ntrailer\n<< /Size 9 /Root 1 0 R /Prev {previous} >>\nstartxref\n{xref}\n%%EOF\n";
         var updated = Encoding.Latin1.GetBytes(text);
-        using var document = PdfDocument.Open(updated);
+        using var document = new PdfReader().Open(updated);
 
         document.GetSignatures().Should().ContainSingle().Which.Contents.Should().Be(Where(updated, "newest"));
     }
@@ -720,7 +720,7 @@ public sealed class RevisionDefinitionTests
         var freed = (byte[])signed.Clone();
         Encoding.ASCII.GetBytes("0000000000 65535 f\r\n").CopyTo(freed, row);
         var updated = TestPdfBuilder.AppendIncrementalUpdate(freed, 1, [(5, BodyOf(signed))]);
-        using var document = PdfDocument.Open(updated);
+        using var document = new PdfReader().Open(updated);
 
         document.GetSignatures().Should().ContainSingle().Which.Contents.Should().Be(Where(updated, "newest"));
     }
@@ -810,7 +810,7 @@ public sealed class RevisionDefinitionTests
     [Fact]
     public void A_streams_index_that_resolves_to_null_numbers_its_rows_from_zero_up_to_its_size()
     {
-        using var document = PdfDocument.Open(SignedFiles.Builder().WithObject(9, "<< /W [1 2 1] /Size 1 /Index 99 0 R >>").BuildClassic(1));
+        using var document = new PdfReader().Open(SignedFiles.Builder().WithObject(9, "<< /W [1 2 1] /Size 1 /Index 99 0 R >>").BuildClassic(1));
         var sink = new CollectingSink();
         var monitor = default(OperationMonitor);
 
@@ -1117,7 +1117,7 @@ public sealed class RevisionDefinitionTests
 
     private static PdfDictionary Dictionary(string entries)
     {
-        using var document = PdfDocument.Open(SignedFiles.Builder().WithObject(9, $"<< {entries} >>").BuildClassic(1));
+        using var document = new PdfReader().Open(SignedFiles.Builder().WithObject(9, $"<< {entries} >>").BuildClassic(1));
         return (PdfDictionary)document.GetObject(9);
     }
 

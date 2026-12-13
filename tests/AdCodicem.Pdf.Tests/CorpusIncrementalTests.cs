@@ -79,7 +79,7 @@ public sealed class CorpusIncrementalTests
         var entry = Corpus.Get(file);
         Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(An_update_leaves_the_original_bytes_untouched)), $"{entry.Name}: {entry.Expect.Unsupported}");
         var input = Corpus.Read(file);
-        using var document = PdfDocument.Open(input, CorpusReadingTests.OptionsFor(entry));
+        using var document = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(input);
 
         var unchanged = new MemoryStream();
         var nothing = document.Save(unchanged, Incremental);
@@ -92,7 +92,7 @@ public sealed class CorpusIncrementalTests
         result.BytesWritten.Should().Be(output.Length);
         result.Mode.Should().Be(PdfSaveMode.Incremental);
 
-        using var updated = PdfDocument.Open(output, CorpusReadingTests.OptionsFor(entry));
+        using var updated = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(output);
         // The edit of /Info is brought into the packet, where there is one the library edits — and, in 2.0, only there.
         var edited = HasCatalogObject(document) && !result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataNotMoved) && !result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataConflict);
 
@@ -127,12 +127,12 @@ public sealed class CorpusIncrementalTests
         var entry = Corpus.Get(file);
         Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(Existing_signatures_still_cover_their_byte_range)), $"{entry.Name}: {entry.Expect.Unsupported}");
         var input = Corpus.Read(file);
-        using var document = PdfDocument.Open(input, CorpusReadingTests.OptionsFor(entry));
+        using var document = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(input);
         var before = ByteRanges(document);
         before.Should().NotBeEmpty($"{entry.Name} is signed");
 
         var output = Edit(document, out var result);
-        using var updated = PdfDocument.Open(output, CorpusReadingTests.OptionsFor(entry));
+        using var updated = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(output);
 
         // The /Title edit is a change of the metadata alone, which only a certification forbids: on a file without one, the
         // write guard lets it through with no report, though these tests insist.
@@ -162,12 +162,12 @@ public sealed class CorpusIncrementalTests
     {
         var entry = Corpus.Get(file);
         var input = Corpus.Read(file);
-        using var document = PdfDocument.Open(input, CorpusReadingTests.OptionsFor(entry));
+        using var document = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(input);
         var (newestOffset, newestKind) = NewestSection(input);
         var header = Encoding.Latin1.GetString(input).IndexOf("%PDF-", StringComparison.Ordinal);
 
         var output = Edit(document, out var result);
-        using var updated = PdfDocument.Open(output, CorpusReadingTests.OptionsFor(entry));
+        using var updated = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(output);
         var appended = updated.Reader.Structure.Sections[0];
 
         appended.Kind.Should().Be(newestKind, $"the section appended to {entry.Name} is of the kind its newest is");
@@ -189,7 +189,7 @@ public sealed class CorpusIncrementalTests
         var entry = Corpus.Get(file);
         Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(An_update_raised_to_2_0_carries_the_metadata_in_xmp)), $"{entry.Name}: {entry.Expect.Unsupported}");
         var options = CorpusReadingTests.OptionsFor(entry);
-        using var original = PdfDocument.Open(Corpus.Read(file), options);
+        using var original = new PdfReader(options).Open(Corpus.Read(file));
         var output = new MemoryStream();
 
         if (!HasCatalogObject(original))
@@ -211,7 +211,7 @@ public sealed class CorpusIncrementalTests
             return;
         }
 
-        using var updated = PdfDocument.Open(output.ToArray(), options);
+        using var updated = new PdfReader(options).Open(output.ToArray());
         updated.WasRepaired.Should().BeFalse($"{entry.Name} updated in 2.0 needs no repair");
         CorpusVersionTests.CarriesMetadataInXmp(entry.Name, original, result, updated);
     }

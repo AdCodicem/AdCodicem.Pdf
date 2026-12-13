@@ -614,11 +614,11 @@ public class ArlingtonRuleTests
         Version("1.9", "/Version /1.5").Should().Be(0, "the file declares 1.9, which is no version of PDF");
         Version("1.4", "/Version /1.8").Should().Be(0, "the file declares 1.8, which the model does not describe");
 
-        using var headerless = PdfDocument.Open(Headerless(Pdf(Catalog, Root, Page)));
+        using var headerless = new PdfReader().Open(Headerless(Pdf(Catalog, Root, Page)));
         headerless.Version.Should().BeNull("a file without a header declares no version");
         ArlingtonWalk.DeclaredVersion(headerless).Should().Be(0);
 
-        using var catalogOnly = PdfDocument.Open(Headerless(Pdf("<< /Type /Catalog /Pages 2 0 R /Version /1.7 >>", Root, Page)));
+        using var catalogOnly = new PdfReader().Open(Headerless(Pdf("<< /Type /Catalog /Pages 2 0 R /Version /1.7 >>", Root, Page)));
         catalogOnly.Version.Should().BeNull("a catalog's version is later than a header's, and there is none to be later than");
         ArlingtonWalk.DeclaredVersion(catalogOnly).Should().Be(0, "without a header, the file declares no version the rules rely on");
     }
@@ -937,7 +937,7 @@ public class ArlingtonRuleTests
         // measured; one that holds nearly the whole chain reads nothing again either way. Counted, not timed, the measure
         // does not depend on the machine.
         using var source = new OffsetCountingSource(FieldChain(600));
-        using var document = PdfDocument.Open(source, new PdfReaderOptions { ObjectCacheCapacity = 64 }, ownsSource: false);
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(source, ownsSource: false);
         document.Reader.Index.TryGet(1, out var catalog).Should().BeTrue();
 
         new PdfValidator().Validate(document).Findings.Should().BeEmpty("every field inherits /DA from the top of the chain");
@@ -1036,7 +1036,7 @@ public class ArlingtonRuleTests
             "null",
             "<< /Type /A /S /URI /URI (http://example.org/) >>",
             "<< /Type /A /S /URI /URI (http://example.org/) >>");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var walk = ArlingtonWalk.Run(document, PageTreeWalk.Run(document));
 
         Single(Validate(file), PdfValidationRuleIds.ObjectTypeValueWrong).Message.Should().Contain("; 2 objects give /Type");
@@ -1119,7 +1119,7 @@ public class ArlingtonRuleTests
             builder.WithObject(number, "<< /Kids 4 0 R >>");
         }
 
-        using var document = PdfDocument.Open(builder.BuildClassic(rootNumber: 1));
+        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
         var pages = PageTreeWalk.Run(document);
         await Task.Run(() => ArlingtonWalk.Run(document, pages), TestContext.Current.CancellationToken);
 
@@ -1267,7 +1267,7 @@ public class ArlingtonRuleTests
             .WithObject(4, "<< /Type /Wrong /Count 0 /Length 0 >>\nstream\n\nendstream")
             .WithObject(12, "4 1 R")
             .BuildClassic(rootNumber: 1);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var pages = PageTreeWalk.Run(document);
         ArlingtonWalk walk;
         document.Reader.BeginWalk("validation");
@@ -1300,7 +1300,7 @@ public class ArlingtonRuleTests
             .WithObject(11, "<< /Nums [0 << /S 5 >>] >>")
             .WithObject(20, "11 0 R\n%" + new string('=', 1_100))
             .BuildClassic(rootNumber: 1);
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1_024 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1_024 } }).Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -1322,7 +1322,7 @@ public class ArlingtonRuleTests
             .WithObject(20, "21 0 R" + (cut ? "\n%" + new string('=', 1_100) : string.Empty))
             .WithObject(21, "(outlines)")
             .BuildClassic(rootNumber: 1);
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1_024 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1_024 } }).Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -1358,7 +1358,7 @@ public class ArlingtonRuleTests
             "<< /Type /Pagez /Kids [3 0 R] /Count 1 >>",
             Page.Replace(">> >>", ">> /Rotate (90) /UserUnit /Big >>", StringComparison.Ordinal),
             "<< /Type /Outline >>");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var validator = new PdfValidator();
 
         var first = validator.Validate(document);
@@ -1373,7 +1373,7 @@ public class ArlingtonRuleTests
     {
         // The catalog runs past 128 bytes, its /Pages beyond them: what it lacks may lie past the limit.
         var file = Pdf("<< /Type /Catalog" + new string(' ', 150) + "/Pages 2 0 R >>", Root, Page);
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 128 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 128 } }).Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -1390,7 +1390,7 @@ public class ArlingtonRuleTests
             Root,
             Page,
             "<< /Names [(a) <<" + new string(' ', 150) + "/D [3 0 R /Fit] >>] >>");
-        using var document = PdfDocument.Open(file, Limited(maxObjectLength: 128));
+        using var document = new PdfReader(Limited(maxObjectLength: 128)).Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -1408,7 +1408,7 @@ public class ArlingtonRuleTests
             Page,
             "<< /FT /Tx /T (a) /Kids [5 0 R]" + new string(' ', 150) + "/DA (/Helv 0 Tf 0 g) >>",
             "<< /FT /Tx /T (b) /Parent 4 0 R >>");
-        using var document = PdfDocument.Open(file, Limited(maxObjectLength: 128));
+        using var document = new PdfReader(Limited(maxObjectLength: 128)).Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -1432,7 +1432,7 @@ public class ArlingtonRuleTests
             [6] = file.Object(6, "<< /FT /Tx /T (a) /Kids [5 0 R] /DA (/Helv 0 Tf 0 g) >>"),
         };
         file.Table(7, rows, "/Size 7 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 6 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 6 } }).Open(file.Bytes);
 
         var report = new PdfValidator().Validate(document);
 
@@ -1452,7 +1452,7 @@ public class ArlingtonRuleTests
             .WithObject(4, "<< /Type /Outlines /First 5 0 R /Last 5 0 R /Count 1 >>")
             .WithObject(5, "<< /Parent 4 0 R" + new string(' ', 200) + "/Title (x) >>")
             .BuildWithXRefStream(rootNumber: 1, compressedObjects: [4, 5], compressObjectStream: true);
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 100 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 100 } }).Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -1477,7 +1477,7 @@ public class ArlingtonRuleTests
             Page,
             "<< /Author 7 >>");
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 300, MaxXRefSectionLength = 128 } };
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -1506,7 +1506,7 @@ public class ArlingtonRuleTests
         rows[4] = file.Object(4, "<< /Author 7 >>");
         file.Table(5, rows, string.Create(CultureInfo.InvariantCulture, $"/Size 5 /Root 1 0 R /Info 4 0 R /Prev {first}"));
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 300, MaxXRefSectionLength = 128 } };
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
 
         var report = new PdfValidator().Validate(document);
 
@@ -1543,7 +1543,7 @@ public class ArlingtonRuleTests
             "<< /Size 4 /Root 1 0 R >>",
             "<< /Size 4 " + before + " /Pad (" + new string('x', 400) + ") " + after + " >>");
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 300, MaxXRefSectionLength = 128 } };
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -1628,7 +1628,7 @@ public class ArlingtonRuleTests
         var template = Template(catalog, Root, Page, four, five).Replace("/Root 1 0 R", "/Root 1 0 R /Prev 999999", StringComparison.Ordinal)
             + string.Create(CultureInfo.InvariantCulture, $"{redefined} 0 obj\n7\nendobj\n");
 
-        using var document = PdfDocument.Open(PdfTemplate.Build(template));
+        using var document = new PdfReader().Open(PdfTemplate.Build(template));
         var walk = ArlingtonWalk.Run(document, PageTreeWalk.Run(document));
 
         document.Diagnostics.Contains(PdfDiagnosticCodes.XRefRebuilt).Should().BeTrue(role);
@@ -1718,7 +1718,7 @@ public class ArlingtonRuleTests
         // The file has no trailer: the rebuild recovers /Root alone, which nothing locates at the trailer. A value a caller
         // sets on the trailer has no trailer in the file to point at.
         var file = PdfTemplate.SoundWith("trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n{xref:1}\n", string.Empty);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         document.Reader.TrailerLocation.Should().Be(-1);
         var info = new PdfDictionary();
         info.Set(PdfName.Get("Author"), PdfInteger.Create(7));
@@ -1777,7 +1777,7 @@ public class ArlingtonRuleTests
             },
             "/Root 1 0 R");
         var options = new PdfReaderOptions { ObjectCacheCapacity = 0, Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } };
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
         var pages = PageTreeWalk.Run(document);
         ArlingtonWalk walk;
         bool cut;
@@ -1812,13 +1812,13 @@ public class ArlingtonRuleTests
 
     private static byte Version(string header, string catalog)
     {
-        using var document = PdfDocument.Open(Declaring(header, string.Empty, $"<< /Type /Catalog /Pages 2 0 R {catalog} >>", Root, Page));
+        using var document = new PdfReader().Open(Declaring(header, string.Empty, $"<< /Type /Catalog /Pages 2 0 R {catalog} >>", Root, Page));
         return ArlingtonWalk.DeclaredVersion(document);
     }
 
     private static ArlingtonWalk Walk(byte[] file)
     {
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         return ArlingtonWalk.Run(document, PageTreeWalk.Run(document));
     }
 
@@ -1887,7 +1887,7 @@ public class ArlingtonRuleTests
 
     private static PdfValidationReport Validate(byte[] file)
     {
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         return new PdfValidator().Validate(document);
     }
 }

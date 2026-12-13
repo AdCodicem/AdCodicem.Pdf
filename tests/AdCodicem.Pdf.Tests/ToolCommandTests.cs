@@ -162,7 +162,7 @@ public class ToolCommandTests
         run.Output.Should().StartWith($"Repaired into {output}: conservative, ")
             .And.Contain("\nApplied:\n  rebuildIndex            file.startxref-missing  ");
 
-        using var repaired = PdfDocument.Open(output);
+        using var repaired = new PdfReader().Open(output);
         new PdfValidator().Validate(repaired).HasErrors.Should().BeFalse();
     }
 
@@ -228,7 +228,7 @@ public class ToolCommandTests
 
         ToolRun.Of("repair", path, "-o", path).ExitCode.Should().Be(ToolExitCode.Success);
 
-        using (var repaired = PdfDocument.Open(path))
+        using (var repaired = new PdfReader().Open(path))
         {
             repaired.WasRepaired.Should().BeFalse();
         }
@@ -282,7 +282,7 @@ public class ToolCommandTests
     [Fact]
     public void Only_an_error_the_repair_leaves_as_a_fault_answers_findings()
     {
-        using var document = PdfDocument.Open(NoIndex);
+        using var document = new PdfReader().Open(NoIndex);
         var repairer = new PdfRepairer();
         var plan = repairer.Analyze(document);
         var remedy = plan.Remedies.Single(remedy => remedy.Finding.Severity == PdfValidationSeverity.Error);
@@ -348,7 +348,7 @@ public class ToolCommandTests
 
     private static string ReportJson(string path, PdfValidatorOptions options)
     {
-        using var document = PdfDocument.Open(path);
+        using var document = new PdfReader().Open(path);
         using var buffer = new MemoryStream();
         new PdfValidator(options).Validate(document).WriteJson(buffer);
         return Encoding.UTF8.GetString(buffer.ToArray());
@@ -357,7 +357,7 @@ public class ToolCommandTests
     /// <summary>Opens every file, an encrypted one included, whatever the verb asks.</summary>
     private sealed class EncryptedOpener : IDocumentOpener
     {
-        public PdfDocument Open(string path, bool allowEncrypted) =>
-            PdfDocument.Open(path, PdfReaderOptions.Default with { ThrowOnEncrypted = false });
+        public IPdfDocument Open(string path, bool allowEncrypted) =>
+            new PdfReader(PdfReaderOptions.Default with { ThrowOnEncrypted = false }).Open(path);
     }
 }

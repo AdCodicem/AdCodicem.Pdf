@@ -21,7 +21,7 @@ using AdCodicem.Pdf.Repair;
 
 var repairer = new PdfRepairer();
 
-using var document = PdfDocument.Open("received.pdf");
+using var document = new PdfReader().Open("received.pdf");
 var plan = repairer.Analyze(document);
 
 if (plan.IsEmpty)

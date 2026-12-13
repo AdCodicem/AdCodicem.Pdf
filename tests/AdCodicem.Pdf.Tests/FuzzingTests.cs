@@ -57,7 +57,7 @@ public class FuzzingTests
             Survives(
                 () =>
                 {
-                    using var document = PdfDocument.Open(mutated, ReaderOptions);
+                    using var document = new PdfReader(ReaderOptions).Open(mutated);
                     ReadEverything(document);
                 },
                 mutated,

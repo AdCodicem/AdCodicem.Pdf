@@ -674,7 +674,7 @@ public class PropertyTests
             var first = FirstHeaderReadPartly(bytes[(int)dataStart..], []);
             var header = first < 0 ? -1 : dataStart + first - HeaderDataStart;
 
-            using var document = PdfDocument.Open(bytes);
+            using var document = new PdfReader().Open(bytes);
             var loaded = dataStart + document.GetObject(new PdfObjectId(5)).AsStream().Required().RawLength;
             var declaredEnd = drawn.Length < 0 ? long.MaxValue : dataStart + drawn.Length;
             var counted = header >= 0 && declaredEnd != long.MaxValue && declaredEnd > header && loaded == header;
@@ -793,7 +793,7 @@ public class PropertyTests
         Check.One(Settings, Prop.ForAll(trailing.ToArbitrary(), bytes =>
         {
             byte[] file = [.. sound, .. bytes];
-            using var document = PdfDocument.Open(file);
+            using var document = new PdfReader().Open(file);
             var reported = new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.FileEofMissing);
 
             var searched = Math.Min(1024, file.Length);

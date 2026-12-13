@@ -23,6 +23,8 @@ namespace AdCodicem.Pdf.Benchmarks;
 [MemoryDiagnoser]
 public class IndexBenchmarks
 {
+    private static readonly PdfReader Reader = new();
+
     private const int Objects = 300_000;
 
     private byte[] _document = [];
@@ -69,7 +71,7 @@ public class IndexBenchmarks
     [Benchmark(Description = "Open an index of 300,000 objects")]
     public int Open()
     {
-        using var document = PdfDocument.Open(_document);
+        using var document = Reader.Open(_document);
         return document.ObjectCount;
     }
 

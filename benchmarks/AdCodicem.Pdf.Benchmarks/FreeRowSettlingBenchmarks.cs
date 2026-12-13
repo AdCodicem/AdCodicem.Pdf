@@ -20,6 +20,8 @@ namespace AdCodicem.Pdf.Benchmarks;
 [MemoryDiagnoser]
 public class FreeRowSettlingBenchmarks
 {
+    private static readonly PdfReader Reader = new();
+
     private byte[] _document = [];
 
     [GlobalSetup]
@@ -29,14 +31,14 @@ public class FreeRowSettlingBenchmarks
     [Benchmark(Baseline = true, Description = "Open a classic file with free rows")]
     public int Open()
     {
-        using var document = PdfDocument.Open(_document);
+        using var document = Reader.Open(_document);
         return document.Diagnostics.Count;
     }
 
     [Benchmark(Description = "Open it and settle its index")]
     public int OpenAndSettle()
     {
-        using var document = PdfDocument.Open(_document);
+        using var document = Reader.Open(_document);
         document.Reader.SettleIndex();
         return document.Diagnostics.Count;
     }

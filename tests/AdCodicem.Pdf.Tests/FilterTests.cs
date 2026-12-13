@@ -267,7 +267,7 @@ public class FilterTests
                 Convert.ToHexString(Compress("Hello"u8.ToArray())) + ">")
             .BuildClassic(rootNumber: 1);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var decoded = document.GetObject(new PdfObjectId(3)).AsStream().Required().Decode(document.Diagnostics);
 
         Text(decoded).Should().Be("Hello");
@@ -986,7 +986,7 @@ public class FilterTests
 
         (string Code, string? Message)[] Reports(PdfReaderLimits limits)
         {
-            using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+            using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
             document.GetObject(new PdfObjectId(3)).AsStream().Required().Decode(document.Diagnostics);
             return [.. document.Diagnostics.Select(d => (d.Code, d.Code == PdfDiagnosticCodes.FilterFailed ? d.Message : null))];
         }
@@ -1007,7 +1007,7 @@ public class FilterTests
             .WithObject(12, "<< /Predictor 12 /Columns 4 >>")
             .BuildWithXRefStream(rootNumber: 1, compressedObjects: [12], compressObjectStream: true);
         var source = new RecordingSource(file);
-        using var document = PdfDocument.Open(source, PdfReaderOptions.Default, ownsSource: true);
+        using var document = new PdfReader().Open(source, ownsSource: true);
         var stream = document.GetObject(new PdfObjectId(5)).AsStream().Required();
         source.Reads.Clear();
 
@@ -1123,7 +1123,7 @@ public class FilterTests
             .WithObject(2, "<< /Type /Pages /Kids [] /Count 0 >>")
             .Stream(3, "/Filter [/ASCIIHexDecode /FlateDecode] /DecodeParms [null << /Predictor 12 /Colors 2147483647 /BitsPerComponent 16 >>]", hex)
             .BuildClassic(rootNumber: 1);
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxStreamLength = 100 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxStreamLength = 100 } }).Open(file);
 
         var decoded = document.GetObject(new PdfObjectId(3)).AsStream().Required().Decode(document.Diagnostics);
 
@@ -1230,7 +1230,7 @@ public class FilterTests
         var text = Encoding.Latin1.GetString(file);
         file = Encoding.Latin1.GetBytes(encrypted ? text.Replace("/Root 1 0 R >>", "/Root 1 0 R /Encrypt 9 0 R >>", StringComparison.Ordinal) : text);
 
-        using var document = PdfDocument.Open(file, PdfReaderOptions.Default with { ThrowOnEncrypted = false });
+        using var document = new PdfReader(PdfReaderOptions.Default with { ThrowOnEncrypted = false }).Open(file);
         var stream = document.GetObject(new PdfObjectId(3)).AsStream().Required();
         var decoded = stream.Decode(document.Diagnostics);
 
@@ -1376,7 +1376,7 @@ public class FilterTests
             .WithObject(4, "7")
             .BuildClassic(rootNumber: 1);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var stream = document.GetObject(new PdfObjectId(3)).AsStream().Required();
         var decoded = stream.Decode(document.Diagnostics);
 
@@ -1401,7 +1401,7 @@ public class FilterTests
             .WithObject(4, "null")
             .BuildClassic(rootNumber: 1);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var decoded = document.GetObject(new PdfObjectId(3)).AsStream().Required().Decode(document.Diagnostics);
 
         Text(decoded).Should().Be("plain");
@@ -1425,7 +1425,7 @@ public class FilterTests
             .Stream(3, $"/Filter [/ASCIIHexDecode {element} /FlateDecode /ASCIIHexDecode]", "706C61696E>")
             .BuildClassic(rootNumber: 1);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var stream = document.GetObject(new PdfObjectId(3)).AsStream().Required();
         var decoded = stream.Decode(document.Diagnostics);
 
@@ -1686,7 +1686,7 @@ public class FilterTests
         var at = text.IndexOf("/Filter /FlateDecode", text.IndexOf(type, StringComparison.Ordinal), StringComparison.Ordinal);
         file = Encoding.Latin1.GetBytes(string.Concat(text.AsSpan(0, at), "/Filter /Fl         ", text.AsSpan(at + 20)));
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.GetObject(new PdfObjectId(3)).AsDictionary().Required().IsOfType(PdfName.Page).Should().BeTrue();
         document.WasRepaired.Should().BeFalse();

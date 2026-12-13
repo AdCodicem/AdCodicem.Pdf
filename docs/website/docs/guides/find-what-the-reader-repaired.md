@@ -15,7 +15,7 @@ act on it. It assumes you can open a document; if not, start with the
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 
-using var document = PdfDocument.Open("received-from-supplier.pdf");
+using var document = new PdfReader().Open("received-from-supplier.pdf");
 
 if (document.WasRepaired)
 {

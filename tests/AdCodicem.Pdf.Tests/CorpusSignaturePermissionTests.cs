@@ -20,7 +20,7 @@ public sealed class CorpusSignaturePermissionTests
         Assert.SkipWhen(
             entry.Expect.IsUnsupportedIn(nameof(Each_signature_declares_the_permissions_pyhanko_reads)),
             $"{entry.Name}: {entry.Expect.Unsupported}");
-        using var document = PdfDocument.Open(Corpus.PathOf(file), CorpusReadingTests.OptionsFor(entry) with { ThrowOnEncrypted = false });
+        using var document = new PdfReader(CorpusReadingTests.OptionsFor(entry) with { ThrowOnEncrypted = false }).Open(Corpus.PathOf(file));
 
         var ours = document.GetSignatures(cancellationToken: TestContext.Current.CancellationToken).ToList();
 

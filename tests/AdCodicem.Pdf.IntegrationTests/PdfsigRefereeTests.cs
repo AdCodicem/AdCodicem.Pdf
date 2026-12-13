@@ -75,7 +75,7 @@ public class PdfsigRefereeTests(RefereeContainer referee, RefereeOutput output)
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
 
         var signatures = await _pdfsig.VerifyAsync(file);
-        using var document = PdfDocument.Open(Corpus.PathOf(file), cancellationToken: TestContext.Current.CancellationToken);
+        using var document = new PdfReader().Open(Corpus.PathOf(file), cancellationToken: TestContext.Current.CancellationToken);
 
         // pdfsig reads the fields' signatures, not /Perms's usage rights; each range as its first byte and the byte past it.
         var ours = document.GetSignatures(cancellationToken: TestContext.Current.CancellationToken).Where(signature => signature.Kind != PdfSignatureKind.UsageRights).ToList();

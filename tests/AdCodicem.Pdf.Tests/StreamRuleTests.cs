@@ -90,7 +90,7 @@ public class StreamRuleTests
     [InlineData("  \r")]
     public void White_space_after_the_stream_keyword_that_the_length_proves_no_data_is_a_repair_and_a_warning(string afterKeyword)
     {
-        using var document = PdfDocument.Open(WithContent("<< /Length 5 >>\nstream" + afterKeyword + Content + "\nendstream"));
+        using var document = new PdfReader().Open(WithContent("<< /Length 5 >>\nstream" + afterKeyword + Content + "\nendstream"));
         var report = new PdfValidator().Validate(document);
 
         var finding = Single(report, PdfValidationRuleIds.StreamKeywordEolWrong);
@@ -115,7 +115,7 @@ public class StreamRuleTests
     {
         // A length that fits from past the end of line no better, or that counts the white space in, leaves the data where
         // the keyword ends, as one a regular byte follows does.
-        using var document = PdfDocument.Open(WithContent(start + Content + "\nendstream"));
+        using var document = new PdfReader().Open(WithContent(start + Content + "\nendstream"));
         var report = new PdfValidator().Validate(document);
 
         report.Contains(PdfValidationRuleIds.StreamKeywordEolWrong).Should().BeFalse(Describe(report));
@@ -139,7 +139,7 @@ public class StreamRuleTests
     {
         // The file ends inside the run, or on the carriage return after it: no end of line follows to start data past.
         var bytes = PdfTemplate.Build(PdfTemplate.SoundEndingWith("4 0 obj\n<< /Length 5 >>\n" + tail));
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         var report = new PdfValidator().Validate(document);
 
@@ -180,7 +180,7 @@ public class StreamRuleTests
         }
 
         file.Table(5 + Others, rows, "/Size " + (5 + Others).ToString(System.Globalization.CultureInfo.InvariantCulture) + " /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { ObjectCacheCapacity = 0 });
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 0 }).Open(file.Bytes);
 
         for (var read = 0; read < 3; read++)
         {
@@ -208,8 +208,8 @@ public class StreamRuleTests
         rows[5] = file.Object(5, "5 (" + new string('x', 1100) + ")");
         file.Table(6, rows, "/Size 6 /Root 1 0 R");
 
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } });
-        using var whole = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } }).Open(file.Bytes);
+        using var whole = new PdfReader().Open(file.Bytes);
         var report = new PdfValidator().Validate(document);
         var wholeReport = new PdfValidator().Validate(whole);
 
@@ -275,7 +275,7 @@ public class StreamRuleTests
 
         var dataStart = Encoding.Latin1.GetString(whole).IndexOf(stream + " 0 obj", StringComparison.Ordinal);
         dataStart = Encoding.Latin1.GetString(whole).IndexOf("stream\n", dataStart, StringComparison.Ordinal) + "stream\n".Length;
-        using var document = PdfDocument.Open(whole.AsSpan(0, dataStart + 20).ToArray());
+        using var document = new PdfReader().Open(whole.AsSpan(0, dataStart + 20).ToArray());
 
         if (readFirst)
         {
@@ -328,7 +328,7 @@ public class StreamRuleTests
         }
 
         file.Raw("startxref\n5\n%%EOF\n");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var report = new PdfValidator().Validate(document);
 
         document.WasRepaired.Should().BeTrue();
@@ -348,7 +348,7 @@ public class StreamRuleTests
             + "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"
             + "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> >>\nendobj\n"
             + "5 0 obj\n<< /Type /ObjStm /N 2 /First 9 /Length " + Members.Length.ToString(System.Globalization.CultureInfo.InvariantCulture) + " >>\nstream\n" + Members + "\nendstream\nendobj\n";
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text));
+        using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(text));
 
         // The orphan rule reads every object the rebuilt index holds, the member among them.
         WithoutOrphanRule.Validator.Validate(document);
@@ -425,7 +425,7 @@ public class StreamRuleTests
             : file.CrossReferenceStream(4, 5, regular, "/Root 1 0 R /Length 30", length: false);
         file.Table(5, rows, "/Size 5 /Root 1 0 R /Prev " + (stream + shift).ToString(System.Globalization.CultureInfo.InvariantCulture));
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var report = new PdfValidator().Validate(document);
 
         document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefOffsetAdjusted);
@@ -577,7 +577,7 @@ public class StreamRuleTests
         file.Table(8, rows, "/Size 8 /Root 1 0 R");
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = 5000 } };
 
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
         var report = new PdfValidator().Validate(document);
 
         Single(report, PdfValidationRuleIds.StreamCheckedInPart).Message.Should().MatchRegex(
@@ -586,7 +586,7 @@ public class StreamRuleTests
             .Which.Message.Should().EndWith("Raise PdfReaderLimits.MaxContentCheckLength to read past it.");
 
         var throwing = options with { ThrowOnLimit = true };
-        using var strict = PdfDocument.Open(file.Bytes, throwing);
+        using var strict = new PdfReader(throwing).Open(file.Bytes);
         var thrown = FluentActions.Invoking(() => new PdfValidator().Validate(strict)).Should().Throw<PdfLimitExceededException>().Which;
         thrown.Code.Should().Be(PdfDiagnosticCodes.LimitContentCheck);
         thrown.LimitName.Should().Be(nameof(PdfReaderLimits.MaxContentCheckLength));
@@ -609,7 +609,7 @@ public class StreamRuleTests
         file.Table(6, rows, "/Size 6 /Root 1 0 R");
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = 50_000 } };
 
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
         var report = new PdfValidator().Validate(document);
 
         report.Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleIds.StreamCheckedInPart && finding.Message.Contains("from object 5 0 on", StringComparison.Ordinal), Describe(report));
@@ -636,7 +636,7 @@ public class StreamRuleTests
         file.Table(7, rows, "/Size 7 /Root 1 0 R");
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = bound, MaxStreamLength = maxStreamLength } };
 
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
         var report = new PdfValidator().Validate(document);
 
         var notChecked = report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.StreamCheckedInPart && finding.Message.StartsWith("The content rules", StringComparison.Ordinal)).ToList();
@@ -663,7 +663,7 @@ public class StreamRuleTests
         file.Table(6, rows, "/Size 6 /Root 1 0 R");
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = 1000 } };
 
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
 
         Single(new PdfValidator().Validate(document), PdfValidationRuleIds.StreamCheckedInPart).Message.Should().Contain("the 1 stream from object 5 0 on");
     }
@@ -767,7 +767,7 @@ public class StreamRuleTests
         data[^1] ^= 0xFF;
         var file = WithContent("<< /Filter /FlateDecode /Length " + data.Length + " >>\nstream\n" + Encoding.Latin1.GetString(data) + "\nendstream");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var report = new PdfValidator(new PdfValidatorOptions { IncludeContentRules = false }).Validate(document);
 
         report.Findings.Should().BeEmpty();
@@ -795,7 +795,7 @@ public class StreamRuleTests
         rows[5] = file.Object(5, "<< /Filter /Standard /V 1 /R 2 /O <00> /U <00> /P -4 >>");
         file.Table(6, rows, "/Size 6 /Root 1 0 R /Encrypt 5 0 R /ID [<01> <01>]");
 
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { ThrowOnEncrypted = false });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnEncrypted = false }).Open(file.Bytes);
         var report = new PdfValidator().Validate(document);
 
         report.Contains(PdfValidationRuleIds.StreamDataMalformed).Should().BeFalse(Describe(report));
@@ -912,7 +912,7 @@ public class StreamRuleTests
 
     private static PdfValidationReport Validate(byte[] file, PdfReaderOptions? options = null)
     {
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
         return new PdfValidator().Validate(document);
     }
 }

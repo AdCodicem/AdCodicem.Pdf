@@ -25,7 +25,7 @@ public sealed class OutputVersionTests
     [InlineData("2.0", PdfOutputVersion.Pdf20, "2.0")]
     public void The_version_written_is_the_one_chosen_or_the_one_the_document_declares(string header, PdfOutputVersion? choice, string written)
     {
-        using var document = PdfDocument.Open(Minimal().BuildClassic(1, version: header));
+        using var document = new PdfReader().Open(Minimal().BuildClassic(1, version: header));
         var output = new MemoryStream();
 
         var result = document.Save(output, new PdfSaveOptions { Version = choice });
@@ -33,14 +33,14 @@ public sealed class OutputVersionTests
         result.Version.Should().Be(written);
         Text(output).Should().StartWith($"%PDF-{written}\n");
         result.Diagnostics.Should().BeEmpty("neither a raise nor an unknown version was met");
-        using var rewritten = PdfDocument.Open(output.ToArray());
+        using var rewritten = new PdfReader().Open(output.ToArray());
         rewritten.Version.Should().Be(written);
     }
 
     [Fact]
     public void A_document_is_never_written_below_the_version_it_declares()
     {
-        using var document = PdfDocument.Open(Minimal().BuildClassic(1, version: "2.0"));
+        using var document = new PdfReader().Open(Minimal().BuildClassic(1, version: "2.0"));
 
         var result = document.Save(new MemoryStream(), new PdfSaveOptions { Version = PdfOutputVersion.Pdf17 });
 
@@ -54,7 +54,7 @@ public sealed class OutputVersionTests
     [Fact]
     public void A_catalog_version_later_than_the_header_is_the_version_declared_and_stays()
     {
-        using var document = PdfDocument.Open(Minimal("/Version /1.6").BuildClassic(1, version: "1.4"));
+        using var document = new PdfReader().Open(Minimal("/Version /1.6").BuildClassic(1, version: "1.4"));
         var output = new MemoryStream();
 
         var result = document.Save(output);
@@ -73,7 +73,7 @@ public sealed class OutputVersionTests
     [InlineData("x", "1.7", "The document declares no version — its header names none, nor its catalog —: it was written as a new document is, in 1.7.")]
     public void A_version_iso_32000_does_not_define_is_read_as_the_nearest_one_and_reported(string header, string written, string message)
     {
-        using var document = PdfDocument.Open(Minimal().BuildClassic(1, version: header));
+        using var document = new PdfReader().Open(Minimal().BuildClassic(1, version: header));
         var output = new MemoryStream();
 
         var result = document.Save(output);
@@ -89,7 +89,7 @@ public sealed class OutputVersionTests
     [Fact]
     public void A_version_iso_32000_does_not_define_is_no_floor_above_the_one_chosen()
     {
-        using var document = PdfDocument.Open(Minimal().BuildClassic(1, version: "1.8"));
+        using var document = new PdfReader().Open(Minimal().BuildClassic(1, version: "1.8"));
 
         var result = document.Save(new MemoryStream(), new PdfSaveOptions { Version = PdfOutputVersion.Pdf20 });
 
@@ -102,7 +102,7 @@ public sealed class OutputVersionTests
     [InlineData("3.0", "2.0", "2.0")]
     public void A_catalog_version_iso_32000_does_not_define_is_removed_once_read_as_the_version_written(string catalogVersion, string header, string written)
     {
-        using var document = PdfDocument.Open(Minimal($"/Version /{catalogVersion}").BuildClassic(1, version: header));
+        using var document = new PdfReader().Open(Minimal($"/Version /{catalogVersion}").BuildClassic(1, version: header));
         var output = new MemoryStream();
 
         var result = document.Save(output);
@@ -110,7 +110,7 @@ public sealed class OutputVersionTests
         result.Version.Should().Be(written);
         result.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCodes.WriteVersionUnknown, PdfDiagnosticCodes.WriteCatalogVersionDropped);
         result.Diagnostics[1].Message.Should().Be($"The catalog's /Version {catalogVersion} names a version ISO 32000 does not define, which the save read as the {written} the header names: it was removed.");
-        using var rewritten = PdfDocument.Open(output.ToArray());
+        using var rewritten = new PdfReader().Open(output.ToArray());
         rewritten.Catalog!.ContainsKey(PdfName.Version).Should().BeFalse();
         rewritten.Version.Should().Be(written);
     }
@@ -121,7 +121,7 @@ public sealed class OutputVersionTests
     [InlineData("1.8", "1.7", 2)]
     public void A_catalog_version_is_the_version_declared_when_the_header_names_none(string catalogVersion, string written, int unknown)
     {
-        using var document = PdfDocument.Open(Minimal($"/Version /{catalogVersion}").BuildClassic(1, version: "x"));
+        using var document = new PdfReader().Open(Minimal($"/Version /{catalogVersion}").BuildClassic(1, version: "x"));
         var output = new MemoryStream();
 
         var result = document.Save(output);
@@ -129,7 +129,7 @@ public sealed class OutputVersionTests
         result.Version.Should().Be(written);
         result.Diagnostics.Count(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteVersionUnknown).Should().Be(unknown);
         result.Diagnostics[0].Message.Should().Be($"The document's header names no version: the {catalogVersion} its catalog's /Version names was taken.");
-        using var rewritten = PdfDocument.Open(output.ToArray());
+        using var rewritten = new PdfReader().Open(output.ToArray());
         rewritten.Version.Should().Be(written, "a document is never written below the version its catalog declares");
     }
 
@@ -143,7 +143,7 @@ public sealed class OutputVersionTests
     [InlineData("9.9", "x", "2.0", new[] { PdfDiagnosticCodes.WriteVersionUnknown, PdfDiagnosticCodes.WriteVersionUnknown, PdfDiagnosticCodes.WriteCatalogVersionDropped })]
     public void Only_a_catalog_version_written_as_one_digit_a_period_and_one_digit_is_a_declared_version(string catalogVersion, string header, string written, string[] codes)
     {
-        using var document = PdfDocument.Open(Minimal($"/Version /{catalogVersion}").BuildClassic(1, version: header));
+        using var document = new PdfReader().Open(Minimal($"/Version /{catalogVersion}").BuildClassic(1, version: header));
 
         var result = document.Save(new MemoryStream());
 
@@ -154,7 +154,7 @@ public sealed class OutputVersionTests
     [Fact]
     public void A_catalog_version_lower_than_the_header_is_removed_as_a_lower_one()
     {
-        using var document = PdfDocument.Open(Minimal("/Version /1.4").BuildClassic(1, version: "1.7"));
+        using var document = new PdfReader().Open(Minimal("/Version /1.4").BuildClassic(1, version: "1.7"));
 
         var result = document.Save(new MemoryStream());
 
@@ -166,7 +166,7 @@ public sealed class OutputVersionTests
     [Fact]
     public void A_catalog_version_the_caller_raised_is_the_version_declared()
     {
-        using var document = PdfDocument.Open(Minimal().BuildClassic(1, version: "1.4"));
+        using var document = new PdfReader().Open(Minimal().BuildClassic(1, version: "1.4"));
         var catalog = document.Catalog!.Clone();
         catalog.Set(PdfName.Version, PdfName.Get("2.0"));
         document.SetObject(new PdfObjectId(1, 0), catalog);
@@ -183,7 +183,7 @@ public sealed class OutputVersionTests
     public void A_developer_extension_raises_the_version_to_its_base_version_and_is_written_as_read()
     {
         const string Extensions = "/Extensions << /ADBE << /BaseVersion /1.7 /ExtensionLevel 3 >> >>";
-        using var document = PdfDocument.Open(Minimal(Extensions).BuildClassic(1, version: "1.4"));
+        using var document = new PdfReader().Open(Minimal(Extensions).BuildClassic(1, version: "1.4"));
         var output = new MemoryStream();
 
         var result = document.Save(output);
@@ -198,7 +198,7 @@ public sealed class OutputVersionTests
     [Fact]
     public void A_developer_extension_on_a_version_below_the_one_chosen_raises_nothing()
     {
-        using var document = PdfDocument.Open(Minimal("/Extensions << /ADBE << /BaseVersion /1.7 /ExtensionLevel 8 >> >>").BuildClassic(1, version: "1.4"));
+        using var document = new PdfReader().Open(Minimal("/Extensions << /ADBE << /BaseVersion /1.7 /ExtensionLevel 8 >> >>").BuildClassic(1, version: "1.4"));
 
         var result = document.Save(new MemoryStream(), new PdfSaveOptions { Version = PdfOutputVersion.Pdf20 });
 
@@ -212,7 +212,7 @@ public sealed class OutputVersionTests
     [InlineData("/ISO_ [<< /BaseVersion /1.7 /ExtensionLevel 32003 >>]", "32003")]
     public void An_iso_developer_extension_raises_the_version_to_2_0(string entry, string level)
     {
-        using var document = PdfDocument.Open(Minimal($"/Extensions << {entry} >>").BuildClassic(1, version: "1.7"));
+        using var document = new PdfReader().Open(Minimal($"/Extensions << {entry} >>").BuildClassic(1, version: "1.7"));
 
         var result = document.Save(new MemoryStream(), new PdfSaveOptions { Version = PdfOutputVersion.Pdf17 });
 
@@ -236,7 +236,7 @@ public sealed class OutputVersionTests
     public void Only_a_well_formed_developer_extension_sets_a_minimum_and_a_base_version_is_read_as_a_declared_one(string entry, string written)
     {
         var bytes = Minimal($"/Extensions << {entry} >>").WithObject(4, "<< /BaseVersion /1.7 /ExtensionLevel 5 >>").BuildClassic(1, version: "1.4");
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var output = new MemoryStream();
 
         var result = document.Save(output);
@@ -244,14 +244,14 @@ public sealed class OutputVersionTests
         result.Version.Should().Be(written);
         result.Diagnostics.Count(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteVersionRaised).Should().Be(written == "1.4" ? 0 : 1);
         result.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteVersionUnknown, "a base version is not the version the document declares");
-        using var rewritten = PdfDocument.Open(output.ToArray());
+        using var rewritten = new PdfReader().Open(output.ToArray());
         rewritten.Catalog.GetDictionary(PdfName.Get("Extensions")).Should().NotBeNull("the entry is written as read, whatever it holds");
     }
 
     [Fact]
     public void The_cause_of_the_raise_is_the_first_row_that_needs_the_version_written()
     {
-        using var document = PdfDocument.Open(Minimal("/Extensions << /ADBE << /BaseVersion /1.7 /ExtensionLevel 3 >> /XYZ_ << /BaseVersion /1.7 /ExtensionLevel 1 >> >>").BuildClassic(1, version: "1.4"));
+        using var document = new PdfReader().Open(Minimal("/Extensions << /ADBE << /BaseVersion /1.7 /ExtensionLevel 3 >> /XYZ_ << /BaseVersion /1.7 /ExtensionLevel 1 >> >>").BuildClassic(1, version: "1.4"));
         var diagnostics = new PdfDiagnostics();
 
         PdfVersionRequirements.Resolve(document, null, crossReferenceStreams: true, diagnostics).Should().Be(17);
@@ -262,7 +262,7 @@ public sealed class OutputVersionTests
     [Fact]
     public void A_cross_reference_stream_the_save_writes_needs_1_5()
     {
-        using var document = PdfDocument.Open(Minimal().BuildClassic(1, version: "1.4"));
+        using var document = new PdfReader().Open(Minimal().BuildClassic(1, version: "1.4"));
         var diagnostics = new PdfDiagnostics();
 
         PdfVersionRequirements.Resolve(document, null, crossReferenceStreams: true, diagnostics).Should().Be(PdfVersionRequirements.CrossReferenceStream);
@@ -274,7 +274,7 @@ public sealed class OutputVersionTests
     [Fact]
     public void A_utf8_text_string_the_caller_set_raises_the_version_to_2_0()
     {
-        using var document = PdfDocument.Open(Minimal().BuildClassic(1, version: "1.7"));
+        using var document = new PdfReader().Open(Minimal().BuildClassic(1, version: "1.7"));
         var info = new PdfDictionary();
         var nested = new PdfDictionary();
         nested.Set(Title, new PdfString(Utf8("Événement")));
@@ -296,7 +296,7 @@ public sealed class OutputVersionTests
     [Fact]
     public void A_utf8_text_string_in_a_stream_dictionary_the_caller_set_raises_the_version_to_2_0()
     {
-        using var document = PdfDocument.Open(Minimal().BuildClassic(1, version: "1.7"));
+        using var document = new PdfReader().Open(Minimal().BuildClassic(1, version: "1.7"));
         var dictionary = new PdfDictionary();
         dictionary.Set(Title, new PdfString(Utf8("é")));
         _ = document.AddObject(new PdfStream(dictionary, PdfStreamData.FromMemory("abc"u8.ToArray())));
@@ -307,7 +307,7 @@ public sealed class OutputVersionTests
     [Fact]
     public void A_text_string_the_caller_set_in_another_encoding_or_a_reference_raises_nothing()
     {
-        using var document = PdfDocument.Open(Minimal().BuildClassic(1, version: "1.7"));
+        using var document = new PdfReader().Open(Minimal().BuildClassic(1, version: "1.7"));
         var info = new PdfDictionary();
         info.Set(Title, PdfString.FromText("Événement ☃"));
         info.Set(PdfName.Get("Short"), new PdfString(new byte[] { 0xEF, 0xBB }));
@@ -324,7 +324,7 @@ public sealed class OutputVersionTests
     [Fact(Timeout = 60_000)]
     public async Task An_array_the_caller_set_that_holds_itself_is_walked_once()
     {
-        using var document = PdfDocument.Open(Minimal().BuildClassic(1, version: "1.7"));
+        using var document = new PdfReader().Open(Minimal().BuildClassic(1, version: "1.7"));
         var array = new PdfArray();
         array.Add(PdfString.FromText("plain"));
         array.Add(array);
@@ -339,7 +339,7 @@ public sealed class OutputVersionTests
     public void A_utf8_text_string_the_file_holds_is_written_as_read_and_raises_nothing()
     {
         var bytes = Minimal().WithObject(4, "<< /Title <EFBBBFC3A9> >>").BuildClassic(1, version: "1.7", trailerEntries: "/Info 4 0 R");
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var output = new MemoryStream();
 
         var result = document.Save(output);

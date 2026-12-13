@@ -431,7 +431,7 @@ The exception comes from whichever operation reaches the limit:
 
 | Operation | When |
 |---|---|
-| `PdfDocument.Open` | While it indexes the file and reads its catalog, the search for one included: once that search ends, at the first limit it reached — `MaxObjectStreamDecodePasses` among them —, the index rebuilt first where it found none |
+| `PdfReader.Open` | While it indexes the file and reads its catalog, the search for one included: once that search ends, at the first limit it reached — `MaxObjectStreamDecodePasses` among them —, the index rebuilt first where it found none |
 | `GetObject`, or resolving a reference | When an object is too long, or the object stream that holds it runs past `MaxStreamLength`, decodes too far or names too many filters; when the read rebuilds the index, at any limit the rebuild reaches, once the rebuild is finished — the first reached: a limit the rebuild's scan reaches before the read's own, the read's own before one finishing the rebuild reaches; and each time it looks up an object the index lacks where a limit may have left it out — a full index, or a rebuild's scan that `MaxRebuildReadPasses` kept from data holding a header, or that left a header out under `MaxObjectLength` ([#432](https://github.com/AdCodicem/AdCodicem.Pdf/issues/432)) —; and when the search near its entry's offset reaches past the places the scan it asks for keeps |
 | `GetRawBytes` | When the stream's data runs past `MaxStreamLength`, each time it is read |
 | `Decode` | When a stream's data runs past `MaxStreamLength`, the stream decodes too far, its decoding reaches the filter past `MaxFilterChainLength`, or loading a value the filters read — the `/Filter` entry, a filter's parameters — reaches a limit, as resolving a reference does |

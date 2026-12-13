@@ -89,7 +89,7 @@ public sealed class CrossReferenceOutputTests
     [Fact]
     public void Object_streams_asked_with_a_table_are_refused_before_anything_is_written()
     {
-        using var document = PdfDocument.Open(Minimal().BuildClassic(1));
+        using var document = new PdfReader().Open(Minimal().BuildClassic(1));
         var output = new MemoryStream();
 
         FluentActions.Invoking(() => document.Save(output, new PdfSaveOptions { CrossReference = PdfCrossReferenceFormat.Table, ObjectStreams = PdfObjectStreamMode.Generate }))
@@ -327,7 +327,7 @@ public sealed class CrossReferenceOutputTests
 
         foreach (var format in (PdfCrossReferenceFormat[])[PdfCrossReferenceFormat.Table, PdfCrossReferenceFormat.Auto])
         {
-            using var document = PdfDocument.Open(file);
+            using var document = new PdfReader().Open(file);
             var before = GC.GetAllocatedBytesForCurrentThread();
             var result = document.Save(Stream.Null, new PdfSaveOptions { CrossReference = format });
             var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
@@ -377,7 +377,7 @@ public sealed class CrossReferenceOutputTests
         Rewrite(bytes).Sections.Should().Be(XRefSectionKind.Table, "the claim is read under the default limits");
 
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 64 }, ThrowOnLimit = true };
-        using var document = PdfDocument.Open(bytes, options);
+        using var document = new PdfReader(options).Open(bytes);
 
         var result = document.Save(new MemoryStream());
 
@@ -436,11 +436,11 @@ public sealed class CrossReferenceOutputTests
             .WithObject(7, "<< /ByteRange [0 1 2 3] >>")
             .Stream(8, "", "0 0 m")
             .BuildWithXRefStream(1, compressedObjects: [2, 3]);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var output = new MemoryStream();
         _ = document.Save(output, new PdfSaveOptions { AllowInvalidatingSignatures = true });
 
-        using var written = PdfDocument.Open(output.ToArray());
+        using var written = new PdfReader().Open(output.ToArray());
         var field = (PdfReference)((PdfArray)((PdfDictionary)written.Catalog!.Get(PdfName.Get("AcroForm"))!)[PdfName.Get("Fields")]!)[0];
         var signature = (PdfReference)((PdfDictionary)written.GetObject(field.Id))[PdfName.Get("V")]!;
         var extra = (PdfArray)written.Catalog![PdfName.Get("Extra")]!;
@@ -457,12 +457,12 @@ public sealed class CrossReferenceOutputTests
     public void A_catalog_version_dropped_goes_into_an_object_stream_all_the_same()
     {
         var bytes = Minimal("/Version /1.4").BuildWithXRefStream(1, compressedObjects: [2, 3]);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var output = new MemoryStream();
         var result = document.Save(output);
 
         result.Diagnostics.Contains(PdfDiagnosticCodes.WriteCatalogVersionDropped).Should().BeTrue();
-        using var written = PdfDocument.Open(output.ToArray());
+        using var written = new PdfReader().Open(output.ToArray());
         written.Catalog!.ContainsKey(PdfName.Version).Should().BeFalse();
         Kind(written, ((PdfReference)written.Trailer.GetRaw(PdfName.Root)!).Id).Should().Be(XRefEntryKind.Compressed);
     }
@@ -474,11 +474,11 @@ public sealed class CrossReferenceOutputTests
             .WithObject(4, "<< /Length 5 0 R >>\nstream\n0 0 m\nendstream")
             .WithObject(5, "5")
             .BuildWithXRefStream(1, compressedObjects: [2, 3, 5]);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var output = new MemoryStream();
         _ = document.Save(output);
 
-        using var written = PdfDocument.Open(output.ToArray());
+        using var written = new PdfReader().Open(output.ToArray());
         var stream = (PdfStream)written.Catalog!.Get(PdfName.Get("Extra"))!;
         stream.Dictionary.GetRaw(PdfName.Length).Should().BeOfType<PdfInteger>().Which.Value.Should().Be(5);
         written.Diagnostics.Should().BeEmpty();
@@ -487,11 +487,11 @@ public sealed class CrossReferenceOutputTests
     /// <summary>Saves <paramref name="bytes"/> and reads back the kind of the output's one section and how many objects its object streams hold.</summary>
     private static (XRefSectionKind Sections, int Compressed, PdfSaveResult Result) Rewrite(byte[] bytes, PdfSaveOptions? options = null)
     {
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var output = new MemoryStream();
         var result = document.Save(output, options);
 
-        using var written = PdfDocument.Open(output.ToArray());
+        using var written = new PdfReader().Open(output.ToArray());
         written.Diagnostics.Should().BeEmpty();
         written.Reader.Structure.Sections.Should().ContainSingle();
 

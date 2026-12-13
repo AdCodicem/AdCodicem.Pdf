@@ -26,7 +26,7 @@ internal static class IncrementalOutput
     public static string Write(RefereeOutput output, string file, string prefix, out PdfSaveResult result)
     {
         var written = output.PathOf($"{prefix}-{file.Replace('/', '_')}");
-        using var document = PdfDocument.Open(Corpus.PathOf(file), CorpusOptions.For(Corpus.Get(file)));
+        using var document = new PdfReader(CorpusOptions.For(Corpus.Get(file))).Open(Corpus.PathOf(file));
         var info = document.Info?.Clone() ?? new PdfDictionary();
         info.Set(PdfName.Get("Title"), PdfString.FromText(Title));
         document.SetInfo(info);

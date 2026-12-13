@@ -9,5 +9,5 @@ internal interface IDocumentOpener
     /// <param name="path">The file, as the command line gave it.</param>
     /// <param name="allowEncrypted">Whether an encrypted file opens, for what can be read without decrypting it.</param>
     /// <exception cref="ToolInputException">The file is missing, cannot be read, is not a PDF, or is encrypted and not allowed.</exception>
-    PdfDocument Open(string path, bool allowEncrypted);
+    IPdfDocument Open(string path, bool allowEncrypted);
 }

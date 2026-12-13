@@ -19,6 +19,8 @@ namespace AdCodicem.Pdf.Benchmarks;
 [MemoryDiagnoser]
 public class RepairBenchmarks
 {
+    private static readonly PdfReader Reader = new();
+
     private static readonly PdfRepairer Conservative = new();
     private static readonly PdfRepairer Rebuild = new(new PdfRepairOptions { Mode = PdfRepairMode.Rebuild });
     private PdfDocument? _document;
@@ -31,7 +33,7 @@ public class RepairBenchmarks
     public void Setup()
     {
         var bytes = File.ReadAllBytes(Path.Combine(Corpus.Root, "documents", "stress", "reportlab-journal-1000-pages.pdf"));
-        _document = PdfDocument.Open(Damage == "intact" ? bytes : StartXRefWrong(bytes));
+        _document = Reader.Open(Damage == "intact" ? bytes : StartXRefWrong(bytes));
         _plan = Conservative.Analyze(_document);
     }
 

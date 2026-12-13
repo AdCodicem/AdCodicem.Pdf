@@ -59,7 +59,7 @@ internal sealed class InfoCommand(IDocumentOpener opener) : IToolCommand
         return ToolExitCode.Success;
     }
 
-    private static DocumentSummary Summarize(PdfDocument document, CancellationToken cancellationToken)
+    private static DocumentSummary Summarize(IPdfDocument document, CancellationToken cancellationToken)
     {
         var metadata = new List<(string Name, string Value)>();
 
@@ -197,7 +197,7 @@ internal sealed class InfoCommand(IDocumentOpener opener) : IToolCommand
         bool Encrypted,
         int Objects,
         IReadOnlyList<(string Name, string Value)> Metadata,
-        PdfRevisionHistory History,
+        IPdfRevisionHistory History,
         IReadOnlyList<PdfSignatureInfo> Signatures,
         bool Repaired,
         PdfDiagnostics Diagnostics);

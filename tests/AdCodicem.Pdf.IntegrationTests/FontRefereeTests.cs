@@ -53,7 +53,7 @@ public class FontRefereeTests(RefereeContainer referee)
         Assert.SkipWhen(exitCode != 0, $"pdffonts cannot read {file}");
 
         var listed = Parse(stdout);
-        using var document = PdfDocument.Open(Corpus.Read(entry.File), CorpusOptions.For(entry), cancellationToken: TestContext.Current.CancellationToken);
+        using var document = new PdfReader(CorpusOptions.For(entry)).Open(Corpus.Read(entry.File), cancellationToken: TestContext.Current.CancellationToken);
         var report = new PdfValidator(new PdfValidatorOptions { FindingCapacity = int.MaxValue, IncludeContentRules = false })
             .Validate(document, cancellationToken: TestContext.Current.CancellationToken);
 

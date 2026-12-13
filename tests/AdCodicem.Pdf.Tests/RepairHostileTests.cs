@@ -220,7 +220,7 @@ public sealed class RepairHostileTests
     public void A_plan_over_a_document_whose_every_object_is_damaged_answers_each_and_the_repair_ends_in_a_sound_file(PdfRepairMode mode)
     {
         var input = EveryObjectDamaged(DamagedPages);
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
         var output = new MemoryStream();
 
@@ -246,7 +246,7 @@ public sealed class RepairHostileTests
         allocated.Should().BeLessThan(DamagedAllocationPerObject * ((2 * DamagedPages) + 2), $"the repair ({mode}) allocates within its budget");
         time.Should().BeLessThan(DamagedTime, $"the repair ({mode}) stays within its time budget");
 
-        using var repaired = PdfDocument.Open(output.ToArray());
+        using var repaired = new PdfReader().Open(output.ToArray());
         repaired.WasRepaired.Should().BeFalse("the repaired file opens without repair");
         PageTreeWalk.Run(repaired).PageCount.Should().Be(DamagedPages);
         repairer.Analyze(repaired, cancellationToken: Token).Remedies.Should().BeEmpty("a repaired document needs no repair again");
@@ -257,7 +257,7 @@ public sealed class RepairHostileTests
     public void A_plan_over_thousands_of_objects_all_damaged_answers_the_findings_within_the_cap_and_holds_its_budgets(PdfRepairMode mode)
     {
         var input = EveryObjectDamaged(ManyDamagedPages);
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
         var output = new MemoryStream();
 
@@ -275,7 +275,7 @@ public sealed class RepairHostileTests
         allocated.Should().BeLessThan(ManyDamagedAllocationPerObject * ((2 * ManyDamagedPages) + 2), $"the repair ({mode}) allocates within its budget");
         time.Should().BeLessThan(ManyDamagedTime, $"the repair ({mode}) stays within its time budget");
 
-        using var repaired = PdfDocument.Open(output.ToArray());
+        using var repaired = new PdfReader().Open(output.ToArray());
         repaired.WasRepaired.Should().BeFalse("the repaired file opens without repair");
         PageTreeWalk.Run(repaired).PageCount.Should().Be(ManyDamagedPages);
     }
@@ -285,7 +285,7 @@ public sealed class RepairHostileTests
     public void A_page_tree_that_is_one_cycle_of_fifty_thousand_nodes_is_cut_where_it_closes_within_its_budgets(PdfRepairMode mode)
     {
         var input = OneCycle(CycleNodes);
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
         var output = new MemoryStream();
 
@@ -296,7 +296,7 @@ public sealed class RepairHostileTests
         allocated.Should().BeLessThan(CycleAllocationPerNode * CycleNodes, $"the repair ({mode}) allocates within its budget");
         time.Should().BeLessThan(CycleTime, $"the repair ({mode}) stays within its time budget");
 
-        using var repaired = PdfDocument.Open(output.ToArray());
+        using var repaired = new PdfReader().Open(output.ToArray());
         repaired.Catalog!.GetDictionary(PdfName.Pages)!.ContainsKey(PdfName.Parent).Should().BeFalse("the root names no parent");
         PageTreeWalk.Run(repaired).PageCount.Should().Be(0);
         repairer.Analyze(repaired, cancellationToken: Token).Remedies.Should().BeEmpty("a repaired document needs no repair again");
@@ -327,7 +327,7 @@ public sealed class RepairHostileTests
         try
         {
             using (var source = new OrphanedPagesSource(Orphans))
-            using (var document = PdfDocument.Open(source, null, ownsSource: false))
+            using (var document = new PdfReader().Open(source, ownsSource: false))
             using (var output = File.Create(path))
             {
                 var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
@@ -347,7 +347,7 @@ public sealed class RepairHostileTests
                 time.Should().BeLessThan(OrphanTime, $"the repair ({mode}) stays within its time budget");
             }
 
-            using var repaired = PdfDocument.Open(PdfFileSource.FromFile(path), null, ownsSource: true);
+            using var repaired = new PdfReader().Open(PdfFileSource.FromFile(path), ownsSource: true);
             repaired.WasRepaired.Should().BeFalse("the repaired file opens without repair");
             PageTreeWalk.Run(repaired).PageCount.Should().Be(Orphans + 1, "every orphan is attached beside the tree's one page");
             repaired.Catalog!.GetDictionary(PdfName.Pages)!.GetInteger(PdfName.Count).Should().Be(Orphans + 1);
@@ -362,7 +362,7 @@ public sealed class RepairHostileTests
     [MemberData(nameof(HeldOrphanCases))]
     public void Attaching_pages_again_holds_them_by_number_not_by_copy(bool lostRoot, PdfRepairMode mode)
     {
-        using var document = PdfDocument.Open(WithOrphans(HeldOrphans, lostRoot));
+        using var document = new PdfReader().Open(WithOrphans(HeldOrphans, lostRoot));
         var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
 
         var total = repairer.Apply(repairer.Analyze(document, cancellationToken: Token), Stream.Null, cancellationToken: Token).BytesWritten;
@@ -386,7 +386,7 @@ public sealed class RepairHostileTests
     [Fact]
     public void Writing_again_the_members_of_broken_object_streams_holds_them_by_number_not_by_copy()
     {
-        using var document = PdfDocument.Open(BrokenObjectStreams(BrokenStreams));
+        using var document = new PdfReader().Open(BrokenObjectStreams(BrokenStreams));
         var total = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), Stream.Null, cancellationToken: Token).BytesWritten;
         var plan = Conservative.Analyze(document, cancellationToken: Token);
         var before = CheckpointStream.Retained();
@@ -452,7 +452,7 @@ public sealed class RepairHostileTests
     {
         // The array holds as many items as there are pages, each of which names it: walked once a page that names it, its
         // items would be walked the square of the pages (#872).
-        using var document = PdfDocument.Open(SharedContents(pages, pastTheCap: false));
+        using var document = new PdfReader().Open(SharedContents(pages, pastTheCap: false));
         var monitor = default(OperationMonitor);
 
         var contents = LossAccounting.PageContents.Of(document, ref monitor);
@@ -480,7 +480,7 @@ public sealed class RepairHostileTests
             builder.WithObject(10 + index, "<< /Type /Page /Parent 4 0 R /MediaBox [0 0 200 200] /Resources << >> >>");
         }
 
-        using var document = PdfDocument.Open(builder.BuildClassic(1, trailerEntries: Id));
+        using var document = new PdfReader().Open(builder.BuildClassic(1, trailerEntries: Id));
         var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
         var plan = repairer.Analyze(document, cancellationToken: Token);
         var started = ThreadCpuTime.Used;
@@ -495,7 +495,7 @@ public sealed class RepairHostileTests
     [MemberData(nameof(Modes))]
     public void Orphans_under_a_deep_chain_of_nodes_of_a_later_generation_resolve_each_node_once(PdfRepairMode mode)
     {
-        using var document = PdfDocument.Open(GenerationOneChain(ChainNodes, ChainPages));
+        using var document = new PdfReader().Open(GenerationOneChain(ChainNodes, ChainPages));
         var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
         var plan = repairer.Analyze(document, cancellationToken: Token);
         var output = new MemoryStream();
@@ -505,7 +505,7 @@ public sealed class RepairHostileTests
 
         (ThreadCpuTime.Used - started).Should().BeLessThan(ChainTime, $"each node of the chain ({mode}) is resolved once a repair, whatever its generation");
         report.Applied.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree);
-        using var saved = PdfDocument.Open(output.ToArray());
+        using var saved = new PdfReader().Open(output.ToArray());
         var walk = PageTreeWalk.Run(saved);
         walk.PageCount.Should().Be(ChainPages + 1);
         saved.GetObject(walk.PageIndexes.Single(entry => entry.Value == ChainPages).Key).AsDictionary()!.GetInteger(PdfName.Rotate)
@@ -516,7 +516,7 @@ public sealed class RepairHostileTests
     [MemberData(nameof(HeldOrphanCases))]
     public void Values_that_weigh_given_by_many_nodes_are_held_by_number_not_by_copy(bool lostRoot, PdfRepairMode mode)
     {
-        using var document = PdfDocument.Open(UnderHeavyNodes(HeavyNodes, lostRoot));
+        using var document = new PdfReader().Open(UnderHeavyNodes(HeavyNodes, lostRoot));
         var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
 
         var total = repairer.Apply(repairer.Analyze(document, cancellationToken: Token), Stream.Null, cancellationToken: Token).BytesWritten;
@@ -554,7 +554,7 @@ public sealed class RepairHostileTests
         }
 
         var input = builder.BuildClassic(1, trailerEntries: Id);
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
 
         var plan = repairer.Analyze(document, cancellationToken: Token);
@@ -699,7 +699,7 @@ public sealed class RepairHostileTests
 
         for (var run = 0; run < 3; run++)
         {
-            using var document = PdfDocument.Open(input);
+            using var document = new PdfReader().Open(input);
             var (_, time, _) = Measured(() => repairer.Apply(repairer.Analyze(document, cancellationToken: Token), Stream.Null, cancellationToken: Token));
             fastest = time < fastest ? time : fastest;
         }

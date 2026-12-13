@@ -49,7 +49,7 @@ public class ReadOrderConvergenceTests
             [40] = ("<< /Length 7 0 R >>\nstream\nxx endstream yy\nendstream", null),
         };
         var file = ConvergenceShapes.StreamsAndMembers(objects, new() { [31] = (6, 0), [7] = (21, 0), [20] = (21, 1), [10] = (19, 0), [11] = (19, 1) });
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         new PdfValidator().Validate(document);
 
@@ -70,7 +70,7 @@ public class ReadOrderConvergenceTests
             [19] = (string.Create(CultureInfo.InvariantCulture, $"/Type /ObjStm /N 50 0 R /First {first} /Length @L"), Encoding.Latin1.GetBytes(members)),
         };
         var file = ConvergenceShapes.StreamsAndMembers(objects, new() { [60] = (21, 0), [50] = (60, 0), [10] = (19, 0), [11] = (19, 1) });
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var reader = document.Reader;
         reader.Index.TryGet(19, out var entry).Should().BeTrue();
 
@@ -147,7 +147,7 @@ public class ReadOrderConvergenceTests
         {
             // The walks' guard on decoding again, whose cut depends on what the reader kept before a walk, as its documentation
             // says, is lifted: the streams drawn here weigh a few bytes, and what a walk may decode again of them, with them.
-            using var document = PdfDocument.Open(file, new PdfReaderOptions { ObjectCacheCapacity = capacity, Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = int.MaxValue } });
+            using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = capacity, Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = int.MaxValue } }).Open(file);
 
             if (reads is null)
             {
@@ -165,7 +165,7 @@ public class ReadOrderConvergenceTests
 
     private static List<string> Findings(ConvergenceShape shape, Action<PdfDocument> before)
     {
-        using var document = PdfDocument.Open(shape.File, new PdfReaderOptions { Limits = shape.Limits, ObjectCacheCapacity = shape.CacheCapacity });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = shape.Limits, ObjectCacheCapacity = shape.CacheCapacity }).Open(shape.File);
         before(document);
         return [.. new PdfValidator().Validate(document).Findings.Select(finding => finding.ToString())];
     }

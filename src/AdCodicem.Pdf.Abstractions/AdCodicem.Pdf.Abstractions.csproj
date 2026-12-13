@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>AdCodicem.Pdf</RootNamespace>
+    <IsPackable>true</IsPackable>
+    <IsAotCompatible>true</IsAotCompatible>
+    <IsTrimmable>true</IsTrimmable>
+    <PackageId>AdCodicem.Pdf.Abstractions</PackageId>
+    <Description>The abstractions of AdCodicem.Pdf, with no dependencies: the service interfaces (IPdfReader, IPdfValidator, IPdfRepairer), IPdfDocument, the PDF object model, the options, reports and diagnostics. Reference it to depend on the services without their implementation, and AdCodicem.Pdf to use them. Previews carry no compatibility guarantee.</Description>
+    <PackageTags>pdf;pdf-reader;pdf-validation;abstractions;aot;trimming</PackageTags>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- ADR 64: the implementation adds to a document's diagnostics and guards a stream through members a caller never
+         needs. AdCodicem.Pdf depends on exactly this version, so the internals it reaches always match. -->
+    <InternalsVisibleTo Include="AdCodicem.Pdf" />
+    <InternalsVisibleTo Include="AdCodicem.Pdf.Tests" />
+    <InternalsVisibleTo Include="AdCodicem.Pdf.IntegrationTests" />
+    <InternalsVisibleTo Include="AdCodicem.Pdf.Benchmarks" />
+  </ItemGroup>
+
+</Project>

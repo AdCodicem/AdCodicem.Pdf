@@ -18,6 +18,8 @@ namespace AdCodicem.Pdf.Benchmarks.Comparison;
 [MemoryDiagnoser]
 public class OpenBenchmarks
 {
+    private static readonly AdCodicem.Pdf.Documents.PdfReader Reader = new();
+
     private byte[] _bytes = [];
 
     [ParamsSource(nameof(Documents))]
@@ -31,7 +33,7 @@ public class OpenBenchmarks
     [Benchmark(Baseline = true, Description = "AdCodicem.Pdf")]
     public long AdCodicem()
     {
-        using var document = PdfDocument.Open(_bytes);
+        using var document = Reader.Open(_bytes);
         return document.Catalog.GetDictionary(PdfName.Pages).GetInteger(PdfName.Count) ?? 0;
     }
 

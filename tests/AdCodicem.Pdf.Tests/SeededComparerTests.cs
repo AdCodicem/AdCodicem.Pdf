@@ -368,7 +368,7 @@ public class SeededComparerTests
         // the library reads no JSON.
         var violations = new List<string>();
 
-        foreach (var (method, built) in CompiledRules.TablesBuilt(typeof(SeededComparer).Assembly.GetTypes(), typeof(PdfName)))
+        foreach (var (method, built) in CompiledRules.TablesBuilt(LibraryTypes(), typeof(PdfName)))
         {
             violations.Add($"{method.DeclaringType!.FullName}.{method.Name}: {CompiledRules.Describe(built)}");
         }
@@ -386,7 +386,7 @@ public class SeededComparerTests
         // whichever tests ran before, and the reading still finds what the image holds. A method over a type
         // parameter is compiled for the type arguments it is given, which no reading of the library chooses, and is
         // left as it is.
-        var library = typeof(SeededComparer).Assembly.GetTypes();
+        var library = LibraryTypes();
 
         foreach (var type in library)
         {
@@ -972,6 +972,12 @@ public class SeededComparerTests
     /// Gets the samples of <paramref name="samples"/> the compiled reading refuses: a method by its name, a type nested in
     /// it by the type's.
     /// </summary>
+    /// <summary>
+    /// The types of the library's two assemblies: the abstractions, where PdfName interns its names, and the implementation
+    /// (ADR 64).
+    /// </summary>
+    private static Type[] LibraryTypes() => [.. typeof(PdfName).Assembly.GetTypes(), .. typeof(SeededComparer).Assembly.GetTypes()];
+
     private static List<string> Refused(Type samples) =>
         CompiledRules.TablesBuilt([samples, .. samples.GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic)])
             .Select(found => found.Method.DeclaringType == samples ? found.Method.Name : found.Method.DeclaringType!.Name.Split('`')[0])

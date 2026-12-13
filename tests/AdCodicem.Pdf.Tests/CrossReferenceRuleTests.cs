@@ -118,7 +118,7 @@ public class CrossReferenceRuleTests
         var row = string.Create(CultureInfo.InvariantCulture, $"{page:D10} 00000 n ");
         var written = string.Create(CultureInfo.InvariantCulture, $"{page} {generation} n").PadRight(row.Length);
         var file = Replace(sound, row, written);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         Single(new PdfValidator().Validate(document), PdfValidationRuleIds.XRefSectionMalformed).Message.Should().EndWith(
             $"is malformed: the row for object 3, at offset {PdfTemplate.OffsetOf(file, written)}, gives it generation {generation}, outside 0 to 65535.");
@@ -134,7 +134,7 @@ public class CrossReferenceRuleTests
         var sound = PdfTemplate.Build(PdfTemplate.Spread);
         var page = PdfTemplate.OffsetOf(sound, "\n3 0 obj") + 1;
         var row = string.Create(CultureInfo.InvariantCulture, $"{page:D10} 00000 n ");
-        using var document = PdfDocument.Open(Replace(sound, row, string.Create(CultureInfo.InvariantCulture, $"{page:D10} 65536 n ")));
+        using var document = new PdfReader().Open(Replace(sound, row, string.Create(CultureInfo.InvariantCulture, $"{page:D10} 65536 n ")));
 
         document.GetObject(new PdfObjectId(4)).Should().BeOfType<PdfString>();
         document.WasRepaired.Should().BeFalse();
@@ -258,7 +258,7 @@ public class CrossReferenceRuleTests
         // file's fault elsewhere (file.trailer-value-wrong); a subsection may end at the largest object number. Rows
         // numbered from 2147483642 index no catalog, which a rebuild then finds. Parameters no step reads, and what stands
         // past an image filter, are not followed, as decoding does not resolve them.
-        using var document = PdfDocument.Open(Replace(XRefStreamFile(), "/Size 6 /W [1 4 2]", layout));
+        using var document = new PdfReader().Open(Replace(XRefStreamFile(), "/Size 6 /W [1 4 2]", layout));
 
         new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.XRefSectionMalformed).Should().BeFalse();
         document.WasRepaired.Should().Be(repaired);
@@ -272,7 +272,7 @@ public class CrossReferenceRuleTests
         // make of the rows is unknown: the section is cut before them, and the chain it leaves with no section is
         // rebuilt, as a guard that leaves none rebuilds it.
         var layout = "/Size 6 /W [1 4 2] /Filter [" + string.Concat(Enumerable.Repeat("/Crypt ", 64)) + "1 0 R]";
-        using var document = PdfDocument.Open(Replace(XRefStreamFile(), "/Size 6 /W [1 4 2]", layout));
+        using var document = new PdfReader().Open(Replace(XRefStreamFile(), "/Size 6 /W [1 4 2]", layout));
 
         new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.XRefSectionMalformed).Should().BeFalse();
         document.Diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCodes.LimitFilterChain, PdfDiagnosticCodes.XRefRebuilt);
@@ -304,7 +304,7 @@ public class CrossReferenceRuleTests
         // nothing for it: a warning (ADR 45).
         var file = PdfTemplate.Build(PartialFiles.EmptyUpdate(subsections));
         var update = PdfTemplate.OffsetOf(file, "\nxref\n", 2) + 1;
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -415,7 +415,7 @@ public class CrossReferenceRuleTests
         };
         var file = Encoding.Latin1.GetBytes(string.Concat(sound.AsSpan(0, at), written, sound.AsSpan(at + 20)));
         var table = PdfTemplate.OffsetOf(file, "xref\n");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -457,7 +457,7 @@ public class CrossReferenceRuleTests
         var keyword = PdfTemplate.OffsetOf(file, "trailer") - table;
         keyword.Should().BeLessThan(PdfFileReader.XRefWindow);
         (rows < 10 || keyword + "trailer".Length > PdfFileReader.XRefWindow).Should().BeTrue("the trailer keyword runs past the first window");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -482,7 +482,7 @@ public class CrossReferenceRuleTests
         var file = Encoding.Latin1.GetBytes(sound[..table] + "xref\n" + subsections + "0 4\n" + odd + sound[sound.IndexOf("trailer", StringComparison.Ordinal)..]);
         var row = table + 5 + subsections.Length + 4 + 20;
         (row + 20 - table).Should().Be(PdfFileReader.XRefWindow, "the first window ends after the two carriage returns");
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 100 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 100 } }).Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -510,7 +510,7 @@ public class CrossReferenceRuleTests
         var file = Encoding.Latin1.GetBytes(string.Concat(sound.AsSpan(0, row + 18), endOfLine, sound.AsSpan(row + 20)));
         var table = PdfTemplate.OffsetOf(file, "xref\n");
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = (int)(row - table) + bytesOfTheRow } };
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -553,7 +553,7 @@ public class CrossReferenceRuleTests
         var stream = xrefStm is { } shift ? string.Create(CultureInfo.InvariantCulture, $" /XRefStm {older + shift}") : string.Empty;
         text.Append(CultureInfo.InvariantCulture, $"xref\n0 1\n0000000000 65535 f \n4 1\n{offsets[4]:D10} 00000 n \n");
         text.Append(CultureInfo.InvariantCulture, $"trailer\n<< /Size 5 /Root 1 0 R{stream} /Prev {older + prev} >>\nstartxref\n{update}\n%%EOF\n");
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text.ToString()));
+        using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(text.ToString()));
 
         var report = new PdfValidator().Validate(document);
 
@@ -575,7 +575,7 @@ public class CrossReferenceRuleTests
         // missing its trailer all the same, where it was said to hold the start of the keyword where a subsection should start.
         var file = PdfTemplate.Build(PartialFiles.CutUpdate("3 1\n{row:3}\n" + tail));
         var cut = PdfTemplate.OffsetOf(file, "\nxref\n", 3) + 1;
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var finding = new PdfValidator().Validate(document).Findings.Should().ContainSingle().Which;
 
@@ -632,7 +632,7 @@ public class CrossReferenceRuleTests
         // The reader says what makes every section it cannot read unreadable; the rule, given a record no file produces
         // that says nothing, ends its sentence where the reason would start.
         var file = PdfTemplate.Build(Updated);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var table = PdfTemplate.OffsetOf(file, "xref\n");
         document.Reader.Structure.Add(new XRefSectionRecord("/Prev", table, namedFrom: -1) { State = XRefSectionState.Malformed });
         var context = new ValidationContext(document, capacity: 16);
@@ -655,7 +655,7 @@ public class CrossReferenceRuleTests
         }
 
         var file = builder.BuildClassic(rootNumber: 1);
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = 2048 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = 2048 } }).Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -692,7 +692,7 @@ public class CrossReferenceRuleTests
         var table = file.Table(4, rows, "/Size 4 /Root 1 0 R");
         var bytes = Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(file.Bytes)
             .Replace(Invariant($"startxref\n{table}\n"), Invariant($"startxref\n{named}\n"), StringComparison.Ordinal));
-        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = maxLength } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = maxLength } }).Open(bytes);
 
         var section = document.Reader.Structure.Sections.Should().ContainSingle().Which;
         (section.State, section.Padding, section.CutByLimit).Should().Be((XRefSectionState.Read, spaces, maxLength < 123));
@@ -719,7 +719,7 @@ public class CrossReferenceRuleTests
     public void A_chain_a_limit_cut_says_the_older_sections_were_not_checked()
     {
         var file = PdfTemplate.Build(Updated);
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 1 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 1 } }).Open(file);
 
         var finding = Single(new PdfValidator().Validate(document), PdfValidationRuleIds.XRefCheckedInPart);
 
@@ -1043,7 +1043,7 @@ public class CrossReferenceRuleTests
         var (file, _, stream, _) = LostStreamFiles.ThreeRevisions(
             prev: "9 0 R", nine: "%" + new string('-', 2000) + "\n" + oldest.ToString(CultureInfo.InvariantCulture));
 
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } }).Open(file);
         var report = new PdfValidator().Validate(document);
 
         document.Reader.Structure.Sections.Should().HaveCount(2);
@@ -1217,8 +1217,8 @@ public class CrossReferenceRuleTests
         var table = PdfTemplate.OffsetOf(file, "\nxref\n", 2) + 1;
         var update = PdfTemplate.OffsetOf(file, "\nxref\n", 3) + 1;
         using var document = guarded
-            ? PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = 150 } })
-            : PdfDocument.Open(file);
+            ? new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = 150 } }).Open(file)
+            : new PdfReader().Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -1242,7 +1242,7 @@ public class CrossReferenceRuleTests
         // naming said the chain looks for what the /Prev names, and the finding said so too, though the guard kept the chain
         // from looking: it says the guard hides it, beside the guard's own finding (#156, #264).
         var (file, _, middle, newest) = NearbyFiles.ChainNamingTheSpacesBeforeTheMiddle(0, newestXRefStm: xrefStmShortBy);
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = maxSections } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = maxSections } }).Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -1260,7 +1260,7 @@ public class CrossReferenceRuleTests
         // that /Prev: what lies outside the file holds no section whatever the guard hid, which the finding says, as read
         // whole (#156).
         var (file, section) = StoppedSectionFiles.Stopped("/Prev 99999999 /XRefStm 99999999");
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 1 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 1 } }).Open(file);
 
         Single(new PdfValidator().Validate(document), PdfValidationRuleIds.XRefHybridStreamWrong).Message.Should().Be(string.Create(
             CultureInfo.InvariantCulture,
@@ -1295,7 +1295,7 @@ public class CrossReferenceRuleTests
             : links.Contains("{shifted}", StringComparison.Ordinal) ? shifted
             : links.Contains("{older}", StringComparison.Ordinal) ? PdfTemplate.OffsetOf(file, "xref\n")
             : 99999999;
-        using var document = guard is null ? PdfDocument.Open(file) : PdfDocument.Open(file, StoppedSectionFiles.Guard(guard));
+        using var document = guard is null ? new PdfReader().Open(file) : new PdfReader(StoppedSectionFiles.Guard(guard)).Open(file);
 
         var finding = Single(new PdfValidator().Validate(document), PdfValidationRuleIds.XRefHybridStreamWrong);
 
@@ -1320,7 +1320,7 @@ public class CrossReferenceRuleTests
             string.Create(CultureInfo.InvariantCulture, $"/XRefStm {named} >>"),
             string.Create(CultureInfo.InvariantCulture, $"/XRefStm {four - shortBy} >>"),
             StringComparison.Ordinal));
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         Single(new PdfValidator().Validate(document), PdfValidationRuleIds.XRefHybridStreamWrong).Message.Should().Be(string.Create(
             CultureInfo.InvariantCulture,
@@ -1360,7 +1360,7 @@ public class CrossReferenceRuleTests
         // The reader knows where every /Prev and /XRefStm is written, and says why each section it does not find is not
         // there; the rule, given a record no file produces that knows neither, still locates and words its finding.
         var file = PdfTemplate.Build(Updated);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var outside = file.Length + 100L;
         document.Reader.Structure.Add(
             new XRefSectionRecord("/Prev", outside, namedFrom: -1) { WrittenOffset = outside, State = XRefSectionState.NotFound });
@@ -1409,7 +1409,7 @@ public class CrossReferenceRuleTests
     public void A_prev_that_names_a_section_already_read_is_a_loop_and_an_error()
     {
         var file = PdfTemplate.Build(Updated.Replace("/Prev {xref:1}", "/Prev {xref:2}", StringComparison.Ordinal));
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -1443,7 +1443,7 @@ public class CrossReferenceRuleTests
         var (file, _) = StoppedSectionFiles.Stopped(prev, stream: guard.StartsWith("stream", StringComparison.Ordinal));
 
         var whole = Validate(file);
-        using var document = PdfDocument.Open(file, StoppedSectionFiles.Guard(guard));
+        using var document = new PdfReader(StoppedSectionFiles.Guard(guard)).Open(file);
         var guarded = new PdfValidator().Validate(document);
 
         Single(guarded, rule).Should().Be(Single(whole, rule));
@@ -1470,7 +1470,7 @@ public class CrossReferenceRuleTests
         var (file, _) = StoppedSectionFiles.HybridWhoseStreamIsStopped(prev, shift);
 
         var whole = Validate(file);
-        using var document = PdfDocument.Open(file, StoppedSectionFiles.Guard(guard));
+        using var document = new PdfReader(StoppedSectionFiles.Guard(guard)).Open(file);
         var guarded = new PdfValidator().Validate(document);
 
         Single(guarded, rule).Should().Be(Single(whole, rule));
@@ -1495,7 +1495,7 @@ public class CrossReferenceRuleTests
         var (file, _) = StoppedSectionFiles.Stopped(links, newer: "/Prev");
 
         var whole = Validate(file);
-        using var document = PdfDocument.Open(file, StoppedSectionFiles.Guard(guard));
+        using var document = new PdfReader(StoppedSectionFiles.Guard(guard)).Open(file);
         var guarded = new PdfValidator().Validate(document);
 
         Single(guarded, rule).Should().Be(Single(whole, rule));
@@ -1513,7 +1513,7 @@ public class CrossReferenceRuleTests
         var (file, section) = StoppedSectionFiles.Stopped("/Prev {older} /XRefStm {older}");
 
         var whole = Single(Validate(file), PdfValidationRuleIds.XRefHybridStreamWrong);
-        using var document = PdfDocument.Open(file, StoppedSectionFiles.Guard(guard));
+        using var document = new PdfReader(StoppedSectionFiles.Guard(guard)).Open(file);
         var guarded = Single(new PdfValidator().Validate(document), PdfValidationRuleIds.XRefHybridStreamWrong);
 
         guarded.Severity.Should().Be(PdfValidationSeverity.Error);
@@ -1539,8 +1539,8 @@ public class CrossReferenceRuleTests
         // an offset outside the file, the table itself or the newer table, or, past stopped rows, such an /XRefStm, is found as
         // in the file read whole, beside the guards' xref.checked-in-part: no guard hides a fault its cut left whole.
         var (file, _) = StoppedSectionFiles.Stopped(StoppedSectionFiles.CutAfter(links), newer: newer);
-        using var whole = PdfDocument.Open(file, StoppedSectionFiles.Whole);
-        using var document = PdfDocument.Open(file, StoppedSectionFiles.Guard(guard));
+        using var whole = new PdfReader(StoppedSectionFiles.Whole).Open(file);
+        using var document = new PdfReader(StoppedSectionFiles.Guard(guard)).Open(file);
 
         var guarded = new PdfValidator().Validate(document);
 
@@ -1558,7 +1558,7 @@ public class CrossReferenceRuleTests
         // one offset in the file. The /XRefStm names no stream of the table's revision whatever the guard hid: an error, at
         // the table, as read whole, which says the /Prev reads nothing there, past the guard that cut the trailer.
         var (file, section) = StoppedSectionFiles.Stopped(StoppedSectionFiles.CutAfter(links));
-        using var document = PdfDocument.Open(file, StoppedSectionFiles.Guard("trailer"));
+        using var document = new PdfReader(StoppedSectionFiles.Guard("trailer")).Open(file);
 
         var finding = Single(new PdfValidator().Validate(document), PdfValidationRuleIds.XRefHybridStreamWrong);
 
@@ -1579,7 +1579,7 @@ public class CrossReferenceRuleTests
         // whole, beside the guard's xref.checked-in-part — a loop in its own words, the chain having reached the stream and
         // been kept from its rows —: the guard hides no fault its cut left whole.
         var file = ChainFiles.UnderAnUpdate("W", placed: true, padding: 3000, prev: prev);
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } }).Open(file);
 
         var guarded = new PdfValidator().Validate(document);
         var read = Single(Validate(file), rule);
@@ -1614,7 +1614,7 @@ public class CrossReferenceRuleTests
         var named = hole.ToString("D10", CultureInfo.InvariantCulture);
         var file = Build(named);
         var update = PdfTemplate.OffsetOf(file, "\nxref\n", 2) + 1;
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.LoopTarget.Should().Be(XRefLoopTarget.Named);
         var cycle = document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.XRefChainCycle).Which;
@@ -1645,7 +1645,7 @@ public class CrossReferenceRuleTests
         var end = Build("0000000000").Length;
         var file = Build(end.ToString("D10", CultureInfo.InvariantCulture));
         var update = PdfTemplate.OffsetOf(file, "\nxref\n", 2) + 1;
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         file.Length.Should().Be(end);
         document.Reader.Structure.LoopOffset.Should().Be(end);
@@ -1722,7 +1722,7 @@ public class CrossReferenceRuleTests
             bytes = file.Bytes;
         }
 
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         var report = new PdfValidator().Validate(document);
 
@@ -1748,7 +1748,7 @@ public class CrossReferenceRuleTests
     {
         // Only a section the chain has read can name one it read before, so the reader always knows where the loop is
         // written; the rule, given a structure no file produces that does not, locates the finding at the document.
-        using var document = PdfDocument.Open(PdfTemplate.Build(Updated));
+        using var document = new PdfReader().Open(PdfTemplate.Build(Updated));
         var structure = document.Reader.Structure;
         structure.LoopOffset = 9;
         structure.LoopWrittenOffset = 9;
@@ -1836,7 +1836,7 @@ public class CrossReferenceRuleTests
         // the newest table, which names the stream and the sections read between, a table that names it again among them.
         // A copy one revision late, no update between, earns nothing. The file was read so with no word.
         var (file, _, stream, older, tables, newest) = HybridFiles.CopyingAnXRefStmPastUpdates(between, copiedBetween);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.GetObject(new PdfObjectId(6)).Should().BeOfType<PdfString>().Which.ToText().Should().Be("old six");
         var findings = FindingsOf(document);
@@ -1870,7 +1870,7 @@ public class CrossReferenceRuleTests
         var limits = maxSections > 0
             ? PdfReaderLimits.Default with { MaxXRefSectionCount = maxSections }
             : PdfReaderLimits.Default with { MaxIndexEntries = maxEntries };
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
         var findings = FindingsOf(document);
 
@@ -1905,7 +1905,7 @@ public class CrossReferenceRuleTests
         var (file, _, stream, older, tables, newest) = HybridFiles.CopyingAnXRefStmPastUpdates(
             between, copiedBetween: guarded, shape: guarded ? "as written" : shape);
         var limits = guarded ? PdfReaderLimits.Default with { MaxXRefSectionCount = between + 1 } : PdfReaderLimits.Default;
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
         var stale = new PdfValidator().Validate(document).Findings
             .Where(finding => finding.RuleId == PdfValidationRuleIds.XRefHybridStreamStale)
@@ -1936,7 +1936,7 @@ public class CrossReferenceRuleTests
         // it, and goes on through its trailer's /Prev. Only a section the chain read counts between the two namings, and the
         // finding names the older update's table, the one read between (#321, #324).
         var (file, _, stream, older, tables, newest) = HybridFiles.CopyingAnXRefStmPastUpdates(2, shape: "the newest update's table faulted");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         new PdfValidator().Validate(document).Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefHybridStreamStale)
             .Select(finding => (finding.Location.Position, finding.Message)).Should().Equal(((long?)newest, Invariant(
@@ -1954,7 +1954,7 @@ public class CrossReferenceRuleTests
         // the /XRefStm, and so does the newest table. Read with the newest table, the stream's rows stand over the update's,
         // and the copy is stale, its older table the first-page table, or the stream's own (#473).
         var (file, stream, older, between, newest) = HybridFiles.CopyingAnXRefStmNamedBeforeItsStream(linearized);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.GetObject(new PdfObjectId(6)).Should().BeOfType<PdfString>().Which.ToText().Should().Be("old six");
         FindingsOf(document).Where(finding => finding.RuleId == PdfValidationRuleIds.XRefHybridStreamStale)
@@ -1970,7 +1970,7 @@ public class CrossReferenceRuleTests
         // writes past it, which the newest table names as its own. Read with the newest table, the stream's object 6 stands,
         // as it should; the newest table's /XRefStm is no copy, and nothing says it is.
         var (file, _, _, _) = HybridFiles.NamingANewerStreamFromAnOlderTable(1);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.GetObject(new PdfObjectId(6)).Should().BeOfType<PdfString>().Which.ToText().Should().Be("newest six");
         FindingsOf(document).Should().BeEmpty();
@@ -1984,7 +1984,7 @@ public class CrossReferenceRuleTests
         // /XRefStm, which the chain read it through first, names no stream of its revision, an error, and the update between
         // whose rows the stream's stand over is said no more (#330).
         var (file, _, _, _, _, newest) = HybridFiles.CopyingAnXRefStmPastUpdates(2, copiedBetween: true, readAgain: true);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var findings = FindingsOf(document);
 
@@ -2019,7 +2019,7 @@ public class CrossReferenceRuleTests
         // fourth revision's table names the stream first, the third's /XRefStm, which names it again, names what its /Prev
         // reaches too where that /Prev names another place of the stream, or near it.
         var (file, _, stream, table, last) = HybridFiles.NamingAnOlderRevisionsStream(shape, prevFrom, newest);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var errors = FindingsOf(document).Where(finding => finding.Severity == PdfValidationSeverity.Error).ToList();
 
@@ -2055,7 +2055,7 @@ public class CrossReferenceRuleTests
         // at the reading the chain followed the stream's /Prev from. Each rule found it twice, one finding for each reading
         // (#330).
         var (file, _, stream, _, _) = HybridFiles.NamingAnOlderRevisionsStream(3, 0, newest: true, streamFault: fault);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         if (code.Length > 0)
         {
@@ -2079,7 +2079,7 @@ public class CrossReferenceRuleTests
         // alone, whatever byte of its number the stream's reading started at: naming the + or a digit, by nothing. The bytes
         // between where it names and where the reading started were counted as white space, the + among them (#188, #332).
         var (file, stream, _) = HybridFiles.StreamNamingItselfThroughPrev(new string('0', zeros) + header, tablePrevFrom, streamPrevFrom);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.LoopOffset.Should().Be(stream + tablePrevFrom);
         var imprecise = FindingsOf(document).Where(finding => finding.RuleId == PdfValidationRuleIds.XRefOffsetImprecise).Select(finding => finding.Message);
@@ -2207,7 +2207,7 @@ public class CrossReferenceRuleTests
         // is not counted (#468).
         var (file, _, stream, _, _) = HybridFiles.NamingAStreamFromTwoPlaces(-1, 0, middle: true, "9011 0 obj", 2);
         using var source = new CutShortSource(file);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
 
         if (cut)
         {
@@ -2604,7 +2604,7 @@ public class CrossReferenceRuleTests
         var file = NearbyFiles.FourWrittenAs("4 0 obj", shift: 2);
         var header = PdfTemplate.OffsetOf(file, "4 0 obj");
         var source = new ShortCountSource(file, (offset, held) => offset == header ? given : held);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: true);
+        using var document = new PdfReader().Open(source, ownsSource: true);
         var repairedOnOpening = document.WasRepaired;
 
         var findings = new PdfValidator().Validate(document).Findings;
@@ -2635,7 +2635,7 @@ public class CrossReferenceRuleTests
     public void An_entry_whose_generation_its_object_is_not_written_with_is_a_warning()
     {
         var file = PdfTemplate.SoundWith("{row:3}", "{row:3:7}");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -2783,7 +2783,7 @@ public class CrossReferenceRuleTests
         var text = Encoding.Latin1.GetString(whole);
         var file = Encoding.Latin1.GetBytes(text[..text.LastIndexOf("11 0 obj", StringComparison.Ordinal)] + "startxref\n0\n%%EOF\n");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var report = new PdfValidator().Validate(document);
 
         document.Reader.ChainIndex.Should().BeNull("no chain gave an index");
@@ -2834,7 +2834,7 @@ public class CrossReferenceRuleTests
         };
         var file = ConvergenceShapes.StreamsAndMembers(objects, new() { [7] = (10, 0), [12] = (10, 1) });
 
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 512 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 512 } }).Open(file);
         var report = new PdfValidator().Validate(document);
 
         report.Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().Be(circular);
@@ -2867,7 +2867,7 @@ public class CrossReferenceRuleTests
         file.Object(6, "<< /Predictor 1 >>");
         file.CrossReferenceStream(13, 14, rows, "/Root 1 0 R");
 
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 20 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 20 } }).Open(file.Bytes);
         var report = new PdfValidator().Validate(document);
 
         document.Reader.GetPresence(6).Should().Be(ObjectPresence.Unindexed);
@@ -2943,7 +2943,7 @@ public class CrossReferenceRuleTests
 
         // The reader reads nothing of it past its type either: no /N read, no object needed. Its dictionary repeats /N, the
         // builder's and the row's, which the parse reports.
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         document.GetObject(new PdfObjectId(6)).Should().BeSameAs(PdfNull.Instance);
         document.Diagnostics.Select(diagnostic => diagnostic.Code).Where(code => code != PdfDiagnosticCodes.SyntaxKeyRepeated)
             .Should().Equal(PdfDiagnosticCodes.ObjectStreamUnreadable);
@@ -3030,7 +3030,7 @@ public class CrossReferenceRuleTests
             ? XRefStreamBuilder().BuildWithXRefStream(rootNumber: 1, compressedObjects: [2, 3], objectStreamHeader: header => header + "x ")
             : XRefStreamFile();
         var file = Replace(written, "/N 2", "/N 3");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -3061,7 +3061,7 @@ public class CrossReferenceRuleTests
         // lists something else, or an object no member can be: the finding quotes the reader's fault as the reader's own
         // report words it, with one object in the singular (#241, #326).
         var file = XRefStreamBuilder().BuildWithXRefStream(rootNumber: 1, compressedObjects: [3], objectStreamHeader: _ => header);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var finding = Single(new PdfValidator().Validate(document), PdfValidationRuleIds.XRefObjectStreamBroken);
 
@@ -3081,7 +3081,7 @@ public class CrossReferenceRuleTests
             .WithObject(3, string.Empty)
             .BuildWithXRefStream(rootNumber: 1, compressedObjects: [3], objectStreamHeader: _ => string.Empty);
         var file = Replace(written, "/N 1 /First 0", "/N 1 /First 5");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var finding = Single(new PdfValidator().Validate(document), PdfValidationRuleIds.XRefObjectStreamBroken);
         document.GetObject(new PdfObjectId(3)).Should().BeSameAs(PdfNull.Instance);
@@ -3216,7 +3216,7 @@ public class CrossReferenceRuleTests
                 break;
         }
 
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
         var report = new PdfValidator().Validate(document);
 
         document.WasRepaired.Should().BeTrue();
@@ -3275,7 +3275,7 @@ public class CrossReferenceRuleTests
         rows[21] = (2, 20, 0);
         rows[22] = (2, 20, 1);
         file.CrossReferenceStream(50, 51, rows, "/Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var report = new PdfValidator().Validate(document);
 
         document.WasRepaired.Should().BeTrue();
@@ -3307,7 +3307,7 @@ public class CrossReferenceRuleTests
             $"<< /Type /ObjStm /N 2 /First {header.Length} /Filter 9 0 R /Length {hex.Length} >>\nstream\n{hex}\nendstream"));
         file.Raw("trailer\n<< /Root 1 0 R /Size 10 >>\n%%EOF\n");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var report = new PdfValidator().Validate(document);
 
         document.WasRepaired.Should().BeTrue();
@@ -3334,7 +3334,7 @@ public class CrossReferenceRuleTests
         rows[6] = (1, rows[1].Field2, 0);
         file.CrossReferenceStream(7, 8, rows, "/Root 1 0 R");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var report = new PdfValidator().Validate(document);
 
         document.WasRepaired.Should().BeTrue();
@@ -3467,7 +3467,7 @@ public class CrossReferenceRuleTests
         // Each once narrowed in silence: an offset of 2^63 or more to a negative one, a generation or a stream number to
         // an int that could name another, 4294967300 to object stream 4. The row is refused and the next ones read.
         var file = WithRows(widths, number, type, second, third);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         Single(new PdfValidator().Validate(document), PdfValidationRuleIds.XRefSectionMalformed).Message.Should().EndWith("is malformed: " + fault + ".");
         document.GetObject(new PdfObjectId(number)).Should().NotBeSameAs(PdfNull.Instance, "the rebuild finds the object");
@@ -3479,7 +3479,7 @@ public class CrossReferenceRuleTests
     {
         // Object 3's row is refused; object stream 4's follows it and is read, so object 2, which it holds, is served with
         // no rebuild.
-        using var document = PdfDocument.Open(WithRows([1, 4, 2], number: 3, type: 2, second: 0, third: 1));
+        using var document = new PdfReader().Open(WithRows([1, 4, 2], number: 3, type: 2, second: 0, third: 1));
 
         document.GetObject(new PdfObjectId(2)).AsDictionary().IsOfType(PdfName.Pages).Should().BeTrue();
         document.WasRepaired.Should().BeFalse();
@@ -3511,7 +3511,7 @@ public class CrossReferenceRuleTests
         // the page. ISO 32000-1 defines types 0, 1 and 2, and reads any other as a reference to the null object (7.5.8.3):
         // the row is indexed as a free one is, and reported, never refused (#221). A ninth byte that is zero leads the type its
         // last eight give, and eight bytes all set give the largest type 64 bits hold.
-        using var document = PdfDocument.Open(WithRows(widths, number: 3, type, second: 4, third: 1));
+        using var document = new PdfReader().Open(WithRows(widths, number: 3, type, second: 4, third: 1));
 
         document.GetObject(new PdfObjectId(3)).Should().BeSameAs(PdfNull.Instance);
         document.Reader.Index.TryGet(3, out var entry).Should().BeTrue();
@@ -3534,7 +3534,7 @@ public class CrossReferenceRuleTests
         // ISO 32000-1 bounds no width (Table 17), and every value an entry holds fits in 8 bytes: a ninth byte, and every
         // one after it, is a leading zero. Each was once a section malformed, and the index rebuilt (#216).
         var file = WithRows(widths, number: 1, type: 1, second: null, third: 0);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         new PdfValidator().Validate(document).Findings.Should().BeEmpty();
         document.WasRepaired.Should().BeFalse();
@@ -3551,7 +3551,7 @@ public class CrossReferenceRuleTests
     {
         // A leading byte that is not zero makes a value past any an entry holds: the row is refused, as one past it in 8
         // bytes is, and the rows after it read.
-        using var document = PdfDocument.Open(WithRows(widths, number, type, second, third, leading));
+        using var document = new PdfReader().Open(WithRows(widths, number, type, second, third, leading));
 
         Single(new PdfValidator().Validate(document), PdfValidationRuleIds.XRefSectionMalformed).Message.Should().EndWith("is malformed: " + fault + ".");
         document.GetObject(new PdfObjectId(number)).Should().NotBeSameAs(PdfNull.Instance, "the rebuild finds the object");
@@ -3562,7 +3562,7 @@ public class CrossReferenceRuleTests
     {
         // A type past 2, however it is written: the row is read as a reference to the null object, as one written in 8 bytes
         // is (#221), not refused, and the report says the type takes more than 64 bits, which its last 8 bytes do not tell.
-        using var document = PdfDocument.Open(WithRows([9, 4, 2], number: 3, type: 2, second: 4, third: 1, leading: 0));
+        using var document = new PdfReader().Open(WithRows([9, 4, 2], number: 3, type: 2, second: 4, third: 1, leading: 0));
 
         document.GetObject(new PdfObjectId(3)).Should().BeSameAs(PdfNull.Instance);
         document.Reader.Index.TryGet(3, out var entry).Should().BeTrue();
@@ -3589,7 +3589,7 @@ public class CrossReferenceRuleTests
         // row, though the original revision defines it, and the reader and the validator both report the row, once, at the
         // update's stream. A free row and no row are reported nowhere.
         var (file, _, newer) = ReservedRowFiles.Updated(type, older);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var three = document.GetObject(new PdfObjectId(3));
         var report = new PdfValidator().Validate(document);
 
@@ -3659,7 +3659,7 @@ public class CrossReferenceRuleTests
         // of type 3 read first: object 3 reads as the scan finds it, its last definition, the update's or the original's.
         // The finding says the reader read the row as the null object only until it rebuilt the index (#221).
         var (file, _, newerAt) = ReservedRowFiles.Updated(type: 3, newer: newer, prevShift: 700);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.WasRepaired.Should().BeTrue();
         document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefEntryReserved);
@@ -3682,7 +3682,7 @@ public class CrossReferenceRuleTests
         // Object 3 then reads as the scan finds it, and the finding says the reader read the row so only until it rebuilt
         // the index, as where the rebuild came at opening (#221).
         var (file, stream, asked) = lacked ? Lacking() : Astray();
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.WasRepaired.Should().BeFalse();
         document.GetObject(new PdfObjectId(3)).Should().BeSameAs(PdfNull.Instance);
@@ -3809,7 +3809,7 @@ public class CrossReferenceRuleTests
     {
         // Its data decodes to 107 bytes, the header 9 of them; the reader stops at 4.
         var file = XRefStreamBuilder().BuildWithXRefStream(rootNumber: 1, compressedObjects: [2, 3], compressObjectStream: true);
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 4 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 4 } }).Open(file);
 
         var finding = new PdfValidator().Validate(document).Findings.Should().ContainSingle().Which;
 
@@ -3825,7 +3825,7 @@ public class CrossReferenceRuleTests
         // The index places the page alone in the stream, whose header, "3 0 ", the reader stops reading at 2 bytes: one
         // object, in the singular, as are the verb and the pronoun that follow it (#241).
         var file = XRefStreamBuilder().BuildWithXRefStream(rootNumber: 1, compressedObjects: [3], compressObjectStream: true);
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 2 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 2 } }).Open(file);
 
         var finding = Single(new PdfValidator().Validate(document), PdfValidationRuleIds.XRefCheckedInPart);
 
@@ -3839,7 +3839,7 @@ public class CrossReferenceRuleTests
     {
         // "4 0 obj << /Type /ObjStm /N 2 /First 9 /Length 107 >>" runs past 32 bytes: the reader's limit, not the file's fault.
         var file = XRefStreamFile();
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 32 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 32 } }).Open(file);
 
         var findings = new PdfValidator().Validate(document).Findings;
 
@@ -3853,7 +3853,7 @@ public class CrossReferenceRuleTests
     {
         // Six rows of seven bytes, of which the reader decodes twenty.
         var file = XRefStreamBuilder().BuildWithXRefStream(rootNumber: 1, compressXRefStream: true);
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 20 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 20 } }).Open(file);
 
         var finding = new PdfValidator().Validate(document).Findings.Should().ContainSingle().Which;
 
@@ -3898,8 +3898,8 @@ public class CrossReferenceRuleTests
         };
         file = filled ? FilledFirst(file) : file;
         var options = new PdfReaderOptions { Limits = limits, DiagnosticCapacity = filled ? 1000 : 0 };
-        using var document = PdfDocument.Open(file, options);
-        using var roomy = PdfDocument.Open(file, options with { DiagnosticCapacity = int.MaxValue });
+        using var document = new PdfReader(options).Open(file);
+        using var roomy = new PdfReader(options with { DiagnosticCapacity = int.MaxValue }).Open(file);
 
         var findings = FindingsOf(document);
 
@@ -3926,8 +3926,8 @@ public class CrossReferenceRuleTests
         var stream = PdfTemplate.OffsetOf(file, "\n5 0 obj") + 1;
         file = filled ? FilledFirst(file) : file;
         var options = new PdfReaderOptions { DiagnosticCapacity = filled ? 1000 : 0 };
-        using var document = PdfDocument.Open(file, options);
-        using var roomy = PdfDocument.Open(file, options with { DiagnosticCapacity = int.MaxValue });
+        using var document = new PdfReader(options).Open(file);
+        using var roomy = new PdfReader(options with { DiagnosticCapacity = int.MaxValue }).Open(file);
 
         var findings = FindingsOf(document);
 
@@ -3947,7 +3947,7 @@ public class CrossReferenceRuleTests
         }
 
         var file = builder.BuildClassic(rootNumber: 1);
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 100 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 100 } }).Open(file);
 
         var finding = new PdfValidator().Validate(document).Findings.Should().ContainSingle().Which;
 
@@ -3969,7 +3969,7 @@ public class CrossReferenceRuleTests
             .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>")
             .BuildClassic(rootNumber: 1);
         var file = TestPdfBuilder.AppendIncrementalUpdate(original, rootNumber: 1, [(1, "<< /Type /Catalog /Pages 2 0 R /Lang (en) >>")]);
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 1 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 1 } }).Open(file);
 
         var findings = new PdfValidator().Validate(document).Findings;
 
@@ -4002,7 +4002,7 @@ public class CrossReferenceRuleTests
                 string.Create(CultureInfo.InvariantCulture, $"startxref\n{table}\n"),
                 string.Create(CultureInfo.InvariantCulture, $"startxref\n{table - padding}\n"),
                 StringComparison.Ordinal));
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         document.Diagnostics.Should().BeEmpty();
         Single(new PdfValidator().Validate(document), PdfValidationRuleIds.XRefOffsetImprecise).Message.Should().EndWith(
@@ -4051,12 +4051,12 @@ public class CrossReferenceRuleTests
 
         if (throwOnLimit)
         {
-            await Task.Run(() => FluentActions.Invoking(() => PdfDocument.Open(bytes, options)).Should().Throw<PdfLimitExceededException>(), TestContext.Current.CancellationToken);
+            await Task.Run(() => FluentActions.Invoking(() => new PdfReader(options).Open(bytes)).Should().Throw<PdfLimitExceededException>(), TestContext.Current.CancellationToken);
             return;
         }
 
-        using var document = await Task.Run(() => PdfDocument.Open(bytes, options), TestContext.Current.CancellationToken);
-        using var whole = await Task.Run(() => PdfDocument.Open(bytes, new PdfReaderOptions { Limits = raised }), TestContext.Current.CancellationToken);
+        using var document = await Task.Run(() => new PdfReader(options).Open(bytes), TestContext.Current.CancellationToken);
+        using var whole = await Task.Run(() => new PdfReader(new PdfReaderOptions { Limits = raised }).Open(bytes), TestContext.Current.CancellationToken);
 
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCodes.LimitTrailer, PdfDiagnosticCodes.XRefRebuilt);
         var section = document.Reader.Structure.Sections.Should().ContainSingle().Which;
@@ -4104,7 +4104,7 @@ public class CrossReferenceRuleTests
                 string.Create(CultureInfo.InvariantCulture, $"startxref\n{table}\n"),
                 string.Create(CultureInfo.InvariantCulture, $"startxref\n{table - 256}\n"),
                 StringComparison.Ordinal));
-        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 256 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 256 } }).Open(bytes);
 
         document.Diagnostics.Should().BeEmpty();
         document.Reader.Structure.Sections.Should().ContainSingle().Which.Padding.Should().Be(256);
@@ -4126,8 +4126,8 @@ public class CrossReferenceRuleTests
         // is read whole, as at the default bound — xrefs is no keyword, the section not there, and xref the table's, read past
         // the spaces —, with no guard reported (#295).
         var file = SectionPastSpaces(spaces, keyword, prev, out var named);
-        using var lowered = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 256 } });
-        using var standard = PdfDocument.Open(file);
+        using var lowered = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 256 } }).Open(file);
+        using var standard = new PdfReader().Open(file);
         var section = lowered.Reader.Structure.Sections.Single(section => section.Offset == named);
 
         if (keyword == "xref")
@@ -4166,8 +4166,8 @@ public class CrossReferenceRuleTests
         var file = SectionPastSpaces(252, "xrefs", prev, out var named);
         var limits = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 256 } };
         var source = new ShortCountSource(file, (offset, held) => offset == named && held == 256 + PdfFileReader.XRefProbeLength ? 256 : held);
-        using var shortened = PdfDocument.Open(source, limits, ownsSource: true);
-        using var whole = PdfDocument.Open(file, limits);
+        using var shortened = new PdfReader(limits).Open(source, ownsSource: true);
+        using var whole = new PdfReader(limits).Open(file);
 
         var section = shortened.Reader.Structure.Sections.Single(section => section.Offset == named);
         (section.State, section.Kind, section.Fault).Should().Be(
@@ -4190,7 +4190,7 @@ public class CrossReferenceRuleTests
         // is reported, but a dash starts no header however the token goes on, and the place holds no object, nor a section
         // within 512 bytes of it.
         var file = SectionPastSpaces(0, new string('-', 300), prev, out var named);
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 256 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 256 } }).Open(file);
 
         document.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Contain((PdfDiagnosticCodes.LimitTrailer, named));
         var section = document.Reader.Structure.Sections.Single(section => section.Offset == named);
@@ -4250,7 +4250,7 @@ public class CrossReferenceRuleTests
         var bytes = Encoding.Latin1.GetBytes(
             text.Replace("##########", text.Length.ToString("D10", CultureInfo.InvariantCulture), StringComparison.Ordinal) +
             new string(' ', 100));
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCodes.XRefSectionMissing, PdfDiagnosticCodes.XRefRebuilt);
         Single(new PdfValidator().Validate(document), PdfValidationRuleIds.FileStartXRefWrong).Message.Should().EndWith(
@@ -4342,7 +4342,7 @@ public class CrossReferenceRuleTests
         var file = PdfTemplate.Build(PdfTemplate.Sound
             .Replace("{row:3}\n", "{row:3}\n5 1\n0000099999 00000 n \n", StringComparison.Ordinal)
             .Replace("<< /Size 4 /Root 1 0 R >>", "<< /Size 6 /Root 1 0 R /Length 5 0 R >>\nstream\nabcd\nendstream", StringComparison.Ordinal));
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var report = new PdfValidator().Validate(document);
 
         document.WasRepaired.Should().BeTrue();
@@ -4408,7 +4408,7 @@ public class CrossReferenceRuleTests
 
         var file = ChainFiles.UnderAnUpdate(
             "/Type /XRef /Size 8 /W [1 4 2] /Index 5 0 R /Length {length}", "10 0 R", compressed: false, predicted: false, placed: true, placedToo: placed);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var report = new PdfValidator().Validate(document);
 
         document.WasRepaired.Should().Be(malformed);
@@ -4445,7 +4445,7 @@ public class CrossReferenceRuleTests
             predicted,
             placed: true,
             six: "8");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.WasRepaired.Should().BeFalse();
         new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.XRefSectionMalformed).Should().BeFalse();
@@ -4458,7 +4458,7 @@ public class CrossReferenceRuleTests
     {
         // As qpdf, MuPDF, PDFBox and pdf.js read it. ISO 32000-1 makes the value direct (7.5.8.2) — but the /Length, and,
         // before PDF 2.0, what a /DecodeParms holds —, and a /Size is file.size-wrong's.
-        using var document = PdfDocument.Open(ChainFiles.UnderAnUpdate(key, placed: true));
+        using var document = new PdfReader().Open(ChainFiles.UnderAnUpdate(key, placed: true));
         var report = new PdfValidator().Validate(document);
 
         document.WasRepaired.Should().BeFalse();
@@ -4570,7 +4570,7 @@ public class CrossReferenceRuleTests
             compressed: true,
             predicted: true,
             placed: true);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.WasRepaired.Should().BeFalse();
         Single(new PdfValidator().Validate(document), PdfValidationRuleIds.FileTrailerValueWrong).Message.Should().EndWith(
@@ -4615,7 +4615,7 @@ public class CrossReferenceRuleTests
         // ISO 32000-1 asks no /XRefStm to be direct (Table 19): one written as a reference, read where the table places
         // its object, names the stream, as qpdf, MuPDF, PDFBox and pdf.js read it. It was once no offset, the stream lost
         // and the index rebuilt. A real with no fractional part is read as the integer it equals, and reported (#215).
-        using var document = PdfDocument.Open(ChainFiles.HybridNamingItsStream(xrefStm));
+        using var document = new PdfReader().Open(ChainFiles.HybridNamingItsStream(xrefStm));
         var report = new PdfValidator().Validate(document);
 
         document.WasRepaired.Should().BeFalse();
@@ -4640,7 +4640,7 @@ public class CrossReferenceRuleTests
         // A reference a section already read places, and a real with no fractional part, as PDFBox and pdf.js read them
         // (#182, #215); the chain goes on, and the form is reported.
         var file = ChainFiles.UpdateNamingItsPrevious(prev);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.WasRepaired.Should().BeFalse();
         document.Diagnostics.Should().BeEmpty();
@@ -4655,7 +4655,7 @@ public class CrossReferenceRuleTests
     {
         // #215: the reader reads it as the integer it equals, as MuPDF, PDFBox and pdf.js do; qpdf refuses the section.
         var file = Replace(XRefStreamFile(), "/Size 6 /W [1 4 2]", layout);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.WasRepaired.Should().BeFalse();
         Single(new PdfValidator().Validate(document), PdfValidationRuleIds.FileTrailerValueWrong).Message.Should().Contain(
@@ -4667,7 +4667,7 @@ public class CrossReferenceRuleTests
     {
         // #215: a /Length, a /Predictor and /Columns written with a fractional part of zero: read as written, each
         // reported once, beside the /DecodeParms the stream writes as a reference.
-        using var document = PdfDocument.Open(ChainFiles.UnderAnUpdate("DecodeParms", placed: true, reals: true));
+        using var document = new PdfReader().Open(ChainFiles.UnderAnUpdate("DecodeParms", placed: true, reals: true));
         var report = new PdfValidator().Validate(document);
 
         document.WasRepaired.Should().BeFalse();
@@ -4704,7 +4704,7 @@ public class CrossReferenceRuleTests
             point++;
         }
 
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(content[..point] + "." + content[(point + 1)..]));
+        using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(content[..point] + "." + content[(point + 1)..]));
 
         document.GetObject(new PdfObjectId(3)).AsDictionary().IsOfType(PdfName.Page).Should().BeTrue();
         document.WasRepaired.Should().BeFalse();
@@ -4769,7 +4769,7 @@ public class CrossReferenceRuleTests
         // #175: the probe read 64 bytes where the entry places object 4, and called entry-shifted, "0 bytes after it", or
         // entry-broken a header any read takes there (ISO 32000-1, 7.3.3, 7.2.3).
         var file = WithFourWritten(LongHeader(shape) + "\n(four)\nendobj\n", out _);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         new PdfValidator().Validate(document).Findings.Should().BeEmpty();
         document.WasRepaired.Should().BeFalse();
@@ -4783,7 +4783,7 @@ public class CrossReferenceRuleTests
         // #256: the probe took a keyword its 64 bytes cut for obj, 57 bytes after the offset, and the search near the row
         // read "4 0 obj" at the start of "4 0 objection"; a read refuses both, and rebuilds the index.
         var file = WithFourWritten(written, out var row);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var finding = Single(new PdfValidator().Validate(document), PdfValidationRuleIds.XRefEntryBroken);
 
@@ -4821,9 +4821,9 @@ public class CrossReferenceRuleTests
         };
         var file = WithFourWritten(written, out _);
 
-        using var settled = PdfDocument.Open(file);
+        using var settled = new PdfReader().Open(file);
         settled.Reader.SettleIndex();
-        using var probed = PdfDocument.Open(file);
+        using var probed = new PdfReader().Open(file);
         var probe = CrossReferenceProbe.Run(probed);
 
         probe.Broken.Any(finding => finding.Location.Object == new PdfObjectId(4)).Should().Be(settled.WasRepaired);
@@ -4838,7 +4838,7 @@ public class CrossReferenceRuleTests
         // the guard on it, and looks no further when opened to throw on one.
         var file = WithFourWritten(new string('0', 200) + "4 0 obj\n(four)\nendobj\n", out var row);
         var options = new PdfReaderOptions { ThrowOnLimit = throwOnLimit, Limits = PdfReaderLimits.Default with { MaxObjectLength = 128 } };
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         var findings = new PdfValidator().Validate(document).Findings;
 
@@ -4870,9 +4870,9 @@ public class CrossReferenceRuleTests
         var file = WithFourWritten(new string(' ', blanks) + comment + "4 0 obj\n(four)\nendobj\n", out var row);
         var options = new PdfReaderOptions { ThrowOnLimit = throwOnLimit, Limits = PdfReaderLimits.Default with { MaxObjectLength = 128 } };
         var apart = blanks + comment.Length < 128;
-        using var loaded = PdfDocument.Open(file, options);
-        using var validated = PdfDocument.Open(file, options);
-        using var standard = PdfDocument.Open(file);
+        using var loaded = new PdfReader(options).Open(file);
+        using var validated = new PdfReader(options).Open(file);
+        using var standard = new PdfReader().Open(file);
 
         var findings = new PdfValidator().Validate(validated).Findings.Where(finding => finding.Location.Object == new PdfObjectId(4));
 
@@ -4930,7 +4930,7 @@ public class CrossReferenceRuleTests
         // the row, the closed string kept as the guard's edge leaves it (#428).
         var file = WithFourWritten(new string(' ', 100) + "4 0 obj\n(" + new string('x', length - 2) + ")\nendobj\n", out var row);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 128 } };
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         var read = document.GetObject(new PdfObjectId(4));
 
@@ -4951,7 +4951,7 @@ public class CrossReferenceRuleTests
         // length: object 4 is read whole. Read again where its row names it, what that first reading learned of the cut
         // answers as the reading did, the blanks held apart however large the bound, and no guard is reached (#428).
         var file = WithFourWritten(new string(' ', 100) + "4 0" + new string(' ', parted) + "obj\n(four)\nendobj\n", out _);
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = maxObjectLength } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = maxObjectLength } }).Open(file);
 
         document.GetObject(new PdfObjectId(4)).Should().BeOfType<PdfString>().Which.ToText().Should().Be("four");
         document.Reader.ChainIndex!.TryGet(4, out var entry).Should().BeTrue();
@@ -5009,8 +5009,8 @@ public class CrossReferenceRuleTests
         file.Table(1000, rows, "/Size 1000 /Root 1 0 R");
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = Bound } };
         using var source = new StrictCountingSource(file.Bytes);
-        using var loaded = PdfDocument.Open(source, options, ownsSource: false);
-        using var validated = PdfDocument.Open(file.Bytes, options);
+        using var loaded = new PdfReader(options).Open(source, ownsSource: false);
+        using var validated = new PdfReader(options).Open(file.Bytes);
 
         var read = loaded.GetObject(new PdfObjectId(3));
         var findings = new PdfValidator().Validate(validated).Findings.Where(finding => finding.Location.Object == new PdfObjectId(3));
@@ -5043,7 +5043,7 @@ public class CrossReferenceRuleTests
         text.Append(' ', bound - 3 - text.Length).Append("objx\n");
         var file = WithRowsWritten(text.ToString(), [(3, 0)], out var at);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = bound } };
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         var findings = new PdfValidator().Validate(document).Findings.Where(finding => finding.Location.Object == new PdfObjectId(3));
 
@@ -5064,7 +5064,7 @@ public class CrossReferenceRuleTests
         text.Append(' ', Bound - 3 - text.Length).Append("objx\n");
         var file = WithRowsWritten(text.ToString(), [(3, 5004), (4, 0)], out var at);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = Bound } };
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         var findings = new PdfValidator().Validate(document).Findings.Where(finding => finding.Location.Object == new PdfObjectId(4));
 
@@ -5084,8 +5084,8 @@ public class CrossReferenceRuleTests
         var header = comment ? "%" + new string('c', 140) + "\n4 0 obj" : "4" + new string(' ', 100) + "0" + new string(' ', 100) + "obj";
         var file = WithFourWritten(header + "\n(four)\nendobj\n", out var row);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 128 } };
-        using var loaded = PdfDocument.Open(file, options);
-        using var validated = PdfDocument.Open(file, options);
+        using var loaded = new PdfReader(options).Open(file);
+        using var validated = new PdfReader(options).Open(file);
 
         var findings = new PdfValidator().Validate(validated).Findings.Where(finding => finding.Location.Object == new PdfObjectId(4));
         _ = loaded.GetObject(new PdfObjectId(4));
@@ -5106,8 +5106,8 @@ public class CrossReferenceRuleTests
         // does, the guard included, before any load.
         var (file, row) = NearbyFiles.FourNear("14" + new string(' ', 200) + "0 obj\n(fourteen)\nendobj\n", "4 ", 0);
         var options = new PdfReaderOptions { ThrowOnLimit = throwOnLimit, Limits = PdfReaderLimits.Default with { MaxObjectLength = 128 } };
-        using var loaded = PdfDocument.Open(file, options);
-        using var validated = PdfDocument.Open(file, options);
+        using var loaded = new PdfReader(options).Open(file);
+        using var validated = new PdfReader(options).Open(file);
 
         var findings = new PdfValidator().Validate(validated).Findings.Where(finding => finding.Location.Object == new PdfObjectId(4));
 
@@ -5134,7 +5134,7 @@ public class CrossReferenceRuleTests
         // the search near the row reads back over, and a load reaches the guard on (#175).
         var file = WithFourWritten("x\n4 0" + new string(' ', 200) + "obj\n(four)\nendobj\n", out var row);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 128 } };
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         document.Reader.SettleIndex();
 
@@ -5163,7 +5163,7 @@ public class CrossReferenceRuleTests
         }
 
         var row = Build(0).Length - 500L;
-        using var document = PdfDocument.Open(Build(row));
+        using var document = new PdfReader().Open(Build(row));
 
         var report = new PdfValidator().Validate(document);
 
@@ -5194,7 +5194,7 @@ public class CrossReferenceRuleTests
         var four = file.Object(4, "(four)");
         file.Table(5, rows, "/Size 5 /Root 1 0 R");
         var source = new ShortCountSource(file.Bytes, (offset, held) => offset == four - 1 ? 0 : held);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: true);
+        using var document = new PdfReader().Open(source, ownsSource: true);
 
         var findings = new PdfValidator().Validate(document).Findings;
 
@@ -5309,7 +5309,7 @@ public class CrossReferenceRuleTests
         // and the probe said the entry was not checked. A whole token rules a header out, however large a window (#175).
         var file = WithFourWritten(start + new string('c', 4000) + "\n(not an object)\n", out var row);
         var options = new PdfReaderOptions { ThrowOnLimit = throwOnLimit, Limits = PdfReaderLimits.Default with { MaxObjectLength = 2048 } };
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         document.GetObject(new PdfObjectId(4)).Should().BeOfType<PdfString>().Which.ToText().Should().Be("four");
         document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitObject);
@@ -5354,7 +5354,7 @@ public class CrossReferenceRuleTests
         }
 
         file.Table(Count + 4, rows, string.Create(CultureInfo.InvariantCulture, $"/Size {Count + 4} /Root 1 0 R"));
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         new PdfValidator().Validate(document).Findings.Should().BeEmpty();
 
@@ -5389,7 +5389,7 @@ public class CrossReferenceRuleTests
         var row = Build(0).Length + 10L;
         var bytes = Build(row);
         var four = PdfTemplate.OffsetOf(bytes, "4 0 obj");
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         var report = new PdfValidator().Validate(document);
 
@@ -5432,7 +5432,7 @@ public class CrossReferenceRuleTests
 
         var size = six == "nothing" ? 6 : 7;
         file.Table(size, rows, string.Create(CultureInfo.InvariantCulture, $"/Size {size} /Root 1 0 R"));
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         var probe = CrossReferenceProbe.Run(document);
 
@@ -5464,7 +5464,7 @@ public class CrossReferenceRuleTests
         };
         var place = lead.StartsWith("nothing", StringComparison.Ordinal) ? HeaderPlace.AtOffset : HeaderPlace.NotFound;
         var file = WithFourWritten(written, out _);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         document.Reader.ChainIndex!.TryGet(4, out var entry).Should().BeTrue();
         var reading = new HeaderReading(place == HeaderPlace.AtOffset ? 0 : 100);
 
@@ -5492,7 +5492,7 @@ public class CrossReferenceRuleTests
         var file = Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(rows)
             .Replace("\n4 0 obj", "\n4 1 obj", StringComparison.Ordinal)
             .Replace("/N 2 /First", "/N 2./First", StringComparison.Ordinal));
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         if (readFirst)
         {
@@ -5515,7 +5515,7 @@ public class CrossReferenceRuleTests
         var rows = WithRows([1, 8, 2], number: 4, type: 1, second: long.MaxValue, third: 0);
         var file = Encoding.Latin1.GetBytes("----\n" + Encoding.Latin1.GetString(rows)
             .Replace("/N 2 /First", "/N 2./First", StringComparison.Ordinal));
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         if (readFirst)
         {
@@ -5537,7 +5537,7 @@ public class CrossReferenceRuleTests
                 WithRows([1, 8, 2], number: 4, type: 1, second: row, third: 0))
             .Replace("/N 2 /First", "/X 2 /First", StringComparison.Ordinal));
         var length = Build(0).Length;
-        using var document = PdfDocument.Open(Build((ulong)length + 10));
+        using var document = new PdfReader().Open(Build((ulong)length + 10));
 
         var finding = Single(new PdfValidator().Validate(document), PdfValidationRuleIds.XRefObjectStreamBroken);
 
@@ -5560,7 +5560,7 @@ public class CrossReferenceRuleTests
 
         static string[] Findings(byte[] file)
         {
-            using var document = PdfDocument.Open(file);
+            using var document = new PdfReader().Open(file);
             return [.. new PdfValidator().Validate(document).Findings.Select(f => f.RuleId).Order(StringComparer.Ordinal)];
         }
 
@@ -5574,7 +5574,7 @@ public class CrossReferenceRuleTests
         // a cut outside the file is written; the rule, given a structure no file produces that does not, locates the
         // finding at the document.
         var file = PdfTemplate.Build(Updated);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var structure = document.Reader.Structure;
         structure.ChainCutAt = file.Length + 100L;
         structure.ChainCutWrittenOffset = file.Length + 100L;
@@ -5599,7 +5599,7 @@ public class CrossReferenceRuleTests
         var startxref = content.LastIndexOf("startxref\n", StringComparison.Ordinal) + "startxref\n".Length;
         var file = Encoding.Latin1.GetBytes(content[..startxref] + "999999\n%%EOF\n");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.WasRepaired.Should().BeTrue();
         Single(new PdfValidator().Validate(document), PdfValidationRuleIds.XRefObjectStreamValueWrong).Location.Object
@@ -5618,7 +5618,7 @@ public class CrossReferenceRuleTests
                 .BuildWithXRefStream(rootNumber: 1, compressedObjects: packed == 2 ? [2, 3] : [3]),
             "/Type /XRef",
             "/Type /XRef /Encrypt 5 0 R " + SecurityRuleTests.IdEntry);
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { ThrowOnEncrypted = false });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnEncrypted = false }).Open(file);
 
         var finding = new PdfValidator().Validate(document).Findings.Should().ContainSingle().Which;
 
@@ -5642,7 +5642,7 @@ public class CrossReferenceRuleTests
             [6] = (1, file.ObjectStream(6, [(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> >>")]), 0),
         };
         file.CrossReferenceStream(7, 8, rows, "/Root 1 0 R /Encrypt 5 0 R " + SecurityRuleTests.IdEntry);
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { ThrowOnEncrypted = false });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnEncrypted = false }).Open(file.Bytes);
 
         var finding = new PdfValidator().Validate(document).Findings.Should().ContainSingle().Which;
 
@@ -5675,7 +5675,7 @@ public class CrossReferenceRuleTests
         rows.Remove(5);
         rows[9] = (1, 999_999, 0);
         file.CrossReferenceStream(10, 11, rows, "/Root 1 0 R" + newer);
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         document.IsEncrypted.Should().BeFalse();
 
         var report = new PdfValidator().Validate(document);
@@ -5694,7 +5694,7 @@ public class CrossReferenceRuleTests
     {
         // Resolving the misplaced object makes the reader correct its own index; the rules judge the file's.
         var file = PdfTemplate.SoundWith("{row:3}", "{row:3:0:-5}");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var validator = new PdfValidator();
 
         var before = validator.Validate(document);
@@ -5711,7 +5711,7 @@ public class CrossReferenceRuleTests
     {
         // Object 3 is nowhere near its offset: reading it rebuilds the index, and the report stays the same.
         var file = PdfTemplate.Build(PdfTemplate.Spread.Replace("{row:3}", "{row:1}", StringComparison.Ordinal));
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var validator = new PdfValidator();
 
         var before = validator.Validate(document);
@@ -5895,14 +5895,14 @@ public class CrossReferenceRuleTests
         // makes keeps its warning. 7 is a value of the catalog, or a kid of the page tree. Merged, the chain's entries the
         // rebuild keeps place 7 where the chain does.
         var (file, at) = RebuildLossFile(served, merged, kid, index);
-        using var document = PdfDocument.Open(
-            file, merged ? new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 1 } } : null);
+        using var document = new PdfReader(merged ? new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 1 } } : null).Open(
+            file);
 
         if (capacity > 0)
         {
             // With room for one finding, row 9's takes it: 7's is counted, not written, and the report holds every finding
             // written or counted.
-            using var unlimited = PdfDocument.Open(file);
+            using var unlimited = new PdfReader().Open(file);
             var all = new PdfValidator().Validate(unlimited).Findings.Count;
             var limited = new PdfValidator(new PdfValidatorOptions { FindingCapacity = capacity }).Validate(document);
 
@@ -5948,7 +5948,7 @@ public class CrossReferenceRuleTests
         var (file, _) = RebuildLossFile("the definition of its stream the chain's index places", merged: false, kid: false, index: 0, early, rebuilt);
         var data = PdfTemplate.OffsetOf(file, "7 0 (seven)");
         using var source = new OffsetCountingSource(file);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         var before = source.Reads.GetValueOrDefault(data);
 
         var report = new PdfValidator().Validate(document);
@@ -5982,7 +5982,7 @@ public class CrossReferenceRuleTests
         {
             var data = PdfTemplate.OffsetOf(file, "7 0 (seven)");
             using var source = new OffsetCountingSource(file);
-            using var document = PdfDocument.Open(source, options, ownsSource: false);
+            using var document = new PdfReader(options).Open(source, ownsSource: false);
             var before = source.Reads.GetValueOrDefault(data);
 
             var report = new PdfValidator().Validate(document);
@@ -6001,7 +6001,7 @@ public class CrossReferenceRuleTests
         // it. The rebuild keeps the first place a stream lists a number at: it serves 7 at index 0 of the same definition, where
         // the reader reads it as null, though the chain's entry is sound (#276, #349).
         var (file, stream) = OneObjectStreamFile([(7, StreamMember), (7, "(seven)")], [(7, 1)]);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var findings = new PdfValidator().Validate(document).Findings.Where(finding => finding.Location.Object?.Number == 7);
 
@@ -6020,7 +6020,7 @@ public class CrossReferenceRuleTests
         // chain's index does: the entry's own finding says 7 is lost, and the rebuild loses nothing the chain's entry gave the
         // reader (#276, #349).
         var (file, _) = OneObjectStreamFile([(12, "(twelve)")], [(7, 0)]);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var findings = new PdfValidator().Validate(document).Findings.Where(finding => finding.Location.Object?.Number == 7);
 
@@ -6036,7 +6036,7 @@ public class CrossReferenceRuleTests
         // them. The rebuild serves each from the first place 6 lists it at, where the reader reads it as null: each is lost
         // (#276, #349).
         var (file, stream) = OneObjectStreamFile([(7, StreamMember), (8, StreamMember), (7, "(seven)"), (8, "(eight)")], [(7, 2), (8, 3)]);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var findings = new PdfValidator().Validate(document).Findings.Where(finding => finding.Location.Object?.Number is 7 or 8);
 
@@ -6052,7 +6052,7 @@ public class CrossReferenceRuleTests
         // rebuilt index serves that definition, the one the file writes last. The reader loads 7 there, from no object stream:
         // nothing an object stream holds was lost (#276, #349).
         var (file, _) = OneObjectStreamFile([(7, "(seven)")], [(7, 0)], [(7, "(seven, again)")]);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -6102,7 +6102,7 @@ public class CrossReferenceRuleTests
         rows[8] = (1, file.ObjectStream(8, [(11, Invariant($"{members.Length}"))]), 0);
         rows[6] = (1, file.Object(6, Invariant($"<< /Type 15 0 R /N 11 0 R /First {header.Length} /Length {data.Length} >>\nstream\n{data}\nendstream")), 0);
         file.CrossReferenceStream(20, 21, rows, "/Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         var report = new PdfValidator().Validate(document);
 
@@ -6141,7 +6141,7 @@ public class CrossReferenceRuleTests
         file.ObjectStream(8, [(12, "[]")]);
         var served = file.ObjectStream(6, [(13, "(thirteen)"), (7, StreamMember), (8, "(eight)")], "/Filter 12 0 R ");
         file.CrossReferenceStream(20, 21, rows, "/Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxFilterChainLength = 1 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxFilterChainLength = 1 } }).Open(file.Bytes);
 
         var report = new PdfValidator().Validate(document);
 
@@ -6181,8 +6181,8 @@ public class CrossReferenceRuleTests
         var stream = file.CrossReferenceStream(
             8, 10, new Dictionary<int, (int Type, long Field2, int Field3)> { [7] = (2, 6, 0), [9] = (1, 999_999, 0) }, Invariant($"/Root 1 0 R /Prev {oldest}"));
         file.Table(7, new Dictionary<int, long> { [1] = one, [2] = two, [4] = four, [6] = -1 }, Invariant($"/Size 10 /Root 1 0 R /Prev {stream}"));
-        using var document = PdfDocument.Open(
-            file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 2, MaxIndexEntries = 12 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 2, MaxIndexEntries = 12 } }).Open(
+            file.Bytes);
 
         var report = new PdfValidator().Validate(document);
 
@@ -6230,7 +6230,7 @@ public class CrossReferenceRuleTests
         // MaxObjectLength: what it lists is unknown, and the limit's to say, which the reader reported. Object 7, which the
         // definition the chain's index places lists soundly, is not said lost (#349).
         var (file, _) = RebuildLossFile("another definition of its stream, which runs past MaxObjectLength 200", merged: false, kid: false, index: 0);
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 200 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 200 } }).Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -6268,7 +6268,7 @@ public class CrossReferenceRuleTests
         file.Raw(data + "\nendstream\nendobj\n");
         var table = file.Table(3, new Dictionary<int, long> { [1] = rows[1].Field2, [2] = rows[2].Field2 }, "/Size 3 /Root 1 0 R");
         file.CrossReferenceStream(20, 21, rows, Invariant($"/Root 1 0 R /Prev {table}"));
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 1 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 1 } }).Open(file.Bytes);
 
         var report = new PdfValidator().Validate(document);
 
@@ -6303,7 +6303,7 @@ public class CrossReferenceRuleTests
         }
 
         file.CrossReferenceStream(10, 11, rows, "/Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 12 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 12 } }).Open(file.Bytes);
 
         var report = new PdfValidator().Validate(document);
 
@@ -6358,8 +6358,8 @@ public class CrossReferenceRuleTests
         file.Raw(string.Create(
             CultureInfo.InvariantCulture,
             $"20 0 obj\n<< /Type /XRef /Size 33 /Index [{index}] /W [1 4 2] /Root 1 0 R /Prev {table} /Length {data.Length} >>\nstream\n{data}\nendstream\nendobj\nstartxref\n{at}\n%%EOF\n"));
-        using var document = PdfDocument.Open(
-            file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 1, MaxIndexEntries = 9 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 1, MaxIndexEntries = 9 } }).Open(
+            file.Bytes);
 
         var report = new PdfValidator().Validate(document);
 
@@ -6496,7 +6496,7 @@ public class CrossReferenceRuleTests
         // of none, and two such tables chained: the chain gives the index no row, not even object 0's, and the reader rebuilds
         // it as the document opens, with no section at fault (#218).
         var file = PdfTemplate.Build(PdfTemplate.Sound[..PdfTemplate.Sound.IndexOf("xref\n", StringComparison.Ordinal)] + chain);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var first = document.Reader.Structure.Sections[0].Offset;
 
         var finding = Single(new PdfValidator().Validate(document), PdfValidationRuleIds.XRefChainEmpty);
@@ -6521,7 +6521,7 @@ public class CrossReferenceRuleTests
         // MaxXRefSectionCount stops: each gives the index no row for a fault its own rule names (#218).
         var file = PdfTemplate.Build(PdfTemplate.Sound[..PdfTemplate.Sound.IndexOf("xref\n", StringComparison.Ordinal)] + chain);
         var options = maxSections > 0 ? new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = maxSections } } : null;
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         var findings = new PdfValidator().Validate(document).Findings.Select(finding => finding.RuleId).ToList();
 
@@ -6542,7 +6542,7 @@ public class CrossReferenceRuleTests
         var file = Encoding.Latin1.GetBytes(text.Replace(
             "0000000000 >>", text.IndexOf('%', 10).ToString("D10", CultureInfo.InvariantCulture) + " >>", StringComparison.Ordinal));
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 100 } };
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         var findings = new PdfValidator().Validate(document).Findings.Select(finding => finding.RuleId).ToList();
 
@@ -6564,7 +6564,7 @@ public class CrossReferenceRuleTests
             $"4 0 obj\n<< /Type /XRef /Size 0 /W [1 4 2] /Root 1 0 R {filters} >>\nstream\n{data}\nendstream\nendobj\nstartxref\n{{off:4}}\n%%EOF\n"));
         var limits = PdfReaderLimits.Default;
         limits = maxFilters > 0 ? limits with { MaxFilterChainLength = maxFilters } : limits with { MaxDecodedStreamLength = maxDecoded };
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
         var findings = new PdfValidator().Validate(document).Findings.Select(finding => finding.RuleId).ToList();
 
@@ -6595,7 +6595,7 @@ public class CrossReferenceRuleTests
     {
         var file = PdfTemplate.Build(PdfTemplate.Sound[..PdfTemplate.Sound.IndexOf("xref\n", StringComparison.Ordinal)] +
             "xref\n0 0\ntrailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n{xref:1}\n%%EOF\n");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = new PdfValidator(new PdfValidatorOptions { FindingCapacity = 0 }).Validate(document);
 
@@ -6682,7 +6682,7 @@ public class CrossReferenceRuleTests
 
     private static PdfValidationReport Validate(byte[] file)
     {
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         return new PdfValidator().Validate(document);
     }
 
@@ -6696,12 +6696,12 @@ public class CrossReferenceRuleTests
 
         foreach (var (shape, file) in files)
         {
-            using var inMemory = PdfDocument.Open(file);
+            using var inMemory = new PdfReader().Open(file);
             var expected = Outcome(inMemory);
 
             try
             {
-                using var strict = PdfDocument.Open(new StrictCountingSource(file), options: null, ownsSource: true);
+                using var strict = new PdfReader().Open(new StrictCountingSource(file), ownsSource: true);
 
                 if (Outcome(strict) is var outcome && outcome != expected)
                 {

@@ -10,7 +10,10 @@ your code depends on the service interfaces, and the test hands it substitutes t
 
 The library's operations are services, each an interface and a sealed implementation built with its options
 ([ADR 64](/project/adr/every-service-is-an-interface-and-an-implementation)): `IPdfReader` and `PdfReader`,
-`IPdfValidator` and `PdfValidator`, `IPdfRepairer` and `PdfRepairer`.
+`IPdfValidator` and `PdfValidator`, `IPdfRepairer` and `PdfRepairer`. The interfaces, and the document, the plan, the
+options and the reports they exchange, are in the package `AdCodicem.Pdf.Abstractions`, which has no dependency: a
+project that only calls the services references it alone, and the application that registers them references
+`AdCodicem.Pdf`, which brings the abstractions at its own version.
 
 ## Depend on the interfaces
 
@@ -51,15 +54,29 @@ var finding = new PdfValidationFinding(
 var report = new PdfValidationReport(ValidationProfile.Structural, [finding]);
 
 var validator = Substitute.For<IPdfValidator>();
-validator.Validate(Arg.Any<PdfDocument>(), Arg.Any<IProgress<PdfProgress>?>(), Arg.Any<CancellationToken>())
+validator.Validate(Arg.Any<IPdfDocument>(), Arg.Any<IProgress<PdfProgress>?>(), Arg.Any<CancellationToken>())
     .Returns(report);
 ```
 
 The report counts the findings by severity and keeps them all. It refuses a finding whose rule the profile does not run,
 as a validation under that profile could not report it.
 
-`IPdfReader.Open` returns a `PdfDocument`, which has no interface: open a small real document with a `PdfReader`, from
-bytes your test holds, and have the substitute return it.
+## Substitute the document
+
+`IPdfReader.Open` returns an `IPdfDocument`: a substitute reader returns a substitute document, which answers what your
+code reads of it.
+
+```csharp
+var document = Substitute.For<IPdfDocument>();
+document.Version.Returns("1.7");
+
+var reader = Substitute.For<IPdfReader>();
+reader.Open(Arg.Any<Stream>(), Arg.Any<IProgress<PdfProgress>?>(), Arg.Any<CancellationToken>()).Returns(document);
+```
+
+A real service refuses a document it did not open, with an `ArgumentException`: it reads the state the reader left in
+the document. Substitute the services your code hands a substitute document to, or open a small real document with a
+`PdfReader`, from bytes your test holds, and have the substitute reader return it.
 
 ## Build a repair's report
 
@@ -75,10 +92,10 @@ var report = new PdfRepairReport(
     losses: []);
 
 var repairer = Substitute.For<IPdfRepairer>();
-repairer.Apply(Arg.Any<PdfRepairPlan>(), Arg.Any<Stream>(), Arg.Any<IProgress<PdfProgress>?>(), Arg.Any<CancellationToken>())
+repairer.Apply(Arg.Any<IPdfRepairPlan>(), Arg.Any<Stream>(), Arg.Any<IProgress<PdfProgress>?>(), Arg.Any<CancellationToken>())
     .Returns(report);
 ```
 
-A `PdfRepairPlan` has no public constructor: only `IPdfRepairer.Analyze` makes one, since `Apply` reads the document it
-was made from. A test of code that applies a plan has its substitute's `Analyze` return what a real `PdfRepairer` planned
-for a small damaged document, or passes the plan along without reading it.
+A plan is an `IPdfRepairPlan`: a substitute repairer's `Analyze` returns a substitute plan, whose `Remedies`,
+`LeftAlone` and `Validation` your test sets. A real `PdfRepairer` applies only a plan its own `Analyze` made, since
+`Apply` reads the document the plan was made from: it refuses any other with an `ArgumentException`.

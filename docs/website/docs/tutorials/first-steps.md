@@ -74,7 +74,8 @@ whatever your editor saves. The last `using` is for the end of the tutorial.
 Add these lines below the others:
 
 ```csharp
-using var document = PdfDocument.Open(sound);
+var reader = new PdfReader();
+using var document = reader.Open(sound);
 
 var pages = document.Catalog.GetDictionary(PdfName.Pages);
 Console.WriteLine($"Version:     {document.Version}");
@@ -96,7 +97,8 @@ Repaired:    False
 Diagnostics: 0
 ```
 
-The reader found the version in the header, and the page count in the page tree. Notice that it repaired nothing
+A `PdfReader` opens documents under the options it was built with, here the defaults; one reader opens as many as you
+like. It found the version in the header, and the page count in the page tree. Notice that it repaired nothing
 and noticed nothing: `Diagnostics` is where it writes down anything it had to work around, and for this file the
 list is empty.
 
@@ -108,7 +110,7 @@ loses the index, since a PDF keeps it last. Add these lines below the others to 
 ```csharp
 byte[] cutShort = Encoding.ASCII.GetBytes(text[..text.IndexOf("xref", StringComparison.Ordinal)]);
 
-using var damaged = PdfDocument.Open(cutShort);
+using var damaged = reader.Open(cutShort);
 
 Console.WriteLine();
 Console.WriteLine($"Repaired:    {damaged.WasRepaired}");

@@ -40,7 +40,7 @@ public class ChangeSetTests
     [Fact]
     public void Every_container_a_document_reads_from_its_file_is_read_only()
     {
-        using var document = PdfDocument.Open(Corpus.PathOf(Invoice));
+        using var document = new PdfReader().Open(Corpus.PathOf(Invoice));
         var containers = 0;
 
         document.Trailer.IsReadOnly.Should().BeTrue();
@@ -90,7 +90,7 @@ public class ChangeSetTests
     [Fact]
     public void Changing_a_container_read_from_a_file_fails_with_a_message_that_names_SetObject()
     {
-        using var document = PdfDocument.Open(Corpus.PathOf(Invoice));
+        using var document = new PdfReader().Open(Corpus.PathOf(Invoice));
         var catalog = document.Catalog!;
         var array = FirstReadArray(document);
         var stream = FirstReadStream(document);
@@ -126,7 +126,7 @@ public class ChangeSetTests
     public void A_change_to_the_trailer_is_refused_naming_SetInfo_not_SetObject(string shape)
     {
         // No object holds the trailer, so SetObject cannot record it: SetInfo changes its /Info, and the save the rest (#667).
-        using var document = PdfDocument.Open(shape == "rebuilt"
+        using var document = new PdfReader().Open(shape == "rebuilt"
             ? new TestPdfBuilder()
                 .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
                 .WithObject(2, "<< /Type /Pages /Kids [] /Count 0 >>")
@@ -160,7 +160,7 @@ public class ChangeSetTests
     [Fact]
     public void A_clone_of_the_trailer_is_writable_and_refuses_nothing()
     {
-        using var document = PdfDocument.Open(SmallDocument());
+        using var document = new PdfReader().Open(SmallDocument());
 
         var clone = document.Trailer.Clone();
         clone.Set(Edited, PdfBoolean.True);
@@ -205,7 +205,7 @@ public class ChangeSetTests
     [Fact]
     public void A_clone_of_a_read_container_is_writable_down_to_its_deepest_direct_container()
     {
-        using var document = PdfDocument.Open(Corpus.PathOf(Invoice));
+        using var document = new PdfReader().Open(Corpus.PathOf(Invoice));
         var page = PageOf(document);
 
         var clone = page.Clone();
@@ -291,7 +291,7 @@ public class ChangeSetTests
             builder.WithObject(number, $"<< /N {number} /A [{number} 1] >>");
         }
 
-        using var document = PdfDocument.Open(builder.BuildClassic(rootNumber: 1), new PdfReaderOptions { ObjectCacheCapacity = 64 });
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(builder.BuildClassic(rootNumber: 1));
         var catalog = document.Catalog!.Clone();
         catalog.Set(Edited, PdfBoolean.True);
         document.SetObject(new PdfObjectId(1), catalog);
@@ -310,7 +310,7 @@ public class ChangeSetTests
     [Fact]
     public void A_set_object_reads_under_its_generation_and_null_under_another()
     {
-        using var document = PdfDocument.Open(SmallDocument());
+        using var document = new PdfReader().Open(SmallDocument());
         var value = PdfString.FromText("new");
 
         document.SetObject(new PdfObjectId(3, 1), value);
@@ -327,7 +327,7 @@ public class ChangeSetTests
     [Fact]
     public void An_added_object_takes_the_number_after_the_highest_and_resolves_through_the_document()
     {
-        using var document = PdfDocument.Open(SmallDocument());
+        using var document = new PdfReader().Open(SmallDocument());
         var first = new PdfDictionary();
 
         var reference = document.AddObject(first);
@@ -349,7 +349,7 @@ public class ChangeSetTests
     [Fact]
     public void An_added_object_is_numbered_past_a_number_set_before_the_first_addition()
     {
-        using var document = PdfDocument.Open(SmallDocument());
+        using var document = new PdfReader().Open(SmallDocument());
 
         document.SetObject(new PdfObjectId(40), PdfBoolean.True);
 
@@ -364,7 +364,7 @@ public class ChangeSetTests
         var rows = "0000000000 00000 f \n0000000000 00000 f \n0000000000 00000 f \n";
         text = text.Replace("xref\n0 4\n", "xref\n0 7\n", StringComparison.Ordinal);
         text = text.Replace("trailer", rows + "trailer", StringComparison.Ordinal).Replace("/Size 4", "/Size 7", StringComparison.Ordinal);
-        using var document = PdfDocument.Open(Encoding.ASCII.GetBytes(text));
+        using var document = new PdfReader().Open(Encoding.ASCII.GetBytes(text));
         document.ObjectNumbers.Should().Contain(6);
 
         document.AddObject(PdfBoolean.True).Id.Number.Should().Be(7);
@@ -375,7 +375,7 @@ public class ChangeSetTests
     {
         // Every row lies past the end of the file: the first edit rebuilds the index from the file, before it records anything. The
         // catalog it then removes stays removed: no later read rebuilds the index and searches for another catalog.
-        using var document = PdfDocument.Open(new TestPdfBuilder()
+        using var document = new PdfReader().Open(new TestPdfBuilder()
             .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
             .WithObject(2, "<< /Type /Pages /Kids [] /Count 0 >>")
             .WithObject(3, "<< /Type /Catalog /Pages 2 0 R /Stale true >>")
@@ -395,7 +395,7 @@ public class ChangeSetTests
     [Fact]
     public void An_info_set_after_a_rebuild_is_set_on_the_rebuilt_trailer()
     {
-        using var document = PdfDocument.Open(new TestPdfBuilder()
+        using var document = new PdfReader().Open(new TestPdfBuilder()
             .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
             .WithObject(2, "<< /Type /Pages /Kids [] /Count 0 >>")
             .BuildClassic(rootNumber: 1, offsetError: 100_000));
@@ -411,7 +411,7 @@ public class ChangeSetTests
     [Fact]
     public void A_first_edit_whose_settling_reaches_a_guard_records_nothing_and_the_next_records()
     {
-        using var document = PdfDocument.Open(GuardedRebuild(), new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxIndexEntries = 8 } });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxIndexEntries = 8 } }).Open(GuardedRebuild());
         var catalog = new PdfDictionary();
 
         FluentActions.Invoking(() => document.SetObject(new PdfObjectId(1), catalog)).Should().Throw<PdfLimitExceededException>();
@@ -425,7 +425,7 @@ public class ChangeSetTests
     [Fact]
     public void A_validation_that_throws_leaves_the_document_reading_its_change_set_after_it()
     {
-        using var document = PdfDocument.Open(GuardedRebuild(), new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxIndexEntries = 8 } });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxIndexEntries = 8 } }).Open(GuardedRebuild());
 
         FluentActions.Invoking(() => new PdfValidator().Validate(document)).Should().Throw<PdfLimitExceededException>();
 
@@ -439,7 +439,7 @@ public class ChangeSetTests
     {
         var bytes = Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(SmallDocument())
             .Replace("/Root 1 0 R >>", "/Root 1 0 R /Info 1 0 R >>", StringComparison.Ordinal));
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var catalog = document.Catalog;
         var info = new PdfDictionary();
 
@@ -468,7 +468,7 @@ public class ChangeSetTests
             .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
             .WithObject(3, body)
             .BuildClassic(1, trailerEntries: "/Info 3 0 R");
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var named = document.GetObject(new PdfObjectId(3));
         var info = new PdfDictionary();
 
@@ -483,7 +483,7 @@ public class ChangeSetTests
             document.GetObject(new PdfObjectId(3)).Should().BeSameAs(named, "the object the trailer named is left as it is");
             var output = new MemoryStream();
             document.Save(output, new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
-            using var updated = PdfDocument.Open(output.ToArray());
+            using var updated = new PdfReader().Open(output.ToArray());
             updated.GetObject(new PdfObjectId(3)).Should().BeOfType<PdfDictionary>().Which.ContainsKey(PdfName.Get("Title")).Should().BeTrue();
             ((PdfReference)updated.Trailer[PdfName.Info]!).Id.Number.Should().Be(4);
         }
@@ -495,7 +495,7 @@ public class ChangeSetTests
     public void Setting_the_info_of_an_acrobat_file_with_a_type_property_replaces_its_information_dictionary(string path)
     {
         // Acrobat PDFMaker and Distiller write the custom document property /Type into /Info as text (#667).
-        using var document = PdfDocument.Open(Corpus.Read(path));
+        using var document = new PdfReader().Open(Corpus.Read(path));
         var number = ((PdfReference)document.Trailer[PdfName.Info]!).Id.Number;
         document.Info!.Get(PdfName.Type).Should().BeOfType<PdfString>();
         var info = document.Info!.Clone();
@@ -513,7 +513,7 @@ public class ChangeSetTests
     {
         var bytes = Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(SmallDocument())
             .Replace("/Root 1 0 R >>", "/Root 1 0 R /Info 9 0 R >>", StringComparison.Ordinal));
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var info = new PdfDictionary();
 
         document.SetInfo(info);
@@ -525,7 +525,7 @@ public class ChangeSetTests
     [Fact]
     public void A_removed_object_reads_as_null_through_a_reference_still_held_until_set_again()
     {
-        using var document = PdfDocument.Open(SmallDocument());
+        using var document = new PdfReader().Open(SmallDocument());
         var pages = (PdfReference)document.Catalog![PdfName.Pages]!;
 
         document.RemoveObject(pages.Id);
@@ -542,7 +542,7 @@ public class ChangeSetTests
     [Fact]
     public void Setting_the_info_of_a_document_that_has_one_changes_the_object_it_refers_to()
     {
-        using var document = PdfDocument.Open(SmallDocument(withInfo: true));
+        using var document = new PdfReader().Open(SmallDocument(withInfo: true));
         var trailer = document.Trailer;
         var info = new PdfDictionary();
         info.Set(PdfName.Get("Title"), PdfString.FromText("Edited"));
@@ -558,7 +558,7 @@ public class ChangeSetTests
     [Fact]
     public void Setting_the_info_of_a_document_without_one_adds_it_and_the_trailer_refers_to_it()
     {
-        using var document = PdfDocument.Open(SmallDocument());
+        using var document = new PdfReader().Open(SmallDocument());
         var keys = document.Trailer.Keys.ToList();
         var info = new PdfDictionary();
 
@@ -577,7 +577,7 @@ public class ChangeSetTests
     [Fact]
     public void Removing_the_info_removes_it_from_the_trailer_in_place_and_keeps_the_other_keys_in_order()
     {
-        using var document = PdfDocument.Open(SmallDocument(withInfo: true));
+        using var document = new PdfReader().Open(SmallDocument(withInfo: true));
         var keys = document.Trailer.Keys.Where(key => !key.Equals(PdfName.Info)).ToList();
 
         document.SetInfo(null);
@@ -596,7 +596,7 @@ public class ChangeSetTests
     [Fact]
     public void The_change_set_gives_the_writer_its_changes_ordered_by_number_whatever_the_order_they_were_made_in()
     {
-        using var document = PdfDocument.Open(SmallDocument());
+        using var document = new PdfReader().Open(SmallDocument());
         document.Changes.Should().BeNull();
 
         var added = document.AddObject(PdfInteger.Create(4));
@@ -617,7 +617,7 @@ public class ChangeSetTests
     [Fact]
     public void A_change_set_that_only_changed_info_is_not_empty()
     {
-        using var document = PdfDocument.Open(SmallDocument(withInfo: true));
+        using var document = new PdfReader().Open(SmallDocument(withInfo: true));
 
         document.SetInfo(null);
 
@@ -628,7 +628,7 @@ public class ChangeSetTests
     [Fact]
     public void The_change_set_refuses_what_no_indirect_object_can_be()
     {
-        using var document = PdfDocument.Open(SmallDocument());
+        using var document = new PdfReader().Open(SmallDocument());
         var reference = new PdfReference(new PdfObjectId(1));
 
         FluentActions.Invoking(() => document.SetObject(new PdfObjectId(1), null!)).Should().Throw<ArgumentNullException>();
@@ -652,7 +652,7 @@ public class ChangeSetTests
     [Fact]
     public void The_change_set_refuses_an_edit_once_the_document_is_disposed()
     {
-        var document = PdfDocument.Open(SmallDocument());
+        var document = new PdfReader().Open(SmallDocument());
         document.Dispose();
 
         FluentActions.Invoking(() => document.SetObject(new PdfObjectId(1), PdfNull.Instance)).Should().Throw<ObjectDisposedException>();
@@ -665,12 +665,12 @@ public class ChangeSetTests
     [Fact]
     public void The_number_after_the_last_cannot_be_given()
     {
-        using var document = PdfDocument.Open(SmallDocument());
+        using var document = new PdfReader().Open(SmallDocument());
         document.SetObject(new PdfObjectId(int.MaxValue), PdfNull.Instance);
 
         FluentActions.Invoking(() => document.AddObject(PdfNull.Instance)).Should().Throw<InvalidOperationException>();
 
-        using var other = PdfDocument.Open(SmallDocument());
+        using var other = new PdfReader().Open(SmallDocument());
         other.AddObject(PdfNull.Instance);
         other.SetObject(new PdfObjectId(int.MaxValue - 1), PdfNull.Instance);
         other.AddObject(PdfNull.Instance).Id.Number.Should().Be(int.MaxValue);
@@ -686,7 +686,7 @@ public class ChangeSetTests
             .WithObject(3, "<< /Length 4 0 R >>\nstream\nabcdefgh\nendstream")
             .WithObject(4, "8")
             .BuildClassic(rootNumber: 1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         document.SetObject(new PdfObjectId(4), PdfInteger.Create(3));
 
@@ -707,7 +707,7 @@ public class ChangeSetTests
             .WithObject(4, "<< /B [2] >>")
             .WithObject(9, "9")
             .BuildWithXRefStream(rootNumber: 1, compressedObjects: [3, 4], objectStreamEntries: "/First 9 0 R");
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         document.SetObject(new PdfObjectId(9), PdfInteger.Create(0));
         document.RemoveObject(new PdfObjectId(10));
@@ -731,7 +731,7 @@ public class ChangeSetTests
             .WithObject(3, "<< /Title (Original) >>")
             .WithObject(4, "<< /Other true >>")
             .BuildClassic(rootNumber: 1));
-        using var document = PdfDocument.Open(source, null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         document.SetObject(new PdfObjectId(3), PdfString.FromText("edited"));
         PdfObject? byNumber = null;
         PdfObject? byId = null;
@@ -752,7 +752,7 @@ public class ChangeSetTests
     public void A_source_that_reads_the_document_from_inside_a_validation_reads_the_file()
     {
         using var source = new CallbackSource(SmallDocument());
-        using var document = PdfDocument.Open(source, null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         document.SetObject(new PdfObjectId(3), PdfString.FromText("edited"));
         PdfObject? byNumber = null;
         source.OnNextRead = () => byNumber = document.GetObject(3);
@@ -767,7 +767,7 @@ public class ChangeSetTests
     {
         var bytes = Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(SmallDocument(withInfo: true))
             .Replace("/Title (Original)", "/Title 7", StringComparison.Ordinal));
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var validator = new PdfValidator();
         validator.Validate(document).Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleIds.ObjectValueTypeWrong);
 
@@ -780,7 +780,7 @@ public class ChangeSetTests
     [Fact]
     public void A_documents_own_diagnostics_refuse_a_callers_entry_and_a_callers_own_take_it()
     {
-        using var document = PdfDocument.Open(SmallDocument());
+        using var document = new PdfReader().Open(SmallDocument());
         var count = document.Diagnostics.Count;
 
         FluentActions.Invoking(() => document.Diagnostics.Add(PdfDiagnosticSeverity.Repair, "caller.code", "Mine."))
@@ -802,7 +802,7 @@ public class ChangeSetTests
     [Fact]
     public void A_validation_judges_the_file_and_returns_over_a_cycle_set_into_the_catalog()
     {
-        using var document = PdfDocument.Open(Corpus.PathOf(Invoice));
+        using var document = new PdfReader().Open(Corpus.PathOf(Invoice));
         var validator = new PdfValidator();
         var before = validator.Validate(document);
         var catalogId = ((PdfReference)document.Trailer[PdfName.Root]!).Id;
@@ -827,7 +827,7 @@ public class ChangeSetTests
     [Fact]
     public void A_validation_leaves_the_document_reading_its_change_set_after_it()
     {
-        using var document = PdfDocument.Open(SmallDocument());
+        using var document = new PdfReader().Open(SmallDocument());
         var catalog = new PdfDictionary();
         document.SetObject(new PdfObjectId(1), catalog);
 
@@ -857,7 +857,7 @@ public class ChangeSetTests
         var allocated = Allocations.Least(
             () =>
             {
-                var document = PdfDocument.Open(bytes);
+                var document = new PdfReader().Open(bytes);
                 var catalog = document.Catalog!.Clone();
                 return (Document: document, Catalog: catalog);
             },

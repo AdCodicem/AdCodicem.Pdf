@@ -447,7 +447,7 @@ public class DiagnosticsTests
             .WithObject(5, body.ToString())
             .BuildClassic(rootNumber: 1);
 
-        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { DiagnosticCapacity = capacity });
+        using var document = new PdfReader(new PdfReaderOptions { DiagnosticCapacity = capacity }).Open(bytes);
         document.GetObject(new PdfObjectId(5)).AsDictionary().Required();
 
         document.Diagnostics.Count.Should().Be(kept);
@@ -526,7 +526,7 @@ public class DiagnosticsTests
                 .BuildClassic(rootNumber: 1);
 
             return Allocations.Least(
-                () => PdfDocument.Open(file, new PdfReaderOptions { DiagnosticCapacity = capacity }),
+                () => new PdfReader(new PdfReaderOptions { DiagnosticCapacity = capacity }).Open(file),
                 static document =>
                 {
                     using (document)
@@ -609,7 +609,7 @@ public class DiagnosticsTests
             var file = builder.WithObject(3, array.Append(']').ToString()).BuildClassic(rootNumber: 1);
 
             return Allocations.Least(
-                () => PdfDocument.Open(file, new PdfReaderOptions { DiagnosticCapacity = capacity }),
+                () => new PdfReader(new PdfReaderOptions { DiagnosticCapacity = capacity }).Open(file),
                 static document =>
                 {
                     using (document)
@@ -667,7 +667,7 @@ public class DiagnosticsTests
             ? "7 0 obj\n[/A#zz (" + new string('x', 9000) + ")]\nendobj\n"
             : "7 0 %" + new string('c', 9000) + "\nobj\n[/A#zz]\nendobj\n");
         file.Table(8, rows, "/Size 8 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { DiagnosticCapacity = 0 });
+        using var document = new PdfReader(new PdfReaderOptions { DiagnosticCapacity = 0 }).Open(file.Bytes);
 
         document.GetObject(new PdfObjectId(5)).Should().BeOfType<PdfString>();
 

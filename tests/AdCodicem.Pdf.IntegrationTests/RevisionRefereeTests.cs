@@ -41,7 +41,7 @@ public class RevisionRefereeTests(PythonRefereeContainer referee)
         var counted = await _pyHanko.RevisionsAsync(file);
         Assert.SkipWhen(counted is null, $"pyHanko cannot read {file}");
 
-        using var document = PdfDocument.Open(Corpus.PathOf(file), new PdfReaderOptions { ThrowOnEncrypted = false }, cancellationToken: TestContext.Current.CancellationToken);
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnEncrypted = false }).Open(Corpus.PathOf(file), cancellationToken: TestContext.Current.CancellationToken);
         var history = document.GetRevisions(cancellationToken: TestContext.Current.CancellationToken);
 
         history.Revisions.Sum(revision => revision.Sections.Count).Should().Be(counted!.Value, $"pyHanko counts {counted} sections in {file}");

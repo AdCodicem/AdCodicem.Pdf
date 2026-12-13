@@ -85,7 +85,7 @@ public class ReadOrderTests
         rows[4] = rows[6] + 600;
         file.Object(4, Page);
         file.Table(7, rows, "/Size 7 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.GetObject(new PdfObjectId(5)).Should().BeOfType<PdfDictionary>();
         document.Reader.IsEndObjMissing(5, out _).Should().BeTrue();
@@ -125,7 +125,7 @@ public class ReadOrderTests
         var data = Encoding.Latin1.GetString(Compress(twelve));
         rows[12] = (1, file.Object(12, $"<< /Type /ObjStm /N 1 /First 5 /Filter /FlateDecode /Length {data.Length} >>\nstream\n{data}\nendstream"), 0);
         file.CrossReferenceStream(14, 15, rows, "/Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         var five = document.GetObject(new PdfObjectId(5));
 
@@ -171,8 +171,8 @@ public class ReadOrderTests
             "an object the scan for trailers parses" => [6, 5, 9],
             _ => [4, 6],
         };
-        using var first = PdfDocument.Open(file, options);
-        using var inFlight = PdfDocument.Open(file, options);
+        using var first = new PdfReader(options).Open(file);
+        using var inFlight = new PdfReader(options).Open(file);
 
         first.Reader.SettleIndex();
 
@@ -205,8 +205,8 @@ public class ReadOrderTests
         // read before taking in the member it read, withdrawing what that reported to where its finish began, and both read
         // the stream, and report, alike, whatever order the numbers are met in.
         var file = ExpansionShapes.File(shape, order, chain: true);
-        using var first = PdfDocument.Open(file);
-        using var inFlight = PdfDocument.Open(file);
+        using var first = new PdfReader().Open(file);
+        using var inFlight = new PdfReader().Open(file);
         int[] read = shape == "a stream's /Length" ? [4, 8, 9] : [4, 30, 31];
 
         first.Reader.SettleIndex();
@@ -237,8 +237,8 @@ public class ReadOrderTests
         // and the rebuild is finished once no load is in flight; or it runs first, by settling. Both take 20 in first, and
         // read 6, 7 and 10, and report, alike, whatever order the numbers are met in (#356).
         var file = ExpansionShapes.StreamNumberListedLater(entries, order, chain: true);
-        using var first = PdfDocument.Open(file);
-        using var inFlight = PdfDocument.Open(file);
+        using var first = new PdfReader().Open(file);
+        using var inFlight = new PdfReader().Open(file);
 
         first.Reader.SettleIndex();
 
@@ -274,7 +274,7 @@ public class ReadOrderTests
         rows[4] = rows[6] + 600;
         file.Object(4, "10");
         file.Table(7, rows, "/Size 7 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.GetObject(new PdfObjectId(5)).Should().Be(PdfNull.Instance, "the rebuilt index holds no 5");
 
@@ -300,7 +300,7 @@ public class ReadOrderTests
         rows[4] = rows[6] + 600;
         file.Object(4, "3");
         file.Table(7, rows, "/Size 7 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.GetObject(new PdfObjectId(5)).Should().Be(PdfNull.Instance, "the rebuilt index holds no 5");
 
@@ -330,7 +330,7 @@ public class ReadOrderTests
         file.Object(5, "/ASCIIHexDecode");
         file.ObjectStream(6, [(7, "(later)")]);
         file.CrossReferenceStream(9, 10, rows, "/Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes, PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 128 } });
+        using var document = new PdfReader(PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 128 } }).Open(file.Bytes);
 
         document.GetObject(new PdfObjectId(7)).Should().BeOfType<PdfString>().Which.ToText().Should().Be("later");
 
@@ -359,7 +359,7 @@ public class ReadOrderTests
         rows[4] = rows[6] + 600;
         file.Object(4, "(four)");
         file.Table(7, rows, "/Size 7 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.GetObject(new PdfObjectId(5)).Should().BeOfType<PdfStream>();
         document.Reader.TryGetStreamLengthFault(5, out _).Should().BeTrue();
@@ -395,9 +395,8 @@ public class ReadOrderTests
         file.Object(7, "<< /Title (info) >>");
         file.Object(5, "<< /Type /Outlines /Count (zero) >>");
         file.Table(8, rows, "/Size 8 /Info 7 0 R /Root 1 0 R");
-        using var document = PdfDocument.Open(
-            file.Bytes,
-            new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 256 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 256 } }).Open(
+            file.Bytes);
 
         document.GetObject(new PdfObjectId(5));
         document.Reader.IsCutAtLimit(5).Should().BeTrue();
@@ -431,9 +430,8 @@ public class ReadOrderTests
         }
 
         file.Table(6, rows, "/Size 6 /Root 1 0 R");
-        using var document = PdfDocument.Open(
-            file.Bytes,
-            new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 8 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 8 } }).Open(
+            file.Bytes);
 
         document.GetObject(new PdfObjectId(5));
 
@@ -465,7 +463,7 @@ public class ReadOrderTests
         rows[30] = file.Object(30, "<< /Type /Catalog /Pages 2 0 R >>");
         file.Object(20, "<< /Type /Annot /Subtype /Text /Rect [0 0 1 1] >>");
         file.Table(41, rows, "/Size 41 /Info 40 0 R /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.Reader.CatalogFoundAs.Should().Be(20);
         document.GetObject(new PdfObjectId(40));
@@ -497,7 +495,7 @@ public class ReadOrderTests
         file.Object(40, "<< /Title (info) >>");
         file.Object(1, "<< /Type /Annot /Subtype /Text /Rect [0 0 1 1] >>");
         file.Table(41, rows, "/Size 41 /Info 40 0 R /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.Reader.CatalogFoundAs.Should().Be(20);
         document.GetObject(new PdfObjectId(40));
@@ -528,7 +526,7 @@ public class ReadOrderTests
         file.Object(40, "<< /Title (info) >>");
         file.Object(20, "<< /Type /Annot /Subtype /Text /Rect [0 0 1 1] >>");
         file.Table(41, rows, "/Size 41 /Info 40 0 R /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.Reader.CatalogFoundAs.Should().Be(20);
         var report = new PdfValidator().Validate(document);
@@ -560,7 +558,7 @@ public class ReadOrderTests
         file.Object(40, "<< /Title (info) >>");
         file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
         file.Table(41, rows, "/Size 41 /Info 40 0 R /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1300 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1300 } }).Open(file.Bytes);
 
         document.Reader.CatalogFoundAs.Should().Be(20);
         document.Reader.IsCutAtLimit(20).Should().BeTrue();
@@ -592,8 +590,8 @@ public class ReadOrderTests
         file.Object(20, "<< /Type /Annot /Subtype /Text /Rect [0 0 1 1] >>");
         file.Object(30, "<<" + new string(' ', 2000) + "/Type /Catalog /Pages 2 0 R >>");
         file.Table(41, rows, "/Size 41 /Info 40 0 R /Root 1 0 R");
-        using var document = PdfDocument.Open(
-            file.Bytes, new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxObjectLength = 1300 } });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxObjectLength = 1300 } }).Open(
+            file.Bytes);
 
         document.Reader.CatalogFoundAs.Should().Be(20);
         var read = () => document.Reader.GetObject(new PdfObjectId(40));
@@ -627,8 +625,8 @@ public class ReadOrderTests
         file.Object(40, "<< /Title (info) >>");
         file.Object(20, "<< /Type /Annot /Subtype /Text" + new string(' ', 2000) + "/Rect [0 0 1 1] >>");
         file.Table(41, rows, "/Size 41 /Info 40 0 R /Root 1 0 R");
-        using var document = PdfDocument.Open(
-            file.Bytes, new PdfReaderOptions { ThrowOnLimit = throwOnLimit, Limits = PdfReaderLimits.Default with { MaxObjectLength = 1300 } });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnLimit = throwOnLimit, Limits = PdfReaderLimits.Default with { MaxObjectLength = 1300 } }).Open(
+            file.Bytes);
 
         document.Reader.CatalogFoundAs.Should().Be(20);
         var read = () => document.Reader.GetObject(new PdfObjectId(40));
@@ -676,8 +674,8 @@ public class ReadOrderTests
         rows[4] = file.Object(4, "<< /Type /Catalog /Pages 2 0 R >>");
         rows[5] = rows[4] + 400;
         file.Table(11, rows, "/Size 11 /Root 1 0 R");
-        using var document = PdfDocument.Open(
-            file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = maxIndexEntries } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = maxIndexEntries } }).Open(
+            file.Bytes);
 
         document.Reader.CatalogFoundAs.Should().Be(4);
         var report = new PdfValidator().Validate(document);
@@ -720,9 +718,8 @@ public class ReadOrderTests
             %%EOF
 
             """);
-        using var document = PdfDocument.Open(
-            file,
-            new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 2 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 2 } }).Open(
+            file);
 
         document.WasRepaired.Should().BeTrue();
         document.Reader.CatalogFoundAs.Should().Be(0);
@@ -763,9 +760,8 @@ public class ReadOrderTests
             %%EOF
 
             """);
-        using var document = PdfDocument.Open(
-            file,
-            new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 2 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 2 } }).Open(
+            file);
 
         document.Reader.Structure.RootHiddenByGuard.Should().BeTrue();
         document.Reader.CatalogFoundAs.Should().Be(0, "object 7 is another object than the one /Root names");
@@ -796,7 +792,7 @@ public class ReadOrderTests
         file.Object(5, "10");
         file.Object(4, "<< /Kind (later) >>");
         file.Table(7, rows, "/Size 7 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.GetObject(new PdfObjectId(4)).Should().BeOfType<PdfDictionary>()
             .Which.ContainsKey(PdfName.Get("Kind")).Should().BeTrue("the rebuild is finished before the read gives what it read");
@@ -826,7 +822,7 @@ public class ReadOrderTests
         file.Object(5, "null");
         file.ObjectStream(6, [(7, "(later)")]);
         file.CrossReferenceStream(9, 10, rows, "/Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.GetObject(new PdfObjectId(7)).Should().BeOfType<PdfString>()
             .Which.ToText().Should().Be("later", "the rebuild is finished before the read gives what it read");
@@ -870,7 +866,7 @@ public class ReadOrderTests
         }
 
         file.CrossReferenceStream(9, 10, rows, "/Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.WasRepaired.Should().BeTrue();
         document.Catalog.Should().NotBeNull();
@@ -911,9 +907,9 @@ public class ReadOrderTests
             return file.Bytes;
         }
 
-        using var settled = PdfDocument.Open(Build());
+        using var settled = new PdfReader().Open(Build());
         settled.Reader.SettleIndex();
-        using var document = PdfDocument.Open(Build());
+        using var document = new PdfReader().Open(Build());
 
         document.GetObject(new PdfObjectId(7)).Should().BeOfType<PdfString>().Which.ToText().Should().Be("member");
         document.GetObject(new PdfObjectId(7)).Should().BeOfType<PdfString>().Which.ToText().Should().Be("member");
@@ -934,7 +930,7 @@ public class ReadOrderTests
         // a validation, settling — finishes it first: the index serves 7 before 7 is read again.
         var (bytes, five) = MemberWhoseLengthLeadsNowhere();
         using var source = new FailingSource(bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         source.Fail(five, [.. Enumerable.Range(1, failures)]);
 
         FluentActions.Invoking(() => document.GetObject(new PdfObjectId(7))).Should().Throw<IOException>();
@@ -947,7 +943,7 @@ public class ReadOrderTests
 
             case "a validation":
                 new PdfValidator().Validate(document).Findings.Select(finding => finding.ToString())
-                    .Should().Equal(Findings(PdfDocument.Open(bytes), validations: 1), "the rebuild is finished before the first rule");
+                    .Should().Equal(Findings(new PdfReader().Open(bytes), validations: 1), "the rebuild is finished before the first rule");
                 break;
 
             case "settling":
@@ -992,7 +988,7 @@ public class ReadOrderTests
         var five = file.Object(5, "<< /Predictor 1 >>");
         file.CrossReferenceStream(28, 29, rows, "/Root 1 0 R");
         using var source = new FailingSource(file.Bytes);
-        using var document = PdfDocument.Open(source, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxNestedLoads = 8 } }, ownsSource: false);
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxNestedLoads = 8 } }).Open(source, ownsSource: false);
         source.Fail(five, 1);
 
         FluentActions.Invoking(() => document.GetObject(new PdfObjectId(7))).Should().Throw<IOException>();
@@ -1011,7 +1007,7 @@ public class ReadOrderTests
         // 10, read again, ends where it ended, and is not said again (#280).
         var bytes = HostileInputTests.NestedInStrings(20, 100_000, placedFromEnd: 100, entries: "/Prev 1 0 R");
         using var source = new FailingSource(bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
 
         for (var number = 11; number < 22; number++)
         {
@@ -1052,14 +1048,14 @@ public class ReadOrderTests
         long secondPiece;
 
         using (var counting = new OffsetCountingSource(bytes))
-        using (var probe = PdfDocument.Open(counting, options, ownsSource: false))
+        using (var probe = new PdfReader(options).Open(counting, ownsSource: false))
         {
             _ = probe.GetObject(new PdfObjectId(7));
             secondPiece = counting.Reads.Keys.Single(offset => offset is > (1024 * 1024) - 200 and < 1024 * 1024);
         }
 
         using var source = new FailingSource(bytes);
-        using var document = PdfDocument.Open(source, options, ownsSource: false);
+        using var document = new PdfReader(options).Open(source, ownsSource: false);
         source.Fail(secondPiece, 1);
 
         FluentActions.Invoking(() => document.GetObject(new PdfObjectId(7))).Should().Throw<IOException>();
@@ -1078,7 +1074,7 @@ public class ReadOrderTests
         // The next read finishes it again from the scan: 6's members are not met a second time, as redefinitions.
         var (bytes, five) = TwoObjectStreamsTheSecondOfWhichLeadsNowhere(unindexed: 0);
         using var source = new FailingSource(bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         source.Fail(five, 2);
 
         FluentActions.Invoking(() => document.GetObject(new PdfObjectId(7))).Should().Throw<IOException>();
@@ -1098,7 +1094,7 @@ public class ReadOrderTests
         var (bytes, five) = TwoObjectStreamsTheSecondOfWhichLeadsNowhere(unindexed: 5);
         using var source = new FailingSource(bytes);
         var options = PdfReaderOptions.Default with { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxIndexEntries = 13 } };
-        using var document = PdfDocument.Open(source, options, ownsSource: false);
+        using var document = new PdfReader(options).Open(source, ownsSource: false);
         source.Fail(five, 2);
 
         FluentActions.Invoking(() => document.GetObject(new PdfObjectId(7))).Should().Throw<IOException>();
@@ -1126,7 +1122,7 @@ public class ReadOrderTests
         };
         var (bytes, five) = MemberWhoseLengthLeadsNowhere();
         using var source = new FailingSource(bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         var failed = 0;
 
         // The read after the failed load is the finish's first.
@@ -1165,11 +1161,11 @@ public class ReadOrderTests
         // a rule's —: whatever it failed, what comes next, a read or a validation, runs the rebuild again or finishes it, so
         // that the document serves 7 and its catalog, counts 8 entries, and validates as one read soundly does (#167).
         var (bytes, _) = MemberWhoseLengthLeadsNowhere(trailer);
-        var sound = Findings(PdfDocument.Open(bytes), validations: 1);
+        var sound = Findings(new PdfReader().Open(bytes), validations: 1);
         int reads;
 
         using (var counting = new FailingSource(bytes))
-        using (var document = PdfDocument.Open(counting, options: null, ownsSource: false))
+        using (var document = new PdfReader().Open(counting, ownsSource: false))
         {
             var opened = counting.Reads;
             SetOff(document);
@@ -1181,7 +1177,7 @@ public class ReadOrderTests
         for (var failing = 1; failing <= reads; failing++)
         {
             using var source = new FailingSource(bytes);
-            using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+            using var document = new PdfReader().Open(source, ownsSource: false);
             source.FailRead(failing);
 
             FluentActions.Invoking(() => SetOff(document)).Should().Throw<IOException>("read {0} of {1} fails", failing, reads);
@@ -1229,10 +1225,10 @@ public class ReadOrderTests
         // trailer, so that the one taken meanwhile is left as it was; it reports what a rebuild run whole reports, and serves
         // 7 as it does (#167).
         var (bytes, _) = MemberWhoseLengthLeadsNowhere(trailer);
-        using var whole = PdfDocument.Open(bytes);
+        using var whole = new PdfReader().Open(bytes);
         whole.GetObject(new PdfObjectId(7));
         using var source = new FailingSource(bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
 
         if (failed == "the scan")
         {
@@ -1279,12 +1275,12 @@ public class ReadOrderTests
             ? (TwoObjectStreamsTheSecondOfWhichLeadsNowhere(unindexed: 6).Bytes,
                 PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 13 } })
             : (AnObjectDefinedTwiceTheCatalogLetGoByTheCache().Bytes, PdfReaderOptions.Default with { ObjectCacheCapacity = 64 });
-        using var whole = PdfDocument.Open(bytes, options);
+        using var whole = new PdfReader(options).Open(bytes);
         whole.Reader.SettleIndex();
         int reads;
 
         using (var counting = new FailingSource(bytes))
-        using (var document = PdfDocument.Open(counting, options, ownsSource: false))
+        using (var document = new PdfReader(options).Open(counting, ownsSource: false))
         {
             var opened = counting.Reads;
             document.Reader.SettleIndex();
@@ -1299,7 +1295,7 @@ public class ReadOrderTests
         for (var failing = 1; failing <= reads; failing++)
         {
             using var source = new FailingSource(bytes);
-            using var document = PdfDocument.Open(source, options, ownsSource: false);
+            using var document = new PdfReader(options).Open(source, ownsSource: false);
             source.FailRead(failing);
 
             FluentActions.Invoking(document.Reader.SettleIndex).Should().Throw<IOException>("read {0} of {1} fails", failing, reads);
@@ -1320,7 +1316,7 @@ public class ReadOrderTests
         // trailer, so that the one taken is left as it was, and so is the one taken at opening, which keeps the guess (#167).
         var (bytes, five) = MemberWhoseLengthLeadsNowhere(trailer: string.Empty);
         using var source = new FailingSource(bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         var opened = document.Trailer;
         source.Fail(five, 1, 2);
 
@@ -1356,7 +1352,7 @@ public class ReadOrderTests
         // it otherwise (#167).
         var (bytes, five) = MemberWhoseLengthLeadsNowhere(root == 0 ? string.Empty : $"/Root {root} 0 R");
         using var source = new FailingSource(bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         source.Fail(five, 1, 2);
 
         FluentActions.Invoking(() => document.GetObject(new PdfObjectId(7))).Should().Throw<IOException>();
@@ -1400,7 +1396,7 @@ public class ReadOrderTests
         var bytes = PdfTemplate.Build(UpdateWithoutItsPrevious.Replace("/Foo 99 0 R", "/Encrypt 99 0 R", StringComparison.Ordinal));
         var older = Encoding.Latin1.GetString(bytes).IndexOf("trailer", StringComparison.Ordinal) + "trailer".Length;
         using var source = new FailingSource(bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         source.Fail(older, 1);
 
         FluentActions.Invoking(() => document.GetObject(new PdfObjectId(4))).Should().Throw<IOException>();
@@ -1448,10 +1444,10 @@ public class ReadOrderTests
         file.Object(4, "(four)");
         file.Table(9, rows, "/Size 9 /Root 1 0 R");
         var bytes = file.Bytes;
-        using var whole = PdfDocument.Open(bytes);
+        using var whole = new PdfReader().Open(bytes);
         whole.GetObject(new PdfObjectId(4));
         using var source = new FailingSource(bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         source.Fail(older, 1);
 
         FluentActions.Invoking(() => document.GetObject(new PdfObjectId(4))).Should().Throw<IOException>();
@@ -1515,7 +1511,7 @@ public class ReadOrderTests
         file.Raw(string.Create(CultureInfo.InvariantCulture, $"startxref\n{xref}\n%%EOF\n"));
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 70 } };
         using var source = new FailingSource(file.Bytes);
-        using var document = PdfDocument.Open(source, options, ownsSource: false);
+        using var document = new PdfReader(options).Open(source, ownsSource: false);
         source.Fail(0, 1);
 
         FluentActions.Invoking(() => document.GetObject(new PdfObjectId(4))).Should().Throw<IOException>();
@@ -1547,7 +1543,7 @@ public class ReadOrderTests
 
         file.Table(21, rows, "/Size 21 /Root 1 0 R");
         var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 10 } };
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
         var before = document.Reader.GetPresence(15);
 
         document.GetObject(new PdfObjectId(4)).Should().BeSameAs(PdfNull.Instance);
@@ -1576,7 +1572,7 @@ public class ReadOrderTests
         };
         rows[6] = (1, rows[1].Field2, 0);
         file.CrossReferenceStream(10, 11, rows, "/Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         document.GetObject(new PdfObjectId(5)).Should().BeSameAs(PdfNull.Instance);
         var before = document.Reader.GetPresence(5);
 
@@ -1610,7 +1606,7 @@ public class ReadOrderTests
 
         rows[3] = rows[1];
         file.Table(224, rows, "/Size 224 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes, PdfReaderOptions.Default with { ObjectCacheCapacity = 64 });
+        using var document = new PdfReader(PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }).Open(file.Bytes);
 
         for (var number = 100; number < 164; number++)
         {
@@ -1670,7 +1666,7 @@ public class ReadOrderTests
 
         rows[5] = (1, rows[1].Field2, 0);
         file.CrossReferenceStream(30, 31, rows, "/Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         document.GetObject(new PdfObjectId(22)).AsText().Should().Be("a");
         document.GetObject(new PdfObjectId(21)).AsText().Should().Be("b");
         var keptBefore = (Ten: !document.Reader.KeptObjectStreamData(10).IsEmpty, Eleven: !document.Reader.KeptObjectStreamData(11).IsEmpty);
@@ -1704,7 +1700,7 @@ public class ReadOrderTests
         rows[5] = (1, rows[1].Field2, 0);
         file.CrossReferenceStream(9, 10, rows, "/Root 1 0 R");
         var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxObjectLength = 128 } };
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
         var seven = document.GetObject(new PdfObjectId(7));
 
         document.GetObject(new PdfObjectId(5)).Should().BeSameAs(PdfNull.Instance);
@@ -1723,7 +1719,7 @@ public class ReadOrderTests
         // after it, is never changed by the reader; one the caller's own source takes from inside the read may be: the one
         // taken before the merges gains them (#167).
         using var source = new FailingSource(PdfTemplate.Build(ConvergenceShapes.TrailerPrevLastTemplate));
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         var before = document.Trailer;
         var inside = new List<(PdfDictionary Trailer, List<string> Keys)>();
         source.Reading = () => inside.Add((document.Trailer, Keys(document.Trailer)));
@@ -1758,7 +1754,7 @@ public class ReadOrderTests
         // reads no entry past those held. One the source stepped to the second still gives it, withdrawn (#167).
         var (bytes, five) = AShortObjectStreamThenOneWhoseLengthLeadsNowhere();
         using var source = new FailingSource(bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         var enumerator = default(PdfDiagnostics.Enumerator);
         var stepped = default(PdfDiagnostics.Enumerator);
         var began = new List<PdfDiagnostic>();
@@ -1808,7 +1804,7 @@ public class ReadOrderTests
                 _ => AShortObjectStreamThenOneWhoseLengthLeadsNowhere(),
             };
             using var source = new FailingSource(bytes);
-            using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+            using var document = new PdfReader().Open(source, ownsSource: false);
             source.Fail(five, failing);
             var before = document.Diagnostics.ToList();
 
@@ -1869,7 +1865,7 @@ public class ReadOrderTests
         file.Object(5, "10" + new string(' ', 2000));
         file.Table(8, rows, "/Size 8 /Root 1 0 R");
         var options = PdfReaderOptions.Default with { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } };
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
 
         FluentActions.Invoking(() => document.GetObject(new PdfObjectId(first))).Should().Throw<PdfLimitExceededException>()
             .Which.LimitName.Should().Be(nameof(PdfReaderLimits.MaxObjectLength));
@@ -1889,8 +1885,8 @@ public class ReadOrderTests
         // the index, which merged /Foo into the trailer: a validation that read it first found /Foo, one whose walk read it
         // after taking the trailer's entries did not.
         var file = PdfTemplate.Build(UpdateWithoutItsPrevious);
-        var expected = Findings(PdfDocument.Open(file), validations: 2);
-        using var document = PdfDocument.Open(file);
+        var expected = Findings(new PdfReader().Open(file), validations: 2);
+        using var document = new PdfReader().Open(file);
 
         if (before == "a validation")
         {
@@ -1923,8 +1919,8 @@ public class ReadOrderTests
         var (file, _) = glued
             ? NearbyFiles.FourNear("3 0 obj\n(three)\nendobj\nstartxref\n1234 0 obj\n(first four)\nendobj\n5 0 obj\n(five)\nendobj\n", "4 0 obj\n(first", 0, neighborShift: 2)
             : NearbyFiles.FourNear(NearbyFiles.FoursAmongNeighbors, "4 0 obj\n(first", 100, neighborShift: 100);
-        var expected = Findings(PdfDocument.Open(file), validations: 1);
-        using var document = PdfDocument.Open(file);
+        var expected = Findings(new PdfReader().Open(file), validations: 1);
+        using var document = new PdfReader().Open(file);
 
         if (before == "a validation")
         {
@@ -1960,7 +1956,7 @@ public class ReadOrderTests
         rows[4] = where == "outside the file" ? 99999 : rows[6] + 600;
         file.Object(4, "(four)");
         file.Table(7, rows, "/Size 7 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.WasRepaired.Should().BeFalse();
         var report = new PdfValidator().Validate(document);
@@ -2009,9 +2005,8 @@ public class ReadOrderTests
         }
 
         file.Table(5, rows, "/Size 5 /Root 1 0 R");
-        using var document = PdfDocument.Open(
-            file.Bytes,
-            new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 256 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 256 } }).Open(
+            file.Bytes);
 
         new PdfValidator().Validate(document);
 
@@ -2046,7 +2041,7 @@ public class ReadOrderTests
         rows[6] = file.Padding(6);
         file.Object(4, "(four)");
         file.Table(7, rows, "/Size 7 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.Reader.SettleIndex();
 
@@ -2071,7 +2066,7 @@ public class ReadOrderTests
         file.Raw("%" + new string('c', 1999) + "\n");
         file.Object(4, "(four)");
         file.Table(7, rows, "/Size 7 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.Reader.SettleIndex();
 
@@ -2100,9 +2095,8 @@ public class ReadOrderTests
         file.Raw("%" + new string('c', 1999) + "\n");
         file.Object(4, "(four)");
         file.Table(7, rows, "/Size 7 /Root 1 0 R");
-        using var document = PdfDocument.Open(
-            file.Bytes,
-            new PdfReaderOptions { ThrowOnLimit = throwOnLimit, Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnLimit = throwOnLimit, Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } }).Open(
+            file.Bytes);
 
         document.Reader.SettleIndex();
 
@@ -2140,7 +2134,7 @@ public class ReadOrderTests
         file.Raw("%" + new string('c', 1015) + "\n");
         file.Object(4, "(four)");
         file.Table(7, rows, "/Size 7 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } }).Open(file.Bytes);
 
         document.Reader.SettleIndex();
 
@@ -2168,9 +2162,8 @@ public class ReadOrderTests
         file.Padding(7);
         file.Object(4, "(four)");
         file.Table(7, rows, "/Size 7 /Root 1 0 R");
-        using var document = PdfDocument.Open(
-            file.Bytes,
-            new PdfReaderOptions { ThrowOnLimit = throwOnLimit, Limits = PdfReaderLimits.Default with { MaxObjectLength = 256 } });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnLimit = throwOnLimit, Limits = PdfReaderLimits.Default with { MaxObjectLength = 256 } }).Open(
+            file.Bytes);
 
         document.Reader.SettleIndex();
 
@@ -2220,7 +2213,7 @@ public class ReadOrderTests
         file.Raw("% " + new string('c', 125) + "\n");
         var bytes = file.Bytes;
         bytes.Length.Should().Be((int)row + 128);
-        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxObjectLength = 128 } });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxObjectLength = 128 } }).Open(bytes);
 
         document.Reader.SettleIndex();
 
@@ -2249,9 +2242,8 @@ public class ReadOrderTests
         }
 
         file.Table(6, rows, "/Size 6 /Root 1 0 R");
-        using var document = PdfDocument.Open(
-            file.Bytes,
-            new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxIndexEntries = 8 } });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxIndexEntries = 8 } }).Open(
+            file.Bytes);
         var validator = new PdfValidator();
 
         FluentActions.Invoking(() => validator.Validate(document)).Should().Throw<PdfLimitExceededException>()
@@ -2281,9 +2273,9 @@ public class ReadOrderTests
         // name is searched for and found.
         var (bytes, older) = TwoTrailersPastTheObjectGuard(crossReferenceStream: setOff == "a read", trailer);
         var limits = PdfReaderLimits.Default with { MaxObjectLength = 200 };
-        using var tolerant = PdfDocument.Open(bytes, PdfReaderOptions.Default with { Limits = limits });
+        using var tolerant = new PdfReader(PdfReaderOptions.Default with { Limits = limits }).Open(bytes);
         SetOff(tolerant);
-        using var document = PdfDocument.Open(bytes, PdfReaderOptions.Default with { Limits = limits, ThrowOnLimit = true });
+        using var document = new PdfReader(PdfReaderOptions.Default with { Limits = limits, ThrowOnLimit = true }).Open(bytes);
 
         var thrown = FluentActions.Invoking(() => SetOff(document)).Should().Throw<PdfLimitExceededException>().Which;
         var seven = document.GetObject(new PdfObjectId(7));
@@ -2337,7 +2329,7 @@ public class ReadOrderTests
             foreach (var first in (string[])["the /Length object", "a validation", "the catalog"])
             {
                 var options = PdfReaderOptions.Default with { Limits = limits, ThrowOnLimit = throwOnLimit, ThrowOnEncrypted = false };
-                using var document = PdfDocument.Open(bytes, options);
+                using var document = new PdfReader(options).Open(bytes);
                 var order = string.Create(CultureInfo.InvariantCulture, $"{first} first, ThrowOnLimit {throwOnLimit}");
 
                 Attempt(() => _ = first switch
@@ -2409,7 +2401,7 @@ public class ReadOrderTests
             foreach (var first in (string[])["object 10", "a validation", "the catalog"])
             {
                 var options = PdfReaderOptions.Default with { ThrowOnLimit = throwOnLimit, ThrowOnEncrypted = false };
-                using var document = PdfDocument.Open(bytes, options);
+                using var document = new PdfReader(options).Open(bytes);
                 var order = string.Create(CultureInfo.InvariantCulture, $"{first} first, ThrowOnLimit {throwOnLimit}");
 
                 _ = first switch
@@ -2451,9 +2443,9 @@ public class ReadOrderTests
         // Neither merges /Info.
         var (bytes, referenced) = AReferenceAfterATrailerKeywordPastTheObjectGuard();
         var limits = PdfReaderLimits.Default with { MaxObjectLength = 200 };
-        using var tolerant = PdfDocument.Open(bytes, PdfReaderOptions.Default with { Limits = limits });
+        using var tolerant = new PdfReader(PdfReaderOptions.Default with { Limits = limits }).Open(bytes);
         SetOff(tolerant);
-        using var document = PdfDocument.Open(bytes, PdfReaderOptions.Default with { Limits = limits, ThrowOnLimit = true });
+        using var document = new PdfReader(PdfReaderOptions.Default with { Limits = limits, ThrowOnLimit = true }).Open(bytes);
 
         var thrown = FluentActions.Invoking(() => SetOff(document)).Should().Throw<PdfLimitExceededException>().Which;
         var thirteen = document.GetObject(new PdfObjectId(13));
@@ -2505,7 +2497,7 @@ public class ReadOrderTests
             var bytes = file.Bytes;
 
             return Allocations.Least(
-                () => PdfDocument.Open(bytes),
+                () => new PdfReader().Open(bytes),
                 document =>
                 {
                     document.Reader.SettleIndex();
@@ -2531,7 +2523,7 @@ public class ReadOrderTests
     [Fact]
     public void Settling_the_index_of_a_disposed_document_is_refused()
     {
-        var document = PdfDocument.Open(PdfTemplate.Build(PdfTemplate.Sound));
+        var document = new PdfReader().Open(PdfTemplate.Build(PdfTemplate.Sound));
         var reader = document.Reader;
         document.Dispose();
 
@@ -2562,7 +2554,7 @@ public class ReadOrderTests
         file.Object(7, "<< /Title (info) >>");
         file.Object(5, "<< " + later + " >>");
         file.Table(8, rows, "/Size 8 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         var graph = ObjectGraph.Run(document, PageTreeWalk.Run(document));
 
@@ -2591,7 +2583,7 @@ public class ReadOrderTests
         file.Object(7, "<< /Title (info) >>");
         file.Object(5, "<< /Ref 3 0 R >>");
         file.Table(10, rows, "/Size 10 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         var graph = ObjectGraph.Run(document, PageTreeWalk.Run(document));
 
@@ -2617,7 +2609,7 @@ public class ReadOrderTests
         file.Object(7, "<< /Title (info) >>");
         file.Object(5, "/Good");
         file.Table(8, rows, "/Size 8 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         var graph = ObjectGraph.Run(document, PageTreeWalk.Run(document));
 
@@ -2649,7 +2641,7 @@ public class ReadOrderTests
         file.Object(7, "<< /Title (info) >>");
         file.Object(5, "<< " + later + " >>");
         file.Table(8, rows, "/Size 8 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         var graph = ObjectGraph.Run(document, PageTreeWalk.Run(document));
 
@@ -3075,9 +3067,9 @@ public class ReadOrderTests
         // and does not keep it: 21, read next, decodes 20 again, which reads 11 as the finished index serves it — as a rebuild
         // run first does —, not as the loads in flight read it, which the finish forgets (#257).
         var bytes = LoadsInFlightReadingNull(key);
-        using var settled = PdfDocument.Open(bytes);
+        using var settled = new PdfReader().Open(bytes);
         settled.Reader.SettleIndex();
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         document.GetObject(new PdfObjectId(11)).ToString().Should().Be(settled.GetObject(new PdfObjectId(11)).ToString());
 
@@ -3102,9 +3094,9 @@ public class ReadOrderTests
         // syntax, of a filter, of a header, a member written as a stream —, which the finish forgets it reported.
         var bytes = key.StartsWith("/Length", StringComparison.Ordinal) ? EachOthersLength(faults: key != "/Length") : LoadsInFlightReadingNull(key);
         var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxObjectLength = 4096 } };
-        using var settled = PdfDocument.Open(bytes, options);
+        using var settled = new PdfReader(options).Open(bytes);
         settled.Reader.SettleIndex();
-        using var document = PdfDocument.Open(bytes, options);
+        using var document = new PdfReader(options).Open(bytes);
 
         foreach (var number in new[] { 11, 21 })
         {
@@ -3142,14 +3134,14 @@ public class ReadOrderTests
         file.CrossReferenceStream(20, 21, rows, "/Root 1 0 R");
         var options = tooLong ? new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } } : PdfReaderOptions.Default;
         var code = tooLong ? PdfDiagnosticCodes.LimitObject : PdfDiagnosticCodes.ObjectStreamMemberStream;
-        using var rebuiltFirst = PdfDocument.Open(file.Bytes, options);
+        using var rebuiltFirst = new PdfReader(options).Open(file.Bytes);
         rebuiltFirst.GetObject(new PdfObjectId(5));
         rebuiltFirst.GetObject(new PdfObjectId(7));
         var served = rebuiltFirst.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == code).Which.Position;
-        using var chainOnly = PdfDocument.Open(file.Bytes, options);
+        using var chainOnly = new PdfReader(options).Open(file.Bytes);
         chainOnly.GetObject(new PdfObjectId(7));
         var placed = chainOnly.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == code).Which.Position;
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
 
         document.GetObject(new PdfObjectId(7));
         document.GetObject(new PdfObjectId(5));
@@ -3186,7 +3178,7 @@ public class ReadOrderTests
             [33] = (2, 6, 0),
         };
         file.CrossReferenceStream(20, 34, rows, "/Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.GetObject(new PdfObjectId(33)).AsText().Should().Be("b");
         document.GetObject(new PdfObjectId(5));
@@ -3224,11 +3216,11 @@ public class ReadOrderTests
         var five = file.Object(5, Data.Length.ToString(CultureInfo.InvariantCulture));
         file.Object(10, "(direct ten)");
         file.CrossReferenceStream(12, 13, rows, "/Root 1 0 R");
-        using var settled = PdfDocument.Open(file.Bytes);
+        using var settled = new PdfReader().Open(file.Bytes);
         settled.Reader.SettleIndex();
         settled.GetObject(new PdfObjectId(7));
         using var source = new FailingSource(file.Bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         source.Fail(five, 2);
 
         FluentActions.Invoking(() => document.GetObject(new PdfObjectId(7))).Should().Throw<IOException>();
@@ -3264,7 +3256,7 @@ public class ReadOrderTests
         rows[14] = (1, file.Object(14, "<< /Filter /ASCIIHexDecode /Length 6 >>\nstream\n414243\nendstream"), 0);
         file.CrossReferenceStream(15, 16, rows, "/Root 1 0 R");
         using var source = new FailingSource(file.Bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         var hex = document.GetObject(new PdfObjectId(14)).Should().BeOfType<PdfStream>().Subject;
         source.Fail(five, 2);
 
@@ -3320,7 +3312,7 @@ public class ReadOrderTests
             var allocated = Allocations.Least(
                 () =>
                 {
-                    var document = PdfDocument.Open(bytes);
+                    var document = new PdfReader().Open(bytes);
 
                     for (var member = 0; member < members; member++)
                     {
@@ -3352,11 +3344,11 @@ public class ReadOrderTests
         // completes reports it once, as a rebuild run first does.
         var (bytes, catalog) = AnObjectDefinedTwiceTheCatalogLetGoByTheCache();
         var options = PdfReaderOptions.Default with { ObjectCacheCapacity = 64 };
-        using var settled = PdfDocument.Open(bytes, options);
+        using var settled = new PdfReader(options).Open(bytes);
         settled.Reader.SettleIndex();
         settled.GetObject(new PdfObjectId(7));
         using var source = new FailingSource(bytes);
-        using var document = PdfDocument.Open(source, options, ownsSource: false);
+        using var document = new PdfReader(options).Open(source, ownsSource: false);
         source.Fail(catalog, 2);
 
         FluentActions.Invoking(() => document.GetObject(new PdfObjectId(7))).Should().Throw<IOException>();
@@ -3382,10 +3374,10 @@ public class ReadOrderTests
         // reported as it began stays either way; and what comes next reports what a rebuild run whole reports (#167).
         var (bytes, five) = TwoObjectStreamsTheSecondOfWhichLeadsNowhere(unindexed: 6, tenWrittenDirectly: true);
         var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 13 } };
-        using var whole = PdfDocument.Open(bytes, options);
+        using var whole = new PdfReader(options).Open(bytes);
         SetOff(whole);
         using var source = new FailingSource(bytes);
-        using var document = PdfDocument.Open(source, options, ownsSource: false);
+        using var document = new PdfReader(options).Open(source, ownsSource: false);
         source.Fail(five, failing);
 
         FluentActions.Invoking(() => SetOff(document)).Should().Throw<IOException>();
@@ -3442,7 +3434,7 @@ public class ReadOrderTests
         rows[9] = file.Padding(9);
         rows[101] = rows[9] + 600;
         file.Table(251, rows, "/Size 251 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.GetObject(new PdfObjectId(100)).Should().BeOfType<PdfStream>();
 
@@ -3474,9 +3466,9 @@ public class ReadOrderTests
         rows[9] = file.Padding(9);
         rows[101] = rows[9] + 600;
         file.Table(171, rows, "/Size 171 /Root 1 0 R");
-        using var settled = PdfDocument.Open(file.Bytes);
+        using var settled = new PdfReader().Open(file.Bytes);
         settled.Reader.SettleIndex();
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.GetObject(new PdfObjectId(100)).ToString().Should().Be(settled.GetObject(new PdfObjectId(100)).ToString());
 
@@ -3519,7 +3511,7 @@ public class ReadOrderTests
         file.Table(271, rows, "/Size 271 /Root 1 0 R");
         using var source = new FailingSource(file.Bytes);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } };
-        using var document = PdfDocument.Open(source, options, ownsSource: false);
+        using var document = new PdfReader(options).Open(source, ownsSource: false);
         var loaded = false;
         source.Reading = () =>
         {
@@ -3598,7 +3590,7 @@ public class ReadOrderTests
         }
 
         file.CrossReferenceStream(9, 300, rows, "/Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes, PdfReaderOptions.Default with { ObjectCacheCapacity = cache });
+        using var document = new PdfReader(PdfReaderOptions.Default with { ObjectCacheCapacity = cache }).Open(file.Bytes);
 
         for (var validation = 0; validation < 3; validation++)
         {
@@ -3649,7 +3641,7 @@ public class ReadOrderTests
         rows[6] = (1, file.Position, 0);
         file.Raw(Lacking);
         file.CrossReferenceStream(9, 10, rows, "/Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes, PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 20 } });
+        using var document = new PdfReader(PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 20 } }).Open(file.Bytes);
 
         for (var validation = 0; validation < 3; validation++)
         {
@@ -3691,7 +3683,7 @@ public class ReadOrderTests
 
         file.CrossReferenceStream(9, 300, rows, "/Root 1 0 R");
         var options = fault == "cut" ? PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxObjectLength = 2048 } } : PdfReaderOptions.Default;
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
 
         for (var validation = 0; validation < 3; validation++)
         {
@@ -3821,13 +3813,13 @@ public class ReadOrderTests
         rows[6] = rows[1] + 1;
         file.Table(8, rows, "/Size 8 /Root 1 0 R");
 
-        using var before = PdfDocument.Open(file.Bytes);
+        using var before = new PdfReader().Open(file.Bytes);
         before.GetObject(new PdfObjectId(4)).AsStream().Required().GetRawBytes().ToArray().Should().Equal("ABCDEFGHIJ"u8.ToArray());
         before.GetObject(new PdfObjectId(6));
         before.WasRepaired.Should().BeTrue();
         var again = before.GetObject(new PdfObjectId(4)).AsStream().Required();
 
-        using var after = PdfDocument.Open(file.Bytes);
+        using var after = new PdfReader().Open(file.Bytes);
         after.GetObject(new PdfObjectId(6));
         var first = after.GetObject(new PdfObjectId(4)).AsStream().Required();
 

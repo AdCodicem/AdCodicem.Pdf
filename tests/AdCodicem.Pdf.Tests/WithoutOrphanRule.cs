@@ -12,7 +12,7 @@ internal static class WithoutOrphanRule
     /// <summary>Gets a validator of the structural profile less the orphan rule.</summary>
     public static PdfValidator Validator { get; } = new(new PdfValidatorOptions
     {
-        Profile = new ValidationProfile(
+        Profile = ValidationProfileRules.Create(
             "structural-without-orphans",
             ValidationProfile.Structural.Version,
             [.. ValidationProfile.Structural.Rules.Where(rule => rule is not PageTreePageOrphanedRule)]),

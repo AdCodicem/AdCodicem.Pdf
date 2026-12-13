@@ -27,6 +27,7 @@ public class TrailerScanBenchmarks
     private const int KeywordsALine = 6000;
 
     private static readonly PdfReaderOptions Options = PdfReaderOptions.Default with { DiagnosticCapacity = 10 };
+    private static readonly PdfReader OptionsReader = new(Options);
 
     private byte[] _document = [];
 
@@ -62,7 +63,7 @@ public class TrailerScanBenchmarks
     [Benchmark(Description = "Rebuild an index past 12,000 trailer keywords")]
     public int Open()
     {
-        using var document = PdfDocument.Open(_document, Options);
+        using var document = OptionsReader.Open(_document);
         return document.Diagnostics.Count;
     }
 }

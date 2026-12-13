@@ -31,7 +31,7 @@ public class Pdf20MetadataRefereeTests(PythonRefereeContainer referee, RefereeOu
         var written = output.PathOf($"pdf20-{file.Replace('/', '_')}");
         var expected = new List<(XmpPropertyInfo Property, string Value)>();
 
-        using (var document = PdfDocument.Open(Corpus.PathOf(file), CorpusOptions.For(entry), cancellationToken: TestContext.Current.CancellationToken))
+        using (var document = new PdfReader(CorpusOptions.For(entry)).Open(Corpus.PathOf(file), cancellationToken: TestContext.Current.CancellationToken))
         {
             var result = document.Save(written, new PdfSaveOptions { Version = PdfOutputVersion.Pdf20, AllowInvalidatingSignatures = true }, cancellationToken: TestContext.Current.CancellationToken);
             var named = result.Diagnostics.Where(diagnostic => diagnostic.Code is PdfDiagnosticCodes.WriteMetadataConflict or PdfDiagnosticCodes.WriteMetadataNotMoved).Select(diagnostic => diagnostic.Message).ToList();
@@ -107,7 +107,7 @@ public class Pdf20MetadataRefereeTests(PythonRefereeContainer referee, RefereeOu
             .BuildClassic(1, trailerEntries: "/Info 4 0 R");
         var written = output.PathOf("metadata-multilingual-title.pdf");
 
-        using (var document = PdfDocument.Open(bytes, cancellationToken: TestContext.Current.CancellationToken))
+        using (var document = new PdfReader().Open(bytes, cancellationToken: TestContext.Current.CancellationToken))
         {
             var info = document.Info!.Clone();
             info.Set(PdfName.Get("Title"), PdfString.FromText("New"));
