@@ -234,8 +234,8 @@ public class ToolCommandTests
         }
 
         Directory.GetFiles(directory.Path).Should().Equal(path);
-        RepairCommand.SameFile(path, Path.Combine(directory.Path, ".", "input.pdf")).Should().BeTrue();
-        RepairCommand.SameFile(path, Path.Combine(directory.Path, "other.pdf")).Should().BeFalse();
+        OutputFile.SameFile(path, Path.Combine(directory.Path, ".", "input.pdf")).Should().BeTrue();
+        OutputFile.SameFile(path, Path.Combine(directory.Path, "other.pdf")).Should().BeFalse();
     }
 
     [Fact]

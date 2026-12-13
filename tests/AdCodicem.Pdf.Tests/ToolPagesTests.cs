@@ -1,0 +1,356 @@
+using AdCodicem.Pdf.Cli;
+using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Objects;
+
+namespace AdCodicem.Pdf.Tests;
+
+/// <summary>
+/// The verb <c>pages</c> in-process (M06, slice 12): each action over M06's page edits, the page ranges it reads, its text,
+/// its JSON, and its exit codes.
+/// </summary>
+public class ToolPagesTests
+{
+    /// <summary>Five pages, page n (from 1) as wide as n hundred points, and a named destination on page 2.</summary>
+    private static readonly string[] FivePages =
+    [
+        "<< /Type /Catalog /Pages 2 0 R /Dests << /chapter [4 0 R /Fit] >> >>",
+        "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R 6 0 R 7 0 R] /Count 5 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 800] >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 800] >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 800] /Rotate 90 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 800] >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 500 800] >>",
+    ];
+
+    public static TheoryData<string, int[]> Ranges => new()
+    {
+        { "1-3,7,z", [0, 1, 2, 6, 9] },
+        { "5-3", [4, 3, 2] },
+        { "z-9", [9, 8] },
+        { "2,2,1-3", [1, 0, 2] },
+        { "z", [9] },
+    };
+
+    [Theory]
+    [MemberData(nameof(Ranges))]
+    public void Page_ranges_name_pages_from_one_in_the_order_written_each_once(string text, int[] indexes)
+    {
+        PageRanges.Parse(text).Resolve(10).Should().Equal(indexes);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("0")]
+    [InlineData("a")]
+    [InlineData("1-")]
+    [InlineData("-1")]
+    [InlineData("1--2")]
+    [InlineData("1,,2")]
+    [InlineData("+1")]
+    [InlineData("99999999999")]
+    [InlineData("Z")]
+    public void Page_ranges_refuse_what_is_not_a_page_number(string text)
+    {
+        FluentActions.Invoking(() => PageRanges.Parse(text)).Should().Throw<ToolUsageException>().WithMessage("Invalid pages*1-3,7,z.");
+    }
+
+    [Fact]
+    public void Page_ranges_stop_at_the_last_page_or_the_place_after_it()
+    {
+        var ranges = PageRanges.Parse("11");
+
+        FluentActions.Invoking(() => ranges.Resolve(10)).Should().Throw<ToolUsageException>().WithMessage("*page 11 is past the last page, 10.");
+        ranges.Resolve(10, pastLast: true).Should().Equal(10);
+        FluentActions.Invoking(() => PageRanges.Parse("12").Resolve(10, pastLast: true)).Should().Throw<ToolUsageException>().WithMessage("*page 12 is past 11, the place after the last page.");
+        FluentActions.Invoking(() => PageRanges.Parse("z").Resolve(0, pastLast: true)).Should().Throw<ToolUsageException>().WithMessage("*the document has no page.");
+        PageRanges.Parse("1").Resolve(0, pastLast: true).Should().Equal(0);
+    }
+
+    [Fact]
+    public void Page_ranges_refuse_a_repeat_where_its_place_would_be_ambiguous()
+    {
+        FluentActions.Invoking(() => PageRanges.Parse("1-3,2").Resolve(5, refuseRepeats: true))
+            .Should().Throw<ToolUsageException>().WithMessage("Invalid pages '1-3,2': page 2 is named twice.");
+    }
+
+    [Fact]
+    public void Select_keeps_the_pages_named_in_the_order_named()
+    {
+        using var directory = new TempDirectory();
+        var (input, output) = Files(directory);
+
+        var run = ToolRun.Of("pages", input, "-o", output, "select", "4,1,z");
+
+        run.ExitCode.Should().Be(ToolExitCode.Success);
+        Widths(output).Should().Equal(400, 100, 500);
+        run.Output.Should().Be($"Kept 3 pages into {output}: 3 pages, full rewrite, {new FileInfo(output).Length} bytes.\n  assembly.named-destination-removed: 1\n");
+    }
+
+    [Fact]
+    public void Select_of_every_page_in_order_changes_none()
+    {
+        using var directory = new TempDirectory();
+        var (input, output) = Files(directory);
+
+        ToolRun.Of("pages", input, "-o", output, "select", "1-z").ExitCode.Should().Be(ToolExitCode.Success);
+
+        Widths(output).Should().Equal(100, 200, 300, 400, 500);
+    }
+
+    [Fact]
+    public void Remove_takes_the_pages_out_and_reports_what_pointed_at_them_in_its_json()
+    {
+        using var directory = new TempDirectory();
+        var (input, output) = Files(directory);
+
+        var run = ToolRun.Of("pages", input, "-o", output, "remove", "2,4", "--incremental", "--json");
+
+        run.ExitCode.Should().Be(ToolExitCode.Success);
+        Widths(output).Should().Equal(100, 300, 500);
+        run.Output.Should().Be(
+            $$"""
+            {
+              "$schema": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-pages-1.json",
+              "action": "remove",
+              "named": 2,
+              "pages": {
+                "before": 5,
+                "after": 3
+              },
+              "mode": "incremental",
+              "version": "1.7",
+              "bytesWritten": {{new FileInfo(output).Length}},
+              "report": [
+                {
+                  "code": "assembly.named-destination-removed",
+                  "pageIndex": 1,
+                  "message": "Named destination /chapter pointed at a page removed."
+                }
+              ],
+              "diagnostics": []
+            }
+
+            """.ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public void Remove_of_every_page_is_refused()
+    {
+        using var directory = new TempDirectory();
+        var (input, output) = Files(directory);
+
+        var run = ToolRun.Of("pages", input, "-o", output, "remove", "1-z");
+
+        run.ExitCode.Should().Be(ToolExitCode.Usage);
+        run.Error.Should().StartWith("adpdf: Removing every page leaves no document");
+        File.Exists(output).Should().BeFalse();
+    }
+
+    [Fact]
+    public void Rotate_turns_the_pages_named_a_quarter_by_default_or_as_asked()
+    {
+        using var directory = new TempDirectory();
+        var (input, output) = Files(directory);
+
+        ToolRun.Of("pages", input, "-o", output, "rotate", "1,3").ExitCode.Should().Be(ToolExitCode.Success);
+        Rotations(output).Should().Equal(90, 0, 180, 0, 0);
+
+        var run = ToolRun.Of("pages", input, "-o", output, "rotate", "3", "--degrees", "-90");
+        run.ExitCode.Should().Be(ToolExitCode.Success);
+        run.Output.Should().StartWith($"Turned 1 page into {output}: 5 pages, full rewrite,");
+        Rotations(output).Should().Equal(0, 0, 0, 0, 0);
+    }
+
+    [Theory]
+    [InlineData("45")]
+    [InlineData("ninety")]
+    [InlineData("")]
+    public void Rotate_refuses_what_is_no_multiple_of_ninety(string degrees)
+    {
+        using var directory = new TempDirectory();
+        var (input, output) = Files(directory);
+
+        var run = ToolRun.Of("pages", input, "-o", output, "rotate", "1", "--degrees", degrees);
+
+        run.ExitCode.Should().Be(ToolExitCode.Usage);
+        run.Error.Should().StartWith($"adpdf: Invalid degrees '{degrees}': a multiple of 90");
+    }
+
+    [Theory]
+    [InlineData("z,1", "3", new[] { 200, 500, 100, 300, 400 })]
+    [InlineData("1,2", "6", new[] { 300, 400, 500, 100, 200 })]
+    [InlineData("2", "1", new[] { 200, 100, 300, 400, 500 })]
+    [InlineData("2,3", "2", new[] { 100, 200, 300, 400, 500 })]
+    [InlineData("3,2", "3", new[] { 100, 300, 200, 400, 500 })]
+    public void Move_puts_the_pages_named_before_the_place_given(string pages, string place, int[] widths)
+    {
+        using var directory = new TempDirectory();
+        var (input, output) = Files(directory);
+
+        var run = ToolRun.Of("pages", input, "-o", output, "move", pages, "--to", place, "--incremental");
+
+        run.ExitCode.Should().Be(ToolExitCode.Success);
+        Widths(output).Should().Equal(widths);
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("7")]
+    [InlineData("first")]
+    public void Move_refuses_a_place_outside_the_document(string place)
+    {
+        using var directory = new TempDirectory();
+        var (input, output) = Files(directory);
+
+        var run = ToolRun.Of("pages", input, "-o", output, "move", "1", "--to", place);
+
+        run.ExitCode.Should().Be(ToolExitCode.Usage);
+        run.Error.Should().StartWith($"adpdf: Invalid place '{place}': a page number from 1 to 6");
+    }
+
+    [Fact]
+    public void Insert_blank_adds_a_page_the_size_of_the_one_it_goes_before_or_of_the_last()
+    {
+        using var directory = new TempDirectory();
+        var (input, output) = Files(directory);
+
+        var run = ToolRun.Of("pages", input, "-o", output, "insert-blank", "2,6");
+
+        run.ExitCode.Should().Be(ToolExitCode.Success);
+        run.Output.Should().StartWith($"Inserted 2 blank pages into {output}: 7 pages,");
+        Widths(output).Should().Equal(100, 200, 200, 300, 400, 500, 500);
+    }
+
+    [Theory]
+    [InlineData("a4", 595.28, 841.89)]
+    [InlineData("LETTER", 612, 792)]
+    [InlineData("100.5x200", 100.5, 200)]
+    public void Insert_blank_takes_the_size_asked(string size, double width, double height)
+    {
+        using var directory = new TempDirectory();
+        var (input, output) = Files(directory);
+
+        ToolRun.Of("pages", input, "-o", output, "insert-blank", "1", "--size", size).ExitCode.Should().Be(ToolExitCode.Success);
+
+        using var document = new PdfReader().Open(output);
+        document.Pages[(PdfPageIndex)0].MediaBox.Should().Be(new PdfRectangle(0, 0, width, height));
+        document.Pages.Count.Should().Be(6);
+    }
+
+    [Theory]
+    [InlineData("a5")]
+    [InlineData("0x100")]
+    [InlineData("100x")]
+    [InlineData("x100")]
+    [InlineData("20000x100")]
+    [InlineData("-5x100")]
+    public void Insert_blank_refuses_a_size_no_page_has(string size)
+    {
+        using var directory = new TempDirectory();
+        var (input, output) = Files(directory);
+
+        var run = ToolRun.Of("pages", input, "-o", output, "insert-blank", "1", "--size", size);
+
+        run.ExitCode.Should().Be(ToolExitCode.Usage);
+        run.Error.Should().StartWith($"adpdf: Invalid size '{size}'");
+    }
+
+    [Theory]
+    [InlineData("Option '--to' goes with move only.", "rotate", "1", "--to", "2")]
+    [InlineData("Option '--degrees' goes with rotate only.", "remove", "1", "--degrees", "90")]
+    [InlineData("Option '--size' goes with insert-blank only.", "select", "1", "--size", "a4")]
+    [InlineData("Missing option: --to N.", "move", "1")]
+    [InlineData("Unknown action 'split': select, remove, rotate, move or insert-blank.", "split", "1")]
+    [InlineData("Invalid pages '1,1': page 1 is named twice.", "select", "1,1")]
+    [InlineData("Missing arguments: IN, then the action, then the pages.", "remove")]
+    [InlineData("Unexpected argument 'extra': IN, the action and the pages are expected.", "remove", "1", "extra")]
+    public void Pages_refuses_a_command_line_that_does_not_fit_its_action(string message, params string[] tail)
+    {
+        using var directory = new TempDirectory();
+        var (input, output) = Files(directory);
+
+        var run = ToolRun.Of(["pages", input, "-o", output, .. tail]);
+
+        run.ExitCode.Should().Be(ToolExitCode.Usage);
+        run.Error.Should().StartWith($"adpdf: {message}\n");
+    }
+
+    [Fact]
+    public void Pages_may_write_over_its_input()
+    {
+        using var directory = new TempDirectory();
+        var (input, _) = Files(directory);
+
+        ToolRun.Of("pages", input, "-o", input, "remove", "1").ExitCode.Should().Be(ToolExitCode.Success);
+
+        Widths(input).Should().Equal(200, 300, 400, 500);
+        Directory.GetFiles(directory.Path).Should().ContainSingle();
+    }
+
+    [Fact]
+    public void A_signed_file_keeps_its_signature_through_an_update_and_refuses_a_rewrite()
+    {
+        using var directory = new TempDirectory();
+        var output = Path.Combine(directory.Path, "out.pdf");
+        var signed = Corpus.PathOf("documents/signed/pyhanko-contract-fr-signed.pdf");
+
+        var refused = ToolRun.Of("pages", signed, "-o", output, "rotate", "1");
+        refused.ExitCode.Should().Be(ToolExitCode.Refused);
+        refused.Error.Should().Contain("--allow-invalidating-signatures");
+
+        ToolRun.Of("pages", signed, "-o", output, "rotate", "1", "--incremental").ExitCode.Should().Be(ToolExitCode.Success);
+        using var document = new PdfReader().Open(output);
+        document.Pages[(PdfPageIndex)0].Rotate.Should().Be(PdfPageRotation.Clockwise90);
+        document.GetSignatures().Should().ContainSingle();
+    }
+
+    [Fact]
+    public void A_tree_an_edit_cannot_change_ends_with_the_unreadable_code_and_names_the_repair()
+    {
+        using var directory = new TempDirectory();
+        var input = Write(directory, "input.pdf", "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [4 0 R 5 0 R] /Count 2 >>", "<< /Type /Page /Parent 2 0 R >>", "3 0 R", "<< /Type /Page /Parent 2 0 R >>");
+
+        var run = ToolRun.Of("pages", input, "-o", Path.Combine(directory.Path, "out.pdf"), "remove", "1");
+
+        run.ExitCode.Should().Be(ToolExitCode.Unreadable);
+        run.Error.Should().EndWith("Run adpdf repair first.\n");
+    }
+
+    [Fact]
+    public void An_output_that_cannot_be_written_ends_with_its_own_code()
+    {
+        using var directory = new TempDirectory();
+        var (input, _) = Files(directory);
+
+        var run = ToolRun.Of("pages", input, "-o", Path.Combine(directory.Path, "missing", "out.pdf"), "rotate", "1");
+
+        run.ExitCode.Should().Be(ToolExitCode.OutputFailed);
+    }
+
+    private static (string Input, string Output) Files(TempDirectory directory) =>
+        (Write(directory, "input.pdf", FivePages), Path.Combine(directory.Path, "out.pdf"));
+
+    private static string Write(TempDirectory directory, string name, params string[] bodies)
+    {
+        var builder = new TestPdfBuilder();
+
+        for (var index = 0; index < bodies.Length; index++)
+        {
+            builder.WithObject(index + 1, bodies[index]);
+        }
+
+        return ToolRun.WriteFile(directory, builder.BuildClassic(rootNumber: 1), name);
+    }
+
+    private static int[] Widths(string path)
+    {
+        using var document = new PdfReader().Open(path);
+        return [.. document.Pages.Select(page => (int)page.MediaBox.Width)];
+    }
+
+    private static int[] Rotations(string path)
+    {
+        using var document = new PdfReader().Open(path);
+        return [.. document.Pages.Select(page => page.Rotate.Value)];
+    }
+}

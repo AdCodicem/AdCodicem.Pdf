@@ -70,3 +70,16 @@ it is replaced only once the repair is written whole.
 
 The text lists the remedies applied, the findings left alone and why, and what was lost. `--json` gives the same
 report for a program; [Repair a damaged document](repairing-a-document.md) explains each part of it.
+
+## Edit its pages
+
+```bash
+adpdf pages scan.pdf -o scan.pdf rotate 2,4 --degrees 180
+adpdf pages report.pdf -o summary.pdf select 1,5-7,z
+adpdf pages contract.pdf -o contract.pdf insert-blank 3 --size a4
+```
+
+Pages are numbered from 1, `z` is the last. `select` keeps the pages named in the order named, so `select z-1` reverses
+a document. A removal reports what pointed at the pages removed — links, bookmarks, named destinations — counted by code;
+`--json` lists each. On a signed file, add `--incremental`: the edit is appended and the signed bytes stay as they are.
+[The adpdf command](../reference/tool/index.md) lists every action and option.

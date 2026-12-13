@@ -15,6 +15,7 @@ public class CorpusToolTests
 {
     private static readonly Lazy<JsonSchema> InfoSchema = new(() => LoadSchema("adpdf-info-1.json"));
     private static readonly Lazy<JsonSchema> RepairSchema = new(() => LoadSchema("adpdf-repair-1.json"));
+    private static readonly Lazy<JsonSchema> PagesSchema = new(() => LoadSchema("adpdf-pages-1.json"));
 
     public static TheoryData<string> AllDocuments => [.. Corpus.Paths];
 
@@ -83,8 +84,41 @@ public class CorpusToolTests
     }
 
     [Theory]
+    [MemberData(nameof(WritableDocuments))]
+    public void Pages_keeps_the_last_page_then_the_first_of_every_document_whose_tree_it_can_edit(string file)
+    {
+        using var directory = new TempDirectory();
+        var output = Path.Combine(directory.Path, "pages.pdf");
+        int count;
+
+        using (var source = new PdfReader().Open(Corpus.PathOf(file)))
+        {
+            count = source.Pages.Count;
+        }
+
+        var run = ToolRun.Of("pages", Corpus.PathOf(file), "-o", output, "select", "z,1", "--incremental", "--allow-invalidating-signatures", "--json");
+
+        if (count < 2 || run.ExitCode == ToolExitCode.Unreadable)
+        {
+            // One page names itself twice; a tree an edit cannot change in place asks for a repair first.
+            run.ExitCode.Should().Be(count < 2 ? ToolExitCode.Usage : ToolExitCode.Unreadable, $"{file}: {run.Error}");
+            run.Error.Should().EndWith(count < 2 ? "Run 'adpdf --help' for the verbs, 'adpdf <verb> --help' for a verb's options.\n" : "Run adpdf repair first.\n", file);
+            return;
+        }
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, $"{file}: {run.Error}");
+        using var json = JsonDocument.Parse(run.Output);
+        Evaluate(PagesSchema.Value, json, file);
+        json.RootElement.GetProperty("bytesWritten").GetInt64().Should().Be(new FileInfo(output).Length, file);
+
+        using var edited = new PdfReader().Open(output);
+        edited.Pages.Count.Should().Be(2, file);
+    }
+
+    [Theory]
     [InlineData("adpdf-info-1.json", InfoCommand.SchemaUri)]
     [InlineData("adpdf-repair-1.json", RepairCommand.SchemaUri)]
+    [InlineData("adpdf-pages-1.json", PagesCommand.SchemaUri)]
     public void The_schemas_are_draft_2020_12_schemas_published_where_the_json_says(string name, string uri)
     {
         using var schema = JsonDocument.Parse(File.ReadAllText(SchemaPath(name)));
