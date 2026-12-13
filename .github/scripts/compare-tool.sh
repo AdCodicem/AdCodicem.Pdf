@@ -18,11 +18,11 @@ while IFS= read -r -d '' file; do
   for verb in info validate repair pages; do
     extra=()
     [[ "$verb" == repair ]] && extra=(-o "$work/aot.pdf")
-    [[ "$verb" == pages ]] && extra=(-o "$work/aot.pdf" select z,1 --incremental)
+    [[ "$verb" == pages ]] && extra=(-o "$work/aot.pdf" select "z,1" --incremental)
     set +e
     "$aot" "$verb" "$file" --json "${extra[@]}" >"$work/aot.out" 2>"$work/aot.err"; aot_code=$?
     [[ "$verb" == repair ]] && extra=(-o "$work/dll.pdf")
-    [[ "$verb" == pages ]] && extra=(-o "$work/dll.pdf" select z,1 --incremental)
+    [[ "$verb" == pages ]] && extra=(-o "$work/dll.pdf" select "z,1" --incremental)
     dotnet "$dll" "$verb" "$file" --json "${extra[@]}" >"$work/dll.out" 2>"$work/dll.err"; dll_code=$?
     set -e
     if [[ "$aot_code" != "$dll_code" ]] || ! cmp -s "$work/aot.out" "$work/dll.out" || ! cmp -s "$work/aot.err" "$work/dll.err"; then
