@@ -96,7 +96,7 @@ public sealed class CorpusIncrementalTests
         // The edit of /Info is brought into the packet, where there is one the library edits — and, in 2.0, only there.
         var edited = HasCatalogObject(document) && !result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataNotMoved) && !result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataConflict);
 
-        if (result.Version != "2.0" || !edited)
+        if (result.Version != PdfVersion.Pdf20 || !edited)
         {
             updated.Info.GetText(Title).Should().Be("Updated", $"{entry.Name} updated reads the edit");
         }
@@ -201,9 +201,9 @@ public sealed class CorpusIncrementalTests
 
         var result = original.Save(output, Incremental with { Version = PdfOutputVersion.Pdf20 });
 
-        result.Version.Should().Be("2.0");
+        result.Version.Should().Be(PdfVersion.Pdf20);
 
-        if (original.Version == "2.0")
+        if (original.Version == PdfVersion.Pdf20)
         {
             // A file that declares 2.0 already, with no edit, is written as it is, byte for byte: nothing the update writes
             // could carry its /Info, which a full rewrite in 2.0 carries (CorpusVersionTests).

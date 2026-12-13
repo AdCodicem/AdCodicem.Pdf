@@ -374,7 +374,7 @@ public sealed class CancellationTests
 
         using (var document = await new PdfReader().OpenAsync(seekable, progress: reports, cancellationToken: token))
         {
-            document.Version.Should().Be("1.7");
+            document.Version.Should().Be(PdfVersion.Pdf17);
             reports.Reports[^1].Should().Be(new PdfProgress(PdfProgressStage.Indexing, 3, 3));
         }
 

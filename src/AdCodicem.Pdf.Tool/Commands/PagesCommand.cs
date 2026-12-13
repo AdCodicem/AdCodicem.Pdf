@@ -137,7 +137,7 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
 
         if (removed.Count > 0)
         {
-            pages.RemoveAt([.. removed]);
+            pages.RemoveAt(Indexes(removed));
         }
 
         // What is left keeps its order in the file: each page named is brought to its place in turn.
@@ -157,13 +157,26 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
 
             if (at != place)
             {
-                pages.Move(at, place);
+                pages.Move((PdfPageIndex)at, (PdfPageIndex)place);
                 order.RemoveAt(at);
                 order.Insert(place, named[place]);
             }
         }
 
         return named.Count;
+    }
+
+    /// <summary>The page indexes of the pages <paramref name="named"/> names, as the collection's edits take them.</summary>
+    private static PdfPageIndex[] Indexes(IReadOnlyList<int> named)
+    {
+        var indexes = new PdfPageIndex[named.Count];
+
+        for (var at = 0; at < indexes.Length; at++)
+        {
+            indexes[at] = (PdfPageIndex)named[at];
+        }
+
+        return indexes;
     }
 
     private static int Remove(IPdfPageCollection pages, IReadOnlyList<int> named)
@@ -173,15 +186,17 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
             throw new ToolUsageException("Removing every page leaves no document: keep one at least.");
         }
 
-        pages.RemoveAt([.. named]);
+        pages.RemoveAt(Indexes(named));
         return named.Count;
     }
 
     private static int Rotate(IPdfPageCollection pages, IReadOnlyList<int> named, int degrees)
     {
+        var turn = PdfPageRotation.Create(degrees);
+
         foreach (var index in named)
         {
-            pages.Rotate(index, degrees);
+            pages.Rotate((PdfPageIndex)index, turn);
         }
 
         return named.Count;
@@ -225,7 +240,7 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
 
             if (from != to)
             {
-                pages.Move(from, to);
+                pages.Move((PdfPageIndex)from, (PdfPageIndex)to);
             }
         }
 
@@ -242,8 +257,8 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
         for (var at = places.Length - 1; at >= 0; at--)
         {
             var place = places[at];
-            var blank = size ?? (count == 0 ? A4 : pages[place < count ? place : count - 1].MediaBox);
-            pages.InsertBlank(place, blank);
+            var blank = size ?? (count == 0 ? A4 : pages[(PdfPageIndex)(place < count ? place : count - 1)].MediaBox);
+            pages.InsertBlank((PdfPageIndex)place, blank);
         }
 
         return places.Length;
@@ -387,7 +402,7 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
         writer.WriteNumber("after", result.After);
         writer.WriteEndObject();
         writer.WriteString("mode", result.Saved.Mode.ToCamelCase());
-        writer.WriteString("version", result.Saved.Version);
+        writer.WriteString("version", result.Saved.Version.Value);
         writer.WriteNumber("bytesWritten", result.Saved.BytesWritten);
         writer.WriteStartArray("report");
 

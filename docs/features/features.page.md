@@ -22,8 +22,8 @@ the next preview.
 
 ## Where it stands out
 
-- **No browser, no native PDF engine, no external process.** The core package has no dependency at all,
-  NuGet or native, and the HTML engine is our own, written in C#: there is no headless browser to ship, start
+- **No browser, no native PDF engine, no external process.** The core has no native dependency and one
+  managed one, the 95 KB of contracts its value objects call, and the HTML engine is our own, written in C#: there is no headless browser to ship, start
   and patch. It will use SkiaSharp and HarfBuzzSharp for images and text shaping; everything that needs a
   dependency lives in a satellite package you add knowingly.
 - **Memory follows what you read, not the size of the file.** Opening a document reads its index and its

@@ -297,7 +297,7 @@ public class PageTreeRuleTests
         var finding = Single(report, PdfValidationRuleIds.PageTreeKidInvalid);
         finding.Severity.Should().Be(PdfValidationSeverity.Warning, "the reader reads the kid as null, as the specification says (ADR 45)");
         finding.Location.Object.Should().Be(new PdfObjectId(2));
-        finding.Location.PageIndex.Should().Be(1);
+        finding.Location.PageIndex.Should().Be((PdfPageIndex)1);
         finding.Message.Should().Be(message);
         report.Contains(PdfValidationRuleIds.ObjectReferenceMissing).Should().BeFalse("a kid that names nothing is this rule's");
         report.Contains(PdfValidationRuleIds.PageTreeCountMismatch).Should().BeFalse("the /Count counts the blank page");
@@ -330,7 +330,7 @@ public class PageTreeRuleTests
             .ContainSingle($"the kid alone is at fault, among: {string.Join("; ", report.Findings)}").Which;
         finding.RuleId.Should().Be(PdfValidationRuleIds.PageTreeKidInvalid);
         finding.Location.Object.Should().Be(new PdfObjectId(2));
-        finding.Location.PageIndex.Should().Be(page);
+        finding.Location.PageIndex.Should().Be((PdfPageIndex)page);
         finding.Message.Should().Be(message);
         var walk = PageTreeWalk.Run(document);
         walk.PageCount.Should().Be(4);
@@ -461,10 +461,10 @@ public class PageTreeRuleTests
 
         Single(report, PdfValidationRuleIds.PageTreeMediaBoxInvalid).Message.Should().Be(
             "The page object under /Kids[1] of page tree node 2 has no /MediaBox, and no page tree node above it gives one: the page's size is unknown.");
-        Single(report, PdfValidationRuleIds.PageTreeMediaBoxInvalid).Location.Should().Be(PdfValidationLocation.OnPage(1, new PdfObjectId(2)));
+        Single(report, PdfValidationRuleIds.PageTreeMediaBoxInvalid).Location.Should().Be(PdfValidationLocation.OnPage((PdfPageIndex)1, new PdfObjectId(2)));
         Single(report, PdfValidationRuleIds.PageTreeResourcesMissing).Message.Should().Be(
             "The page object under /Kids[1] of page tree node 2 has no /Resources, and no page tree node above it gives any.");
-        Single(report, PdfValidationRuleIds.PageTreeResourcesMissing).Location.Should().Be(PdfValidationLocation.OnPage(1, new PdfObjectId(2)));
+        Single(report, PdfValidationRuleIds.PageTreeResourcesMissing).Location.Should().Be(PdfValidationLocation.OnPage((PdfPageIndex)1, new PdfObjectId(2)));
     }
 
     [Theory]
@@ -479,7 +479,7 @@ public class PageTreeRuleTests
         var finding = Single(Validate(file), PdfValidationRuleIds.PageTreeMediaBoxInvalid);
 
         finding.Message.Should().Be(message);
-        finding.Location.Should().Be(PdfValidationLocation.OnPage(2, new PdfObjectId(4)));
+        finding.Location.Should().Be(PdfValidationLocation.OnPage((PdfPageIndex)2, new PdfObjectId(4)));
     }
 
     [Fact]
@@ -505,11 +505,11 @@ public class PageTreeRuleTests
         report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.PageTreeMediaBoxInvalid).Select(finding => (finding.Location, finding.Message))
             .Should().Equal(
                 (node, "The /MediaBox of the page tree node under /Kids[2] of page tree node 4 is an array of 3 values, not a rectangle."),
-                (PdfValidationLocation.OnPage(4, new PdfObjectId(4)), "The /MediaBox of the page object under /Kids[2]/Kids[1] of page tree node 4 is a number, not a rectangle."));
+                (PdfValidationLocation.OnPage((PdfPageIndex)4, new PdfObjectId(4)), "The /MediaBox of the page object under /Kids[2]/Kids[1] of page tree node 4 is a number, not a rectangle."));
         report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.PageTreeKidInvalid).Select(finding => (finding.Location, finding.Message))
             .Should().Equal(
                 (node, "The kid at index 2 of page tree node 4 is a dictionary written in the array, where the tree wants an indirect reference to one."),
-                (PdfValidationLocation.OnPage(3, new PdfObjectId(4)), "The kid at index 0 of the page tree node under /Kids[2] of page tree node 4 is null: it counts as a page with nothing on it."),
+                (PdfValidationLocation.OnPage((PdfPageIndex)3, new PdfObjectId(4)), "The kid at index 0 of the page tree node under /Kids[2] of page tree node 4 is null: it counts as a page with nothing on it."),
                 (node, "The kid at index 1 of the page tree node under /Kids[2] of page tree node 4 is a dictionary written in the array, where the tree wants an indirect reference to one."));
         report.Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse();
         PageTreeWalk.Run(document).PageCount.Should().Be(5);
@@ -562,8 +562,8 @@ public class PageTreeRuleTests
         report.Findings.Where(finding => finding.RuleId.StartsWith("page-tree.", StringComparison.Ordinal) && finding.RuleId != PdfValidationRuleIds.PageTreePageOrphaned)
             .Select(finding => (finding.Location, finding.Message))
             .Should().Equal(
-                (PdfValidationLocation.OnPage(0, new PdfObjectId(1)), "The /MediaBox of the page object under /Pages of object 1, [0 0 0 0], encloses no area."),
-                (PdfValidationLocation.OnPage(0, new PdfObjectId(1)), "The page object under /Pages of object 1 has no /Resources, and no page tree node above it gives any."));
+                (PdfValidationLocation.OnPage((PdfPageIndex)0, new PdfObjectId(1)), "The /MediaBox of the page object under /Pages of object 1, [0 0 0 0], encloses no area."),
+                (PdfValidationLocation.OnPage((PdfPageIndex)0, new PdfObjectId(1)), "The page object under /Pages of object 1 has no /Resources, and no page tree node above it gives any."));
     }
 
     [Fact]
@@ -644,7 +644,7 @@ public class PageTreeRuleTests
 
         Single(report, PdfValidationRuleIds.PageTreeMediaBoxInvalid).Should().Match<PdfValidationFinding>(finding =>
             finding.Message == "The /MediaBox of the page object at [1] in object 7 is a number, not a rectangle." &&
-            finding.Location == PdfValidationLocation.OnPage(2, array));
+            finding.Location == PdfValidationLocation.OnPage((PdfPageIndex)2, array));
         Single(report, PdfValidationRuleIds.PageTreeKidInvalid).Location.Should().Be(
             PdfValidationLocation.OfObject(new PdfObjectId(4)), "the kid is node 4's, whichever object its array is");
     }
@@ -664,7 +664,7 @@ public class PageTreeRuleTests
 
         Single(Validate(file.Bytes), PdfValidationRuleIds.PageTreeMediaBoxInvalid).Should().Match<PdfValidationFinding>(finding =>
             finding.Message == "The /MediaBox of the page object at [0] in object 1 is a number, not a rectangle." &&
-            finding.Location == PdfValidationLocation.OnPage(0, new PdfObjectId(1)));
+            finding.Location == PdfValidationLocation.OnPage((PdfPageIndex)0, new PdfObjectId(1)));
     }
 
     [Fact]
@@ -680,7 +680,7 @@ public class PageTreeRuleTests
 
         Single(Validate(file), PdfValidationRuleIds.PageTreeMediaBoxInvalid).Should().Match<PdfValidationFinding>(finding =>
             finding.Message == "The /MediaBox of the page object at [0]/Kids[0] in object 7 is a number, not a rectangle." &&
-            finding.Location == PdfValidationLocation.OnPage(2, new PdfObjectId(7)));
+            finding.Location == PdfValidationLocation.OnPage((PdfPageIndex)2, new PdfObjectId(7)));
     }
 
     [Fact]
@@ -833,7 +833,7 @@ public class PageTreeRuleTests
         finding.RuleId.Should().Be(PdfValidationRuleIds.PageTreeParentWrong);
         finding.Severity.Should().Be(PdfValidationSeverity.Warning, "the reader walks the tree through /Kids (ADR 45)");
         finding.Location.Object.Should().Be(new PdfObjectId(5));
-        finding.Location.PageIndex.Should().Be(1);
+        finding.Location.PageIndex.Should().Be((PdfPageIndex)1);
         finding.Message.Should().Be(message);
     }
 
@@ -869,7 +869,7 @@ public class PageTreeRuleTests
         var report = Validate(TreeWith(" /MediaBox [0 0 595 842]", string.Empty));
 
         var findings = report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.PageTreeMediaBoxInvalid).ToList();
-        findings.Select(finding => finding.Location.PageIndex).Should().Equal(0, 1);
+        findings.Select(finding => finding.Location.PageIndex).Should().Equal((PdfPageIndex)0, (PdfPageIndex)1);
         findings[0].Severity.Should().Be(PdfValidationSeverity.Warning, "the reader has chosen no size for the page (ADR 45)");
         findings[0].Location.Object.Should().Be(new PdfObjectId(3));
         findings[0].Location.ToString().Should().Be("page 1, object 3 0");
@@ -885,7 +885,7 @@ public class PageTreeRuleTests
         var report = Validate(TreeWith(" /MediaBox [0 0 595 842]", replacement, "null"));
 
         report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.PageTreeMediaBoxInvalid)
-            .Select(finding => finding.Location.PageIndex).Should().Equal(0, 1);
+            .Select(finding => finding.Location.PageIndex).Should().Equal((PdfPageIndex)0, (PdfPageIndex)1);
         report.Findings.Should().HaveCount(2, "the null the root gives is absence, and page 6 has a box of its own");
     }
 
@@ -905,7 +905,7 @@ public class PageTreeRuleTests
             PdfValidationRuleIds.PageTreeMediaBoxInvalid);
 
         finding.Location.Object.Should().Be(new PdfObjectId(6));
-        finding.Location.PageIndex.Should().Be(2);
+        finding.Location.PageIndex.Should().Be((PdfPageIndex)2);
         finding.Message.Should().Be(message);
     }
 
@@ -936,7 +936,7 @@ public class PageTreeRuleTests
         var report = Validate(TreeWith("/MediaBox [0 0 612 792]", "/MediaBox 9 0 R"));
 
         report.Contains(PdfValidationRuleIds.PageTreeMediaBoxInvalid).Should().BeFalse();
-        Single(report, PdfValidationRuleIds.ObjectReferenceMissing).Location.PageIndex.Should().Be(2);
+        Single(report, PdfValidationRuleIds.ObjectReferenceMissing).Location.PageIndex.Should().Be((PdfPageIndex)2);
     }
 
     [Fact]
@@ -1757,7 +1757,7 @@ public class PageTreeRuleTests
         using var document = new PdfReader(CutAt(128)).Open(file);
         var report = new PdfValidator().Validate(document);
 
-        Single(report, PdfValidationRuleIds.PageTreeMediaBoxInvalid).Location.Should().Be(PdfValidationLocation.OnPage(2, new PdfObjectId(5)));
+        Single(report, PdfValidationRuleIds.PageTreeMediaBoxInvalid).Location.Should().Be(PdfValidationLocation.OnPage((PdfPageIndex)2, new PdfObjectId(5)));
         report.Contains(PdfValidationRuleIds.PageTreeKidInvalid).Should().BeFalse("what a cut array holds is not judged");
         PageTreeWalk.Run(document).PageCount.Should().Be(3);
     }
@@ -1946,7 +1946,7 @@ public class PageTreeRuleTests
         Single(mediaBoxReport, PdfValidationRuleIds.PageTreeMediaBoxInvalid).Should().Match<PdfValidationFinding>(finding =>
             finding.Message ==
                 "The page object under /Pages/Kids[0]/Kids (99993 steps) /Kids[0]/Kids[0] of object 1 has no /MediaBox, and no page tree node above it gives one: the page's size is unknown." &&
-            finding.Location == PdfValidationLocation.OnPage(0, new PdfObjectId(1)));
+            finding.Location == PdfValidationLocation.OnPage((PdfPageIndex)0, new PdfObjectId(1)));
     }
 
     [Theory]
@@ -2464,7 +2464,7 @@ public class PageTreeRuleTests
 
         var finding = Single(Validate(Objects([.. objects])), PdfValidationRuleIds.PageTreeParentWrong);
 
-        finding.Location.PageIndex.Should().Be(int.MaxValue);
+        finding.Location.PageIndex.Should().Be((PdfPageIndex)int.MaxValue);
         finding.Location.ToString().Should().Be("page 2147483648, object 3 0");
     }
 

@@ -24,7 +24,7 @@ outside the document (the threat model's *Assets*).
 | 5 | Workflow injection through pull request metadata or dispatch inputs | Low, high | No `pull_request_target`; untrusted values and `inputs.*` reach `run:` through `env:` only; zizmor in the `workflows` check |
 | 6 | A vulnerability reported but left unfixed | Low, medium | Private vulnerability reporting, a first answer within 14 days, coordinated disclosure within 90 ([SECURITY.md](https://github.com/AdCodicem/AdCodicem.Pdf/blob/main/SECURITY.md)) |
 | 7 | A hostile document crashes or hangs the host, exhausts its memory, reads out of bounds, or reaches outside the document | High, high | Invariants 4, 5 and 12: every read value bounded, iterative walks, guards on by default; fuzzing on every commit and every night; property tests; referees in containers. The [threat model](threat-model.md) holds each defense and the test that fails if it goes |
-| 8 | A package gains a dependency that brings code or native libraries into every application | Low, high | The core depends on nothing (invariant 1), which `ci.yml` checks in the packed nuspec; a satellite's dependency needs a decision record ([ARCHITECTURE.md](https://github.com/AdCodicem/AdCodicem.Pdf/blob/main/ARCHITECTURE.md), *Dependency policy*) |
+| 8 | A package gains a dependency that brings code or native libraries into every application | Low, high | The core depends on nothing but the value objects' contracts, MIT, 95 KB, with no dependency of their own (invariant 1, ADR 65), which `ci.yml` checks in the packed nuspecs; a satellite's dependency needs a decision record ([ARCHITECTURE.md](https://github.com/AdCodicem/AdCodicem.Pdf/blob/main/ARCHITECTURE.md), *Dependency policy*) |
 
 ## Attack surface and critical paths
 

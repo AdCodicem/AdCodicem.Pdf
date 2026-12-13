@@ -1,3 +1,5 @@
+using AdCodicem.Pdf.Documents;
+
 namespace AdCodicem.Pdf.Repair;
 
 /// <summary>
@@ -13,13 +15,12 @@ public sealed class PdfRepairLoss
     /// <param name="kind">What was lost.</param>
     /// <param name="description">What was lost and where, for people.</param>
     /// <param name="position">The byte offset in the damaged file the loss relates to, or null.</param>
-    /// <param name="pageIndex">The page, from 0, whose content the loss touches, or null.</param>
+    /// <param name="pageIndex">The page whose content the loss touches, or null.</param>
     /// <exception cref="ArgumentNullException"><paramref name="description"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// <paramref name="kind"/> is not one of <see cref="PdfRepairLossKind"/>, or <paramref name="position"/> or
-    /// <paramref name="pageIndex"/> is negative.
+    /// <paramref name="kind"/> is not one of <see cref="PdfRepairLossKind"/>, or <paramref name="position"/> is negative.
     /// </exception>
-    public PdfRepairLoss(PdfRepairLossKind kind, string description, long? position = null, int? pageIndex = null)
+    public PdfRepairLoss(PdfRepairLossKind kind, string description, long? position = null, PdfPageIndex? pageIndex = null)
     {
         ArgumentNullException.ThrowIfNull(description);
 
@@ -31,11 +32,6 @@ public sealed class PdfRepairLoss
         if (position is { } offset)
         {
             ArgumentOutOfRangeException.ThrowIfNegative(offset, nameof(position));
-        }
-
-        if (pageIndex is { } page)
-        {
-            ArgumentOutOfRangeException.ThrowIfNegative(page, nameof(pageIndex));
         }
 
         Kind = kind;
@@ -54,14 +50,14 @@ public sealed class PdfRepairLoss
     public long? Position { get; }
 
     /// <summary>
-    /// Gets the zero-based index of the page whose content the loss touches — its content stream cut short, not decoding, or
+    /// Gets the index of the page whose content the loss touches — its content stream cut short, not decoding, or
     /// named by a reference to nothing, a resource it draws with likewise; for a page a new root gathers, the file having lost
     /// its page tree's, the index that root gives it —, or the first page a kid of the page tree held
     /// that the tree derived again leaves out, as the damaged document's page tree lists its pages — a kid that names no page
     /// counted as one, a page or a node listed again counted again —, a content stream several pages draw counted on the
     /// first; null when the loss touches no single page.
     /// </summary>
-    public int? PageIndex { get; }
+    public PdfPageIndex? PageIndex { get; }
 
     /// <inheritdoc/>
     public override string ToString() => $"{Kind}: {Description}";

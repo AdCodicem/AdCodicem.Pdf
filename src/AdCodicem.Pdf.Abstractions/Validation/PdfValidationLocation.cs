@@ -1,4 +1,5 @@
 using System.Globalization;
+using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Validation;
@@ -23,7 +24,7 @@ namespace AdCodicem.Pdf.Validation;
 /// </remarks>
 public readonly record struct PdfValidationLocation
 {
-    private PdfValidationLocation(PdfObjectId? objectId, long? position, int? pageIndex)
+    private PdfValidationLocation(PdfObjectId? objectId, long? position, PdfPageIndex? pageIndex)
     {
         Object = objectId;
         Position = position;
@@ -44,14 +45,14 @@ public readonly record struct PdfValidationLocation
     public long? Position { get; }
 
     /// <summary>
-    /// Gets the zero-based index of the page the finding concerns, in the order of the page tree, or null when it
-    /// concerns no single page.
+    /// Gets the index of the page the finding concerns, in the order of the page tree, or null when it concerns no single
+    /// page.
     /// </summary>
     /// <remarks>
     /// Pages are counted as the page tree lists them: a kid that is null, or that names an object the file lacks,
     /// takes the place of a page. <see cref="ToString"/> writes the page as people number it, from 1.
     /// </remarks>
-    public int? PageIndex { get; }
+    public PdfPageIndex? PageIndex { get; }
 
     /// <summary>Gets a value indicating whether the location designates the document as a whole.</summary>
     public bool IsDocument => Object is null && Position is null && PageIndex is null;
@@ -69,7 +70,7 @@ public readonly record struct PdfValidationLocation
 
         // A location on a page always names the object there as well.
         return PageIndex is { } page
-            ? string.Create(CultureInfo.InvariantCulture, $"page {page + 1L}, {where}")
+            ? string.Create(CultureInfo.InvariantCulture, $"page {page.Value + 1L}, {where}")
             : where ?? "the document";
     }
 
@@ -99,15 +100,13 @@ public readonly record struct PdfValidationLocation
     }
 
     /// <summary>A location at an object on a page — the page itself, or an object it holds.</summary>
-    /// <param name="pageIndex">The page, from 0, in the order of the page tree.</param>
+    /// <param name="pageIndex">The page, in the order of the page tree.</param>
     /// <param name="id">The object on the page: a location on a page always names one.</param>
     /// <param name="position">The offset the object was read from, or null.</param>
     /// <returns>The location.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="pageIndex"/> or <paramref name="position"/> is negative.</exception>
-    public static PdfValidationLocation OnPage(int pageIndex, PdfObjectId id, long? position = null)
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="position"/> is negative.</exception>
+    public static PdfValidationLocation OnPage(PdfPageIndex pageIndex, PdfObjectId id, long? position = null)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(pageIndex);
-
         if (position is { } offset)
         {
             ArgumentOutOfRangeException.ThrowIfNegative(offset, nameof(position));

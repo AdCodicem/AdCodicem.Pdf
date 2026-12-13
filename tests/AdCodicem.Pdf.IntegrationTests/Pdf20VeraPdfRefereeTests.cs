@@ -37,7 +37,7 @@ public class Pdf20VeraPdfRefereeTests(VeraPdfContainer referee, RefereeOutput ou
 
             var options = new PdfSaveOptions { Version = PdfOutputVersion.Pdf20, Mode = incremental ? PdfSaveMode.Incremental : PdfSaveMode.FullRewrite };
             var result = document.Save(written, options, cancellationToken: TestContext.Current.CancellationToken);
-            result.Version.Should().Be("2.0");
+            result.Version.Should().Be(PdfVersion.Pdf20);
             result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataMovedToXmp).Should().Be(infoSet);
         }
 

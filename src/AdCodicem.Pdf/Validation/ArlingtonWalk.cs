@@ -204,7 +204,7 @@ internal sealed class ArlingtonWalk
     /// null.
     /// </remarks>
     internal static byte DeclaredVersion(PdfDocument document) =>
-        document.Version is { } declared && ArlingtonVersion.TryParse(declared, out var version)
+        document.Version is { } declared && ArlingtonVersion.TryParse(declared.Value, out var version)
             ? version
             : ArlingtonVersion.None;
 

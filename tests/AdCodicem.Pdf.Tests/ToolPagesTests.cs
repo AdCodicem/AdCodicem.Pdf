@@ -233,7 +233,7 @@ public class ToolPagesTests
         ToolRun.Of("pages", input, "-o", output, "insert-blank", "1", "--size", size).ExitCode.Should().Be(ToolExitCode.Success);
 
         using var document = new PdfReader().Open(output);
-        document.Pages[0].MediaBox.Should().Be(new PdfRectangle(0, 0, width, height));
+        document.Pages[(PdfPageIndex)0].MediaBox.Should().Be(new PdfRectangle(0, 0, width, height));
         document.Pages.Count.Should().Be(6);
     }
 
@@ -300,7 +300,7 @@ public class ToolPagesTests
 
         ToolRun.Of("pages", signed, "-o", output, "rotate", "1", "--incremental").ExitCode.Should().Be(ToolExitCode.Success);
         using var document = new PdfReader().Open(output);
-        document.Pages[0].Rotate.Should().Be(90);
+        document.Pages[(PdfPageIndex)0].Rotate.Should().Be(PdfPageRotation.Clockwise90);
         document.GetSignatures().Should().ContainSingle();
     }
 
@@ -351,6 +351,6 @@ public class ToolPagesTests
     private static int[] Rotations(string path)
     {
         using var document = new PdfReader().Open(path);
-        return [.. document.Pages.Select(page => page.Rotate)];
+        return [.. document.Pages.Select(page => page.Rotate.Value)];
     }
 }

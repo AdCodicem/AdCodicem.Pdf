@@ -9,7 +9,9 @@
 //   Docusaurus fails to resolve, the dots in the name confusing its file-link handling. They become
 //   extension-less sibling links.
 // - A `<see cref>` DocFX could not resolve on its own is left as an empty `<xref>` element, so the
-//   sentence around it simply lost a word. It becomes a link to the page, and the member, it names.
+//   sentence around it simply lost a word. It becomes a link to the page, and the member, it names: in
+//   this reference, in .NET's, or, for the contracts of AdCodicem.ValueObjects, which publishes no DocFX
+//   cross-reference map and whose generator documents the members of every value object, in its own.
 
 import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -55,6 +57,11 @@ function resolveReference(match, href) {
     if (uid.startsWith("System.")) {
       const short = name.slice(name.lastIndexOf(".") + 1);
       return `[${short}](https://learn.microsoft.com/dotnet/api/${name.toLowerCase()})`;
+    }
+    if (uid.startsWith("AdCodicem.ValueObjects.")) {
+      // The type, and the member if any, `IValueObject.Validate`, without the arity DocFX writes into a generic type's UID.
+      const member = name.replace(/^AdCodicem\.ValueObjects\.(?:Annotations\.)?/, "").replace(/`\d+/g, "");
+      return `[${member}](https://adcodicem.github.io/AdCodicem.ValueObjects/)`;
     }
     return match;
   }

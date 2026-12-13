@@ -34,10 +34,10 @@ public class CorpusPageTests
 
         foreach (var page in pages)
         {
-            page.Index.Should().Be(index++);
+            page.Index.Should().Be((PdfPageIndex)(index++));
             page.MediaBox.IsEmpty.Should().BeFalse($"{entry.Name}, page {page.Index}: a media box covers an area");
             page.CropBox.IntersectionWith(page.MediaBox).Should().Be(page.CropBox, $"{entry.Name}, page {page.Index}: the crop box lies within the media box");
-            page.Rotate.Should().BeOneOf(0, 90, 180, 270);
+            page.Rotate.Value.Should().BeOneOf(0, 90, 180, 270);
         }
     }
 

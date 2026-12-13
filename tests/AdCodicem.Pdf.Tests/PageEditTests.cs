@@ -32,12 +32,12 @@ public class PageEditTests
     {
         using var document = Open(Tree);
 
-        document.Pages.Rotate(0, 90);
-        document.Pages.Rotate(2, -90);
+        document.Pages.Rotate((PdfPageIndex)0, PdfPageRotation.Clockwise90);
+        document.Pages.Rotate((PdfPageIndex)2, PdfPageRotation.Create(-90));
 
-        document.Pages[0].Rotate.Should().Be(180, "page 4 inherits 90 from the root, and turns 90 more");
-        document.Pages[1].Rotate.Should().Be(0, "its sibling keeps its own rotation");
-        document.Pages[2].Rotate.Should().Be(0);
+        document.Pages[(PdfPageIndex)0].Rotate.Should().Be(PdfPageRotation.Clockwise180, "page 4 inherits 90 from the root, and turns 90 more");
+        document.Pages[(PdfPageIndex)1].Rotate.Should().Be(PdfPageRotation.None, "its sibling keeps its own rotation");
+        document.Pages[(PdfPageIndex)2].Rotate.Should().Be(PdfPageRotation.None);
         ((PdfDictionary)document.GetObject(2)).GetInteger(PdfName.Rotate).Should().Be(90, "the inherited value is never changed");
 
         using var saved = Reopen(document, mode);
@@ -49,9 +49,9 @@ public class PageEditTests
     {
         using var document = Open(Tree);
 
-        document.Pages.Rotate(0, int.MaxValue - (int.MaxValue % 90));
+        document.Pages.Rotate((PdfPageIndex)0, PdfPageRotation.Create(int.MaxValue - (int.MaxValue % 90)));
 
-        document.Pages[0].Dictionary.GetInteger(PdfName.Rotate).Should().BeOneOf(0, 90, 180, 270);
+        document.Pages[(PdfPageIndex)0].Dictionary.GetInteger(PdfName.Rotate).Should().BeOneOf(0, 90, 180, 270);
     }
 
     [Fact]
@@ -64,8 +64,8 @@ public class PageEditTests
 
         document.Pages.AddBlank(new PdfRectangle(0, 0, 100, 200));
 
-        var blank = document.Pages[1];
-        blank.Rotate.Should().Be(0);
+        var blank = document.Pages[(PdfPageIndex)1];
+        blank.Rotate.Should().Be(PdfPageRotation.None);
         blank.CropBox.Should().Be(new PdfRectangle(0, 0, 100, 200));
     }
 
@@ -81,19 +81,8 @@ public class PageEditTests
             "3 0 R",
             "<< /Type /Page /Parent 2 0 R >>");
 
-        FluentActions.Invoking(() => document.Pages.RemoveAt(0, 1)).Should().Throw<InvalidOperationException>().WithMessage("*PdfRepairer*");
-        FluentActions.Invoking(() => document.Pages.Move(0, 1)).Should().Throw<InvalidOperationException>();
-        document.ChangeVersion.Should().Be(0);
-    }
-
-    [Fact]
-    public void A_rotation_is_a_multiple_of_ninety_degrees()
-    {
-        using var document = Open(Tree);
-
-        var rotate = () => document.Pages.Rotate(0, 45);
-
-        rotate.Should().Throw<ArgumentOutOfRangeException>();
+        FluentActions.Invoking(() => document.Pages.RemoveAt((PdfPageIndex)0, (PdfPageIndex)1)).Should().Throw<InvalidOperationException>().WithMessage("*PdfRepairer*");
+        FluentActions.Invoking(() => document.Pages.Move((PdfPageIndex)0, (PdfPageIndex)1)).Should().Throw<InvalidOperationException>();
         document.ChangeVersion.Should().Be(0);
     }
 
@@ -103,7 +92,7 @@ public class PageEditTests
     {
         using var document = Open(Tree);
 
-        document.Pages.RemoveAt(2, 0);
+        document.Pages.RemoveAt((PdfPageIndex)2, (PdfPageIndex)0);
 
         document.Pages.Should().ContainSingle().Which.Id.Should().Be(new PdfObjectId(5));
         ((PdfDictionary)document.GetObject(2)).GetInteger(PdfName.Count).Should().Be(1);
@@ -111,7 +100,7 @@ public class PageEditTests
 
         using var saved = Reopen(document, mode);
         saved.Pages.Should().ContainSingle();
-        saved.Pages[0].MediaBox.Should().Be(new PdfRectangle(0, 0, 300, 400));
+        saved.Pages[(PdfPageIndex)0].MediaBox.Should().Be(new PdfRectangle(0, 0, 300, 400));
         new PdfValidator().Validate(saved, cancellationToken: TestContext.Current.CancellationToken).Findings
             .Should().NotContain(finding => finding.RuleId.StartsWith("page-tree.", StringComparison.Ordinal));
     }
@@ -121,9 +110,8 @@ public class PageEditTests
     {
         using var document = Open(Tree);
 
-        FluentActions.Invoking(() => document.Pages.RemoveAt(1, 1)).Should().Throw<ArgumentException>();
-        FluentActions.Invoking(() => document.Pages.RemoveAt(3)).Should().Throw<ArgumentOutOfRangeException>();
-        FluentActions.Invoking(() => document.Pages.RemoveAt(-1)).Should().Throw<ArgumentOutOfRangeException>();
+        FluentActions.Invoking(() => document.Pages.RemoveAt((PdfPageIndex)1, (PdfPageIndex)1)).Should().Throw<ArgumentException>();
+        FluentActions.Invoking(() => document.Pages.RemoveAt((PdfPageIndex)3)).Should().Throw<ArgumentOutOfRangeException>();
         document.ChangeVersion.Should().Be(0);
     }
 
@@ -133,18 +121,18 @@ public class PageEditTests
     {
         using var document = Open(Tree);
 
-        document.Pages.Move(0, 2);
+        document.Pages.Move((PdfPageIndex)0, (PdfPageIndex)2);
 
         Ids(document).Should().Equal(5, 6, 4);
-        var moved = document.Pages[2];
+        var moved = document.Pages[(PdfPageIndex)2];
         moved.MediaBox.Should().Be(new PdfRectangle(0, 0, 300, 400), "node 3's media box became the page's own");
-        moved.Rotate.Should().Be(90);
+        moved.Rotate.Should().Be(PdfPageRotation.Clockwise90);
         moved.Resources.Should().NotBeNull();
         moved.Dictionary.GetRaw(PdfName.Parent).Should().BeOfType<PdfReference>().Which.Id.Should().Be(new PdfObjectId(2));
 
         using var saved = Reopen(document, mode);
         Ids(saved).Should().HaveCount(3);
-        saved.Pages[2].MediaBox.Should().Be(new PdfRectangle(0, 0, 300, 400));
+        saved.Pages[(PdfPageIndex)2].MediaBox.Should().Be(new PdfRectangle(0, 0, 300, 400));
         ((PdfDictionary)saved.GetObject(3)).GetInteger(PdfName.Count).Should().Be(1);
     }
 
@@ -153,12 +141,12 @@ public class PageEditTests
     {
         using var document = Open(Tree);
 
-        document.Pages.Move(1, 0);
-        document.Pages.Move(2, 2);
+        document.Pages.Move((PdfPageIndex)1, (PdfPageIndex)0);
+        document.Pages.Move((PdfPageIndex)2, (PdfPageIndex)2);
 
         Ids(document).Should().Equal(5, 4, 6);
-        document.Pages[0].Dictionary.ContainsKey(PdfName.MediaBox).Should().BeFalse("the page did not leave its node");
-        FluentActions.Invoking(() => document.Pages.Move(0, 3)).Should().Throw<ArgumentOutOfRangeException>();
+        document.Pages[(PdfPageIndex)0].Dictionary.ContainsKey(PdfName.MediaBox).Should().BeFalse("the page did not leave its node");
+        FluentActions.Invoking(() => document.Pages.Move((PdfPageIndex)0, (PdfPageIndex)3)).Should().Throw<ArgumentOutOfRangeException>();
     }
 
     [Theory]
@@ -167,21 +155,21 @@ public class PageEditTests
     {
         using var document = Open(Tree);
 
-        document.Pages.InsertBlank(0, new PdfRectangle(0, 0, 100, 200));
-        document.Pages.InsertBlank(2, PdfRectangle.Letter);
+        document.Pages.InsertBlank((PdfPageIndex)0, new PdfRectangle(0, 0, 100, 200));
+        document.Pages.InsertBlank((PdfPageIndex)2, PdfRectangle.Letter);
         document.Pages.AddBlank(new PdfRectangle(0, 0, 10.5, 20));
 
         document.Pages.Should().HaveCount(6);
-        document.Pages[0].MediaBox.Should().Be(new PdfRectangle(0, 0, 100, 200));
-        document.Pages[1].Id.Should().Be(new PdfObjectId(4));
-        document.Pages[2].MediaBox.Should().Be(PdfRectangle.Letter);
-        document.Pages[5].MediaBox.Should().Be(new PdfRectangle(0, 0, 10.5, 20));
-        document.Pages[5].Resources!.Count.Should().Be(0);
+        document.Pages[(PdfPageIndex)0].MediaBox.Should().Be(new PdfRectangle(0, 0, 100, 200));
+        document.Pages[(PdfPageIndex)1].Id.Should().Be(new PdfObjectId(4));
+        document.Pages[(PdfPageIndex)2].MediaBox.Should().Be(PdfRectangle.Letter);
+        document.Pages[(PdfPageIndex)5].MediaBox.Should().Be(new PdfRectangle(0, 0, 10.5, 20));
+        document.Pages[(PdfPageIndex)5].Resources!.Count.Should().Be(0);
 
         using var saved = Reopen(document, mode);
         saved.Pages.Should().HaveCount(6);
         ((PdfDictionary)saved.GetObject(2)).GetInteger(PdfName.Count).Should().Be(6);
-        FluentActions.Invoking(() => document.Pages.InsertBlank(7, PdfRectangle.Letter)).Should().Throw<ArgumentOutOfRangeException>();
+        FluentActions.Invoking(() => document.Pages.InsertBlank((PdfPageIndex)7, PdfRectangle.Letter)).Should().Throw<ArgumentOutOfRangeException>();
     }
 
     [Fact]
@@ -189,11 +177,11 @@ public class PageEditTests
     {
         using var document = Open(Tree);
 
-        document.Pages.RemoveAt(0, 1, 2);
+        document.Pages.RemoveAt((PdfPageIndex)0, (PdfPageIndex)1, (PdfPageIndex)2);
         document.Pages.AddBlank(PdfRectangle.Letter);
 
         document.Pages.Should().ContainSingle();
-        document.Pages[0].Dictionary.GetRaw(PdfName.Parent).Should().BeOfType<PdfReference>().Which.Id.Number.Should().Be(2);
+        document.Pages[(PdfPageIndex)0].Dictionary.GetRaw(PdfName.Parent).Should().BeOfType<PdfReference>().Which.Id.Number.Should().Be(2);
     }
 
     [Fact]
@@ -206,7 +194,7 @@ public class PageEditTests
             "<< /Type /Page /Parent 2 0 R >>",
             "<< /Type /Page /Parent 2 0 R >>");
 
-        document.Pages.RemoveAt(0);
+        document.Pages.RemoveAt((PdfPageIndex)0);
 
         document.GetObject(3).Should().BeOfType<PdfArray>().Which.Count.Should().Be(1);
         document.Pages.Should().ContainSingle().Which.Id.Should().Be(new PdfObjectId(5));
@@ -220,8 +208,8 @@ public class PageEditTests
     {
         using var document = Open(Catalog, root, page);
 
-        FluentActions.Invoking(() => document.Pages.RemoveAt(0)).Should().Throw<InvalidOperationException>().WithMessage("*PdfRepairer*");
-        FluentActions.Invoking(() => document.Pages.Move(0, 0)).Should().Throw<InvalidOperationException>();
+        FluentActions.Invoking(() => document.Pages.RemoveAt((PdfPageIndex)0)).Should().Throw<InvalidOperationException>().WithMessage("*PdfRepairer*");
+        FluentActions.Invoking(() => document.Pages.Move((PdfPageIndex)0, (PdfPageIndex)0)).Should().Throw<InvalidOperationException>();
         FluentActions.Invoking(() => document.Pages.AddBlank(PdfRectangle.Letter)).Should().Throw<InvalidOperationException>();
         document.ChangeVersion.Should().Be(0);
     }
@@ -239,7 +227,7 @@ public class PageEditTests
         using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } }).Open(
             builder.BuildClassic(rootNumber: 1));
 
-        FluentActions.Invoking(() => document.Pages.RemoveAt(0)).Should().Throw<InvalidOperationException>();
+        FluentActions.Invoking(() => document.Pages.RemoveAt((PdfPageIndex)0)).Should().Throw<InvalidOperationException>();
         document.ChangeVersion.Should().Be(0);
     }
 
@@ -252,7 +240,7 @@ public class PageEditTests
             "<< /Type /Page /Parent 2 0 R >>",
             "<< /Type /Page /Parent 2 0 R >>");
 
-        document.Pages.RemoveAt(0);
+        document.Pages.RemoveAt((PdfPageIndex)0);
 
         ((PdfDictionary)document.GetObject(2)).GetInteger(PdfName.Count).Should().Be(0);
     }
@@ -264,7 +252,7 @@ public class PageEditTests
             "<< /Type /Catalog /Pages << /Type /Pages /Kids [2 0 R] /Count 1 >> >>",
             "<< /Type /Page >>");
 
-        FluentActions.Invoking(() => document.Pages.RemoveAt(0)).Should().Throw<InvalidOperationException>().WithMessage("*inside another object*");
+        FluentActions.Invoking(() => document.Pages.RemoveAt((PdfPageIndex)0)).Should().Throw<InvalidOperationException>().WithMessage("*inside another object*");
     }
 
     [Fact]
@@ -283,7 +271,7 @@ public class PageEditTests
             "<< /Subtype /Widget /Parent 8 0 R /P 4 0 R >>",
             "<< /Names [(a) [4 0 R /Fit]] /Kids [5 0 R] >>");
 
-        document.Pages.RemoveAt(1);
+        document.Pages.RemoveAt((PdfPageIndex)1);
 
         var report = Report(document);
         report.Count(PdfOperationCodes.NamedDestinationRemoved).Should().Be(1);
@@ -300,7 +288,7 @@ public class PageEditTests
             "<< /Type /Page /Parent 2 0 R >>",
             "<< /Type /Page /Parent 2 0 R >>");
 
-        document.Pages.RemoveAt(0);
+        document.Pages.RemoveAt((PdfPageIndex)0);
 
         ((PdfDictionary)document.GetObject(2)).GetRaw(PdfName.Count).Should().BeOfType<PdfString>();
     }
@@ -318,13 +306,13 @@ public class PageEditTests
             "<< /Type /Page /Parent 3 0 R >>",
             "<< /Type /Page /Parent 2 0 R /CropBox [0 0 100 100] >>");
 
-        document.Pages.Move(1, 0);
+        document.Pages.Move((PdfPageIndex)1, (PdfPageIndex)0);
 
-        var moved = document.Pages[0];
+        var moved = document.Pages[(PdfPageIndex)0];
         moved.Id.Should().Be(new PdfObjectId(5));
         moved.MediaBox.Should().Be(PdfRectangle.Letter);
         moved.CropBox.Should().Be(new PdfRectangle(0, 0, 100, 100));
-        moved.Rotate.Should().Be(0);
+        moved.Rotate.Should().Be(PdfPageRotation.None);
         moved.Resources!.Count.Should().Be(0);
     }
 
@@ -350,7 +338,7 @@ public class PageEditTests
             "<< /Type /StructElem /S /P /Pg 3 0 R /K 7 0 R >>",
             "[0 << /Type /MCR /Pg 4 0 R /MCID 1 >> /Junk]");
 
-        document.Pages.RemoveAt(1);
+        document.Pages.RemoveAt((PdfPageIndex)1);
 
         document.GetObject(7).Should().BeOfType<PdfArray>().Which.Count.Should().Be(2);
         document.Catalog!.GetDictionary(PdfName.Names)!.GetDictionary(PdfName.Dests)!.GetArray(PdfName.Names)!.Count.Should().Be(2);
@@ -369,7 +357,7 @@ public class PageEditTests
     {
         using var document = Open(Catalog, "<< /Type /Pages /Kids [<< /Type /Page >>] /Count 1 >>");
 
-        FluentActions.Invoking(() => document.Pages.Rotate(0, 90)).Should().Throw<InvalidOperationException>();
+        FluentActions.Invoking(() => document.Pages.Rotate((PdfPageIndex)0, PdfPageRotation.Clockwise90)).Should().Throw<InvalidOperationException>();
     }
 
     [Fact]
@@ -402,14 +390,14 @@ public class PageEditTests
             "[10 0 R]",
             "<< /Type /Annot /Subtype /Link /Dest [4 0 R /Fit] >>");
 
-        document.Pages.RemoveAt(1);
+        document.Pages.RemoveAt((PdfPageIndex)1);
 
         ((PdfDictionary)document.GetObject(3)).GetArray(PdfName.Annots)!.Count.Should().Be(2, "the note and the link to page 5 stay");
         document.GetObject(9).Should().BeOfType<PdfArray>().Which.Count.Should().Be(0, "an annotation array of its own is edited there");
 
         var report = Saved(document, mode);
         report.Count(PdfOperationCodes.LinkRemoved).Should().Be(3);
-        report.Entries.Where(entry => entry.Code == PdfOperationCodes.LinkRemoved).Select(entry => entry.PageIndex)
+        report.Entries.Where(entry => entry.Code == PdfOperationCodes.LinkRemoved).Select(entry => (int?)entry.PageIndex)
             .Should().BeEquivalentTo([0, 0, 2], "a link's page is named by its index before the removal");
         report.Entries.Should().Contain(entry => entry.ObjectId == new PdfObjectId(6));
     }
@@ -427,7 +415,7 @@ public class PageEditTests
             "<< /Title (Two) /Parent 5 0 R /Prev 6 0 R /A << /S /GoTo /D [3 0 R /Fit] >> >>",
             "<< /Title (Child) /Parent 6 0 R /A << /S /GoTo /D [4 0 R /Fit] >> /Next 6 0 R >>");
 
-        document.Pages.RemoveAt(1);
+        document.Pages.RemoveAt((PdfPageIndex)1);
 
         var one = (PdfDictionary)document.GetObject(6);
         one.ContainsKey(PdfName.Get("Dest")).Should().BeFalse();
@@ -450,7 +438,7 @@ public class PageEditTests
             "<< /Limits [(c) (d)] /Names [(c) << /D [4 0 R /Fit] >> (d) [4 0 R /Fit]] >>",
             "[4 0 R /Fit]");
 
-        document.Pages.RemoveAt(1);
+        document.Pages.RemoveAt((PdfPageIndex)1);
 
         var dests = document.Catalog!.GetDictionary(PdfName.Dests)!;
         dests.Count.Should().Be(1);
@@ -479,12 +467,12 @@ public class PageEditTests
             "<< /Type /Page /Parent 2 0 R >>",
             "<< /Type /Page /Parent 2 0 R >>");
 
-        document.Pages.RemoveAt(0);
+        document.Pages.RemoveAt((PdfPageIndex)0);
         document.Catalog!.ContainsKey(PdfName.Get("OpenAction")).Should().BeTrue("it points at the page that stays");
 
-        document.Pages.RemoveAt(0);
+        document.Pages.RemoveAt((PdfPageIndex)0);
         document.Catalog!.ContainsKey(PdfName.Get("OpenAction")).Should().BeFalse();
-        Report(document).Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCodes.OpenActionRemoved).Which.PageIndex.Should().Be(0);
+        Report(document).Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCodes.OpenActionRemoved).Which.PageIndex.Should().Be((PdfPageIndex)0);
     }
 
     [Fact]
@@ -501,7 +489,7 @@ public class PageEditTests
             "<< /Type /StructElem /S /P /P 5 0 R /Pg 4 0 R /K 5 >>",
             "<< /Subtype /Link >>");
 
-        document.Pages.RemoveAt(1);
+        document.Pages.RemoveAt((PdfPageIndex)1);
 
         var paragraph = (PdfDictionary)document.GetObject(6);
         paragraph.ContainsKey(PdfName.Get("Pg")).Should().BeFalse();
@@ -527,7 +515,7 @@ public class PageEditTests
             "<< /Type /StructTreeRoot /K 7 0 R >>",
             "<< /Type /StructElem /S /Link /P 6 0 R /Pg 3 0 R /K [<< /Type /OBJR /Obj 5 0 R >> 0] >>");
 
-        document.Pages.RemoveAt(1);
+        document.Pages.RemoveAt((PdfPageIndex)1);
 
         ((PdfDictionary)document.GetObject(7)).GetArray(PdfName.Get("K"))!.Count.Should().Be(1);
         Report(document).Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCodes.StructureContentRemoved)
@@ -551,7 +539,7 @@ public class PageEditTests
             "<< /T (Loose) >>",
             "<< /Subtype /Link >>");
 
-        document.Pages.RemoveAt(1);
+        document.Pages.RemoveAt((PdfPageIndex)1);
 
         var form = document.Catalog!.GetDictionary(PdfName.Get("AcroForm"))!;
         form.GetArray(PdfName.Get("Fields"))!.Count.Should().Be(1);
@@ -578,7 +566,7 @@ public class PageEditTests
             "<< /Type /Bead /P 3 0 R /N 7 0 R /V 8 0 R /R [0 0 1 1] >>",
             "<< /Type /Bead /T 6 0 R /P 4 0 R /N 10 0 R /V 10 0 R /R [0 0 1 1] >>");
 
-        document.Pages.RemoveAt(1);
+        document.Pages.RemoveAt((PdfPageIndex)1);
 
         ((PdfDictionary)document.GetObject(5)).GetRaw(PdfName.Get("F")).Should().BeOfType<PdfReference>().Which.Id.Number.Should().Be(8);
         var first = (PdfDictionary)document.GetObject(8);
@@ -594,7 +582,7 @@ public class PageEditTests
     {
         var report = new PdfOperationReport([
             new PdfOperationEntry(PdfOperationCodes.LinkRemoved, "one"),
-            new PdfOperationEntry(PdfOperationCodes.LinkRemoved, "two", 3, new PdfObjectId(7)),
+            new PdfOperationEntry(PdfOperationCodes.LinkRemoved, "two", (PdfPageIndex)3, new PdfObjectId(7)),
         ]);
 
         report.IsEmpty.Should().BeFalse();
@@ -613,7 +601,7 @@ public class PageEditTests
     {
         var token = TestContext.Current.CancellationToken;
         using var document = new PdfReader().Open(Corpus.PathOf("vendor/us-federal/itext-govinfo-us-code-certified.pdf"), cancellationToken: token);
-        document.Pages.Rotate(0, 90);
+        document.Pages.Rotate((PdfPageIndex)0, PdfPageRotation.Clockwise90);
         using var output = new MemoryStream();
 
         var refused = () => document.Save(output, new PdfSaveOptions { Mode = PdfSaveMode.Incremental }, cancellationToken: token);
@@ -623,7 +611,7 @@ public class PageEditTests
         output.SetLength(0);
         _ = document.Save(output, new PdfSaveOptions { Mode = PdfSaveMode.Incremental, AllowInvalidatingSignatures = true }, cancellationToken: token);
         using var written = new PdfReader().Open(output.ToArray(), cancellationToken: token);
-        written.Pages[0].Rotate.Should().Be((document.Pages[0].Rotate + 360) % 360);
+        written.Pages[(PdfPageIndex)0].Rotate.Should().Be(document.Pages[(PdfPageIndex)0].Rotate);
         written.GetSignatures().Should().NotBeEmpty("the certified revision is left as it was");
     }
 
@@ -647,7 +635,7 @@ public class PageEditTests
         return new PdfReader().Open(output.ToArray(), cancellationToken: TestContext.Current.CancellationToken);
     }
 
-    private static int[] Rotations(PdfDocument document) => [.. document.Pages.Select(page => page.Rotate)];
+    private static int[] Rotations(PdfDocument document) => [.. document.Pages.Select(page => page.Rotate.Value)];
 
     private static int[] Ids(PdfDocument document) => [.. document.Pages.Select(page => page.Id!.Value.Number)];
 

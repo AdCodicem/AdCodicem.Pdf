@@ -9,9 +9,9 @@ read first is [`CLAUDE.md`](CLAUDE.md).
 ```
 src/
   AdCodicem.Pdf.Abstractions/  the core's contracts: service interfaces, IPdfDocument, object model, options, reports,
-                            diagnostics. No dependencies at all.
+                            diagnostics, the value objects. Depends on AdCodicem.ValueObjects' contracts alone.
   AdCodicem.Pdf/            the core's implementation: reader, writer, pages, validation rules, repair, the services
-                            and their registration. Depends on the abstractions alone, at its own version.
+                            and their registration. Depends on the abstractions, at its own version.
   AdCodicem.Pdf.Tool/       adpdf, the command-line tool: a .NET tool and a Native AOT binary per platform, over
                             the core alone, with its own argument parser
 tests/
@@ -46,8 +46,8 @@ plan of remedies and writes the repaired file with a report of what was changed 
 
 ## The three rules that shape everything else
 
-1. **The core depends on nothing** — no NuGet package, no native library. It is what keeps it AOT-friendly
-   and deployable anywhere.
+1. **The core depends on nothing** — no native library, and no NuGet package but the 95 KB of contracts its value
+   objects call (ADR 65). It is what keeps it AOT-friendly and deployable anywhere.
 2. **Nothing loads a whole document.** Memory follows the heaviest page, not the size of the file.
    Indexing a thousand-page document costs a few hundred kilobytes.
 3. **Every byte from a third-party file is hostile.** No allocation sized by a value read from the file
@@ -114,10 +114,14 @@ written out in [`docs/architecture.md`](docs/architecture.md).
 
 ## Dependency policy
 
-- **The core depends on nothing** (invariant 1), which `ci.yml` checks in the packed nuspecs on every pull request. The
-  core is two packages: `AdCodicem.Pdf.Abstractions`, which declares no dependency, and `AdCodicem.Pdf`, which declares
-  the abstractions alone, at exactly its own version, since each shows the other its internals
-  ([ADR 64](docs/adr/0064-every-service-is-an-interface-and-an-implementation.md)). The
+- **The core depends on nothing** (invariant 1) but `AdCodicem.ValueObjects.Abstractions`, the runtime contracts of the
+  value objects' generator, MIT, with no dependency of its own
+  ([ADR 65](docs/adr/0065-a-value-with-a-rule-of-its-own-is-a-value-object.md)); `ci.yml` checks it in the packed
+  nuspecs on every pull request. The core is two packages: `AdCodicem.Pdf.Abstractions`, which declares those contracts
+  alone, at the version `Directory.Packages.props` sets, and `AdCodicem.Pdf`, which declares the abstractions, at exactly
+  its own version, since each shows the other its internals
+  ([ADR 64](docs/adr/0064-every-service-is-an-interface-and-an-implementation.md)), and the same contracts. The generator
+  and its analyzers, `AdCodicem.ValueObjects`, build the abstractions and ship in no package. The
   `Microsoft.Extensions` abstractions its registration for dependency injection uses are part of .NET 11's shared
   framework, not packages ([ADR 64](docs/adr/0064-every-service-is-an-interface-and-an-implementation.md)). A
   satellite takes a dependency only where a decision record allows it — SkiaSharp and HarfBuzzSharp in `.Html` and
@@ -130,7 +134,8 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   `global.json`. Test, benchmark and tool dependencies — the other PDF libraries the benchmarks compare with among
   them — are never packed: only the projects under `src/` are restored where packages are built. The restore is not
   locked yet ([#43](https://github.com/AdCodicem/AdCodicem.Pdf/issues/43)).
-- **Licenses.** The packages are MIT. The dependencies that are never packed carry their own licenses, as their
+- **Licenses.** The packages are MIT, and so is the one dependency they ship, `AdCodicem.ValueObjects.Abstractions`, with
+  the generator that builds them. The dependencies that are never packed carry their own licenses, as their
   packages declare them: xUnit v3, AwesomeAssertions and PdfPig Apache-2.0; NSubstitute and FsCheck BSD-3-Clause;
   Testcontainers, BenchmarkDotNet, System.Security.Cryptography.Pkcs, the `Microsoft.Extensions` container and
   configuration the tests hold the registration to, and PublicApiGenerator, with the Mono.Cecil and System.CodeDom it

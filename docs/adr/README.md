@@ -71,6 +71,7 @@ A settled decision is not reopened without new evidence — that is what writing
 | [62](0062-a-repair-is-a-plan-of-remedies-each-justified-by-a-finding.md) | A repair is a plan of remedies, each justified by a finding | — |
 | [63](0063-an-assembly-is-a-plan-of-parts-behind-a-service.md) | An assembly is a plan of parts, behind a service; page edits wait for the save | — |
 | [64](0064-every-service-is-an-interface-and-an-implementation.md) | Every service is an interface and an implementation | — |
+| [65](0065-a-value-with-a-rule-of-its-own-is-a-value-object.md) | A value with a rule of its own is a value object | — |
 
 ## Decisions too small for a record of their own
 

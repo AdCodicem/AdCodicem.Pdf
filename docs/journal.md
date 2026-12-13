@@ -7,6 +7,27 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-13 — Page rotation, page index and PDF version as value objects ([#904], ADR 65)
+
+- **Decided.** The maintainer allowed `AdCodicem.ValueObjects` everywhere, the core included, and chose the scope: page
+  rotation, page index, PDF version, diagnostic codes, operation codes and rule identifiers. ADR 65 amends invariant 1:
+  the core depends on the library's runtime contracts, `AdCodicem.ValueObjects.Abstractions` (95 KB, no dependency),
+  and on nothing else; the generator is a private asset. CLAUDE.md, `ARCHITECTURE.md`, the architecture, releasing and
+  security documents, the README and the feature tables say so.
+- **Done in this pull request.** `PdfPageRotation` (normalized to 0, 90, 180 or 270, a multiple of 90 or refused),
+  `PdfPageIndex` (from 0, implicit to `int`, explicit from it) and `PdfVersion` (`digit.digit`, with the nine known
+  versions named). `PdfPage.Rotate`, `PdfPage.Index`, `IPdfDocument.Version`, `PdfSaveResult.Version`, the page index of
+  an operation entry, a repair loss and a validation location take them. `IPdfPageCollection`'s only indexer takes a
+  `PdfPageIndex`, as the maintainer chose, so it is an `IReadOnlyCollection<PdfPage>`; its edits take indexes and turns
+  as value objects, so the negative index and the odd rotation are refused where the value is built.
+- **Held.** Open value sets with known values, never a closed one: a closed set generates a `FrozenSet`, which
+  `SeededComparerTests` refuses (ADR 52). `ci.yml`'s invariant 1 step now expects the contracts in both nuspecs, at the
+  version `Directory.Packages.props` pins; Renovate groups the two packages and merges no minor or major alone.
+- **Measured.** `adpdf` published with Native AOT: no warning, 9,927,688 bytes against 9,807,416 on `main` (+1.2 %), the
+  generated JSON and type converters included.
+- **Next.** The diagnostic and operation codes, then the rule identifiers, each a pull request; their constant catalogs
+  become internal and the value objects carry the known values, documented once.
+
 ## 2026-12-13 — M06 slice 12: `adpdf pages` ([#891])
 
 - **Delivered.** The verb `pages IN -o OUT ACTION PAGES` over slice 2's `PdfDocument.Pages` ([#893]): `select`,
@@ -4830,3 +4851,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#890]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/890
 [#897]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/897
 [#901]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/901
+[#904]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/904

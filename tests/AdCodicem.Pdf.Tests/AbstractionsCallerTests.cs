@@ -65,7 +65,7 @@ public sealed class AbstractionsCallerTests
         static void Opened(IPdfDocument document)
         {
             document.Should().BeOfType<PdfDocument>();
-            document.Version.Should().Be("1.7");
+            document.Version.Should().Be(PdfVersion.Pdf17);
             document.Diagnostics.Capacity.Should().Be(5, "the reader opens under the options it was built with");
             document.Pages.Count.Should().Be(1);
         }

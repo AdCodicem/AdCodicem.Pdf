@@ -67,11 +67,11 @@ public class VeraPdfRoundTripTests(VeraPdfContainer referee, RefereeOutput outpu
         // 2.0 for part 4, whose /Info moves into the packet.
         if (entry.Expect.ClaimsConformance!.StartsWith("PDF/A-4", StringComparison.Ordinal))
         {
-            result.Version.Should().Be("2.0");
+            result.Version.Should().Be(PdfVersion.Pdf20);
         }
         else
         {
-            result.Version.Should().NotBe("2.0", $"an update of {file} keeps the version it declares");
+            result.Version.Should().NotBe(PdfVersion.Pdf20, $"an update of {file} keeps the version it declares");
         }
 
         result.Diagnostics.Contains(Diagnostics.PdfDiagnosticCodes.WriteConformanceLost).Should().BeFalse($"an update keeps the claim of {file}");

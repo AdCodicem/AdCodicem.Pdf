@@ -20,8 +20,8 @@ ordinary composition of the two paths.
 
 | Package | Role | Dependencies | Milestone |
 |---|---|---|---|
-| `AdCodicem.Pdf.Abstractions` | The core's contracts ([ADR 64](adr/0064-every-service-is-an-interface-and-an-implementation.md)): the service interfaces, `IPdfDocument` and the interfaces of the revisions and the repair plan, the object model, the options, results, reports, diagnostics and exceptions, `ValidationProfile` as a descriptor | **none** | from M06 |
-| `AdCodicem.Pdf` | The implementation: reader, writer, revisions, pages, fonts, logical structure, security (password handler, AES-GCM), CCITT decoding, OCR text layer, redaction, validation rules and the structural profile's, repair, the services and their registration | `AdCodicem.Pdf.Abstractions`, exactly its own version | M01 onwards |
+| `AdCodicem.Pdf.Abstractions` | The core's contracts ([ADR 64](adr/0064-every-service-is-an-interface-and-an-implementation.md)): the service interfaces, `IPdfDocument` and the interfaces of the revisions and the repair plan, the object model, the options, results, reports, diagnostics and exceptions, `ValidationProfile` as a descriptor, the value objects (page index and rotation, PDF version) | `AdCodicem.ValueObjects.Abstractions` ([ADR 65](adr/0065-a-value-with-a-rule-of-its-own-is-a-value-object.md)) | from M06 |
+| `AdCodicem.Pdf` | The implementation: reader, writer, revisions, pages, fonts, logical structure, security (password handler, AES-GCM), CCITT decoding, OCR text layer, redaction, validation rules and the structural profile's, repair, the services and their registration | `AdCodicem.Pdf.Abstractions`, exactly its own version; `AdCodicem.ValueObjects.Abstractions` | M01 onwards |
 | `AdCodicem.Pdf.Tool` | The command-line tool: a `dotnet tool` and a Native AOT binary | `AdCodicem.Pdf` and the satellites it drives | from M06 |
 | `AdCodicem.Pdf.Fonts` | Data only: the OFL set — Liberation Sans, Serif and Mono, four styles each — as WOFF2, referenced by `AdCodicem.Pdf.Html`; the core carries Liberation Sans regular itself, so that it can stamp a PDF/A document alone ([#34]; sizes and the OFL checks confirmed by M08's ADR) | `AdCodicem.Pdf` | M08 |
 | `AdCodicem.Pdf.Barcodes` | QR, Data Matrix, Code 128, GS1-128, PDF417, EAN and UPC as vectors; EPC and Swiss QR-bill payloads | `AdCodicem.Pdf` | M10 |
@@ -40,7 +40,8 @@ Two more are named by their milestones without a package identifier yet: the opt
 (M12.2), whose licenses are reviewed language by language, and the color-management engine of print
 production (M29).
 
-The rule: **the core depends on nothing**. That is what guarantees its Native AOT compatibility, its
+The rule: **the core depends on nothing**, but the 95 KB of runtime contracts its value objects call
+([ADR 65](adr/0065-a-value-with-a-rule-of-its-own-is-a-value-object.md)). That is what guarantees its Native AOT compatibility, its
 memory profile and its reuse on a server as much as in a serverless function. Any temptation to let Skia,
 AngleSharp or a native dependency into it is a sign the split is wrong.
 

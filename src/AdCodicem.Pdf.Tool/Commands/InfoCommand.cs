@@ -75,7 +75,7 @@ internal sealed class InfoCommand(IDocumentOpener opener) : IToolCommand
         var signatures = document.GetSignatures(cancellationToken: cancellationToken);
 
         // Read last: the revisions and the signatures may read objects, and what the reader met doing so is reported too.
-        return new DocumentSummary(document.Version, document.IsEncrypted, document.ObjectCount, metadata, history, signatures, document.WasRepaired, document.Diagnostics);
+        return new DocumentSummary(document.Version?.Value, document.IsEncrypted, document.ObjectCount, metadata, history, signatures, document.WasRepaired, document.Diagnostics);
     }
 
     private static void WriteText(TextWriter writer, DocumentSummary summary)

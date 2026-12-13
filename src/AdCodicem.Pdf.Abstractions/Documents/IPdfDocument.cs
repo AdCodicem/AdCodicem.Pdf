@@ -659,7 +659,7 @@ public interface IPdfDocument : IDisposable
     /// </para>
     /// </remarks>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
-    string? Version { get; }
+    PdfVersion? Version { get; }
 
     /// <summary>Gets a value indicating whether the cross-reference index had to be rebuilt.</summary>
     /// <remarks>

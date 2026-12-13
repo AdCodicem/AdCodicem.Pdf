@@ -29,19 +29,19 @@ public class PageTests
 
         pages.Should().HaveCount(3);
 
-        pages[0].MediaBox.Should().Be(new PdfRectangle(0, 0, 600, 800));
-        pages[0].CropBox.Should().Be(new PdfRectangle(20, 20, 580, 780));
-        pages[0].Rotate.Should().Be(180);
-        pages[0].Resources!.GetDictionary(PdfName.Font).Should().NotBeNull("the root's resources are inherited");
-        pages[0].Id.Should().Be(new PdfObjectId(4));
-        pages[0].Index.Should().Be(0);
+        pages[(PdfPageIndex)0].MediaBox.Should().Be(new PdfRectangle(0, 0, 600, 800));
+        pages[(PdfPageIndex)0].CropBox.Should().Be(new PdfRectangle(20, 20, 580, 780));
+        pages[(PdfPageIndex)0].Rotate.Should().Be(PdfPageRotation.Clockwise180);
+        pages[(PdfPageIndex)0].Resources!.GetDictionary(PdfName.Font).Should().NotBeNull("the root's resources are inherited");
+        pages[(PdfPageIndex)0].Id.Should().Be(new PdfObjectId(4));
+        pages[(PdfPageIndex)0].Index.Should().Be((PdfPageIndex)0);
 
-        pages[1].MediaBox.Should().Be(new PdfRectangle(0, 0, 300, 400));
-        pages[1].CropBox.Should().Be(new PdfRectangle(20, 20, 300, 400), "the inherited crop box is cut to the page's own media box");
-        pages[1].Resources!.Count.Should().Be(0, "the page's own resources override the root's");
+        pages[(PdfPageIndex)1].MediaBox.Should().Be(new PdfRectangle(0, 0, 300, 400));
+        pages[(PdfPageIndex)1].CropBox.Should().Be(new PdfRectangle(20, 20, 300, 400), "the inherited crop box is cut to the page's own media box");
+        pages[(PdfPageIndex)1].Resources!.Count.Should().Be(0, "the page's own resources override the root's");
 
-        pages[2].CropBox.Should().Be(new PdfRectangle(10, 10, 590, 790));
-        pages[2].Rotate.Should().Be(90);
+        pages[(PdfPageIndex)2].CropBox.Should().Be(new PdfRectangle(10, 10, 590, 790));
+        pages[(PdfPageIndex)2].Rotate.Should().Be(PdfPageRotation.Clockwise90);
     }
 
     [Fact]
@@ -57,7 +57,7 @@ public class PageTests
         var page = document.Pages.Single();
 
         page.MediaBox.Should().Be(new PdfRectangle(0, 0, 595, 842));
-        page.Rotate.Should().Be(0);
+        page.Rotate.Should().Be(PdfPageRotation.None);
     }
 
     [Fact]
@@ -68,7 +68,7 @@ public class PageTests
             "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox null >>",
             "<< /Type /Page /Parent 2 0 R >>");
 
-        var page = document.Pages[0];
+        var page = document.Pages[(PdfPageIndex)0];
 
         page.MediaBox.Should().Be(PdfRectangle.Letter);
         page.CropBox.Should().Be(PdfRectangle.Letter);
@@ -88,7 +88,7 @@ public class PageTests
             "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
             $"<< /Type /Page /Parent 2 0 R /MediaBox {box} >>");
 
-        document.Pages[0].MediaBox.Should().Be(PdfRectangle.Letter);
+        document.Pages[(PdfPageIndex)0].MediaBox.Should().Be(PdfRectangle.Letter);
     }
 
     [Fact]
@@ -101,13 +101,13 @@ public class PageTests
             "<< /Type /Page /Parent 2 0 R /MediaBox [500 700 0 0] /CropBox [600 800 900 900] /BleedBox [-10 -10 100 100] >>",
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 500 700] /CropBox [50 50 450 650] /TrimBox [0 0 1000 1000] /ArtBox [60 60 70 70] >>");
 
-        var first = document.Pages[0];
+        var first = document.Pages[(PdfPageIndex)0];
         first.MediaBox.Should().Be(new PdfRectangle(0, 0, 500, 700));
         first.CropBox.Should().Be(first.MediaBox, "a crop box outside the media box falls back to it");
         first.BleedBox.Should().Be(new PdfRectangle(0, 0, 100, 100));
         first.TrimBox.Should().Be(first.CropBox);
 
-        var second = document.Pages[1];
+        var second = document.Pages[(PdfPageIndex)1];
         second.TrimBox.Should().Be(second.CropBox);
         second.ArtBox.Should().Be(new PdfRectangle(60, 60, 70, 70));
         second.BleedBox.Should().Be(new PdfRectangle(50, 50, 450, 650));
@@ -129,7 +129,7 @@ public class PageTests
             $"<< /Type /Pages /Kids [3 0 R] /Count 1 /Rotate {rotate} >>",
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>");
 
-        document.Pages[0].Rotate.Should().Be(expected);
+        document.Pages[(PdfPageIndex)0].Rotate.Value.Should().Be(expected);
     }
 
     [Theory]
@@ -146,7 +146,7 @@ public class PageTests
             "<< /Type /Pages /Kids [3 0 R] /Count 1 /UserUnit 7 >>",
             $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] {entry} >>");
 
-        document.Pages[0].UserUnit.Should().Be(expected, "a node's /UserUnit is not inherited");
+        document.Pages[(PdfPageIndex)0].UserUnit.Should().Be(expected, "a node's /UserUnit is not inherited");
     }
 
     [Fact]
@@ -164,12 +164,12 @@ public class PageTests
         pages.Count.Should().Be(PageTreeWalk.Run(document).PageCount).And.Be(5);
         pages.Select(page => page.IsStandIn).Should().Equal(false, true, true, true, false);
 
-        var standIn = pages[1];
+        var standIn = pages[(PdfPageIndex)1];
         standIn.Id.Should().BeNull();
         standIn.Dictionary.Count.Should().Be(0);
         standIn.MediaBox.Should().Be(PdfRectangle.Letter, "a stand-in inherits nothing");
         standIn.Resources.Should().BeNull();
-        standIn.Index.Should().Be(1);
+        standIn.Index.Should().Be((PdfPageIndex)1);
     }
 
     [Fact]
@@ -179,11 +179,11 @@ public class PageTests
             "<< /Type /Catalog /Pages 2 0 R >>",
             "<< /Type /Pages /Kids [<< /Type /Page /Rotate 270 >>] /Count 1 /MediaBox [0 0 200 300] >>");
 
-        var page = document.Pages[0];
+        var page = document.Pages[(PdfPageIndex)0];
 
         page.IsStandIn.Should().BeFalse();
         page.Id.Should().BeNull();
-        page.Rotate.Should().Be(270);
+        page.Rotate.Should().Be(PdfPageRotation.Clockwise270);
         page.MediaBox.Should().Be(new PdfRectangle(0, 0, 200, 300));
     }
 
@@ -194,7 +194,7 @@ public class PageTests
             "<< /Type /Catalog /Pages << /Type /Pages /Kids [2 0 R] /Count 1 /MediaBox [0 0 50 60] >> >>",
             "<< /Type /Page >>");
 
-        document.Pages[0].MediaBox.Should().Be(new PdfRectangle(0, 0, 50, 60));
+        document.Pages[(PdfPageIndex)0].MediaBox.Should().Be(new PdfRectangle(0, 0, 50, 60));
     }
 
     [Fact]
@@ -230,7 +230,7 @@ public class PageTests
 
         pages.Select(page => page.Id!.Value.Number).Should().Equal(4, 5, 4, 5, 4);
         pages.Count.Should().Be(PageTreeWalk.Run(document).PageCount);
-        pages[3].Rotate.Should().Be(90);
+        pages[(PdfPageIndex)3].Rotate.Should().Be(PdfPageRotation.Clockwise90);
         document.Diagnostics.Contains(PdfDiagnosticCodes.PagesRepeatsCut).Should().BeFalse();
     }
 
@@ -257,7 +257,7 @@ public class PageTests
         count.Should().BeInRange(1, document.ObjectCount + 1);
         document.Diagnostics.Contains(PdfDiagnosticCodes.PagesRepeatsCut).Should().BeTrue();
         allocated.Should().BeLessThan(256 * 1024);
-        document.Pages[count - 1].MediaBox.Should().Be(new PdfRectangle(0, 0, 10, 10));
+        document.Pages[(PdfPageIndex)(count - 1)].MediaBox.Should().Be(new PdfRectangle(0, 0, 10, 10));
     }
 
     [Fact]
@@ -278,8 +278,8 @@ public class PageTests
         using var document = Open([.. bodies]);
 
         document.Pages.Count.Should().BeLessThanOrEqualTo(document.ObjectCount + 1);
-        document.Pages.Should().NotContain(page => page.Rotate == 90);
-        FluentActions.Invoking(() => document.Pages.RemoveAt(0)).Should().Throw<InvalidOperationException>();
+        document.Pages.Should().NotContain(page => page.Rotate == PdfPageRotation.Clockwise90);
+        FluentActions.Invoking(() => document.Pages.RemoveAt((PdfPageIndex)0)).Should().Throw<InvalidOperationException>();
     }
 
     [Fact]
@@ -315,7 +315,7 @@ public class PageTests
         var page = document.Pages.Single();
 
         page.MediaBox.Should().Be(new PdfRectangle(0, 0, 1, 2));
-        page.Rotate.Should().Be(90);
+        page.Rotate.Should().Be(PdfPageRotation.Clockwise90);
     }
 
     [Fact]
@@ -342,7 +342,7 @@ public class PageTests
 
         document.Pages.Should().BeSameAs(pages);
         pages.Count.Should().Be(2);
-        pages[1].MediaBox.Should().Be(new PdfRectangle(0, 0, 10, 10));
+        pages[(PdfPageIndex)1].MediaBox.Should().Be(new PdfRectangle(0, 0, 10, 10));
         var moving = () => enumerator.MoveNext();
         moving.Should().Throw<InvalidOperationException>();
     }
@@ -361,17 +361,15 @@ public class PageTests
     }
 
     [Fact]
-    public void An_index_outside_the_pages_is_refused()
+    public void An_index_past_the_last_page_is_refused()
     {
         using var document = Open(
             "<< /Type /Catalog /Pages 2 0 R >>",
             "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
             "<< /Type /Page /Parent 2 0 R >>");
 
-        var negative = () => document.Pages[-1];
-        var past = () => document.Pages[1];
+        var past = () => document.Pages[(PdfPageIndex)1];
 
-        negative.Should().Throw<ArgumentOutOfRangeException>();
         past.Should().Throw<ArgumentOutOfRangeException>();
     }
 

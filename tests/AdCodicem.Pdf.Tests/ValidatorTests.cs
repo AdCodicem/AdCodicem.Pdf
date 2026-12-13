@@ -616,10 +616,10 @@ public class ValidatorTests
     [Fact]
     public void A_location_on_a_page_counts_pages_from_zero_and_names_them_from_one()
     {
-        var onPage = PdfValidationLocation.OnPage(2, new PdfObjectId(12));
-        var atOffset = PdfValidationLocation.OnPage(0, new PdfObjectId(7, 2), 99);
+        var onPage = PdfValidationLocation.OnPage((PdfPageIndex)2, new PdfObjectId(12));
+        var atOffset = PdfValidationLocation.OnPage((PdfPageIndex)0, new PdfObjectId(7, 2), 99);
 
-        onPage.PageIndex.Should().Be(2);
+        onPage.PageIndex.Should().Be((PdfPageIndex)2);
         onPage.Object.Should().Be(new PdfObjectId(12));
         onPage.Position.Should().BeNull();
         onPage.IsDocument.Should().BeFalse();
@@ -661,18 +661,10 @@ public class ValidatorTests
     {
         var atOffset = () => PdfValidationLocation.AtPosition(-1);
         var atObject = () => PdfValidationLocation.OfObject(new PdfObjectId(1), -1);
-        var onPage = () => PdfValidationLocation.OnPage(0, new PdfObjectId(1), -1);
+        var onPage = () => PdfValidationLocation.OnPage((PdfPageIndex)0, new PdfObjectId(1), -1);
 
         atOffset.Should().Throw<ArgumentOutOfRangeException>();
         atObject.Should().Throw<ArgumentOutOfRangeException>();
-        onPage.Should().Throw<ArgumentOutOfRangeException>();
-    }
-
-    [Fact]
-    public void A_location_refuses_a_negative_page()
-    {
-        var onPage = () => PdfValidationLocation.OnPage(-1, new PdfObjectId(1));
-
         onPage.Should().Throw<ArgumentOutOfRangeException>();
     }
 

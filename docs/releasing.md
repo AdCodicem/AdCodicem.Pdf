@@ -118,8 +118,9 @@ restores one package, 2.7 MB (`Microsoft.NET.ILLink.Tasks`, which the SDK adds f
 solution restored 71, 610 MB, iText, PDFsharp, Testcontainers and BenchmarkDotNet among them. A solution
 filter cannot glob, so `ci.yml` checks on every pull request that every packable project under `src/` is
 packed (`.github/scripts/package-ids.sh`, `verify-packages.sh`), and that the core's nuspecs declare no
-dependency but the abstractions (invariant 1): `AdCodicem.Pdf.Abstractions` none, `AdCodicem.Pdf` the abstractions
-alone, at exactly its own version. Each package shows the other its internals (ADR 64), so the core's project
+dependency but the abstractions and the value objects' contracts (invariant 1, ADR 65): `AdCodicem.Pdf.Abstractions`
+`AdCodicem.ValueObjects.Abstractions` alone, at the version `Directory.Packages.props` sets, `AdCodicem.Pdf` the
+abstractions, at exactly its own version, and the same contracts. Each package shows the other its internals (ADR 64), so the core's project
 reference is marked `ExactVersion`, which a target of its project turns into a bracketed version in the nuspec: NuGet
 writes a project reference as a minimum otherwise.
 

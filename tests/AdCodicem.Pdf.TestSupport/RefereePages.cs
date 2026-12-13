@@ -32,7 +32,7 @@ public static class RefereePages
 
         foreach (var referee in answer.EnumerateArray())
         {
-            var page = pages[index];
+            var page = pages[(PdfPageIndex)index];
             Check(differences, page, referee);
             index++;
         }
@@ -69,9 +69,9 @@ public static class RefereePages
                 ? (int)((((long)given.GetProperty("value").GetDouble() % 360) + 360) % 360)
                 : 0;
 
-        if (page.Rotate != rotate)
+        if (page.Rotate.Value != rotate)
         {
-            differences.Add(string.Create(CultureInfo.InvariantCulture, $"{where}: rotation {page.Rotate}, expected {rotate}"));
+            differences.Add(string.Create(CultureInfo.InvariantCulture, $"{where}: rotation {page.Rotate.Value}, expected {rotate}"));
         }
 
         var unit = referee.GetProperty("userUnit") is { ValueKind: JsonValueKind.Object } userUnit &&

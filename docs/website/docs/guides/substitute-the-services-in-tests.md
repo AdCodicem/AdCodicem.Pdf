@@ -68,7 +68,7 @@ code reads of it.
 
 ```csharp
 var document = Substitute.For<IPdfDocument>();
-document.Version.Returns("1.7");
+document.Version.Returns(PdfVersion.Pdf17);
 
 var reader = Substitute.For<IPdfReader>();
 reader.Open(Arg.Any<Stream>(), Arg.Any<IProgress<PdfProgress>?>(), Arg.Any<CancellationToken>()).Returns(document);
