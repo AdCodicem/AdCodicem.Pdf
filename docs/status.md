@@ -34,12 +34,14 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     pages or more, edited and saved both ways, lists its pages as qpdf does (`PageEditRefereeTests`, run locally with
     pikepdf: 82 of 82). A full rewrite keeps the tree's shape; the fresh balanced tree M06's design names waits for
     slice 3's writer of copied pages ([#903]).
-  - **Slice 12, the command-line tool** ([#891]), first half, on `claude/project-thread-9t8460`: `AdCodicem.Pdf.Tool`
-    installs `adpdf` with `info`, `validate` and `repair`, `--json` against the published schemas `adpdf-info-1.json` and
+  - **Slice 12, the command-line tool** ([#891]), in progress. Merged ([#894]): `AdCodicem.Pdf.Tool` installs `adpdf`
+    with `info`, `validate` and `repair`, `--json` against the published schemas `adpdf-info-1.json` and
     `adpdf-repair-1.json`, and the exit-code table, 7 added for an output not written. Its own argument parser, measured:
     the AOT binary weighs 9.79 MB, System.CommandLine would add 0.7 MB. `ci.yml`'s `tool` job builds the AOT binary for
-    `linux-x64`, `win-x64` and `osx-arm64` and holds the Linux one to the .NET tool over the corpus. `merge`, `pages` and
-    `attachments` wait for slices 2, 8 and 11 ([#881], [#887], [#890]).
+    `linux-x64`, `win-x64` and `osx-arm64` and holds the Linux one to the .NET tool over the corpus. On
+    `claude/adpdf-pages-179718728713697`: `pages` (`select`, `remove`, `rotate`, `move`, `insert-blank`, M06's page ranges
+    `1-3,7,z`) over slice 2's `PdfDocument.Pages`, its JSON `adpdf-pages-1.json`. `merge` and `attachments` wait for
+    slices 11 and 8 ([#890], [#887]).
 - **Nightly fuzzing** (2026-12-12): night 90 found a crash of the change classification on a form whose `/Fields` names a
   field under a generation it does not carry, fixed in `ChangeClassifier.CompareField` ([#906]). Nights 88 to 90 took 43
   to 47 minutes where earlier nights took 7 to 26, and night 89 was canceled at the job's 60-minute bound: the Flate
@@ -2199,6 +2201,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#881]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/881
 [#882]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/882
 [#891]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/891
+[#894]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/894
 [#892]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/892
 [#903]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/903
 [#887]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/887
