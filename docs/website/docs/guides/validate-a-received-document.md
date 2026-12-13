@@ -35,10 +35,11 @@ else
 
 The document stays open after validation, and is yours to dispose.
 
-With ASP.NET Core, register it once and depend on the interface, which a test can substitute:
+With ASP.NET Core, register it once and depend on the interface, which a test can substitute, as
+[Register the services for dependency injection](register-the-services.md) shows:
 
 ```csharp
-builder.Services.AddSingleton<IPdfValidator>(new PdfValidator());
+builder.Services.AddPdfValidator();
 ```
 
 ## Tell the sender what is wrong

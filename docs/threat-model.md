@@ -986,6 +986,18 @@ file's; the plan, the options and the output are the caller's.
 | A byte range read from the file that names a revision to keep in the chain falsely: odd, negative, longer than the integers kept, its sum past a long | Only a range of pairs of non-negative integers, every one of them kept (`PdfSignatureInfo.ByteRangeCount`), whose last pair's end a long holds, is placed, by comparisons alone — nothing allocated or read by it; it names the newest revision whose end it reaches from its `%%EOF` on. The section `/Prev` then names is where the reader found the revision's newest section, or the offset its own `startxref` gives in a history read from a rebuilt index, a negative one or 0 — the header's offset — naming none, and one where the view opened from it does not read a section exactly there naming none either (`PdfRepairer.StartsASection`, [#807]). A range forged to end at a revision's end keeps that revision in the chain, which costs the file nothing it did not hold | `SignedRepairTests` | No |
 | A loss placed on a page by a walk that costs more than the repair, or that fails after the file is written | The pages are walked once a repair, and only when a loss the reader reported at a place in the file, or a finding left alone that names an object and no page, may touch one, by the validation's bounded walk (`PageTreeWalk`), each page's `/Contents` read one level deep, an array of content streams stored as an object of its own walked once however many pages name it, held by number and generation until the walk is done, so that pages sharing one array cost what it holds once, not once a page — which a document of pages sharing one array as long as they are many, whose finding the validation kept, holds to the array's items walked once, and to a growth in processor time under ten times when the pages grow four times (`RepairHostileTests`, [#872]) —, the caller's token checked once a page, once a stored `/Contents` and once an entry of the index; a position is placed by a binary search over the starts the index gives (`LossAccounting.PageContents`). All of it is read before the remedies and before a byte is written (`LossAccounting.Before`): a read that fails there, or a cancellation, leaves the output untouched, and what is added after the save reads nothing (`LossAccounting.After`) | `RepairTests`, `RepairHostileTests`, `RepairBoundaryTests` | No |
 
+## The command line
+
+`adpdf` (`AdCodicem.Pdf.Tool`, M06) runs the public API over the files its arguments name: `info` reads the document
+information, the revisions and the signatures; `validate` and `repair` are the validator and the repairer above. The
+arguments are the caller's; every byte of the files is hostile, and so is every string the tool prints from them.
+
+| Threat | Defense | Held by | Fuzzed |
+|---|---|---|---|
+| A file that makes a verb cost more than the library's call it makes, or crash the process | The tool opens every file under `PdfReaderOptions.Default` — the guards on, an encrypted file refused where the verb needs its content — and adds no read of its own: each defense above holds unchanged. An exception the library documents for a file it cannot read ends the run with exit code 3, never a stack trace | `CorpusToolTests`, `ToolApplicationTests` | Through the reader |
+| A title, a field name or a diagnostic that carries a terminal escape sequence, printed to the terminal of the person who runs the tool | Text output writes every control character as `\u` and four hexadecimal digits (`ToolText.Printable`); JSON escapes them as JSON does | `ToolCommandTests`, `ToolApplicationTests` | No |
+| A repair whose output is its input, lost when the write fails halfway | The repair is written beside the output and moved over it only once whole; a failure leaves the input as it was and ends with exit code 7 | `ToolCommandTests` | No |
+
 ## What holds the defenses
 
 - **Hand-written hostile tests**, on every commit: `HostileInputTests`, `HostileInputMemoryTests` (memory left live,
@@ -1004,16 +1016,17 @@ file's; the plan, the options and the output are the caller's.
   resizing the index no more often than doubling it ([#164]), as it holds chains whose older sections number past a
   stale `/Size`, each the least of three measures, 5 % over its figure. Every job that runs the tests on a change, and
   the documentation's deployment, stops after fifteen minutes. Throughput is not held in CI yet ([#38]).
-- **The mutation campaign** (`FuzzingTests`, `FuzzingSeeds`, `.github/workflows/fuzz.yml`) has three targets: open a
+- **The mutation campaign** (`FuzzingTests`, `FuzzingValidationTests`, `FuzzingParserTests`, `FuzzingSeeds`,
+  `.github/workflows/fuzz.yml`) has three targets, a class each so that the runner runs them side by side: open a
   mutated document, resolve every indexed object and decode every stream without an image filter; validate every mutant
   the reader opens, no exception allowed; and parse the object at each `N G obj` header a scan of the mutant finds, at
   most 512 a mutant, whole with its stream and `endobj`, no exception allowed ([#158]); an object stream's members,
   which have no header, are read as its data, not parsed. Mutations flip bits, rewrite digits, truncate, overwrite 1 to
   64 random bytes, or break an `endstream` or `obj`. Each opening, validation and parse must finish within 5 seconds of
   the thread's processor time, checked once it returns, and allocate under 64 MB. Seeds are unencrypted corpus documents
-  of 120 KB at most, read under the default limits. Every commit runs 104 seeds 60 times each; each night runs the
-  smallest seed of each of the 32 reader structures plus 16 in rotation, 20,000 times each, every seed reached within
-  five runs.
+  of 120 KB at most, read under the default limits. Every commit runs 128 seeds 60 times each; each night runs the
+  smallest seed of each of the 39 reader structures plus 16 in rotation, 20,000 times each, every seed reached within
+  six runs.
 - **Properties** (`PropertyTests`, FsCheck): the lexer, the parser, the number parsers, text strings over every Unicode
   scalar value, written in UTF-16BE behind FE FF outside printable ASCII, window edges, the limits' validation over
   every int and the end-of-file rule; 200 cases per commit with a fixed seed, 50,000 a night seeded from the run number.

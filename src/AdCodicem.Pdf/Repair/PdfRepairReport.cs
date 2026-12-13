@@ -9,6 +9,46 @@ namespace AdCodicem.Pdf.Repair;
 /// </summary>
 public sealed class PdfRepairReport
 {
+    /// <summary>
+    /// Initializes a report as a repairer gives one: a caller's test builds with it the report a substitute of
+    /// <see cref="IPdfRepairer"/> returns (ADR 64). The lists are copied.
+    /// </summary>
+    /// <param name="mode">How the repaired file was written.</param>
+    /// <param name="applied">The remedies applied, in the order of the plan.</param>
+    /// <param name="leftAlone">The findings left alone, each with its reason.</param>
+    /// <param name="losses">What was lost.</param>
+    /// <param name="diagnostics">What the save reported, or null for nothing.</param>
+    /// <param name="revision">
+    /// The index of the revision a conservative repair appended, or null: always null for a rebuild.
+    /// </param>
+    /// <param name="bytesWritten">The number of bytes the repaired file holds.</param>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="applied"/>, <paramref name="leftAlone"/> or <paramref name="losses"/> is null, or holds a null.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="mode"/> is not one of <see cref="PdfRepairMode"/>, or <paramref name="revision"/> or
+    /// <paramref name="bytesWritten"/> is negative.
+    /// </exception>
+    /// <exception cref="ArgumentException"><paramref name="revision"/> is given for a rebuild.</exception>
+    public PdfRepairReport(
+        PdfRepairMode mode,
+        IEnumerable<PdfRepairRemedy> applied,
+        IEnumerable<PdfRepairExclusion> leftAlone,
+        IEnumerable<PdfRepairLoss> losses,
+        PdfDiagnostics? diagnostics = null,
+        int? revision = null,
+        long bytesWritten = 0)
+        : this(
+            mode,
+            CopyOf(applied, nameof(applied)),
+            CopyOf(leftAlone, nameof(leftAlone)),
+            CopyOf(losses, nameof(losses)),
+            diagnostics ?? new PdfDiagnostics(),
+            Checked(mode, revision, bytesWritten),
+            bytesWritten)
+    {
+    }
+
     internal PdfRepairReport(
         PdfRepairMode mode,
         IReadOnlyList<PdfRepairRemedy> applied,
@@ -110,5 +150,42 @@ public sealed class PdfRepairReport
 
             return false;
         }
+    }
+
+    /// <summary>Copies a list a caller gives the public constructor, refusing a null element.</summary>
+    private static System.Collections.ObjectModel.ReadOnlyCollection<T> CopyOf<T>(IEnumerable<T> items, string name)
+        where T : class
+    {
+        ArgumentNullException.ThrowIfNull(items, name);
+        var copy = new List<T>(items);
+
+        foreach (var item in copy)
+        {
+            ArgumentNullException.ThrowIfNull(item, name);
+        }
+
+        return copy.AsReadOnly();
+    }
+
+    /// <summary>Checks the mode, the revision and the length a caller gives the public constructor, and returns the revision.</summary>
+    private static int? Checked(PdfRepairMode mode, int? revision, long bytesWritten)
+    {
+        if (mode is < PdfRepairMode.Conservative or > PdfRepairMode.Rebuild)
+        {
+            throw new ArgumentOutOfRangeException(nameof(mode), mode, "The mode is not one of PdfRepairMode.");
+        }
+
+        if (revision is { } index)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(index, nameof(revision));
+
+            if (mode == PdfRepairMode.Rebuild)
+            {
+                throw new ArgumentException("A rebuild writes one revision afresh, and appends none.", nameof(revision));
+            }
+        }
+
+        ArgumentOutOfRangeException.ThrowIfNegative(bytesWritten);
+        return revision;
     }
 }

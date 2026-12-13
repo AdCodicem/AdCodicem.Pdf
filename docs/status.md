@@ -34,6 +34,17 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     pages or more, edited and saved both ways, lists its pages as qpdf does (`PageEditRefereeTests`, run locally with
     pikepdf: 82 of 82). A full rewrite keeps the tree's shape; the fresh balanced tree M06's design names waits for
     slice 3's writer of copied pages ([#903]).
+  - **Slice 12, the command-line tool** ([#891]), first half, on `claude/project-thread-9t8460`: `AdCodicem.Pdf.Tool`
+    installs `adpdf` with `info`, `validate` and `repair`, `--json` against the published schemas `adpdf-info-1.json` and
+    `adpdf-repair-1.json`, and the exit-code table, 7 added for an output not written. Its own argument parser, measured:
+    the AOT binary weighs 9.79 MB, System.CommandLine would add 0.7 MB. `ci.yml`'s `tool` job builds the AOT binary for
+    `linux-x64`, `win-x64` and `osx-arm64` and holds the Linux one to the .NET tool over the corpus. `merge`, `pages` and
+    `attachments` wait for slices 2, 8 and 11 ([#881], [#887], [#890]).
+- **Nightly fuzzing** (2026-12-12): night 90 found a crash of the change classification on a form whose `/Fields` names a
+  field under a generation it does not carry, fixed in `ChangeClassifier.CompareField` ([#906]). Nights 88 to 90 took 43
+  to 47 minutes where earlier nights took 7 to 26, and night 89 was canceled at the job's 60-minute bound: the Flate
+  line-ending search (#799) makes a mutant three to four times dearer. The bound is kept; the three targets now run side
+  by side, a class each, for some 35 minutes on night 89's share; the search's own fix is [#810] (M08).
 - **Last milestone closed**: **M05 — Repair** (`docs/milestones/M05.md`), on 2026-12-12: its exit criteria ticked,
   the remote row on `Remote corpus` run 249, green on `main` at `f90d8b5` ([#876] merged), with all 242 remote documents, and every issue filed under the
   [M05 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/6) closed, 56 of 56. It opened on 2026-12-10
@@ -442,13 +453,14 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   the thirty-sixth [#513] and [#522] under M23, the thirty-seventh [#523] under M23, the thirty-ninth [#547] and
   [#548] under M23, the forty-third [#566] to [#571] under M23, the milestone's review [#578] to [#586] under M23, the fifty-second [#593]
   and [#594] under M23.
-- **Services** ([ADR 64](adr/0064-every-service-is-an-interface-and-an-implementation.md), proposed on 2026-12-12, beside
+- **Services** ([ADR 64](adr/0064-every-service-is-an-interface-and-an-implementation.md), accepted on 2026-12-12, beside
   M06): every public operation is an interface and an implementation built with its options. `IPdfValidator` and
-  `IPdfReader` with `PdfReader` exist ([#896](https://github.com/AdCodicem/AdCodicem.Pdf/issues/896)); `PdfDocument.Open` and `OpenAsync` stay until their
-  withdrawal and the migration of their callers ([#897](https://github.com/AdCodicem/AdCodicem.Pdf/issues/897)), after M06's slice 2; the results a caller's test
-  builds ([#898](https://github.com/AdCodicem/AdCodicem.Pdf/issues/898)) and the registration for dependency injection, in the core
-  ([#899](https://github.com/AdCodicem/AdCodicem.Pdf/issues/899)), follow; then the split into `AdCodicem.Pdf.Abstractions`, `IPdfDocument` included
-  ([#901](https://github.com/AdCodicem/AdCodicem.Pdf/issues/901)), with the withdrawal.
+  `IPdfReader` with `PdfReader` exist ([#896](https://github.com/AdCodicem/AdCodicem.Pdf/issues/896)), and so does their registration for dependency injection,
+  `AddAdCodicemPdf` and one method per service, options set in code or from configuration by the library's own binder
+  ([#899](https://github.com/AdCodicem/AdCodicem.Pdf/issues/899)); the reports the services return have public constructors, so that a caller's test builds
+  them ([#898](https://github.com/AdCodicem/AdCodicem.Pdf/issues/898)); `PdfDocument.Open` and `OpenAsync` stay until their withdrawal and the migration of
+  their callers ([#897](https://github.com/AdCodicem/AdCodicem.Pdf/issues/897)), after M06's slice 2, in one change with the split into
+  `AdCodicem.Pdf.Abstractions`, `IPdfDocument` included ([#901](https://github.com/AdCodicem/AdCodicem.Pdf/issues/901)).
 - **User documentation**: organized along Diátaxis since 2026-09-30 ([ADR 47](adr/0047-the-user-documentation-follows-diataxis.md),
   [#148]), on `main`: a tutorial held to its sample by a test, four how-to guides, four reference
   pages — the validation rules among them, moved from the project documents — with the API reference under them, and
@@ -2184,3 +2196,6 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#891]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/891
 [#892]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/892
 [#903]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/903
+[#887]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/887
+[#890]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/890
+[#906]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/906

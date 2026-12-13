@@ -1,0 +1,263 @@
+using System.Globalization;
+using System.Reflection;
+using System.Text;
+using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Repair;
+using AdCodicem.Pdf.Validation;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace AdCodicem.Pdf.Tests;
+
+/// <summary>
+/// The options set from configuration (ADR 64): every option a section names, and every error a section can hold, reported
+/// with the key's path rather than ignored.
+/// </summary>
+public class OptionsConfigurationTests
+{
+    [Fact]
+    public void Every_reader_option_and_every_limit_is_set_by_the_key_that_names_it()
+    {
+        // Read from the records themselves, so that an option added later and not bound fails here.
+        var values = new Dictionary<string, string?>(StringComparer.Ordinal);
+        var expected = new Dictionary<string, object>(StringComparer.Ordinal);
+        var next = 1000;
+        foreach (var property in InitProperties(typeof(PdfReaderOptions)).Where(property => property.Name != nameof(PdfReaderOptions.Limits)))
+        {
+            Expect(property, $"Reader:{property.Name}", PdfReaderOptions.Default);
+        }
+
+        foreach (var property in InitProperties(typeof(PdfReaderLimits)))
+        {
+            Expect(property, $"Reader:Limits:{property.Name}", PdfReaderLimits.Default);
+        }
+
+        using var provider = new ServiceCollection().AddAdCodicemPdf(Configuration(values)).BuildServiceProvider();
+        var options = provider.GetRequiredService<IPdfReader>().Options;
+
+        foreach (var (path, value) in expected)
+        {
+            var name = path[(path.LastIndexOf(':') + 1)..];
+            var owner = path.StartsWith("Reader:Limits:", StringComparison.Ordinal) ? (object)options.Limits : options;
+            owner.GetType().GetProperty(name)!.GetValue(owner).Should().Be(value, path);
+        }
+
+        void Expect(PropertyInfo property, string path, object defaults)
+        {
+            object value = property.PropertyType == typeof(bool) ? !(bool)property.GetValue(defaults)! : next++;
+            (property.PropertyType == typeof(int) || property.PropertyType == typeof(bool)).Should().BeTrue($"{path} is bound as a number or a boolean");
+            values[path] = Convert.ToString(value, CultureInfo.InvariantCulture);
+            expected[path] = value;
+        }
+    }
+
+    [Fact]
+    public void Every_validator_option_is_set_by_the_key_that_names_it_and_a_profile_by_its_name()
+    {
+        using var provider = new ServiceCollection()
+            .AddAdCodicemPdf(Configuration(new()
+            {
+                ["Validator:Profile"] = "STRUCTURAL",
+                ["Validator:FindingCapacity"] = "12",
+                ["Validator:IncludeContentRules"] = "false",
+            }))
+            .BuildServiceProvider();
+
+        provider.GetRequiredService<IPdfValidator>().Options.Should().Be(
+            new PdfValidatorOptions { Profile = ValidationProfile.Structural, FindingCapacity = 12, IncludeContentRules = false });
+        InitProperties(typeof(PdfValidatorOptions)).Select(property => property.Name)
+            .Should().BeEquivalentTo(nameof(PdfValidatorOptions.Profile), nameof(PdfValidatorOptions.FindingCapacity), nameof(PdfValidatorOptions.IncludeContentRules));
+    }
+
+    [Fact]
+    public void Every_profile_the_library_offers_is_named_by_configuration()
+    {
+        var offered = typeof(ValidationProfile).GetProperties(BindingFlags.Public | BindingFlags.Static)
+            .Where(property => property.PropertyType == typeof(ValidationProfile))
+            .Select(property => (ValidationProfile)property.GetValue(null)!);
+
+        foreach (var profile in offered)
+        {
+            using var provider = new ServiceCollection()
+                .AddPdfValidator(Configuration(new() { ["Profile"] = profile.Name }))
+                .BuildServiceProvider();
+
+            provider.GetRequiredService<IPdfValidator>().Options.Profile.Should().BeSameAs(profile);
+        }
+    }
+
+    [Fact]
+    public void Every_repair_option_but_the_file_identifier_is_set_by_the_key_that_names_it()
+    {
+        using var provider = new ServiceCollection()
+            .AddPdfRepairer(Configuration(new() { ["mode"] = "rebuild", ["ALLOWINVALIDATINGSIGNATURES"] = "True" }))
+            .BuildServiceProvider();
+
+        provider.GetRequiredService<IPdfRepairer>().Options.Should().Be(
+            new PdfRepairOptions { Mode = PdfRepairMode.Rebuild, AllowInvalidatingSignatures = true });
+        InitProperties(typeof(PdfRepairOptions)).Select(property => property.Name)
+            .Should().BeEquivalentTo(nameof(PdfRepairOptions.Mode), nameof(PdfRepairOptions.AllowInvalidatingSignatures), nameof(PdfRepairOptions.DocumentId));
+        Refusal(services => services.AddPdfRepairer(Configuration(new() { ["DocumentId"] = "00" })))
+            .Should().Contain("'DocumentId' is not an option of PdfRepairOptions").And.Contain("Mode, AllowInvalidatingSignatures");
+    }
+
+    [Fact]
+    public void The_settings_the_reference_shows_set_what_it_says()
+    {
+        const string json = """
+            {
+              "AdCodicem": {
+                "Pdf": {
+                  "Reader": { "ThrowOnLimit": true, "Limits": { "MaxStreamLength": 536870912 } },
+                  "Validator": { "IncludeContentRules": false }
+                }
+              },
+              "Logging": { "LogLevel": { "Default": "Information" } }
+            }
+            """;
+        var configuration = new ConfigurationBuilder().AddJsonStream(new MemoryStream(Encoding.UTF8.GetBytes(json))).Build();
+
+        using var provider = new ServiceCollection().AddAdCodicemPdf(configuration.GetSection("AdCodicem:Pdf")).BuildServiceProvider();
+
+        provider.GetRequiredService<IPdfReader>().Options.Should().Be(
+            new PdfReaderOptions { ThrowOnLimit = true, Limits = new PdfReaderLimits { MaxStreamLength = 536870912 } });
+        provider.GetRequiredService<IPdfValidator>().Options.Should().Be(new PdfValidatorOptions { IncludeContentRules = false });
+        provider.GetRequiredService<IPdfRepairer>().Options.Should().Be(PdfRepairOptions.Default);
+    }
+
+    [Fact]
+    public void The_settings_the_guide_shows_set_what_it_says()
+    {
+        var guide = File.ReadAllText(Path.Combine(Corpus.Root, "..", "..", "docs", "website", "docs", "guides", "register-the-services.md"));
+        var start = guide.IndexOf("```json\n", StringComparison.Ordinal) + "```json\n".Length;
+        var json = guide[start..guide.IndexOf("```", start, StringComparison.Ordinal)];
+        var configuration = new ConfigurationBuilder().AddJsonStream(new MemoryStream(Encoding.UTF8.GetBytes(json))).Build();
+
+        using var provider = new ServiceCollection().AddAdCodicemPdf(configuration.GetSection("AdCodicem:Pdf")).BuildServiceProvider();
+
+        provider.GetRequiredService<IPdfReader>().Options.Should().Be(
+            new PdfReaderOptions { ThrowOnLimit = true, Limits = new PdfReaderLimits { MaxStreamLength = 536870912 } });
+        provider.GetRequiredService<IPdfValidator>().Options.Should().Be(
+            new PdfValidatorOptions { Profile = ValidationProfile.Structural, IncludeContentRules = false });
+        provider.GetRequiredService<IPdfRepairer>().Options.Should().Be(new PdfRepairOptions { Mode = PdfRepairMode.Rebuild });
+    }
+
+    [Fact]
+    public void A_section_another_package_reads_is_left_to_it()
+    {
+        using var provider = new ServiceCollection()
+            .AddAdCodicemPdf(Configuration(new() { ["Html:Fonts"] = "embedded", ["Reader:ThrowOnLimit"] = "true" }))
+            .BuildServiceProvider();
+
+        provider.GetRequiredService<IPdfReader>().Options.ThrowOnLimit.Should().BeTrue();
+    }
+
+    [Fact]
+    public void The_builder_s_changes_apply_after_the_configuration()
+    {
+        using var provider = new ServiceCollection()
+            .AddAdCodicemPdf(
+                Configuration(new() { ["Reader:DiagnosticCapacity"] = "5", ["Reader:ThrowOnLimit"] = "true" }),
+                pdf => pdf.ConfigureReader(options => options with { DiagnosticCapacity = options.DiagnosticCapacity * 2 }))
+            .BuildServiceProvider();
+
+        provider.GetRequiredService<IPdfReader>().Options.Should().Be(new PdfReaderOptions { DiagnosticCapacity = 10, ThrowOnLimit = true });
+    }
+
+    [Fact]
+    public void A_key_with_no_value_leaves_its_option_as_it_was()
+    {
+        const string json = """{ "ThrowOnLimit": "", "Limits": {}, "DiagnosticCapacity": null }""";
+        var configuration = new ConfigurationBuilder().AddJsonStream(new MemoryStream(Encoding.UTF8.GetBytes(json))).Build();
+
+        using var provider = new ServiceCollection().AddPdfReader(configuration).BuildServiceProvider();
+
+        provider.GetRequiredService<IPdfReader>().Options.Should().Be(PdfReaderOptions.Default);
+    }
+
+    [Fact]
+    public void A_key_the_options_do_not_have_is_refused_with_its_path_and_the_keys_there_are()
+    {
+        Refusal(services => services.AddAdCodicemPdf(Configuration(new() { ["Reader:ThrowOnLimits"] = "true" })))
+            .Should().Contain("'Reader:ThrowOnLimits' is not an option of PdfReaderOptions")
+            .And.Contain("ObjectCacheCapacity, DiagnosticCapacity, ThrowOnEncrypted, ThrowOnLimit, Limits");
+        Refusal(services => services.AddAdCodicemPdf(Configuration(new() { ["Reader:Limits:MaxStreams"] = "1" })))
+            .Should().Contain("'Reader:Limits:MaxStreams' is not an option of PdfReaderLimits");
+        Refusal(services => services.AddAdCodicemPdf(Configuration(new() { ["Validator:Rules"] = "" })))
+            .Should().Contain("'Validator:Rules' is not an option of PdfValidatorOptions");
+    }
+
+    [Theory]
+    [InlineData("Reader:ObjectCacheCapacity", "many", "'Reader:ObjectCacheCapacity' is 'many', which is not a whole number from -2147483648 to 2147483647.")]
+    [InlineData("Reader:Limits:MaxNestingDepth", "1.5", "'Reader:Limits:MaxNestingDepth' is '1.5', which is not a whole number from -2147483648 to 2147483647.")]
+    [InlineData("Reader:Limits:MaxStreamLength", "3000000000", "'Reader:Limits:MaxStreamLength' is '3000000000', which is not a whole number from -2147483648 to 2147483647.")]
+    [InlineData("Reader:ThrowOnEncrypted", "yes", "'Reader:ThrowOnEncrypted' is 'yes', which is not true or false.")]
+    [InlineData("Validator:Profile", "pdfa-3b", "'Validator:Profile' is 'pdfa-3b', which is not the name of a profile: structural.")]
+    [InlineData("Repairer:Mode", "Thorough", "'Repairer:Mode' is 'Thorough', which is not one of Conservative, Rebuild.")]
+    [InlineData("Repairer:Mode", "7", "'Repairer:Mode' is '7', which is not one of Conservative, Rebuild.")]
+    [InlineData("Repairer:Mode", "1", "'Repairer:Mode' is '1', which is not one of Conservative, Rebuild.")]
+    [InlineData("Repairer:Mode", "Conservative, Rebuild", "'Repairer:Mode' is 'Conservative, Rebuild', which is not one of Conservative, Rebuild.")]
+    public void A_value_that_is_not_of_its_option_s_kind_is_refused_with_its_path(string key, string value, string message)
+    {
+        Refusal(services => services.AddAdCodicemPdf(Configuration(new() { [key] = value }))).Should().Be(message);
+    }
+
+    [Fact]
+    public void A_value_its_option_refuses_is_reported_with_its_path_and_the_option_s_reason()
+    {
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+        {
+            using var provider = new ServiceCollection()
+                .AddAdCodicemPdf(Configuration(new() { ["Reader:Limits:MaxObjectLength"] = "-1" }))
+                .BuildServiceProvider();
+            provider.GetRequiredService<IPdfReader>();
+        });
+
+        exception.Message.Should().StartWith("'Reader:Limits:MaxObjectLength' is refused: ");
+        exception.InnerException.Should().BeOfType<ArgumentOutOfRangeException>();
+    }
+
+    [Fact]
+    public void A_section_where_a_value_is_expected_and_a_value_where_a_section_is_expected_are_refused()
+    {
+        Refusal(services => services.AddAdCodicemPdf(Configuration(new() { ["Reader:ThrowOnLimit:Always"] = "true" })))
+            .Should().Be("'Reader:ThrowOnLimit' takes a value, not a section.");
+        Refusal(services => services.AddAdCodicemPdf(Configuration(new() { ["Reader:Limits"] = "Unbounded" })))
+            .Should().Be("'Reader:Limits' is a section of options, not a value.");
+        Refusal(services => services.AddAdCodicemPdf(Configuration(new() { ["Reader"] = "strict" })))
+            .Should().Be("'Reader' is a section of options, not a value.");
+        Refusal(services => services.AddAdCodicemPdf(Configuration(new() { ["Validator"] = "strict" })))
+            .Should().Be("'Validator' is a section of options, not a value.");
+        Refusal(services => services.AddAdCodicemPdf(Configuration(new() { ["Repairer"] = "strict" })))
+            .Should().Be("'Repairer' is a section of options, not a value.");
+    }
+
+    [Fact]
+    public void A_section_is_read_when_the_options_are_built()
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection().Build();
+        var services = new ServiceCollection().AddPdfReader(configuration);
+        configuration["ThrowOnLimit"] = "true";
+
+        using var provider = services.BuildServiceProvider();
+
+        provider.GetRequiredService<IPdfReader>().Options.ThrowOnLimit.Should().BeTrue();
+    }
+
+    private static IConfiguration Configuration(Dictionary<string, string?> values) =>
+        new ConfigurationBuilder().AddInMemoryCollection(values).Build();
+
+    private static IEnumerable<PropertyInfo> InitProperties(Type type) =>
+        type.GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(property => property.SetMethod is not null);
+
+    private static string Refusal(Func<IServiceCollection, IServiceCollection> register)
+    {
+        using var provider = register(new ServiceCollection()).BuildServiceProvider();
+        return Assert.Throws<InvalidOperationException>(() =>
+        {
+            provider.GetService<IPdfReader>();
+            provider.GetService<IPdfValidator>();
+            provider.GetService<IPdfRepairer>();
+        }).Message;
+    }
+}

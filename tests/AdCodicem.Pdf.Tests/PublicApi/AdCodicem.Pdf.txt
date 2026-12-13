@@ -1,6 +1,16 @@
 [assembly: System.Reflection.AssemblyMetadata("IsAotCompatible", "True")]
 [assembly: System.Reflection.AssemblyMetadata("IsTrimmable", "True")]
 [assembly: System.Reflection.AssemblyMetadata("RepositoryUrl", "https://github.com/adcodicem/adcodicem.pdf")]
+namespace AdCodicem.Pdf.DependencyInjection
+{
+    public sealed class PdfServicesBuilder
+    {
+        public Microsoft.Extensions.DependencyInjection.IServiceCollection Services { get; }
+        public AdCodicem.Pdf.DependencyInjection.PdfServicesBuilder ConfigureReader(System.Func<AdCodicem.Pdf.Documents.PdfReaderOptions, AdCodicem.Pdf.Documents.PdfReaderOptions> configure) { }
+        public AdCodicem.Pdf.DependencyInjection.PdfServicesBuilder ConfigureRepairer(System.Func<AdCodicem.Pdf.Repair.PdfRepairOptions, AdCodicem.Pdf.Repair.PdfRepairOptions> configure) { }
+        public AdCodicem.Pdf.DependencyInjection.PdfServicesBuilder ConfigureValidator(System.Func<AdCodicem.Pdf.Validation.PdfValidatorOptions, AdCodicem.Pdf.Validation.PdfValidatorOptions> configure) { }
+    }
+}
 namespace AdCodicem.Pdf.Diagnostics
 {
     public readonly struct PdfDiagnostic : System.IEquatable<AdCodicem.Pdf.Diagnostics.PdfDiagnostic>
@@ -789,6 +799,7 @@ namespace AdCodicem.Pdf.Repair
     }
     public sealed class PdfRepairExclusion
     {
+        public PdfRepairExclusion(AdCodicem.Pdf.Validation.PdfValidationFinding finding, AdCodicem.Pdf.Repair.PdfRepairExclusionReason reason, AdCodicem.Pdf.Repair.PdfRepairRemedy? remedy = null) { }
         public AdCodicem.Pdf.Validation.PdfValidationFinding Finding { get; }
         public AdCodicem.Pdf.Repair.PdfRepairExclusionReason Reason { get; }
         public AdCodicem.Pdf.Repair.PdfRepairRemedy? Remedy { get; }
@@ -805,6 +816,7 @@ namespace AdCodicem.Pdf.Repair
     }
     public sealed class PdfRepairLoss
     {
+        public PdfRepairLoss(AdCodicem.Pdf.Repair.PdfRepairLossKind kind, string description, long? position = default, int? pageIndex = default) { }
         public string Description { get; }
         public AdCodicem.Pdf.Repair.PdfRepairLossKind Kind { get; }
         public int? PageIndex { get; }
@@ -844,6 +856,7 @@ namespace AdCodicem.Pdf.Repair
     }
     public sealed class PdfRepairRemedy
     {
+        public PdfRepairRemedy(AdCodicem.Pdf.Repair.PdfRepairRemedyKind kind, AdCodicem.Pdf.Validation.PdfValidationFinding finding, string description, string? lossDescription = null, int? revision = default, bool requiresRebuild = false, bool isInevitable = false) { }
         public string Description { get; }
         public AdCodicem.Pdf.Validation.PdfValidationFinding Finding { get; }
         public bool IsInevitable { get; }
@@ -869,6 +882,7 @@ namespace AdCodicem.Pdf.Repair
     }
     public sealed class PdfRepairReport
     {
+        public PdfRepairReport(AdCodicem.Pdf.Repair.PdfRepairMode mode, System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Repair.PdfRepairRemedy> applied, System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Repair.PdfRepairExclusion> leftAlone, System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Repair.PdfRepairLoss> losses, AdCodicem.Pdf.Diagnostics.PdfDiagnostics? diagnostics = null, int? revision = default, long bytesWritten = 0) { }
         public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Repair.PdfRepairRemedy> Applied { get; }
         public long BytesWritten { get; }
         public AdCodicem.Pdf.Diagnostics.PdfDiagnostics Diagnostics { get; }
@@ -897,6 +911,7 @@ namespace AdCodicem.Pdf.Validation
     }
     public sealed record PdfValidationFinding : System.IEquatable<AdCodicem.Pdf.Validation.PdfValidationFinding>
     {
+        public PdfValidationFinding(string ruleId, AdCodicem.Pdf.Validation.PdfValidationSeverity severity, AdCodicem.Pdf.Validation.PdfValidationLocation location, string message, string? remedy = null) { }
         public AdCodicem.Pdf.Validation.PdfValidationLocation Location { get; }
         public string Message { get; }
         public string? Remedy { get; }
@@ -911,9 +926,13 @@ namespace AdCodicem.Pdf.Validation
         public int? PageIndex { get; }
         public long? Position { get; }
         public override string ToString() { }
+        public static AdCodicem.Pdf.Validation.PdfValidationLocation AtPosition(long position) { }
+        public static AdCodicem.Pdf.Validation.PdfValidationLocation OfObject(AdCodicem.Pdf.Objects.PdfObjectId id, long? position = default) { }
+        public static AdCodicem.Pdf.Validation.PdfValidationLocation OnPage(int pageIndex, AdCodicem.Pdf.Objects.PdfObjectId id, long? position = default) { }
     }
     public sealed class PdfValidationReport
     {
+        public PdfValidationReport(AdCodicem.Pdf.Validation.ValidationProfile profile, System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Validation.PdfValidationFinding> findings, System.Collections.Generic.IEnumerable<string>? skippedRuleIds = null) { }
         public int ErrorCount { get; }
         public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Validation.PdfValidationFinding> Findings { get; }
         public bool HasErrors { get; }
@@ -1045,6 +1064,20 @@ namespace AdCodicem.Pdf.Validation
         public int Version { get; }
         public static AdCodicem.Pdf.Validation.ValidationProfile Structural { get; }
         public override string ToString() { }
+    }
+}
+namespace Microsoft.Extensions.DependencyInjection
+{
+    public static class PdfServiceCollectionExtensions
+    {
+        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddAdCodicemPdf(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AdCodicem.Pdf.DependencyInjection.PdfServicesBuilder>? configure = null) { }
+        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddAdCodicemPdf(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration configuration, System.Action<AdCodicem.Pdf.DependencyInjection.PdfServicesBuilder>? configure = null) { }
+        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfReader(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, AdCodicem.Pdf.Documents.PdfReaderOptions? options = null) { }
+        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfReader(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration configuration) { }
+        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfRepairer(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, AdCodicem.Pdf.Repair.PdfRepairOptions? options = null) { }
+        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfRepairer(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration configuration) { }
+        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfValidator(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, AdCodicem.Pdf.Validation.PdfValidatorOptions? options = null) { }
+        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfValidator(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration configuration) { }
     }
 }
 // The public methods the compiler generates, which the lines above leave out:

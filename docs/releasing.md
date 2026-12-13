@@ -119,6 +119,13 @@ filter cannot glob, so `ci.yml` checks on every pull request that every packable
 packed (`.github/scripts/package-ids.sh`, `verify-packages.sh`), and that the core's nuspec declares no
 dependency (invariant 1).
 
+The command-line tool, `AdCodicem.Pdf.Tool` (M06), is one of them: `PackAsTool` makes its package a .NET tool, which
+installs the command `adpdf` and depends on the core it was packed with. Its Native AOT binaries — `linux-x64`,
+`win-x64`, `osx-arm64` — are not packages: `ci.yml`'s `tool` job publishes each on every pull request and push, a
+trimming or AOT warning failing it, runs the Linux one over the committed corpus beside the .NET tool
+(`.github/scripts/compare-tool.sh`), and keeps the three as the run's artifacts for fourteen days. No release attaches
+them yet; attaching them, with their attestations, is a change to `release.yml` and to `SECURITY.md`'s verification.
+
 `release-pack.sh` packs every release, preview or stable, and `verify-packages.sh` checks the set before
 anything is pushed: one package per packable project, all at the version asked for, in the file name and in
 the nuspec, each with its `.snupkg`, and nothing else.

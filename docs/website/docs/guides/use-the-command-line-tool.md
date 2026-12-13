@@ -1,0 +1,72 @@
+---
+title: Use the command-line tool
+description: Describe a received PDF, validate it in a script, and repair it, reading the exit code and the JSON.
+---
+
+# Use the command-line tool
+
+This guide puts `adpdf` to the three tasks it has today: looking at a file, deciding in a script whether
+to accept it, and repairing it. [The adpdf command](../reference/tool/index.md) lists every option, exit code and schema.
+
+[Install the tool](installing-the-tool.md) first; `adpdf --version` says it is there.
+
+## Look at a file
+
+```bash
+adpdf info received.pdf
+```
+
+```
+Version:        1.7
+Encrypted:      no
+Objects:        74
+Title:          Contrat de prestation de services
+Creator:        Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/141.0.0.0 Safari/537.36
+Producer:       Skia/PDF m141; pyHanko 0.38.2
+CreationDate:   D:20260913125214+00'00'
+ModDate:        D:20260302100000Z
+Revisions:      2
+Signatures:     1
+  approval 'Signature1': wholeFile, closes revision 1
+Reader:         read as written, 0 diagnostics
+```
+
+`Reader` says whether the reader had to rebuild the file's index to read it, and lists what it met: a file that opens
+here may still be damaged, which `validate` tells.
+
+## Accept or refuse a file in a script
+
+`validate` answers 0 when the file has no finding at error severity, 1 when it has one, and 3 when it cannot be read at
+all. A script branches on the code and keeps the report:
+
+```bash
+adpdf validate received.pdf --json > report.json
+case $? in
+  0) echo "accepted" ;;
+  1) echo "damaged: see report.json" ;;
+  3) echo "not a readable PDF" ;;
+  *) echo "adpdf failed" ;;
+esac
+```
+
+The JSON is the validation report the library writes; `jq` reads it:
+
+```bash
+jq -r '.findings[] | select(.severity == "error") | .ruleId' report.json
+```
+
+`--no-content` leaves out the rules that decode every stream, for a quicker pass over a large file.
+
+## Repair it
+
+```bash
+adpdf repair received.pdf -o repaired.pdf
+```
+
+The default is a conservative repair: the original bytes are kept and the remedies appended as an incremental update, so
+that a signature over the original stays valid. `--mode rebuild` writes the file anew instead; on a signed file it is
+refused with code 4 unless `--allow-invalidating-signatures` says the signature may go. The output may be the input:
+it is replaced only once the repair is written whole.
+
+The text lists the remedies applied, the findings left alone and why, and what was lost. `--json` gives the same
+report for a program; [Repair a damaged document](repairing-a-document.md) explains each part of it.

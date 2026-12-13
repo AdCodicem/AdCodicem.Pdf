@@ -9,6 +9,39 @@ namespace AdCodicem.Pdf.Repair;
 /// </summary>
 public sealed class PdfRepairRemedy
 {
+    /// <summary>
+    /// Initializes a remedy as a repairer's plan holds one: a caller's test builds with it the report a substitute of
+    /// <see cref="IPdfRepairer"/> returns (ADR 64). <see cref="PdfRepairPlan.Without"/> takes out only a remedy of its own
+    /// plan.
+    /// </summary>
+    /// <param name="kind">What the remedy does.</param>
+    /// <param name="finding">The finding that justifies it.</param>
+    /// <param name="description">What it changes, for people.</param>
+    /// <param name="lossDescription">What applying it loses, for people, or null when it loses nothing.</param>
+    /// <param name="revision">The index of the revision whose bytes hold what it changes, or null.</param>
+    /// <param name="requiresRebuild">
+    /// Whether only a rebuild applies it; a <see cref="PdfRepairRemedyKind.RewriteHeader"/> always requires one.
+    /// </param>
+    /// <param name="isInevitable">Whether the repair the plan was made for applies it whatever the plan says.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="finding"/> or <paramref name="description"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="kind"/> is not one of <see cref="PdfRepairRemedyKind"/>, or <paramref name="revision"/> is negative.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="isInevitable"/> is true for a remedy a rebuild does not always apply: the page tree's.
+    /// </exception>
+    public PdfRepairRemedy(
+        PdfRepairRemedyKind kind,
+        PdfValidationFinding finding,
+        string description,
+        string? lossDescription = null,
+        int? revision = null,
+        bool requiresRebuild = false,
+        bool isInevitable = false)
+        : this(kind, Checked(kind, finding, description, revision, isInevitable), revision, description, lossDescription, requiresRebuild, isInevitable)
+    {
+    }
+
     internal PdfRepairRemedy(
         PdfRepairRemedyKind kind,
         PdfValidationFinding finding,
@@ -85,4 +118,29 @@ public sealed class PdfRepairRemedy
 
     /// <inheritdoc/>
     public override string ToString() => $"{Kind} for {Finding.RuleId} at {Finding.Location}: {Description}";
+
+    /// <summary>Checks what a caller gives the public constructor, and returns the finding.</summary>
+    private static PdfValidationFinding Checked(
+        PdfRepairRemedyKind kind, PdfValidationFinding finding, string description, int? revision, bool isInevitable)
+    {
+        ArgumentNullException.ThrowIfNull(finding);
+        ArgumentNullException.ThrowIfNull(description);
+
+        if (kind is < PdfRepairRemedyKind.RewriteHeader or > PdfRepairRemedyKind.DeriveId)
+        {
+            throw new ArgumentOutOfRangeException(nameof(kind), kind, "The kind is not one of PdfRepairRemedyKind.");
+        }
+
+        if (revision is { } index)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(index, nameof(revision));
+        }
+
+        if (isInevitable && !RemedyCatalog.RebuildApplies(kind))
+        {
+            throw new ArgumentException($"A rebuild does not always apply {kind}.", nameof(isInevitable));
+        }
+
+        return finding;
+    }
 }

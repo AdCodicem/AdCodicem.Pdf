@@ -171,6 +171,22 @@ public sealed class ChangeClassificationTests
     }
 
     [Fact]
+    public void A_field_the_forms_list_names_under_a_generation_it_does_not_carry_rewritten_is_another_change()
+    {
+        // The reference reads as null, so the text field is no field of either revision: filling it in is no fill.
+        var signed = SignedHistory.Signed(
+            "2",
+            extraObjects: $"1: {SignedHistory.Catalog(fields: "[4 0 R 6 1 R]", entries: "/Perms << /DocMDP 5 0 R >> ")}",
+            page: SignedHistory.Page("[4 0 R]"));
+        var bytes = SignedHistory.Update(signed, $"6: {SignedHistory.TextField("/V (Jeanne)")}");
+
+        var changes = Classify(bytes);
+
+        changes.Verdict.Should().Be(PdfChangeVerdict.ForbiddenChanges, Describe(changes));
+        ClassOf(changes, 6).Should().Be(PdfChangeClass.Other, Describe(changes));
+    }
+
+    [Fact]
     public void An_empty_signature_field_signed_is_a_signature()
     {
         var unsigned = new TestPdfBuilder()

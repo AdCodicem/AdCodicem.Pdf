@@ -51,7 +51,7 @@ public class ReaderLimitsTests
         limits.MaxObjectStreamDecodePasses.Should().Be(4);
         limits.MaxNestingDepth.Should().Be(128);
         limits.MaxNestedLoads.Should().Be(64);
-        PdfReaderOptions.Default.Limits.Should().BeSameAs(limits);
+        PdfReaderOptions.Default.Limits.Should().Be(limits);
         PdfReaderOptions.Default.ThrowOnLimit.Should().BeFalse();
     }
 

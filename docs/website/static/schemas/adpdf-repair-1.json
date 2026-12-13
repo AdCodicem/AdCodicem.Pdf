@@ -1,0 +1,232 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-repair-1.json",
+  "title": "adpdf repair --json, version 1",
+  "description": "What 'adpdf repair --json' writes: the PdfRepairReport of the repair it applied. Nothing in it depends on the time, the machine or the files' paths. Members may be added within version 1, none removed or given another meaning, so a reader ignores what it does not know.",
+  "type": "object",
+  "required": [
+    "$schema",
+    "mode",
+    "bytesWritten",
+    "isEmpty",
+    "leavesFaults",
+    "applied",
+    "leftAlone",
+    "losses",
+    "diagnostics"
+  ],
+  "properties": {
+    "$schema": {
+      "const": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-repair-1.json"
+    },
+    "mode": {
+      "enum": [
+        "conservative",
+        "rebuild"
+      ]
+    },
+    "revision": {
+      "description": "PdfRepairReport.Revision: the revision the repair wrote, counted from 0; absent when it wrote none.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "bytesWritten": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "isEmpty": {
+      "description": "PdfRepairReport.IsEmpty: nothing was applied and nothing lost.",
+      "type": "boolean"
+    },
+    "leavesFaults": {
+      "description": "PdfRepairReport.LeavesFaults.",
+      "type": "boolean"
+    },
+    "applied": {
+      "description": "The remedies applied, in the plan's order.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "kind",
+          "ruleId",
+          "severity",
+          "description"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "rewriteHeader",
+              "rebuildIndex",
+              "recomputeStreamLength",
+              "reconstructObject",
+              "nullReference",
+              "rederivePageTree",
+              "reattachPage",
+              "adoptCatalog",
+              "recomputeSize",
+              "deriveId"
+            ]
+          },
+          "ruleId": {
+            "description": "The rule of the finding the remedy answers.",
+            "type": "string",
+            "minLength": 1
+          },
+          "severity": {
+            "$ref": "#/$defs/severity"
+          },
+          "object": {
+            "$ref": "#/$defs/objectId"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "description": {
+            "type": "string"
+          },
+          "loss": {
+            "description": "PdfRepairRemedy.LossDescription: what the remedy may give up.",
+            "type": "string"
+          }
+        }
+      }
+    },
+    "leftAlone": {
+      "description": "The findings no remedy answers, and why.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "reason",
+          "ruleId",
+          "severity",
+          "message"
+        ],
+        "properties": {
+          "reason": {
+            "enum": [
+              "outOfScope",
+              "wouldInventContent",
+              "notRestorable",
+              "informational",
+              "needsRebuild",
+              "removedByCaller"
+            ]
+          },
+          "ruleId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "severity": {
+            "$ref": "#/$defs/severity"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "losses": {
+      "description": "What the repair lost, read before anything was written.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "kind",
+          "description"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "streamData",
+              "objectContent",
+              "reference",
+              "definition",
+              "unreferencedObjects",
+              "leadingBytes",
+              "page"
+            ]
+          },
+          "pageIndex": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "diagnostics": {
+      "description": "What the save reported (PdfRepairReport.Diagnostics).",
+      "$ref": "#/$defs/diagnostics"
+    }
+  },
+  "$defs": {
+    "severity": {
+      "enum": [
+        "information",
+        "warning",
+        "error"
+      ]
+    },
+    "objectId": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "number",
+        "generation"
+      ],
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "diagnostics": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "severity",
+          "code",
+          "message"
+        ],
+        "properties": {
+          "severity": {
+            "enum": [
+              "information",
+              "repair",
+              "warning",
+              "conformanceLoss"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "position": {
+            "description": "The byte offset in the file the diagnostic concerns.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

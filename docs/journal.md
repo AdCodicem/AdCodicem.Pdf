@@ -7,6 +7,103 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-12 — Nightly fuzzing: the three targets side by side
+
+- **Measured.** The campaign's fuzzing step took 7 to 26 minutes up to night 87, then 43 to 47 on nights 88 and 90, and
+  night 89 met the job's 60-minute bound. On the same seeds, with 1,000 mutations each, `de8cf69` (night 87) took 73 s and
+  `main` 148 s; a probe over three seeds bisected the jump to #799: the Flate line-ending search, which every mutant whose
+  zlib data decodes whole against a checksum that disagrees pays up to `SearchFactor` (64) times its decoding, made opening
+  a mutant three to four times dearer. The seeds #795 added cost 30 s more.
+- **Not chosen.** A `SearchFactor` of 32 cut a mutant's cost by about a third and lost 4 of the committed corpus's 16
+  repairs (16 lost at 8); fewer iterations would fuzz less. The search's own fix, a resumable inflater, is #810 (M08). The
+  60-minute bound is kept (the maintainer's rule: a bound is a performance signal).
+- **Done, the maintainer's choice.** The three targets were one class, which xUnit runs one test after another: the
+  nightly ran on one of the runner's four cores. The validator's target is now `FuzzingValidationTests` and the parser's
+  `FuzzingParserTests` (with its header scan and its 512-header cap), sharing `FuzzingTests`' mutations and budgets; the
+  same 171 tests run on night 89's share in 1 min 44 s instead of 3 min 06 at 1,000 mutations, some 35 minutes of the
+  nightly's 20,000 where it needed about 62.
+- **Threat model.** The campaign's paragraph names the three classes and its counts as they are: 128 seeds on a commit,
+  39 reader structures, every seed within six nights.
+
+## 2026-12-12 — Nightly fuzzing: a field list naming a field under another generation
+
+- **Found.** Fuzzing night 90 (`f37508c`, rotation 90) failed on two mutants of signed seeds,
+  `pyhanko-contract-locked-field-changed.pdf` seed 3151 and `pyhanko-contract-shadow-replace-field.pdf` seed 4351: validating
+  them threw `ArgumentOutOfRangeException` from `ChangeClassifier.CompareField`, through `SignatureForbiddenChangeRule`. An E1
+  (invariant 4), on a one-byte damage: `/Fields [ 7 5 R …]` for `7 0 R`.
+- **Cause.** A reference under a generation its object does not carry reads as null (ISO 32000-2, 7.3.10). `ChangeRoles`
+  records the number the form's `/Fields` names as a field's role before resolving it, with the index of the field above it,
+  −1 at the top; the field dictionary never read, the role keeps −1. `GetObject(int)` reads the object whatever its
+  generation, so the classification of that object redefined compared it as a field, index −1.
+- **Fix.** `CompareField` takes a field role with no field as another change, as `ClassOfFieldObject` does for one added:
+  conservative, never a fill. `ChangeClassificationTests` holds it on a hand-made file whose form names the text field
+  `6 1 R`, under a certification that allows fills.
+- **Mutation** (ADR 53): the guard's condition dropped, negated and shifted by one: every mutant killed, by the new test,
+  `A_field_filled_in_is_a_fill_…` and `CorpusSignatureTests`.
+- **Left.** Night 89 was canceled by the job's 60-minute bound, and nights 88 to 90 took 43 to 47 minutes where nights 61
+  to 87 took 7 to 26, the campaign growing from 156 tests to 171 with the seeds #795 added. Investigated apart; the bound
+  is not raised.
+
+## 2026-12-12 — M06 slice 12, first half: `adpdf` with `info`, `validate` and `repair` ([#891])
+
+- **Delivered.** `src/AdCodicem.Pdf.Tool`, the package `AdCodicem.Pdf.Tool` (a .NET tool installing `adpdf`), packed
+  with the core through `AdCodicem.Pdf.Packages.slnf`. Three verbs over the public API alone: `info` (version,
+  encryption, document information, revisions, signatures and their coverage, what the reader met), `validate` (M02's
+  report, its JSON the validation report's own), `repair` (M05's repairer, conservative or rebuild, in place allowed).
+  Every verb has `--json`, with two new schemas published by the site, `adpdf-info-1.json` and `adpdf-repair-1.json`.
+- **Services.** Each verb an `IToolCommand`, the file opened through `IDocumentOpener`; `ToolApplication` dispatches
+  and maps what stopped a run to the exit-code table. Namespace `AdCodicem.Pdf.Cli`: `AdCodicem.Pdf.Tool` is the
+  Arlington generator's, which the tests reference beside it.
+- **The parser, measured.** Our own (`ToolArguments`): the AOT binary weighs 9,645,776 bytes with it, 704 KB more with
+  System.CommandLine 3.0.1, 700 KB more with 2.0.16; none warns. The binary with the three verbs: 9,790,616 bytes.
+- **Exit codes.** The milestone's table, plus 7: the input was read and the output could not be written, so that 3
+  keeps meaning an unreadable input. `repair` answers 1 when it leaves an error it counts as a fault.
+- **Defaults.** `validate` runs the content rules, as the library does; `--no-content` leaves them out. An encrypted
+  file is described and validated without decryption; `repair` refuses it (3) until M16.
+- **Hostile text.** A control character a file's text holds is written `\uXXXX` in text output: a title cannot drive
+  the terminal (`docs/threat-model.md`, *The command line*).
+- **CI.** A `tool` job publishes the AOT binary for `linux-x64`, `win-x64` and `osx-arm64`, keeps them as artifacts, and
+  on Linux runs it beside the .NET tool over every committed document (`compare-tool.sh`): 582 runs, identical bytes and
+  codes, in a sandbox. `gate` needs it. No release attaches the binaries yet.
+- **Tests.** `ToolArgumentsTests`, `ToolApplicationTests`, `ToolCommandTests` in-process, and `CorpusToolTests` over the
+  corpus: each verb's JSON against its schema, `info` against the manifest's encryption, revisions and signatures,
+  `validate` against the library's report, `repair` writing a file the reader opens.
+- **Left.** `merge`, `pages` and `attachments` wait for slices 2, 8 and 11 ([#881], [#887], [#890]); `info` gains pages,
+  labels, outline, fields, attachments and claims as their slices land. The slice stays open.
+
+## 2026-12-12 — The services registered for dependency injection (#899)
+
+- **Where.** In `AdCodicem.Pdf`, namespace `Microsoft.Extensions.DependencyInjection`: .NET 11's shared framework holds
+  `Microsoft.Extensions.DependencyInjection.Abstractions`, `Microsoft.Extensions.Options` and
+  `Microsoft.Extensions.Configuration.Abstractions`, so the nuspec still declares no dependency (invariant 1).
+- **Three forms**, all asked for: `AddAdCodicemPdf(pdf => …)`, whose builder changes each service's options with a
+  function over the immutable record; `AddPdfReader`, `AddPdfValidator`, `AddPdfRepairer`, with options or without;
+  and a configuration section, `Reader`, `Validator` and `Repairer` under the one given. Each service a singleton, built
+  with what `IOptions<T>` gives; a service registered before is kept.
+- **The options pattern, immutably.** A factory of the library's builds each record from its defaults through the
+  steps registered, in order, then runs the caller's validations. `Configure` and `PostConfigure`, which change options
+  in place, are refused when the options are built rather than ignored.
+- **The binder is the library's own**, no reflection: the framework's generator skips init-only properties, and its
+  reflection binder is a package and mutated `PdfReaderLimits.Default` through the options' shared initial value, which
+  now is an instance of its own. A key the options lack, a value of the wrong kind or one the option refuses throws with
+  the key's path; `PdfRepairOptions.DocumentId` is not configurable.
+- **Tests** hold the binder to every init-only property of the records, read by reflection, so that an option added
+  later and not bound fails, and the guide's `appsettings.json` to what it says. A how-to guide, *Register the services
+  for dependency injection*.
+- **`SeededComparerTests`** refuses any member of `Microsoft.Extensions.Options` reached over a type parameter: the
+  generic factory calls each validation through a delegate the registration writes over the options' own type.
+
+## 2026-12-12 — The services' results built by a caller's test (#898)
+
+- **Why.** A caller that depends on `IPdfValidator` or `IPdfRepairer` substitutes it in its tests, and the substitute has
+  to return a report: until now only the library could build one (ADR 64).
+- **Public constructors**, each checking what the library's own results hold: `PdfValidationFinding` and the three
+  factories of `PdfValidationLocation`; `PdfValidationReport`, which counts errors, warnings and information from the
+  findings and refuses a rule outside the profile, or a skipped rule that reported; `PdfRepairRemedy`,
+  `PdfRepairExclusion`, `PdfRepairLoss` and `PdfRepairReport`, whose collections are copied. `PdfRepairPlan` stays made
+  by `Analyze` alone, since `Apply` consumes it.
+- **Documented** in a how-to guide, *Substitute the services in tests*, linked from the validation reference.
+
 ## 2026-12-12 — Every service an interface and an implementation (ADR 64)
 
 - **The rule.** Accepting ADR 63, the maintainer (Clément) made it a rule for the whole library: every service is an
@@ -4691,3 +4788,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#892]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/892
 [#881]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/881
 [#903]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/903
+[#887]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/887
+[#890]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/890

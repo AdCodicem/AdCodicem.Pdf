@@ -16,6 +16,9 @@
     <PackageReference Include="FsCheck" />
     <PackageReference Include="JsonSchema.Net" />
     <PackageReference Include="PublicApiGenerator" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="Microsoft.Extensions.Configuration" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Json" />
   </ItemGroup>
 
   <ItemGroup>
@@ -28,6 +31,8 @@
     <ProjectReference Include="../AdCodicem.Pdf.InliningCheck/AdCodicem.Pdf.InliningCheck.csproj" />
     <!-- The tutorial's program, which a test runs to hold its output to what the tutorial shows. -->
     <ProjectReference Include="../../samples/FirstSteps/FirstSteps.csproj" />
+    <!-- The command-line tool, whose verbs the tests run in-process. -->
+    <ProjectReference Include="../../src/AdCodicem.Pdf.Tool/AdCodicem.Pdf.Tool.csproj" />
   </ItemGroup>
 
   <ItemGroup>
