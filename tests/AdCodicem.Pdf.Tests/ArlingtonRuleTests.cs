@@ -1456,7 +1456,7 @@ public class ArlingtonRuleTests
 
         var report = new PdfValidator().Validate(document);
 
-        document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitDecodedStream);
+        document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitDecodedStream);
         document.Reader.IsCutAtLimit(5).Should().BeTrue();
         document.Reader.IsCutAtLimit(4).Should().BeFalse("it ends before the limit does");
         report.Findings.Select(finding => finding.RuleId).Should().NotContain(GeneratedRules);
@@ -1481,7 +1481,7 @@ public class ArlingtonRuleTests
 
         var report = new PdfValidator().Validate(document);
 
-        document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitTrailer);
+        document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitTrailer);
         document.Trailer.GetRaw(PdfName.Info).Should().BeOfType<PdfReference>();
         report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.ObjectValueTypeWrong).Select(finding => finding.Message)
             .Should().BeEquivalentTo(
@@ -1510,7 +1510,7 @@ public class ArlingtonRuleTests
 
         var report = new PdfValidator().Validate(document);
 
-        document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitTrailer);
+        document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitTrailer);
         document.Trailer.GetRaw(PdfName.Info).Should().BeOfType<PdfReference>();
         Single(report, PdfValidationRuleIds.ObjectValueTypeWrong).Message.Should().Be(
             "Object 4 0, a DocInfo in the Arlington model, has /Author as an integer, where the model wants a string.");
@@ -1547,7 +1547,7 @@ public class ArlingtonRuleTests
 
         var report = new PdfValidator().Validate(document);
 
-        document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitTrailer);
+        document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitTrailer);
         report.Findings.Select(finding => finding.RuleId).Should().NotContain(GeneratedRules, string.Join("; ", report.Findings));
     }
 
@@ -1631,7 +1631,7 @@ public class ArlingtonRuleTests
         using var document = new PdfReader().Open(PdfTemplate.Build(template));
         var walk = ArlingtonWalk.Run(document, PageTreeWalk.Run(document));
 
-        document.Diagnostics.Contains(PdfDiagnosticCodes.XRefRebuilt).Should().BeTrue(role);
+        document.Diagnostics.Contains(PdfDiagnosticCode.XRefRebuilt).Should().BeTrue(role);
         document.GetObject(new PdfObjectId(redefined)).Should().BeOfType<PdfInteger>(role);
         walk.Checked.Should().BePositive(role);
     }

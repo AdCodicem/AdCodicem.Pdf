@@ -249,7 +249,7 @@ public partial class CorpusManifestSchemaTests
     {
         var expectation = Definition("expectation")["properties"]!;
 
-        Enumeration(expectation["requiredDiagnostics"]!).Should().BeEquivalentTo(Constants(typeof(PdfDiagnosticCodes)));
+        Enumeration(expectation["requiredDiagnostics"]!).Should().BeEquivalentTo([.. PdfDiagnosticCode.KnownValues.Select(code => code.Value)]);
         Enumeration(expectation["findings"]!).Should().BeEquivalentTo(Constants(typeof(PdfValidationRuleIds)));
     }
 
@@ -836,7 +836,7 @@ public partial class CorpusManifestSchemaTests
         [.. array["items"]!["enum"]!.AsArray().Select(value => value!.GetValue<string>())];
 
     private static List<string> Constants(Type type) =>
-        [.. type.GetFields(BindingFlags.Public | BindingFlags.Static)
+        [.. type.GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)
             .Where(field => field.IsLiteral && field.FieldType == typeof(string))
             .Select(field => (string)field.GetRawConstantValue()!)];
 

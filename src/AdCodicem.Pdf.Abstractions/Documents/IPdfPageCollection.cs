@@ -39,7 +39,7 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// the document's objects. Every
     /// owner of a reference to a page removed drops it — a link on a page that stays, an outline item's destination, a named
     /// destination, the open action, the content of structure elements, a field's widgets, an article's beads —, and the
-    /// save's <see cref="PdfSaveResult.Report"/> lists each (<see cref="PdfOperationCodes"/>). The edit waits in the
+    /// save's <see cref="PdfSaveResult.Report"/> lists each (<see cref="PdfOperationCode"/>). The edit waits in the
     /// document's change set for the save.
     /// </summary>
     /// <param name="indexes">The pages' indexes, each once.</param>

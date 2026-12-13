@@ -181,7 +181,7 @@ public sealed class RevisionHistoryTests
 
         history.TrailingBytes.Should().Be(file.Bytes.Length - end);
         history.Revisions[0].End.Should().Be(end);
-        var report = document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.RevisionTrailingBytes).Subject;
+        var report = document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCode.RevisionTrailingBytes).Subject;
         report.Severity.Should().Be(PdfDiagnosticSeverity.Information);
         report.Position.Should().Be(end);
         report.Message.Should().Be("22 bytes past the end of the newest revision belong to none.");
@@ -226,7 +226,7 @@ public sealed class RevisionHistoryTests
         history.Revisions.Should().ContainSingle().Which.End.Should().BeNull();
         history.Revisions[0].StartXRef.Should().BeNull("no end follows the startxref");
         history.TrailingBytes.Should().Be(0);
-        var report = document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.RevisionEndNotFound).Subject;
+        var report = document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCode.RevisionEndNotFound).Subject;
         report.Severity.Should().Be(PdfDiagnosticSeverity.Warning);
         report.Position.Should().Be(trailer);
         report.Message.Should().Be($"Revision 0 has no end: no %%EOF marker follows its last cross-reference section, read from offset {trailer}.");
@@ -249,7 +249,7 @@ public sealed class RevisionHistoryTests
 
         revision.End.Should().Be(file.Bytes.Length);
         revision.StartXRef.Should().Be(table);
-        document.Diagnostics.Should().NotContain(report => report.Code == PdfDiagnosticCodes.RevisionEndNotFound);
+        document.Diagnostics.Should().NotContain(report => report.Code == PdfDiagnosticCode.RevisionEndNotFound);
     }
 
 
@@ -311,7 +311,7 @@ public sealed class RevisionHistoryTests
         history.Revisions[0].End.Should().BeNull();
         history.Revisions[0].Trailer.Should().BeNull();
         history.Revisions[1].Sections[0].Offset.Should().Be(table);
-        document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCodes.RevisionEndNotFound, "a missing section has nothing to search from");
+        document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCode.RevisionEndNotFound, "a missing section has nothing to search from");
     }
 
     [Fact]
@@ -359,7 +359,7 @@ public sealed class RevisionHistoryTests
 
         history.IsReliable.Should().BeFalse();
         history.Revisions.Should().HaveCount(2);
-        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCodes.LimitXRefSectionCount);
+        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCode.LimitXRefSectionCount);
     }
 
     [Fact]
@@ -404,7 +404,7 @@ public sealed class RevisionHistoryTests
         history.IsReliable.Should().BeFalse();
         history.Revisions.Select(revision => revision.End).Should().Equal(end, file.Bytes.Length);
         history.Revisions.Select(revision => revision.StartXRef).Should().Equal(original, 999_999);
-        document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCodes.RevisionEndNotFound);
+        document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCode.RevisionEndNotFound);
     }
 
     [Theory]
@@ -453,7 +453,7 @@ public sealed class RevisionHistoryTests
         var (bytes, starts) = Saves(layout);
         var options = new PdfReaderOptions { Limits = new PdfReaderLimits { MaxXRefSectionCount = bound } };
         using var document = new PdfReader(options).Open(bytes);
-        var before = document.Diagnostics.Count(d => d.Code == PdfDiagnosticCodes.LimitXRefSectionCount);
+        var before = document.Diagnostics.Count(d => d.Code == PdfDiagnosticCode.LimitXRefSectionCount);
         var limits = document.Diagnostics.LimitsReached;
 
         var history = document.GetRevisions();
@@ -461,7 +461,7 @@ public sealed class RevisionHistoryTests
 
         history.Revisions.Should().HaveCount(bound);
         history.IsReliable.Should().BeFalse();
-        var reported = document.Diagnostics.Where(d => d.Code == PdfDiagnosticCodes.LimitXRefSectionCount).Skip(before).ToList();
+        var reported = document.Diagnostics.Where(d => d.Code == PdfDiagnosticCode.LimitXRefSectionCount).Skip(before).ToList();
         reported.Should().ContainSingle("the history is read once, and kept");
         reported[0].Position.Should().Be(starts[leftOut]);
         reported[0].Severity.Should().Be(PdfDiagnosticSeverity.Warning);
@@ -477,11 +477,11 @@ public sealed class RevisionHistoryTests
         var (bytes, _) = Saves(layout);
         var options = new PdfReaderOptions { Limits = new PdfReaderLimits { MaxXRefSectionCount = layout.Length } };
         using var document = new PdfReader(options).Open(bytes);
-        var before = document.Diagnostics.Count(d => d.Code == PdfDiagnosticCodes.LimitXRefSectionCount);
+        var before = document.Diagnostics.Count(d => d.Code == PdfDiagnosticCode.LimitXRefSectionCount);
 
         document.GetRevisions().Revisions.Should().HaveCount(layout.Length);
 
-        document.Diagnostics.Count(d => d.Code == PdfDiagnosticCodes.LimitXRefSectionCount).Should().Be(before);
+        document.Diagnostics.Count(d => d.Code == PdfDiagnosticCode.LimitXRefSectionCount).Should().Be(before);
     }
 
     [Fact]
@@ -495,7 +495,7 @@ public sealed class RevisionHistoryTests
         var read = () => document.GetRevisions();
 
         var thrown = read.Should().Throw<PdfLimitExceededException>().Which;
-        thrown.Code.Should().Be(PdfDiagnosticCodes.LimitXRefSectionCount);
+        thrown.Code.Should().Be(PdfDiagnosticCode.LimitXRefSectionCount);
         thrown.Position.Should().Be(starts[0]);
         read.Should().Throw<PdfLimitExceededException>("nothing was kept, and the next call reads the history again");
         document.Diagnostics.Count.Should().Be(reports, "a call that throws reports nothing");
@@ -621,8 +621,8 @@ public sealed class RevisionHistoryTests
         var history = document.GetRevisions();
 
         history.IsReliable.Should().BeFalse();
-        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCodes.LimitTrailer);
-        document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCodes.RevisionEndNotFound, "the limit's report says why");
+        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCode.LimitTrailer);
+        document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCode.RevisionEndNotFound, "the limit's report says why");
     }
 
     [Fact]
@@ -641,7 +641,7 @@ public sealed class RevisionHistoryTests
         history.IsReliable.Should().BeFalse();
         history.Revisions[0].End.Should().BeNull();
         history.Revisions[^1].End.Should().Be(bytes.Length);
-        document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCodes.RevisionEndNotFound, "a table read without its trailer has nothing to search from");
+        document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCode.RevisionEndNotFound, "a table read without its trailer has nothing to search from");
     }
 
     [Theory]
@@ -688,7 +688,7 @@ public sealed class RevisionHistoryTests
 
         history.IsReliable.Should().BeFalse();
         history.Revisions[^1].End.Should().BeNull();
-        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCodes.RevisionEndNotFound);
+        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCode.RevisionEndNotFound);
     }
 
     [Fact]
@@ -741,7 +741,7 @@ public sealed class RevisionHistoryTests
         var history = document.GetRevisions();
 
         history.Revisions.Should().ContainSingle().Which.End.Should().BeNull();
-        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCodes.RevisionEndNotFound && d.Position == trailer);
+        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCode.RevisionEndNotFound && d.Position == trailer);
     }
 
     [Theory]
@@ -872,7 +872,7 @@ public sealed class RevisionHistoryTests
 
         history.Revisions.Should().HaveCount(2);
         history.IsReliable.Should().BeTrue("each revision's end stands");
-        var report = document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.RevisionUnattributedBytes).Subject;
+        var report = document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCode.RevisionUnattributedBytes).Subject;
         report.Severity.Should().Be(PdfDiagnosticSeverity.Warning);
         report.Position.Should().Be(skipped);
         report.Message.Should().Be(
@@ -898,7 +898,7 @@ public sealed class RevisionHistoryTests
         using var document = new PdfReader().Open(file.Bytes);
 
         document.GetRevisions().Revisions.Should().HaveCount(2);
-        document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCodes.RevisionUnattributedBytes);
+        document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCode.RevisionUnattributedBytes);
     }
 
     [Theory]
@@ -916,7 +916,7 @@ public sealed class RevisionHistoryTests
         using var document = new PdfReader().Open(file.Bytes);
 
         document.GetRevisions().Revisions.Should().HaveCount(2);
-        document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCodes.RevisionUnattributedBytes);
+        document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCode.RevisionUnattributedBytes);
     }
 
     [Fact]
@@ -930,7 +930,7 @@ public sealed class RevisionHistoryTests
         using var document = new PdfReader().Open(file.Bytes);
 
         document.GetRevisions().Revisions.Should().HaveCount(2);
-        document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCodes.RevisionUnattributedBytes);
+        document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCode.RevisionUnattributedBytes);
     }
 
     [Theory]
@@ -1098,7 +1098,7 @@ public sealed class RevisionHistoryTests
         using var document = new PdfReader().Open(file.Bytes);
         _ = document.GetRevisions();
 
-        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.RevisionUnattributedBytes).Which.Position.Should().Be(junk);
+        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCode.RevisionUnattributedBytes).Which.Position.Should().Be(junk);
     }
 
     [Fact]
@@ -1119,7 +1119,7 @@ public sealed class RevisionHistoryTests
         using var document = new PdfReader().Open(file.Bytes);
         _ = document.GetRevisions();
 
-        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.RevisionUnattributedBytes).Which.Position.Should().Be(skipped);
+        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCode.RevisionUnattributedBytes).Which.Position.Should().Be(skipped);
     }
 
     [Fact]
@@ -1140,7 +1140,7 @@ public sealed class RevisionHistoryTests
         using var document = new PdfReader().Open(file.Bytes);
 
         document.GetRevisions().Revisions.Should().HaveCount(3);
-        document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCodes.RevisionUnattributedBytes);
+        document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCode.RevisionUnattributedBytes);
     }
 
     [Fact]
@@ -1168,7 +1168,7 @@ public sealed class RevisionHistoryTests
         using var document = new PdfReader().Open(file.Bytes);
         _ = document.GetRevisions();
 
-        document.Diagnostics.Where(d => d.Code == PdfDiagnosticCodes.RevisionUnattributedBytes).Select(d => d.Position).Should().Equal(orphan, forward);
+        document.Diagnostics.Where(d => d.Code == PdfDiagnosticCode.RevisionUnattributedBytes).Select(d => d.Position).Should().Equal(orphan, forward);
     }
 
     [Fact]
@@ -1246,7 +1246,7 @@ public sealed class RevisionHistoryTests
         var history = document.GetRevisions();
 
         history.Revisions[^1].End.Should().BeNull();
-        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.RevisionUnattributedBytes).Which.Position.Should().Be(skipped);
+        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCode.RevisionUnattributedBytes).Which.Position.Should().Be(skipped);
     }
 
     /// <summary>A source that claims <c>length</c> bytes and gives those of <c>data</c> alone.</summary>
@@ -1283,7 +1283,7 @@ public sealed class RevisionHistoryTests
         using var document = new PdfReader().Open(file.Bytes);
 
         document.GetRevisions().Revisions.Should().HaveCount(3);
-        document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCodes.RevisionUnattributedBytes);
+        document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCode.RevisionUnattributedBytes);
     }
 
     [Fact]
@@ -1310,7 +1310,7 @@ public sealed class RevisionHistoryTests
         var history = document.GetRevisions();
 
         history.Revisions.Should().HaveCount(Saves + 1);
-        document.Diagnostics.Count(d => d.Code == PdfDiagnosticCodes.RevisionUnattributedBytes).Should().Be(Saves);
+        document.Diagnostics.Count(d => d.Code == PdfDiagnosticCode.RevisionUnattributedBytes).Should().Be(Saves);
         // A few kilobytes a revision — its trailer and tail read again, its section twice —, where reading every section once a
         // gap would read about 8 MB.
         source.BytesRead.Should().BeLessThan((Saves + 1) * 8_192L, "each section is read a bounded number of times, not once a gap");
@@ -1330,7 +1330,7 @@ public sealed class RevisionHistoryTests
         using var document = new PdfReader().Open(file.Bytes);
 
         document.GetRevisions().Revisions.Should().HaveCount(2);
-        document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCodes.RevisionUnattributedBytes);
+        document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCode.RevisionUnattributedBytes);
     }
 
     [Fact]
@@ -1384,7 +1384,7 @@ public sealed class RevisionHistoryTests
 
         document.WasRepaired.Should().BeTrue();
         history.Revisions[0].End.Should().BeNull();
-        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCodes.RevisionEndNotFound && d.Position == 0);
+        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCode.RevisionEndNotFound && d.Position == 0);
     }
 
     [Fact]
@@ -1421,7 +1421,7 @@ public sealed class RevisionHistoryTests
         var history = document.GetRevisions();
 
         document.WasRepaired.Should().BeFalse();
-        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCodes.XRefChainCycle);
+        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCode.XRefChainCycle);
         history.IsReliable.Should().BeFalse();
     }
 
@@ -1515,7 +1515,7 @@ public sealed class RevisionHistoryTests
         var first = document.GetRevisions();
 
         document.GetRevisions().Should().BeSameAs(first);
-        document.Diagnostics.Count(d => d.Code == PdfDiagnosticCodes.RevisionTrailingBytes).Should().Be(1);
+        document.Diagnostics.Count(d => d.Code == PdfDiagnosticCode.RevisionTrailingBytes).Should().Be(1);
     }
 
     [Fact]

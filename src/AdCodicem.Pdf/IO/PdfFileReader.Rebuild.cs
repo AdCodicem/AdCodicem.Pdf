@@ -14,7 +14,7 @@ internal sealed partial class PdfFileReader
     /// <summary>
     /// Rebuilds the index by scanning the whole file for object headers and taking in what the object streams among them
     /// hold, keeping the definition of each object number the file writes last
-    /// (<see cref="PdfDiagnosticCodes.ObjectRedefined"/>), and then looking for a trailer and for anything that can act as
+    /// (<see cref="PdfDiagnosticCode.ObjectRedefined"/>), and then looking for a trailer and for anything that can act as
     /// one.
     /// </summary>
     private void Repair()
@@ -25,7 +25,7 @@ internal sealed partial class PdfFileReader
         }
 
         _repaired = true;
-        _diagnostics.RecordRepair(PdfDiagnosticCodes.XRefRebuilt, "The cross-reference index was rebuilt by scanning the file.");
+        _diagnostics.RecordRepair(PdfDiagnosticCode.XRefRebuilt, "The cross-reference index was rebuilt by scanning the file.");
 
         PreserveChainIndex();
 
@@ -201,7 +201,7 @@ internal sealed partial class PdfFileReader
         {
             // An updated file defines its changed objects again, so this is what most rebuilds meet: worth knowing,
             // once, rather than a report for each number.
-            _diagnostics.Record(PdfDiagnosticSeverity.Information, PdfDiagnosticCodes.ObjectRedefined, redefinitions.Describe());
+            _diagnostics.Record(PdfDiagnosticSeverity.Information, PdfDiagnosticCode.ObjectRedefined, redefinitions.Describe());
         }
 
         // The file's /Root, a search's guess having been set aside as the rebuild began, is read through the rebuilt index;
@@ -621,7 +621,7 @@ internal sealed partial class PdfFileReader
                 if (parser.StreamStopDepth > 0)
                 {
                     _pending.RecordWarning(
-                        PdfDiagnosticCodes.SyntaxUnexpectedToken,
+                        PdfDiagnosticCode.SyntaxUnexpectedToken,
                         _pending.IsFull
                             ? "A stream inside the dictionary after a trailer keyword ends what the rebuild merges of it: the key that holds it and the keys after it are not merged."
                             : string.Create(
@@ -642,7 +642,7 @@ internal sealed partial class PdfFileReader
                 // The reference is the value the parse began with, past the white space and comments after the keyword.
                 // The offset and the number are quoted only for a note that is kept, as the stream's are.
                 _pending.RecordWarning(
-                    PdfDiagnosticCodes.SyntaxUnexpectedToken,
+                    PdfDiagnosticCode.SyntaxUnexpectedToken,
                     _pending.IsFull
                         ? "A trailer keyword is followed by a reference, not by a dictionary; the rebuild does not follow it."
                         : string.Create(
@@ -690,7 +690,7 @@ internal sealed partial class PdfFileReader
     /// </summary>
     /// <remarks>
     /// A header or a dictionary that runs past the guard is kept as far as it was read, a token the guard's edge parts
-    /// dropped, and the guard is reported at the header, as the chain reports it (<see cref="PdfDiagnosticCodes.LimitTrailer"/>,
+    /// dropped, and the guard is reported at the header, as the chain reports it (<see cref="PdfDiagnosticCode.LimitTrailer"/>,
     /// #355): once for each stream, a cut the chain reported at the same byte not reported again, and counted among no
     /// read's guards (<see cref="_guardsReached"/>), as the scan's own reports are (<see cref="ReachObjectGuardAtHeader"/>).
     /// The keys before the cut are merged, and the older trailers stand for what the guard hid; where none gives
@@ -833,7 +833,7 @@ internal sealed partial class PdfFileReader
     /// <summary>
     /// Takes into the rebuilt index the members of each object stream the scan placed, the stream the file writes last first:
     /// a member counts where its stream's definition lies, as an object written there directly would, and the definition the
-    /// file writes last wins (<see cref="PdfDiagnosticCodes.ObjectRedefined"/>). Each object stream is decoded, and each
+    /// file writes last wins (<see cref="PdfDiagnosticCode.ObjectRedefined"/>). Each object stream is decoded, and each
     /// object read, as the index it leaves gives them.
     /// </summary>
     /// <remarks>
@@ -1858,7 +1858,7 @@ internal sealed partial class PdfFileReader
         if (!rootHidden)
         {
             _diagnostics.RecordRepair(
-                PdfDiagnosticCodes.TrailerRootRecovered,
+                PdfDiagnosticCode.TrailerRootRecovered,
                 string.Create(
                     CultureInfo.InvariantCulture,
                     $"The trailer's /Root does not lead to a document catalog; the catalog was found as object {number}."));

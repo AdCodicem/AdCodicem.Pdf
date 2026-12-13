@@ -70,7 +70,7 @@ public class ChangeSetRefereeTests(PythonRefereeContainer referee, RefereeOutput
         using var saved = new PdfReader(CorpusOptions.For(entry)).Open(written, cancellationToken: TestContext.Current.CancellationToken);
 
         // The title is brought into the packet, where there is one the library edits (#647) — and, in 2.0, only there.
-        var edited = !result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataNotMoved) && !result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataConflict);
+        var edited = !result.Diagnostics.Contains(PdfDiagnosticCode.WriteMetadataNotMoved) && !result.Diagnostics.Contains(PdfDiagnosticCode.WriteMetadataConflict);
 
         if (result.Version != PdfVersion.Pdf20 || !edited)
         {

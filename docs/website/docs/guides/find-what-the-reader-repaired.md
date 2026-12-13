@@ -58,10 +58,10 @@ over those, and what its reads record is listed by the next loop, and counted by
 ## Filter on what matters to you
 
 Filter on the code, never on the message: codes are stable from one release to the next, messages are not.
-`PdfDiagnosticCodes` holds every code as a constant.
+`PdfDiagnosticCode` names every code the library reports.
 
 ```csharp
-if (document.Diagnostics.Contains(PdfDiagnosticCodes.XRefRebuilt))
+if (document.Diagnostics.Contains(PdfDiagnosticCode.XRefRebuilt))
 {
     // Every object was found by scanning; no offset in the file was trusted.
 }
@@ -89,7 +89,7 @@ if (document.GetObject(12) is PdfStream stream)
     var reports = new PdfDiagnostics();
     var data = stream.Decode(reports);
 
-    if (reports.Contains(PdfDiagnosticCodes.FilterFailed))
+    if (reports.Contains(PdfDiagnosticCode.FilterFailed))
     {
         // What came back is what decoded before the damage.
     }

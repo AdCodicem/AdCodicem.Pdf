@@ -79,7 +79,7 @@ internal static class CrossReferencePlanning
                 var what = objectStreams ? "a cross-reference stream and object streams" : "a cross-reference stream";
                 diagnostics.Add(
                     PdfDiagnosticSeverity.ConformanceLoss,
-                    PdfDiagnosticCodes.WriteConformanceLost,
+                    PdfDiagnosticCode.WriteConformanceLost,
                     $"The document claims PDF/A-1, which admits no cross-reference stream and no object stream: the save wrote {what}, as PdfSaveOptions asked, and the file written does not conform.");
             }
 

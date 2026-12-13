@@ -29,7 +29,7 @@ internal interface IPdfReferenceMap
     /// nothing, where it cannot be left out — an array's element, an object's value — the identifier of an indirect object
     /// whose value is null, the reference to which takes its place; default to write <c>null</c> there.
     /// </summary>
-    /// <remarks>Why, the diagnostic <see cref="Diagnostics.PdfDiagnosticCodes.WriteDanglingReference"/> says.</remarks>
+    /// <remarks>Why, the diagnostic <see cref="Diagnostics.PdfDiagnosticCode.WriteDanglingReference"/> says.</remarks>
     PdfObjectId MapNothing(PdfObjectId id);
 
     /// <summary>

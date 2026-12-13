@@ -332,7 +332,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
             {
                 diagnostics.Add(
                     PdfDiagnosticSeverity.ConformanceLoss,
-                    PdfDiagnosticCodes.WriteSignatureInvalidated,
+                    PdfDiagnosticCode.WriteSignatureInvalidated,
                     $"The full rewrite invalidated {signature}, as PdfSaveOptions.AllowInvalidatingSignatures allowed.");
             }
 
@@ -743,7 +743,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
 
         _diagnostics.Add(
             PdfDiagnosticSeverity.Information,
-            PdfDiagnosticCodes.WriteCatalogVersionDropped,
+            PdfDiagnosticCode.WriteCatalogVersionDropped,
             catalogVersion < header
                 ? $"The catalog's /Version {declared.Value} is lower than the {version} the header names, which a reader takes: it was removed."
                 : $"The catalog's /Version {declared.Value} names a version ISO 32000 does not define, which the save read as the {version} the header names: it was removed.");
@@ -793,7 +793,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
         if (_dangling > 0)
         {
             _diagnostics.Warn(
-                PdfDiagnosticCodes.WriteDanglingReference,
+                PdfDiagnosticCode.WriteDanglingReference,
                 string.Create(
                     CultureInfo.InvariantCulture,
                     $"{_dangling} {(_dangling == 1 ? "reference names" : "references name")} an object the document does not hold, or one the reader could not produce — the first {_firstDangling.Number} {_firstDangling.Generation} R —, left out of the dictionaries that held them and written elsewhere as a reference to an object whose value is null, one for each object named."));
@@ -805,7 +805,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
         {
             _diagnostics.Add(
                 PdfDiagnosticSeverity.Information,
-                PdfDiagnosticCodes.WriteUnreferencedDropped,
+                PdfDiagnosticCode.WriteUnreferencedDropped,
                 string.Create(CultureInfo.InvariantCulture, $"{dropped} {(dropped == 1 ? "object" : "objects")}, which nothing written refers to, {(dropped == 1 ? "was" : "were")} left out."));
         }
 
@@ -813,7 +813,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
         {
             _diagnostics.Add(
                 PdfDiagnosticSeverity.Information,
-                PdfDiagnosticCodes.WriteLinearizationDropped,
+                PdfDiagnosticCode.WriteLinearizationDropped,
                 string.Create(CultureInfo.InvariantCulture, $"The file was linearized, its linearization dictionary object {linearization}: the file written is not."));
         }
     }

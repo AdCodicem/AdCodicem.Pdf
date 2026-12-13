@@ -213,7 +213,7 @@ internal static class RevisionComparer
     {
         foreach (var report in reports)
         {
-            if (report.Code.StartsWith("limit.", StringComparison.Ordinal) && !document.Diagnostics.Contains(report))
+            if (report.Code.IsLimit && !document.Diagnostics.Contains(report))
             {
                 document.Diagnostics.Record(report.Severity, report.Code, report.Message, report.Position);
             }

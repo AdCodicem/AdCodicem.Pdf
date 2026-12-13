@@ -110,7 +110,7 @@ public sealed partial class PdfDocument
         foreach (var report in reports)
         {
             // A guard's report is counted as one, as every guard's is.
-            if (report.Code.StartsWith("limit.", StringComparison.Ordinal))
+            if (report.Code.IsLimit)
             {
                 Diagnostics.ReachLimit(report.Code, report.Message, report.Position);
             }

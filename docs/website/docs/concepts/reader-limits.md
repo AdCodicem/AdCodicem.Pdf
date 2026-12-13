@@ -121,7 +121,7 @@ hidden a link the chain would follow, which the reader cannot tell without readi
 ([#279](https://github.com/AdCodicem/AdCodicem.Pdf/issues/279)). The reference says what each cut is taken for:
 [`MaxTrailerLength`](../reference/api/AdCodicem.Pdf.Documents.PdfReaderLimits.md#AdCodicem_Pdf_Documents_PdfReaderLimits_MaxTrailerLength)
 and
-[`limit.trailer`](../reference/api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCodes.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCodes_LimitTrailer).
+[`limit.trailer`](../reference/api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_LimitTrailer).
 Where the guard cuts the trailer of a classic table an `/XRefStm` names, whose links the chain never follows
 ([#263](https://github.com/AdCodicem/AdCodicem.Pdf/issues/263)), the cut hides no link the chain follows and ends
 nothing, the chain going on through the table that names it, and the report is made. An `/XRefStm` that names what the

@@ -148,22 +148,22 @@ internal sealed class PdfLimitGuard(PdfReaderLimits limits, bool throwOnLimit, P
         _ => CountText.Bytes(length),
     };
 
-    private static string Code(PdfLimit limit) => limit switch
+    private static PdfDiagnosticCode Code(PdfLimit limit) => limit switch
     {
-        PdfLimit.DecodedStream => PdfDiagnosticCodes.LimitDecodedStream,
-        PdfLimit.StreamLength => PdfDiagnosticCodes.LimitStreamLength,
-        PdfLimit.Object => PdfDiagnosticCodes.LimitObject,
-        PdfLimit.XRefSectionLength => PdfDiagnosticCodes.LimitXRefSectionLength,
-        PdfLimit.XRefSectionCount => PdfDiagnosticCodes.LimitXRefSectionCount,
-        PdfLimit.IndexEntries => PdfDiagnosticCodes.LimitIndexEntries,
-        PdfLimit.FilterChain => PdfDiagnosticCodes.LimitFilterChain,
-        PdfLimit.RebuildReads => PdfDiagnosticCodes.LimitRebuildReads,
-        PdfLimit.ObjectStreamDecodes => PdfDiagnosticCodes.LimitObjectStreamDecodes,
-        PdfLimit.NestingDepth => PdfDiagnosticCodes.LimitNestingDepth,
-        PdfLimit.NestedLoads => PdfDiagnosticCodes.LimitNestedLoads,
-        PdfLimit.ContentCheck => PdfDiagnosticCodes.LimitContentCheck,
-        PdfLimit.SignatureClassifications => PdfDiagnosticCodes.LimitSignatureClassification,
-        _ => PdfDiagnosticCodes.LimitTrailer,
+        PdfLimit.DecodedStream => PdfDiagnosticCode.LimitDecodedStream,
+        PdfLimit.StreamLength => PdfDiagnosticCode.LimitStreamLength,
+        PdfLimit.Object => PdfDiagnosticCode.LimitObject,
+        PdfLimit.XRefSectionLength => PdfDiagnosticCode.LimitXRefSectionLength,
+        PdfLimit.XRefSectionCount => PdfDiagnosticCode.LimitXRefSectionCount,
+        PdfLimit.IndexEntries => PdfDiagnosticCode.LimitIndexEntries,
+        PdfLimit.FilterChain => PdfDiagnosticCode.LimitFilterChain,
+        PdfLimit.RebuildReads => PdfDiagnosticCode.LimitRebuildReads,
+        PdfLimit.ObjectStreamDecodes => PdfDiagnosticCode.LimitObjectStreamDecodes,
+        PdfLimit.NestingDepth => PdfDiagnosticCode.LimitNestingDepth,
+        PdfLimit.NestedLoads => PdfDiagnosticCode.LimitNestedLoads,
+        PdfLimit.ContentCheck => PdfDiagnosticCode.LimitContentCheck,
+        PdfLimit.SignatureClassifications => PdfDiagnosticCode.LimitSignatureClassification,
+        _ => PdfDiagnosticCode.LimitTrailer,
     };
 
     private static string Name(PdfLimit limit) => limit switch

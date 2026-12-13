@@ -266,7 +266,7 @@ public partial class FlateRefereeTests(RefereeContainer referee)
             .Select(entry => entry.Position)
             .ToHashSet();
         var excused = document.Diagnostics
-            .Where(entry => entry.Code is PdfDiagnosticCodes.StreamTruncated or PdfDiagnosticCodes.StreamLengthInvalid
+            .Where(entry => entry.Code.Value is PdfDiagnosticCodes.StreamTruncated or PdfDiagnosticCodes.StreamLengthInvalid
                 || entry.Message.StartsWith("A Flate stream was not valid zlib data", StringComparison.Ordinal))
             .Select(entry => entry.Position)
             .ToHashSet();
@@ -304,11 +304,11 @@ public partial class FlateRefereeTests(RefereeContainer referee)
             {
                 found.Add((number, stream.Data.Position, decoded.ToArray(), true, null));
             }
-            else if (diagnostics.Any(entry => entry.Code == PdfDiagnosticCodes.FilterChecksumMismatch && entry.Severity == PdfDiagnosticSeverity.Repair))
+            else if (diagnostics.Any(entry => entry.Code == PdfDiagnosticCode.FilterChecksumMismatch && entry.Severity == PdfDiagnosticSeverity.Repair))
             {
                 found.Add((number, stream.Data.Position, decoded.ToArray(), false, AsHeld(number, stream, decoded.Span)));
             }
-            else if (diagnostics.Contains(PdfDiagnosticCodes.FilterChecksumMismatch))
+            else if (diagnostics.Contains(PdfDiagnosticCode.FilterChecksumMismatch))
             {
                 found.Add((number, stream.Data.Position, decoded.ToArray(), false, null));
             }

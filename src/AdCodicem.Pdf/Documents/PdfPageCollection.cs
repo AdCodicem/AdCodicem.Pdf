@@ -254,7 +254,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
         if (list.Cut)
         {
             _document.Diagnostics.RecordWarning(
-                PdfDiagnosticCodes.PagesRepeatsCut,
+                PdfDiagnosticCode.PagesRepeatsCut,
                 string.Create(
                     CultureInfo.InvariantCulture,
                     $"The page tree lists nodes or pages again past the {_document.ObjectCount} objects the index holds: its pages are listed up to the {list.Count}th, the rest left out."));

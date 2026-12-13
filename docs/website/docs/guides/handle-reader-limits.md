@@ -22,7 +22,7 @@ there. Raise PdfReaderLimits.MaxDecodedStreamLength to read past it.
 ```csharp
 foreach (var entry in document.Diagnostics)
 {
-    if (entry.Code.StartsWith("limit.", StringComparison.Ordinal))
+    if (entry.Code.Value.StartsWith("limit.", StringComparison.Ordinal))
     {
         Console.WriteLine(entry);
     }

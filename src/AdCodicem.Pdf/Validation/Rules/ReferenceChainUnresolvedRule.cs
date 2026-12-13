@@ -10,7 +10,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 /// is not. The reader follows a chain of objects whose values are references all the same, through as many as a resolution
 /// follows (32), and reads the value the chain leads to; one that loops back to an object it passed, or runs past them,
 /// reads as null, the value the reference was to give lost: an error (ADR 45), which the reader reports too
-/// (<see cref="Diagnostics.PdfDiagnosticCodes.ObjectReferenceChainCut"/>). A chain that reaches a value is read as that
+/// (<see cref="Diagnostics.PdfDiagnosticCode.ObjectReferenceChainCut"/>). A chain that reaches a value is read as that
 /// value, and judged by it. One finding per object that holds such references, located at that object and at its page
 /// when it is a page, naming the first of them; an object of the chain itself holds none.
 /// </para>

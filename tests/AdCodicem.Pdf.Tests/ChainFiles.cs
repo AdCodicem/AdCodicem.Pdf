@@ -13,7 +13,7 @@ namespace AdCodicem.Pdf.Tests;
 /// Rows of 7 bytes that spell <c>endstream</c> or an object header after an end-of-line — 10 bytes or more — always
 /// hold a row's type byte, a letter or the end-of-line, of a type past 2: each such row reads as a reference to the
 /// null object, its number indexed as a free one's is, and its section is reported once for the rows of reserved types
-/// it gives (<see cref="Diagnostics.PdfDiagnosticCodes.XRefEntryReserved"/>, #221) wherever the chain reads them. A
+/// it gives (<see cref="Diagnostics.PdfDiagnosticCode.XRefEntryReserved"/>, #221) wherever the chain reads them. A
 /// file said valid below that holds such rows is valid but for them: ISO 32000-1 defines no type past 2, and reads one
 /// as the null object.
 /// </remarks>

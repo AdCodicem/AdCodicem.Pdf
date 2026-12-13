@@ -237,7 +237,7 @@ public sealed class SignedRepairTests
         var report = insisting.Apply(plan, output, cancellationToken: Token);
 
         report.Applied.Should().ContainSingle(remedy => remedy.Kind == PdfRepairRemedyKind.NullReference);
-        report.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteSignatureInvalidated);
+        report.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteSignatureInvalidated);
         output.ToArray().AsSpan(0, input.Length).SequenceEqual(input).Should().BeTrue("the signed bytes are kept even so");
     }
 

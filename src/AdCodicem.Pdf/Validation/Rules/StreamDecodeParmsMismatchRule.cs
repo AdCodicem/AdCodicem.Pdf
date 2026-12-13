@@ -15,7 +15,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 /// A <c>/DecodeParms</c> given without a <c>/Filter</c>; an array whose length is not the number of filters — one for a
 /// single name —; a dictionary for several filters, which Table 5 asks to be given an array; a value, or an element, that
 /// is neither a dictionary nor null; or a parameter whose value its filter does not allow, which decoding replaced as
-/// other readers do (<see cref="PdfDiagnosticCodes.FilterParametersInvalid"/>). The reader reads the stream all the same,
+/// other readers do (<see cref="PdfDiagnosticCode.FilterParametersInvalid"/>). The reader reads the stream all the same,
 /// as it was evidently meant, or with the value other readers take: a warning (ADR 45). One finding per stream, naming its
 /// first fault, at its object and where its data starts. The rule reads the entries and the filters' parameters, never the
 /// data.
@@ -123,7 +123,7 @@ internal sealed class StreamDecodeParmsMismatchRule : IValidationRule
 
     /// <summary>
     /// Says which parameter value decoding replaced, as the filter chain reads it, or null when it replaced none: the first of
-    /// the chain's <see cref="PdfDiagnosticCodes.FilterParametersInvalid"/> reports.
+    /// the chain's <see cref="PdfDiagnosticCode.FilterParametersInvalid"/> reports.
     /// </summary>
     private static string? Parameters(PdfStream stream, int maxFilters)
     {
@@ -133,7 +133,7 @@ internal sealed class StreamDecodeParmsMismatchRule : IValidationRule
 
         foreach (var report in reports)
         {
-            if (report.Code == PdfDiagnosticCodes.FilterParametersInvalid)
+            if (report.Code == PdfDiagnosticCode.FilterParametersInvalid)
             {
                 return $"its filters' parameters do not read as the file wrote them: {report.Message}";
             }

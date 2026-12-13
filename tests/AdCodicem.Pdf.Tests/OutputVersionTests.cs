@@ -46,7 +46,7 @@ public sealed class OutputVersionTests
 
         result.Version.Should().Be(PdfVersion.Pdf20);
         var raise = result.Diagnostics.Should().ContainSingle().Subject;
-        raise.Code.Should().Be(PdfDiagnosticCodes.WriteVersionRaised);
+        raise.Code.Should().Be(PdfDiagnosticCode.WriteVersionRaised);
         raise.Severity.Should().Be(PdfDiagnosticSeverity.Information);
         raise.Message.Should().Be("The version written was raised from 1.7 to 2.0: the version the document declares, 2.0, needs it.");
     }
@@ -81,7 +81,7 @@ public sealed class OutputVersionTests
         result.Version.Should().Be(PdfVersion.Create(written));
         Text(output).Should().StartWith($"%PDF-{written}\n");
         var unknown = result.Diagnostics.Should().ContainSingle().Subject;
-        unknown.Code.Should().Be(PdfDiagnosticCodes.WriteVersionUnknown);
+        unknown.Code.Should().Be(PdfDiagnosticCode.WriteVersionUnknown);
         unknown.Severity.Should().Be(PdfDiagnosticSeverity.Warning);
         unknown.Message.Should().Be(message);
     }
@@ -94,7 +94,7 @@ public sealed class OutputVersionTests
         var result = document.Save(new MemoryStream(), new PdfSaveOptions { Version = PdfOutputVersion.Pdf20 });
 
         result.Version.Should().Be(PdfVersion.Pdf20);
-        result.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCodes.WriteVersionUnknown);
+        result.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCode.WriteVersionUnknown);
     }
 
     [Theory]
@@ -108,7 +108,7 @@ public sealed class OutputVersionTests
         var result = document.Save(output);
 
         result.Version.Should().Be(PdfVersion.Create(written));
-        result.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCodes.WriteVersionUnknown, PdfDiagnosticCodes.WriteCatalogVersionDropped);
+        result.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCode.WriteVersionUnknown, PdfDiagnosticCode.WriteCatalogVersionDropped);
         result.Diagnostics[1].Message.Should().Be($"The catalog's /Version {catalogVersion} names a version ISO 32000 does not define, which the save read as the {written} the header names: it was removed.");
         using var rewritten = new PdfReader().Open(output.ToArray());
         rewritten.Catalog!.ContainsKey(PdfName.Version).Should().BeFalse();
@@ -127,7 +127,7 @@ public sealed class OutputVersionTests
         var result = document.Save(output);
 
         result.Version.Should().Be(PdfVersion.Create(written));
-        result.Diagnostics.Count(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteVersionUnknown).Should().Be(unknown);
+        result.Diagnostics.Count(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteVersionUnknown).Should().Be(unknown);
         result.Diagnostics[0].Message.Should().Be($"The document's header names no version: the {catalogVersion} its catalog's /Version names was taken.");
         using var rewritten = new PdfReader().Open(output.ToArray());
         (rewritten.Version?.Value).Should().Be(written, "a document is never written below the version its catalog declares");
@@ -148,7 +148,7 @@ public sealed class OutputVersionTests
         var result = document.Save(new MemoryStream());
 
         result.Version.Should().Be(PdfVersion.Create(written));
-        result.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(codes);
+        result.Diagnostics.Select(diagnostic => diagnostic.Code.Value).Should().Equal(codes);
     }
 
     [Fact]
@@ -190,7 +190,7 @@ public sealed class OutputVersionTests
 
         result.Version.Should().Be(PdfVersion.Pdf17);
         var raise = result.Diagnostics.Should().ContainSingle().Subject;
-        raise.Code.Should().Be(PdfDiagnosticCodes.WriteVersionRaised);
+        raise.Code.Should().Be(PdfDiagnosticCode.WriteVersionRaised);
         raise.Message.Should().Be("The version written was raised from 1.4 to 1.7: the developer extension ADBE of level 3 the catalog's /Extensions names, on base version 1.7, needs it.");
         Text(output).Should().Contain("/Extensions <</ADBE <</BaseVersion /1.7 /ExtensionLevel 3>>>>");
     }
@@ -242,8 +242,8 @@ public sealed class OutputVersionTests
         var result = document.Save(output);
 
         result.Version.Should().Be(PdfVersion.Create(written));
-        result.Diagnostics.Count(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteVersionRaised).Should().Be(written == "1.4" ? 0 : 1);
-        result.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteVersionUnknown, "a base version is not the version the document declares");
+        result.Diagnostics.Count(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteVersionRaised).Should().Be(written == "1.4" ? 0 : 1);
+        result.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteVersionUnknown, "a base version is not the version the document declares");
         using var rewritten = new PdfReader().Open(output.ToArray());
         rewritten.Catalog.GetDictionary(PdfName.Get("Extensions")).Should().NotBeNull("the entry is written as read, whatever it holds");
     }
@@ -289,7 +289,7 @@ public sealed class OutputVersionTests
         var result = document.Save(output);
 
         result.Version.Should().Be(PdfVersion.Pdf20);
-        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteVersionRaised).Which.Message.Should()
+        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteVersionRaised).Which.Message.Should()
             .Be($"The version written was raised from 1.7 to 2.0: the UTF-8 text string in object {reference.Id.Number} 0, which the caller set, needs it.");
     }
 

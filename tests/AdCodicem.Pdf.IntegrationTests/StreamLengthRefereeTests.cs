@@ -144,7 +144,7 @@ public class StreamLengthRefereeTests(RefereeContainer referee)
 
         foreach (var diagnostic in document.Diagnostics)
         {
-            if (diagnostic.Code == PdfDiagnosticCodes.StreamLengthInvalid && streams.TryGetValue(diagnostic.Position, out var stream))
+            if (diagnostic.Code == PdfDiagnosticCode.StreamLengthInvalid && streams.TryGetValue(diagnostic.Position, out var stream))
             {
                 found.Add((stream.Number, diagnostic.Position, stream.Length));
             }

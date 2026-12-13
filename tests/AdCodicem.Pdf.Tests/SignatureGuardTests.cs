@@ -47,7 +47,7 @@ public sealed class SignatureGuardTests
 
         var result = document.Save(output, Insisting);
 
-        result.Diagnostics.Should().ContainSingle(report => report.Code == PdfDiagnosticCodes.WriteSignatureInvalidated)
+        result.Diagnostics.Should().ContainSingle(report => report.Code == PdfDiagnosticCode.WriteSignatureInvalidated)
             .Which.Message.Should().Contain("DocMDP permission of the signature dictionary 5 0 R").And.Contain("as PdfSaveOptions.AllowInvalidatingSignatures allowed");
         using var written = new PdfReader().Open(output.ToArray());
         var signature = written.GetSignatures().Should().ContainSingle().Which;
@@ -67,7 +67,7 @@ public sealed class SignatureGuardTests
 
         var result = document.Save(output, Update);
 
-        result.Diagnostics.Should().NotContain(report => report.Code == PdfDiagnosticCodes.WriteSignatureInvalidated);
+        result.Diagnostics.Should().NotContain(report => report.Code == PdfDiagnosticCode.WriteSignatureInvalidated);
         using var written = new PdfReader().Open(output.ToArray());
         written.ClassifyChanges(written.GetSignatures()[0]).Verdict.Should().Be(PdfChangeVerdict.AllowedChanges);
     }
@@ -115,7 +115,7 @@ public sealed class SignatureGuardTests
 
         var result = document.Save(new MemoryStream(), Update);
 
-        result.Diagnostics.Should().NotContain(report => report.Code == PdfDiagnosticCodes.WriteSignatureInvalidated);
+        result.Diagnostics.Should().NotContain(report => report.Code == PdfDiagnosticCode.WriteSignatureInvalidated);
     }
 
     [Fact]
@@ -238,7 +238,7 @@ public sealed class SignatureGuardTests
 
         var result = document.Save(new MemoryStream(), Insisting);
 
-        result.Diagnostics.Should().ContainSingle(report => report.Code == PdfDiagnosticCodes.WriteSignatureInvalidated);
+        result.Diagnostics.Should().ContainSingle(report => report.Code == PdfDiagnosticCode.WriteSignatureInvalidated);
     }
 
     [Fact]
@@ -273,7 +273,7 @@ public sealed class SignatureGuardTests
         var result = document.Save(new MemoryStream(), Update, reports);
 
         reports.Reports.Should().NotContain(report => report.Stage == PdfProgressStage.Enumerating, "nothing is judged");
-        result.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCodes.WriteSignatureInvalidated);
+        result.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCode.WriteSignatureInvalidated);
     }
 
     [Fact]
@@ -288,7 +288,7 @@ public sealed class SignatureGuardTests
         var result = document.Save(output, Update with { Version = PdfOutputVersion.Pdf17 });
 
         output.ToArray().Should().Equal(signed);
-        result.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCodes.WriteSignatureInvalidated);
+        result.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCode.WriteSignatureInvalidated);
     }
 
     [Fact]
@@ -327,7 +327,7 @@ public sealed class SignatureGuardTests
 
         _ = document.WouldBreakSignatures(null, ref monitor);
 
-        document.Diagnostics.Should().Contain(report => report.Code == PdfDiagnosticCodes.LimitObject);
+        document.Diagnostics.Should().Contain(report => report.Code == PdfDiagnosticCode.LimitObject);
     }
 
     [Fact]
@@ -674,7 +674,7 @@ public sealed class SignatureGuardTests
     }
 
     private static bool ViewCutObject13(PdfDocument document) =>
-        document.Diagnostics.Any(report => report.Code == PdfDiagnosticCodes.LimitNestedLoads && report.Message.StartsWith("Object 13 ", StringComparison.Ordinal));
+        document.Diagnostics.Any(report => report.Code == PdfDiagnosticCode.LimitNestedLoads && report.Message.StartsWith("Object 13 ", StringComparison.Ordinal));
 
     /// <summary>The positive control of a test whose save is not refused: the font redefined in the same file is.</summary>
     private static void ShouldRefuseFont(byte[] file)
@@ -714,7 +714,7 @@ public sealed class SignatureGuardTests
 
         refusal.Message.Should().Contain("object 207 0 R").And.Contain("PdfReaderLimits.MaxObjectLength");
         var insisted = document.Save(new MemoryStream(), Insisting);
-        insisted.Diagnostics.Should().Contain(report => report.Code == PdfDiagnosticCodes.WriteSignatureInvalidated)
+        insisted.Diagnostics.Should().Contain(report => report.Code == PdfDiagnosticCode.WriteSignatureInvalidated)
             .Which.Message.Should().Contain("PdfReaderLimits.MaxObjectLength");
     }
 
@@ -730,7 +730,7 @@ public sealed class SignatureGuardTests
             .Should().Throw<PdfSignatureInvalidationException>().Which;
 
         refusal.Message.Should().Contain("field lock").And.NotContain("MaxObjectLength");
-        document.Save(new MemoryStream(), Insisting).Diagnostics.Should().Contain(report => report.Code == PdfDiagnosticCodes.WriteSignatureInvalidated)
+        document.Save(new MemoryStream(), Insisting).Diagnostics.Should().Contain(report => report.Code == PdfDiagnosticCode.WriteSignatureInvalidated)
             .Which.Message.Should().NotContain("MaxObjectLength");
     }
 
@@ -748,7 +748,7 @@ public sealed class SignatureGuardTests
 
         refusal.Permission.Should().Be(PdfSignaturePermissionKind.DocMdp);
         refusal.Message.Should().NotContain("MaxObjectLength");
-        document.Save(new MemoryStream(), Insisting).Diagnostics.Where(report => report.Code == PdfDiagnosticCodes.WriteSignatureInvalidated)
+        document.Save(new MemoryStream(), Insisting).Diagnostics.Where(report => report.Code == PdfDiagnosticCode.WriteSignatureInvalidated)
             .Should().ContainSingle().Which.Message.Should().NotContain("MaxObjectLength");
     }
 
@@ -790,7 +790,7 @@ public sealed class SignatureGuardTests
             .Should().Throw<PdfSignatureInvalidationException>().Which;
 
         refusal.Message.Should().Contain("object 150 0 R").And.NotContain("MaxObjectLength");
-        document.Diagnostics.Should().NotContain(report => report.Code == PdfDiagnosticCodes.LimitObject);
+        document.Diagnostics.Should().NotContain(report => report.Code == PdfDiagnosticCode.LimitObject);
     }
 
     /// <summary>

@@ -73,7 +73,7 @@ public class FileRuleTests
         var file = Encoding.Latin1.GetBytes(before).Concat(PdfTemplate.Build(PdfTemplate.Sound)).ToArray();
         using var document = new PdfReader().Open(file);
 
-        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.XRefOffsetAdjusted).Which.Message.Should().Be(
+        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.XRefOffsetAdjusted).Which.Message.Should().Be(
             $"The PDF header starts {count} into the file; offsets were shifted accordingly.");
         Single(new PdfValidator().Validate(document), PdfValidationRuleIds.FileHeaderOffset).Message.Should().Be(
             $"The PDF header starts {count} into the file instead of at its first byte.");
@@ -334,7 +334,7 @@ public class FileRuleTests
 
         document.WasRepaired.Should().BeFalse("what the table lost is looked for when it is asked for");
         document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(
-            PdfDiagnosticCodes.XRefSectionUnreadable, PdfDiagnosticCodes.TrailerRootRecovered);
+            PdfDiagnosticCode.XRefSectionUnreadable, PdfDiagnosticCode.TrailerRootRecovered);
         document.Diagnostics[0].Message.Should().Be(
             $"The cross-reference table startxref names at offset {PdfTemplate.OffsetOf(file, "xref")} was read only in part: its trailer keyword is followed by no dictionary; the rows read were kept, and what only the sections its trailer would name index is looked for by rebuilding the index.");
 
@@ -344,7 +344,7 @@ public class FileRuleTests
         var finding = Single(report, PdfValidationRuleIds.FileTrailerMalformed);
         finding.Severity.Should().Be(PdfValidationSeverity.Error);
         finding.Message.Should().Be($"The trailer keyword at offset {PdfTemplate.OffsetOf(file, "trailer")} is not followed by a dictionary.");
-        document.Diagnostics.Count(diagnostic => diagnostic.Code == PdfDiagnosticCodes.TrailerRootRecovered).Should().Be(1);
+        document.Diagnostics.Count(diagnostic => diagnostic.Code == PdfDiagnosticCode.TrailerRootRecovered).Should().Be(1);
     }
 
     [Theory]
@@ -372,7 +372,7 @@ public class FileRuleTests
 
         var report = new PdfValidator().Validate(document);
 
-        document.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCodes.SyntaxNumberOutOfRange).Select(entry => entry.Position)
+        document.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCode.SyntaxNumberOutOfRange).Select(entry => entry.Position)
             .Should().Equal(malformed ? [PdfTemplate.OffsetOf(file, "/Big 1") + 5] : Array.Empty<long>());
 
         if (malformed)
@@ -407,7 +407,7 @@ public class FileRuleTests
 
         var report = Validate(file);
 
-        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.SyntaxTruncatedObject)
+        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.SyntaxTruncatedObject)
             .Which.Position.Should().Be(PdfTemplate.OffsetOf(file, "(abc"));
         Single(report, PdfValidationRuleIds.FileTrailerMalformed).Message.Should().Be(
             $"The trailer at offset {PdfTemplate.OffsetOf(file, "trailer")} is not a well-formed dictionary: the reader read it despite syntax errors.");
@@ -460,7 +460,7 @@ public class FileRuleTests
 
         var report = new PdfValidator().Validate(document);
 
-        document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCodes.LimitTrailer, PdfDiagnosticCodes.SyntaxUnexpectedToken);
+        document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCode.LimitTrailer, PdfDiagnosticCode.SyntaxUnexpectedToken);
         report.Findings.Select(finding => finding.RuleId).Should().Contain(PdfValidationRuleIds.FileTrailerMalformed);
     }
 
@@ -576,7 +576,7 @@ public class FileRuleTests
         var report = new PdfValidator().Validate(document);
 
         document.WasRepaired.Should().BeTrue();
-        document.Diagnostics.Contains(PdfDiagnosticCodes.TrailerRootRecovered).Should().BeFalse();
+        document.Diagnostics.Contains(PdfDiagnosticCode.TrailerRootRecovered).Should().BeFalse();
         Single(report, PdfValidationRuleIds.FileRootInvalid).Message.Should().Be(
             "The trailer's /Root names object 9 0, which read as null through the cross-reference chain. No object the reader could read is a catalog.");
         Single(report, PdfValidationRuleIds.XRefEntryBroken).Location.Object.Should().Be(new PdfObjectId(1));
@@ -595,7 +595,7 @@ public class FileRuleTests
 
         document.WasRepaired.Should().BeTrue();
         document.Trailer.GetRaw(PdfName.Root).Should().BeOfType<PdfReference>().Which.Id.Should().Be(new PdfObjectId(1));
-        document.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCodes.TrailerRootRecovered).Should().ContainSingle();
+        document.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCode.TrailerRootRecovered).Should().ContainSingle();
     }
 
     private const string Outlines = """
@@ -745,7 +745,7 @@ public class FileRuleTests
 
         var report = new PdfValidator().Validate(document);
 
-        document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitTrailer);
+        document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitTrailer);
         report.Findings.Select(finding => finding.RuleId).Where(id => id is PdfValidationRuleIds.FileRootDirect or PdfValidationRuleIds.FileRootInvalid)
             .Should().Equal(rules.Split(' ', StringSplitOptions.RemoveEmptyEntries));
     }
@@ -942,7 +942,7 @@ public class FileRuleTests
         document.Reader.HasCatalog.Should().BeFalse();
         document.Reader.ObjectsLeftOutByGuard.Should().Be(!member, "a regular object a guard cut may be an object stream past the cut; a member is none");
         report.Contains(PdfValidationRuleIds.FileRootInvalid).Should().BeFalse(string.Join("; ", report.Findings));
-        document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code.StartsWith("limit.", StringComparison.Ordinal));
+        document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code.Value.StartsWith("limit.", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -1002,7 +1002,7 @@ public class FileRuleTests
         document.WasRepaired.Should().BeTrue();
         document.Reader.Structure.ChainRead.Should().BeTrue();
         document.Reader.HasCatalog.Should().BeFalse();
-        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitTrailer);
+        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitTrailer);
         Single(report, PdfValidationRuleIds.FileRootInvalid).Message.Should().Be(
             "The trailer has no /Root. The reader rebuilt the index, whose trailer lacks /Root where one of the reader's limits cut the dictionary of a cross-reference stream it merged, which may give it past the cut; the reader looks for no catalog in its place.");
     }
@@ -1054,7 +1054,7 @@ public class FileRuleTests
         report.Findings.Should().BeEmpty("what the catalog lacks may lie past the cut");
         document.Catalog.Required().GetRaw(PdfName.Type).Should().BeNull();
         document.Reader.Structure.RootCutByGuard.Should().BeTrue();
-        document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCodes.LimitObject);
+        document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCode.LimitObject);
     }
 
     [Fact]

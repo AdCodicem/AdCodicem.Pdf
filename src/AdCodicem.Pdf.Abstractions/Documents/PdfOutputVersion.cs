@@ -4,7 +4,7 @@ namespace AdCodicem.Pdf.Documents;
 /// <remarks>
 /// The version written is the later of the one chosen and the minimum the document needs: a document is never written below
 /// the version it declares, nor below what its features need, each raise reported as
-/// <see cref="Diagnostics.PdfDiagnosticCodes.WriteVersionRaised"/> (ADR 40).
+/// <see cref="Diagnostics.PdfDiagnosticCode.WriteVersionRaised"/> (ADR 40).
 /// </remarks>
 public enum PdfOutputVersion
 {

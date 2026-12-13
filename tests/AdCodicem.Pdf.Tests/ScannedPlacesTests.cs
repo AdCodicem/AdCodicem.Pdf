@@ -1181,7 +1181,7 @@ public class ScannedPlacesTests
 
         Encoding.Latin1.GetString(file.Bytes).IndexOf("trailer", StringComparison.Ordinal).Should().Be(at);
         document.WasRepaired.Should().BeTrue();
-        document.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCodes.TrailerRootRecovered);
+        document.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCode.TrailerRootRecovered);
         document.Trailer.GetRaw(PdfName.Info).Should().BeOfType<PdfReference>().Which.Id.Should().Be(new PdfObjectId(3));
         document.Trailer.ContainsKey(PdfName.ID).Should().BeTrue();
         memo.Count.Should().Be(4);
@@ -1434,7 +1434,7 @@ public class ScannedPlacesTests
 
         replayed.WasRepaired.Should().BeTrue();
         replayed.Diagnostics.Should().Equal(scanned.Diagnostics);
-        replayed.Diagnostics.Should().Contain(entry => entry.Code == PdfDiagnosticCodes.ObjectRedefined);
+        replayed.Diagnostics.Should().Contain(entry => entry.Code == PdfDiagnosticCode.ObjectRedefined);
         Entries(replayed).Should().Equal(Entries(scanned));
         replayed.GetObject(new PdfObjectId(3)).AsText().Should().Be("three, updated");
         scanning.Should().BeGreaterThanOrEqualTo(replaying + file.Length, "the rebuild that takes the memo scans nothing");
@@ -1470,7 +1470,7 @@ public class ScannedPlacesTests
         replayed.GetObject(new PdfObjectId(3)).AsText().Should().Be("three");
         scanned.GetObject(new PdfObjectId(3)).AsText().Should().Be("three");
         replayed.Diagnostics.Should().Equal(scanned.Diagnostics);
-        replayed.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.ObjectRedefined)
+        replayed.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.ObjectRedefined)
             .Which.Message.Should().EndWith("but for one that holds no value, which leaves the definition before it kept, as one of object 3 does.");
     }
 
@@ -1505,7 +1505,7 @@ public class ScannedPlacesTests
 
         document.WasRepaired.Should().BeTrue();
         document.GetObject(new PdfObjectId(3)).AsText().Should().Be("three");
-        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.ObjectRedefined)
+        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.ObjectRedefined)
             .Which.Message.Should().EndWith("as one of object 3 does.");
     }
 
@@ -1575,7 +1575,7 @@ public class ScannedPlacesTests
         using var document = new PdfReader().Open(source, ownsSource: true);
 
         document.GetObject(new PdfObjectId(20)).AsText().Should().Be("from-late");
-        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.ObjectRedefined)
+        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.ObjectRedefined)
             .Which.Message.Should().NotContain("holds no value");
     }
 
@@ -1635,7 +1635,7 @@ public class ScannedPlacesTests
         last.Should().Be(Piece - 20);
         document.WasRepaired.Should().BeTrue();
         document.GetObject(new PdfObjectId(3)).AsText().Should().Be("three");
-        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.ObjectRedefined)
+        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.ObjectRedefined)
             .Which.Message.Should().EndWith("as one of object 3 does.");
     }
 
@@ -1755,7 +1755,7 @@ public class ScannedPlacesTests
 
         document.WasRepaired.Should().BeTrue();
         document.GetObject(new PdfObjectId(3)).AsText().Should().Be("newest");
-        document.Diagnostics.Should().NotContain(entry => entry.Code.StartsWith("limit.", StringComparison.Ordinal));
+        document.Diagnostics.Should().NotContain(entry => entry.Code.Value.StartsWith("limit.", StringComparison.Ordinal));
         (made ?? memo).Should().BeSameAs(memo);
         memo.IsWhole.Should().BeFalse();
         memo.Count.Should().Be(8);
@@ -1769,7 +1769,7 @@ public class ScannedPlacesTests
         document.Reader.ReachScanMemoBound([definitions[5], definitions[6]]);
         document.Reader.ReachScanMemoBound([definitions[6]]);
 
-        var report = document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.LimitIndexEntries).Which;
+        var report = document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.LimitIndexEntries).Which;
         report.Position.Should().Be(definitions[6]);
         report.Message.Should().Be(
             "The scan for objects recorded 8 object headers and keywords; those past them were not recorded. Raise PdfReaderLimits.MaxIndexEntries to read past it.");
@@ -1843,7 +1843,7 @@ public class ScannedPlacesTests
 
         document.WasRepaired.Should().BeTrue();
         document.GetObject(new PdfObjectId(3)).AsText().Should().Be("third");
-        document.Diagnostics.Should().NotContain(entry => entry.Code.StartsWith("limit.", StringComparison.Ordinal));
+        document.Diagnostics.Should().NotContain(entry => entry.Code.Value.StartsWith("limit.", StringComparison.Ordinal));
         document.Reader.GetScanMemo().IsWhole.Should().BeFalse();
     }
 
@@ -1873,7 +1873,7 @@ public class ScannedPlacesTests
 
         memo.FullAt.Should().Be(sixth);
         document.WasRepaired.Should().BeTrue();
-        var reports = document.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCodes.LimitIndexEntries).ToList();
+        var reports = document.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCode.LimitIndexEntries).ToList();
         reports.Select(entry => entry.Position).Should().Equal(sixth, sixth);
         reports[0].Message.Should().StartWith("The index reached 5 entries;");
         reports[1].Message.Should().StartWith("The scan for objects recorded 5 object headers and keywords;");
@@ -1927,7 +1927,7 @@ public class ScannedPlacesTests
 
         document.GetObject(new PdfObjectId(5)).AsText().Should().Be("five");
         document.WasRepaired.Should().BeFalse();
-        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.LimitIndexEntries).Which.Position.Should().Be(0);
+        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.LimitIndexEntries).Which.Position.Should().Be(0);
 
         document.GetObject(new PdfObjectId(4)).Should().BeOfType<PdfNull>();
 
@@ -2041,8 +2041,8 @@ public class ScannedPlacesTests
 
         document.GetObject(new PdfObjectId(4)).AsText().Should().Be("four");
         var memo = document.Reader.GetScanMemo();
-        var adjusted = (PdfDiagnosticCodes.XRefOffsetAdjusted, row - 5);
-        IEnumerable<(string, long)> reported = boundReached ? [(PdfDiagnosticCodes.LimitIndexEntries, memo.FullAt), adjusted] : [adjusted];
+        var adjusted = (PdfDiagnosticCode.XRefOffsetAdjusted, row - 5);
+        IEnumerable<(PdfDiagnosticCode, long)> reported = boundReached ? [(PdfDiagnosticCode.LimitIndexEntries, memo.FullAt), adjusted] : [adjusted];
 
         if (glued)
         {
@@ -2101,7 +2101,7 @@ public class ScannedPlacesTests
         var memo = document.Reader.GetScanMemo();
         IEnumerable<long> reported = outside == "the entry after object 4's" && !throwOnLimit ? [memo.FullAt] : [];
         (document.WasRepaired, memo.IsPastBound(four)).Should().Be((true, true));
-        document.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCodes.LimitIndexEntries).Select(entry => entry.Position).Should().Equal(reported);
+        document.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCode.LimitIndexEntries).Select(entry => entry.Position).Should().Equal(reported);
         var finding = report.Findings.Should().ContainSingle(finding => finding.Location.Object == new PdfObjectId(4)).Which;
         (finding.RuleId, finding.Location).Should().Be(
             (PdfValidationRuleIds.XRefEntryUnconfirmed, PdfValidationLocation.OfObject(new PdfObjectId(4), rows[4])));
@@ -2187,7 +2187,7 @@ public class ScannedPlacesTests
         (served, document.WasRepaired).Should().Be(("four", false));
         (memo.IsWhole, four >= memo.WholeUntil, memo.IsPastBound(four)).Should().Be((false, true, false));
         (memo.FullAt < four).Should().Be(boundFirst);
-        document.Diagnostics.Select(entry => (entry.Code, entry.Position)).Should().Equal((PdfDiagnosticCodes.XRefOffsetAdjusted, four));
+        document.Diagnostics.Select(entry => (entry.Code, entry.Position)).Should().Equal((PdfDiagnosticCode.XRefOffsetAdjusted, four));
         var finding = new PdfValidator().Validate(document).Findings.Should().ContainSingle(finding => finding.Location.Object == new PdfObjectId(4)).Which;
         (finding.RuleId, finding.Severity).Should().Be((PdfValidationRuleIds.XRefEntryUnconfirmed, PdfValidationSeverity.Error));
         finding.Message.Should().EndWith("it lies past the last object its scan for objects passed before where a source's data ends, short of the length it gives, or, where that data ended while the scan awaited the object of a stream's indirect /Length, past that stream's data's start.");
@@ -2224,7 +2224,7 @@ public class ScannedPlacesTests
         var memo = document.Reader.GetScanMemo();
         IEnumerable<long> reported = throwOnLimit ? [] : [memo.FullAt];
         (document.WasRepaired, memo.IsPastBound(four)).Should().Be((true, true));
-        document.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCodes.LimitIndexEntries).Select(entry => entry.Position).Should().Equal(reported);
+        document.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCode.LimitIndexEntries).Select(entry => entry.Position).Should().Equal(reported);
         var finding = report.Findings.Should().ContainSingle(finding => finding.Location.Object == new PdfObjectId(4)).Which;
         finding.RuleId.Should().Be(PdfValidationRuleIds.XRefEntryUnconfirmed);
         finding.Message.Should().EndWith("it lies past the places its scan for objects records within PdfReaderLimits.MaxIndexEntries, or, where the scan reached that bound while it awaited the object of a stream's indirect /Length, past that stream's data's start. Raising the limit lets it tell.");
@@ -2548,7 +2548,7 @@ public class ScannedPlacesTests
 
         header.Should().Be(Cap - before);
         (four, five, document.WasRepaired).Should().Be(("four", "five", false));
-        document.Diagnostics.Select(entry => (entry.Code, entry.Position)).Should().Equal((PdfDiagnosticCodes.XRefOffsetAdjusted, header));
+        document.Diagnostics.Select(entry => (entry.Code, entry.Position)).Should().Equal((PdfDiagnosticCode.XRefOffsetAdjusted, header));
         memo.IsWhole.Should().BeTrue();
         memo.WholeUntil.Should().BeInRange(rows[3] + 1, header);
         memo.TryGetHeaderAt(rows[3], out _).Should().BeTrue();
@@ -3605,8 +3605,8 @@ public class ScannedPlacesTests
 
         served.Should().Be("six");
         document.WasRepaired.Should().BeTrue();
-        document.Diagnostics.Should().Contain(entry => entry.Code == PdfDiagnosticCodes.XRefRebuilt);
-        document.Diagnostics.Any(entry => entry.Code == PdfDiagnosticCodes.XRefOffsetAdjusted && entry.Position == six).Should().Be(!rebuildFirst);
+        document.Diagnostics.Should().Contain(entry => entry.Code == PdfDiagnosticCode.XRefRebuilt);
+        document.Diagnostics.Any(entry => entry.Code == PdfDiagnosticCode.XRefOffsetAdjusted && entry.Position == six).Should().Be(!rebuildFirst);
         document.GetObject(new PdfObjectId(5)).Should().BeSameAs(PdfNull.Instance);
         document.Reader.Index.TryGet(5, out _).Should().BeFalse();
         document.Reader.Index.TryGet(6, out var entry).Should().BeTrue();
@@ -3630,8 +3630,8 @@ public class ScannedPlacesTests
         whole.Reader.GetScanMemo().IsWhole.Should().BeTrue();
         whole.Reader.ReachScanMemoBound([0, long.MaxValue]);
 
-        unmade.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCodes.LimitIndexEntries);
-        whole.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCodes.LimitIndexEntries);
+        unmade.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCode.LimitIndexEntries);
+        whole.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCode.LimitIndexEntries);
     }
 
     [Fact]

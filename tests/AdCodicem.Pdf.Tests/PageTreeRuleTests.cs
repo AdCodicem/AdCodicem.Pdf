@@ -1433,7 +1433,7 @@ public class PageTreeRuleTests
         using var document = new PdfReader(CutAt(128)).Open(file);
 
         new PdfValidator().Validate(document).Findings.Should().BeEmpty("what lies past the cut is the limit's, not the file's");
-        document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitObject);
+        document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitObject);
         PageTreeWalk.Run(document).Partial.Should().BeTrue();
     }
 
@@ -2579,7 +2579,7 @@ public class PageTreeRuleTests
 
         var report = new PdfValidator().Validate(document);
 
-        document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitObject);
+        document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitObject);
         report.Findings.Should().NotContain(
             finding => finding.RuleId.StartsWith("page-tree.", StringComparison.Ordinal) || finding.RuleId == PdfValidationRuleIds.ObjectKeyMissing,
             string.Join("; ", report.Findings));
@@ -2624,7 +2624,7 @@ public class PageTreeRuleTests
 
         var report = new PdfValidator().Validate(document);
 
-        document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitObject);
+        document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitObject);
         report.Findings.Should().NotContain(
             finding => finding.RuleId.StartsWith("page-tree.", StringComparison.Ordinal) ||
                 finding.RuleId == PdfValidationRuleIds.ObjectKeyMissing || finding.RuleId == PdfValidationRuleIds.ObjectValueTypeWrong,
@@ -2980,7 +2980,7 @@ public class PageTreeRuleTests
 
         var report = new PdfValidator().Validate(document);
 
-        document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitTrailer);
+        document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitTrailer);
         // The catalog is written in the trailer, which file.root-direct says whatever the cut: the trailer's start shows it.
         report.Findings.Select(finding => finding.RuleId).Should().Equal(
             [PdfValidationRuleIds.FileRootDirect, PdfValidationRuleIds.XRefCheckedInPart], string.Join("; ", report.Findings));

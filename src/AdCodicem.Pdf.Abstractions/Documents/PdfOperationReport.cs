@@ -2,7 +2,7 @@ namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
 /// What an operation on existing documents changed beyond what was asked of it: each reference it dropped, each name it
-/// renamed, each structure it could not carry, as entries with stable codes (<see cref="PdfOperationCodes"/>). The one
+/// renamed, each structure it could not carry, as entries with stable codes (<see cref="PdfOperationCode"/>). The one
 /// report every such operation returns (ADR 63): a save of page edits (<see cref="PdfSaveResult.Report"/>), and later an
 /// assembly.
 /// </summary>
@@ -38,15 +38,15 @@ public sealed class PdfOperationReport
     public bool IsEmpty => _entries.Length == 0;
 
     /// <summary>Counts the entries of code <paramref name="code"/>.</summary>
-    /// <param name="code">A code of <see cref="PdfOperationCodes"/>.</param>
+    /// <param name="code">A code of <see cref="PdfOperationCode"/>.</param>
     /// <returns>How many entries carry it.</returns>
-    public int Count(string code)
+    public int Count(PdfOperationCode code)
     {
         var count = 0;
 
         foreach (var entry in _entries)
         {
-            if (string.Equals(entry.Code, code, StringComparison.Ordinal))
+            if (entry.Code == code)
             {
                 count++;
             }
@@ -56,7 +56,7 @@ public sealed class PdfOperationReport
     }
 
     /// <summary>Determines whether an entry carries code <paramref name="code"/>.</summary>
-    /// <param name="code">A code of <see cref="PdfOperationCodes"/>.</param>
+    /// <param name="code">A code of <see cref="PdfOperationCode"/>.</param>
     /// <returns>Whether one does.</returns>
-    public bool Contains(string code) => Count(code) > 0;
+    public bool Contains(PdfOperationCode code) => Count(code) > 0;
 }

@@ -622,7 +622,7 @@ public class FilterDamageTests
 
             return holds
                 ? decoded.AsSpan().SequenceEqual(plain) && codes.Length == 0
-                : plain.AsSpan().StartsWith(decoded) && codes.SequenceEqual([PdfDiagnosticCodes.LimitDecodedStream]);
+                : plain.AsSpan().StartsWith(decoded) && codes.SequenceEqual([PdfDiagnosticCode.LimitDecodedStream]);
         }));
     }
 
@@ -639,7 +639,7 @@ public class FilterDamageTests
         var decoded = DecodeWithin(data, bound, diagnostics);
 
         decoded.Length.Should().Be(bound);
-        diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCodes.LimitDecodedStream);
+        diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCode.LimitDecodedStream);
     }
 
     [Theory]
@@ -653,7 +653,7 @@ public class FilterDamageTests
         var thrown = FluentActions.Invoking(() => DecodeWithin(data, bound, diagnostics, throwOnLimit: true))
             .Should().Throw<PdfLimitExceededException>().Which;
 
-        thrown.Code.Should().Be(PdfDiagnosticCodes.LimitDecodedStream);
+        thrown.Code.Should().Be(PdfDiagnosticCode.LimitDecodedStream);
         diagnostics.Should().BeEmpty();
     }
 
@@ -690,7 +690,7 @@ public class FilterDamageTests
         var excess = allocated - least;
 
         decoded.Length.Should().Be(Length);
-        diagnostics.Select(d => d.Code).Should().NotContain(PdfDiagnosticCodes.LimitDecodedStream);
+        diagnostics.Select(d => d.Code).Should().NotContain(PdfDiagnosticCode.LimitDecodedStream);
         excess.Should().BeLessThan(damage == "sound" ? 1024 : 16 * 1024);
     }
 
@@ -770,7 +770,7 @@ public class FilterDamageTests
         var fitting = DecodeWithin(cut, decodedLength, atIt);
 
         bounded.Length.Should().Be(decodedLength - 1);
-        belowIt.Select(d => d.Code).Should().Equal(PdfDiagnosticCodes.LimitDecodedStream);
+        belowIt.Select(d => d.Code).Should().Equal(PdfDiagnosticCode.LimitDecodedStream);
         fitting.Length.Should().Be(decodedLength);
         Describe(atIt).Should().Be(Report(PdfDiagnosticSeverity.Warning, TailLost));
     }
@@ -1068,7 +1068,7 @@ public class FilterDamageTests
         var decoded = new PdfStream(dictionary, PdfStreamData.FromMemory(Compress(rows, CompressionLevel.Optimal))).Decode(diagnostics);
 
         decoded.ToArray().Should().Equal(rows);
-        diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCodes.FilterFailed);
+        diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCode.FilterFailed);
     }
 
     [Theory]
@@ -1111,7 +1111,7 @@ public class FilterDamageTests
         Encoding.ASCII.GetString(decoded.Span).Should().Be(expected);
         var report = diagnostics.Should().ContainSingle().Which;
         report.Severity.Should().Be(severity);
-        report.Code.Should().Be(PdfDiagnosticCodes.FilterFailed);
+        report.Code.Should().Be(PdfDiagnosticCode.FilterFailed);
         report.Message.Should().Be(message);
     }
 
@@ -1181,7 +1181,7 @@ public class FilterDamageTests
         Encoding.ASCII.GetString(decoded.Span).Should().Be(expected);
         var report = diagnostics.Should().ContainSingle().Which;
         report.Severity.Should().Be(PdfDiagnosticSeverity.Warning);
-        report.Code.Should().Be(PdfDiagnosticCodes.FilterFailed);
+        report.Code.Should().Be(PdfDiagnosticCode.FilterFailed);
         report.Message.Should().Be(message);
     }
 
@@ -1222,7 +1222,7 @@ public class FilterDamageTests
         Encoding.ASCII.GetString(decoded.Span).Should().Be(expected);
         var report = diagnostics.Should().ContainSingle().Which;
         report.Severity.Should().Be(severity);
-        report.Code.Should().Be(PdfDiagnosticCodes.FilterFailed);
+        report.Code.Should().Be(PdfDiagnosticCode.FilterFailed);
         report.Message.Should().Be(message);
     }
 
@@ -1253,7 +1253,7 @@ public class FilterDamageTests
         Convert.ToHexString(decoded.Span).Should().Be(expected);
         var report = diagnostics.Should().ContainSingle().Which;
         report.Severity.Should().Be(severity);
-        report.Code.Should().Be(PdfDiagnosticCodes.FilterFailed);
+        report.Code.Should().Be(PdfDiagnosticCode.FilterFailed);
         report.Message.Should().Be(message);
     }
 
@@ -1301,7 +1301,7 @@ public class FilterDamageTests
         var decoded = DecodeChainWithin(Convert.FromHexString(encoded[4..]), bound, diagnostics, PdfName.Get(filter));
 
         Encoding.ASCII.GetString(decoded.Span).Should().Be(expected);
-        diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCodes.LimitDecodedStream);
+        diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCode.LimitDecodedStream);
     }
 
     [Theory]
@@ -1333,8 +1333,8 @@ public class FilterDamageTests
             // The guard is reported once in the document's diagnostics, as the reader reads the data, and in the caller's own,
             // as decoding meets the cut.
             expected = [PdfDiagnosticCodes.LimitStreamLength];
-            document.Diagnostics.Select(d => d.Code).Should().Equal(expected);
-            diagnostics.Select(d => d.Code).Should().Equal(expected);
+            document.Diagnostics.Select(d => d.Code.Value).Should().Equal(expected);
+            diagnostics.Select(d => d.Code.Value).Should().Equal(expected);
             return;
         }
 
@@ -1343,7 +1343,7 @@ public class FilterDamageTests
             : DecodeChainWithin(Encoding.ASCII.GetBytes(Encoded[..^1]), 10, diagnostics, PdfName.ASCII85Decode);
 
         Encoding.ASCII.GetString(decoded.Span).Should().Be(cut == "filter before" ? "Hello World" : "Hello Worl");
-        diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCodes.LimitDecodedStream);
+        diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCode.LimitDecodedStream);
     }
 
     [Theory]
@@ -1361,7 +1361,7 @@ public class FilterDamageTests
         var decoded = DecodeChainWithin(Encoding.ASCII.GetBytes(encoded), bound, diagnostics, PdfName.Get(filter));
 
         Convert.ToHexString(decoded.Span).Should().Be(expected);
-        diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCodes.FilterFailed, PdfDiagnosticCodes.LimitDecodedStream);
+        diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCode.FilterFailed, PdfDiagnosticCode.LimitDecodedStream);
         diagnostics[0].Message.Should().Be(message);
     }
 
@@ -1387,7 +1387,7 @@ public class FilterDamageTests
         var decoded = DecodeChainWithin(unmarked, 100, diagnostics, PdfName.Get(filter));
 
         decoded.ToArray().Should().Equal(plain.AsSpan(0, 100).ToArray());
-        diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCodes.LimitDecodedStream);
+        diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCode.LimitDecodedStream);
     }
 
     [Theory]
@@ -1425,7 +1425,7 @@ public class FilterDamageTests
         string[] expected = stray && filter == "ASCII85Decode"
             ? [PdfDiagnosticCodes.LimitStreamLength, PdfDiagnosticCodes.FilterFailed]
             : [PdfDiagnosticCodes.LimitStreamLength];
-        document.Diagnostics.Select(d => d.Code).Should().Equal(expected);
+        document.Diagnostics.Select(d => d.Code.Value).Should().Equal(expected);
     }
 
     /// <summary>Damaged data a producer wrote whole, with a /Length that matches it: each report, its severity and message.</summary>
@@ -1449,11 +1449,11 @@ public class FilterDamageTests
         var corrupt = CorruptAfter(plain, out var faultAt);
         var (filter, data, code, severity, message) = damage switch
         {
-            "tail" => ("/FlateDecode", compressed.AsSpan(0, compressed.Length / 2).ToArray(), PdfDiagnosticCodes.FilterFailed, PdfDiagnosticSeverity.Warning, TailLost),
-            "checksum" => ("/FlateDecode", compressed.AsSpan(0, compressed.Length - ChecksumLength).ToArray(), PdfDiagnosticCodes.FilterFailed, PdfDiagnosticSeverity.Repair, ChecksumMissing),
-            "wrong checksum" => ("/FlateDecode", WithWrongChecksum(compressed), PdfDiagnosticCodes.FilterChecksumMismatch, PdfDiagnosticSeverity.Warning, ChecksumMismatch(plain.Length)),
-            "corrupt" => ("/FlateDecode", corrupt, PdfDiagnosticCodes.FilterFailed, PdfDiagnosticSeverity.Warning, CorruptAt(faultAt, corrupt.Length, plain.Length)),
-            _ => ("/LZWDecode", NineBitCodes(256, 'A', 'B', 300, 257), PdfDiagnosticCodes.FilterFailed, PdfDiagnosticSeverity.Warning, LzwUndefined(300)),
+            "tail" => ("/FlateDecode", compressed.AsSpan(0, compressed.Length / 2).ToArray(), PdfDiagnosticCode.FilterFailed, PdfDiagnosticSeverity.Warning, TailLost),
+            "checksum" => ("/FlateDecode", compressed.AsSpan(0, compressed.Length - ChecksumLength).ToArray(), PdfDiagnosticCode.FilterFailed, PdfDiagnosticSeverity.Repair, ChecksumMissing),
+            "wrong checksum" => ("/FlateDecode", WithWrongChecksum(compressed), PdfDiagnosticCode.FilterChecksumMismatch, PdfDiagnosticSeverity.Warning, ChecksumMismatch(plain.Length)),
+            "corrupt" => ("/FlateDecode", corrupt, PdfDiagnosticCode.FilterFailed, PdfDiagnosticSeverity.Warning, CorruptAt(faultAt, corrupt.Length, plain.Length)),
+            _ => ("/LZWDecode", NineBitCodes(256, 'A', 'B', 300, 257), PdfDiagnosticCode.FilterFailed, PdfDiagnosticSeverity.Warning, LzwUndefined(300)),
         };
         var hex = Convert.ToHexString(data) + ">";
         var file = new TestPdfBuilder()
@@ -1539,7 +1539,7 @@ public class FilterDamageTests
         var decoded = document.GetObject(new PdfObjectId(3)).AsStream().Required().Decode(document.Diagnostics);
 
         decoded.ToArray().Should().Equal(plain);
-        document.Diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCodes.LimitStreamLength, PdfDiagnosticCodes.FilterFailed);
+        document.Diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCode.LimitStreamLength, PdfDiagnosticCode.FilterFailed);
         document.Diagnostics[^1].Message.Should().Be(CorruptInThePartRead(faultAt, plain.Length));
     }
 
@@ -1562,7 +1562,7 @@ public class FilterDamageTests
         cut.GetObject(new PdfObjectId(3)).AsStream().Required().Decode(cut.Diagnostics);
         whole.GetObject(new PdfObjectId(3)).AsStream().Required().Decode(whole.Diagnostics).Length.Should().Be(100_000);
 
-        cut.Diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCodes.LimitStreamLength);
+        cut.Diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCode.LimitStreamLength);
         whole.Diagnostics.Should().BeEmpty();
     }
 
@@ -1599,7 +1599,7 @@ public class FilterDamageTests
         document.GetObject(new PdfObjectId(3)).AsStream().Required().Decode();
 
         document.Diagnostics.Select(d => d.Code).Should().Equal(
-            limit == "MaxObjectLength" ? PdfDiagnosticCodes.LimitObject : PdfDiagnosticCodes.LimitStreamLength, PdfDiagnosticCodes.FilterFailed);
+            limit == "MaxObjectLength" ? PdfDiagnosticCode.LimitObject : PdfDiagnosticCode.LimitStreamLength, PdfDiagnosticCode.FilterFailed);
         document.Diagnostics[^1].Severity.Should().Be(PdfDiagnosticSeverity.Warning);
         document.Diagnostics[^1].Message.Should().Be(message);
     }
@@ -1625,7 +1625,7 @@ public class FilterDamageTests
         var decoded = DecodeChainWithin(Encode(zlib, first), bound, diagnostics, PdfName.Get(first), PdfName.FlateDecode);
 
         decoded.ToArray().Should().Equal(plain.AsSpan(0, kept).ToArray());
-        diagnostics.Select(d => d.Code).Should().Equal(bound < zlib.Length ? [PdfDiagnosticCodes.LimitDecodedStream] : []);
+        diagnostics.Select(d => d.Code).Should().Equal(bound < zlib.Length ? [PdfDiagnosticCode.LimitDecodedStream] : []);
     }
 
     [Fact]
@@ -1642,7 +1642,7 @@ public class FilterDamageTests
         var decoded = DecodeChainWithin(Encode(data, "ASCIIHexDecode"), bound, diagnostics, PdfName.ASCIIHexDecode, PdfName.FlateDecode);
 
         decoded.ToArray().Should().Equal(prefix);
-        diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCodes.LimitDecodedStream, PdfDiagnosticCodes.FilterFailed);
+        diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCode.LimitDecodedStream, PdfDiagnosticCode.FilterFailed);
         diagnostics[1].Message.Should().Be(CorruptInThePartRead(faultAt, prefix.Length));
     }
 
@@ -1658,7 +1658,7 @@ public class FilterDamageTests
         var decoded = DecodeChainWithin(Encode([.. zlib, .. new byte[2_000]], "ASCIIHexDecode"), bound, diagnostics, PdfName.ASCIIHexDecode, PdfName.FlateDecode);
 
         decoded.ToArray().Should().Equal(plain);
-        diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCodes.LimitDecodedStream, PdfDiagnosticCodes.FilterChecksumMismatch);
+        diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCode.LimitDecodedStream, PdfDiagnosticCode.FilterChecksumMismatch);
     }
 
     [Theory]
@@ -1676,7 +1676,7 @@ public class FilterDamageTests
         var decoded = DecodeChainWithin(Encode(Encoding.ASCII.GetBytes(encoded), "RunLengthDecode"), bound, diagnostics, PdfName.RunLengthDecode, PdfName.Get(second));
 
         Encoding.ASCII.GetString(decoded.Span).Should().Be(expected);
-        diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCodes.LimitDecodedStream);
+        diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCode.LimitDecodedStream);
     }
 
     [Theory]
@@ -1703,7 +1703,7 @@ public class FilterDamageTests
 
         var whole = filter == "ASCIIHexDecode" ? characters / 2 : characters / 5 * 4;
         decoded.ToArray().Should().Equal(plain.AsSpan(0, whole).ToArray());
-        document.Diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCodes.LimitStreamLength);
+        document.Diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCode.LimitStreamLength);
     }
 
     [Theory]
@@ -1725,7 +1725,7 @@ public class FilterDamageTests
         var decoded = document.GetObject(new PdfObjectId(3)).AsStream().Required().Decode(document.Diagnostics);
 
         Encoding.ASCII.GetString(decoded.Span).Should().Be(expected);
-        document.Diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCodes.LimitStreamLength);
+        document.Diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCode.LimitStreamLength);
     }
 
     [Fact]
@@ -1760,7 +1760,7 @@ public class FilterDamageTests
             var expected = Enumerable.Range(0, bound).Where(at => at % 5 != 0).Select(at => (byte)(((at / 5) + 1) * (at % 5))).ToArray();
 
             if (!output.SequenceEqual(expected) ||
-                !diagnostics.Select(d => d.Code).SequenceEqual(bound < 50 ? [PdfDiagnosticCodes.LimitDecodedStream] : []))
+                !diagnostics.Select(d => d.Code).SequenceEqual(bound < 50 ? [PdfDiagnosticCode.LimitDecodedStream] : []))
             {
                 failures.Add($"bound {bound}: [{string.Join(",", output)}], [{string.Join(";", diagnostics.Select(d => d.Code))}]");
             }
@@ -1789,7 +1789,7 @@ public class FilterDamageTests
         var decoded = document.GetObject(new PdfObjectId(3)).AsStream().Required().Decode(document.Diagnostics);
 
         decoded.Length.Should().Be(993);
-        document.Diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCodes.LimitDecodedStream);
+        document.Diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCode.LimitDecodedStream);
     }
 
     [Theory]
@@ -1815,7 +1815,7 @@ public class FilterDamageTests
         var decoded = document.GetObject(new PdfObjectId(3)).AsStream().Required().Decode(document.Diagnostics);
 
         decoded.Length.Should().Be(ContentStream(200).Length);
-        document.Diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCodes.LimitStreamLength);
+        document.Diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCode.LimitStreamLength);
     }
 
     [Theory]

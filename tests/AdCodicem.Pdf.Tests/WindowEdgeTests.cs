@@ -362,7 +362,7 @@ public class WindowEdgeTests
 
         document.GetObject(new PdfObjectId(4)).Should().BeOfType<PdfDictionary>();
         document.Reader.IsCutAtLimit(4).Should().BeTrue();
-        document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCodes.LimitObject);
+        document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCode.LimitObject);
     }
 
     [Theory]
@@ -392,7 +392,7 @@ public class WindowEdgeTests
         var section = document.Reader.Structure.Sections.Should().ContainSingle().Which;
         section.State.Should().Be(IO.XRef.XRefSectionState.Malformed);
         section.Fault.Should().Be("its dictionary is not followed by stream data").And.Be(whole.Reader.Structure.Sections.Single().Fault);
-        document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.TrailerRootRecovered);
+        document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCode.TrailerRootRecovered);
         document.Catalog.Required().IsOfType(PdfName.Catalog).Should().BeTrue();
         new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.FileRootInvalid).Should().BeFalse();
     }
@@ -441,7 +441,7 @@ public class WindowEdgeTests
 
         value[PdfName.Get("Pad")].Should().BeOfType<PdfString>().Which.Length.Should().Be(2 * Window);
         document.Diagnostics.Should().ContainSingle()
-            .Which.Code.Should().Be(PdfDiagnosticCodes.SyntaxUnexpectedToken);
+            .Which.Code.Should().Be(PdfDiagnosticCode.SyntaxUnexpectedToken);
     }
 
     [Fact]
@@ -458,11 +458,11 @@ public class WindowEdgeTests
         var value = document.GetObject(new PdfObjectId(ObjectNumber)).AsDictionary().Required();
 
         value[PdfName.Get("Pad")].Should().BeOfType<PdfString>().Which.Length.Should().Be(3 * Window);
-        document.Diagnostics.Where(d => d.Code == PdfDiagnosticCodes.SyntaxTruncatedObject)
+        document.Diagnostics.Where(d => d.Code == PdfDiagnosticCode.SyntaxTruncatedObject)
             .Should().ContainSingle()
             .Which.Position.Should().Be(Encoding.Latin1.GetString(complete).IndexOf("<< /Pad", StringComparison.Ordinal));
-        document.Diagnostics.Where(d => d.Code.StartsWith("syntax.", StringComparison.Ordinal) ||
-                                        d.Code.StartsWith("stream.", StringComparison.Ordinal))
+        document.Diagnostics.Where(d => d.Code.Value.StartsWith("syntax.", StringComparison.Ordinal) ||
+                                        d.Code.Value.StartsWith("stream.", StringComparison.Ordinal))
             .Should().ContainSingle();
     }
 
@@ -492,8 +492,8 @@ public class WindowEdgeTests
         Encoding.ASCII.GetString(stream.GetRawBytes().Span).Should().Be(Data);
         document.Diagnostics.Where(d => d.Message.StartsWith("Object 6 ", StringComparison.Ordinal))
             .Should().ContainSingle()
-            .Which.Code.Should().Be(PdfDiagnosticCodes.XRefOffsetAdjusted);
-        document.Diagnostics.Should().OnlyContain(d => d.Code == PdfDiagnosticCodes.XRefOffsetAdjusted);
+            .Which.Code.Should().Be(PdfDiagnosticCode.XRefOffsetAdjusted);
+        document.Diagnostics.Should().OnlyContain(d => d.Code == PdfDiagnosticCode.XRefOffsetAdjusted);
     }
 
     [Theory]
@@ -573,7 +573,7 @@ public class WindowEdgeTests
 
         document.WasRepaired.Should().BeFalse();
         document.Catalog.Required().IsOfType(PdfName.Catalog).Should().BeTrue();
-        document.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCodes.StreamLengthInvalid);
+        document.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.StreamLengthInvalid);
     }
 
     [Fact]
@@ -678,7 +678,7 @@ public class WindowEdgeTests
             .GetInteger(PdfName.Length).Should().Be(3);
         document.Reader.IsCutAtLimit(ObjectNumber).Should().Be(cut);
         document.Reader.IsEndObjMissing(ObjectNumber, out _).Should().BeFalse();
-        document.Diagnostics.Select(entry => entry.Code).Should().Equal(cut ? [PdfDiagnosticCodes.LimitObject] : []);
+        document.Diagnostics.Select(entry => entry.Code).Should().Equal(cut ? [PdfDiagnosticCode.LimitObject] : []);
     }
 
     [Fact]
@@ -820,7 +820,7 @@ public class WindowEdgeTests
 
         document.WasRepaired.Should().BeTrue();
         read.Length.Should().Be((int)(rows[3] - string200 - "200 0 obj\n(".Length));
-        document.Diagnostics.Any(entry => entry.Code == PdfDiagnosticCodes.SyntaxTruncatedObject).Should().BeTrue();
+        document.Diagnostics.Any(entry => entry.Code == PdfDiagnosticCode.SyntaxTruncatedObject).Should().BeTrue();
     }
 
     [Theory]
@@ -1057,7 +1057,7 @@ public class WindowEdgeTests
         placement.Place.Should().Be(HeaderPlace.Nearby);
         placement.GuardAtOffset.Should().BeFalse();
         document.WasRepaired.Should().BeFalse();
-        document.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCodes.LimitObject);
+        document.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCode.LimitObject);
     }
 
     [Fact]
@@ -1089,7 +1089,7 @@ public class WindowEdgeTests
         document.Reader.SettleIndex();
 
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(reported);
-        document.Diagnostics.Select(entry => entry.Code).Should().Contain(PdfDiagnosticCodes.LimitObject);
+        document.Diagnostics.Select(entry => entry.Code).Should().Contain(PdfDiagnosticCode.LimitObject);
     }
 
     [Fact]
@@ -1177,7 +1177,7 @@ public class WindowEdgeTests
         document.GetObject(new PdfObjectId(first));
         document.GetObject(new PdfObjectId(second));
 
-        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.LimitObject).Which.Message.Should().Be(
+        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.LimitObject).Which.Message.Should().Be(
             "The header of the object at this place runs past 1 KB; no object was read there. Raise PdfReaderLimits.MaxObjectLength to read past it.");
     }
 
@@ -1242,7 +1242,7 @@ public class WindowEdgeTests
             file.Bytes);
 
         document.GetObject(new PdfObjectId(4)).AsText().Should().Be("four");
-        document.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCodes.LimitObject);
+        document.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCode.LimitObject);
     }
 
     [Fact]
@@ -1270,7 +1270,7 @@ public class WindowEdgeTests
 
         document.GetObject(new PdfObjectId(4)).AsText().Should().Be("four");
         document.GetObject(new PdfObjectId(9)).AsText().Should().Be("nine");
-        document.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCodes.LimitObject);
+        document.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCode.LimitObject);
     }
 
     [Theory]
@@ -1657,7 +1657,7 @@ public class WindowEdgeTests
         using var document = new PdfReader().Open(source, ownsSource: false);
 
         var read = document.GetObject(new PdfObjectId(ObjectNumber));
-        var truncated = document.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCodes.SyntaxTruncatedObject).Select(entry => entry.Message).ToList();
+        var truncated = document.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCode.SyntaxTruncatedObject).Select(entry => entry.Message).ToList();
 
         switch (outcome)
         {
@@ -2185,7 +2185,7 @@ public class WindowEdgeTests
         using var document = new PdfReader().Open(file.Bytes);
 
         document.GetObject(new PdfObjectId(4)).AsStream().Required().RawLength.Should().Be(length);
-        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.StreamTruncated)
+        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.StreamTruncated)
             .Which.Message.Should().EndWith(string.Create(CultureInfo.InvariantCulture, $"its object's endobj ends it, after {length} bytes."));
     }
 
@@ -2213,7 +2213,7 @@ public class WindowEdgeTests
         using var document = new PdfReader().Open(file.Bytes);
 
         document.GetObject(new PdfObjectId(4)).AsStream().Required().RawLength.Should().Be(3);
-        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.StreamLengthInvalid)
+        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.StreamLengthInvalid)
             .Which.Message.Should().EndWith("the declared length is kept.");
     }
 
@@ -2268,8 +2268,8 @@ public class WindowEdgeTests
             ending.Length.Should().Be(length, "the filler is {0} bytes and the guard {1}", filler, guard);
             ending.Diagnostic.Should().Be(
                 ended
-                    ? $"{PdfDiagnosticCodes.StreamTruncated}: its object's endobj ends it, after {CountText.Bytes(length)}."
-                    : $"{PdfDiagnosticCodes.StreamLengthInvalid}: the {CountText.Bytes(length)} up to that object are taken as its data.",
+                    ? $"{PdfDiagnosticCode.StreamTruncated}: its object's endobj ends it, after {CountText.Bytes(length)}."
+                    : $"{PdfDiagnosticCode.StreamLengthInvalid}: the {CountText.Bytes(length)} up to that object are taken as its data.",
                 "the filler is {0} bytes and the guard {1}",
                 filler,
                 guard);
@@ -2324,8 +2324,8 @@ public class WindowEdgeTests
             ending.Length.Should().Be(length, "the filler is {0} bytes and the guard {1}", filler, guard);
             ending.Diagnostic.Should().Be(
                 ended
-                    ? $"{PdfDiagnosticCodes.StreamTruncated}: its object's endobj ends it, after {CountText.Bytes(length)}."
-                    : $"{PdfDiagnosticCodes.StreamLengthInvalid}: the {CountText.Bytes(length)} up to that object are taken as its data.",
+                    ? $"{PdfDiagnosticCode.StreamTruncated}: its object's endobj ends it, after {CountText.Bytes(length)}."
+                    : $"{PdfDiagnosticCode.StreamLengthInvalid}: the {CountText.Bytes(length)} up to that object are taken as its data.",
                 "the filler is {0} bytes and the guard {1}",
                 filler,
                 guard);
@@ -2450,7 +2450,7 @@ public class WindowEdgeTests
             var ending = HeaderEnding(header, filler, null);
 
             ending.Length.Should().Be(filler + past, "the filler is {0} bytes", filler);
-            ending.Diagnostic.Should().StartWith(PdfDiagnosticCodes.StreamLengthInvalid + ":", "the filler is {0} bytes", filler);
+            ending.Diagnostic.Should().StartWith(PdfDiagnosticCode.StreamLengthInvalid + ":", "the filler is {0} bytes", filler);
             ending.EndObjMissing.Should().Be(endObjMissing, "the filler is {0} bytes", filler);
         }
     }
@@ -2549,9 +2549,9 @@ public class WindowEdgeTests
         var stream = document.GetObject(new PdfObjectId(3)).AsStream().Required();
 
         stream.GetRawBytes().Length.Should().Be(kept);
-        document.Diagnostics.Where(d => d.Code.StartsWith("stream.", StringComparison.Ordinal))
+        document.Diagnostics.Where(d => d.Code.Value.StartsWith("stream.", StringComparison.Ordinal))
             .Should().ContainSingle()
-            .Which.Code.Should().Be(PdfDiagnosticCodes.StreamTruncated);
+            .Which.Code.Should().Be(PdfDiagnosticCode.StreamTruncated);
     }
 
     [Fact]
@@ -2568,7 +2568,7 @@ public class WindowEdgeTests
         var stream = document.GetObject(new PdfObjectId(ObjectNumber)).AsStream().Required();
 
         Encoding.ASCII.GetString(stream.GetRawBytes().Span).Should().Be("short");
-        document.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCodes.StreamLengthInvalid);
+        document.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.StreamLengthInvalid);
     }
 
     [Fact]
@@ -2586,7 +2586,7 @@ public class WindowEdgeTests
         var stream = document.GetObject(new PdfObjectId(3)).AsStream().Required();
 
         Encoding.ASCII.GetString(stream.GetRawBytes().Span).Should().Be("hello");
-        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.StreamLengthInvalid).Which.Message.Should().Be(
+        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.StreamLengthInvalid).Which.Message.Should().Be(
             "The stream declared 5 bytes, and no endstream follows them before the end of the file; the declared length is kept.");
     }
 
@@ -2646,7 +2646,7 @@ public class WindowEdgeTests
         using var document = new PdfReader(options).Open(source, ownsSource: true);
 
         var length = document.GetObject(new PdfObjectId(ObjectNumber)).AsStream().Required().RawLength;
-        var reported = document.Diagnostics.Single(d => d.Code is PdfDiagnosticCodes.StreamTruncated or PdfDiagnosticCodes.StreamLengthInvalid);
+        var reported = document.Diagnostics.Single(d => d.Code.Value is PdfDiagnosticCodes.StreamTruncated or PdfDiagnosticCodes.StreamLengthInvalid);
         var message = reported.Message;
         var colon = message.IndexOfAny([':', ';']);
 

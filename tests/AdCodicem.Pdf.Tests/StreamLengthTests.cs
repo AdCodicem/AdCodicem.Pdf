@@ -71,7 +71,7 @@ public class StreamLengthTests
 
         stream.GetRawBytes().Length.Should().Be(data.Length);
         var diagnostic = document.Diagnostics.Should().ContainSingle().Which;
-        diagnostic.Code.Should().Be(PdfDiagnosticCodes.StreamLengthInvalid);
+        diagnostic.Code.Should().Be(PdfDiagnosticCode.StreamLengthInvalid);
         diagnostic.Message.Should().Be(Invariant($"The stream declared {data.Length - 40} bytes but ended after {data.Length}."));
         diagnostic.Position.Should().Be(dataStart);
 
@@ -119,7 +119,7 @@ public class StreamLengthTests
 
         stream.Data.Length.Should().Be(data.Length + 1);
         var diagnostic = document.Diagnostics.Should().ContainSingle().Which;
-        diagnostic.Code.Should().Be(PdfDiagnosticCodes.StreamTruncated);
+        diagnostic.Code.Should().Be(PdfDiagnosticCode.StreamTruncated);
         diagnostic.Message.Should().Be(
             Invariant($"The stream declared {data.Length + 100} bytes, and no endstream follows its data before the next object, at {next}: its object's endobj ends it, after {data.Length + 1} bytes."));
 
@@ -186,7 +186,7 @@ public class StreamLengthTests
         using var document = new PdfReader().Open(file);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().Data.Length.Should().Be(data.Length);
 
-        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.StreamLengthInvalid).Which.Message.Should().Be(
+        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCode.StreamLengthInvalid).Which.Message.Should().Be(
             Invariant($"The stream declared {data.Length} bytes, and no endstream follows them before the end of the file; the declared length is kept."));
         document.Reader.IsEndObjMissing(StreamNumber, out _).Should().BeFalse("where the object ends is unknown");
     }
@@ -243,7 +243,7 @@ public class StreamLengthTests
         using var document = new PdfReader().Open(new StrictCountingSource(file), ownsSource: true);
 
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().Data.Length.Should().Be(data.Length);
-        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.StreamLengthInvalid).Which.Message.Should().Be(
+        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCode.StreamLengthInvalid).Which.Message.Should().Be(
             Invariant($"The stream declared {data.Length} bytes, and no endstream follows them before the end of the file; the declared length is kept."));
     }
 
@@ -273,7 +273,7 @@ public class StreamLengthTests
         var stream = document.GetObject(new PdfObjectId(Streams + 3)).AsStream().Required();
 
         stream.Data.Length.Should().Be(data.Length);
-        document.Diagnostics.Skip(reports).Select(entry => entry.Code).Should().Equal(PdfDiagnosticCodes.StreamLengthInvalid);
+        document.Diagnostics.Skip(reports).Select(entry => entry.Code).Should().Equal(PdfDiagnosticCode.StreamLengthInvalid);
     }
 
     [Fact]
@@ -391,7 +391,7 @@ public class StreamLengthTests
 
         Encoding.ASCII.GetString(stream.GetRawBytes().Span).Should().Be(data);
         var diagnostic = document.Diagnostics.Should().ContainSingle().Which;
-        diagnostic.Code.Should().Be(PdfDiagnosticCodes.StreamTruncated);
+        diagnostic.Code.Should().Be(PdfDiagnosticCode.StreamTruncated);
         diagnostic.Message.Should().EndWith(Invariant($"before the next object, at {HeaderOf(file, 6)}: its object's endobj ends it, after {data.Length} bytes."));
         document.Reader.IsEndObjMissing(StreamNumber, out _).Should().BeFalse("the object ends with its own endobj");
 
@@ -440,7 +440,7 @@ public class StreamLengthTests
         var stream = document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required();
 
         stream.Data.Length.Should().Be(data.Length);
-        document.Diagnostics.Where(d => d.Code == PdfDiagnosticCodes.StreamLengthInvalid).Should().ContainSingle()
+        document.Diagnostics.Where(d => d.Code == PdfDiagnosticCode.StreamLengthInvalid).Should().ContainSingle()
             .Which.Message.Should().Be(
                 Invariant($"The stream declared {data.Length} bytes, and no endstream follows them before the next object, at {six}; the declared length is kept."));
     }
@@ -463,7 +463,7 @@ public class StreamLengthTests
         var stream = document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required();
 
         stream.Data.Length.Should().Be(data.Length + 1);
-        document.Diagnostics.Where(d => d.Code == PdfDiagnosticCodes.StreamTruncated).Should().ContainSingle()
+        document.Diagnostics.Where(d => d.Code == PdfDiagnosticCode.StreamTruncated).Should().ContainSingle()
             .Which.Message.Should().EndWith(Invariant($"before the next object, at {HeaderOf(file, 6)}: its object's endobj ends it, after {data.Length + 1} bytes."));
     }
 
@@ -537,7 +537,7 @@ public class StreamLengthTests
         fault.Taken.Should().Be(data.Length);
         fault.EndStream.Should().Be(EndStreamState.MissingBeforeNextObject);
         fault.NextObject.Should().Be(six);
-        document.Diagnostics.Where(d => d.Code == PdfDiagnosticCodes.StreamLengthInvalid).Should().ContainSingle().Which.Message.Should().Be(
+        document.Diagnostics.Where(d => d.Code == PdfDiagnosticCode.StreamLengthInvalid).Should().ContainSingle().Which.Message.Should().Be(
             Invariant($"The stream declared {data.Length} bytes, and no endstream follows them before the next object, at {six}; the declared length is kept."));
     }
 
@@ -564,7 +564,7 @@ public class StreamLengthTests
         using var document = new PdfReader().Open(file.Bytes);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().RawLength.Should().Be(data.Length);
 
-        document.Diagnostics.Where(d => d.Code == PdfDiagnosticCodes.StreamLengthInvalid).Should().ContainSingle().Which.Message.Should().Be(
+        document.Diagnostics.Where(d => d.Code == PdfDiagnosticCode.StreamLengthInvalid).Should().ContainSingle().Which.Message.Should().Be(
             Invariant($"The stream declared {data.Length - 40} bytes but ended after {data.Length}."));
     }
 
@@ -758,7 +758,7 @@ public class StreamLengthTests
         using var document = new PdfReader().Open(file);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().RawLength.Should().Be(taken);
 
-        document.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCodes.StreamTruncated);
+        document.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.StreamTruncated);
         document.Reader.TryGetStreamLengthFault(StreamNumber, out var fault).Should().BeTrue();
         fault.EndStream.Should().Be(EndStreamState.MissingBeforeEndObj);
         document.Reader.ScannedDataEnd(dataStart, dataStart + data.Length, out _).Should().Be(dataStart + taken);
@@ -791,7 +791,7 @@ public class StreamLengthTests
         using var document = new PdfReader().Open(source, ownsSource: false);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().RawLength.Should().Be(taken);
 
-        document.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCodes.StreamTruncated);
+        document.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.StreamTruncated);
         document.Reader.TryGetStreamLengthFault(StreamNumber, out var fault).Should().BeTrue();
         fault.EndStream.Should().Be(EndStreamState.MissingBeforeEndObj);
         (wholeSpent - document.Reader.EndStreamSearchBytes).Should().Be(1);
@@ -842,7 +842,7 @@ public class StreamLengthTests
         using var document = new PdfReader().Open(file.Bytes);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().Data.Length.Should().Be(data.Length);
 
-        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.StreamTruncated).Which.Message.Should().Be(
+        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCode.StreamTruncated).Which.Message.Should().Be(
             Invariant($"The stream has no endstream: its object's endobj follows the {data.Length} bytes it declared, which are taken as its data."));
     }
 
@@ -863,7 +863,7 @@ public class StreamLengthTests
 
         document.Reader.TryGetStreamLengthFault(StreamNumber, out var fault).Should().BeTrue();
         fault.NextObject.Should().Be(rows[6]);
-        document.Diagnostics.Where(d => d.Code == PdfDiagnosticCodes.StreamLengthInvalid).Should().ContainSingle().Which.Message.Should().Be(
+        document.Diagnostics.Where(d => d.Code == PdfDiagnosticCode.StreamLengthInvalid).Should().ContainSingle().Which.Message.Should().Be(
             Invariant($"The stream declared {data.Length} bytes, and no endstream follows them before the next object, at {rows[6]}; the declared length is kept."));
     }
 
@@ -884,7 +884,7 @@ public class StreamLengthTests
 
         document.Reader.TryGetStreamLengthFault(StreamNumber, out var fault).Should().BeTrue();
         fault.NextObject.Should().Be(rows[6]);
-        document.Diagnostics.Where(d => d.Code == PdfDiagnosticCodes.StreamLengthInvalid).Should().ContainSingle().Which.Message.Should().Be(
+        document.Diagnostics.Where(d => d.Code == PdfDiagnosticCode.StreamLengthInvalid).Should().ContainSingle().Which.Message.Should().Be(
             Invariant($"The stream declared {data.Length} bytes, and no endstream follows its data before the next object, at {rows[6]}; the {rows[6] - dataStart} bytes up to that object are taken as its data."));
     }
 
@@ -972,7 +972,7 @@ public class StreamLengthTests
 
         document.Reader.TryGetStreamLengthFault(StreamNumber, out var fault).Should().BeTrue();
         fault.NextObject.Should().Be(rows[6]);
-        document.Diagnostics.Where(d => d.Code == PdfDiagnosticCodes.StreamLengthInvalid).Should().ContainSingle().Which.Message.Should().Be(
+        document.Diagnostics.Where(d => d.Code == PdfDiagnosticCode.StreamLengthInvalid).Should().ContainSingle().Which.Message.Should().Be(
             Invariant($"The stream declared {data.Length} bytes, and no endstream follows them before the next object, at {rows[6]}; the declared length is kept."));
     }
 
@@ -1646,7 +1646,7 @@ public class StreamLengthTests
         document.Reader.TryGetStreamLengthFault(StreamNumber, out var fault).Should().BeTrue();
         fault.EndStream.Should().Be(EndStreamState.MissingBeforeNextObject);
         fault.NextObject.Should().Be(row);
-        document.Diagnostics.Where(d => d.Code == PdfDiagnosticCodes.StreamLengthInvalid).Should().ContainSingle().Which.Message.Should().Be(
+        document.Diagnostics.Where(d => d.Code == PdfDiagnosticCode.StreamLengthInvalid).Should().ContainSingle().Which.Message.Should().Be(
             Invariant($"The stream declared {data.Length} bytes, and no endstream follows them before the next object, at {row}; the declared length is kept."));
 
         // The rows are as wide whatever they place: the file is as long, whatever object 6's row places.
@@ -1742,7 +1742,7 @@ public class StreamLengthTests
         var stream = document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required();
 
         stream.Data.Length.Should().Be(stopsAtRow ? (int)(placed - dataStart) : data.Length + 100);
-        document.Diagnostics.Where(d => d.Code == PdfDiagnosticCodes.StreamLengthInvalid).Should().ContainSingle().Which.Message.Should().Be(stopsAtRow
+        document.Diagnostics.Where(d => d.Code == PdfDiagnosticCode.StreamLengthInvalid).Should().ContainSingle().Which.Message.Should().Be(stopsAtRow
             ? Invariant($"The stream declared {data.Length + 100} bytes, and no endstream follows its data before the next object, at {placed}; the {placed - dataStart} bytes up to that object are taken as its data.")
             : Invariant($"The stream declared {data.Length + 100} bytes, and no endstream follows them before the next object, at {ten}; the declared length is kept."));
     }
@@ -2226,7 +2226,7 @@ public class StreamLengthTests
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().Data.Length.Should().Be(data.Length);
 
         document.Reader.IsEndObjMissing(StreamNumber, out _).Should().BeTrue();
-        document.Diagnostics.Contains(PdfDiagnosticCodes.StreamLengthInvalid).Should().BeFalse();
+        document.Diagnostics.Contains(PdfDiagnosticCode.StreamLengthInvalid).Should().BeFalse();
     }
 
     [Theory]
@@ -2292,7 +2292,7 @@ public class StreamLengthTests
         var wrongRead = Read(wrong, out var diagnostics);
 
         wrongRead.Should().BeLessThanOrEqualTo(soundRead);
-        diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCodes.StreamLengthInvalid);
+        diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.StreamLengthInvalid);
 
         static long Read(byte[] file, out PdfDiagnostics diagnostics)
         {
@@ -2338,7 +2338,7 @@ public class StreamLengthTests
         again.Should().NotBeSameAs(first, "the cache let the stream go, and it was parsed again");
         again.AsStream().Required().Data.Length.Should().Be(data.Length);
         (source.BytesRead - beforeAgain).Should().BeLessThanOrEqualTo(Window + PdfFileReader.ByteBeforeRow + PdfObjectParser.EndObjLookahead, "the file is not searched again");
-        document.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCodes.StreamLengthInvalid);
+        document.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.StreamLengthInvalid);
         document.Reader.TryGetStreamLengthFault(StreamNumber, out var fault).Should().BeTrue();
         fault.Found.Should().Be(data.Length);
     }
@@ -2370,7 +2370,7 @@ public class StreamLengthTests
 
         again.Data.Length.Should().Be(data.Length);
         source.Searches(dataStart, data.Length).Should().Be(1, "the file was searched once");
-        document.Diagnostics.Where(d => d.Code == PdfDiagnosticCodes.StreamLengthInvalid).Should().ContainSingle();
+        document.Diagnostics.Where(d => d.Code == PdfDiagnosticCode.StreamLengthInvalid).Should().ContainSingle();
     }
 
     [Fact]
@@ -2398,7 +2398,7 @@ public class StreamLengthTests
         document.GetObject(new PdfObjectId(7)).Should().BeOfType<PdfString>();
         document.GetObject(new PdfObjectId(8)).AsStream().Required().Data.Length.Should().Be(data.Length);
 
-        document.Diagnostics.Where(d => d.Code == PdfDiagnosticCodes.StreamLengthInvalid).Should().ContainSingle()
+        document.Diagnostics.Where(d => d.Code == PdfDiagnosticCode.StreamLengthInvalid).Should().ContainSingle()
             .Which.Position.Should().Be(dataStart);
         source.Searches(dataStart, data.Length).Should().Be(1, "the file was searched once");
     }
@@ -2445,7 +2445,7 @@ public class StreamLengthTests
         var stream = document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required();
 
         Encoding.ASCII.GetString(stream.GetRawBytes().Span).Should().Be("hello");
-        var diagnostic = document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.StreamLengthInvalid).Which;
+        var diagnostic = document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCode.StreamLengthInvalid).Which;
         diagnostic.Message.Should().Be(message);
         diagnostic.Position.Should().Be(DataStartOf(file, StreamNumber));
 
@@ -2471,7 +2471,7 @@ public class StreamLengthTests
         using var document = new PdfReader().Open(file);
         _ = document.GetObject(new PdfObjectId(StreamNumber));
 
-        var diagnostic = document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.StreamLengthInvalid).Which;
+        var diagnostic = document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCode.StreamLengthInvalid).Which;
         diagnostic.Message.Should().Be(
             "The stream's /Length is a name, /X#0Aforged#20line#1B#9B, not a non-negative integer; its data ends after 5 bytes.");
         diagnostic.ToString().Should().MatchRegex("^[ -~]*$");
@@ -2504,7 +2504,7 @@ public class StreamLengthTests
             }
         }
 
-        document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCodes.ObjectStreamMemberStream);
+        document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCode.ObjectStreamMemberStream);
     }
 
     [Fact]
@@ -2519,7 +2519,7 @@ public class StreamLengthTests
         using var document = new PdfReader().Open(file);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required();
 
-        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.StreamLengthInvalid)
+        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCode.StreamLengthInvalid)
             .Which.Message.Should().Be("The stream's /Length names object 6 0, which could not be read; its data ends after 5 bytes.");
     }
 
@@ -2541,7 +2541,7 @@ public class StreamLengthTests
         using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(text));
         document.GetObject(new PdfObjectId(7)).Should().BeOfType<PdfStream>();
 
-        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.StreamLengthInvalid)
+        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCode.StreamLengthInvalid)
             .Which.Message.Should().StartWith("The stream's /Length names object 5 0, which could not be read; its data ends after ");
         document.Reader.TryGetStreamLengthFault(7, out var fault).Should().BeTrue();
         fault.Form.Should().Be(StreamLengthForm.ObjectUnreadable);
@@ -2590,7 +2590,7 @@ public class StreamLengthTests
         using var document = new PdfReader().Open(file);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().Data.Length.Should().Be(data.Length);
 
-        var diagnostic = document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.StreamTruncated).Which;
+        var diagnostic = document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCode.StreamTruncated).Which;
         diagnostic.Message.Should().Be(Invariant($"The stream has no endstream: its object's endobj follows the {data.Length} bytes it declared, which are taken as its data."));
         diagnostic.Position.Should().Be(dataStart);
         document.Reader.TryGetStreamLengthFault(StreamNumber, out var fault).Should().BeTrue();
@@ -2619,7 +2619,7 @@ public class StreamLengthTests
         using var document = new PdfReader().Open(file);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().Data.Length.Should().Be((int)rest);
 
-        var diagnostic = document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.StreamTruncated).Which;
+        var diagnostic = document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCode.StreamTruncated).Which;
         diagnostic.Message.Should().Be(Invariant($"The stream declared {data.Length + 20000} bytes, and no endstream follows its data before the end of the file; the {rest} bytes to the end of the file are taken as its data."));
         document.Reader.TryGetStreamLengthFault(StreamNumber, out var fault).Should().BeTrue();
         fault.EndStream.Should().Be(EndStreamState.MissingBeforeEndOfFile);
@@ -2638,7 +2638,7 @@ public class StreamLengthTests
         using var document = new PdfReader().Open(file);
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().Data.Length.Should().Be(data.Length);
 
-        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.StreamTruncated)
+        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCode.StreamTruncated)
             .Which.Message.Should().Be("The stream declared 20000 bytes, and no endstream follows its data before the end of the file; the 200 bytes to the end of the file are taken as its data.");
         document.Reader.TryGetStreamLengthFault(StreamNumber, out var fault).Should().BeTrue();
         fault.Should().Be(new StreamLengthFault
@@ -2684,7 +2684,7 @@ public class StreamLengthTests
         using var document = new PdfReader(options).Open(file);
         document.GetObject(new PdfObjectId(StreamNumber));
 
-        document.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCodes.LimitObject);
+        document.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.LimitObject);
         document.Reader.TryGetStreamLengthFault(StreamNumber, out _).Should().BeFalse();
         document.Reader.IsCutAtLimit(StreamNumber).Should().BeTrue();
     }
@@ -2742,7 +2742,7 @@ public class StreamLengthTests
 
         document.Reader.HeaderOffset.Should().Be(Junk);
         document.Reader.TryGetStreamLengthFault(StreamNumber, out var fault).Should().BeTrue();
-        var code = endStreamFollowsData ? PdfDiagnosticCodes.StreamLengthInvalid : PdfDiagnosticCodes.StreamTruncated;
+        var code = endStreamFollowsData ? PdfDiagnosticCode.StreamLengthInvalid : PdfDiagnosticCode.StreamTruncated;
         var message = document.Diagnostics.Should().ContainSingle(d => d.Code == code).Which.Message;
 
         if (endStreamFollowsData)
@@ -2774,8 +2774,8 @@ public class StreamLengthTests
         var stream = document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required();
 
         stream.Data.Length.Should().Be(data.Length);
-        document.Diagnostics.Contains(PdfDiagnosticCodes.XRefOffsetAdjusted).Should().BeTrue();
-        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.StreamLengthInvalid).Which.Message.Should().Be(
+        document.Diagnostics.Contains(PdfDiagnosticCode.XRefOffsetAdjusted).Should().BeTrue();
+        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCode.StreamLengthInvalid).Which.Message.Should().Be(
             Invariant($"The stream declared {data.Length - 40} bytes but ended after {data.Length}."));
     }
 
@@ -2885,7 +2885,7 @@ public class StreamLengthTests
         document.GetObject(new PdfObjectId(7)).AsStream().Required().Data.Length.Should().Be(5, "the rebuilt index serves object 7 in its own right");
         document.Reader.TryGetStreamLengthFault(StreamNumber, out var fault).Should().BeTrue();
         fault.NextObject.Should().Be(seven);
-        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.StreamTruncated).Which.Message.Should().Be(
+        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCode.StreamTruncated).Which.Message.Should().Be(
             Invariant($"The stream declared {data.Length + 400} bytes, and no endstream follows its data before the next object, at {seven}: its object's endobj ends it, after {data.Length} bytes."));
     }
 
@@ -2919,7 +2919,7 @@ public class StreamLengthTests
         stream.Data.Length.Should().Be(data.Length + 1);
         document.Reader.TryGetStreamLengthFault(StreamNumber, out var fault).Should().BeTrue();
         fault.NextObject.Should().Be(header, "the bytes hold object 16's header there");
-        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.StreamTruncated).Which.Message.Should().Be(
+        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCode.StreamTruncated).Which.Message.Should().Be(
             Invariant($"The stream declared {data.Length + 100} bytes, and no endstream follows its data before the next object, at {header}: its object's endobj ends it, after {data.Length + 1} bytes."));
         document.Reader.IsEndObjMissing(StreamNumber, out _).Should().BeFalse("the object ends with its own endobj");
     }
@@ -2958,7 +2958,7 @@ public class StreamLengthTests
 
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().Data.Length.Should().Be(data.Length + 1);
         document.GetObject(new PdfObjectId(7)).AsStream().Required().Data.Length.Should().Be(5);
-        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.StreamTruncated).Which.Message.Should().Be(
+        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCode.StreamTruncated).Which.Message.Should().Be(
             Invariant($"The stream declared {data.Length + 100} bytes, and no endstream follows its data before the next object, at {HeaderOf(file, 6)}: its object's endobj ends it, after {data.Length + 1} bytes."));
         source.Searches(dataStart, data.Length).Should().Be(0, "the stream was searched as the document opened");
         document.Reader.Index.Should().Equal(opened, "nothing read after the document opened changes an index rebuilt as it opened");
@@ -2981,7 +2981,7 @@ public class StreamLengthTests
         var file = LengthObjectOffItsEntry(data, out var tenAt);
 
         using var document = new PdfReader().Open(file);
-        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCodes.XRefOffsetAdjusted && d.Position == tenAt);
+        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCode.XRefOffsetAdjusted && d.Position == tenAt);
         document.Reader.ChainIndex.Should().NotBeSameAs(document.Reader.Index, "correcting object 10's entry copied the index first");
         document.Reader.ChainIndex!.TryGet(10, out var written).Should().BeTrue();
         written.Offset.Should().Be(tenAt - 2, "the index as the file wrote it keeps the entry it gave");
@@ -2996,7 +2996,7 @@ public class StreamLengthTests
         stream.Data.Length.Should().Be(data.Length);
         document.Reader.TryGetStreamLengthFault(StreamNumber, out var fault).Should().BeTrue();
         fault.NextObject.Should().Be(tenAt);
-        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.StreamTruncated && d.Position == DataStartOf(file, StreamNumber))
+        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCode.StreamTruncated && d.Position == DataStartOf(file, StreamNumber))
             .Which.Message.Should().Be(
                 Invariant($"The stream declared {data.Length + 100} bytes, and no endstream follows its data before the next object, at {tenAt}: its object's endobj ends it, after {data.Length} bytes."));
     }
@@ -3047,7 +3047,7 @@ public class StreamLengthTests
         }
 
         (source.BytesRead - opened).Should().BeLessThan((PdfFileReader.EndStreamSearchPasses + 2) * file.Length, "the searches read the file a few times over, not once for each stream");
-        document.Diagnostics.Where(d => d.Code == PdfDiagnosticCodes.StreamLengthInvalid).Should().HaveCount(Streams);
+        document.Diagnostics.Where(d => d.Code == PdfDiagnosticCode.StreamLengthInvalid).Should().HaveCount(Streams);
         document.Reader.TryGetStreamLengthFault(Streams + 2, out var last).Should().BeTrue();
         last.Should().Be(new StreamLengthFault
         {
@@ -3108,7 +3108,7 @@ public class StreamLengthTests
         var last = streams[^1];
         last.Data.Length.Should().Be(readFifth ? (int)last.Dictionary.GetInteger(PdfName.Length)! : staleRow ? 50_000 : 0);
         var cut = streams[firstCut];
-        var reports = document.Diagnostics.Where(d => d.Code == PdfDiagnosticCodes.StreamLengthInvalid).ToList();
+        var reports = document.Diagnostics.Where(d => d.Code == PdfDiagnosticCode.StreamLengthInvalid).ToList();
         reports.Should().HaveCount(Streams - firstCut - (readFifth ? 1 : 0));
         reports.Should().ContainSingle(d => d.Position == cut.Data.Position).Which.Message.Should().Be(
             Invariant($"The stream declared {cut.Dictionary.GetInteger(PdfName.Length)} bytes, which an endstream follows, but the index places an object inside the data, at {cut.Data.Position + 1}, and the 1 byte up to it is taken as the stream's data, the streams that overlap having kept as much of the file as they may."));
@@ -3206,7 +3206,7 @@ public class StreamLengthTests
             _ => Invariant($"{next} 0 obj"),
         };
         Encoding.Latin1.GetString(file, end, expected.Length).Should().Be(expected);
-        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCodes.StreamLengthInvalid && d.Position == streams[first].Data.Position);
+        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCode.StreamLengthInvalid && d.Position == streams[first].Data.Position);
     }
 
     [Fact]
@@ -4168,7 +4168,7 @@ public class StreamLengthTests
         first.Data.Length.Should().Be(data.Length);
         second.Data.Length.Should().Be(data.Length);
         document.Reader.Index.Count.Should().Be(Size);
-        document.Diagnostics.Where(d => d.Code == PdfDiagnosticCodes.StreamLengthInvalid).Should().HaveCount(2);
+        document.Diagnostics.Where(d => d.Code == PdfDiagnosticCode.StreamLengthInvalid).Should().HaveCount(2);
     }
 
     [Fact]
@@ -4322,7 +4322,7 @@ public class StreamLengthTests
         var repeated = ((Length / PdfFileReader.EndStreamSearchChunk) + 1) * PdfFileReader.EndStreamSearchOverlap;
         (source.BytesRead - opened).Should().BeInRange(Length - Window, Length + Window + repeated, "the data is read once, and what each read repeats of the one before");
         allocated.Should().BeLessThan(1024 * 1024, "the search reads through one pooled window at a time, and allocates nothing for what it reads");
-        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.StreamLengthInvalid)
+        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCode.StreamLengthInvalid)
             .Which.Message.Should().EndWith("before the end of the file; the declared length is kept.");
 
         for (var number = 10; number < 80; number++)
@@ -4368,7 +4368,7 @@ public class StreamLengthTests
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required();
 
         document.Reader.IsEndObjMissing(StreamNumber, out _).Should().BeFalse();
-        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.StreamLengthInvalid)
+        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCode.StreamLengthInvalid)
             .Which.Message.Should().EndWith("are taken as its data.");
     }
 
@@ -4383,7 +4383,7 @@ public class StreamLengthTests
         using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(text));
 
         document.GetObject(new PdfObjectId(5)).AsStream().Required().RawLength.Should().Be(data.Length);
-        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.StreamLengthInvalid)
+        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.StreamLengthInvalid)
             .Which.Message.Should().Be(Invariant($"The stream declared 99999 bytes but ended after {data.Length}."));
     }
 
@@ -4455,7 +4455,7 @@ public class StreamLengthTests
         document.Reader.TryGetStreamLengthFault(number, out var fault).Should().BeTrue();
         fault.DataStart.Should().Be(dataStart);
         fault.Taken.Should().Be(length);
-        document.Diagnostics.Should().ContainSingle(d => d.Position == dataStart && d.Code == PdfDiagnosticCodes.StreamLengthInvalid)
+        document.Diagnostics.Should().ContainSingle(d => d.Position == dataStart && d.Code == PdfDiagnosticCode.StreamLengthInvalid)
             .Which.Message.Should().Be(message);
     }
 
@@ -4793,7 +4793,7 @@ public class StreamLengthTests
         using var document = new PdfReader().Open(Encoding.ASCII.GetBytes(text));
 
         document.GetObject(new PdfObjectId(5)).AsStream().Required().RawLength.Should().Be(0);
-        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.StreamTruncated).Which.Message.Should().Be(
+        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.StreamTruncated).Which.Message.Should().Be(
             "The stream declared 10 bytes, and no endstream follows its data before the end of the file; the 0 bytes to the end of the file are taken as its data.");
         document.Reader.TryGetStreamLengthFault(5, out var fault).Should().BeTrue();
         fault.EndStream.Should().Be(EndStreamState.MissingBeforeEndOfFile);
@@ -4807,7 +4807,7 @@ public class StreamLengthTests
         using var document = new PdfReader().Open(OneStream("<< /Length 3 >>\nstream\nabc%\u00e9\u00ff\u0001xyz\nendstream"));
 
         document.GetObject(new PdfObjectId(4)).AsStream().Required().RawLength.Should().Be(10);
-        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.StreamLengthInvalid)
+        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.StreamLengthInvalid)
             .Which.Message.Should().Be("The stream declared 3 bytes but ended after 10.");
     }
 
@@ -4831,7 +4831,7 @@ public class StreamLengthTests
         using var document = new PdfReader().Open(OneStream("<< /Length 3 >>\nstream\nabc%xyz"));
 
         document.GetObject(new PdfObjectId(4)).AsStream().Required().RawLength.Should().Be(7);
-        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.StreamTruncated)
+        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.StreamTruncated)
             .Which.Message.Should().EndWith("its object's endobj ends it, after 7 bytes.");
     }
 
@@ -4851,7 +4851,7 @@ public class StreamLengthTests
                 "<< /Length " + length.ToString(CultureInfo.InvariantCulture) + " >>\nstream\nhello" + tail, endObj: false));
 
             document.GetObject(new PdfObjectId(4)).AsStream().Required().RawLength.Should().Be(5);
-            document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.StreamTruncated)
+            document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.StreamTruncated)
                 .Which.Message.Should().EndWith("its object's endobj ends it, after 5 bytes.");
             document.Reader.IsEndObjMissing(4, out _).Should().BeFalse();
         }
@@ -5066,7 +5066,7 @@ public class StreamLengthTests
             document.GetObject(new PdfObjectId(number)).AsStream().Required().Data.Length.Should().Be(1000);
         }
 
-        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.StreamLengthInvalid)
+        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCode.StreamLengthInvalid)
             .Which.Message.Should().NotContain("overlap");
     }
 
@@ -5188,7 +5188,7 @@ public class StreamLengthTests
         stream.Data.CutByGuard.Should().BeTrue();
         document.Reader.IsEndObjMissing(Streams + 3, out _).Should().BeFalse();
         document.Diagnostics.Skip(reports).Select(entry => entry.Code).Should().Equal(
-            guard == "cut" ? [PdfDiagnosticCodes.LimitObject] : []);
+            guard == "cut" ? [PdfDiagnosticCode.LimitObject] : []);
     }
 
     [Fact]
@@ -5418,12 +5418,12 @@ public class StreamLengthTests
 
         if (ended)
         {
-            document.Diagnostics.Should().NotContain(entry => entry.Code.StartsWith("stream.", StringComparison.Ordinal));
+            document.Diagnostics.Should().NotContain(entry => entry.Code.Value.StartsWith("stream.", StringComparison.Ordinal));
             document.Reader.IsEndObjMissing(4, out _).Should().BeFalse();
         }
         else
         {
-            document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.StreamLengthInvalid).Which.Message.Should().Be(
+            document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.StreamLengthInvalid).Which.Message.Should().Be(
                 "The stream declared 9000 bytes, and no endstream follows them before the end of the file; the declared length is kept.");
         }
     }
@@ -5519,7 +5519,7 @@ public class StreamLengthTests
         var lengths = Enumerable.Range(10, 10).Select(number => document.GetObject(new PdfObjectId(number)).AsStream().Required().Data.Length).ToList();
 
         lengths.Should().Equal([.. Enumerable.Repeat(int.MaxValue, 9), 0]);
-        document.Diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCodes.StreamTruncated, PdfDiagnosticCodes.StreamLengthInvalid);
+        document.Diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCode.StreamTruncated, PdfDiagnosticCode.StreamLengthInvalid);
     }
 
     /// <summary>Gives where the header of each object of <paramref name="numbers"/> starts in <paramref name="head"/>, at a line's start.</summary>

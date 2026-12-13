@@ -143,7 +143,7 @@ internal static class SignatureGuard
     /// <summary>
     /// Refuses the update where <paramref name="broken"/> holds a signature and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/>
     /// is not set; otherwise records each permission it breaks in <paramref name="diagnostics"/> as a
-    /// <see cref="PdfDiagnosticCodes.WriteSignatureInvalidated"/> report, once a signature and permission.
+    /// <see cref="PdfDiagnosticCode.WriteSignatureInvalidated"/> report, once a signature and permission.
     /// </summary>
     /// <param name="broken">What <see cref="Judge"/> gave.</param>
     /// <param name="options">The save's options.</param>
@@ -180,7 +180,7 @@ internal static class SignatureGuard
                 {
                     diagnostics.Add(
                         PdfDiagnosticSeverity.ConformanceLoss,
-                        PdfDiagnosticCodes.WriteSignatureInvalidated,
+                        PdfDiagnosticCode.WriteSignatureInvalidated,
                         $"The update broke {Describe(judged.Signature, change)}, as PdfSaveOptions.AllowInvalidatingSignatures allowed.{(judged.NameBoundReached && change.BrokenPermission == PdfSignaturePermissionKind.FieldLock ? BoundNote : string.Empty)}");
                 }
             }

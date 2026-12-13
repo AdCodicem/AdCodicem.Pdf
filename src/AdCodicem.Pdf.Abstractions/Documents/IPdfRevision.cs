@@ -24,7 +24,7 @@ public interface IPdfRevision
     /// 1,024 bytes read past that section reach —; or, where no marker
     /// stands between, where another save's first bytes start — a section's <c>xref</c> keyword, an object's header —, as
     /// Word writes an update's table and then an empty one. Null when neither follows that section closely enough, which
-    /// <see cref="Diagnostics.PdfDiagnosticCodes.RevisionEndNotFound"/> reports; and, unreported, when that section is
+    /// <see cref="Diagnostics.PdfDiagnosticCode.RevisionEndNotFound"/> reports; and, unreported, when that section is
     /// missing, was read without its trailer, or had its trailer cut by one of the reader's limits.
     /// </summary>
     [SuppressMessage("Naming", "CA1716:Identifiers should not match keywords", Justification = "End is where the revision ends in the file, as the revision has named it since M04; a Visual Basic caller escapes it as [End].")]

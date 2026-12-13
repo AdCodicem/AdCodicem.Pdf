@@ -189,7 +189,7 @@ public sealed class PageReattachmentTests
         var report = repairer.Apply(plan, output, cancellationToken: Token);
 
         plan.Remedies.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree);
-        report.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteVersionRaised)
+        report.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteVersionRaised)
             .Which.Message.Should().Contain("the UTF-8 text string in object 21 0,");
         using var saved = new PdfReader().Open(output.ToArray());
         PageTreeWalk.Run(saved).PageCount.Should().Be(3);
@@ -278,7 +278,7 @@ public sealed class PageReattachmentTests
         var report = repairer.Apply(repairer.Analyze(document, cancellationToken: Token), output, cancellationToken: Token);
 
         report.Applied.Any(remedy => remedy.Kind == PdfRepairRemedyKind.NullReference).Should().Be(changed != 0);
-        report.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteVersionRaised)
+        report.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteVersionRaised)
             .Which.Message.Should().Contain($"the UTF-8 text string in object {first},");
         using var saved = new PdfReader().Open(output.ToArray());
         PageTreeWalk.Run(saved).PageCount.Should().Be(changed == 0 ? 5 : 6);
@@ -299,7 +299,7 @@ public sealed class PageReattachmentTests
 
         var report = repairer.Apply(repairer.Analyze(document, cancellationToken: Token), new MemoryStream(), cancellationToken: Token);
 
-        report.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteVersionRaised && diagnostic.Message.Contains("object 5 0,", StringComparison.Ordinal));
+        report.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteVersionRaised && diagnostic.Message.Contains("object 5 0,", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -417,7 +417,7 @@ public sealed class PageReattachmentTests
         var report = repairer.Apply(plan, output, cancellationToken: Token);
 
         plan.Remedies.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree);
-        report.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteVersionRaised)
+        report.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteVersionRaised)
             .Which.Message.Should().Contain("the UTF-8 text string in object 1 0,");
         using var saved = new PdfReader().Open(output.ToArray());
         repairer.Analyze(saved, cancellationToken: Token).Remedies.Should().NotContain(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree);
@@ -471,7 +471,7 @@ public sealed class PageReattachmentTests
 
         var result = document.Save(output, new PdfSaveOptions { Mode = mode }, cancellationToken: Token);
 
-        result.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteVersionRaised, "the value the node gives holds a UTF-8 text string");
+        result.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteVersionRaised, "the value the node gives holds a UTF-8 text string");
         using var saved = new PdfReader().Open(output.ToArray());
         var walk = PageTreeWalk.Run(saved);
         saved.GetObject(walk.PageIndexes.Single(entry => entry.Value == 2).Key).AsDictionary()!.GetDictionary(PdfName.Resources)!

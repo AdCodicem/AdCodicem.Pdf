@@ -110,7 +110,7 @@ internal static class PdfObjectComparer
         {
             foreach (var report in reports)
             {
-                if (report.Code.StartsWith("limit.", StringComparison.Ordinal))
+                if (report.Code.IsLimit)
                 {
                     limits.Add(report.Severity, report.Code, report.Message, report.Position);
                 }

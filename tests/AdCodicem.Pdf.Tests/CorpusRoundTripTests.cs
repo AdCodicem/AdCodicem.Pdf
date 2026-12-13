@@ -181,7 +181,7 @@ public sealed partial class CorpusRoundTripTests
         }
 
         var result = original.Save(output, new PdfSaveOptions { AllowInvalidatingSignatures = signatures > 0 });
-        var reported = result.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteSignatureInvalidated).Select(diagnostic => diagnostic.Message).ToList();
+        var reported = result.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteSignatureInvalidated).Select(diagnostic => diagnostic.Message).ToList();
 
         reported.Should().HaveCount(signatures, $"each signature of {entry.Name} is reported once").And.OnlyHaveUniqueItems();
         output.Length.Should().Be(result.BytesWritten);
@@ -210,7 +210,7 @@ public sealed partial class CorpusRoundTripTests
         }
 
         var result = original.Save(Stream.Null, Invalidating);
-        var reported = result.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteSignatureInvalidated).Select(diagnostic => diagnostic.Message).ToList();
+        var reported = result.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteSignatureInvalidated).Select(diagnostic => diagnostic.Message).ToList();
 
         signatures.Should().BeGreaterThan(0, $"{entry.Name} is signed");
         reported.Should().HaveCount(signatures, $"each signature of {entry.Name} is reported once").And.OnlyHaveUniqueItems();
@@ -231,7 +231,7 @@ public sealed partial class CorpusRoundTripTests
         PdfAClaim.Part(original.Catalog!).Should().Be(part, $"{entry.Name} claims {entry.Expect.ClaimsConformance}");
 
         var result = original.Save(Stream.Null, Invalidating);
-        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteConformanceLost).Should().BeFalse();
+        result.Diagnostics.Contains(PdfDiagnosticCode.WriteConformanceLost).Should().BeFalse();
 
         if (part == 1)
         {
@@ -252,7 +252,7 @@ public sealed partial class CorpusRoundTripTests
         result.Mode.Should().Be(PdfSaveMode.FullRewrite);
         result.BytesWritten.Should().Be(output.Length);
         result.Version.Should().Be(PdfVersion.Create(CorpusVersionTests.Expected(original, result.CrossReference.NeedsPdf15)), $"{entry.Name} is written in the version it declares, raised to the minimum it needs — 1.5 with a cross-reference stream");
-        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteSignatureInvalidated).Should().Be(signed, $"a signature of {entry.Name} is reported invalidated exactly when the manifest says it is signed");
+        result.Diagnostics.Contains(PdfDiagnosticCode.WriteSignatureInvalidated).Should().Be(signed, $"a signature of {entry.Name} is reported invalidated exactly when the manifest says it is signed");
 
         using var rewritten = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(output.ToArray());
         rewritten.WasRepaired.Should().BeFalse($"{entry.Name} rewritten needs no repair");
@@ -260,10 +260,10 @@ public sealed partial class CorpusRoundTripTests
 
         PageTreeWalk.Run(rewritten).PageCount.Should().Be(PageTreeWalk.Run(original).PageCount, $"{entry.Name} keeps its pages");
         // Only the codes of a save that rewrote the metadata: write.metadata-not-moved says it left both forms as they were.
-        var metadataRewritten = result.Diagnostics.Any(diagnostic => diagnostic.Code is PdfDiagnosticCodes.WriteMetadataMovedToXmp or PdfDiagnosticCodes.WriteMetadataSynchronized or PdfDiagnosticCodes.WriteMetadataConflict);
-        PdfGraphComparer.Compare(original, rewritten, result.Diagnostics.Contains(PdfDiagnosticCodes.WriteCatalogVersionDropped), metadataRewritten)
+        var metadataRewritten = result.Diagnostics.Any(diagnostic => diagnostic.Code.Value is PdfDiagnosticCodes.WriteMetadataMovedToXmp or PdfDiagnosticCodes.WriteMetadataSynchronized or PdfDiagnosticCodes.WriteMetadataConflict);
+        PdfGraphComparer.Compare(original, rewritten, result.Diagnostics.Contains(PdfDiagnosticCode.WriteCatalogVersionDropped), metadataRewritten)
             .Should().BeNull($"{entry.Name} keeps its object graph");
-        rewritten.Diagnostics.Where(diagnostic => diagnostic.Code.StartsWith("xref.", StringComparison.Ordinal) || diagnostic.Code.StartsWith("syntax.", StringComparison.Ordinal) || diagnostic.Code.StartsWith("header.", StringComparison.Ordinal) || diagnostic.Code.StartsWith("trailer.", StringComparison.Ordinal) || diagnostic.Code.StartsWith("stream.length-", StringComparison.Ordinal))
+        rewritten.Diagnostics.Where(diagnostic => diagnostic.Code.Value.StartsWith("xref.", StringComparison.Ordinal) || diagnostic.Code.Value.StartsWith("syntax.", StringComparison.Ordinal) || diagnostic.Code.Value.StartsWith("header.", StringComparison.Ordinal) || diagnostic.Code.Value.StartsWith("trailer.", StringComparison.Ordinal) || diagnostic.Code.Value.StartsWith("stream.length-", StringComparison.Ordinal))
             .Should().BeEmpty($"{entry.Name} rewritten, every object read, reads with no cross-reference, syntax or stream length diagnostic");
 
         var sections = rewritten.Reader.Structure.Sections;

@@ -189,7 +189,7 @@ public class ReadOrderTests
         if (shape == "an object the scan for trailers parses")
         {
             first.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Contain(
-                [PdfDiagnosticCodes.SyntaxKeyRepeated, PdfDiagnosticCodes.StreamLengthInvalid, PdfDiagnosticCodes.LimitObject]);
+                [PdfDiagnosticCode.SyntaxKeyRepeated, PdfDiagnosticCode.StreamLengthInvalid, PdfDiagnosticCode.LimitObject]);
         }
     }
 
@@ -220,7 +220,7 @@ public class ReadOrderTests
         inFlight.Diagnostics.Select(diagnostic => diagnostic.ToString())
             .Should().Equal(first.Diagnostics.Select(diagnostic => diagnostic.ToString()));
         first.Diagnostics.Select(diagnostic => diagnostic.Code)
-            .Should().NotContain([PdfDiagnosticCodes.StreamLengthInvalid, PdfDiagnosticCodes.ObjectStreamUnreadable, PdfDiagnosticCodes.FilterFailed]);
+            .Should().NotContain([PdfDiagnosticCode.StreamLengthInvalid, PdfDiagnosticCode.ObjectStreamUnreadable, PdfDiagnosticCode.FilterFailed]);
         first.GetObject(new PdfObjectId(read[1])).ToString().Should().Be(shape == "a stream's /Length" ? "<<stream of 10 bytes>>" : "\"thirty\"");
         first.GetObject(new PdfObjectId(read[2])).ToString().Should().Be(shape == "a stream's /Length" ? "10" : "\"thirty-one\"");
     }
@@ -1062,7 +1062,7 @@ public class ReadOrderTests
         _ = document.GetObject(new PdfObjectId(7));
 
         document.WasRepaired.Should().BeTrue();
-        document.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitObject).Select(diagnostic => diagnostic.Position)
+        document.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitObject).Select(diagnostic => diagnostic.Position)
             .Should().Equal(rows[8]);
     }
 
@@ -1082,7 +1082,7 @@ public class ReadOrderTests
 
         seven.Should().BeOfType<PdfString>().Which.ToText().Should().Be("member");
         document.ObjectNumbers.Should().Contain([7, 10, 11]);
-        document.Diagnostics.Contains(PdfDiagnosticCodes.ObjectRedefined).Should().BeFalse();
+        document.Diagnostics.Contains(PdfDiagnosticCode.ObjectRedefined).Should().BeFalse();
     }
 
     [Fact]
@@ -1289,8 +1289,8 @@ public class ReadOrderTests
 
         whole.WasRepaired.Should().BeTrue();
         whole.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == (shape == "an index the scan fills"
-            ? PdfDiagnosticCodes.LimitIndexEntries
-            : PdfDiagnosticCodes.ObjectRedefined));
+            ? PdfDiagnosticCode.LimitIndexEntries
+            : PdfDiagnosticCode.ObjectRedefined));
 
         for (var failing = 1; failing <= reads; failing++)
         {
@@ -1411,7 +1411,7 @@ public class ReadOrderTests
         Keys(waiting).Should().Equal(keys);
         Keys(document.Trailer).Should().Equal("Size", "Root", "Prev", "Bar", "Encrypt", "Info");
         document.IsEncrypted.Should().BeFalse();
-        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.TrailerEncryptLate);
+        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.TrailerEncryptLate);
 
         static List<string> Keys(PdfDictionary trailer) => [.. trailer.Keys.Select(key => key.Value)];
     }
@@ -1457,7 +1457,7 @@ public class ReadOrderTests
         document.Trailer.Keys.Select(key => key.Value).Should().Equal(whole.Trailer.Keys.Select(key => key.Value));
         document.Diagnostics.Select(diagnostic => diagnostic.ToString())
             .Should().Equal(whole.Diagnostics.Select(diagnostic => diagnostic.ToString()));
-        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.SyntaxUnexpectedToken)
+        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.SyntaxUnexpectedToken)
             .Which.Position.Should().Be(at);
     }
 
@@ -1770,8 +1770,8 @@ public class ReadOrderTests
 
         FluentActions.Invoking(() => document.GetObject(new PdfObjectId(7))).Should().Throw<IOException>();
 
-        began.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCodes.XRefRebuilt, PdfDiagnosticCodes.StreamLengthInvalid);
-        document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCodes.XRefRebuilt);
+        began.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCode.XRefRebuilt, PdfDiagnosticCode.StreamLengthInvalid);
+        document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCode.XRefRebuilt);
         enumerator.MoveNext().Should().BeTrue();
         enumerator.Current.Should().Be(document.Diagnostics[0]);
         enumerator.MoveNext().Should().BeFalse();
@@ -2109,7 +2109,7 @@ public class ReadOrderTests
         else
         {
             document.WasRepaired.Should().BeTrue();
-            document.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCodes.LimitObject && entry.Position == rows[4])
+            document.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCode.LimitObject && entry.Position == rows[4])
                 .Select(entry => entry.ToString()).Should().Equal(string.Create(
                     CultureInfo.InvariantCulture,
                     $"Warning limit.object at {rows[4]}: The header of the object at this place runs past 1 KB; no object was read there. Raise PdfReaderLimits.MaxObjectLength to read past it."));
@@ -2342,7 +2342,7 @@ public class ReadOrderTests
 
                 document.WasRepaired.Should().BeTrue(order);
                 document.Trailer.ContainsKey(PdfName.Get(key)).Should().BeTrue(order);
-                document.Diagnostics.Contains(PdfDiagnosticCodes.SyntaxUnexpectedToken).Should().BeFalse(order);
+                document.Diagnostics.Contains(PdfDiagnosticCode.SyntaxUnexpectedToken).Should().BeFalse(order);
                 var keys = string.Join(' ', document.Trailer.Keys.Select(name => name.Value).Order(StringComparer.Ordinal));
                 states[order] = $"{keys}; encrypted {document.IsEncrypted}";
                 laters[order] = Validated(document);
@@ -2415,7 +2415,7 @@ public class ReadOrderTests
                 document.WasRepaired.Should().BeTrue(order);
                 document.Trailer.ContainsKey(PdfName.Encrypt).Should().BeFalse(order);
                 document.IsEncrypted.Should().BeFalse(order);
-                document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.SyntaxUnexpectedToken, order)
+                document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.SyntaxUnexpectedToken, order)
                     .Which.Position.Should().Be(reference, order);
                 states[order] = string.Join(' ', document.Trailer.Keys.Select(name => name.Value).Order(StringComparer.Ordinal));
                 laters[order] = string.Join(" | ", new PdfValidator().Validate(document).Findings.Select(finding => finding.ToString()));
@@ -3133,7 +3133,7 @@ public class ReadOrderTests
         };
         file.CrossReferenceStream(20, 21, rows, "/Root 1 0 R");
         var options = tooLong ? new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } } : PdfReaderOptions.Default;
-        var code = tooLong ? PdfDiagnosticCodes.LimitObject : PdfDiagnosticCodes.ObjectStreamMemberStream;
+        var code = tooLong ? PdfDiagnosticCode.LimitObject : PdfDiagnosticCode.ObjectStreamMemberStream;
         using var rebuiltFirst = new PdfReader(options).Open(file.Bytes);
         rebuiltFirst.GetObject(new PdfObjectId(5));
         rebuiltFirst.GetObject(new PdfObjectId(7));
@@ -3186,7 +3186,7 @@ public class ReadOrderTests
 
         document.Reader.Index.TryGet(33, out var entry).Should().BeTrue();
         entry.Should().Be(XRefEntry.Compressed(6, 1));
-        document.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCodes.ObjectStreamMemberMoved)
+        document.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCode.ObjectStreamMemberMoved)
             .Should().ContainSingle().Which.Position.Should().BeInRange(first, second);
     }
 
@@ -3262,10 +3262,10 @@ public class ReadOrderTests
 
         FluentActions.Invoking(() => document.GetObject(new PdfObjectId(7))).Should().Throw<IOException>();
         hex.Decode().ToArray().Should().Equal((byte)'A', (byte)'B', (byte)'C');
-        var decoding = document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.FilterFailed).Subject;
+        var decoding = document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.FilterFailed).Subject;
         document.GetObject(new PdfObjectId(7)).AsText().Should().Be("member");
 
-        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.FilterFailed).Which.Should().Be(decoding);
+        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.FilterFailed).Which.Should().Be(decoding);
     }
 
     [Fact]
@@ -3385,10 +3385,10 @@ public class ReadOrderTests
         SetOff(document);
 
         whole.Diagnostics.Select(diagnostic => diagnostic.Code).Should().StartWith(
-            [PdfDiagnosticCodes.XRefRebuilt, PdfDiagnosticCodes.LimitIndexEntries, PdfDiagnosticCodes.ObjectRedefined]);
+            [PdfDiagnosticCode.XRefRebuilt, PdfDiagnosticCode.LimitIndexEntries, PdfDiagnosticCode.ObjectRedefined]);
         waiting.Should().Equal(setOff == "a read"
-            ? [PdfDiagnosticCodes.XRefRebuilt, PdfDiagnosticCodes.LimitIndexEntries]
-            : [PdfDiagnosticCodes.XRefRebuilt]);
+            ? [PdfDiagnosticCode.XRefRebuilt, PdfDiagnosticCode.LimitIndexEntries]
+            : [PdfDiagnosticCode.XRefRebuilt]);
         document.Diagnostics.Select(diagnostic => diagnostic.ToString())
             .Should().Equal(whole.Diagnostics.Select(diagnostic => diagnostic.ToString()));
 
@@ -3439,7 +3439,7 @@ public class ReadOrderTests
         document.GetObject(new PdfObjectId(100)).Should().BeOfType<PdfStream>();
 
         document.WasRepaired.Should().BeTrue();
-        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitNestedLoads);
+        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitNestedLoads);
     }
 
     [Fact]
@@ -3473,7 +3473,7 @@ public class ReadOrderTests
         document.GetObject(new PdfObjectId(100)).ToString().Should().Be(settled.GetObject(new PdfObjectId(100)).ToString());
 
         document.WasRepaired.Should().BeTrue();
-        document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitNestedLoads);
+        document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitNestedLoads);
         document.Diagnostics.Select(diagnostic => diagnostic.ToString())
             .Should().Equal(settled.Diagnostics.Select(diagnostic => diagnostic.ToString()));
     }
@@ -3535,9 +3535,9 @@ public class ReadOrderTests
         document.WasRepaired.Should().BeTrue();
         afterRead.Should().OnlyHaveUniqueItems();
         afterRead.Should().ContainSingle(entry => entry.Contains("The stream declared 3 bytes", StringComparison.Ordinal));
-        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitObject)
+        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitObject)
             .Which.Position.Should().Be(rows[6]);
-        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitNestedLoads);
+        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitNestedLoads);
         document.Diagnostics.Select(diagnostic => diagnostic.ToString()).Should().Equal(afterRead);
     }
 

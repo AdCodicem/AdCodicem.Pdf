@@ -361,7 +361,7 @@ internal sealed class LossAccounting
 
         foreach (var report in saved)
         {
-            var kind = report.Code switch
+            var kind = report.Code.Value switch
             {
                 PdfDiagnosticCodes.WriteDanglingReference => PdfRepairLossKind.Reference,
                 PdfDiagnosticCodes.WriteUnreferencedDropped => PdfRepairLossKind.UnreferencedObjects,
@@ -406,7 +406,7 @@ internal sealed class LossAccounting
         for (var i = from; i < count; i++)
         {
             var report = read[i];
-            var kind = report.Code switch
+            var kind = report.Code.Value switch
             {
                 PdfDiagnosticCodes.StreamTruncated => PdfRepairLossKind.StreamData,
                 PdfDiagnosticCodes.SyntaxTruncatedObject => PdfRepairLossKind.ObjectContent,

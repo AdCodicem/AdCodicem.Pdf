@@ -109,7 +109,7 @@ public sealed class HybridViewTests
 
         NullNumbers(document, 163).Should().Equal(NullNumbers(whole, 163), "every object the whole file holds is read");
         document.WasRepaired.Should().BeTrue();
-        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefHybridStreamUnreached)
+        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.XRefHybridStreamUnreached)
             .Which.Position.Should().Be(85099, "the report is placed at the cross-reference stream the chain did not reach");
         PageTreeWalk.Run(document).PageCount.Should().Be(1);
     }
@@ -122,7 +122,7 @@ public sealed class HybridViewTests
         _ = document.GetObject(30);
 
         // Rows 24 to 151 are free: all but that of the object stream, 35, whose header the file holds, name a member.
-        document.Diagnostics.Single(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefHybridStreamUnreached).Message.Should().Be(
+        document.Diagnostics.Single(diagnostic => diagnostic.Code == PdfDiagnosticCode.XRefHybridStreamUnreached).Message.Should().Be(
             "The cross-reference tables the chain reads from offset 85663 mark free 127 objects no object header in the file gives, and the file holds the cross-reference stream at offset 85099, which the chain does not reach: the tables are the view a hybrid file gives readers older than PDF 1.5, whose objects in object streams they mark free (ISO 32000-1, 7.5.8.4). The index is rebuilt by scanning the file.");
     }
 
@@ -132,7 +132,7 @@ public sealed class HybridViewTests
         using var document = new PdfReader().Open(WordInvoiceCut(180));
 
         document.WasRepaired.Should().BeFalse("the document opens through regular rows alone");
-        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefHybridStreamUnreached);
+        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCode.XRefHybridStreamUnreached);
 
         document.GetObject(30).Should().NotBeOfType<PdfNull>("object 30, which row 30 marks free, is in the object stream");
         document.WasRepaired.Should().BeTrue();
@@ -147,7 +147,7 @@ public sealed class HybridViewTests
         document.Reader.SettleIndex();
 
         document.WasRepaired.Should().BeTrue();
-        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefHybridStreamUnreached);
+        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.XRefHybridStreamUnreached);
     }
 
     [Fact]
@@ -162,9 +162,9 @@ public sealed class HybridViewTests
         using var document = new PdfReader().Open(PdfTemplate.Build(template));
 
         document.WasRepaired.Should().BeFalse();
-        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefHybridStreamUnreached);
+        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCode.XRefHybridStreamUnreached);
         document.GetObject(3).Should().BeOfType<PdfDictionary>();
-        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefHybridStreamUnreached);
+        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.XRefHybridStreamUnreached);
     }
 
     [Fact]
@@ -179,7 +179,7 @@ public sealed class HybridViewTests
 
         document.GetObject(3).Should().BeOfType<PdfNull>();
         document.Reader.SettleIndex();
-        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefHybridStreamUnreached);
+        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCode.XRefHybridStreamUnreached);
     }
 
     [Fact]
@@ -190,7 +190,7 @@ public sealed class HybridViewTests
         NullNumbers(document, 163).Should().BeEmpty();
         new PdfValidator().Validate(document, cancellationToken: TestContext.Current.CancellationToken);
         document.WasRepaired.Should().BeFalse();
-        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefHybridStreamUnreached);
+        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCode.XRefHybridStreamUnreached);
     }
 
     [Fact]
@@ -200,7 +200,7 @@ public sealed class HybridViewTests
 
         document.GetObject(3).Should().BeOfType<PdfDictionary>().Which.IsOfType(PdfName.Get("Page")).Should().BeTrue();
         document.WasRepaired.Should().BeTrue();
-        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefHybridStreamUnreached);
+        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.XRefHybridStreamUnreached);
     }
 
     [Fact]
@@ -212,7 +212,7 @@ public sealed class HybridViewTests
         document.GetObject(3).Should().BeOfType<PdfNull>();
         new PdfValidator().Validate(document, cancellationToken: TestContext.Current.CancellationToken);
         document.WasRepaired.Should().BeFalse();
-        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefHybridStreamUnreached);
+        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCode.XRefHybridStreamUnreached);
     }
 
     [Fact]
@@ -250,7 +250,7 @@ public sealed class HybridViewTests
         document.GetObject(3).Should().BeOfType<PdfNull>();
         new PdfValidator().Validate(document, cancellationToken: TestContext.Current.CancellationToken);
         document.WasRepaired.Should().BeFalse();
-        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefHybridStreamUnreached);
+        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCode.XRefHybridStreamUnreached);
     }
 
     [Fact]
@@ -263,8 +263,8 @@ public sealed class HybridViewTests
         document.GetObject(3).Should().BeOfType<PdfNull>();
         new PdfValidator().Validate(document, cancellationToken: TestContext.Current.CancellationToken);
         document.WasRepaired.Should().BeFalse();
-        document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitXRefSectionLength);
-        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefHybridStreamUnreached);
+        document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitXRefSectionLength);
+        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCode.XRefHybridStreamUnreached);
     }
 
     [Fact]
@@ -276,12 +276,12 @@ public sealed class HybridViewTests
 
         // Settling meets the bound first, and reports it; a read of the free row reports it no more.
         document.Reader.SettleIndex();
-        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitIndexEntries);
+        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitIndexEntries);
         document.GetObject(3).Should().BeOfType<PdfNull>();
         new PdfValidator().Validate(document, cancellationToken: TestContext.Current.CancellationToken);
         document.WasRepaired.Should().BeFalse();
-        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitIndexEntries);
-        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefHybridStreamUnreached);
+        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitIndexEntries);
+        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCode.XRefHybridStreamUnreached);
     }
 
     [Theory]
@@ -300,7 +300,7 @@ public sealed class HybridViewTests
 
         document.GetObject(3).Should().BeOfType<PdfNull>();
         document.WasRepaired.Should().BeFalse();
-        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitIndexEntries);
+        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitIndexEntries);
     }
 
     [Fact]
@@ -313,7 +313,7 @@ public sealed class HybridViewTests
 
         document.Reader.SettleIndex();
 
-        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitIndexEntries);
+        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitIndexEntries);
     }
 
     [Theory]
@@ -343,7 +343,7 @@ public sealed class HybridViewTests
         document.Reader.SettleIndex();
 
         document.GetObject(3).Should().BeOfType<PdfNull>();
-        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitIndexEntries);
+        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitIndexEntries);
     }
 
     [Fact]

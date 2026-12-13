@@ -8,7 +8,7 @@ namespace AdCodicem.Pdf.Objects;
 /// PDF reals admit no exponent notation, which is why formatting for output never goes through the
 /// default <see cref="double"/> conversion. A real read from a file is the double nearest to the decimal it wrote, and
 /// is finite: a number beyond what a double holds reads as null, reported as
-/// <see cref="Diagnostics.PdfDiagnosticCodes.SyntaxNumberOutOfRange"/>.
+/// <see cref="Diagnostics.PdfDiagnosticCode.SyntaxNumberOutOfRange"/>.
 /// </remarks>
 public sealed class PdfReal : PdfObject
 {

@@ -496,7 +496,7 @@ public sealed class CorpusSignatureTests
             refusal.Permission.Should().Be(PdfSignaturePermissionKind.DocMdp);
 
             var insisted = document.Save(new MemoryStream(), update with { AllowInvalidatingSignatures = true }, cancellationToken: token);
-            insisted.Diagnostics.Should().ContainSingle(report => report.Code == Diagnostics.PdfDiagnosticCodes.WriteSignatureInvalidated);
+            insisted.Diagnostics.Should().ContainSingle(report => report.Code == Diagnostics.PdfDiagnosticCode.WriteSignatureInvalidated);
         }
 
         using (var document = new PdfReader().Open(Corpus.PathOf(GpoCertification), cancellationToken: token))
@@ -537,7 +537,7 @@ public sealed class CorpusSignatureTests
             document.SetObject(catalogId, catalog);
 
             document.Save(new MemoryStream(), update, cancellationToken: token).Diagnostics
-                .Should().NotContain(report => report.Code == Diagnostics.PdfDiagnosticCodes.WriteSignatureInvalidated, "a security store is what DocMDP 1 allows");
+                .Should().NotContain(report => report.Code == Diagnostics.PdfDiagnosticCode.WriteSignatureInvalidated, "a security store is what DocMDP 1 allows");
         }
 
         using (var document = new PdfReader().Open(Corpus.PathOf(GpoCertification), cancellationToken: token))

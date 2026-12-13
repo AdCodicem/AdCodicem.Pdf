@@ -26,7 +26,7 @@ public sealed record PdfRepairOptions
 
     /// <summary>
     /// Gets a value indicating whether a repair that would invalidate a signature goes on, each loss reported as
-    /// <see cref="Diagnostics.PdfDiagnosticCodes.WriteSignatureInvalidated"/>, rather than throwing
+    /// <see cref="Diagnostics.PdfDiagnosticCode.WriteSignatureInvalidated"/>, rather than throwing
     /// <see cref="Diagnostics.PdfSignatureInvalidationException"/>: a rebuild of a signed document, or a conservative
     /// repair whose remedies a signature's permissions forbid. Defaults to false.
     /// </summary>

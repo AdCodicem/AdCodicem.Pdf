@@ -593,7 +593,7 @@ public class ValidatorTests
         var report = new PdfValidator(new PdfValidatorOptions { Profile = profile }).Validate(document);
 
         report.Findings.Should().BeEmpty();
-        document.Diagnostics.Contains(PdfDiagnosticCodes.LimitObject).Should().BeTrue();
+        document.Diagnostics.Contains(PdfDiagnosticCode.LimitObject).Should().BeTrue();
     }
 
     [Fact]

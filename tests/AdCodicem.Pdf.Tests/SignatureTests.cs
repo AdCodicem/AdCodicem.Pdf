@@ -515,7 +515,7 @@ public sealed class SignatureTests
 
         whole.GetSignatures().Should().ContainSingle().Which.FieldName.Should().Be($"{text}.{text}.{text}");
         bounded.GetSignatures().Should().ContainSingle().Which.FieldName.Should().BeNull();
-        bounded.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == Diagnostics.PdfDiagnosticCodes.LimitObject
+        bounded.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == Diagnostics.PdfDiagnosticCode.LimitObject
             && diagnostic.Message.Contains("takes 12002 bytes", StringComparison.Ordinal));
         new FieldNameLink(new PdfString(Encoding.ASCII.GetBytes("ab")), new FieldNameLink(new PdfString(Encoding.ASCII.GetBytes("c")), null))
             .Weight.Should().Be(4, "two strings and the period between them");

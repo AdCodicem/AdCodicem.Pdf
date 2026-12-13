@@ -133,7 +133,7 @@ public sealed class CrossReferenceOutputTests
         sections.Should().Be(XRefSectionKind.Stream);
         compressed.Should().Be(0, "Auto writes no object stream for a document claiming PDF/A-1");
         var loss = result.Diagnostics.Should().ContainSingle().Subject;
-        loss.Code.Should().Be(PdfDiagnosticCodes.WriteConformanceLost);
+        loss.Code.Should().Be(PdfDiagnosticCode.WriteConformanceLost);
         loss.Severity.Should().Be(PdfDiagnosticSeverity.ConformanceLoss);
         loss.Message.Should().Be("The document claims PDF/A-1, which admits no cross-reference stream and no object stream: the save wrote a cross-reference stream, as PdfSaveOptions asked, and the file written does not conform.");
 
@@ -150,7 +150,7 @@ public sealed class CrossReferenceOutputTests
 
         Rewrite(WithMetadata(Claim).BuildWithXRefStream(1, compressedObjects: [2, 3]), never).Sections.Should().Be(XRefSectionKind.Table, "the claim keeps a table");
         Rewrite(WithMetadata(Claim).BuildClassic(1), never with { CrossReference = PdfCrossReferenceFormat.Stream }).Result.Diagnostics.Should().ContainSingle()
-            .Which.Code.Should().Be(PdfDiagnosticCodes.WriteConformanceLost);
+            .Which.Code.Should().Be(PdfDiagnosticCode.WriteConformanceLost);
     }
 
     [Theory]
@@ -461,7 +461,7 @@ public sealed class CrossReferenceOutputTests
         var output = new MemoryStream();
         var result = document.Save(output);
 
-        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteCatalogVersionDropped).Should().BeTrue();
+        result.Diagnostics.Contains(PdfDiagnosticCode.WriteCatalogVersionDropped).Should().BeTrue();
         using var written = new PdfReader().Open(output.ToArray());
         written.Catalog!.ContainsKey(PdfName.Version).Should().BeFalse();
         Kind(written, ((PdfReference)written.Trailer.GetRaw(PdfName.Root)!).Id).Should().Be(XRefEntryKind.Compressed);

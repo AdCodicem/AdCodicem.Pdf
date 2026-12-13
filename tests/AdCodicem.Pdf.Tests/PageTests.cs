@@ -231,7 +231,7 @@ public class PageTests
         pages.Select(page => page.Id!.Value.Number).Should().Equal(4, 5, 4, 5, 4);
         pages.Count.Should().Be(PageTreeWalk.Run(document).PageCount);
         pages[(PdfPageIndex)3].Rotate.Should().Be(PdfPageRotation.Clockwise90);
-        document.Diagnostics.Contains(PdfDiagnosticCodes.PagesRepeatsCut).Should().BeFalse();
+        document.Diagnostics.Contains(PdfDiagnosticCode.PagesRepeatsCut).Should().BeFalse();
     }
 
     [Fact]
@@ -255,7 +255,7 @@ public class PageTests
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
         count.Should().BeInRange(1, document.ObjectCount + 1);
-        document.Diagnostics.Contains(PdfDiagnosticCodes.PagesRepeatsCut).Should().BeTrue();
+        document.Diagnostics.Contains(PdfDiagnosticCode.PagesRepeatsCut).Should().BeTrue();
         allocated.Should().BeLessThan(256 * 1024);
         document.Pages[(PdfPageIndex)(count - 1)].MediaBox.Should().Be(new PdfRectangle(0, 0, 10, 10));
     }

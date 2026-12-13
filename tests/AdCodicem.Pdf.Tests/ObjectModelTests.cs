@@ -337,7 +337,7 @@ public class ObjectModelTests
         var dictionary = new PdfDictionary();
         dictionary.Set(PdfName.Type, PdfName.Page);
         var diagnostics = new PdfDiagnostics();
-        diagnostics.Warn("a.warning", "Worrying.");
+        diagnostics.Warn(PdfDiagnosticCode.Create("a.warning"), "Worrying.");
 
         Count(array).Should().Be(1);
         Count(dictionary).Should().Be(1);
@@ -346,7 +346,7 @@ public class ObjectModelTests
         var direct = 0;
         foreach (var entry in diagnostics)
         {
-            entry.Code.Should().Be("a.warning");
+            entry.Code.Should().Be(PdfDiagnosticCode.Create("a.warning"));
             direct++;
         }
 

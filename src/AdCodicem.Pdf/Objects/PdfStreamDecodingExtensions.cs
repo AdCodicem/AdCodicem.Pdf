@@ -27,36 +27,36 @@ public static class PdfStreamDecodingExtensions
     /// <para>
     /// Data that is damaged decodes as far as it can, and what decoded is kept: a Flate stream that lost its
     /// tail or turned corrupt, or an LZW stream that uses a code it has not defined, comes back as what came
-    /// before, reported as <see cref="PdfDiagnosticCodes.FilterFailed"/>. A Flate stream that decodes to its end
+    /// before, reported as <see cref="PdfDiagnosticCode.FilterFailed"/>. A Flate stream that decodes to its end
     /// but whose zlib checksum disagrees comes back whole, reported as
-    /// <see cref="PdfDiagnosticCodes.FilterChecksumMismatch"/>, since some of it may be wrong — unless one end-of-line
+    /// <see cref="PdfDiagnosticCode.FilterChecksumMismatch"/>, since some of it may be wrong — unless one end-of-line
     /// edit makes the checksum agree, when it comes back as that edit restores it, reported as a repair under the same
     /// code. Flate data that nothing
     /// could decode comes back as the filters before it left it — encoded, when it is the first —, reported as
-    /// <see cref="PdfDiagnosticCodes.FilterFailed"/>, and the filters after it are not tried. Decoding stops
+    /// <see cref="PdfDiagnosticCode.FilterFailed"/>, and the filters after it are not tried. Decoding stops
     /// at a filter the library does not recognize: the data comes back as the filters before it decoded it, reported
-    /// as <see cref="PdfDiagnosticCodes.FilterUnsupported"/>, and the filters after it are not tried on data they
+    /// as <see cref="PdfDiagnosticCode.FilterUnsupported"/>, and the filters after it are not tried on data they
     /// could not read. An element of the <c>/Filter</c> array that names no filter ends decoding the same way, and a
     /// <c>/Filter</c> entry that is neither a name nor an array leaves the data as it found it, reported the same way.
     /// A <c>/Filter</c> that is null is one the stream does not have. A predictor's last row the data holds in part is kept,
     /// undone as far as it goes, and a PNG row whose filter type PNG does not define is read as unfiltered, each reported
-    /// as <see cref="PdfDiagnosticCodes.FilterFailed"/> where nothing else accounts for it.
+    /// as <see cref="PdfDiagnosticCode.FilterFailed"/> where nothing else accounts for it.
     /// </para>
     /// <para>
     /// A stream read from a document decodes under that document's
     /// <see cref="Documents.PdfReaderOptions.Limits"/>; one built in memory, under
     /// <see cref="Documents.PdfReaderLimits.Default"/>. Data that decodes past the bound is kept up to it and
-    /// reported once as <see cref="PdfDiagnosticCodes.LimitDecodedStream"/>; the filters before the last share the
+    /// reported once as <see cref="PdfDiagnosticCode.LimitDecodedStream"/>; the filters before the last share the
     /// bound for what they pass along together (<see cref="Documents.PdfReaderLimits.MaxDecodedStreamLength"/>). The
     /// filters after one the bound stopped decode what it kept, as data the reader cut: that it runs out is not
     /// reported as damage. So do they decode data that runs past
     /// <see cref="Documents.PdfReaderLimits.MaxStreamLength"/>, of which the reader reads what lies within it, reported as
-    /// <see cref="PdfDiagnosticCodes.LimitStreamLength"/>: once in the document's diagnostics, and in diagnostics of your
+    /// <see cref="PdfDiagnosticCode.LimitStreamLength"/>: once in the document's diagnostics, and in diagnostics of your
     /// own each time the stream is decoded — but past a Flate filter whose compressed data ends within what was read, which
     /// decoded whole. A <c>/Filter</c> array that
     /// names more filters than
     /// <see cref="Documents.PdfReaderLimits.MaxFilterChainLength"/> ends decoding before the first past them, reported as
-    /// <see cref="PdfDiagnosticCodes.LimitFilterChain"/> when decoding reaches it. A <c>/Filter</c>, a <c>/DecodeParms</c>
+    /// <see cref="PdfDiagnosticCode.LimitFilterChain"/> when decoding reaches it. A <c>/Filter</c>, a <c>/DecodeParms</c>
     /// or a parameter that leads to an object one of the document's guards cut, or left out of the index, ends decoding
     /// the same way, at the filter it names or whose parameters it gives: the guard was reported in the document's
     /// diagnostics where it was reached, as everything loading a value meets is, and nothing more is reported.
@@ -66,10 +66,10 @@ public static class PdfStreamDecodingExtensions
     /// object stream decodes that stream first. The parameters of a filter are the element at its place of a
     /// <c>/DecodeParms</c> array, the first for a single filter, or a <c>/DecodeParms</c> dictionary for every filter. A
     /// filter named by an abbreviation ISO 32000-1 allows only in an inline image — <c>/Fl</c>, <c>/AHx</c> and the others —
-    /// is the filter it abbreviates, reported as <see cref="PdfDiagnosticCodes.FilterNameAbbreviated"/>. A parameter's value
+    /// is the filter it abbreviates, reported as <see cref="PdfDiagnosticCode.FilterNameAbbreviated"/>. A parameter's value
     /// ISO 32000-1 does not allow is read as other readers read it, and a crypt filter a <c>/Crypt</c> filter names in a
     /// stream of a document that gives no <c>/Encrypt</c> passes its data along as it is, each reported as
-    /// <see cref="PdfDiagnosticCodes.FilterParametersInvalid"/>.
+    /// <see cref="PdfDiagnosticCode.FilterParametersInvalid"/>.
     /// </para>
     /// </remarks>
     /// <exception cref="PdfLimitExceededException">

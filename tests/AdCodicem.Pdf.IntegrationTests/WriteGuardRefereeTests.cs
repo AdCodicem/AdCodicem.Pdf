@@ -40,7 +40,7 @@ public class WriteGuardRefereeTests(PythonRefereeContainer referee, RefereeOutpu
             FluentActions.Invoking(() => document.Save(new MemoryStream(), update, cancellationToken: token))
                 .Should().Throw<PdfSignatureInvalidationException>().Which.Permission.Should().Be(PdfSignaturePermissionKind.DocMdp);
             document.Save(written, update with { AllowInvalidatingSignatures = true }, cancellationToken: token).Diagnostics
-                .Should().Contain(report => report.Code == PdfDiagnosticCodes.WriteSignatureInvalidated);
+                .Should().Contain(report => report.Code == PdfDiagnosticCode.WriteSignatureInvalidated);
         }
 
         var levels = await _pyHanko.ModificationsAsync(written);
@@ -65,7 +65,7 @@ public class WriteGuardRefereeTests(PythonRefereeContainer referee, RefereeOutpu
             FluentActions.Invoking(() => document.Save(new MemoryStream(), update, cancellationToken: token))
                 .Should().Throw<PdfSignatureInvalidationException>().Which.Permission.Should().Be(PdfSignaturePermissionKind.DocMdp);
             document.Save(written, update with { AllowInvalidatingSignatures = true }, cancellationToken: token).Diagnostics
-                .Should().Contain(report => report.Code == PdfDiagnosticCodes.WriteSignatureInvalidated);
+                .Should().Contain(report => report.Code == PdfDiagnosticCode.WriteSignatureInvalidated);
         }
 
         var levels = await _pyHanko.ModificationsAsync(written);

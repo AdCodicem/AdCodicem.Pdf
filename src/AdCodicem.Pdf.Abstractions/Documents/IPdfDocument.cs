@@ -150,7 +150,7 @@ public interface IPdfDocument : IDisposable
     /// The pages are those M02's validation counts, and qpdf: a kid that is null, names an object the file lacks, or is
     /// neither a page nor a node takes the place of a page with nothing on it (<see cref="PdfPage.IsStandIn"/>); a page or a
     /// node the tree lists again is listed again, up to a bound no valid tree reaches
-    /// (<see cref="Diagnostics.PdfDiagnosticCodes.PagesRepeatsCut"/>); a kid that loops back lists nothing.
+    /// (<see cref="Diagnostics.PdfDiagnosticCode.PagesRepeatsCut"/>); a kid that loops back lists nothing.
     /// </para>
     /// <para>
     /// The tree is walked when the collection is first read, and again after the document changes: the collection keeps a
@@ -182,12 +182,12 @@ public interface IPdfDocument : IDisposable
     /// The history comes from the cross-reference sections the document was opened through, recorded as it opened: reading
     /// it reads, for each revision, a window after its last-written section, where the <c>%%EOF</c> that ends it lies, and
     /// the tail of the file past the newest — no object, and no section again. A revision whose end is not found is reported
-    /// (<see cref="PdfDiagnosticCodes.RevisionEndNotFound"/>), and so are bytes past the newest revision's end
-    /// (<see cref="PdfDiagnosticCodes.RevisionTrailingBytes"/>), in <see cref="Diagnostics"/>, once, by the call that
+    /// (<see cref="PdfDiagnosticCode.RevisionEndNotFound"/>), and so are bytes past the newest revision's end
+    /// (<see cref="PdfDiagnosticCode.RevisionTrailingBytes"/>), in <see cref="Diagnostics"/>, once, by the call that
     /// completes. Where the index was rebuilt as the document opened, the chain not followed, the history is reconstructed from the trailers the
     /// rebuild's scan found, and is not reliable (<see cref="IPdfRevisionHistory.IsReliable"/>): it holds the newest
     /// <see cref="PdfReaderLimits.MaxXRefSectionCount"/> of them, and where the scan found more, reports
-    /// <see cref="PdfDiagnosticCodes.LimitXRefSectionCount"/> at the newest it leaves out, once, by the call that completes.
+    /// <see cref="PdfDiagnosticCode.LimitXRefSectionCount"/> at the newest it leaves out, once, by the call that completes.
     /// </para>
     /// <para>
     /// A canceled call keeps and reports nothing, and the next reads the history again. The edits recorded on the document
@@ -242,7 +242,7 @@ public interface IPdfDocument : IDisposable
     /// (<see cref="PdfSignatureInvalidationException"/>). An empty change set writes the file as it is,
     /// unless <see cref="PdfSaveOptions.Version"/> asks a later version than it declares, which an update raises through the
     /// catalog's <c>/Version</c>, the header being among the bytes it copies; either way it reports a declared version ISO
-    /// 32000 does not define, or none declared (<see cref="PdfDiagnosticCodes.WriteVersionUnknown"/>). The revision is built whole before a
+    /// 32000 does not define, or none declared (<see cref="PdfDiagnosticCode.WriteVersionUnknown"/>). The revision is built whole before a
     /// byte is written, so that a refusal leaves the output as it was; then the file's bytes are copied, a megabyte at a time, and the
     /// revision follows.
     /// </para>
@@ -701,10 +701,10 @@ public interface IPdfDocument : IDisposable
     /// included — a cross-reference stream's dictionary among the trailers it merges —, or names an object one of
     /// <see cref="PdfReaderOptions.Limits"/> kept the reader from reading. An <c>/Encrypt</c> that names an
     /// object the file lacks, or one that is null, or that is a value of another type, leaves the document unencrypted
-    /// (<see cref="PdfDiagnosticCodes.TrailerEncryptInvalid"/>). A rebuild after opening, set off by a read or by the start of
+    /// (<see cref="PdfDiagnosticCode.TrailerEncryptInvalid"/>). A rebuild after opening, set off by a read or by the start of
     /// a validation, that merges an <c>/Encrypt</c> the trailer the document opened with did not give, or that resolves the
     /// one it gave to a dictionary, or to an object one of <see cref="PdfReaderOptions.Limits"/> kept the reader from reading,
-    /// changes nothing of it (<see cref="PdfDiagnosticCodes.TrailerEncryptLate"/>, #154, #354).
+    /// changes nothing of it (<see cref="PdfDiagnosticCode.TrailerEncryptLate"/>, #154, #354).
     /// </remarks>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     bool IsEncrypted { get; }
@@ -714,7 +714,7 @@ public interface IPdfDocument : IDisposable
     /// The identifier is read as a reference reads it: an object is named by its number and its generation together, and one
     /// whose generation is not the one the object carries — its header's, or 0 for an object an object stream holds — names an
     /// object the file does not define, and reads as null, which
-    /// <see cref="PdfDiagnosticCodes.ObjectGenerationMismatch"/> reports. To read the object a number holds, whatever its
+    /// <see cref="PdfDiagnosticCode.ObjectGenerationMismatch"/> reports. To read the object a number holds, whatever its
     /// generation, as <see cref="ObjectNumbers"/> lists them, use <see cref="GetObject(int)"/>.
     /// <para>
     /// Every reference read from the document resolves through this method (#191): <see cref="PdfReference.Resolve"/>, and
@@ -819,7 +819,7 @@ public interface IPdfDocument : IDisposable
     /// by the reader's limits —; the numbers after it read nothing. The numbers between the
     /// highest the file defines and the first given stay undefined: a save's <c>/Size</c> is one above the highest number it
     /// defines. A number the file names far above the numbers it defines — a damaged or hostile file's — does not raise the
-    /// first: it is reported (<see cref="PdfDiagnosticCodes.ObjectNumberPastIndex"/>), and skipped when the numbers given reach
+    /// first: it is reported (<see cref="PdfDiagnosticCode.ObjectNumberPastIndex"/>), and skipped when the numbers given reach
     /// it, the numbers around it given (#662, #667).
     /// </para>
     /// <para>

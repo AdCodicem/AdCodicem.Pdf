@@ -124,7 +124,7 @@ rule identifier must be one that exists; a remote document must carry its pinned
 limit must raise its default, and replaces a skip rather than sitting beside one; every committed and remote
 entry carries the referee's verdict, which only a private entry — no script writes one for it — may leave out.
 The patterns end with `$(?!\n)` and name their characters, so that the editor, .NET and Python agree. The same tests hold the schema to what reads the manifest — the model in
-`tests/AdCodicem.Pdf.TestSupport/Corpus.cs`, `PdfDiagnosticCodes`, `PdfValidationRuleIds` and
+`tests/AdCodicem.Pdf.TestSupport/Corpus.cs`, `PdfDiagnosticCode`, `PdfValidationRuleIds` and
 `PdfReaderLimits.Default` —, so the three cannot drift apart. What a schema cannot see across entries — a
 file listed twice, an archive pinned two ways — stays with `fetch_remote.py` and `CorpusReadingTests`.
 What a file's bytes tell is held to them: `CorpusFeatureTests` checks, for every committed document, that it declares

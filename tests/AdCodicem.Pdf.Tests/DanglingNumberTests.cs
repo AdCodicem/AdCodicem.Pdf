@@ -81,7 +81,7 @@ public sealed class DanglingNumberTests
         var output = new MemoryStream();
         var result = document.Save(output);
 
-        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteDanglingReference).Should().BeTrue();
+        result.Diagnostics.Contains(PdfDiagnosticCode.WriteDanglingReference).Should().BeTrue();
         using var rewritten = new PdfReader().Open(output.ToArray());
         var outlines = rewritten.Catalog!.GetDictionary(PdfName.Get("Outlines"))!;
         outlines.ContainsKey(First).Should().BeFalse("the reference the file held to nothing is left out, not given the caller's object");

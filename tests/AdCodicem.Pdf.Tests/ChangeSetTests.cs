@@ -318,7 +318,7 @@ public class ChangeSetTests
         document.GetObject(new PdfObjectId(3, 1)).Should().BeSameAs(value);
         document.GetObject(new PdfObjectId(3, 0)).Should().BeSameAs(PdfNull.Instance);
         document.GetObject(3).Should().BeSameAs(value);
-        document.Diagnostics.Contains(PdfDiagnosticCodes.ObjectGenerationMismatch).Should().BeFalse();
+        document.Diagnostics.Contains(PdfDiagnosticCode.ObjectGenerationMismatch).Should().BeFalse();
 
         document.SetObject(new PdfObjectId(3), PdfInteger.Create(5));
         document.GetObject(new PdfObjectId(3)).Should().Be(PdfInteger.Create(5));
@@ -389,7 +389,7 @@ public class ChangeSetTests
         document.GetObject(3).Should().BeOfType<PdfDictionary>();
         document.Catalog.Should().BeNull();
         ((PdfReference)document.Trailer[PdfName.Root]!).Id.Number.Should().Be(1);
-        document.Diagnostics.Contains(PdfDiagnosticCodes.TrailerRootRecovered).Should().BeFalse();
+        document.Diagnostics.Contains(PdfDiagnosticCode.TrailerRootRecovered).Should().BeFalse();
     }
 
     [Fact]
@@ -783,18 +783,18 @@ public class ChangeSetTests
         using var document = new PdfReader().Open(SmallDocument());
         var count = document.Diagnostics.Count;
 
-        FluentActions.Invoking(() => document.Diagnostics.Add(PdfDiagnosticSeverity.Repair, "caller.code", "Mine."))
+        FluentActions.Invoking(() => document.Diagnostics.Add(PdfDiagnosticSeverity.Repair, PdfDiagnosticCode.Create("caller.code"), "Mine."))
             .Should().Throw<InvalidOperationException>().WithMessage("*new PdfDiagnostics*");
-        FluentActions.Invoking(() => document.Diagnostics.Repair("caller.code", "Mine.")).Should().Throw<InvalidOperationException>();
-        FluentActions.Invoking(() => document.Diagnostics.Warn("caller.code", "Mine.")).Should().Throw<InvalidOperationException>();
+        FluentActions.Invoking(() => document.Diagnostics.Repair(PdfDiagnosticCode.Create("caller.code"), "Mine.")).Should().Throw<InvalidOperationException>();
+        FluentActions.Invoking(() => document.Diagnostics.Warn(PdfDiagnosticCode.Create("caller.code"), "Mine.")).Should().Throw<InvalidOperationException>();
 
         document.Diagnostics.Count.Should().Be(count);
         document.Diagnostics.HasRepairs.Should().BeFalse();
 
         var own = new PdfDiagnostics();
-        own.Repair("caller.repair", "Mine.");
-        own.Warn("caller.warning", "Mine.");
-        own.Add(PdfDiagnosticSeverity.Information, "caller.information", "Mine.");
+        own.Repair(PdfDiagnosticCode.Create("caller.repair"), "Mine.");
+        own.Warn(PdfDiagnosticCode.Create("caller.warning"), "Mine.");
+        own.Add(PdfDiagnosticSeverity.Information, PdfDiagnosticCode.Create("caller.information"), "Mine.");
         own.Count.Should().Be(3);
         own.HasRepairs.Should().BeTrue();
     }

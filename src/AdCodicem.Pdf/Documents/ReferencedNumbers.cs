@@ -35,7 +35,7 @@ namespace AdCodicem.Pdf.Documents;
 /// </para>
 /// <para>
 /// A number the file names past a window above the highest number its index defines (<see cref="Ceiling"/>) does not raise
-/// where new numbers start: it is left out, and reported once (<see cref="PdfDiagnosticCodes.ObjectNumberPastIndex"/>), so
+/// where new numbers start: it is left out, and reported once (<see cref="PdfDiagnosticCode.ObjectNumberPastIndex"/>), so
 /// that a damaged or hostile file — a trailer's <c>/Size 2147483647</c>, a stray <c>2147483647 0 R</c> — leaves numbers to
 /// give (#662). It is not forgotten: new numbers skip each number left out (<see cref="NamedNumbers.Next"/>), so that no
 /// number the file names is ever given, whatever the window, and the numbers between are given (#667). The numbers left out
@@ -62,7 +62,7 @@ internal static class ReferencedNumbers
     /// checked before each object is read.
     /// </param>
     /// <param name="diagnostics">
-    /// The document's record, which takes the report of a number left out (<see cref="PdfDiagnosticCodes.ObjectNumberPastIndex"/>)
+    /// The document's record, which takes the report of a number left out (<see cref="PdfDiagnosticCode.ObjectNumberPastIndex"/>)
     /// once the scan is whole.
     /// </param>
     /// <exception cref="OperationCanceledException">The monitor's token was canceled.</exception>
@@ -120,7 +120,7 @@ internal static class ReferencedNumbers
             // next one reports.
             if (scan.LeftOut && named.CutBy is null)
             {
-                diagnostics.RecordWarning(PdfDiagnosticCodes.ObjectNumberPastIndex, scan.Message(limit, reader.Source.Length));
+                diagnostics.RecordWarning(PdfDiagnosticCode.ObjectNumberPastIndex, scan.Message(limit, reader.Source.Length));
             }
 
             return named;
@@ -261,7 +261,7 @@ internal static class ReferencedNumbers
     /// An internal bound drawn from that guard, and no guard of its own (ADR 34): a valid file can name more numbers past the
     /// window, dangling references being valid, but reaching it refuses no read and serves no object wrongly — it bounds
     /// the memory kept, 4 bytes a number, and past it the numbers between the last kept and the highest left out are not
-    /// given, which the report of <see cref="PdfDiagnosticCodes.ObjectNumberPastIndex"/> says, naming the property that
+    /// given, which the report of <see cref="PdfDiagnosticCode.ObjectNumberPastIndex"/> says, naming the property that
     /// lifts it.
     /// </param>
     private struct Count(long defined, long ceiling, int kept)

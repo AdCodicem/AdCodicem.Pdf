@@ -1147,8 +1147,8 @@ internal sealed partial class PdfFileReader
     /// nested past <see cref="PdfReaderLimits.MaxNestingDepth"/>, or white space after a <c>stream</c> keyword, which is no
     /// fault of the syntax the trailer's judgment weighs.
     /// </summary>
-    private static bool IsParseReport(string code) =>
-        code.StartsWith(SyntaxCodePrefix, StringComparison.Ordinal) || code is PdfDiagnosticCodes.LimitNestingDepth or PdfDiagnosticCodes.StreamKeywordWhiteSpace;
+    private static bool IsParseReport(PdfDiagnosticCode code) =>
+        code.Value.StartsWith(SyntaxCodePrefix, StringComparison.Ordinal) || code.Value is PdfDiagnosticCodes.LimitNestingDepth or PdfDiagnosticCodes.StreamKeywordWhiteSpace;
 
     /// <summary>Determines whether <paramref name="entry"/> goes into the document's diagnostics.</summary>
     private bool IsKept(PdfDiagnostic entry, bool syntaxOnly)
@@ -1177,7 +1177,7 @@ internal sealed partial class PdfFileReader
 
         for (var i = mark.Count; i < diagnostics.Count; i++)
         {
-            if (diagnostics[i].Code.StartsWith(SyntaxCodePrefix, StringComparison.Ordinal))
+            if (diagnostics[i].Code.Value.StartsWith(SyntaxCodePrefix, StringComparison.Ordinal))
             {
                 return true;
             }

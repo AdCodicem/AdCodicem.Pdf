@@ -226,7 +226,7 @@ public sealed class NamedNumberBoundTests
         {
             var refusal = FluentActions.Invoking(() => document.AddObject(PdfNull.Instance)).Should().Throw<PdfLimitExceededException>().Which;
 
-            refusal.Code.Should().Be(PdfDiagnosticCodes.LimitObjectStreamDecodes);
+            refusal.Code.Should().Be(PdfDiagnosticCode.LimitObjectStreamDecodes);
             refusal.LimitName.Should().Be(nameof(PdfReaderLimits.MaxObjectStreamDecodePasses));
             refusal.Message.Should().EndWith("Raise PdfReaderLimits.MaxObjectStreamDecodePasses to read past it.");
             document.Changes!.IsEmpty.Should().BeTrue("nothing is recorded");
@@ -246,7 +246,7 @@ public sealed class NamedNumberBoundTests
             var output = new MemoryStream();
 
             FluentActions.Invoking(() => document.Save(output, Incremental)).Should().Throw<PdfLimitExceededException>()
-                .Which.Code.Should().Be(PdfDiagnosticCodes.LimitObjectStreamDecodes, "the update numbers the stream as AddObject would");
+                .Which.Code.Should().Be(PdfDiagnosticCode.LimitObjectStreamDecodes, "the update numbers the stream as AddObject would");
         }
 
         using var whole = new PdfReader().Open(file);
@@ -491,7 +491,7 @@ public sealed class NamedNumberBoundTests
 
         foreach (var diagnostic in diagnostics)
         {
-            if (diagnostic.Code == PdfDiagnosticCodes.ObjectNumberPastIndex)
+            if (diagnostic.Code == PdfDiagnosticCode.ObjectNumberPastIndex)
             {
                 diagnostic.Severity.Should().Be(PdfDiagnosticSeverity.Warning);
                 count++;
@@ -505,7 +505,7 @@ public sealed class NamedNumberBoundTests
     {
         foreach (var diagnostic in diagnostics)
         {
-            if (diagnostic.Code == PdfDiagnosticCodes.ObjectNumberPastIndex)
+            if (diagnostic.Code == PdfDiagnosticCode.ObjectNumberPastIndex)
             {
                 return diagnostic;
             }
