@@ -39,7 +39,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     `adpdf-repair-1.json`, and the exit-code table, 7 added for an output not written. Its own argument parser, measured:
     the AOT binary weighs 9.79 MB, System.CommandLine would add 0.7 MB. `ci.yml`'s `tool` job builds the AOT binary for
     `linux-x64`, `win-x64` and `osx-arm64` and holds the Linux one to the .NET tool over the corpus. On
-    `claude/project-thread-9t8460`: `pages` (`select`, `remove`, `rotate`, `move`, `insert-blank`, M06's page ranges
+    `claude/adpdf-pages-179718728713697`: `pages` (`select`, `remove`, `rotate`, `move`, `insert-blank`, M06's page ranges
     `1-3,7,z`) over slice 2's `PdfDocument.Pages`, its JSON `adpdf-pages-1.json`. `merge` and `attachments` wait for
     slices 11 and 8 ([#890], [#887]).
 - **Nightly fuzzing** (2026-12-12): night 90 found a crash of the change classification on a form whose `/Fields` names a
