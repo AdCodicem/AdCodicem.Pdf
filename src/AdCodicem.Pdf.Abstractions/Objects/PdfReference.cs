@@ -37,7 +37,7 @@ public sealed class PdfReference : PdfObject
     /// <remarks>
     /// A chain of objects whose values are references is followed through 32 references, the value of the last object read
     /// taken; one that loops, or is longer, reads as null, and the document it was read from reports it under
-    /// <see cref="Diagnostics.PdfDiagnosticCodes.ObjectReferenceChainCut"/>. A reference built with a source of its own
+    /// <see cref="Diagnostics.PdfDiagnosticCode.ObjectReferenceChainCut"/>. A reference built with a source of its own
     /// throws what that source throws.
     /// </remarks>
     /// <exception cref="ObjectDisposedException">The reference was read from a document since disposed.</exception>

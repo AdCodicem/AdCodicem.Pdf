@@ -24,7 +24,7 @@ namespace AdCodicem.Pdf.Documents;
 /// The slots a page or a node listed again adds are bounded by the number of objects the index holds: an internal bound,
 /// no guard (ADR 34). A valid tree lists each page once (ISO 32000-1, 7.7.3.2), so lists none again; only a tree listing
 /// nodes again reaches it, which may list 2^63 pages in a few hundred bytes. Past it the list stops, and the document
-/// reports <see cref="Diagnostics.PdfDiagnosticCodes.PagesRepeatsCut"/>.
+/// reports <see cref="Diagnostics.PdfDiagnosticCode.PagesRepeatsCut"/>.
 /// </para>
 /// </remarks>
 internal sealed class PageList

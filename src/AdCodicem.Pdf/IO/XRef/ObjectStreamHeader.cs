@@ -129,7 +129,7 @@ internal readonly struct ObjectStreamHeader
     /// <summary>
     /// Says that an object stream has no <c>/N</c> that gives a count of objects. Each fault of an object stream's
     /// header is written once, here, as the predicate of a sentence whose subject is the stream: the reader's
-    /// <see cref="PdfDiagnosticCodes.ObjectStreamUnreadable"/> and the validator's finding, which quotes it, say it alike.
+    /// <see cref="PdfDiagnosticCode.ObjectStreamUnreadable"/> and the validator's finding, which quotes it, say it alike.
     /// </summary>
     public const string NoCount = "has no /N that gives a count of objects";
 

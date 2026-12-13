@@ -16,7 +16,7 @@ namespace AdCodicem.Pdf.Diagnostics;
 /// </param>
 public readonly record struct PdfDiagnostic(
     PdfDiagnosticSeverity Severity,
-    string Code,
+    PdfDiagnosticCode Code,
     string Message,
     long Position = -1)
 {

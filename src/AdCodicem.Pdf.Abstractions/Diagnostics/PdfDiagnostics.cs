@@ -14,12 +14,12 @@ namespace AdCodicem.Pdf.Diagnostics;
 /// <para>
 /// A document's record grows as the document is read, after opening too: an enumeration gives the entries recorded when
 /// it began, and the next one those recorded since, while <see cref="Count"/>, the indexer, <see cref="SuppressedCount"/>,
-/// <see cref="HasRepairs"/>, <see cref="HasWarnings"/>, <see cref="HasConformanceLoss"/> and <see cref="Contains(string)"/>
+/// <see cref="HasRepairs"/>, <see cref="HasWarnings"/>, <see cref="HasConformanceLoss"/> and <see cref="Contains(PdfDiagnosticCode)"/>
 /// answer, each as it says, for what was recorded so far (#167).
 /// </para>
 /// <para>
 /// The record keeps at most <see cref="Capacity"/> entries. What still answers for those it drops is said by each member:
-/// <see cref="Contains(string)"/> and the <c>Has</c> properties do, as a validation report's counts do (#169).
+/// <see cref="Contains(PdfDiagnosticCode)"/> and the <c>Has</c> properties do, as a validation report's counts do (#169).
 /// </para>
 /// </remarks>
 public sealed class PdfDiagnostics : IReadOnlyList<PdfDiagnostic>
@@ -46,7 +46,7 @@ public sealed class PdfDiagnostics : IReadOnlyList<PdfDiagnostic>
     private PdfDiagnostics? _decodings;
 
     /// <summary>
-    /// The severity and code of the entries <see cref="Capacity"/> dropped, so that <see cref="Contains(string)"/> and the
+    /// The severity and code of the entries <see cref="Capacity"/> dropped, so that <see cref="Contains(PdfDiagnosticCode)"/> and the
     /// <c>Has</c> properties answer for them too; null until an entry is dropped. A pair is noted when it is not noted already
     /// past <see cref="_droppedFrom"/>. On an instance kept as it is, the note holds a pair per severity and code dropped, the
     /// codes the library reports being constants. On one kept in another, it holds a pair at most once for each mark still
@@ -54,7 +54,7 @@ public sealed class PdfDiagnostics : IReadOnlyList<PdfDiagnostic>
     /// back the window the enclosing mark looked in (<see cref="PdfDiagnosticsMark.DroppedFrom"/>), so that the pairs an
     /// attempt noted before a nested one are not noted again after it, however many nested ones it makes (#385).
     /// </summary>
-    private List<(PdfDiagnosticSeverity Severity, string Code)>? _dropped;
+    private List<(PdfDiagnosticSeverity Severity, PdfDiagnosticCode Code)>? _dropped;
 
     /// <summary>
     /// Where <see cref="_dropped"/> is looked in before a pair is noted. It stays 0 on an instance kept as it is, whose marks
@@ -70,7 +70,7 @@ public sealed class PdfDiagnostics : IReadOnlyList<PdfDiagnostic>
     /// <summary>
     /// Gets the largest number of entries kept. A pathological file can produce an unbounded
     /// number of observations; beyond this limit they are counted in <see cref="SuppressedCount"/>, not stored, and still
-    /// answer <see cref="Contains(string)"/>. Defaults to 1,000; zero keeps none.
+    /// answer <see cref="Contains(PdfDiagnosticCode)"/>. Defaults to 1,000; zero keeps none.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
     public int Capacity
@@ -146,7 +146,7 @@ public sealed class PdfDiagnostics : IReadOnlyList<PdfDiagnostic>
     /// the stream by the document would.
     /// </remarks>
     /// <exception cref="InvalidOperationException">The instance is a document's own record.</exception>
-    public void Add(PdfDiagnosticSeverity severity, string code, string message, long position = -1)
+    public void Add(PdfDiagnosticSeverity severity, PdfDiagnosticCode code, string message, long position = -1)
     {
         if (IsReaderRecord)
         {
@@ -160,31 +160,31 @@ public sealed class PdfDiagnostics : IReadOnlyList<PdfDiagnostic>
     /// <summary>Records a repair.</summary>
     /// <remarks>As <see cref="Add"/>, which it calls.</remarks>
     /// <exception cref="InvalidOperationException">The instance is a document's own record.</exception>
-    public void Repair(string code, string message, long position = -1) =>
+    public void Repair(PdfDiagnosticCode code, string message, long position = -1) =>
         Add(PdfDiagnosticSeverity.Repair, code, message, position);
 
     /// <summary>Records a warning.</summary>
     /// <remarks>As <see cref="Add"/>, which it calls.</remarks>
     /// <exception cref="InvalidOperationException">The instance is a document's own record.</exception>
-    public void Warn(string code, string message, long position = -1) =>
+    public void Warn(PdfDiagnosticCode code, string message, long position = -1) =>
         Add(PdfDiagnosticSeverity.Warning, code, message, position);
 
     /// <summary>Records a repair the library performed, into any record, a document's own included.</summary>
-    internal void RecordRepair(string code, string message, long position = -1) =>
+    internal void RecordRepair(PdfDiagnosticCode code, string message, long position = -1) =>
         Record(PdfDiagnosticSeverity.Repair, code, message, position);
 
     /// <summary>Records a warning the library made, into any record, a document's own included.</summary>
-    internal void RecordWarning(string code, string message, long position = -1) =>
+    internal void RecordWarning(PdfDiagnosticCode code, string message, long position = -1) =>
         Record(PdfDiagnosticSeverity.Warning, code, message, position);
 
     /// <summary>Records an observation the library made, into any record, a document's own included.</summary>
-    internal void Record(PdfDiagnosticSeverity severity, string code, string message, long position = -1)
+    internal void Record(PdfDiagnosticSeverity severity, PdfDiagnosticCode code, string message, long position = -1)
     {
         if (_entries.Count >= Capacity)
         {
             _suppressed++;
 
-            if (code.StartsWith("limit.", StringComparison.Ordinal))
+            if (code.IsLimit)
             {
                 _limitsSuppressed++;
             }
@@ -197,7 +197,7 @@ public sealed class PdfDiagnostics : IReadOnlyList<PdfDiagnostic>
     }
 
     /// <summary>Records that a guard was reached, as a warning under its <c>limit.*</c> code, and counts it.</summary>
-    internal void ReachLimit(string code, string message, long position)
+    internal void ReachLimit(PdfDiagnosticCode code, string message, long position)
     {
         _limits++;
         RecordWarning(code, message, position);
@@ -287,7 +287,7 @@ public sealed class PdfDiagnostics : IReadOnlyList<PdfDiagnostic>
         {
             var entry = _entries[i];
 
-            if (!entry.Code.StartsWith("limit.", StringComparison.Ordinal))
+            if (!entry.Code.IsLimit)
             {
                 continue;
             }
@@ -312,7 +312,7 @@ public sealed class PdfDiagnostics : IReadOnlyList<PdfDiagnostic>
 
             for (var i = mark.Dropped; i < dropped.Count; i++)
             {
-                if (dropped[i].Code.StartsWith("limit.", StringComparison.Ordinal))
+                if (dropped[i].Code.IsLimit)
                 {
                     dropped[noted++] = dropped[i];
                 }
@@ -362,7 +362,7 @@ public sealed class PdfDiagnostics : IReadOnlyList<PdfDiagnostic>
     /// entry's message being gone.
     /// </param>
     internal void MoveTo<TState>(
-        PdfDiagnostics target, PdfDiagnosticsMark mark, TState state, Func<PdfDiagnostic, TState, bool> keep, Func<string, TState, bool> keepDropped)
+        PdfDiagnostics target, PdfDiagnosticsMark mark, TState state, Func<PdfDiagnostic, TState, bool> keep, Func<PdfDiagnosticCode, TState, bool> keepDropped)
     {
         for (var i = mark.Count; i < _entries.Count; i++)
         {
@@ -452,7 +452,7 @@ public sealed class PdfDiagnostics : IReadOnlyList<PdfDiagnostic>
         foreach (var entry in reports._entries)
         {
             // A guard reached stays reached, and its report with it.
-            if (entry.Code.StartsWith("limit.", StringComparison.Ordinal))
+            if (entry.Code.IsLimit)
             {
                 continue;
             }
@@ -508,7 +508,7 @@ public sealed class PdfDiagnostics : IReadOnlyList<PdfDiagnostic>
         {
             for (var i = mark.Dropped; i < dropped.Count; i++)
             {
-                if (dropped[i].Code.StartsWith(prefix, StringComparison.Ordinal))
+                if (dropped[i].Code.Value.StartsWith(prefix, StringComparison.Ordinal))
                 {
                     return true;
                 }
@@ -519,11 +519,11 @@ public sealed class PdfDiagnostics : IReadOnlyList<PdfDiagnostic>
     }
 
     /// <summary>Determines whether any entry, kept or dropped, carries the given code, compared ordinally.</summary>
-    public bool Contains(string code)
+    public bool Contains(PdfDiagnosticCode code)
     {
         foreach (var entry in _entries)
         {
-            if (string.Equals(entry.Code, code, StringComparison.Ordinal))
+            if (entry.Code == code)
             {
                 return true;
             }
@@ -533,7 +533,7 @@ public sealed class PdfDiagnostics : IReadOnlyList<PdfDiagnostic>
         {
             foreach (var pair in dropped)
             {
-                if (string.Equals(pair.Code, code, StringComparison.Ordinal))
+                if (pair.Code == code)
                 {
                     return true;
                 }
@@ -568,13 +568,13 @@ public sealed class PdfDiagnostics : IReadOnlyList<PdfDiagnostic>
     }
 
     /// <summary>Notes that an entry of <paramref name="severity"/> under <paramref name="code"/> was dropped.</summary>
-    private void NoteDropped(PdfDiagnosticSeverity severity, string code)
+    private void NoteDropped(PdfDiagnosticSeverity severity, PdfDiagnosticCode code)
     {
         var dropped = _dropped ??= [];
 
         for (var i = _droppedFrom; i < dropped.Count; i++)
         {
-            if (dropped[i].Severity == severity && string.Equals(dropped[i].Code, code, StringComparison.Ordinal))
+            if (dropped[i].Severity == severity && dropped[i].Code == code)
             {
                 return;
             }
@@ -624,7 +624,7 @@ public sealed class PdfDiagnostics : IReadOnlyList<PdfDiagnostic>
     /// Notes in <paramref name="target"/> the severities and codes this instance dropped since <paramref name="mark"/> that
     /// <paramref name="keep"/> keeps.
     /// </summary>
-    private void MoveDroppedTo<TState>(PdfDiagnostics target, PdfDiagnosticsMark mark, TState state, Func<string, TState, bool> keep)
+    private void MoveDroppedTo<TState>(PdfDiagnostics target, PdfDiagnosticsMark mark, TState state, Func<PdfDiagnosticCode, TState, bool> keep)
     {
         if (_dropped is not { } dropped)
         {

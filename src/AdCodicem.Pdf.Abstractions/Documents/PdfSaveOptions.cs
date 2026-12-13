@@ -30,7 +30,7 @@ public sealed record PdfSaveOptions
     /// The version written is the later of this one and the minimum the document needs — the version it declares, the base
     /// version of each developer extension its catalog's <c>/Extensions</c> names, and each feature the minimum versions
     /// list —: a document is never written below the version it declares, and each raise is reported as
-    /// <see cref="Diagnostics.PdfDiagnosticCodes.WriteVersionRaised"/>. <see cref="PdfSaveResult.Version"/> gives the
+    /// <see cref="Diagnostics.PdfDiagnosticCode.WriteVersionRaised"/>. <see cref="PdfSaveResult.Version"/> gives the
     /// version written. An incremental update cannot change the header, which is among the bytes it copies: it raises the
     /// version through the catalog's <c>/Version</c>, the catalog written in its revision, reported as well; and, with an empty
     /// change set and this left null, it writes the file as it is, whatever its features need.
@@ -56,7 +56,7 @@ public sealed record PdfSaveOptions
     /// </summary>
     /// <remarks>
     /// A document claiming PDF/A-1, whose part predates cross-reference streams and object streams, saved with either all
-    /// the same, loses its claim, reported as <see cref="Diagnostics.PdfDiagnosticCodes.WriteConformanceLost"/>. An
+    /// the same, loses its claim, reported as <see cref="Diagnostics.PdfDiagnosticCode.WriteConformanceLost"/>. An
     /// incremental update writes a section of the kind the file's newest is — a stream where the reader rebuilt its index
     /// and found streams —, whatever its claim: naming the other kind refuses the save with <see cref="ArgumentException"/>.
     /// </remarks>
@@ -109,7 +109,7 @@ public sealed record PdfSaveOptions
 
     /// <summary>
     /// Gets a value indicating whether a save that would invalidate the document's signatures goes on, each loss reported as
-    /// <see cref="Diagnostics.PdfDiagnosticCodes.WriteSignatureInvalidated"/>, rather than throwing
+    /// <see cref="Diagnostics.PdfDiagnosticCode.WriteSignatureInvalidated"/>, rather than throwing
     /// <see cref="Diagnostics.PdfSignatureInvalidationException"/>: a full rewrite of a signed document, or an incremental
     /// update whose changes a signature's DocMDP permission or field lock forbids. Defaults to false.
     /// </summary>

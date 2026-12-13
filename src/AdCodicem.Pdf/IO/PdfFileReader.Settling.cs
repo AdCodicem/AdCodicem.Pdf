@@ -90,7 +90,7 @@ internal sealed partial class PdfFileReader
     /// read classic tables alone, and a cross-reference stream the file holds, which it did not reach, may index what they
     /// mark free — the view a hybrid file gives readers older than PDF 1.5, whose newest section, or the <c>/XRefStm</c> that
     /// names its stream, was lost (ISO 32000-1, 7.5.8.4; #635). Reported once, when first found
-    /// (<see cref="PdfDiagnosticCodes.XRefHybridStreamUnreached"/>).
+    /// (<see cref="PdfDiagnosticCode.XRefHybridStreamUnreached"/>).
     /// </summary>
     /// <remarks>
     /// <para>
@@ -176,7 +176,7 @@ internal sealed partial class PdfFileReader
 
         _freeRowsHideMembers = true;
         _diagnostics.RecordWarning(
-            PdfDiagnosticCodes.XRefHybridStreamUnreached,
+            PdfDiagnosticCode.XRefHybridStreamUnreached,
             string.Create(
                 CultureInfo.InvariantCulture,
                 $"The cross-reference tables the chain reads from offset {_structure.Sections[0].Offset} mark free {CountText.Objects(free.Count)} no object header in the file gives, and the file holds the cross-reference stream at offset {trailers.Streams[0]}, which the chain does not reach: the tables are the view a hybrid file gives readers older than PDF 1.5, whose objects in object streams they mark free (ISO 32000-1, 7.5.8.4). The index is rebuilt by scanning the file."),

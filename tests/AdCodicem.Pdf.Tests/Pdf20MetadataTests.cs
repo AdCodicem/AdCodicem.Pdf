@@ -46,12 +46,12 @@ public sealed class Pdf20MetadataTests
         if (info.StaysInInfo)
         {
             rewritten.Info!.ContainsKey(info.Key).Should().BeTrue("PDF 2.0 keeps the two dates in /Info");
-            result.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCodes.WriteMetadataSynchronized);
+            result.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCode.WriteMetadataSynchronized);
         }
         else
         {
             rewritten.Trailer.ContainsKey(PdfName.Info).Should().BeFalse("an /Info left with nothing is not written");
-            var moved = result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteMetadataMovedToXmp).Subject;
+            var moved = result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteMetadataMovedToXmp).Subject;
             moved.Severity.Should().Be(PdfDiagnosticSeverity.Information);
             moved.Message.Should().Contain($"/{key}");
         }
@@ -70,7 +70,7 @@ public sealed class Pdf20MetadataTests
         rewritten.Info!.Keys.Select(key => key.Value).Should().BeEquivalentTo("CreationDate", "ModDate", "Department");
         var packet = PacketOf(rewritten);
         Enum.GetValues<XmpProperty>().Select(packet.ValueOf).Should().Equal("T", "A", "S", "K", "C", "P", "False", "2020", "2021");
-        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteMetadataMovedToXmp)
+        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteMetadataMovedToXmp)
             .Which.Message.Should().Be("PDF 2.0 deprecates /Title, /Author, /Subject, /Keywords, /Creator, /Producer and /Trapped in /Info: they were carried into the XMP metadata, and removed from /Info.");
     }
 
@@ -107,7 +107,7 @@ public sealed class Pdf20MetadataTests
 
         using var rewritten = new PdfReader().Open(output.ToArray());
         rewritten.Catalog.GetStream(PdfName.Metadata)!.Decode().ToArray().Should().Equal(Encoding.ASCII.GetBytes(packet));
-        result.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCodes.WriteMetadataMovedToXmp);
+        result.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCode.WriteMetadataMovedToXmp);
     }
 
     [Fact]
@@ -153,10 +153,10 @@ public sealed class Pdf20MetadataTests
 
         var result = document.Save(output, Pdf20);
 
-        var conflict = result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteMetadataConflict).Subject;
+        var conflict = result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteMetadataConflict).Subject;
         conflict.Severity.Should().Be(PdfDiagnosticSeverity.Warning);
         conflict.Message.Should().Be($"{message}: the XMP metadata, which is authoritative, was kept.");
-        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteMetadataMovedToXmp)
+        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteMetadataMovedToXmp)
             .Which.Message.Should().Be($"PDF 2.0 deprecates {infoEntry.Split(' ')[0]} in /Info: the packet's value superseded it, and it was removed from /Info.");
         using var rewritten = new PdfReader().Open(output.ToArray());
         rewritten.Trailer.ContainsKey(PdfName.Info).Should().BeFalse();
@@ -177,7 +177,7 @@ public sealed class Pdf20MetadataTests
 
         var result = document.Save(output, Pdf20);
 
-        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataConflict).Should().Be(conflict);
+        result.Diagnostics.Contains(PdfDiagnosticCode.WriteMetadataConflict).Should().Be(conflict);
         using var rewritten = new PdfReader().Open(output.ToArray());
         var key = PdfName.Get(infoEntry[1..infoEntry.IndexOf(' ', StringComparison.Ordinal)]);
 
@@ -273,7 +273,7 @@ public sealed class Pdf20MetadataTests
         var result = document.Save(output, Pdf20);
 
         var notMoved = result.Diagnostics.Should().ContainSingle().Subject;
-        notMoved.Code.Should().Be(PdfDiagnosticCodes.WriteMetadataNotMoved);
+        notMoved.Code.Should().Be(PdfDiagnosticCode.WriteMetadataNotMoved);
         notMoved.Severity.Should().Be(PdfDiagnosticSeverity.Warning);
         notMoved.Message.Should().StartWith("The packet of the catalog's /Metadata cannot be added to — ").And.EndWith("—: /Info keeps /Producer, which PDF 2.0 deprecates, rather than lose them.");
         using var rewritten = new PdfReader().Open(output.ToArray());
@@ -300,7 +300,7 @@ public sealed class Pdf20MetadataTests
 
         var result = document.Save(output, Pdf20);
 
-        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteMetadataNotMoved)
+        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteMetadataNotMoved)
             .Which.Message.Should().Be("/Title, /Subject, /Trapped and /CreationDate hold no value of their kind, or text XML cannot hold: they were left where they stand.");
         using var rewritten = new PdfReader().Open(output.ToArray());
         rewritten.Info!.Keys.Select(key => key.Value).Should().BeEquivalentTo("Title", "Trapped", "CreationDate", "Subject");
@@ -334,7 +334,7 @@ public sealed class Pdf20MetadataTests
         var result = document.Save(new MemoryStream(), Pdf20);
         var kept = document.Save(new MemoryStream());
 
-        var loss = result.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteConformanceLost);
+        var loss = result.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteConformanceLost);
         if (lost)
         {
             loss.Should().ContainSingle().Which.Severity.Should().Be(PdfDiagnosticSeverity.ConformanceLoss);
@@ -473,7 +473,7 @@ public sealed class Pdf20MetadataTests
 
         var result = document.Save(output);
 
-        result.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCodes.WriteMetadataSynchronized);
+        result.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCode.WriteMetadataSynchronized);
         using var rewritten = new PdfReader().Open(output.ToArray());
         PacketOf(rewritten).ValueOf(XmpProperty.Author).Should().Be("A");
         rewritten.Info.GetText(PdfName.Get("Author")).Should().Be("A");
@@ -515,7 +515,7 @@ public sealed class Pdf20MetadataTests
 
         var result = document.Save(output);
 
-        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataConflict).Should().BeFalse("the caller changed /Producer in /Info only (#643)");
+        result.Diagnostics.Contains(PdfDiagnosticCode.WriteMetadataConflict).Should().BeFalse("the caller changed /Producer in /Info only (#643)");
         using var rewritten = new PdfReader().Open(output.ToArray());
         rewritten.Info.GetText(PdfName.Get("Producer")).Should().Be("Mine");
         PacketOf(rewritten).ValueOf(XmpProperty.Producer).Should().Be("Mine");
@@ -534,8 +534,8 @@ public sealed class Pdf20MetadataTests
 
         var result = document.Save(output, Pdf20);
 
-        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataConflict).Should().BeFalse("the caller's edit is the newer value");
-        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataSynchronized).Should().BeTrue();
+        result.Diagnostics.Contains(PdfDiagnosticCode.WriteMetadataConflict).Should().BeFalse("the caller's edit is the newer value");
+        result.Diagnostics.Contains(PdfDiagnosticCode.WriteMetadataSynchronized).Should().BeTrue();
         using var rewritten = new PdfReader().Open(output.ToArray());
         PacketOf(rewritten).ValueOf(XmpProperty.Producer).Should().Be("New");
         rewritten.Trailer.ContainsKey(PdfName.Info).Should().BeFalse();
@@ -552,7 +552,7 @@ public sealed class Pdf20MetadataTests
 
         var result = document.Save(output, Pdf20);
 
-        result.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCodes.WriteMetadataMovedToXmp);
+        result.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCode.WriteMetadataMovedToXmp);
         using var rewritten = new PdfReader().Open(output.ToArray());
         PacketOf(rewritten).ValueOf(XmpProperty.Producer).Should().Be("New");
     }
@@ -632,7 +632,7 @@ public sealed class Pdf20MetadataTests
 
         var result = original.Save(output, Pdf20);
 
-        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataNotMoved).Should().BeFalse("LibreOffice's Z' is a date");
+        result.Diagnostics.Contains(PdfDiagnosticCode.WriteMetadataNotMoved).Should().BeFalse("LibreOffice's Z' is a date");
         using var rewritten = new PdfReader().Open(output.ToArray());
         PacketOf(rewritten).ValueOf(XmpProperty.CreationDate).Should().NotBeNull();
     }
@@ -645,7 +645,7 @@ public sealed class Pdf20MetadataTests
 
         var result = document.Save(new MemoryStream(), Pdf20);
 
-        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataConflict).Should().BeFalse("FOP writes a title as text, and it is the same");
+        result.Diagnostics.Contains(PdfDiagnosticCode.WriteMetadataConflict).Should().BeFalse("FOP writes a title as text, and it is the same");
     }
 
     [Fact]
@@ -657,7 +657,7 @@ public sealed class Pdf20MetadataTests
 
         var result = document.Save(new MemoryStream(), Pdf20);
 
-        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteUnreferencedDropped).Should().BeFalse("they went into the packet, reported so");
+        result.Diagnostics.Contains(PdfDiagnosticCode.WriteUnreferencedDropped).Should().BeFalse("they went into the packet, reported so");
     }
 
     [Fact]
@@ -671,7 +671,7 @@ public sealed class Pdf20MetadataTests
 
         var result = document.Save(new MemoryStream(), Pdf20);
 
-        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteUnreferencedDropped).Should().BeFalse();
+        result.Diagnostics.Contains(PdfDiagnosticCode.WriteUnreferencedDropped).Should().BeFalse();
     }
 
     [Fact]
@@ -718,7 +718,7 @@ public sealed class Pdf20MetadataTests
 
         var result = document.Save(new MemoryStream(), Pdf20);
 
-        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteMetadataNotMoved)
+        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteMetadataNotMoved)
             .Which.Message.Should().Contain("its data does not decode whole");
     }
 
@@ -751,7 +751,7 @@ public sealed class Pdf20MetadataTests
 
         var result = document.Save(output, new PdfSaveOptions { Version = version });
 
-        result.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteMetadataSynchronized && diagnostic.Message.Contains("dc:title cleared as /Title is", StringComparison.Ordinal));
+        result.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteMetadataSynchronized && diagnostic.Message.Contains("dc:title cleared as /Title is", StringComparison.Ordinal));
         using var rewritten = new PdfReader().Open(output.ToArray());
         PacketOf(rewritten).Has(XmpProperty.Title).Should().BeFalse();
     }
@@ -763,7 +763,7 @@ public sealed class Pdf20MetadataTests
 
         var result = document.Save(new MemoryStream(), Pdf20);
 
-        result.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteMetadataMovedToXmp).Select(diagnostic => diagnostic.Message).Should().Equal(
+        result.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteMetadataMovedToXmp).Select(diagnostic => diagnostic.Message).Should().Equal(
             "PDF 2.0 deprecates /Title in /Info, which holds an empty text, which carries nothing: it was removed from /Info.",
             "PDF 2.0 deprecates /Author in /Info: it was carried into the XMP metadata, and removed from /Info.");
     }
@@ -786,7 +786,7 @@ public sealed class Pdf20MetadataTests
 
         var result = document.Save(output, Pdf20);
 
-        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataNotMoved).Should().BeFalse("the data decoded whole, unchecked");
+        result.Diagnostics.Contains(PdfDiagnosticCode.WriteMetadataNotMoved).Should().BeFalse("the data decoded whole, unchecked");
         using var rewritten = new PdfReader().Open(output.ToArray());
         PacketOf(rewritten).ValueOf(XmpProperty.Title).Should().Be("T");
     }
@@ -801,7 +801,7 @@ public sealed class Pdf20MetadataTests
 
         var result = document.Save(output, Pdf20);
 
-        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteUnreferencedDropped).Should().BeFalse();
+        result.Diagnostics.Contains(PdfDiagnosticCode.WriteUnreferencedDropped).Should().BeFalse();
         using var rewritten = new PdfReader().Open(output.ToArray());
         PacketOf(rewritten).ValueOf(XmpProperty.Title).Should().Be("New");
     }
@@ -843,7 +843,7 @@ public sealed class Pdf20MetadataTests
 
         var result = document.Save(output, new PdfSaveOptions { Version = version });
 
-        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataConflict).Should().BeFalse("an empty text holds no value to conflict");
+        result.Diagnostics.Contains(PdfDiagnosticCode.WriteMetadataConflict).Should().BeFalse("an empty text holds no value to conflict");
         using var rewritten = new PdfReader().Open(output.ToArray());
         var read = PacketOf(rewritten);
         read.ValueOf(XmpProperty.Title).Should().Be("Real title", "the caller changed /Author, not /Title");
@@ -1050,7 +1050,7 @@ public sealed class Pdf20MetadataTests
 
         var result = document.Save(new MemoryStream(), Pdf20);
 
-        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteMetadataNotMoved)
+        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteMetadataNotMoved)
             .Which.Message.Should().Contain("its data does not decode whole");
     }
 
@@ -1063,7 +1063,7 @@ public sealed class Pdf20MetadataTests
 
         var result = document.Save(output, Pdf20);
 
-        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataMovedToXmp).Should().BeFalse("the catalog is no information dictionary");
+        result.Diagnostics.Contains(PdfDiagnosticCode.WriteMetadataMovedToXmp).Should().BeFalse("the catalog is no information dictionary");
         using var rewritten = new PdfReader().Open(output.ToArray());
         rewritten.Catalog!.ContainsKey(PdfName.Metadata).Should().BeFalse();
         rewritten.Catalog!.GetText(PdfName.Get("Title")).Should().Be("T");
@@ -1083,7 +1083,7 @@ public sealed class Pdf20MetadataTests
 
         var result = document.Save(output, new PdfSaveOptions { Version = version });
 
-        result.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteMetadataSynchronized && diagnostic.Message.Contains("dc:creator removed as /Author is", StringComparison.Ordinal));
+        result.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteMetadataSynchronized && diagnostic.Message.Contains("dc:creator removed as /Author is", StringComparison.Ordinal));
         using var rewritten = new PdfReader().Open(output.ToArray());
         var read = PacketOf(rewritten);
         read.Has(XmpProperty.Author).Should().BeFalse("the caller removed /Author");
@@ -1119,7 +1119,7 @@ public sealed class Pdf20MetadataTests
 
         var result = document.Save(new MemoryStream());
 
-        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteMetadataConflict)
+        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteMetadataConflict)
             .Which.Message.Should().StartWith("/Producer differs from pdf:Producer", "the file's disagreement is the file's, not the caller's edit");
     }
 
@@ -1195,7 +1195,7 @@ public sealed class Pdf20MetadataTests
 
         var result = document.Save(output, new PdfSaveOptions { Version = version });
 
-        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataConflict).Should().BeFalse("each entry was changed in one form only");
+        result.Diagnostics.Contains(PdfDiagnosticCode.WriteMetadataConflict).Should().BeFalse("each entry was changed in one form only");
         using var rewritten = new PdfReader().Open(output.ToArray());
         var read = PacketOf(rewritten);
         read.ValueOf(XmpProperty.Title).Should().Be("New", "the caller changed /Title in /Info");
@@ -1222,7 +1222,7 @@ public sealed class Pdf20MetadataTests
 
         var result = document.Save(output);
 
-        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteMetadataConflict)
+        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteMetadataConflict)
             .Which.Message.Should().StartWith("/Producer differs from pdf:Producer, both changed");
         using var rewritten = new PdfReader().Open(output.ToArray());
         rewritten.Info.GetText(PdfName.Get("Producer")).Should().Be("Theirs");
@@ -1240,7 +1240,7 @@ public sealed class Pdf20MetadataTests
 
         var result = document.Save(output);
 
-        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataConflict).Should().BeTrue("the file's dates disagree, and the caller changed neither moment");
+        result.Diagnostics.Contains(PdfDiagnosticCode.WriteMetadataConflict).Should().BeTrue("the file's dates disagree, and the caller changed neither moment");
         using var rewritten = new PdfReader().Open(output.ToArray());
         PacketOf(rewritten).ValueOf(XmpProperty.CreationDate).Should().Be("2021-01-01T00:00:00Z");
     }
@@ -1253,7 +1253,7 @@ public sealed class Pdf20MetadataTests
 
         var result = document.Save(new MemoryStream(), Pdf20);
 
-        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataConflict).Should().BeFalse();
+        result.Diagnostics.Contains(PdfDiagnosticCode.WriteMetadataConflict).Should().BeFalse();
     }
 
     [Fact]
@@ -1307,7 +1307,7 @@ public sealed class Pdf20MetadataTests
 
         var result = document.Save(new MemoryStream());
 
-        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteMetadataConflict)
+        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteMetadataConflict)
             .Which.Message.Should().StartWith("/Producer differs from pdf:Producer, held in a form the library does not read");
     }
 
@@ -1320,7 +1320,7 @@ public sealed class Pdf20MetadataTests
 
         var result = document.Save(new MemoryStream());
 
-        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataConflict).Should().BeFalse("an empty entry holds no value to disagree with");
+        result.Diagnostics.Contains(PdfDiagnosticCode.WriteMetadataConflict).Should().BeFalse("an empty entry holds no value to disagree with");
     }
 
     [Fact]
@@ -1351,7 +1351,7 @@ public sealed class Pdf20MetadataTests
 
         var result = document.Save(new MemoryStream());
 
-        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteMetadataConflict)
+        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteMetadataConflict)
             .Which.Message.Should().StartWith("/Producer differs from pdf:Producer, both changed");
     }
 
@@ -1364,7 +1364,7 @@ public sealed class Pdf20MetadataTests
 
         var result = document.Save(new MemoryStream(), Pdf20);
 
-        result.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteMetadataMovedToXmp).Select(diagnostic => diagnostic.Message).Should().BeEquivalentTo(
+        result.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteMetadataMovedToXmp).Select(diagnostic => diagnostic.Message).Should().BeEquivalentTo(
             "PDF 2.0 deprecates /Producer in /Info: the packet's value superseded it, and it was removed from /Info.",
             "PDF 2.0 deprecates /Keywords in /Info: it was carried into the XMP metadata, and removed from /Info.");
     }
@@ -1378,7 +1378,7 @@ public sealed class Pdf20MetadataTests
 
         var result = document.Save(new MemoryStream(), Pdf20);
 
-        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteMetadataMovedToXmp)
+        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteMetadataMovedToXmp)
             .Which.Message.Should().Contain("the packet's values superseded them, and they were removed from /Info.");
     }
 
@@ -1393,7 +1393,7 @@ public sealed class Pdf20MetadataTests
 
         var result = document.Save(output);
 
-        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataConflict).Should().BeFalse("only the packet changed");
+        result.Diagnostics.Contains(PdfDiagnosticCode.WriteMetadataConflict).Should().BeFalse("only the packet changed");
         using var rewritten = new PdfReader().Open(output.ToArray());
         rewritten.Info.GetText(PdfName.Get("Producer")).Should().Be("Q", "the caller's packet leads an /Info they left alone");
     }
@@ -1429,7 +1429,7 @@ public sealed class Pdf20MetadataTests
 
         var result = document.Save(output);
 
-        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteMetadataConflict)
+        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteMetadataConflict)
             .Which.Message.Should().StartWith("/Producer removed, pdf:Producer changed");
         using var rewritten = new PdfReader().Open(output.ToArray());
         rewritten.Info.GetText(PdfName.Get("Producer")).Should().Be("Q", "the packet's value is kept");
@@ -1448,7 +1448,7 @@ public sealed class Pdf20MetadataTests
 
         var result = document.Save(output, Pdf20);
 
-        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteMetadataConflict)
+        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteMetadataConflict)
             .Which.Message.Should().StartWith("/ModDate removed, xmp:ModifyDate changed", "2.0 keeps the dates in /Info");
         using var rewritten = new PdfReader().Open(output.ToArray());
         PacketOf(rewritten).ValueOf(XmpProperty.ModDate).Should().Be("2022-02-02", "the caller's packet value is kept");
@@ -1537,7 +1537,7 @@ public sealed class Pdf20MetadataTests
 
         var result = document.Save(output);
 
-        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataConflict).Should().BeFalse("the file's packet tells nothing apart");
+        result.Diagnostics.Contains(PdfDiagnosticCode.WriteMetadataConflict).Should().BeFalse("the file's packet tells nothing apart");
         using var rewritten = new PdfReader().Open(output.ToArray());
         rewritten.Info.GetText(PdfName.Get("Producer")).Should().Be("X");
     }
@@ -1556,7 +1556,7 @@ public sealed class Pdf20MetadataTests
 
         var result = document.Save(output, Pdf20);
 
-        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataConflict).Should().BeFalse("2.0 removes /Producer from /Info anyway");
+        result.Diagnostics.Contains(PdfDiagnosticCode.WriteMetadataConflict).Should().BeFalse("2.0 removes /Producer from /Info anyway");
         using var rewritten = new PdfReader().Open(output.ToArray());
         PacketOf(rewritten).ValueOf(XmpProperty.Producer).Should().Be("Q", "the caller's packet value is kept");
         (rewritten.Info?.ContainsKey(PdfName.Get("Producer")) ?? false).Should().BeFalse("2.0 removes the deprecated entry");
@@ -1586,10 +1586,10 @@ public sealed class Pdf20MetadataTests
 
         var result = document.Save(new MemoryStream(), Pdf20);
 
-        var reached = result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == code).Subject;
+        var reached = result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code.Value == code).Subject;
         reached.Severity.Should().Be(PdfDiagnosticSeverity.Warning);
         reached.Message.Should().Contain(property);
-        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataNotMoved).Should().BeTrue("the packet is not edited");
+        result.Diagnostics.Contains(PdfDiagnosticCode.WriteMetadataNotMoved).Should().BeTrue("the packet is not edited");
     }
 
     [Fact]
@@ -1603,7 +1603,7 @@ public sealed class Pdf20MetadataTests
 
         var result = document.Save(new MemoryStream());
 
-        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitDecodedStream)
+        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitDecodedStream)
             .Which.Message.Should().Contain("PdfReaderLimits.MaxDecodedStreamLength");
     }
 
@@ -1627,7 +1627,7 @@ public sealed class Pdf20MetadataTests
 
         var result = document.Save(output, Pdf20);
 
-        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataConflict).Should().BeFalse("an empty value carries nothing");
+        result.Diagnostics.Contains(PdfDiagnosticCode.WriteMetadataConflict).Should().BeFalse("an empty value carries nothing");
         using var rewritten = new PdfReader().Open(output.ToArray());
         var read = PacketOf(rewritten);
         read.ValueOf((XmpProperty)index).Should().Be(expected, "/Info's value takes the empty one's place");
@@ -1650,7 +1650,7 @@ public sealed class Pdf20MetadataTests
 
         var result = document.Save(output);
 
-        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataConflict).Should().BeFalse("an empty value carries nothing");
+        result.Diagnostics.Contains(PdfDiagnosticCode.WriteMetadataConflict).Should().BeFalse("an empty value carries nothing");
         using var rewritten = new PdfReader().Open(output.ToArray());
         rewritten.Info!.Get(key)!.ToString().Should().Be(before, "/Info keeps its value");
         PacketOf(rewritten).ValueOf((XmpProperty)index).Should().Be(expected);
@@ -1687,7 +1687,7 @@ public sealed class Pdf20MetadataTests
 
         var result = document.Save(output);
 
-        result.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCodes.WriteMetadataSynchronized);
+        result.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCode.WriteMetadataSynchronized);
         using var rewritten = new PdfReader().Open(output.ToArray());
         var read = PacketOf(rewritten);
         read.ValueOf(XmpProperty.Title).Should().Be("New");
@@ -1749,7 +1749,7 @@ public sealed class Pdf20MetadataTests
 
         var result = document.Save(output);
 
-        result.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCodes.WriteMetadataSynchronized);
+        result.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCode.WriteMetadataSynchronized);
         using var rewritten = new PdfReader().Open(output.ToArray());
         var read = PacketOf(rewritten);
         read.ValueOf(XmpProperty.Author).Should().Be(author, "the items read back joined as /Author holds them");

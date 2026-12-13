@@ -33,7 +33,7 @@ public class VeraPdfRoundTripTests(VeraPdfContainer referee, RefereeOutput outpu
             result = document.Save(written, new PdfSaveOptions { AllowInvalidatingSignatures = true }, cancellationToken: TestContext.Current.CancellationToken);
         }
 
-        result.Diagnostics.Contains(Diagnostics.PdfDiagnosticCodes.WriteConformanceLost).Should().BeFalse($"the default options keep the claim of {file}");
+        result.Diagnostics.Contains(Diagnostics.PdfDiagnosticCode.WriteConformanceLost).Should().BeFalse($"the default options keep the claim of {file}");
         (await _veraPdf.VerdictAsync(written)).Should().Be(new VeraPdfVerdict(entry.Expect.ClaimsConformance!, true), $"veraPDF upholds the claim of {file} rewritten");
 
         if (entry.Expect.ClaimsConformance!.StartsWith("PDF/A-1", StringComparison.Ordinal))
@@ -49,7 +49,7 @@ public class VeraPdfRoundTripTests(VeraPdfContainer referee, RefereeOutput outpu
             result = document.Save(streams, new PdfSaveOptions { AllowInvalidatingSignatures = true, CrossReference = PdfCrossReferenceFormat.Stream, ObjectStreams = PdfObjectStreamMode.Generate }, cancellationToken: TestContext.Current.CancellationToken);
         }
 
-        result.Diagnostics.Contains(Diagnostics.PdfDiagnosticCodes.WriteConformanceLost).Should().BeFalse();
+        result.Diagnostics.Contains(Diagnostics.PdfDiagnosticCode.WriteConformanceLost).Should().BeFalse();
         (await _veraPdf.VerdictAsync(streams)).Should().Be(new VeraPdfVerdict(entry.Expect.ClaimsConformance!, true), $"veraPDF upholds the claim of {file} rewritten with streams");
     }
 
@@ -74,8 +74,8 @@ public class VeraPdfRoundTripTests(VeraPdfContainer referee, RefereeOutput outpu
             result.Version.Should().NotBe(PdfVersion.Pdf20, $"an update of {file} keeps the version it declares");
         }
 
-        result.Diagnostics.Contains(Diagnostics.PdfDiagnosticCodes.WriteConformanceLost).Should().BeFalse($"an update keeps the claim of {file}");
-        result.Diagnostics.Contains(Diagnostics.PdfDiagnosticCodes.WriteMetadataNotMoved).Should().BeFalse($"the edit of {file}'s /Info reaches its packet");
+        result.Diagnostics.Contains(Diagnostics.PdfDiagnosticCode.WriteConformanceLost).Should().BeFalse($"an update keeps the claim of {file}");
+        result.Diagnostics.Contains(Diagnostics.PdfDiagnosticCode.WriteMetadataNotMoved).Should().BeFalse($"the edit of {file}'s /Info reaches its packet");
         (await _veraPdf.VerdictAsync(written)).Should().Be(new VeraPdfVerdict(entry.Expect.ClaimsConformance!, true), $"veraPDF upholds the claim of {file} updated");
     }
 }

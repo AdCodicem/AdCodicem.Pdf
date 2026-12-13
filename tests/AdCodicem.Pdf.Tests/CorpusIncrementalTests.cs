@@ -94,7 +94,7 @@ public sealed class CorpusIncrementalTests
 
         using var updated = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(output);
         // The edit of /Info is brought into the packet, where there is one the library edits — and, in 2.0, only there.
-        var edited = HasCatalogObject(document) && !result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataNotMoved) && !result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataConflict);
+        var edited = HasCatalogObject(document) && !result.Diagnostics.Contains(PdfDiagnosticCode.WriteMetadataNotMoved) && !result.Diagnostics.Contains(PdfDiagnosticCode.WriteMetadataConflict);
 
         if (result.Version != PdfVersion.Pdf20 || !edited)
         {
@@ -113,7 +113,7 @@ public sealed class CorpusIncrementalTests
         {
             // The appended section is read as written; the reader rebuilds all the same, looking for the catalog the file
             // does not have.
-            updated.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefSectionMissing, $"{entry.Name} updated has a section where its startxref says");
+            updated.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCode.XRefSectionMissing, $"{entry.Name} updated has a section where its startxref says");
         }
 
         PageTreeWalk.Run(updated).PageCount.Should().Be(PageTreeWalk.Run(document).PageCount, $"{entry.Name} updated keeps its pages");
@@ -140,13 +140,13 @@ public sealed class CorpusIncrementalTests
 
         if (signatures.All(signature => signature.DocMdp is null))
         {
-            result.Diagnostics.Should().NotContain(report => report.Code == Diagnostics.PdfDiagnosticCodes.WriteSignatureInvalidated, $"{entry.Name} holds no certification");
+            result.Diagnostics.Should().NotContain(report => report.Code == Diagnostics.PdfDiagnosticCode.WriteSignatureInvalidated, $"{entry.Name} holds no certification");
         }
         else if (signatures.Any(signature => signature.DocMdp is not null && signature.Revision == signatures.Max(other => other.Revision) && signature.Coverage == "ENTIRE_FILE") && !entry.Expect.Encrypted)
         {
             // A certification over the whole file, nothing after it: the edit alone is the change it forbids, written because
             // these tests insist, and reported.
-            result.Diagnostics.Should().Contain(report => report.Code == Diagnostics.PdfDiagnosticCodes.WriteSignatureInvalidated, $"{entry.Name}'s certification forbids a change of its metadata alone");
+            result.Diagnostics.Should().Contain(report => report.Code == Diagnostics.PdfDiagnosticCode.WriteSignatureInvalidated, $"{entry.Name}'s certification forbids a change of its metadata alone");
         }
 
         ByteRanges(updated).Should().BeEquivalentTo(before, options => options.WithStrictOrdering(), $"each signature of {entry.Name} names the range it named");

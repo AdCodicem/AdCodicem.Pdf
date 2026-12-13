@@ -1929,7 +1929,7 @@ internal sealed partial class PdfFileReader
         _indexIncomplete = true;
         _structure.Add(new XRefSectionRecord(FileQuote.Name(key), -1, section) { State = XRefSectionState.NotFound, Fault = fault });
         _diagnostics.RecordWarning(
-            PdfDiagnosticCodes.XRefSectionMissing,
+            PdfDiagnosticCode.XRefSectionMissing,
             string.Create(
                 CultureInfo.InvariantCulture,
                 $"The {FileQuote.Name(key)} of the cross-reference section at offset {section} is not an offset; the sections it names are looked for by rebuilding the index."),

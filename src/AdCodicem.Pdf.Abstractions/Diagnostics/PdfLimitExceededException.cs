@@ -12,12 +12,12 @@ namespace AdCodicem.Pdf.Diagnostics;
 public sealed class PdfLimitExceededException : PdfException
 {
     /// <summary>Initializes a new instance.</summary>
-    /// <param name="code">The <c>limit.*</c> code of <see cref="PdfDiagnosticCodes"/> the guard reports under.</param>
+    /// <param name="code">The <c>limit.*</c> code of <see cref="PdfDiagnosticCode"/> the guard reports under.</param>
     /// <param name="limitName">The <see cref="Documents.PdfReaderLimits"/> property that sets the guard.</param>
     /// <param name="limit">The value of that property when the guard was reached.</param>
     /// <param name="message">What was reached, and where.</param>
     /// <param name="position">The byte offset the guard was reached at, or -1 when it relates to no position.</param>
-    public PdfLimitExceededException(string code, string limitName, int limit, string message, long position = -1)
+    public PdfLimitExceededException(PdfDiagnosticCode code, string limitName, int limit, string message, long position = -1)
         : base(message)
     {
         Code = code;
@@ -26,8 +26,8 @@ public sealed class PdfLimitExceededException : PdfException
         Position = position;
     }
 
-    /// <summary>Gets the <c>limit.*</c> code of <see cref="PdfDiagnosticCodes"/> the guard reports under.</summary>
-    public string Code { get; }
+    /// <summary>Gets the <c>limit.*</c> code of <see cref="PdfDiagnosticCode"/> the guard reports under.</summary>
+    public PdfDiagnosticCode Code { get; }
 
     /// <summary>
     /// Gets the name of the <see cref="Documents.PdfReaderLimits"/> property that sets the guard, such as

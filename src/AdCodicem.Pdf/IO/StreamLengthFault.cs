@@ -12,7 +12,7 @@ namespace AdCodicem.Pdf.IO;
 /// may, its data then ending at a place an index gives inside it (<see cref="EndStreamState.PastPlacedObject"/>) or reading
 /// empty (<see cref="EndStreamState.ReadEmpty"/>), as one taken without a search, or from a search made for another object,
 /// may: the reader records one only for the streams it reported, as
-/// <see cref="Diagnostics.PdfDiagnosticCodes.StreamLengthInvalid"/> or <see cref="Diagnostics.PdfDiagnosticCodes.StreamTruncated"/>.
+/// <see cref="Diagnostics.PdfDiagnosticCode.StreamLengthInvalid"/> or <see cref="Diagnostics.PdfDiagnosticCode.StreamTruncated"/>.
 /// </remarks>
 internal readonly record struct StreamLengthFault
 {

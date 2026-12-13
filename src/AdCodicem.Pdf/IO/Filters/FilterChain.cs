@@ -28,8 +28,8 @@ namespace AdCodicem.Pdf.IO.Filters;
 /// chain reads it so, the check of a cross-reference stream before its rows, <c>HasImageFilter</c> and the validator's
 /// walks alike. A parameter's value ISO 32000-1 does not allow is read as other readers read it (#162). What the chain
 /// reads otherwise than the file wrote it is kept, in the order it was read, for decoding to report (<see cref="Report"/>):
-/// each abbreviation (<see cref="PdfDiagnosticCodes.FilterNameAbbreviated"/>), and each value it replaced
-/// (<see cref="PdfDiagnosticCodes.FilterParametersInvalid"/>), with its place. What it keeps stays within what the guard
+/// each abbreviation (<see cref="PdfDiagnosticCode.FilterNameAbbreviated"/>), and each value it replaced
+/// (<see cref="PdfDiagnosticCode.FilterParametersInvalid"/>), with its place. What it keeps stays within what the guard
 /// on filters lets run: seven entries for an element at most, and one for the <c>/DecodeParms</c> entry.
 /// </para>
 /// <para>
@@ -209,8 +209,8 @@ internal sealed class FilterChain
     /// <summary>
     /// Reports what the chain read otherwise than the file wrote it, in the order it read it, at
     /// <paramref name="data"/>'s position: each filter named by its abbreviation, a repair
-    /// (<see cref="PdfDiagnosticCodes.FilterNameAbbreviated"/>), and each value it replaced, a warning
-    /// (<see cref="PdfDiagnosticCodes.FilterParametersInvalid"/>) — but a crypt filter a <c>/Crypt</c> step names in data
+    /// (<see cref="PdfDiagnosticCode.FilterNameAbbreviated"/>), and each value it replaced, a warning
+    /// (<see cref="PdfDiagnosticCode.FilterParametersInvalid"/>) — but a crypt filter a <c>/Crypt</c> step names in data
     /// that may be encrypted (<see cref="PdfStreamData.MayBeEncrypted"/>), where the name is the security handler's to
     /// read.
     /// </summary>
@@ -229,11 +229,11 @@ internal sealed class FilterChain
 
             if (fault.Kind == FaultKind.Abbreviated)
             {
-                diagnostics.RecordRepair(PdfDiagnosticCodes.FilterNameAbbreviated, Describe(fault), data.Position);
+                diagnostics.RecordRepair(PdfDiagnosticCode.FilterNameAbbreviated, Describe(fault), data.Position);
             }
             else if (fault.Kind != FaultKind.CryptFilterNamed || !data.MayBeEncrypted)
             {
-                diagnostics.RecordWarning(PdfDiagnosticCodes.FilterParametersInvalid, Describe(fault), data.Position);
+                diagnostics.RecordWarning(PdfDiagnosticCode.FilterParametersInvalid, Describe(fault), data.Position);
             }
         }
     }

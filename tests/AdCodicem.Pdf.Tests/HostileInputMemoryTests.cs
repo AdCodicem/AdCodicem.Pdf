@@ -55,7 +55,7 @@ public class HostileInputMemoryTests
         var after = Retained();
 
         after.Should().BeLessThan(before + (32L * 1024 * 1024) + Decoded + (1024 * 1024), "the budget and the heaviest object stream, not every one");
-        document.Diagnostics.Should().HaveCount(Streams).And.OnlyContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.ObjectStreamMemberStream);
+        document.Diagnostics.Should().HaveCount(Streams).And.OnlyContain(diagnostic => diagnostic.Code == PdfDiagnosticCode.ObjectStreamMemberStream);
     }
 
     [Fact]
@@ -205,7 +205,7 @@ public class HostileInputMemoryTests
         using var document = new PdfReader().Open(file);
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
-        document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCodes.LimitTrailer);
+        document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCode.LimitTrailer);
         document.Catalog.Should().NotBeNull("the trailer's /Root lies before the cut");
         allocated.Should().BeLessThan(16L * 1024 * 1024);
     }
@@ -251,7 +251,7 @@ public class HostileInputMemoryTests
         refusal.Message.Length.Should().BeLessThan(1024, "the message names objects, never the field's name");
         refusal.FieldName.Should().Be("Signature1");
         var insisted = edited.Save(new MemoryStream(), new PdfSaveOptions { Mode = PdfSaveMode.Incremental, AllowInvalidatingSignatures = true });
-        insisted.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCodes.WriteSignatureInvalidated)
+        insisted.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCode.WriteSignatureInvalidated)
             .Should().NotBeEmpty().And.OnlyContain(entry => entry.Message.Length < 1024);
 
         static PdfDictionary Fill(PdfObject field)
@@ -292,7 +292,7 @@ public class HostileInputMemoryTests
 
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         changes.Changes.Should().HaveCount(Kids).And.Contain(change => change.BrokenPermission == PdfSignaturePermissionKind.FieldLock);
-        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.LimitObject);
+        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.LimitObject);
         allocated.Should().BeLessThan(96L * 1024 * 1024, "the names made weigh 16 MB in all, not 128 of a megabyte");
     }
 
@@ -983,7 +983,7 @@ public class HostileInputMemoryTests
         using var document = new PdfReader(options).Open(file);
         var opening = FluentActions.Invoking(() => document.GetObject(new PdfObjectId(first)));
         var guard = opening.Should().Throw<PdfLimitExceededException>().Which;
-        var thrown = new HashSet<(string Code, string Message)>();
+        var thrown = new HashSet<(PdfDiagnosticCode Code, string Message)>();
 
         foreach (var number in reads)
         {

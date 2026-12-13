@@ -142,7 +142,7 @@ public class CorpusValidationTests
         var options = CorpusReadingTests.OptionsFor(entry) with { ThrowOnEncrypted = false };
         using var document = new PdfReader(options).Open(Corpus.PathOf(entry.File));
 
-        if (!document.WasRepaired || document.Diagnostics.Any(diagnostic => diagnostic.Code.StartsWith("limit.", StringComparison.Ordinal)))
+        if (!document.WasRepaired || document.Diagnostics.Any(diagnostic => diagnostic.Code.Value.StartsWith("limit.", StringComparison.Ordinal)))
         {
             return;
         }

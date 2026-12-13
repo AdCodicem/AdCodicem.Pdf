@@ -18,7 +18,7 @@ What `PdfSaveOptions.Version` chooses, and what raises it. Why the policy is the
 
 The version written, `PdfSaveResult.Version` and the header's, is the later of the version asked and the minimum below.
 When the minimum is later, the save reports
-[`write.version-raised`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCodes.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCodes_WriteVersionRaised),
+[`write.version-raised`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_WriteVersionRaised),
 information, naming the two versions and the first feature met that needs the later — the declared version, then the
 extensions in the order `/Extensions` names them, the sections written, the change set.
 
@@ -39,7 +39,7 @@ sets none.
 ## Versions ISO 32000 does not define
 
 A declared version that ISO 32000 does not define is read as the nearest one it does, reported as
-[`write.version-unknown`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCodes.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCodes_WriteVersionUnknown),
+[`write.version-unknown`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_WriteVersionUnknown),
 warning.
 
 | Declared | Read as |
@@ -57,7 +57,7 @@ version as written —, but for one below 1.0, which sets no minimum.
 
 A full rewrite writes the version in the header and removes a catalog `/Version` that names another — a lower one, or a
 later one ISO 32000 does not define, read as the version written —, reporting
-[`write.catalog-version-dropped`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCodes.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCodes_WriteCatalogVersionDropped);
+[`write.catalog-version-dropped`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_WriteCatalogVersionDropped);
 one equal to the header stays. A `/Version` that is not a name of one digit, a period and one digit stays as it is.
 
 ## Metadata

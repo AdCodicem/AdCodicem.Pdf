@@ -228,7 +228,7 @@ internal sealed class ChangeClassifier
     {
         foreach (var report in diagnostics)
         {
-            if (report.Code.StartsWith("limit.", StringComparison.Ordinal))
+            if (report.Code.IsLimit)
             {
                 return true;
             }

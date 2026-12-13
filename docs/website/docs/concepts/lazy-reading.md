@@ -217,7 +217,7 @@ way, an object such a section numbered and lost — the rest of each subsection 
 every number a stream declares, through its `/Index` or below its `/Size`, every number below the `/Size` of the trailer
 a faulted table hands its `/Prev` on from — is not taken from an older section's row, which would serve what an update
 replaced: it is looked for by rebuilding the map, which keeps the last definition the file writes that holds a value
-([`xref.section-unreadable`](../reference/api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCodes.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCodes_XRefSectionUnreadable)).
+([`xref.section-unreadable`](../reference/api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_XRefSectionUnreadable)).
 So is an object that a hybrid file's stream of `/Type /XRef`, its dictionary read whole and its rows not, declares; and
 one that a classic table an `/XRefStm` names lost, when it cannot be read or the end of the file cuts it, the chain
 going on past it through the table that names it: the rest of the subsection its fault ended, and, where what follows

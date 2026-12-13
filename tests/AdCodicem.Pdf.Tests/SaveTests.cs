@@ -64,7 +64,7 @@ public sealed class SaveTests
         using (var document = new PdfReader(OnePass()).Open(file))
         {
             FluentActions.Invoking(() => document.Save(new MemoryStream())).Should().Throw<PdfLimitExceededException>()
-                .Which.Code.Should().Be(PdfDiagnosticCodes.LimitObjectStreamDecodes);
+                .Which.Code.Should().Be(PdfDiagnosticCode.LimitObjectStreamDecodes);
         }
 
         using var whole = new PdfReader().Open(file);
@@ -83,9 +83,9 @@ public sealed class SaveTests
         using var document = new PdfReader(OnePass()).Open(file);
 
         FluentActions.Invoking(() => document.Save(new MemoryStream())).Should().Throw<PdfLimitExceededException>()
-            .Which.Code.Should().Be(PdfDiagnosticCodes.LimitObjectStreamDecodes);
+            .Which.Code.Should().Be(PdfDiagnosticCode.LimitObjectStreamDecodes);
 
-        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.ObjectGenerationMismatch);
+        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCode.ObjectGenerationMismatch);
     }
 
     [Fact]
@@ -99,7 +99,7 @@ public sealed class SaveTests
         using var document = new PdfReader(OnePass()).Open(file);
 
         FluentActions.Invoking(() => document.Save(new MemoryStream())).Should().Throw<PdfLimitExceededException>()
-            .Which.Code.Should().Be(PdfDiagnosticCodes.LimitObjectStreamDecodes);
+            .Which.Code.Should().Be(PdfDiagnosticCode.LimitObjectStreamDecodes);
     }
 
     [Fact]
@@ -119,7 +119,7 @@ public sealed class SaveTests
         }
 
         FluentActions.Invoking(() => document.Save(new MemoryStream())).Should().Throw<PdfLimitExceededException>()
-            .Which.Code.Should().Be(PdfDiagnosticCodes.LimitObjectStreamDecodes);
+            .Which.Code.Should().Be(PdfDiagnosticCode.LimitObjectStreamDecodes);
     }
 
     [Fact]
@@ -137,7 +137,7 @@ public sealed class SaveTests
         output.Length.Should().Be(0, "nothing is written before the refusal");
 
         var result = document.Save(output, new PdfSaveOptions { AllowInvalidatingSignatures = true });
-        var loss = result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteSignatureInvalidated).Subject;
+        var loss = result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteSignatureInvalidated).Subject;
         loss.Severity.Should().Be(PdfDiagnosticSeverity.ConformanceLoss);
         loss.Message.Should().Be("The full rewrite invalidated the signature field 4 0 R, as PdfSaveOptions.AllowInvalidatingSignatures allowed.");
     }
@@ -173,7 +173,7 @@ public sealed class SaveTests
         FluentActions.Invoking(() => document.Save(new MemoryStream())).Should().Throw<PdfSignatureInvalidationException>()
             .WithMessage("The document holds 3 signatures, the first a signature field written direct,*");
         document.Save(new MemoryStream(), new PdfSaveOptions { AllowInvalidatingSignatures = true }).Diagnostics
-            .Where(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteSignatureInvalidated).Should().HaveCount(3);
+            .Where(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteSignatureInvalidated).Should().HaveCount(3);
     }
 
     [Theory]
@@ -463,7 +463,7 @@ public sealed class SaveTests
         var result = document.Save(Stream.Null);
 
         (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(20_000_000, "an identifier found to name nothing is not read again");
-        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteDanglingReference)
+        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteDanglingReference)
             .Which.Message.Should().StartWith("6500 references name an object");
     }
 
@@ -548,7 +548,7 @@ public sealed class SaveTests
             var output = new MemoryStream();
             var refusal = FluentActions.Invoking(() => document.Save(output)).Should().Throw<PdfLimitExceededException>().Which;
 
-            refusal.Code.Should().Be(PdfDiagnosticCodes.LimitObjectStreamDecodes);
+            refusal.Code.Should().Be(PdfDiagnosticCode.LimitObjectStreamDecodes);
             refusal.LimitName.Should().Be(nameof(PdfReaderLimits.MaxObjectStreamDecodePasses));
             refusal.Message.Should().StartWith("The save decoded again the object streams the reader let go as much as what its first decodings of them weighed")
                 .And.EndWith("Raise PdfReaderLimits.MaxObjectStreamDecodePasses to read past it.");
@@ -655,7 +655,7 @@ public sealed class SaveTests
         edited.Set(PdfName.Get("AcroForm"), form);
         unsigned.SetObject(new PdfObjectId(1, 0), edited);
 
-        unsigned.Save(new MemoryStream()).Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteSignatureInvalidated,
+        unsigned.Save(new MemoryStream()).Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteSignatureInvalidated,
             "a value of the caller's signs none of the file's bytes");
     }
 
@@ -679,7 +679,7 @@ public sealed class SaveTests
 
         using var saved = new PdfReader().Open(output.ToArray());
         saved.Catalog!.GetDictionary(PdfName.Get("Copied"))!.ContainsKey(PdfName.Get("Text")).Should().BeFalse("a reference with no source reads as null");
-        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteDanglingReference)
+        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteDanglingReference)
             .Which.Message.Should().Contain("the first 5 0 R");
     }
 
@@ -712,7 +712,7 @@ public sealed class SaveTests
         catalog.Set(PdfName.Get("S"), document.AddObject(new PdfStream(dictionary, PdfStreamData.FromMemory(new byte[] { 1, 2, 3 }))));
         document.SetObject(new PdfObjectId(1, 0), catalog);
 
-        document.Save(new MemoryStream()).Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteUnreferencedDropped);
+        document.Save(new MemoryStream()).Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteUnreferencedDropped);
     }
 
     [Theory]
@@ -736,7 +736,7 @@ public sealed class SaveTests
         using var document = new PdfReader().Open(Corpus.PathOf("vendor/node-signpdf/pdfkit-node-signpdf-unsigned-placeholder.pdf"));
 
         SignatureFinder.Find(document.Catalog).Count.Should().Be(0);
-        document.Save(new MemoryStream()).Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteSignatureInvalidated);
+        document.Save(new MemoryStream()).Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteSignatureInvalidated);
     }
 
     [Fact]
@@ -776,7 +776,7 @@ public sealed class SaveTests
         text.Should().Contain($"\n{nothing.Groups[1].Value} 0 obj\nnull\nendobj");
         Regex.Count(text, "obj\nnull\nendobj").Should().Be(1, "one object stands for every reference to the one missing object, 9 0 R");
         text.Should().NotContain("[null");
-        var dangling = result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteDanglingReference).Subject;
+        var dangling = result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteDanglingReference).Subject;
         dangling.Severity.Should().Be(PdfDiagnosticSeverity.Warning);
         dangling.Message.Should().StartWith("3 references name an object the document does not hold").And.Contain("the first 9 0 R");
 
@@ -790,7 +790,7 @@ public sealed class SaveTests
     {
         using var document = new PdfReader().Open(Minimal("/Missing 9 0 R").BuildClassic(1));
 
-        document.Save(new MemoryStream()).Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteDanglingReference)
+        document.Save(new MemoryStream()).Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteDanglingReference)
             .Which.Message.Should().StartWith("1 reference names an object");
     }
 
@@ -826,11 +826,11 @@ public sealed class SaveTests
         var result = document.Save(new MemoryStream());
 
         result.ObjectsWritten.Should().Be(3);
-        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteUnreferencedDropped)
+        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteUnreferencedDropped)
             .Which.Message.Should().StartWith("2 objects, which nothing written refers to, were left out.");
 
         using var single = new PdfReader().Open(Minimal().WithObject(4, "1").BuildClassic(1));
-        single.Save(new MemoryStream()).Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteUnreferencedDropped)
+        single.Save(new MemoryStream()).Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteUnreferencedDropped)
             .Which.Message.Should().StartWith("1 object, which nothing written refers to, was left out.");
     }
 
@@ -840,13 +840,13 @@ public sealed class SaveTests
         var bytes = Minimal().WithObject(4, "(orphan)").BuildWithXRefStream(1, compressedObjects: [2, 3, 4]);
         using var document = new PdfReader().Open(bytes);
 
-        document.Save(new MemoryStream()).Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteUnreferencedDropped)
+        document.Save(new MemoryStream()).Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteUnreferencedDropped)
             .Which.Message.Should().StartWith("1 object,", "the object stream and the cross-reference stream are rebuilt, not dropped");
 
         var broken = Encoding.Latin1.GetBytes(Regex.Replace(Encoding.Latin1.GetString(bytes), @"startxref\s+\d+", "startxref\n1"));
         using var rebuilt = new PdfReader().Open(broken);
         rebuilt.WasRepaired.Should().BeTrue("the index is rebuilt from a scan, which finds the cross-reference stream");
-        rebuilt.Save(new MemoryStream()).Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteUnreferencedDropped)
+        rebuilt.Save(new MemoryStream()).Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteUnreferencedDropped)
             .Which.Message.Should().StartWith("1 object,");
     }
 
@@ -883,11 +883,11 @@ public sealed class SaveTests
         using var document = new PdfReader().Open(bytes);
         var output = new MemoryStream();
 
-        document.Save(output).Diagnostics.Contains(PdfDiagnosticCodes.WriteUnreferencedDropped).Should().BeFalse("the length is written, direct");
+        document.Save(output).Diagnostics.Contains(PdfDiagnosticCode.WriteUnreferencedDropped).Should().BeFalse("the length is written, direct");
 
         Text(output).Should().Contain("/Length 3");
         using var orphan = new PdfReader().Open(Minimal("/Extra 4 0 R").WithObject(4, "<< /Length 5 0 R >>\nstream\nabc\nendstream").WithObject(5, "3").WithObject(6, "(orphan)").BuildClassic(1));
-        orphan.Save(new MemoryStream()).Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteUnreferencedDropped)
+        orphan.Save(new MemoryStream()).Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteUnreferencedDropped)
             .Which.Message.Should().StartWith("1 object,");
     }
 
@@ -972,10 +972,10 @@ public sealed class SaveTests
 
         var result = document.Save(output);
 
-        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteLinearizationDropped)
+        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteLinearizationDropped)
             .Which.Message.Should().Contain("object 4");
         Text(output).Should().NotContain("/Linearized");
-        document.Save(new MemoryStream()).Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteUnreferencedDropped);
+        document.Save(new MemoryStream()).Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteUnreferencedDropped);
 
         var plainBytes = new TestPdfBuilder()
             .WithObject(4, "<< /NotLinearized 1 /L 1000 >>")
@@ -984,7 +984,7 @@ public sealed class SaveTests
             .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>")
             .BuildClassic(1);
         using var plain = new PdfReader().Open(plainBytes);
-        plain.Save(new MemoryStream()).Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteLinearizationDropped);
+        plain.Save(new MemoryStream()).Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteLinearizationDropped);
     }
 
     [Theory]
@@ -1006,7 +1006,7 @@ public sealed class SaveTests
         result.Version.Should().Be(PdfVersion.Create(header));
         Text(output).Should().StartWith($"%PDF-{header}\n");
         Text(output).Contains($"/Version /{catalogVersion}", StringComparison.Ordinal).Should().Be(!dropped);
-        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteCatalogVersionDropped).Should().Be(dropped);
+        result.Diagnostics.Contains(PdfDiagnosticCode.WriteCatalogVersionDropped).Should().Be(dropped);
 
         using var rewritten = new PdfReader().Open(output.ToArray());
         (rewritten.Version?.Value).Should().Be(header);
@@ -1019,7 +1019,7 @@ public sealed class SaveTests
         using var document = new PdfReader().Open(bytes);
         var output = new MemoryStream();
 
-        document.Save(output).Diagnostics.Contains(PdfDiagnosticCodes.WriteCatalogVersionDropped).Should().BeTrue();
+        document.Save(output).Diagnostics.Contains(PdfDiagnosticCode.WriteCatalogVersionDropped).Should().BeTrue();
 
         using var rewritten = new PdfReader().Open(output.ToArray());
         rewritten.Catalog!.ContainsKey(PdfName.Get("Version")).Should().BeFalse();
@@ -1036,11 +1036,11 @@ public sealed class SaveTests
 
         document.Save(output);
 
-        document.Diagnostics.Contains(PdfDiagnosticCodes.StreamLengthInvalid).Should().BeTrue();
+        document.Diagnostics.Contains(PdfDiagnosticCode.StreamLengthInvalid).Should().BeTrue();
         using var rewritten = new PdfReader().Open(output.ToArray());
         var stream = rewritten.Catalog.Get(PdfName.Get("Extra")).Should().BeOfType<PdfStream>().Subject;
         stream.GetRawBytes().ToArray().Should().Equal("abcdefgh"u8.ToArray());
-        rewritten.Diagnostics.Contains(PdfDiagnosticCodes.StreamLengthInvalid).Should().BeFalse("the length written is the data's");
+        rewritten.Diagnostics.Contains(PdfDiagnosticCode.StreamLengthInvalid).Should().BeFalse("the length written is the data's");
         stream.Dictionary.GetInteger(PdfName.Length).Should().Be(8);
     }
 
@@ -1120,7 +1120,7 @@ public sealed class SaveTests
         using var document = new PdfReader().Open(bytes);
         var output = new MemoryStream();
 
-        document.Save(output).Diagnostics.Contains(PdfDiagnosticCodes.WriteCatalogVersionDropped).Should().BeTrue();
+        document.Save(output).Diagnostics.Contains(PdfDiagnosticCode.WriteCatalogVersionDropped).Should().BeTrue();
 
         using var rewritten = new PdfReader().Open(output.ToArray());
         rewritten.Trailer.GetRaw(PdfName.Root).Should().BeOfType<PdfReference>();
@@ -1389,7 +1389,7 @@ public sealed class SaveTests
 
         var result = document.Save(output);
 
-        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteDanglingReference)
+        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteDanglingReference)
             .Which.Message.Should().Contain("4 0 R");
         using var saved = new PdfReader().Open(output.ToArray());
         saved.Catalog!.Get(PdfName.Get("N")).Should().BeOfType<PdfNull>("its number was written in the catalog before the file changed");
@@ -1438,9 +1438,9 @@ public sealed class SaveTests
         TextOf(savedCatalog.Get(PdfName.Get("Kept"))).Should().Be("changed");
         savedCatalog.ContainsKey(PdfName.Get("Gone")).Should().BeFalse("a reference to an object removed is a reference to nothing");
         TextOf(saved.Info!.Get(Note)).Should().Be("After");
-        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteDanglingReference)
+        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteDanglingReference)
             .Which.Message.Should().StartWith("2 references name an object the document does not hold").And.Contain("the first 4 0 R");
-        result.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteUnreferencedDropped, "the object removed is the caller's doing, not a rewrite's");
+        result.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteUnreferencedDropped, "the object removed is the caller's doing, not a rewrite's");
     }
 
     [Fact]
@@ -1457,7 +1457,7 @@ public sealed class SaveTests
         var savedCatalog = saved.Catalog!;
         savedCatalog.ContainsKey(PdfName.Get("Old")).Should().BeFalse();
         TextOf(savedCatalog.Get(PdfName.Get("New"))).Should().Be("new");
-        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteDanglingReference)
+        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteDanglingReference)
             .Which.Message.Should().Contain("the first 4 0 R");
     }
 
@@ -1476,8 +1476,8 @@ public sealed class SaveTests
 
         result.ObjectsWritten.Should().Be(4);
         Text(output).Should().MatchRegex(@"/Nothing \[\d+ 0 R\]").And.Contain("obj\nnull\nendobj");
-        result.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteDanglingReference, "an object whose value is null is an object all the same");
-        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteUnreferencedDropped)
+        result.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteDanglingReference, "an object whose value is null is an object all the same");
+        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteUnreferencedDropped)
             .Which.Message.Should().StartWith("1 object,");
     }
 

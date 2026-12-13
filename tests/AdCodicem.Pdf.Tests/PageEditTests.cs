@@ -274,9 +274,9 @@ public class PageEditTests
         document.Pages.RemoveAt((PdfPageIndex)1);
 
         var report = Report(document);
-        report.Count(PdfOperationCodes.NamedDestinationRemoved).Should().Be(1);
-        report.Count(PdfOperationCodes.StructureContentRemoved).Should().Be(1);
-        report.Count(PdfOperationCodes.WidgetRemoved).Should().Be(1);
+        report.Count(PdfOperationCode.NamedDestinationRemoved).Should().Be(1);
+        report.Count(PdfOperationCode.StructureContentRemoved).Should().Be(1);
+        report.Count(PdfOperationCode.WidgetRemoved).Should().Be(1);
     }
 
     [Fact]
@@ -396,8 +396,8 @@ public class PageEditTests
         document.GetObject(9).Should().BeOfType<PdfArray>().Which.Count.Should().Be(0, "an annotation array of its own is edited there");
 
         var report = Saved(document, mode);
-        report.Count(PdfOperationCodes.LinkRemoved).Should().Be(3);
-        report.Entries.Where(entry => entry.Code == PdfOperationCodes.LinkRemoved).Select(entry => (int?)entry.PageIndex)
+        report.Count(PdfOperationCode.LinkRemoved).Should().Be(3);
+        report.Entries.Where(entry => entry.Code == PdfOperationCode.LinkRemoved).Select(entry => (int?)entry.PageIndex)
             .Should().BeEquivalentTo([0, 0, 2], "a link's page is named by its index before the removal");
         report.Entries.Should().Contain(entry => entry.ObjectId == new PdfObjectId(6));
     }
@@ -422,7 +422,7 @@ public class PageEditTests
         one.ContainsKey(PdfName.First).Should().BeTrue();
         ((PdfDictionary)document.GetObject(8)).ContainsKey(PdfName.Get("A")).Should().BeFalse();
         ((PdfDictionary)document.GetObject(7)).ContainsKey(PdfName.Get("A")).Should().BeTrue();
-        Report(document).Count(PdfOperationCodes.OutlineDestinationRemoved).Should().Be(2, "the loop from the child back to its parent ends");
+        Report(document).Count(PdfOperationCode.OutlineDestinationRemoved).Should().Be(2, "the loop from the child back to its parent ends");
     }
 
     [Fact]
@@ -453,9 +453,9 @@ public class PageEditTests
         ((PdfDictionary)document.GetObject(3)).GetArray(PdfName.Annots)!.Count.Should().Be(1, "links through a name removed go");
 
         var report = Report(document);
-        report.Count(PdfOperationCodes.NamedDestinationRemoved).Should().Be(5);
-        report.Count(PdfOperationCodes.OpenActionRemoved).Should().Be(1);
-        report.Count(PdfOperationCodes.LinkRemoved).Should().Be(2);
+        report.Count(PdfOperationCode.NamedDestinationRemoved).Should().Be(5);
+        report.Count(PdfOperationCode.OpenActionRemoved).Should().Be(1);
+        report.Count(PdfOperationCode.LinkRemoved).Should().Be(2);
     }
 
     [Fact]
@@ -472,7 +472,7 @@ public class PageEditTests
 
         document.Pages.RemoveAt((PdfPageIndex)0);
         document.Catalog!.ContainsKey(PdfName.Get("OpenAction")).Should().BeFalse();
-        Report(document).Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCodes.OpenActionRemoved).Which.PageIndex.Should().Be((PdfPageIndex)0);
+        Report(document).Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.OpenActionRemoved).Which.PageIndex.Should().Be((PdfPageIndex)0);
     }
 
     [Fact]
@@ -499,7 +499,7 @@ public class PageEditTests
         figure.ContainsKey(PdfName.Get("Pg")).Should().BeTrue();
         ((PdfDictionary)document.GetObject(8)).ContainsKey(PdfName.Get("K")).Should().BeFalse();
 
-        Report(document).Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCodes.StructureContentRemoved)
+        Report(document).Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.StructureContentRemoved)
             .Which.Should().Match<PdfOperationEntry>(entry => entry.PageIndex == 1 && entry.Message.StartsWith("4 ", StringComparison.Ordinal));
     }
 
@@ -518,7 +518,7 @@ public class PageEditTests
         document.Pages.RemoveAt((PdfPageIndex)1);
 
         ((PdfDictionary)document.GetObject(7)).GetArray(PdfName.Get("K"))!.Count.Should().Be(1);
-        Report(document).Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCodes.StructureContentRemoved)
+        Report(document).Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.StructureContentRemoved)
             .Which.PageIndex.Should().BeNull();
     }
 
@@ -547,8 +547,8 @@ public class PageEditTests
         ((PdfDictionary)document.GetObject(5)).GetArray(PdfName.Kids)!.Count.Should().Be(1);
 
         var report = Report(document);
-        report.Count(PdfOperationCodes.WidgetRemoved).Should().Be(2);
-        report.Count(PdfOperationCodes.FieldRemoved).Should().Be(2, "the merged field, and the field whose only widget went");
+        report.Count(PdfOperationCode.WidgetRemoved).Should().Be(2);
+        report.Count(PdfOperationCode.FieldRemoved).Should().Be(2, "the merged field, and the field whose only widget went");
     }
 
     [Fact]
@@ -574,22 +574,22 @@ public class PageEditTests
         first.GetRaw(PdfName.Get("V")).Should().BeOfType<PdfReference>().Which.Id.Number.Should().Be(9);
         first.GetRaw(PdfName.Get("T")).Should().BeOfType<PdfReference>().Which.Id.Number.Should().Be(5);
         document.Catalog!.GetArray(PdfName.Get("Threads"))!.Count.Should().Be(2, "the article left goes each time it is listed");
-        Report(document).Count(PdfOperationCodes.ThreadShortened).Should().Be(2, "an article listed twice is reported once");
+        Report(document).Count(PdfOperationCode.ThreadShortened).Should().Be(2, "an article listed twice is reported once");
     }
 
     [Fact]
     public void The_report_lists_entries_by_code()
     {
         var report = new PdfOperationReport([
-            new PdfOperationEntry(PdfOperationCodes.LinkRemoved, "one"),
-            new PdfOperationEntry(PdfOperationCodes.LinkRemoved, "two", (PdfPageIndex)3, new PdfObjectId(7)),
+            new PdfOperationEntry(PdfOperationCode.LinkRemoved, "one"),
+            new PdfOperationEntry(PdfOperationCode.LinkRemoved, "two", (PdfPageIndex)3, new PdfObjectId(7)),
         ]);
 
         report.IsEmpty.Should().BeFalse();
-        report.Count(PdfOperationCodes.LinkRemoved).Should().Be(2);
-        report.Contains(PdfOperationCodes.LinkRemoved).Should().BeTrue();
-        report.Contains(PdfOperationCodes.FieldRemoved).Should().BeFalse();
-        PdfOperationReport.Empty.Count(PdfOperationCodes.LinkRemoved).Should().Be(0);
+        report.Count(PdfOperationCode.LinkRemoved).Should().Be(2);
+        report.Contains(PdfOperationCode.LinkRemoved).Should().BeTrue();
+        report.Contains(PdfOperationCode.FieldRemoved).Should().BeFalse();
+        PdfOperationReport.Empty.Count(PdfOperationCode.LinkRemoved).Should().Be(0);
         FluentActions.Invoking(() => new PdfOperationReport(null!)).Should().Throw<ArgumentNullException>();
         FluentActions.Invoking(() => new PdfOperationReport([null!])).Should().Throw<ArgumentNullException>();
     }

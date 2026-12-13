@@ -197,7 +197,7 @@ internal sealed partial class PdfFileReader
 
             if (message is not null && _lengthFaultsReported.Add(dataStart))
             {
-                _diagnostics.RecordWarning(PdfDiagnosticCodes.StreamLengthInvalid, message, dataStart);
+                _diagnostics.RecordWarning(PdfDiagnosticCode.StreamLengthInvalid, message, dataStart);
             }
         }
     }
@@ -249,7 +249,7 @@ internal sealed partial class PdfFileReader
 
         foreach (var entry in apart)
         {
-            if (entry.Code.StartsWith("limit.", StringComparison.Ordinal) && !first.Contains(entry))
+            if (entry.Code.IsLimit && !first.Contains(entry))
             {
                 return;
             }
@@ -547,7 +547,7 @@ internal sealed partial class PdfFileReader
             // Nothing is rebuilt for it: the offsets the file gives are counted from its first byte, as from a header
             // there. An empty source has no first byte to point at.
             _diagnostics.RecordRepair(
-                PdfDiagnosticCodes.HeaderMissing,
+                PdfDiagnosticCode.HeaderMissing,
                 string.Create(
                     CultureInfo.InvariantCulture,
                     $"The file has no PDF header (%PDF-) in its first {HeaderSearchLength} bytes; its offsets were counted from its first byte."),
@@ -562,7 +562,7 @@ internal sealed partial class PdfFileReader
             // Bytes before the header shift every offset in the file by the same amount.
             _headerOffset = index;
             _diagnostics.RecordRepair(
-                PdfDiagnosticCodes.XRefOffsetAdjusted,
+                PdfDiagnosticCode.XRefOffsetAdjusted,
                 string.Create(CultureInfo.InvariantCulture, $"The PDF header starts {CountText.Bytes(index)} into the file; offsets were shifted accordingly."),
                 index);
         }

@@ -1,0 +1,81 @@
+using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.ValueObjects;
+using AdCodicem.ValueObjects.Annotations;
+
+namespace AdCodicem.Pdf.Documents;
+
+/// <summary>
+/// The code of a <see cref="PdfOperationReport"/>'s entry: <c>assembly.</c> and a kebab-case name, such as
+/// <c>assembly.link-removed</c>.
+/// </summary>
+/// <remarks>
+/// The codes the library reports are the named values below, public and stable from the first stable release, and
+/// disjoint from the reader's diagnostic codes and the validation's rule identifiers.
+/// </remarks>
+[ValueObject<string>(MaxLength = 64, Unicode = false, Description = "The code of an operation report's entry, such as assembly.link-removed.")]
+public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
+{
+    /// <summary>
+    /// A link annotation on a page that stays went to a page removed: the link means nothing, and is removed from its page's
+    /// <c>/Annots</c>. The entry names the page the link was on and the annotation.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode LinkRemoved = Known(PdfOperationCodes.LinkRemoved);
+
+    /// <summary>
+    /// An outline item went to a page removed: it keeps its title, its place and its children, and loses its destination
+    /// (<c>/Dest</c>, or a go-to <c>/A</c>). The entry names the item.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode OutlineDestinationRemoved = Known(PdfOperationCodes.OutlineDestinationRemoved);
+
+    /// <summary>
+    /// A named destination — a key of the catalog's <c>/Dests</c> or of the <c>/Dests</c> name tree — went to a page
+    /// removed: the key is removed, and a link or an item naming it then goes nowhere, as a viewer reads a name it lacks. The
+    /// message names the key.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode NamedDestinationRemoved = Known(PdfOperationCodes.NamedDestinationRemoved);
+
+    /// <summary>The document's open action went to a page removed: the catalog's <c>/OpenAction</c> is removed.</summary>
+    [KnownValue]
+    public static readonly PdfOperationCode OpenActionRemoved = Known(PdfOperationCodes.OpenActionRemoved);
+
+    /// <summary>
+    /// Structure elements lost what they held on a page removed: their <c>/Pg</c> naming it, the marked-content
+    /// identifiers and the references to marked content or objects on it. One entry for each page removed, counting the
+    /// content items taken out; one more, with no page, counting the references to links removed
+    /// (<see cref="LinkRemoved"/>). An element left empty stays in the tree.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode StructureContentRemoved = Known(PdfOperationCodes.StructureContentRemoved);
+
+    /// <summary>
+    /// A field lost a widget, which was on a page removed: the widget is taken out of the field's <c>/Kids</c>. The entry
+    /// names the widget.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode WidgetRemoved = Known(PdfOperationCodes.WidgetRemoved);
+
+    /// <summary>
+    /// A field had all its widgets on pages removed: it is taken out of the form, from its parent's <c>/Kids</c> or the
+    /// interactive form's <c>/Fields</c>, and its value goes with it. The entry names the field.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode FieldRemoved = Known(PdfOperationCodes.FieldRemoved);
+
+    /// <summary>
+    /// An article thread had beads on a page removed: they are cut out of the thread's ring of beads, and a thread left with
+    /// none is removed from the catalog's <c>/Threads</c>. One entry for each thread.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode ThreadShortened = Known(PdfOperationCodes.ThreadShortened);
+
+    /// <summary>Accepts segments separated by periods, each lowercase letters and digits joined by single hyphens.</summary>
+    /// <param name="value">The code as written.</param>
+    /// <returns>Success, or an invalid-format failure.</returns>
+    public static ValidationResult ValidateValue(in string value) =>
+        StableCode.IsWellFormed(value)
+            ? ValidationResult.Success
+            : ValidationResult.InvalidFormat(StableCode.Format);
+}

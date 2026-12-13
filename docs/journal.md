@@ -7,6 +7,24 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-13 — Diagnostic and operation codes as value objects ([#904], ADR 65)
+
+- **Done, as the maintainer chose.** `PdfDiagnosticCode` and `PdfOperationCode` replace the strings: a diagnostic, a limit
+  exception, an operation entry and the `Add`, `Warn`, `Repair`, `Contains` and `Count` that take a code take one of
+  them. The 67 diagnostic codes and 8 operation codes are their named values, which carry the documentation that was on
+  the constants, written once; `PdfDiagnosticCodes` and `PdfOperationCodes` stay as internal constants, for a switch's
+  labels and a test's attributes, which take no value object. A test holds each named value to its constant.
+- **Shape.** A code is segments separated by periods, each lowercase letters and digits joined by single hyphens, at most
+  64 characters: the library's own have a family and a name; a caller collecting its own diagnostics may build one with
+  a single segment, which none of the library's can be. `StableCode` checks it, and will check the rule identifiers.
+- **No cost where it is reported.** The library reports through the named values, read once from a static field, never
+  built and validated where an anomaly is met; `IsLimit` stands for the `limit.` prefix the diagnostics counted on.
+- **Tests.** About 2,700 uses moved to the named values, the attributes and labels keeping the constants. A temporary
+  `Should()` over each value object refused, at compile time, an assertion comparing one to a string, which would have
+  compiled and passed or failed for the wrong reason; none is left. `CorpusManifestSchemaTests` and `ValidationRuleIdTests`
+  read the named values, as a reflection over public constants would now find none.
+- **Next.** The rule identifiers, last of #904.
+
 ## 2026-12-13 — Page rotation, page index and PDF version as value objects ([#904], ADR 65)
 
 - **Decided.** The maintainer allowed `AdCodicem.ValueObjects` everywhere, the core included, and chose the scope: page

@@ -70,7 +70,7 @@ internal static class RepairedDocuments
             // manifest records no such lock, the refusal is a failure.
             var insisting = new PdfRepairer(repairer.Options with { AllowInvalidatingSignatures = true });
             var report = insisting.Apply(plan, written, cancellationToken: TestContext.Current.CancellationToken);
-            report.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteSignatureInvalidated, $"{file}: the signature the repair invalidates is reported");
+            report.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteSignatureInvalidated, $"{file}: the signature the repair invalidates is reported");
             return (written, report);
         }
     }

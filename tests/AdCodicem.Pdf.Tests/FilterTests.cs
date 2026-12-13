@@ -88,7 +88,7 @@ public class FilterTests
         decoded.Should().NotBeEmpty();
         FlateText.Should().StartWith(decoded);
         var report = diagnostics.Should().ContainSingle().Which;
-        report.Code.Should().Be(PdfDiagnosticCodes.FilterFailed);
+        report.Code.Should().Be(PdfDiagnosticCode.FilterFailed);
         report.Severity.Should().Be(PdfDiagnosticSeverity.Warning);
     }
 
@@ -113,7 +113,7 @@ public class FilterTests
 
         Decode(garbage, PdfName.FlateDecode, diagnostics: diagnostics).ToArray().Should().Equal(garbage);
 
-        diagnostics.Contains(PdfDiagnosticCodes.FilterFailed).Should().BeTrue();
+        diagnostics.Contains(PdfDiagnosticCode.FilterFailed).Should().BeTrue();
     }
 
     [Fact]
@@ -129,7 +129,7 @@ public class FilterTests
 
         decoded.ToArray().Should().Equal(0xFF, 0xFF);
         var report = diagnostics.Should().ContainSingle().Which;
-        report.Code.Should().Be(PdfDiagnosticCodes.FilterFailed);
+        report.Code.Should().Be(PdfDiagnosticCode.FilterFailed);
         report.Message.Should().Be("A Flate stream could not be decoded.");
     }
 
@@ -194,7 +194,7 @@ public class FilterTests
         Text(Decode(encoded, PdfName.LZWDecode, diagnostics: diagnostics)).Should().Be("A");
 
         var report = diagnostics.Should().ContainSingle().Which;
-        report.Code.Should().Be(PdfDiagnosticCodes.FilterFailed);
+        report.Code.Should().Be(PdfDiagnosticCode.FilterFailed);
         report.Severity.Should().Be(PdfDiagnosticSeverity.Warning);
         report.Message.Should().Be("An LZW stream uses code 300, which it has not defined; what decoded before it was kept.");
     }
@@ -336,7 +336,7 @@ public class FilterTests
             var output = DecodeWithin(encoded, PdfName.Get(filter), bound, diagnostics).ToArray();
             var kept = decoded.AsSpan(0, Math.Min(bound, decoded.Length)).ToArray();
             var expected = bound < decoded.Length
-                ? string.Join(";", unbounded.Select(d => d.Code).Append(PdfDiagnosticCodes.LimitDecodedStream))
+                ? string.Join(";", unbounded.Select(d => d.Code).Append(PdfDiagnosticCode.LimitDecodedStream))
                 : baseline;
             var codes = string.Join(";", diagnostics.Select(d => d.Code));
 
@@ -386,7 +386,7 @@ public class FilterTests
 
         (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(Bound + (Bound / 2));
         output.Length.Should().Be(Bound);
-        diagnostics.Contains(PdfDiagnosticCodes.LimitDecodedStream).Should().BeTrue();
+        diagnostics.Contains(PdfDiagnosticCode.LimitDecodedStream).Should().BeTrue();
     }
 
     [Theory]
@@ -516,7 +516,7 @@ public class FilterTests
             var reported = diagnostics.Select(d => d.Code).ToArray();
 
             if (!output.SequenceEqual(expected) ||
-                !reported.SequenceEqual(bound < 50 ? [PdfDiagnosticCodes.LimitDecodedStream] : []) ||
+                !reported.SequenceEqual(bound < 50 ? [PdfDiagnosticCode.LimitDecodedStream] : []) ||
                 (bound < 50 && !diagnostics[0].Message.Contains("decoding stopped there.", StringComparison.Ordinal)))
             {
                 failures.Add($"bound {bound}: {output.Length} bytes, [{string.Join(";", reported)}]");
@@ -550,7 +550,7 @@ public class FilterTests
             var expected = Enumerable.Range(0, bound).Select(at => (byte)((at % 4) + 1)).ToArray();
 
             if (!output.SequenceEqual(expected) ||
-                !diagnostics.Select(d => d.Code).SequenceEqual(bound < 40 ? [PdfDiagnosticCodes.LimitDecodedStream] : []))
+                !diagnostics.Select(d => d.Code).SequenceEqual(bound < 40 ? [PdfDiagnosticCode.LimitDecodedStream] : []))
             {
                 failures.Add($"bound {bound}: [{string.Join(",", output)}]");
             }
@@ -584,7 +584,7 @@ public class FilterTests
         first.Should().BeSameAs(decode, "the predictor must not loop");
         Text(await decode).Should().Be("twelve bytes");
         var report = diagnostics.Should().ContainSingle().Which;
-        report.Code.Should().Be(PdfDiagnosticCodes.FilterFailed);
+        report.Code.Should().Be(PdfDiagnosticCode.FilterFailed);
         report.Message.Should().StartWith("The predictor's parameters describe rows longer than the decoded data");
     }
 
@@ -813,7 +813,7 @@ public class FilterTests
         Text(decoded).Should().Be("4869>");
         source.ReceivedCalls().Should().BeEmpty();
         var report = diagnostics.Should().ContainSingle().Which;
-        report.Code.Should().Be(PdfDiagnosticCodes.LimitFilterChain);
+        report.Code.Should().Be(PdfDiagnosticCode.LimitFilterChain);
         report.Message.Should().Be(
             "The /Filter entry names more than 2 filters; decoding stopped after the first 2. " +
             "Raise PdfReaderLimits.MaxFilterChainLength to read past it.");
@@ -854,7 +854,7 @@ public class FilterTests
 
         Convert.ToHexString(decoded.Span).Should().Be(expected);
         var report = diagnostics.Should().ContainSingle().Which;
-        (report.Code, report.Severity).Should().Be((PdfDiagnosticCodes.FilterFailed, PdfDiagnosticSeverity.Warning));
+        (report.Code, report.Severity).Should().Be((PdfDiagnosticCode.FilterFailed, PdfDiagnosticSeverity.Warning));
         report.Message.Should().Be($"The predicted data ends inside a row, {held}; what the row holds was kept, undone as far as it goes.");
     }
 
@@ -871,7 +871,7 @@ public class FilterTests
         Convert.ToHexString(decoded.Span).Should().Be("01020304");
         var report = diagnostics.Should().ContainSingle().Which;
         (report.Code, report.Severity, report.Message).Should().Be((
-            PdfDiagnosticCodes.FilterFailed,
+            PdfDiagnosticCode.FilterFailed,
             PdfDiagnosticSeverity.Warning,
             "The predicted data ends with the byte that names a row's filter type, and none of the row's bytes; nothing of it was kept."));
     }
@@ -902,18 +902,18 @@ public class FilterTests
         };
         var dictionary = Dictionary($"/Filter /{(data.StartsWith("LZW", StringComparison.Ordinal) ? "LZWDecode" : "FlateDecode")} /DecodeParms << /Predictor 12 /Columns 2 >>");
         const string Partial = "The predicted data ends inside a row, with 2 bytes of its 3; what the row holds was kept, undone as far as it goes.";
-        (string Code, string Message)[] reports = data switch
+        (PdfDiagnosticCode Code, string Message)[] reports = data switch
         {
             "Flate, its checksum missing" =>
-                [(PdfDiagnosticCodes.FilterFailed, "A Flate stream ends before its checksum does; its data decoded whole, unchecked."), (PdfDiagnosticCodes.FilterFailed, Partial)],
+                [(PdfDiagnosticCode.FilterFailed, "A Flate stream ends before its checksum does; its data decoded whole, unchecked."), (PdfDiagnosticCode.FilterFailed, Partial)],
             "Flate, its checksum wrong" =>
-                [(PdfDiagnosticCodes.FilterChecksumMismatch, "A Flate stream's checksum disagrees with the 8 bytes its data decoded to; all were kept, and some may be wrong."), (PdfDiagnosticCodes.FilterFailed, Partial)],
-            "LZW, its end code" => [(PdfDiagnosticCodes.FilterFailed, Partial)],
+                [(PdfDiagnosticCode.FilterChecksumMismatch, "A Flate stream's checksum disagrees with the 8 bytes its data decoded to; all were kept, and some may be wrong."), (PdfDiagnosticCode.FilterFailed, Partial)],
+            "LZW, its end code" => [(PdfDiagnosticCode.FilterFailed, Partial)],
             "LZW, no end code" =>
-                [(PdfDiagnosticCodes.FilterFailed, "An LZW stream ends without its end-of-data code; it decoded to the end of its data."), (PdfDiagnosticCodes.FilterFailed, Partial)],
+                [(PdfDiagnosticCode.FilterFailed, "An LZW stream ends without its end-of-data code; it decoded to the end of its data."), (PdfDiagnosticCode.FilterFailed, Partial)],
             "LZW, inside a code" =>
-                [(PdfDiagnosticCodes.FilterFailed, "An LZW stream ends without its end-of-data code, inside a code, whose bits were dropped; data may have been lost.")],
-            _ => [(PdfDiagnosticCodes.FilterFailed, "An LZW stream uses code 300, which it has not defined; what decoded before it was kept.")],
+                [(PdfDiagnosticCode.FilterFailed, "An LZW stream ends without its end-of-data code, inside a code, whose bits were dropped; data may have been lost.")],
+            _ => [(PdfDiagnosticCode.FilterFailed, "An LZW stream uses code 300, which it has not defined; what decoded before it was kept.")],
         };
         var diagnostics = new PdfDiagnostics();
 
@@ -939,7 +939,7 @@ public class FilterTests
 
         Convert.ToHexString(decoded.Span).Should().Be(expected);
         var report = diagnostics.Should().ContainSingle().Which;
-        (report.Code, report.Severity, report.Message).Should().Be((PdfDiagnosticCodes.FilterFailed, PdfDiagnosticSeverity.Warning, message));
+        (report.Code, report.Severity, report.Message).Should().Be((PdfDiagnosticCode.FilterFailed, PdfDiagnosticSeverity.Warning, message));
         Convert.ToHexString(stream.Decode().Span).Should().Be(expected);
     }
 
@@ -978,17 +978,17 @@ public class FilterTests
             .BuildClassic(rootNumber: 1);
 
         Reports(PdfReaderLimits.Default).Should().Equal(
-            (PdfDiagnosticCodes.FilterFailed, whole));
+            (PdfDiagnosticCode.FilterFailed, whole));
         Reports(PdfReaderLimits.Default with { MaxStreamLength = 200 }).Should().Equal(
-            (PdfDiagnosticCodes.LimitStreamLength, null), (PdfDiagnosticCodes.FilterFailed, cut));
+            (PdfDiagnosticCode.LimitStreamLength, null), (PdfDiagnosticCode.FilterFailed, cut));
         Reports(PdfReaderLimits.Default with { MaxDecodedStreamLength = 150 }).Should().Equal(
-            (PdfDiagnosticCodes.LimitDecodedStream, null), (PdfDiagnosticCodes.FilterFailed, cut));
+            (PdfDiagnosticCode.LimitDecodedStream, null), (PdfDiagnosticCode.FilterFailed, cut));
 
-        (string Code, string? Message)[] Reports(PdfReaderLimits limits)
+        (PdfDiagnosticCode Code, string? Message)[] Reports(PdfReaderLimits limits)
         {
             using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
             document.GetObject(new PdfObjectId(3)).AsStream().Required().Decode(document.Diagnostics);
-            return [.. document.Diagnostics.Select(d => (d.Code, d.Code == PdfDiagnosticCodes.FilterFailed ? d.Message : null))];
+            return [.. document.Diagnostics.Select(d => (d.Code, d.Code == PdfDiagnosticCode.FilterFailed ? d.Message : null))];
         }
     }
 
@@ -1028,8 +1028,8 @@ public class FilterTests
         DecodeWithin([0x01, 0x02, 0x03, 0x04, 0x05, 0x06], PdfName.FlateDecode, 1000, corrupt);
         DecodeWithin(FlateZlib, PdfName.FlateDecode, 10, bounded);
 
-        corrupt.Select(d => d.Code).Should().Equal(PdfDiagnosticCodes.FilterFailed);
-        bounded.Select(d => d.Code).Should().Equal(PdfDiagnosticCodes.LimitDecodedStream);
+        corrupt.Select(d => d.Code).Should().Equal(PdfDiagnosticCode.FilterFailed);
+        bounded.Select(d => d.Code).Should().Equal(PdfDiagnosticCode.LimitDecodedStream);
     }
 
     [Theory]
@@ -1128,7 +1128,7 @@ public class FilterTests
         var decoded = document.GetObject(new PdfObjectId(3)).AsStream().Required().Decode(document.Diagnostics);
 
         decoded.ToArray().Should().Equal(Enumerable.Repeat((byte)5, 42));
-        document.Diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCodes.LimitStreamLength);
+        document.Diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCode.LimitStreamLength);
     }
 
     [Theory]
@@ -1238,8 +1238,8 @@ public class FilterTests
         Text(decoded).Should().Be("plain");
         document.Diagnostics.Select(d => (d.Code, d.Message, d.Position)).Should().Equal(
             encrypted
-                ? [(PdfDiagnosticCodes.FilterParametersInvalid, Predictor, stream.Data.Position)]
-                : [(PdfDiagnosticCodes.FilterParametersInvalid, Crypt, stream.Data.Position), (PdfDiagnosticCodes.FilterParametersInvalid, Predictor, stream.Data.Position)]);
+                ? [(PdfDiagnosticCode.FilterParametersInvalid, Predictor, stream.Data.Position)]
+                : [(PdfDiagnosticCode.FilterParametersInvalid, Crypt, stream.Data.Position), (PdfDiagnosticCode.FilterParametersInvalid, Predictor, stream.Data.Position)]);
     }
 
     [Theory]
@@ -1312,7 +1312,7 @@ public class FilterTests
 
         Decode([1, 2, 3], PdfName.Get("MadeUpDecode"), diagnostics: diagnostics);
 
-        diagnostics.Contains(PdfDiagnosticCodes.FilterUnsupported).Should().BeTrue();
+        diagnostics.Contains(PdfDiagnosticCode.FilterUnsupported).Should().BeTrue();
     }
 
     [Fact]
@@ -1323,7 +1323,7 @@ public class FilterTests
 
         Decode([1, 2, 3], PdfName.Get("A\u001B[31mred\u0080\u009F"), diagnostics: diagnostics);
 
-        diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.FilterUnsupported)
+        diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCode.FilterUnsupported)
             .Which.Message.Should().Be("The filter /A#1B#5B31mred#80#9F is not supported; decoding stopped there.");
     }
 
@@ -1354,7 +1354,7 @@ public class FilterTests
 
         // One hex decoding undone, the second left: the data is what the first filter gave.
         Text(decoded).Should().Be("70696E61");
-        diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCodes.FilterUnsupported);
+        diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.FilterUnsupported);
     }
 
     [Theory]
@@ -1382,7 +1382,7 @@ public class FilterTests
 
         Text(decoded).Should().Be("plain");
         var report = document.Diagnostics.Should().ContainSingle().Which;
-        report.Code.Should().Be(PdfDiagnosticCodes.FilterUnsupported);
+        report.Code.Should().Be(PdfDiagnosticCode.FilterUnsupported);
         report.Message.Should().Be($"The /Filter entry is {kind}, neither a name nor an array; the data was left as it is.");
         report.Position.Should().Be(stream.Data.Position).And.BePositive();
     }
@@ -1431,7 +1431,7 @@ public class FilterTests
 
         Text(decoded).Should().Be("plain");
         var report = document.Diagnostics.Should().ContainSingle().Which;
-        report.Code.Should().Be(PdfDiagnosticCodes.FilterUnsupported);
+        report.Code.Should().Be(PdfDiagnosticCode.FilterUnsupported);
         report.Message.Should().Be($"Element 1 of the /Filter entry is {kind}, which names no filter; decoding stopped there.");
         report.Position.Should().Be(stream.Data.Position).And.BePositive();
     }
@@ -1446,7 +1446,7 @@ public class FilterTests
         var decoded = new PdfStream(dictionary, PdfStreamData.FromMemory("plain"u8.ToArray())).Decode(diagnostics);
 
         Text(decoded).Should().Be("plain");
-        diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCodes.FilterUnsupported);
+        diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCode.FilterUnsupported);
     }
 
     [Fact]
@@ -1691,7 +1691,7 @@ public class FilterTests
         document.GetObject(new PdfObjectId(3)).AsDictionary().Required().IsOfType(PdfName.Page).Should().BeTrue();
         document.WasRepaired.Should().BeFalse();
         var report = document.Diagnostics.Should().ContainSingle().Which;
-        (report.Code, report.Severity).Should().Be((PdfDiagnosticCodes.FilterNameAbbreviated, PdfDiagnosticSeverity.Repair));
+        (report.Code, report.Severity).Should().Be((PdfDiagnosticCode.FilterNameAbbreviated, PdfDiagnosticSeverity.Repair));
         report.Message.Should().Be("The /Filter entry names /Fl, an abbreviation ISO 32000-1 allows only in an inline image; it was read as /FlateDecode.");
         new PdfValidator().Validate(document).Findings.Should().BeEmpty();
     }
@@ -1783,7 +1783,7 @@ public class FilterTests
 
     /// <summary>
     /// Decodes <see cref="Unpredicted"/>, encoded through the Flate, LZW and ASCIIHex filters <paramref name="dictionary"/>
-    /// names, and checks what comes back and what is reported under <see cref="PdfDiagnosticCodes.FilterParametersInvalid"/>.
+    /// names, and checks what comes back and what is reported under <see cref="PdfDiagnosticCode.FilterParametersInvalid"/>.
     /// </summary>
     private static void AssertDecodes(PdfDictionary dictionary, string expected, string reports)
     {
@@ -1819,7 +1819,7 @@ public class FilterTests
         PdfDiagnosticSeverity severity = PdfDiagnosticSeverity.Warning)
     {
         string[] messages = reports.Length == 0 ? [] : reports.Split('|');
-        diagnostics.Select(d => (d.Code, d.Severity, d.Message)).Should().Equal(messages.Select(message => (code, severity, message)));
+        diagnostics.Select(d => (d.Code.Value, d.Severity, d.Message)).Should().Equal(messages.Select(message => (code, severity, message)));
     }
 
     private static ReadOnlyMemory<byte> Decode(

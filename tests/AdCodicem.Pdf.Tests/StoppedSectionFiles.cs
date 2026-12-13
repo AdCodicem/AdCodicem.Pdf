@@ -45,11 +45,11 @@ internal static class StoppedSectionFiles
     public static string CutAfter(string links) => links + " /Pad (" + new string('x', 70 * 1024) + ")";
 
     /// <summary>The code of the report <see cref="Guard"/>'s guard gives once it stops a section.</summary>
-    public static string GuardCode(string guard) => guard switch
+    public static PdfDiagnosticCode GuardCode(string guard) => guard switch
     {
-        "table rows" => PdfDiagnosticCodes.LimitXRefSectionLength,
-        "stream rows" => PdfDiagnosticCodes.LimitDecodedStream,
-        _ => PdfDiagnosticCodes.LimitIndexEntries,
+        "table rows" => PdfDiagnosticCode.LimitXRefSectionLength,
+        "stream rows" => PdfDiagnosticCode.LimitDecodedStream,
+        _ => PdfDiagnosticCode.LimitIndexEntries,
     };
 
     /// <summary>

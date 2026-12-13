@@ -838,7 +838,7 @@ the packet edit found only `XmlException` ([#642]). A save as a target is [M23]'
   read does not carry, or that the change set removed or holds under another generation (`DocumentRewriter.IsDefined`),
   is left out of the dictionary that holds it, or written as a reference to an object whose value is `null` where an
   array or an object's value holds it, and reported (`write.dangling-reference`); objects nothing reaches are left out, and counted, as
-  `PdfDiagnosticCodes.WriteUnreferencedDropped` says (`write.unreferenced-dropped`).
+  `PdfDiagnosticCode.WriteUnreferencedDropped` says (`write.unreferenced-dropped`).
 - **What a rewrite cannot keep is refused before the first byte**: a document with no catalog (`PdfWriteException`) — a
   file cut before its catalog, which the reader opens all the same —, whose output no reader would open; an encrypted
   document (`PdfEncryptedException`); and a

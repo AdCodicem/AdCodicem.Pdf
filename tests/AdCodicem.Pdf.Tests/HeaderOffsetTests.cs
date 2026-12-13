@@ -55,7 +55,7 @@ public sealed class HeaderOffsetTests
         section.WrittenOffset.Should().Be(long.MaxValue);
         section.State.Should().Be(IO.XRef.XRefSectionState.NotFound);
         section.Fault.Should().Be("lies outside the file");
-        var missing = document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.XRefSectionMissing).Which;
+        var missing = document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCode.XRefSectionMissing).Which;
         missing.Position.Should().Be(update);
         missing.Message.Should().StartWith(
             $"The cross-reference section {naming} names at offset {LargestShifted} lies outside the file, which is {file.Length} bytes long;");
@@ -110,7 +110,7 @@ public sealed class HeaderOffsetTests
         var structure = document.Reader.Structure;
         structure.LoopOffset.Should().Be(offset == Largest ? long.MaxValue : 1000004);
         structure.LoopWrittenOffset.Should().Be(long.Parse(offset, CultureInfo.InvariantCulture));
-        var cycle = document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.XRefChainCycle).Which;
+        var cycle = document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCode.XRefChainCycle).Which;
         cycle.Position.Should().Be(update);
         cycle.Message.Should().EndWith($"names offset {named}, outside the file, which the chain has already named.");
 
@@ -135,9 +135,9 @@ public sealed class HeaderOffsetTests
 
         document.Reader.Structure.LoopOffset.Should().Be(-1);
         var chain = document.Diagnostics
-            .Where(diagnostic => diagnostic.Code is PdfDiagnosticCodes.XRefHybridStreamLost or PdfDiagnosticCodes.XRefSectionMissing or PdfDiagnosticCodes.XRefChainCycle)
+            .Where(diagnostic => diagnostic.Code.Value is PdfDiagnosticCodes.XRefHybridStreamLost or PdfDiagnosticCodes.XRefSectionMissing or PdfDiagnosticCodes.XRefChainCycle)
             .ToList();
-        chain.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCodes.XRefHybridStreamLost, PdfDiagnosticCodes.XRefSectionMissing);
+        chain.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCode.XRefHybridStreamLost, PdfDiagnosticCode.XRefSectionMissing);
         chain[0].Position.Should().Be(update);
         chain[0].Message.Should().StartWith($"The /XRefStm of the cross-reference table at offset {update} names offset {named}, outside the file, which its /Prev names too: ");
         chain[1].Position.Should().Be(update);
@@ -175,7 +175,7 @@ public sealed class HeaderOffsetTests
         structure.ChainCutAt.Should().Be(long.MaxValue);
         structure.ChainCutWrittenOffset.Should().Be(long.MaxValue);
         structure.ChainCutNamedFrom.Should().Be(update);
-        var limit = document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.LimitXRefSectionCount).Which;
+        var limit = document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCode.LimitXRefSectionCount).Which;
         limit.Position.Should().Be(update);
         limit.Message.Should().StartWith(
             $"The cross-reference chain has more than 1 section; the older ones were not read: the chain goes on at offset {LargestShifted}, outside the file.");
@@ -200,7 +200,7 @@ public sealed class HeaderOffsetTests
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 1 } };
         using var document = new PdfReader(options).Open(Updated("/Prev {offset}", offset));
 
-        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.LimitXRefSectionCount).Which.Message.Should().Contain(
+        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCode.LimitXRefSectionCount).Which.Message.Should().Contain(
             $"the chain goes on at offset {named}, outside the file.");
         Single(new PdfValidator().Validate(document), PdfValidationRuleIds.XRefCheckedInPart).Message.Should().Be(
             $"The cross-reference chain goes on at offset {named}, outside the file, past the sections PdfReaderLimits.MaxXRefSectionCount lets the reader read: the older sections were not checked.");
@@ -273,7 +273,7 @@ public sealed class HeaderOffsetTests
         using var document = new PdfReader().Open(file);
 
         document.GetObject(new PdfObjectId(3)).AsDictionary().IsOfType(PdfName.Page).Should().BeTrue("the rebuild finds it");
-        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.XRefEntryOutOfRange).Which.Message.Should().Be(
+        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCode.XRefEntryOutOfRange).Which.Message.Should().Be(
             $"The entry of object 3 places it at offset {named}, outside the file.");
         Relocations(document).Should().BeEmpty();
         Single(new PdfValidator().Validate(document), PdfValidationRuleIds.XRefEntryBroken).Message.Should().Be(
@@ -385,7 +385,7 @@ public sealed class HeaderOffsetTests
 
         document.GetObject(new PdfObjectId(3)).AsDictionary().IsOfType(PdfName.Page).Should().BeTrue("the rebuild finds it");
         Relocations(document).Should().BeEmpty();
-        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.XRefEntryOutOfRange).Which.Message.Should().Be(
+        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCode.XRefEntryOutOfRange).Which.Message.Should().Be(
             "The entry of object 3 places it at offset -9223372036854775000, outside the file.");
     }
 
@@ -402,7 +402,7 @@ public sealed class HeaderOffsetTests
         using var document = new PdfReader().Open(file);
 
         document.GetObject(new PdfObjectId(4)).Should().BeOfType<PdfString>().Which.ToText().Should().Be("before the header");
-        document.Diagnostics.Contains(PdfDiagnosticCodes.XRefEntryOutOfRange).Should().BeFalse();
+        document.Diagnostics.Contains(PdfDiagnosticCode.XRefEntryOutOfRange).Should().BeFalse();
         document.Reader.Index.TryGet(4, out var entry).Should().BeTrue();
         entry.FoundByReader.Should().BeTrue();
         entry.Offset.Should().Be(-Before.Length);
@@ -500,7 +500,7 @@ public sealed class HeaderOffsetTests
         section.State.Should().Be(IO.XRef.XRefSectionState.Relocated);
         section.Offset.Should().Be(0);
         document.GetObject(new PdfObjectId(4)).Should().BeOfType<PdfString>().Which.ToText().Should().Be("older");
-        document.Diagnostics.Contains(PdfDiagnosticCodes.XRefChainCycle).Should().BeFalse();
+        document.Diagnostics.Contains(PdfDiagnosticCode.XRefChainCycle).Should().BeFalse();
     }
 
     [Theory]
@@ -525,7 +525,7 @@ public sealed class HeaderOffsetTests
 
         document.GetObject(new PdfObjectId(4)).Should().BeOfType<PdfStream>().Which.RawLength.Should().Be(200);
         document.Diagnostics.Should().Contain(d =>
-            d.Code == PdfDiagnosticCodes.StreamLengthInvalid && d.Message == "The stream declared 9000 bytes but ended after 200.");
+            d.Code == PdfDiagnosticCode.StreamLengthInvalid && d.Message == "The stream declared 9000 bytes but ended after 200.");
     }
 
     [Fact]
@@ -545,7 +545,7 @@ public sealed class HeaderOffsetTests
         _ = document.GetObject(new PdfObjectId(4));
 
         var five = string.Create(CultureInfo.InvariantCulture, $"before the next object, at {before.IndexOf("5 0 obj", StringComparison.Ordinal)};");
-        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCodes.StreamLengthInvalid && d.Message.Contains(five, StringComparison.Ordinal));
+        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCode.StreamLengthInvalid && d.Message.Contains(five, StringComparison.Ordinal));
     }
 
     [Theory]
@@ -584,7 +584,7 @@ public sealed class HeaderOffsetTests
 
         _ = document.GetObject(new PdfObjectId(10));
 
-        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.LimitNestedLoads).Which.Position.Should().Be(-1);
+        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCode.LimitNestedLoads).Which.Position.Should().Be(-1);
     }
 
     [Theory]
@@ -617,7 +617,7 @@ public sealed class HeaderOffsetTests
         document.GetObject(new PdfObjectId(6)).AsDictionary()!.GetText(PdfName.Get("Title")).Should().Be("six");
 
         Relocations(document).Should().ContainSingle();
-        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.StreamSelfReference).Which.Position.Should().Be(-1);
+        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCode.StreamSelfReference).Which.Position.Should().Be(-1);
     }
 
     /// <summary>
@@ -686,14 +686,14 @@ public sealed class HeaderOffsetTests
 
     /// <summary>The objects the reader found near where their entries place them, which share their code with the header's offset.</summary>
     private static IEnumerable<PdfDiagnostic> Relocations(PdfDocument document) =>
-        document.Diagnostics.Where(d => d.Code == PdfDiagnosticCodes.XRefOffsetAdjusted && d.Message.StartsWith("Object ", StringComparison.Ordinal));
+        document.Diagnostics.Where(d => d.Code == PdfDiagnosticCode.XRefOffsetAdjusted && d.Message.StartsWith("Object ", StringComparison.Ordinal));
 
     /// <summary>What the reader reports of the file and what validating it finds, by code, in order.</summary>
     private static (string[] Diagnostics, string[] Findings) Codes(byte[] file, PdfReaderOptions? options = null)
     {
         using var document = new PdfReader(options ?? new PdfReaderOptions()).Open(file);
         var report = new PdfValidator().Validate(document);
-        return ([.. document.Diagnostics.Select(d => d.Code).Order(StringComparer.Ordinal)],
+        return ([.. document.Diagnostics.Select(d => d.Code.Value).Order(StringComparer.Ordinal)],
             [.. report.Findings.Select(f => f.RuleId).Order(StringComparer.Ordinal)]);
     }
 

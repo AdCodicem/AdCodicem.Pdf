@@ -12,7 +12,7 @@ namespace AdCodicem.Pdf.Documents;
 /// </para>
 /// <para>
 /// Reaching a guard keeps what fits within it and reports a warning under one of the <c>limit.*</c> codes of
-/// <see cref="Diagnostics.PdfDiagnosticCodes"/>, whose message names the property that lifts it. With
+/// <see cref="Diagnostics.PdfDiagnosticCode"/>, whose message names the property that lifts it. With
 /// <see cref="PdfReaderOptions.ThrowOnLimit"/> it throws <see cref="Diagnostics.PdfLimitExceededException"/>
 /// instead.
 /// </para>
@@ -56,7 +56,7 @@ public sealed record PdfReaderLimits
     /// <remarks>
     /// <para>
     /// A decoded stream is held in one piece, so a value above <see cref="Array.MaxLength"/> is taken as that
-    /// length. Reaching it reports <see cref="Diagnostics.PdfDiagnosticCodes.LimitDecodedStream"/>.
+    /// length. Reaching it reports <see cref="Diagnostics.PdfDiagnosticCode.LimitDecodedStream"/>.
     /// </para>
     /// <para>
     /// Of a stream whose data passes through several filters, the last filter's output is bounded alone, and the filters
@@ -78,7 +78,7 @@ public sealed record PdfReaderLimits
     /// The encoded data is read in one piece each time it is asked for — <see cref="Objects.PdfStream.GetRawBytes"/>, or
     /// decoding it —, so a value above <see cref="Array.MaxLength"/> is taken as that length, and a <c>/Length</c> past it
     /// is cut there. Data past the bound is cut at it: what lies within it is read, and decoded as data the reader cut,
-    /// whose lost tail is no damage. Reaching it reports <see cref="Diagnostics.PdfDiagnosticCodes.LimitStreamLength"/>,
+    /// whose lost tail is no damage. Reaching it reports <see cref="Diagnostics.PdfDiagnosticCode.LimitStreamLength"/>,
     /// once for each stream in the document's diagnostics, and in diagnostics of your own each time you decode the stream
     /// (<c>PdfStreamDecodingExtensions.Decode</c>). <see cref="Objects.PdfStreamData.Length"/> stays the
     /// length the file holds.
@@ -101,7 +101,7 @@ public sealed record PdfReaderLimits
     /// keyword: a <c>/Length</c> that is wrong, missing or past the file has the data searched for its <c>endstream</c> past
     /// the bytes the object was parsed through, not read through a larger window (#174); what the reader reads of the data at once is
     /// <see cref="MaxStreamLength"/>'s. A value above <see cref="Array.MaxLength"/> is taken as that length. Reaching it reports
-    /// <see cref="Diagnostics.PdfDiagnosticCodes.LimitObject"/>, once for each object, and for each object an object
+    /// <see cref="Diagnostics.PdfDiagnosticCode.LimitObject"/>, once for each object, and for each object an object
     /// stream holds, once for each definition of that stream.
     /// <para>
     /// An object is measured from its header. The white space and comments a cross-reference entry's offset falls short of
@@ -137,7 +137,7 @@ public sealed record PdfReaderLimits
     /// </summary>
     /// <remarks>
     /// A value above <see cref="Array.MaxLength"/> is taken as that length. Reaching it keeps the entries read, if any,
-    /// and reports <see cref="Diagnostics.PdfDiagnosticCodes.LimitXRefSectionLength"/>. A section is measured from its
+    /// and reports <see cref="Diagnostics.PdfDiagnosticCode.LimitXRefSectionLength"/>. A section is measured from its
     /// <c>xref</c> keyword: white space and comments an offset that names it falls short by count toward
     /// <see cref="MaxTrailerLength"/> instead, and are read once, however far the section's windows grow (#289, #295).
     /// </remarks>
@@ -152,7 +152,7 @@ public sealed record PdfReaderLimits
     /// It counts the links of the chain, the sections <c>startxref</c> and each <c>/Prev</c> name. In a hybrid file, the
     /// cross-reference stream a classic table's <c>/XRefStm</c> names is read beside that table and not counted: a chain of
     /// hybrid tables reads up to two sections a link, a table and its stream. Reaching it keeps the newest sections and
-    /// reports <see cref="Diagnostics.PdfDiagnosticCodes.LimitXRefSectionCount"/>. Where the index was rebuilt, it bounds
+    /// reports <see cref="Diagnostics.PdfDiagnosticCode.LimitXRefSectionCount"/>. Where the index was rebuilt, it bounds
     /// too the cross-reference streams the rebuild's scan found that are read for the objects a later update deleted: the
     /// newest are read, and reaching it reports the same code — but in a hybrid file, whose scanned streams free nothing, and
     /// where an earlier scanned stream does not read whole, which ends the reading before the bound does. It bounds as well the
@@ -180,7 +180,7 @@ public sealed record PdfReaderLimits
     /// 64 KB, whatever this bound, and merges only the keys before that window's edge, unreported (#49). A cross-reference stream's data is not a trailer: one whose <c>/Length</c> the reader cannot read while it
     /// reads the chain is searched for its <c>endstream</c> in the file, up to the next object or the end of the file. A
     /// value above <see cref="Array.MaxLength"/> is taken as that length. Reaching it reports
-    /// <see cref="Diagnostics.PdfDiagnosticCodes.LimitTrailer"/>, and ends the cross-reference chain at the section cut: an
+    /// <see cref="Diagnostics.PdfDiagnosticCode.LimitTrailer"/>, and ends the cross-reference chain at the section cut: an
     /// older section, or a key, past the cut is unknown, and what only older sections index reads as null until the limit
     /// is raised — but for the trailer of a classic table an <c>/XRefStm</c> names, whose links the chain never follows
     /// (#263), the chain going on through the table that names it. A rebuild reads the dictionary of each cross-reference
@@ -218,7 +218,7 @@ public sealed record PdfReaderLimits
     /// The index takes object numbers in the order the reader meets them — the newest section of the chain first, a
     /// rebuild in the file's order —, and once it holds this many takes no more: an object it holds no entry for reads
     /// as null until the bound is raised, and the index is not rebuilt for it. Reaching it reports
-    /// <see cref="Diagnostics.PdfDiagnosticCodes.LimitIndexEntries"/>, once. The bound also sets what validating a
+    /// <see cref="Diagnostics.PdfDiagnosticCode.LimitIndexEntries"/>, once. The bound also sets what validating a
     /// document can cost, which follows its index: about 24 seconds and 3 GB near the default. While the cross-reference
     /// chain is read, the numbers whose rows it refused, which the bound counts with the index, are held apart as well, each
     /// with an int that tells which section refused it: about 60 bytes a number allocated in all as that set grows, let go
@@ -244,11 +244,11 @@ public sealed record PdfReaderLimits
     /// the scan's word there — one near an entry's offset that finds a header of the object there, or one near an offset
     /// the chain names that tries a place there — takes what it finds as the bytes give it, and reports the code once
     /// more, apart from the index's report, where raising the bound would let it tell
-    /// (<see cref="Diagnostics.PdfDiagnosticCodes.LimitIndexEntries"/>). It also bounds the object numbers a file names far
+    /// (<see cref="Diagnostics.PdfDiagnosticCode.LimitIndexEntries"/>). It also bounds the object numbers a file names far
     /// above those it defines that the first <see cref="IPdfDocument.AddObject"/>, or an incremental update, keeps one by one
     /// to skip them: 4 bytes a number, held for the document's life, about 32 MB at the default, and up to twice that
     /// allocated while they are gathered; past it, the numbers above the last kept are skipped whole
-    /// (<see cref="Diagnostics.PdfDiagnosticCodes.ObjectNumberPastIndex"/>).
+    /// (<see cref="Diagnostics.PdfDiagnosticCode.ObjectNumberPastIndex"/>).
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
     public int MaxIndexEntries
@@ -271,7 +271,7 @@ public sealed record PdfReaderLimits
     /// decoding before the element past it, as a filter the library does not know does: the data comes back as the
     /// filters before it decoded it, and a filter past it is not read, an image filter included, so that
     /// <c>PdfStreamDecodingExtensions.HasImageFilter</c> does not see one. Reaching it reports
-    /// <see cref="Diagnostics.PdfDiagnosticCodes.LimitFilterChain"/>.
+    /// <see cref="Diagnostics.PdfDiagnosticCode.LimitFilterChain"/>.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
     public int MaxFilterChainLength
@@ -312,7 +312,7 @@ public sealed record PdfReaderLimits
     /// for the other guards that leave objects out of the index, whatever the file's own index says of it: the validator
     /// says the index was checked in part (<c>xref.checked-in-part</c>) from the first such stream, rather than judge a
     /// reference to it missing or its entry broken. Reaching it reports
-    /// <see cref="Diagnostics.PdfDiagnosticCodes.LimitRebuildReads"/>, once for each rebuild, where the data starts of the
+    /// <see cref="Diagnostics.PdfDiagnosticCode.LimitRebuildReads"/>, once for each rebuild, where the data starts of the
     /// first stream the bound left so; with <see cref="PdfReaderOptions.ThrowOnLimit"/>, the rebuild finishes the index
     /// first and throws after, and, where that data holds such a header, a read of an object the index lacks throws again
     /// each time, at the same position, as where the index filled.
@@ -381,7 +381,7 @@ public sealed record PdfReaderLimits
     /// not read, but what it decodes follows the objects the file holds, which may be sound — streams whose
     /// <c>/Length</c> lie in turn in two such object streams —: its rounds are bounded here as its scan is by
     /// <see cref="MaxRebuildReadPasses"/> and what it indexes by <see cref="MaxIndexEntries"/>. Reaching it reports
-    /// <see cref="Diagnostics.PdfDiagnosticCodes.LimitObjectStreamDecodes"/>, once a document for the walks and once for
+    /// <see cref="Diagnostics.PdfDiagnosticCode.LimitObjectStreamDecodes"/>, once a document for the walks and once for
     /// the rebuild, where the object stream it first left undecoded lies; with <see cref="PdfReaderOptions.ThrowOnLimit"/>,
     /// each read it leaves undecoded throws, the search for a catalog and the rebuild once they end, as for the other
     /// guards they meet, and the walk reads an object whose read threw so once, however many of its reads lead to it.
@@ -411,7 +411,7 @@ public sealed record PdfReaderLimits
     /// dictionary, which is asked before each one: on a thread that has no room left — a thread of 256 KB holds fewer
     /// dictionaries than the default bound —, the container reads as null too, reported under the same code with the
     /// stack as the reason, however high the bound, and nothing read through it is kept past the read in progress.
-    /// Reaching either reports <see cref="Diagnostics.PdfDiagnosticCodes.LimitNestingDepth"/>, once for each place.
+    /// Reaching either reports <see cref="Diagnostics.PdfDiagnosticCode.LimitNestingDepth"/>, once for each place.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
     public int MaxNestingDepth
@@ -455,7 +455,7 @@ public sealed record PdfReaderLimits
     /// </para>
     /// <para>
     /// The validator's walk of what each object stream's decoding needs nests its loads as the reader does, under the same
-    /// bound. Reaching it reports <see cref="Diagnostics.PdfDiagnosticCodes.LimitNestedLoads"/>, once a document.
+    /// bound. Reaching it reports <see cref="Diagnostics.PdfDiagnosticCode.LimitNestedLoads"/>, once a document.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
@@ -485,7 +485,7 @@ public sealed record PdfReaderLimits
     /// The change rules spend what is left (#740): telling a stream a later revision rewrites under the same filters from a
     /// recompression decodes both definitions, weighed before and counted after, the verdict kept for the classifications that
     /// compare them again; one the bound stops is not judged, and <c>signature.checked-in-part</c> says how many.
-    /// Reaching it reports <see cref="Diagnostics.PdfDiagnosticCodes.LimitContentCheck"/>, once a validation, where the data
+    /// Reaching it reports <see cref="Diagnostics.PdfDiagnosticCode.LimitContentCheck"/>, once a validation, where the data
     /// of the first stream left unchecked starts, or, where the change rules reach it first, at the first signature whose
     /// classification it stops; with <see cref="PdfReaderOptions.ThrowOnLimit"/> the validation throws
     /// there (ADR 57).
@@ -515,7 +515,7 @@ public sealed record PdfReaderLimits
     /// revisions classified. Only a classification that compares two revisions is weighed — not one of
     /// the newest revision, of an encrypted document or of an unreliable history, nor one a call kept. The signatures closing
     /// the revisions past the bound are not judged: the rules say nothing of them, and <c>signature.checked-in-part</c> gives
-    /// their count. Reaching it reports <see cref="Diagnostics.PdfDiagnosticCodes.LimitSignatureClassification"/>,
+    /// their count. Reaching it reports <see cref="Diagnostics.PdfDiagnosticCode.LimitSignatureClassification"/>,
     /// once a validation, at the first such signature in the field tree's order, or at the file's start where its position is unknown; with <see cref="PdfReaderOptions.ThrowOnLimit"/> the
     /// validation throws there. A call to <see cref="IPdfDocument.ClassifyChanges"/> is one classification, which the caller
     /// asks for: this bound does not weigh it.

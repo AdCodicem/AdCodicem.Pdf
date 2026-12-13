@@ -600,7 +600,7 @@ internal sealed partial class PdfFileReader
     /// <see cref="PlacedHeaderReads"/>, at which a header starts as a load reads one (<see cref="PlacedHeaderStartsAt"/>),
     /// or at the first where none does, as long as what it keeps fits <see cref="OverlapCutPasses"/> times the file's length,
     /// which it then spends; otherwise, or where nothing is placed inside the data, the data reads empty. Either is reported
-    /// as <see cref="Diagnostics.PdfDiagnosticCodes.StreamLengthInvalid"/>. So the data of the streams whose lengths are
+    /// as <see cref="Diagnostics.PdfDiagnosticCode.StreamLengthInvalid"/>. So the data of the streams whose lengths are
     /// taken unread total at most eight times the file once counted, each pair once, and four times before; the streams the
     /// searches were made for add what the searches read — <see cref="EndStreamSearchPasses"/> times the file, checked
     /// before each search starts, and the stretch of the one under way when they reach it, which reads on to its stop: about

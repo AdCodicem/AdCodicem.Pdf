@@ -101,7 +101,7 @@ internal static class RevisionHistoryReader
             {
                 reports.Add(new PdfDiagnostic(
                     PdfDiagnosticSeverity.Warning,
-                    PdfDiagnosticCodes.RevisionEndNotFound,
+                    PdfDiagnosticCode.RevisionEndNotFound,
                     string.Create(
                         CultureInfo.InvariantCulture,
                         $"Revision {index} has no end: no %%EOF marker follows its last cross-reference section, read from offset {searchedFrom}."),
@@ -126,7 +126,7 @@ internal static class RevisionHistoryReader
             trailing = reader.Source.Length - last;
             reports.Add(new PdfDiagnostic(
                 PdfDiagnosticSeverity.Information,
-                PdfDiagnosticCodes.RevisionTrailingBytes,
+                PdfDiagnosticCode.RevisionTrailingBytes,
                 string.Create(
                     CultureInfo.InvariantCulture,
                     $"{CountText.Bytes(trailing)} past the end of the newest revision belong to none."),
@@ -218,7 +218,7 @@ internal static class RevisionHistoryReader
             var (place, _, revision) = candidates[c];
             reports.Add(new PdfDiagnostic(
                 PdfDiagnosticSeverity.Warning,
-                PdfDiagnosticCodes.RevisionUnattributedBytes,
+                PdfDiagnosticCode.RevisionUnattributedBytes,
                 string.Create(
                     CultureInfo.InvariantCulture,
                     $"{CountText.Bytes(firsts![c] - place)} between the end of revision {revision - 1} and the first byte revision {revision} wrote belong to no revision: no section of the history indexes the first of them, as for an update the cross-reference chain skips."),
@@ -365,7 +365,7 @@ internal static class RevisionHistoryReader
     /// Reconstructs the revisions of a document whose index was rebuilt at opening from the trailers the rebuild's scan
     /// found — each <c>trailer</c> keyword and cross-reference stream a revision of its own, in the order of the file —, the
     /// newest <see cref="PdfReaderLimits.MaxXRefSectionCount"/> of them: the history is no file's own, and not reliable. Past
-    /// that bound, the guard reports <see cref="PdfDiagnosticCodes.LimitXRefSectionCount"/> at the newest trailer or stream
+    /// that bound, the guard reports <see cref="PdfDiagnosticCode.LimitXRefSectionCount"/> at the newest trailer or stream
     /// it leaves out, whose revision and the older ones the history lacks. Each stream is read where the scan found it, as the
     /// chain reads one, for where its data ends: the revision's end is searched from there, as from a table's trailer.
     /// </summary>
@@ -426,7 +426,7 @@ internal static class RevisionHistoryReader
                     $"The rebuild's scan found more than {CountText.Of(bound, "trailer or cross-reference stream", "trailers and cross-reference streams")}; the revision history holds the newest, and the older revisions were left out."));
             var left = NewerIsKeyword(keywords, k, streams, s) ? keywords[k] - TrailerKeyword.Length : streams[s];
             reader.Guard.ThrowIfAsked(PdfLimit.XRefSectionCount, message, left);
-            reports.Add(new PdfDiagnostic(PdfDiagnosticSeverity.Warning, PdfDiagnosticCodes.LimitXRefSectionCount, message, left));
+            reports.Add(new PdfDiagnostic(PdfDiagnosticSeverity.Warning, PdfDiagnosticCode.LimitXRefSectionCount, message, left));
         }
 
         newestFirst.Reverse();

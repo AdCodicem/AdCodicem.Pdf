@@ -18,7 +18,7 @@ namespace AdCodicem.Pdf.Validation;
 /// diagnostics of its own, so that what decoding meets is judged whatever an earlier decoding reported in the document's
 /// (#144), and with the output of a last Flate step that no predictor reads counted rather than kept, so that checking a
 /// document's streams holds none of what they decode to. What the pipeline reports says what each decoding met: a warning
-/// of <see cref="PdfDiagnosticCodes.FilterFailed"/> is data lost or decoded to what may be wrong; a repair of it, a
+/// of <see cref="PdfDiagnosticCode.FilterFailed"/> is data lost or decoded to what may be wrong; a repair of it, a
 /// checksum that disagrees with whole data, or a filter no reader decodes, data malformed; a <c>limit.*</c> report, or a
 /// value of the chain a guard cut, a decoding the reader stopped. The filters' parameters are the
 /// <see cref="PdfValidationRuleIds.StreamDecodeParmsMismatch"/> rule's, which reads them without decoding, and an
@@ -153,15 +153,15 @@ internal sealed class StreamDataCheck
 
         foreach (var report in diagnostics)
         {
-            if (report.Code == PdfDiagnosticCodes.FilterFailed && report.Severity == PdfDiagnosticSeverity.Warning)
+            if (report.Code == PdfDiagnosticCode.FilterFailed && report.Severity == PdfDiagnosticSeverity.Warning)
             {
                 lost ??= report;
             }
-            else if (report.Code is PdfDiagnosticCodes.FilterFailed or PdfDiagnosticCodes.FilterChecksumMismatch or PdfDiagnosticCodes.FilterUnsupported)
+            else if (report.Code.Value is PdfDiagnosticCodes.FilterFailed or PdfDiagnosticCodes.FilterChecksumMismatch or PdfDiagnosticCodes.FilterUnsupported)
             {
                 malformed ??= report;
             }
-            else if (report.Code.StartsWith("limit.", StringComparison.Ordinal))
+            else if (report.Code.IsLimit)
             {
                 limit ??= report;
             }

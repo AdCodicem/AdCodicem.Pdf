@@ -23,7 +23,7 @@ namespace AdCodicem.Pdf.Documents;
 /// change that property of the packet; one the file held and the caller removed takes the packet's value out — so a
 /// dictionary removed whole takes the nine values it held out of the packet too. A dictionary left with nothing is not
 /// written. A document claiming PDF/A-1, 2 or 3, which those parts write in a 1.n file, no longer conforms, reported
-/// <see cref="PdfDiagnosticCodes.WriteConformanceLost"/>: the packet's <c>pdfaid</c> properties are kept as written, and are
+/// <see cref="PdfDiagnosticCode.WriteConformanceLost"/>: the packet's <c>pdfaid</c> properties are kept as written, and are
 /// now false.
 /// </para>
 /// <para>
@@ -48,7 +48,7 @@ namespace AdCodicem.Pdf.Documents;
 /// </para>
 /// <para>
 /// A packet that does not parse — not well-formed, a document type declared, not text in its encoding, no <c>rdf:RDF</c>
-/// to add to — changes nothing: the dictionary keeps its entries, reported (<see cref="PdfDiagnosticCodes.WriteMetadataNotMoved"/>).
+/// to add to — changes nothing: the dictionary keeps its entries, reported (<see cref="PdfDiagnosticCode.WriteMetadataNotMoved"/>).
 /// So does an entry that holds no value of its kind, or text XML cannot hold. A guard the packet's decoding reaches is
 /// reported under its own <c>limit.*</c> code, which names the <see cref="PdfReaderLimits"/> property that lifts it — and
 /// so is one the decoding of the file's own packet reaches, which the caller replaced: that packet then tells none of the
@@ -113,7 +113,7 @@ internal static class MetadataPlanner
             {
                 diagnostics.Add(
                     PdfDiagnosticSeverity.ConformanceLoss,
-                    PdfDiagnosticCodes.WriteConformanceLost,
+                    PdfDiagnosticCode.WriteConformanceLost,
                     string.Create(CultureInfo.InvariantCulture, $"The document claims PDF/A-{part}, whose files are PDF 1.n: written in 2.0, as asked, it no longer conforms, though its metadata still makes the claim."));
             }
 
@@ -263,8 +263,8 @@ internal static class MetadataPlanner
             diagnostics,
             start,
             0,
-            static (diagnostic, _) => diagnostic.Code.StartsWith("limit.", StringComparison.Ordinal),
-            static (code, _) => code.StartsWith("limit.", StringComparison.Ordinal));
+            static (diagnostic, _) => diagnostic.Code.IsLimit,
+            static (code, _) => code.IsLimit);
 
     /// <summary>
     /// Whether decoding reported a fault in the data — a warning or worse —, not a repair of data that decoded whole, such as
@@ -302,7 +302,7 @@ internal static class MetadataPlanner
         }
 
         diagnostics.Warn(
-            PdfDiagnosticCodes.WriteMetadataNotMoved,
+            PdfDiagnosticCode.WriteMetadataNotMoved,
             pdf20
                 ? $"The packet of the catalog's /Metadata cannot be added to — {reason} —: /Info keeps {string.Join(", ", keys)}, which PDF 2.0 deprecates, rather than lose them."
                 : $"The packet of the catalog's /Metadata cannot be added to — {reason} —: the edited metadata was not brought in step with the other form.");
@@ -623,7 +623,7 @@ internal static class MetadataPlanner
             {
                 diagnostics.Add(
                     PdfDiagnosticSeverity.Information,
-                    PdfDiagnosticCodes.WriteMetadataMovedToXmp,
+                    PdfDiagnosticCode.WriteMetadataMovedToXmp,
                     _superseded.Count == 1
                         ? $"PDF 2.0 deprecates {List(_superseded)} in /Info: the packet's value superseded it, and it was removed from /Info."
                         : $"PDF 2.0 deprecates {List(_superseded)} in /Info: the packet's values superseded them, and they were removed from /Info.");
@@ -633,7 +633,7 @@ internal static class MetadataPlanner
             {
                 diagnostics.Add(
                     PdfDiagnosticSeverity.Information,
-                    PdfDiagnosticCodes.WriteMetadataMovedToXmp,
+                    PdfDiagnosticCode.WriteMetadataMovedToXmp,
                     $"PDF 2.0 deprecates {List(_emptied)} in /Info, which {(_emptied.Count == 1 ? "holds" : "hold")} an empty text, which carries nothing: {(_emptied.Count == 1 ? "it was" : "they were")} removed from /Info.");
             }
 
@@ -641,14 +641,14 @@ internal static class MetadataPlanner
             {
                 diagnostics.Add(
                     PdfDiagnosticSeverity.Information,
-                    PdfDiagnosticCodes.WriteMetadataMovedToXmp,
+                    PdfDiagnosticCode.WriteMetadataMovedToXmp,
                     $"PDF 2.0 deprecates {List(_moved)} in /Info: {(_moved.Count == 1 ? "it was" : "they were")} carried into the XMP metadata, and removed from /Info.");
             }
 
             foreach (var conflict in _conflicts)
             {
                 diagnostics.Warn(
-                    PdfDiagnosticCodes.WriteMetadataConflict,
+                    PdfDiagnosticCode.WriteMetadataConflict,
                     $"{conflict}: the XMP metadata, which is authoritative, was kept{(pdf20 ? string.Empty : ", and /Info given its value where it could hold it")}.");
             }
 
@@ -656,14 +656,14 @@ internal static class MetadataPlanner
             {
                 diagnostics.Add(
                     PdfDiagnosticSeverity.Information,
-                    PdfDiagnosticCodes.WriteMetadataSynchronized,
+                    PdfDiagnosticCode.WriteMetadataSynchronized,
                     $"The metadata was brought in step with the other form: {List(_synchronized)}.");
             }
 
             if (_notMoved.Count > 0)
             {
                 diagnostics.Warn(
-                    PdfDiagnosticCodes.WriteMetadataNotMoved,
+                    PdfDiagnosticCode.WriteMetadataNotMoved,
                     $"{List(_notMoved)} {(_notMoved.Count == 1 ? "holds" : "hold")} no value of {(_notMoved.Count == 1 ? "its" : "their")} kind, or text XML cannot hold: {(_notMoved.Count == 1 ? "it was" : "they were")} left where {(_notMoved.Count == 1 ? "it stands" : "they stand")}.");
             }
         }

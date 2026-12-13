@@ -93,7 +93,7 @@ public sealed partial class CorpusRepairTests
                 {
                     // A change a certification forbids, which the repair wrote only as a caller that insists (ApplyGuarded):
                     // the report names the signature it invalidated.
-                    report.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteSignatureInvalidated, because);
+                    report.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteSignatureInvalidated, because);
                     continue;
                 }
 
@@ -372,7 +372,7 @@ public sealed partial class CorpusRepairTests
             var insisting = new PdfRepairer(repairer.Options with { AllowInvalidatingSignatures = true });
             output.SetLength(0);
             var report = insisting.Apply(plan, output, cancellationToken: TestContext.Current.CancellationToken);
-            report.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteSignatureInvalidated, $"{entry.Name}: the signature the repair invalidates is reported");
+            report.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteSignatureInvalidated, $"{entry.Name}: the signature the repair invalidates is reported");
             return report;
         }
     }

@@ -58,7 +58,7 @@ public sealed class UpdateTests
         var lower = same.Save(unchanged, Incremental with { Version = PdfOutputVersion.Pdf17 });
         unchanged.ToArray().Should().Equal(Classic(version: "2.0"), "a file is never written below the version it declares");
         lower.Version.Should().Be(PdfVersion.Pdf20);
-        lower.Diagnostics.Contains(PdfDiagnosticCodes.WriteVersionRaised).Should().BeTrue();
+        lower.Diagnostics.Contains(PdfDiagnosticCode.WriteVersionRaised).Should().BeTrue();
     }
 
     [Fact]
@@ -76,7 +76,7 @@ public sealed class UpdateTests
         plain.ToArray().Should().Equal(input);
         versioned.ToArray().Should().Equal(input);
         var unknown = withoutVersion.Diagnostics.Should().ContainSingle().Subject;
-        unknown.Code.Should().Be(PdfDiagnosticCodes.WriteVersionUnknown);
+        unknown.Code.Should().Be(PdfDiagnosticCode.WriteVersionUnknown);
         unknown.Message.Should().Be("The document declares the version 1.9, which ISO 32000 does not define: it was read as 1.7.");
         withVersion.Diagnostics.Should().ContainSingle().Which.Should().Be(unknown);
         withoutVersion.Version.Should().Be(withVersion.Version);
@@ -524,7 +524,7 @@ public sealed class UpdateTests
         result.Version.Should().Be(PdfVersion.Pdf20);
         // The catalog, the packet /Title is carried into, and /Info left empty (#647).
         result.ObjectsWritten.Should().Be(3);
-        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteVersionRaised).Should().BeTrue();
+        result.Diagnostics.Contains(PdfDiagnosticCode.WriteVersionRaised).Should().BeTrue();
         Text(output)[input.Length..].Should().StartWith("1 0 obj\n").And.Contain("/Version /2.0 /Metadata 5 0 R>>");
         using (var updated = new PdfReader().Open(output.ToArray()))
         {
@@ -584,7 +584,7 @@ public sealed class UpdateTests
 
         var result = document.Save(new MemoryStream(), Incremental);
 
-        result.Diagnostics.Count(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteVersionRaised).Should().Be(1);
+        result.Diagnostics.Count(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteVersionRaised).Should().Be(1);
     }
 
     [Fact]
@@ -660,7 +660,7 @@ public sealed class UpdateTests
 
         var result = document.Save(output, Incremental);
 
-        result.Diagnostics.Should().OnlyContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteMetadataSynchronized, "the signature refuses nothing");
+        result.Diagnostics.Should().OnlyContain(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteMetadataSynchronized, "the signature refuses nothing");
         output.ToArray().AsSpan(0, input.Length).SequenceEqual(input).Should().BeTrue();
     }
 
@@ -686,7 +686,7 @@ public sealed class UpdateTests
         var result = document.Save(output, Incremental);
 
         Text(output).Should().Contain("<</Page 3 0 R /Items [null]>>");
-        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteDanglingReference).Should().BeTrue();
+        result.Diagnostics.Contains(PdfDiagnosticCode.WriteDanglingReference).Should().BeTrue();
 
         using var other = new PdfReader().Open(Classic());
         var foreign = new PdfDictionary();

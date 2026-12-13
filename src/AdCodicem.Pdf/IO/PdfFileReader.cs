@@ -43,7 +43,7 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// A load whose parse runs to the edge of its window still open asks how many such rows the window holds. Past this
     /// many, with <see cref="HeaderCheckWindow"/> bytes after the row past the bound, room for a header the parse would meet
     /// there, the object is parsed again as if the file ended at the first: what was cut short there is reported under
-    /// <see cref="PdfDiagnosticCodes.SyntaxTruncatedObject"/>, which names that place, and the object's <c>endobj</c> is
+    /// <see cref="PdfDiagnosticCode.SyntaxTruncatedObject"/>, which names that place, and the object's <c>endobj</c> is
     /// missing. Short of it, the window grows no further than that room past the row that would pass the bound, so that a
     /// load reads about as many bytes as that many rows span. A whole value only <c>endobj</c> or <c>stream</c> is looked
     /// for after is kept as read where more rows than this lie past it, as where a header lexes past it
@@ -104,7 +104,7 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// <summary>
     /// How much of the file's start is searched for <c>%PDF-</c>. Not a guard a valid file reaches: ISO 32000-1
     /// (7.5.2) puts the header on the file's first line. A file that has none within these bytes is reported as
-    /// lacking one, under <see cref="PdfDiagnosticCodes.HeaderMissing"/>.
+    /// lacking one, under <see cref="PdfDiagnosticCode.HeaderMissing"/>.
     /// </summary>
     private const int HeaderSearchLength = 4096;
 
@@ -754,20 +754,20 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// <summary>
     /// The place the header of its object stream lists each object read at, by object number, where the index places it at
     /// another — an index past 65,535 that a writer wrapped, a member moved —: a load finds the object by its number
-    /// (<see cref="PdfDiagnosticCodes.ObjectStreamMemberMoved"/>), and an update that lists the object again lists it there.
+    /// (<see cref="PdfDiagnosticCode.ObjectStreamMemberMoved"/>), and an update that lists the object again lists it there.
     /// Noted and let go of as <see cref="_carriedGenerations"/> is, within what the index holds.
     /// </summary>
     private readonly Dictionary<int, int> _movedMembers = new(SeededComparer.Instance);
 
     /// <summary>
     /// The references reported as naming an object under a generation it does not carry, each reported once while the record
-    /// of diagnostics has room (<see cref="PdfDiagnosticCodes.ObjectGenerationMismatch"/>): no more of them than it holds.
+    /// of diagnostics has room (<see cref="PdfDiagnosticCode.ObjectGenerationMismatch"/>): no more of them than it holds.
     /// </summary>
     private readonly HashSet<PdfObjectId> _otherGenerationsReported = [];
 
     /// <summary>
     /// The objects a chain of references a resolution cut starts from, each reported once while the record of diagnostics has
-    /// room (<see cref="PdfDiagnosticCodes.ObjectReferenceChainCut"/>): no more of them than it holds.
+    /// room (<see cref="PdfDiagnosticCode.ObjectReferenceChainCut"/>): no more of them than it holds.
     /// </summary>
     private readonly HashSet<PdfObjectId> _chainsCutReported = [];
     private readonly Queue<int> _cacheOrder = new();
@@ -1242,7 +1242,7 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     private bool _openingCatalogNotServed;
 
     /// <summary>
-    /// The object <see cref="PdfDiagnosticCodes.TrailerRootRecovered"/> last named, 0 while it named none — object 0 heads the
+    /// The object <see cref="PdfDiagnosticCode.TrailerRootRecovered"/> last named, 0 while it named none — object 0 heads the
     /// free list, and no catalog is: a rebuild after opening sets aside the catalog a search took, and the search it runs
     /// takes the same object again, which is not reported twice.
     /// </summary>
@@ -1742,7 +1742,7 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// <remarks>
     /// A reference names an object by its number and its generation together (ISO 32000-1, 7.3.10): one whose generation is
     /// not the one the object carries — its header's, or 0 for an object an object stream holds — names an object the file
-    /// does not define, and reads as null, which <see cref="PdfDiagnosticCodes.ObjectGenerationMismatch"/> reports. The object
+    /// does not define, and reads as null, which <see cref="PdfDiagnosticCode.ObjectGenerationMismatch"/> reports. The object
     /// is read and kept by its number all the same: what it carries is known once it is read, whatever generation asked
     /// first, and named under many generations it is parsed once.
     /// </remarks>
@@ -1819,7 +1819,7 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
             _chainsCutReported.Add(start.Id);
         }
 
-        _diagnostics.RecordWarning(PdfDiagnosticCodes.ObjectReferenceChainCut, room ? message : string.Empty);
+        _diagnostics.RecordWarning(PdfDiagnosticCode.ObjectReferenceChainCut, room ? message : string.Empty);
     }
 
     /// <summary>
@@ -1887,7 +1887,7 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
             }
 
             _diagnostics.RecordWarning(
-                PdfDiagnosticCodes.ObjectGenerationMismatch,
+                PdfDiagnosticCode.ObjectGenerationMismatch,
                 room
                     ? string.Create(
                         CultureInfo.InvariantCulture,
@@ -2685,7 +2685,7 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// whose own reach of the guard no load keeps (<see cref="ReachExpansionDecodes"/>).
     /// </summary>
     private bool IsWalkGuard(PdfLimitExceededException exception) =>
-        !_expandingObjectStreams && exception.Code == PdfDiagnosticCodes.LimitObjectStreamDecodes;
+        !_expandingObjectStreams && exception.Code == PdfDiagnosticCode.LimitObjectStreamDecodes;
 
     /// <summary>
     /// Lets go of the exceptions kept for loads and decodings that reached a guard, those kept for the walk in progress among
@@ -2833,7 +2833,7 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
             : -1;
 
         _diagnostics.RecordWarning(
-            PdfDiagnosticCodes.StreamSelfReference,
+            PdfDiagnosticCode.StreamSelfReference,
             string.Create(
                 CultureInfo.InvariantCulture,
                 $"Object stream {objectStream} needs object {number}, which it holds, to be read: the object reads as null while the stream is decoded, and the stream is decoded without it."),

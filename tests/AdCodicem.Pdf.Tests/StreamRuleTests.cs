@@ -100,7 +100,7 @@ public class StreamRuleTests
             "The stream keyword of object 4 0 is followed by white space before its end of line; the reader took the data from past the end of line, where its /Length ends before endstream.");
         report.Findings.Should().ContainSingle(Describe(report));
 
-        var repair = document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.StreamKeywordWhiteSpace).Subject;
+        var repair = document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.StreamKeywordWhiteSpace).Subject;
         repair.Severity.Should().Be(PdfDiagnosticSeverity.Repair);
         var stream = (PdfStream)document.Reader.GetObject(new PdfObjectId(4));
         Encoding.Latin1.GetString(stream.Data.GetBytes().Span).Should().Be(Content);
@@ -119,7 +119,7 @@ public class StreamRuleTests
         var report = new PdfValidator().Validate(document);
 
         report.Contains(PdfValidationRuleIds.StreamKeywordEolWrong).Should().BeFalse(Describe(report));
-        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.StreamKeywordWhiteSpace);
+        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCode.StreamKeywordWhiteSpace);
 
         if (ruleId is null)
         {
@@ -144,7 +144,7 @@ public class StreamRuleTests
         var report = new PdfValidator().Validate(document);
 
         report.Contains(PdfValidationRuleIds.StreamKeywordEolWrong).Should().BeFalse(Describe(report));
-        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.StreamKeywordWhiteSpace);
+        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCode.StreamKeywordWhiteSpace);
     }
 
     [Fact]
@@ -193,7 +193,7 @@ public class StreamRuleTests
         }
 
         new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.StreamKeywordEolWrong).Should().BeTrue();
-        document.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCodes.StreamKeywordWhiteSpace).Should().ContainSingle();
+        document.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCode.StreamKeywordWhiteSpace).Should().ContainSingle();
     }
 
     [Fact]
@@ -214,7 +214,7 @@ public class StreamRuleTests
         var wholeReport = new PdfValidator().Validate(whole);
 
         wholeReport.Contains(PdfValidationRuleIds.StreamKeywordEolWrong).Should().BeTrue(Describe(wholeReport));
-        document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.StreamKeywordWhiteSpace);
+        document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCode.StreamKeywordWhiteSpace);
         report.Contains(PdfValidationRuleIds.StreamKeywordEolWrong).Should().BeTrue(Describe(report));
     }
 
@@ -354,7 +354,7 @@ public class StreamRuleTests
         WithoutOrphanRule.Validator.Validate(document);
 
         document.WasRepaired.Should().BeTrue();
-        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.ObjectStreamMemberStream);
+        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCode.ObjectStreamMemberStream);
     }
 
     [Fact]
@@ -428,7 +428,7 @@ public class StreamRuleTests
         using var document = new PdfReader().Open(file.Bytes);
         var report = new PdfValidator().Validate(document);
 
-        document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefOffsetAdjusted);
+        document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCode.XRefOffsetAdjusted);
         var finding = Single(report, whiteSpace ? PdfValidationRuleIds.StreamKeywordEolWrong : PdfValidationRuleIds.StreamLengthWrong);
         finding.Location.Object.Should().Be(new PdfObjectId(4));
     }
@@ -582,13 +582,13 @@ public class StreamRuleTests
 
         Single(report, PdfValidationRuleIds.StreamCheckedInPart).Message.Should().MatchRegex(
             @"^The content rules read and decoded \d+ bytes of the document's streams, as much as PdfReaderLimits\.MaxContentCheckLength lets them: the data of the 2 streams from object 6 0 on was not checked\.$");
-        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitContentCheck)
+        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitContentCheck)
             .Which.Message.Should().EndWith("Raise PdfReaderLimits.MaxContentCheckLength to read past it.");
 
         var throwing = options with { ThrowOnLimit = true };
         using var strict = new PdfReader(throwing).Open(file.Bytes);
         var thrown = FluentActions.Invoking(() => new PdfValidator().Validate(strict)).Should().Throw<PdfLimitExceededException>().Which;
-        thrown.Code.Should().Be(PdfDiagnosticCodes.LimitContentCheck);
+        thrown.Code.Should().Be(PdfDiagnosticCode.LimitContentCheck);
         thrown.LimitName.Should().Be(nameof(PdfReaderLimits.MaxContentCheckLength));
     }
 
@@ -613,7 +613,7 @@ public class StreamRuleTests
         var report = new PdfValidator().Validate(document);
 
         report.Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleIds.StreamCheckedInPart && finding.Message.Contains("from object 5 0 on", StringComparison.Ordinal), Describe(report));
-        document.Diagnostics.Contains(PdfDiagnosticCodes.LimitContentCheck).Should().BeTrue();
+        document.Diagnostics.Contains(PdfDiagnosticCode.LimitContentCheck).Should().BeTrue();
     }
 
     [Theory]
@@ -778,7 +778,7 @@ public class StreamRuleTests
             PdfValidationRuleIds.SignatureForbiddenChange,
             PdfValidationRuleIds.SignatureUnexplainedChange,
             PdfValidationRuleIds.SignatureCheckedInPart);
-        document.Diagnostics.Contains(PdfDiagnosticCodes.FilterChecksumMismatch).Should().BeFalse("no stream was decoded");
+        document.Diagnostics.Contains(PdfDiagnosticCode.FilterChecksumMismatch).Should().BeFalse("no stream was decoded");
         ValidationProfile.Structural.ContentRuleIds.Should().Equal(report.SkippedRuleIds);
         PdfValidatorOptions.Default.IncludeContentRules.Should().BeTrue();
     }

@@ -34,10 +34,10 @@ public class Pdf20MetadataRefereeTests(PythonRefereeContainer referee, RefereeOu
         using (var document = new PdfReader(CorpusOptions.For(entry)).Open(Corpus.PathOf(file), cancellationToken: TestContext.Current.CancellationToken))
         {
             var result = document.Save(written, new PdfSaveOptions { Version = PdfOutputVersion.Pdf20, AllowInvalidatingSignatures = true }, cancellationToken: TestContext.Current.CancellationToken);
-            var named = result.Diagnostics.Where(diagnostic => diagnostic.Code is PdfDiagnosticCodes.WriteMetadataConflict or PdfDiagnosticCodes.WriteMetadataNotMoved).Select(diagnostic => diagnostic.Message).ToList();
+            var named = result.Diagnostics.Where(diagnostic => diagnostic.Code.Value is PdfDiagnosticCodes.WriteMetadataConflict or PdfDiagnosticCodes.WriteMetadataNotMoved).Select(diagnostic => diagnostic.Message).ToList();
 
             // A packet that cannot be added to leaves /Info whole, reported: nothing was carried.
-            var unread = result.Diagnostics.Any(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteMetadataNotMoved && diagnostic.Message.StartsWith("The packet of the catalog's /Metadata", StringComparison.Ordinal));
+            var unread = result.Diagnostics.Any(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteMetadataNotMoved && diagnostic.Message.StartsWith("The packet of the catalog's /Metadata", StringComparison.Ordinal));
 
             foreach (var property in unread ? Array.Empty<XmpPropertyInfo>() : XmpPropertyInfo.All)
             {

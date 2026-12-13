@@ -212,7 +212,7 @@ public class CorpusReadingTests
 
         foreach (var code in entry.Expect.RequiredDiagnostics)
         {
-            document.Diagnostics.Contains(code).Should().BeTrue(
+            document.Diagnostics.Contains(PdfDiagnosticCode.Create(code)).Should().BeTrue(
                 $"{entry.Name} should report '{code}', reported: {Describe(document.Diagnostics)}");
         }
 
@@ -267,7 +267,7 @@ public class CorpusReadingTests
         ReadEverything(document);
         new PdfValidator().Validate(document);
 
-        document.Diagnostics.Where(d => d.Position == 1670741 && d.Code == PdfDiagnosticCodes.FilterFailed).Select(d => d.ToString())
+        document.Diagnostics.Where(d => d.Position == 1670741 && d.Code == PdfDiagnosticCode.FilterFailed).Select(d => d.ToString())
             .Should().Equal("Warning filter.failed at 1670741: A Flate stream ends before its data does; what decoded before the end was kept.");
     }
 
@@ -314,7 +314,7 @@ public class CorpusReadingTests
 
         document.WasRepaired.Should().BeTrue();
         document.ObjectNumbers.Should().BeEquivalentTo(Enumerable.Range(1, 10));
-        document.Diagnostics.Contains(PdfDiagnosticCodes.ObjectRedefined).Should().BeFalse();
+        document.Diagnostics.Contains(PdfDiagnosticCode.ObjectRedefined).Should().BeFalse();
 
         foreach (var number in Enumerable.Range(1, 9))
         {
@@ -372,7 +372,7 @@ public class CorpusReadingTests
         using var document = new PdfReader().Open(Damaged(Corpus.Read(file), "startxref named off by seven bytes"));
 
         document.WasRepaired.Should().BeTrue();
-        document.Diagnostics.Contains(PdfDiagnosticCodes.SyntaxUnexpectedToken).Should().BeFalse();
+        document.Diagnostics.Contains(PdfDiagnosticCode.SyntaxUnexpectedToken).Should().BeFalse();
     }
 
     [Fact]
@@ -386,7 +386,7 @@ public class CorpusReadingTests
         using var document = new PdfReader().Open(Damaged(Corpus.Read(File), "startxref named off by seven bytes"));
 
         document.WasRepaired.Should().BeTrue();
-        document.Diagnostics.Contains(PdfDiagnosticCodes.StreamLengthInvalid).Should().BeFalse();
+        document.Diagnostics.Contains(PdfDiagnosticCode.StreamLengthInvalid).Should().BeFalse();
 
         foreach (var number in Enumerable.Range(1, 18))
         {
@@ -610,7 +610,7 @@ public class CorpusReadingTests
 
         decoded.Length.Should().Be(kept);
         var report = diagnostics.Should().ContainSingle().Which;
-        report.Code.Should().Be(PdfDiagnosticCodes.FilterFailed);
+        report.Code.Should().Be(PdfDiagnosticCode.FilterFailed);
         report.Severity.Should().Be(PdfDiagnosticSeverity.Warning);
         report.Message.Should().Be(
             $"A Flate stream is corrupt at byte {faultAt} of its {encoded}; the {kept} bytes decoded before the fault was found were kept.");
@@ -674,7 +674,7 @@ public class CorpusReadingTests
         using (var document = new PdfReader().Open(Corpus.Read(file)))
         {
             ReadEverything(document);
-            var reached = document.Diagnostics.Where(diagnostic => diagnostic.Code.StartsWith("limit.", StringComparison.Ordinal)).ToList();
+            var reached = document.Diagnostics.Where(diagnostic => diagnostic.Code.Value.StartsWith("limit.", StringComparison.Ordinal)).ToList();
 
             reached.Should().NotBeEmpty($"{entry.Name} is read under raised limits, so the defaults must cut it");
             reached.Should().OnlyContain(

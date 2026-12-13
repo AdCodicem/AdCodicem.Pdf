@@ -187,7 +187,7 @@ say so, and read which signatures were broken:
 var options = new PdfSaveOptions { AllowInvalidatingSignatures = true };
 var result = document.Save("unsigned-copy.pdf", options);
 
-foreach (var broken in result.Diagnostics.Where(diagnostic => diagnostic.Code == "write.signature-invalidated"))
+foreach (var broken in result.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteSignatureInvalidated))
 {
     Console.WriteLine(broken.Message);
 }

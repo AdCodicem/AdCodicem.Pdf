@@ -105,7 +105,7 @@ public class PikepdfRoundTripTests(PythonRefereeContainer referee, RefereeOutput
         var result = document.Save(written, options, cancellationToken: TestContext.Current.CancellationToken);
         return (
             written,
-            result.Diagnostics.Contains(Diagnostics.PdfDiagnosticCodes.WriteCatalogVersionDropped),
-            result.Diagnostics.Any(diagnostic => diagnostic.Code is Diagnostics.PdfDiagnosticCodes.WriteMetadataMovedToXmp or Diagnostics.PdfDiagnosticCodes.WriteMetadataSynchronized or Diagnostics.PdfDiagnosticCodes.WriteMetadataConflict));
+            result.Diagnostics.Contains(Diagnostics.PdfDiagnosticCode.WriteCatalogVersionDropped),
+            result.Diagnostics.Any(diagnostic => diagnostic.Code.Value is Diagnostics.PdfDiagnosticCodes.WriteMetadataMovedToXmp or Diagnostics.PdfDiagnosticCodes.WriteMetadataSynchronized or Diagnostics.PdfDiagnosticCodes.WriteMetadataConflict));
     }
 }

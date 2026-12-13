@@ -16,14 +16,14 @@ public class DiagnosticsTests
     public void Rolling_back_drops_what_was_recorded_since_the_mark_suppressed_entries_included()
     {
         var diagnostics = new PdfDiagnostics { Capacity = 2 };
-        diagnostics.Warn("kept", "Recorded before the mark.");
+        diagnostics.Warn(PdfDiagnosticCode.Create("kept"), "Recorded before the mark.");
         var mark = diagnostics.GetMark();
 
-        diagnostics.Warn("dropped", "Recorded after the mark.");
-        diagnostics.Warn("suppressed", "Past the capacity.");
+        diagnostics.Warn(PdfDiagnosticCode.Create("dropped"), "Recorded after the mark.");
+        diagnostics.Warn(PdfDiagnosticCode.Create("suppressed"), "Past the capacity.");
         diagnostics.RollBack(mark);
 
-        diagnostics.Select(d => d.Code).Should().Equal("kept");
+        diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCode.Create("kept"));
         diagnostics.SuppressedCount.Should().Be(0);
     }
 
@@ -32,16 +32,16 @@ public class DiagnosticsTests
     {
         var pending = new PdfDiagnostics { Capacity = 3 };
         var target = new PdfDiagnostics { Capacity = 2 };
-        target.Warn("earlier", "Already in the report.");
+        target.Warn(PdfDiagnosticCode.Create("earlier"), "Already in the report.");
         var mark = pending.GetMark();
 
-        pending.Warn("first", "Moved.");
-        pending.Repair("second", "Past the target's capacity.");
-        pending.Warn("third", "Past the target's capacity.");
-        pending.Warn("fourth", "Past the pending capacity.");
+        pending.Warn(PdfDiagnosticCode.Create("first"), "Moved.");
+        pending.Repair(PdfDiagnosticCode.Create("second"), "Past the target's capacity.");
+        pending.Warn(PdfDiagnosticCode.Create("third"), "Past the target's capacity.");
+        pending.Warn(PdfDiagnosticCode.Create("fourth"), "Past the pending capacity.");
         pending.MoveTo(target, mark);
 
-        target.Select(d => d.Code).Should().Equal("earlier", "first");
+        target.Select(d => d.Code).Should().Equal(PdfDiagnosticCode.Create("earlier"), PdfDiagnosticCode.Create("first"));
         target.SuppressedCount.Should().Be(3);
         pending.Count.Should().Be(0);
         pending.SuppressedCount.Should().Be(0);
@@ -56,15 +56,15 @@ public class DiagnosticsTests
         var target = new PdfDiagnostics { Capacity = 0 };
         var mark = pending.GetMark();
 
-        pending.ReachLimit(PdfDiagnosticCodes.LimitDecodedStream, "Cut.", 7);
-        pending.Warn("other", "No guard.");
+        pending.ReachLimit(PdfDiagnosticCode.LimitDecodedStream, "Cut.", 7);
+        pending.Warn(PdfDiagnosticCode.Create("other"), "No guard.");
 
         pending.Count.Should().Be(0);
         pending.SuppressedCount.Should().Be(2);
         pending.LimitsReached.Should().Be(1);
 
         var kept = pending.GetMark();
-        pending.ReachLimit(PdfDiagnosticCodes.LimitObject, "Dropped with its parse.", 9);
+        pending.ReachLimit(PdfDiagnosticCode.LimitObject, "Dropped with its parse.", 9);
         pending.RollBack(kept);
         pending.LimitsReached.Should().Be(1);
 
@@ -83,15 +83,15 @@ public class DiagnosticsTests
         var decodings = target.Decodings;
 
         var first = decodings.GetMark();
-        decodings.Warn("filter.failed", "one", 5);
-        decodings.Repair("filter.failed", "two", 5);
-        decodings.Repair("filter.failed", "two", 5);
+        decodings.Warn(PdfDiagnosticCode.Create("filter.failed"), "one", 5);
+        decodings.Repair(PdfDiagnosticCode.Create("filter.failed"), "two", 5);
+        decodings.Repair(PdfDiagnosticCode.Create("filter.failed"), "two", 5);
         decodings.MoveDecodingReportsTo(target, first);
 
         var second = decodings.GetMark();
-        decodings.Warn("filter.failed", "one", 5);
-        decodings.Warn("filter.failed", "three", 5);
-        decodings.Repair("filter.failed", "two", 5);
+        decodings.Warn(PdfDiagnosticCode.Create("filter.failed"), "one", 5);
+        decodings.Warn(PdfDiagnosticCode.Create("filter.failed"), "three", 5);
+        decodings.Repair(PdfDiagnosticCode.Create("filter.failed"), "two", 5);
         decodings.MoveDecodingReportsTo(target, second);
 
         target.Select(d => $"{d.Severity} {d.Message}").Should().Equal("Warning one", "Repair two", "Repair two", "Warning three");
@@ -108,37 +108,37 @@ public class DiagnosticsTests
         var target = new PdfDiagnostics();
         var decodings = target.Decodings;
         var first = decodings.GetMark();
-        decodings.Warn(PdfDiagnosticCodes.FilterFailed, "one", 5);
-        decodings.Repair(PdfDiagnosticCodes.FilterFailed, "two", 5);
-        decodings.Repair(PdfDiagnosticCodes.FilterFailed, "two", 5);
+        decodings.Warn(PdfDiagnosticCode.FilterFailed, "one", 5);
+        decodings.Repair(PdfDiagnosticCode.FilterFailed, "two", 5);
+        decodings.Repair(PdfDiagnosticCode.FilterFailed, "two", 5);
         decodings.MoveDecodingReportsTo(target, first);
         var mark = target.GetMark();
         var dropped = decodings.GetMark();
-        decodings.Warn(PdfDiagnosticCodes.FilterFailed, "gone", 5);
+        decodings.Warn(PdfDiagnosticCode.FilterFailed, "gone", 5);
         decodings.MoveDecodingReportsTo(target, dropped);
         target.RollBack(mark);
-        target.Warn(PdfDiagnosticCodes.FilterFailed, "outside", 5);
+        target.Warn(PdfDiagnosticCode.FilterFailed, "outside", 5);
         var reports = new PdfDiagnostics();
-        reports.Warn(PdfDiagnosticCodes.FilterFailed, "one", 5);
-        reports.Repair(PdfDiagnosticCodes.FilterFailed, "two", 5);
-        reports.Warn(PdfDiagnosticCodes.FilterFailed, "gone", 5);
-        reports.Warn(PdfDiagnosticCodes.FilterFailed, "outside", 5);
-        reports.Warn(PdfDiagnosticCodes.FilterFailed, "never", 5);
+        reports.Warn(PdfDiagnosticCode.FilterFailed, "one", 5);
+        reports.Repair(PdfDiagnosticCode.FilterFailed, "two", 5);
+        reports.Warn(PdfDiagnosticCode.FilterFailed, "gone", 5);
+        reports.Warn(PdfDiagnosticCode.FilterFailed, "outside", 5);
+        reports.Warn(PdfDiagnosticCode.FilterFailed, "never", 5);
 
         target.WithdrawDecodingReports(reports);
 
         target.Select(d => d.Message).Should().Equal("two", "outside");
         var again = decodings.GetMark();
-        decodings.Warn(PdfDiagnosticCodes.FilterFailed, "one", 5);
-        decodings.Repair(PdfDiagnosticCodes.FilterFailed, "two", 5);
-        decodings.Repair(PdfDiagnosticCodes.FilterFailed, "two", 5);
-        decodings.Warn(PdfDiagnosticCodes.FilterFailed, "gone", 5);
+        decodings.Warn(PdfDiagnosticCode.FilterFailed, "one", 5);
+        decodings.Repair(PdfDiagnosticCode.FilterFailed, "two", 5);
+        decodings.Repair(PdfDiagnosticCode.FilterFailed, "two", 5);
+        decodings.Warn(PdfDiagnosticCode.FilterFailed, "gone", 5);
         decodings.MoveDecodingReportsTo(target, again);
         target.Select(d => d.Message).Should().Equal("two", "outside", "one", "two");
 
         // Diagnostics no decoding moved anything into have nothing to withdraw.
         var apart = new PdfDiagnostics();
-        apart.Warn(PdfDiagnosticCodes.FilterFailed, "one", 5);
+        apart.Warn(PdfDiagnosticCode.FilterFailed, "one", 5);
         apart.WithdrawDecodingReports(reports);
         apart.Select(d => d.Message).Should().Equal("one");
     }
@@ -150,11 +150,11 @@ public class DiagnosticsTests
         var decodings = target.Decodings;
 
         var first = decodings.GetMark();
-        decodings.ReachLimit("limit.decoded-stream", "bound", 5);
+        decodings.ReachLimit(PdfDiagnosticCode.Create("limit.decoded-stream"), "bound", 5);
         decodings.MoveDecodingReportsTo(target, first);
 
         var second = decodings.GetMark();
-        decodings.ReachLimit("limit.decoded-stream", "bound", 5);
+        decodings.ReachLimit(PdfDiagnosticCode.Create("limit.decoded-stream"), "bound", 5);
         decodings.MoveDecodingReportsTo(target, second);
 
         target.Select(d => d.Message).Should().Equal("bound");
@@ -162,7 +162,7 @@ public class DiagnosticsTests
         target.LimitsReached.Should().Be(2);
 
         var third = decodings.GetMark();
-        decodings.Warn("filter.failed", "new", 5);
+        decodings.Warn(PdfDiagnosticCode.Create("filter.failed"), "new", 5);
         decodings.MoveDecodingReportsTo(target, third);
 
         target.SuppressedCount.Should().Be(1);
@@ -179,9 +179,9 @@ public class DiagnosticsTests
         for (var decoding = 0; decoding < 2; decoding++)
         {
             var mark = decodings.GetMark();
-            decodings.Repair("filter.failed", "alike", 5);
-            decodings.Repair("filter.failed", "alike", 5);
-            decodings.Repair("filter.failed", "alike", 5);
+            decodings.Repair(PdfDiagnosticCode.Create("filter.failed"), "alike", 5);
+            decodings.Repair(PdfDiagnosticCode.Create("filter.failed"), "alike", 5);
+            decodings.Repair(PdfDiagnosticCode.Create("filter.failed"), "alike", 5);
             decodings.MoveDecodingReportsTo(target, mark);
         }
 
@@ -189,7 +189,7 @@ public class DiagnosticsTests
         target.SuppressedCount.Should().Be(2);
 
         var last = decodings.GetMark();
-        decodings.Warn("filter.failed", "other", 9);
+        decodings.Warn(PdfDiagnosticCode.Create("filter.failed"), "other", 9);
         decodings.MoveDecodingReportsTo(target, last);
 
         target.SuppressedCount.Should().Be(3);
@@ -206,25 +206,25 @@ public class DiagnosticsTests
         var target = new PdfDiagnostics { Capacity = 3 };
         var decodings = target.Decodings;
         var before = decodings.GetMark();
-        decodings.Warn(PdfDiagnosticCodes.FilterFailed, "Moved in before the mark.", 3);
+        decodings.Warn(PdfDiagnosticCode.FilterFailed, "Moved in before the mark.", 3);
         decodings.MoveDecodingReportsTo(target, before);
 
         var mark = target.GetMark();
-        target.Warn("dropped", "Met beside the guards.");
-        target.ReachLimit(PdfDiagnosticCodes.LimitDecodedStream, "Kept.", 7);
-        target.Warn("left.out", "Past the capacity.");
-        target.ReachLimit(PdfDiagnosticCodes.LimitObject, "Past the capacity.", 9);
+        target.Warn(PdfDiagnosticCode.Create("dropped"), "Met beside the guards.");
+        target.ReachLimit(PdfDiagnosticCode.LimitDecodedStream, "Kept.", 7);
+        target.Warn(PdfDiagnosticCode.Create("left.out"), "Past the capacity.");
+        target.ReachLimit(PdfDiagnosticCode.LimitObject, "Past the capacity.", 9);
         target.RollBackBesideLimits(mark);
 
-        target.Select(d => d.Code).Should().Equal(PdfDiagnosticCodes.FilterFailed, PdfDiagnosticCodes.LimitDecodedStream);
+        target.Select(d => d.Code).Should().Equal(PdfDiagnosticCode.FilterFailed, PdfDiagnosticCode.LimitDecodedStream);
         target.LimitsReached.Should().Be(2);
         target.SuppressedCount.Should().Be(1);
 
         var again = decodings.GetMark();
-        decodings.Warn(PdfDiagnosticCodes.FilterFailed, "Moved in before the mark.", 3);
+        decodings.Warn(PdfDiagnosticCode.FilterFailed, "Moved in before the mark.", 3);
         decodings.MoveDecodingReportsTo(target, again);
 
-        target.Select(d => d.Code).Should().Equal(PdfDiagnosticCodes.FilterFailed, PdfDiagnosticCodes.LimitDecodedStream);
+        target.Select(d => d.Code).Should().Equal(PdfDiagnosticCode.FilterFailed, PdfDiagnosticCode.LimitDecodedStream);
         target.SuppressedCount.Should().Be(1);
     }
 
@@ -240,24 +240,24 @@ public class DiagnosticsTests
         var decodings = target.Decodings;
 
         var reading = target.GetMarkWithDecodingReports();
-        target.ReachLimit(PdfDiagnosticCodes.LimitObject, "The reader's guard.", 9);
-        target.Warn("dropped", "Met beside the reader's guard.");
+        target.ReachLimit(PdfDiagnosticCode.LimitObject, "The reader's guard.", 9);
+        target.Warn(PdfDiagnosticCode.Create("dropped"), "Met beside the reader's guard.");
         target.RollBackBesideLimits(reading);
 
         target.Select(d => d.Message).Should().Equal("The reader's guard.");
 
         var decoded = target.GetMarkWithDecodingReports();
         var first = decodings.GetMark();
-        decodings.ReachLimit(PdfDiagnosticCodes.LimitDecodedStream, "The decoding's guard.", 7);
-        decodings.Warn(PdfDiagnosticCodes.FilterFailed, "Met beside the decoding's guard.", 7);
+        decodings.ReachLimit(PdfDiagnosticCode.LimitDecodedStream, "The decoding's guard.", 7);
+        decodings.Warn(PdfDiagnosticCode.FilterFailed, "Met beside the decoding's guard.", 7);
         decodings.MoveDecodingReportsTo(target, first);
         target.RollBackBesideLimits(decoded);
 
         target.Select(d => d.Message).Should().Equal("The reader's guard.", "The decoding's guard.");
 
         var again = decodings.GetMark();
-        decodings.ReachLimit(PdfDiagnosticCodes.LimitDecodedStream, "The decoding's guard.", 7);
-        decodings.Warn(PdfDiagnosticCodes.FilterFailed, "Met beside the decoding's guard.", 7);
+        decodings.ReachLimit(PdfDiagnosticCode.LimitDecodedStream, "The decoding's guard.", 7);
+        decodings.Warn(PdfDiagnosticCode.FilterFailed, "Met beside the decoding's guard.", 7);
         decodings.MoveDecodingReportsTo(target, again);
 
         target.Select(d => d.Message).Should().Equal("The reader's guard.", "The decoding's guard.", "Met beside the decoding's guard.");
@@ -279,8 +279,8 @@ public class DiagnosticsTests
         {
             var mark = target.GetMarkWithDecodingReports();
             var decoded = decodings.GetMark();
-            decodings.ReachLimit(PdfDiagnosticCodes.LimitDecodedStream, "The decoding's guard.", 7);
-            decodings.Warn(PdfDiagnosticCodes.FilterUnsupported, "Met beside the decoding's guard.", 7);
+            decodings.ReachLimit(PdfDiagnosticCode.LimitDecodedStream, "The decoding's guard.", 7);
+            decodings.Warn(PdfDiagnosticCode.FilterUnsupported, "Met beside the decoding's guard.", 7);
             decodings.MoveDecodingReportsTo(target, decoded);
             target.RollBackBesideLimits(mark);
         }
@@ -302,17 +302,17 @@ public class DiagnosticsTests
         var decodings = target.Decodings;
         var first = target.GetMarkWithDecodingReports();
         var decoded = decodings.GetMark();
-        decodings.ReachLimit(PdfDiagnosticCodes.LimitDecodedStream, "The decoding's guard.", 7);
+        decodings.ReachLimit(PdfDiagnosticCode.LimitDecodedStream, "The decoding's guard.", 7);
         decodings.MoveDecodingReportsTo(target, decoded);
         target.RollBackBesideLimits(first);
-        target.Warn("kept", "Fills the diagnostics.");
-        target.Warn("kept", "Fills the diagnostics.");
+        target.Warn(PdfDiagnosticCode.Create("kept"), "Fills the diagnostics.");
+        target.Warn(PdfDiagnosticCode.Create("kept"), "Fills the diagnostics.");
 
         var again = target.GetMarkWithDecodingReports();
         decoded = decodings.GetMark();
-        decodings.ReachLimit(PdfDiagnosticCodes.LimitDecodedStream, "The decoding's guard.", 7);
-        decodings.Warn(PdfDiagnosticCodes.FilterUnsupported, "Met beside the decoding's guard.", 7);
-        decodings.ReachLimit(PdfDiagnosticCodes.LimitFilterChain, "Another guard.", 7);
+        decodings.ReachLimit(PdfDiagnosticCode.LimitDecodedStream, "The decoding's guard.", 7);
+        decodings.Warn(PdfDiagnosticCode.FilterUnsupported, "Met beside the decoding's guard.", 7);
+        decodings.ReachLimit(PdfDiagnosticCode.LimitFilterChain, "Another guard.", 7);
         decodings.MoveDecodingReportsTo(target, decoded);
         target.SuppressedCount.Should().Be(2);
         target.RollBackBesideLimits(again);
@@ -337,14 +337,14 @@ public class DiagnosticsTests
 
         if (came == "reached here")
         {
-            target.ReachLimit(PdfDiagnosticCodes.LimitObject, "Left out.", 9);
+            target.ReachLimit(PdfDiagnosticCode.LimitObject, "Left out.", 9);
         }
         else
         {
             var from = came == "moved in by a decoding" ? target.Decodings : new PdfDiagnostics { Capacity = 0 };
-            from.ReachLimit(PdfDiagnosticCodes.LimitObject, "Left out before what is moved.", 3);
+            from.ReachLimit(PdfDiagnosticCode.LimitObject, "Left out before what is moved.", 3);
             var moved = from.GetMark();
-            from.ReachLimit(PdfDiagnosticCodes.LimitObject, "Left out.", 9);
+            from.ReachLimit(PdfDiagnosticCode.LimitObject, "Left out.", 9);
 
             switch (came)
             {
@@ -360,8 +360,8 @@ public class DiagnosticsTests
             }
         }
 
-        target.Warn("dropped", "Left out beside the guard.");
-        target.Warn("dropped", "Left out beside the guard too.");
+        target.Warn(PdfDiagnosticCode.Create("dropped"), "Left out beside the guard.");
+        target.Warn(PdfDiagnosticCode.Create("dropped"), "Left out beside the guard too.");
         target.SuppressedCount.Should().Be(3);
         target.RollBackBesideLimits(mark);
 
@@ -377,9 +377,9 @@ public class DiagnosticsTests
         // The guard's report was left out before the mark, a fault after it: rolled back to the mark, beside the guards, the
         // diagnostics count the guard's report alone, and once.
         var target = new PdfDiagnostics { Capacity = 0 };
-        target.ReachLimit(PdfDiagnosticCodes.LimitObject, "Left out before the mark.", 9);
+        target.ReachLimit(PdfDiagnosticCode.LimitObject, "Left out before the mark.", 9);
         var mark = decodingReports ? target.GetMarkWithDecodingReports() : target.GetMark();
-        target.Warn("dropped", "Left out after the mark.");
+        target.Warn(PdfDiagnosticCode.Create("dropped"), "Left out after the mark.");
         target.RollBackBesideLimits(mark);
 
         target.LimitsReached.Should().Be(1);
@@ -394,7 +394,7 @@ public class DiagnosticsTests
         var target = new PdfDiagnostics { Capacity = 0 };
         var outer = target.GetMark();
         var parse = target.GetMark();
-        target.ReachLimit(PdfDiagnosticCodes.LimitObject, "Dropped with its parse.", 9);
+        target.ReachLimit(PdfDiagnosticCode.LimitObject, "Dropped with its parse.", 9);
         target.RollBack(parse);
         target.RollBackBesideLimits(outer);
 
@@ -411,19 +411,19 @@ public class DiagnosticsTests
         var report = new PdfDiagnostics();
 
         var outer = pending.GetMark();
-        pending.Warn("outer", "The outer parse noticed this.");
+        pending.Warn(PdfDiagnosticCode.Create("outer"), "The outer parse noticed this.");
 
         var nested = pending.GetMark();
-        pending.Warn("nested", "The nested parse noticed this.");
+        pending.Warn(PdfDiagnosticCode.Create("nested"), "The nested parse noticed this.");
         pending.MoveTo(report, nested);
 
         var dropped = pending.GetMark();
-        pending.Warn("discarded", "A nested attempt that was not kept.");
+        pending.Warn(PdfDiagnosticCode.Create("discarded"), "A nested attempt that was not kept.");
         pending.RollBack(dropped);
 
         pending.RollBack(outer);
 
-        report.Select(d => d.Code).Should().Equal("nested");
+        report.Select(d => d.Code).Should().Equal(PdfDiagnosticCode.Create("nested"));
         pending.Count.Should().Be(0);
     }
 
@@ -462,8 +462,8 @@ public class DiagnosticsTests
         diagnostics.HasRepairs.Should().BeFalse();
         diagnostics.HasConformanceLoss.Should().BeFalse();
 
-        diagnostics.Warn("a.warning", "Worrying.");
-        diagnostics.Add(PdfDiagnosticSeverity.ConformanceLoss, "a.loss", "Lost.");
+        diagnostics.Warn(PdfDiagnosticCode.Create("a.warning"), "Worrying.");
+        diagnostics.Add(PdfDiagnosticSeverity.ConformanceLoss, PdfDiagnosticCode.Create("a.loss"), "Lost.");
 
         diagnostics.HasWarnings.Should().BeTrue();
         diagnostics.HasConformanceLoss.Should().BeTrue();
@@ -479,12 +479,12 @@ public class DiagnosticsTests
     {
         var diagnostics = new PdfDiagnostics { Capacity = 0 };
 
-        diagnostics.Add(severity, "a.code", "Dropped.");
+        diagnostics.Add(severity, PdfDiagnosticCode.Create("a.code"), "Dropped.");
 
         diagnostics.Count.Should().Be(0);
         diagnostics.SuppressedCount.Should().Be(1);
-        diagnostics.Contains("a.code").Should().BeTrue();
-        diagnostics.Contains("another.code").Should().BeFalse();
+        diagnostics.Contains(PdfDiagnosticCode.Create("a.code")).Should().BeTrue();
+        diagnostics.Contains(PdfDiagnosticCode.Create("another.code")).Should().BeFalse();
         diagnostics.HasRepairs.Should().Be(severity == PdfDiagnosticSeverity.Repair);
         diagnostics.HasWarnings.Should().Be(severity == PdfDiagnosticSeverity.Warning);
         diagnostics.HasConformanceLoss.Should().Be(severity == PdfDiagnosticSeverity.ConformanceLoss);
@@ -495,8 +495,8 @@ public class DiagnosticsTests
     {
         var diagnostics = new PdfDiagnostics { Capacity = 0 };
 
-        diagnostics.Warn("a.code", "Dropped as a warning.");
-        diagnostics.Repair("a.code", "Dropped as a repair.");
+        diagnostics.Warn(PdfDiagnosticCode.Create("a.code"), "Dropped as a warning.");
+        diagnostics.Repair(PdfDiagnosticCode.Create("a.code"), "Dropped as a repair.");
 
         diagnostics.HasWarnings.Should().BeTrue();
         diagnostics.HasRepairs.Should().BeTrue();
@@ -550,7 +550,7 @@ public class DiagnosticsTests
             static () =>
             {
                 var diagnostics = new PdfDiagnostics { Capacity = 0 };
-                diagnostics.Warn("a.code", "Dropped before any mark.");
+                diagnostics.Warn(PdfDiagnosticCode.Create("a.code"), "Dropped before any mark.");
                 return diagnostics;
             },
             (PdfDiagnostics diagnostics) =>
@@ -564,7 +564,7 @@ public class DiagnosticsTests
                         diagnostics.RollBack(mark);
                     }
 
-                    diagnostics.Warn("a.code", "Dropped again.");
+                    diagnostics.Warn(PdfDiagnosticCode.Create("a.code"), "Dropped again.");
                 }
 
                 return diagnostics.SuppressedCount;
@@ -631,18 +631,18 @@ public class DiagnosticsTests
         var document = new PdfDiagnostics();
         var pending = new PdfDiagnostics { Capacity = 0, KeptIn = document };
         var outer = pending.GetMark();
-        pending.Warn("syntax.met", "Dropped by the attempt around the retry.");
+        pending.Warn(PdfDiagnosticCode.Create("syntax.met"), "Dropped by the attempt around the retry.");
         var retried = pending.GetMark();
-        pending.Warn("syntax.met", "Dropped by the first try.");
+        pending.Warn(PdfDiagnosticCode.Create("syntax.met"), "Dropped by the first try.");
 
         pending.RollBackToRetry(retried);
-        pending.Warn("syntax.met", "Dropped by the retry.");
+        pending.Warn(PdfDiagnosticCode.Create("syntax.met"), "Dropped by the retry.");
 
         pending.DroppedSince(retried, "syntax.").Should().BeTrue();
         pending.MoveTo(document, retried);
         pending.RollBack(outer);
-        document.Contains("syntax.met").Should().BeTrue();
-        pending.Contains("syntax.met").Should().BeFalse();
+        document.Contains(PdfDiagnosticCode.Create("syntax.met")).Should().BeTrue();
+        pending.Contains(PdfDiagnosticCode.Create("syntax.met")).Should().BeFalse();
     }
 
     [Theory]
@@ -671,7 +671,7 @@ public class DiagnosticsTests
 
         document.GetObject(new PdfObjectId(5)).Should().BeOfType<PdfString>();
 
-        document.Diagnostics.Contains(PdfDiagnosticCodes.SyntaxNameEscapeInvalid).Should().BeTrue();
+        document.Diagnostics.Contains(PdfDiagnosticCode.SyntaxNameEscapeInvalid).Should().BeTrue();
     }
 
     [Theory]
@@ -682,12 +682,12 @@ public class DiagnosticsTests
         // A code dropped before the mark around, closed for good, an inner mark — taken with the decodings' reports or not —
         // and dropped again after it, is noted again past the mark around, which the attempt it stands for sees (#385).
         var pending = new PdfDiagnostics { Capacity = 0, KeptIn = new PdfDiagnostics() };
-        pending.Warn("syntax.met", "Dropped before any mark.");
+        pending.Warn(PdfDiagnosticCode.Create("syntax.met"), "Dropped before any mark.");
         var outer = pending.GetMark();
         var inner = withDecodingReports ? pending.GetMarkWithDecodingReports() : pending.GetMark();
 
         pending.RollBack(inner);
-        pending.Warn("syntax.met", "Dropped after the inner mark closed.");
+        pending.Warn(PdfDiagnosticCode.Create("syntax.met"), "Dropped after the inner mark closed.");
 
         pending.DroppedSince(outer, "syntax.").Should().BeTrue();
     }
@@ -708,11 +708,11 @@ public class DiagnosticsTests
     public void Rolling_back_forgets_only_what_the_capacity_dropped_since_the_mark(bool keptInAnother, bool toRetry)
     {
         var diagnostics = keptInAnother ? new PdfDiagnostics { Capacity = 0, KeptIn = new PdfDiagnostics() } : new PdfDiagnostics { Capacity = 0 };
-        diagnostics.Warn("before", "Dropped before the mark.");
+        diagnostics.Warn(PdfDiagnosticCode.Create("before"), "Dropped before the mark.");
         var mark = diagnostics.GetMark();
 
-        diagnostics.Warn("before", "Dropped again after it.");
-        diagnostics.Repair("after", "Dropped after it.");
+        diagnostics.Warn(PdfDiagnosticCode.Create("before"), "Dropped again after it.");
+        diagnostics.Repair(PdfDiagnosticCode.Create("after"), "Dropped after it.");
 
         if (toRetry)
         {
@@ -723,8 +723,8 @@ public class DiagnosticsTests
             diagnostics.RollBack(mark);
         }
 
-        diagnostics.Contains("before").Should().BeTrue();
-        diagnostics.Contains("after").Should().BeFalse();
+        diagnostics.Contains(PdfDiagnosticCode.Create("before")).Should().BeTrue();
+        diagnostics.Contains(PdfDiagnosticCode.Create("after")).Should().BeFalse();
         diagnostics.HasWarnings.Should().BeTrue();
         diagnostics.HasRepairs.Should().BeFalse();
     }
@@ -735,14 +735,14 @@ public class DiagnosticsTests
         var diagnostics = new PdfDiagnostics { Capacity = 0 };
         var mark = diagnostics.GetMark();
 
-        diagnostics.Repair("first", "Dropped.");
-        diagnostics.ReachLimit(PdfDiagnosticCodes.LimitDecodedStream, "Cut.", 3);
-        diagnostics.Add(PdfDiagnosticSeverity.ConformanceLoss, "second", "Dropped.");
+        diagnostics.Repair(PdfDiagnosticCode.Create("first"), "Dropped.");
+        diagnostics.ReachLimit(PdfDiagnosticCode.LimitDecodedStream, "Cut.", 3);
+        diagnostics.Add(PdfDiagnosticSeverity.ConformanceLoss, PdfDiagnosticCode.Create("second"), "Dropped.");
         diagnostics.RollBackBesideLimits(mark);
 
-        diagnostics.Contains(PdfDiagnosticCodes.LimitDecodedStream).Should().BeTrue();
-        diagnostics.Contains("first").Should().BeFalse();
-        diagnostics.Contains("second").Should().BeFalse();
+        diagnostics.Contains(PdfDiagnosticCode.LimitDecodedStream).Should().BeTrue();
+        diagnostics.Contains(PdfDiagnosticCode.Create("first")).Should().BeFalse();
+        diagnostics.Contains(PdfDiagnosticCode.Create("second")).Should().BeFalse();
         diagnostics.HasWarnings.Should().BeTrue();
         diagnostics.HasRepairs.Should().BeFalse();
         diagnostics.HasConformanceLoss.Should().BeFalse();
@@ -756,9 +756,9 @@ public class DiagnosticsTests
     {
         var target = new PdfDiagnostics();
         var from = new PdfDiagnostics { Capacity = 0, KeptIn = target };
-        from.Warn("before", "Dropped before the mark.");
+        from.Warn(PdfDiagnosticCode.Create("before"), "Dropped before the mark.");
         var mark = from.GetMark();
-        from.Repair("after", "Dropped after it.");
+        from.Repair(PdfDiagnosticCode.Create("after"), "Dropped after it.");
 
         switch (came)
         {
@@ -774,12 +774,12 @@ public class DiagnosticsTests
         }
 
         target.Count.Should().Be(0);
-        target.Contains("after").Should().BeTrue();
-        target.Contains("before").Should().BeFalse();
+        target.Contains(PdfDiagnosticCode.Create("after")).Should().BeTrue();
+        target.Contains(PdfDiagnosticCode.Create("before")).Should().BeFalse();
         target.HasRepairs.Should().BeTrue();
         target.HasWarnings.Should().BeFalse();
-        from.Contains("after").Should().BeFalse();
-        from.Contains("before").Should().BeTrue();
+        from.Contains(PdfDiagnosticCode.Create("after")).Should().BeFalse();
+        from.Contains(PdfDiagnosticCode.Create("before")).Should().BeTrue();
     }
 
     [Fact]
@@ -788,13 +788,13 @@ public class DiagnosticsTests
         var target = new PdfDiagnostics();
         var from = new PdfDiagnostics { Capacity = 0, KeptIn = target };
         var mark = from.GetMark();
-        from.Warn("syntax.kept", "Dropped.");
-        from.Repair("stream.left", "Dropped.");
+        from.Warn(PdfDiagnosticCode.Create("syntax.kept"), "Dropped.");
+        from.Repair(PdfDiagnosticCode.Create("stream.left"), "Dropped.");
 
-        from.MoveTo(target, mark, 0, static (_, _) => true, static (code, _) => code.StartsWith("syntax.", StringComparison.Ordinal));
+        from.MoveTo(target, mark, 0, static (_, _) => true, static (code, _) => code.Value.StartsWith("syntax.", StringComparison.Ordinal));
 
-        target.Contains("syntax.kept").Should().BeTrue();
-        target.Contains("stream.left").Should().BeFalse();
+        target.Contains(PdfDiagnosticCode.Create("syntax.kept")).Should().BeTrue();
+        target.Contains(PdfDiagnosticCode.Create("stream.left")).Should().BeFalse();
         target.HasRepairs.Should().BeFalse();
         target.SuppressedCount.Should().Be(2);
     }
@@ -807,26 +807,26 @@ public class DiagnosticsTests
         var target = new PdfDiagnostics();
         var pending = new PdfDiagnostics { Capacity = 0, KeptIn = target };
         var outer = pending.GetMark();
-        pending.Warn("met", "Dropped by the outer attempt.");
+        pending.Warn(PdfDiagnosticCode.Create("met"), "Dropped by the outer attempt.");
         var nested = pending.GetMark();
-        pending.Warn("met", "Dropped by the nested one.");
+        pending.Warn(PdfDiagnosticCode.Create("met"), "Dropped by the nested one.");
 
         pending.MoveTo(target, nested);
         pending.RollBack(outer);
 
-        target.Contains("met").Should().BeTrue();
-        pending.Contains("met").Should().BeFalse();
+        target.Contains(PdfDiagnosticCode.Create("met")).Should().BeTrue();
+        pending.Contains(PdfDiagnosticCode.Create("met")).Should().BeFalse();
     }
 
     [Fact]
     public void Enumerates_its_entries_through_every_interface_it_implements()
     {
         var diagnostics = new PdfDiagnostics();
-        diagnostics.Warn("first", "One.");
-        diagnostics.Repair("second", "Two.");
+        diagnostics.Warn(PdfDiagnosticCode.Create("first"), "One.");
+        diagnostics.Repair(PdfDiagnosticCode.Create("second"), "Two.");
 
-        ((IEnumerable<PdfDiagnostic>)diagnostics).Select(d => d.Code).Should().Equal("first", "second");
-        ((System.Collections.IEnumerable)diagnostics).Cast<PdfDiagnostic>().Select(d => d.Code).Should().Equal("first", "second");
+        ((IEnumerable<PdfDiagnostic>)diagnostics).Select(d => d.Code).Should().Equal(PdfDiagnosticCode.Create("first"), PdfDiagnosticCode.Create("second"));
+        ((System.Collections.IEnumerable)diagnostics).Cast<PdfDiagnostic>().Select(d => d.Code).Should().Equal(PdfDiagnosticCode.Create("first"), PdfDiagnosticCode.Create("second"));
     }
 
     [Fact]
@@ -835,23 +835,23 @@ public class DiagnosticsTests
         // A read the enumeration goes on through records into the document's diagnostics (#167): what it records is counted
         // at once, and given by the next enumeration, through every interface, and the enumeration never throws for it.
         var diagnostics = new PdfDiagnostics();
-        diagnostics.Warn("first", "One.");
-        diagnostics.Repair("second", "Two.");
+        diagnostics.Warn(PdfDiagnosticCode.Create("first"), "One.");
+        diagnostics.Repair(PdfDiagnosticCode.Create("second"), "Two.");
         var enumerated = new List<string>();
 
         foreach (var entry in diagnostics)
         {
-            enumerated.Add(entry.Code);
-            diagnostics.Warn("during", "Recorded while it is enumerated.");
+            enumerated.Add(entry.Code.Value);
+            diagnostics.Warn(PdfDiagnosticCode.Create("during"), "Recorded while it is enumerated.");
         }
 
         var generic = ((IEnumerable<PdfDiagnostic>)diagnostics).GetEnumerator();
         var nonGeneric = ((System.Collections.IEnumerable)diagnostics).GetEnumerator();
-        diagnostics.Warn("after", "Recorded once both began.");
+        diagnostics.Warn(PdfDiagnosticCode.Create("after"), "Recorded once both began.");
 
         enumerated.Should().Equal("first", "second");
         diagnostics.Count.Should().Be(5);
-        diagnostics.Select(d => d.Code).Should().Equal("first", "second", "during", "during", "after");
+        diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCode.Create("first"), PdfDiagnosticCode.Create("second"), PdfDiagnosticCode.Create("during"), PdfDiagnosticCode.Create("during"), PdfDiagnosticCode.Create("after"));
         Drain(generic).Should().Equal("first", "second", "during", "during");
         Drain(nonGeneric).Should().Equal("first", "second", "during", "during");
 
@@ -861,7 +861,7 @@ public class DiagnosticsTests
 
             while (enumerator.MoveNext())
             {
-                codes.Add(((PdfDiagnostic)enumerator.Current).Code);
+                codes.Add(((PdfDiagnostic)enumerator.Current).Code.Value);
             }
 
             return codes;
@@ -872,16 +872,16 @@ public class DiagnosticsTests
     public void An_enumeration_reset_starts_again_over_the_entries_it_began_with()
     {
         var diagnostics = new PdfDiagnostics();
-        diagnostics.Warn("first", "One.");
+        diagnostics.Warn(PdfDiagnosticCode.Create("first"), "One.");
         using var enumerator = diagnostics.GetEnumerator();
 
         enumerator.MoveNext().Should().BeTrue();
-        diagnostics.Warn("second", "Recorded once it began.");
+        diagnostics.Warn(PdfDiagnosticCode.Create("second"), "Recorded once it began.");
         enumerator.MoveNext().Should().BeFalse();
         enumerator.Reset();
 
         enumerator.MoveNext().Should().BeTrue();
-        enumerator.Current.Code.Should().Be("first");
+        enumerator.Current.Code.Should().Be(PdfDiagnosticCode.Create("first"));
         enumerator.MoveNext().Should().BeFalse();
         enumerator.MoveNext().Should().BeFalse();
     }
@@ -893,19 +893,19 @@ public class DiagnosticsTests
         // does), which only a caller's own source, enumerating from inside a read, can see: the enumeration ends with the
         // entries left, reads none past them, and stays ended once the record grows back to the count it began with.
         var diagnostics = new PdfDiagnostics();
-        diagnostics.Warn("kept", "Recorded before the mark.");
+        diagnostics.Warn(PdfDiagnosticCode.Create("kept"), "Recorded before the mark.");
         var mark = diagnostics.GetMark();
-        diagnostics.Warn("withdrawn", "Recorded after the mark.");
-        diagnostics.Warn("withdrawn too", "Recorded after the mark.");
+        diagnostics.Warn(PdfDiagnosticCode.Create("withdrawn"), "Recorded after the mark.");
+        diagnostics.Warn(PdfDiagnosticCode.Create("withdrawn-too"), "Recorded after the mark.");
         var enumerator = diagnostics.GetEnumerator();
 
         enumerator.MoveNext().Should().BeTrue();
         diagnostics.RollBack(mark);
 
-        enumerator.Current.Code.Should().Be("kept");
+        enumerator.Current.Code.Should().Be(PdfDiagnosticCode.Create("kept"));
         enumerator.MoveNext().Should().BeFalse();
-        diagnostics.Warn("recorded again", "Recorded after the roll back.");
-        diagnostics.Warn("recorded again too", "Recorded after the roll back.");
+        diagnostics.Warn(PdfDiagnosticCode.Create("recorded-again"), "Recorded after the roll back.");
+        diagnostics.Warn(PdfDiagnosticCode.Create("recorded-again-too"), "Recorded after the roll back.");
         enumerator.MoveNext().Should().BeFalse();
         enumerator.MoveNext().Should().BeFalse();
     }
@@ -917,9 +917,9 @@ public class DiagnosticsTests
         // those places once the record grows again: entries recorded after it began, as the remark of MoveNext says. One
         // standing on an entry the roll back withdraws still gives it, whatever is recorded at its place after (#167).
         var diagnostics = new PdfDiagnostics();
-        diagnostics.Warn("kept", "Recorded before the mark.");
+        diagnostics.Warn(PdfDiagnosticCode.Create("kept"), "Recorded before the mark.");
         var mark = diagnostics.GetMark();
-        diagnostics.Warn("withdrawn", "Recorded after the mark.");
+        diagnostics.Warn(PdfDiagnosticCode.Create("withdrawn"), "Recorded after the mark.");
         var enumerator = diagnostics.GetEnumerator();
         var standing = diagnostics.GetEnumerator();
 
@@ -928,26 +928,26 @@ public class DiagnosticsTests
         standing.MoveNext().Should().BeTrue();
         diagnostics.RollBack(mark);
         var withdrawn = standing.Current;
-        diagnostics.Warn("recorded again", "Recorded after the roll back.");
-        diagnostics.Warn("recorded again too", "Recorded after the roll back.");
+        diagnostics.Warn(PdfDiagnosticCode.Create("recorded-again"), "Recorded after the roll back.");
+        diagnostics.Warn(PdfDiagnosticCode.Create("recorded-again-too"), "Recorded after the roll back.");
 
-        withdrawn.Code.Should().Be("withdrawn");
-        standing.Current.Code.Should().Be("withdrawn");
+        withdrawn.Code.Should().Be(PdfDiagnosticCode.Create("withdrawn"));
+        standing.Current.Code.Should().Be(PdfDiagnosticCode.Create("withdrawn"));
         ((IEnumerator)standing).Current.Should().Be(withdrawn);
-        enumerator.Current.Code.Should().Be("kept");
+        enumerator.Current.Code.Should().Be(PdfDiagnosticCode.Create("kept"));
         enumerator.MoveNext().Should().BeTrue();
-        enumerator.Current.Code.Should().Be("recorded again");
+        enumerator.Current.Code.Should().Be(PdfDiagnosticCode.Create("recorded-again"));
         enumerator.MoveNext().Should().BeFalse();
         enumerator.Reset();
         enumerator.MoveNext().Should().BeTrue();
-        enumerator.Current.Code.Should().Be("kept");
+        enumerator.Current.Code.Should().Be(PdfDiagnosticCode.Create("kept"));
     }
 
     [Fact]
     public void An_enumeration_gives_the_default_entry_before_its_first_step_once_reset_and_once_it_ended()
     {
         var diagnostics = new PdfDiagnostics();
-        diagnostics.Warn("only", "The only entry.");
+        diagnostics.Warn(PdfDiagnosticCode.Create("only"), "The only entry.");
         var enumerator = diagnostics.GetEnumerator();
 
         var before = enumerator.Current;
@@ -959,7 +959,7 @@ public class DiagnosticsTests
         enumerator.MoveNext().Should().BeFalse();
 
         before.Should().Be(default(PdfDiagnostic));
-        on.Code.Should().Be("only");
+        on.Code.Should().Be(PdfDiagnosticCode.Create("only"));
         reset.Should().Be(default(PdfDiagnostic));
         enumerator.Current.Should().Be(default(PdfDiagnostic));
     }
@@ -975,7 +975,7 @@ public class DiagnosticsTests
 
         for (var k = 1; k <= 1_000; k++)
         {
-            var diagnostic = new PdfDiagnostic(PdfDiagnosticSeverity.Warning, "syntax.unexpected", "Alike.", (long)k * size);
+            var diagnostic = new PdfDiagnostic(PdfDiagnosticSeverity.Warning, PdfDiagnosticCode.Create("syntax.unexpected"), "Alike.", (long)k * size);
             buckets.Add((uint)diagnostic.GetHashCode() % (uint)size);
         }
 
@@ -987,7 +987,7 @@ public class DiagnosticsTests
     {
         // A long hashes as its halves exclusive-ored: a record struct's own hash would give reports at 0 and at 2^32 + 1 one
         // hash. Their positions' halves are mixed in apart.
-        var near = new PdfDiagnostic(PdfDiagnosticSeverity.Warning, "syntax.unexpected", "Alike.", 0);
+        var near = new PdfDiagnostic(PdfDiagnosticSeverity.Warning, PdfDiagnosticCode.Create("syntax.unexpected"), "Alike.", 0);
         var far = near with { Position = (1L << 32) + 1 };
 
         far.Should().NotBe(near);
@@ -999,10 +999,10 @@ public class DiagnosticsTests
     public void Rolling_back_to_the_current_position_changes_nothing()
     {
         var diagnostics = new PdfDiagnostics();
-        diagnostics.Warn("kept", "Recorded.");
+        diagnostics.Warn(PdfDiagnosticCode.Create("kept"), "Recorded.");
 
         diagnostics.RollBack(diagnostics.GetMark());
 
-        diagnostics.Select(d => d.Code).Should().Equal("kept");
+        diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCode.Create("kept"));
     }
 }

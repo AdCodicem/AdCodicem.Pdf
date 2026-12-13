@@ -6,7 +6,7 @@ namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
 /// Asks every owner of a reference to a page a removal took out of the tree to drop it, and reports each drop
-/// (<see cref="PdfOperationCodes"/>): a named destination, an outline item's destination, the open action, a link on a page
+/// (<see cref="PdfOperationCode"/>): a named destination, an outline item's destination, the open action, a link on a page
 /// that stays, the content of a structure element, a field's widgets, an article's beads.
 /// </summary>
 /// <remarks>
@@ -119,7 +119,7 @@ internal sealed class PageReferenceCleaner
                 {
                     (lost ??= []).Add(key);
                     _lostNames["/" + key.Value] = page;
-                    Report(PdfOperationCodes.NamedDestinationRemoved, $"Named destination /{key.Value} pointed at a page removed.", page, value);
+                    Report(PdfOperationCode.NamedDestinationRemoved, $"Named destination /{key.Value} pointed at a page removed.", page, value);
                 }
             }
 
@@ -190,7 +190,7 @@ internal sealed class PageReferenceCleaner
                 {
                     (lost ??= []).Add(at);
                     _lostNames[Key(key)] = page;
-                    Report(PdfOperationCodes.NamedDestinationRemoved, $"Named destination ({key.ToText()}) pointed at a page removed.", page, pairs[at + 1]);
+                    Report(PdfOperationCode.NamedDestinationRemoved, $"Named destination ({key.ToText()}) pointed at a page removed.", page, pairs[at + 1]);
                 }
             }
 
@@ -269,7 +269,7 @@ internal sealed class PageReferenceCleaner
                     dictionary.Remove(Dest);
                     dictionary.Remove(A);
                 });
-                Report(PdfOperationCodes.OutlineDestinationRemoved, "An outline item pointed at a page removed: it stays, without a destination.", index, id);
+                Report(PdfOperationCode.OutlineDestinationRemoved, "An outline item pointed at a page removed: it stays, without a destination.", index, id);
             }
         }
     }
@@ -284,7 +284,7 @@ internal sealed class PageReferenceCleaner
         if (page is { } index)
         {
             Edit(new Place(root, []), dictionary => dictionary.Remove(OpenAction));
-            Report(PdfOperationCodes.OpenActionRemoved, "The document opened at a page removed: it opens at its first page.", index, raw);
+            Report(PdfOperationCode.OpenActionRemoved, "The document opened at a page removed: it opens at its first page.", index, raw);
         }
     }
 
@@ -310,7 +310,7 @@ internal sealed class PageReferenceCleaner
                     (Target(annotation.GetRaw(Dest)) ?? ActionTarget(annotation.GetRaw(A))) is not null)
                 {
                     (lost ??= []).Add(at);
-                    Report(PdfOperationCodes.LinkRemoved, "A link pointed at a page removed.", Before(index), annots[at]);
+                    Report(PdfOperationCode.LinkRemoved, "A link pointed at a page removed.", Before(index), annots[at]);
 
                     if (annots[at] is PdfReference annotationReference)
                     {
@@ -422,7 +422,7 @@ internal sealed class PageReferenceCleaner
             var message = page >= 0
                 ? string.Create(CultureInfo.InvariantCulture, $"{count} content item(s) of the logical structure lay on a page removed.")
                 : string.Create(CultureInfo.InvariantCulture, $"{count} reference(s) of the logical structure named links removed.");
-            Report(PdfOperationCodes.StructureContentRemoved, message, page >= 0 ? page : null, (PdfObjectId?)null);
+            Report(PdfOperationCode.StructureContentRemoved, message, page >= 0 ? page : null, (PdfObjectId?)null);
         }
     }
 
@@ -517,7 +517,7 @@ internal sealed class PageReferenceCleaner
             if (gone.Contains(id.Number))
             {
                 Report(
-                    field.ContainsKey(T) ? PdfOperationCodes.FieldRemoved : PdfOperationCodes.WidgetRemoved,
+                    field.ContainsKey(T) ? PdfOperationCode.FieldRemoved : PdfOperationCode.WidgetRemoved,
                     "A widget lay on a page removed.",
                     PageOf(field),
                     id);
@@ -539,7 +539,7 @@ internal sealed class PageReferenceCleaner
             if (lost.Count == kids.Count)
             {
                 gone.Add(id.Number);
-                Report(PdfOperationCodes.FieldRemoved, "Every widget of a field lay on pages removed.", null, id);
+                Report(PdfOperationCode.FieldRemoved, "Every widget of a field lay on pages removed.", null, id);
             }
             else
             {
@@ -658,7 +658,7 @@ internal sealed class PageReferenceCleaner
             {
                 (emptied ??= []).Add(at);
                 gone.Add(threadReference.Id.Number);
-                Report(PdfOperationCodes.ThreadShortened, "Every bead of an article lay on pages removed: the article goes.", null, threadReference.Id);
+                Report(PdfOperationCode.ThreadShortened, "Every bead of an article lay on pages removed: the article goes.", null, threadReference.Id);
                 continue;
             }
 
@@ -690,7 +690,7 @@ internal sealed class PageReferenceCleaner
                 Edit(new Place(threadReference.Id, []), dictionary => dictionary.Set(F, _document.ReferenceTo(kept[0])));
             }
 
-            Report(PdfOperationCodes.ThreadShortened, string.Create(
+            Report(PdfOperationCode.ThreadShortened, string.Create(
                 CultureInfo.InvariantCulture,
                 $"{beads.Count - kept.Count} bead(s) of an article lay on pages removed."), null, threadReference.Id);
         }
@@ -815,9 +815,9 @@ internal sealed class PageReferenceCleaner
         }
     }
 
-    private void Report(string code, string message, int? page, PdfObject? owner) =>
+    private void Report(PdfOperationCode code, string message, int? page, PdfObject? owner) =>
         _document.Report(new PdfOperationEntry(code, message, PdfPageIndex.From(page), (owner as PdfReference)?.Id));
 
-    private void Report(string code, string message, int? page, PdfObjectId? owner) =>
+    private void Report(PdfOperationCode code, string message, int? page, PdfObjectId? owner) =>
         _document.Report(new PdfOperationEntry(code, message, PdfPageIndex.From(page), owner));
 }

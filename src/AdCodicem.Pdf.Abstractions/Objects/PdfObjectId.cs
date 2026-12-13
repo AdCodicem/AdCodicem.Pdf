@@ -9,7 +9,7 @@ namespace AdCodicem.Pdf.Objects;
 /// <param name="Generation">
 /// The generation number, almost always zero but never safe to ignore in a key: a reference whose generation is not the one
 /// its object carries names an object the file does not define, and reads as null
-/// (<see cref="Diagnostics.PdfDiagnosticCodes.ObjectGenerationMismatch"/>).
+/// (<see cref="Diagnostics.PdfDiagnosticCode.ObjectGenerationMismatch"/>).
 /// </param>
 public readonly record struct PdfObjectId(int Number, int Generation = 0)
 {

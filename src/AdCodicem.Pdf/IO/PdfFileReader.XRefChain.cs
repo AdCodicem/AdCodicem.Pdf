@@ -265,7 +265,7 @@ internal sealed partial class PdfFileReader
                     _ => inFile ? "which the chain has already named" : "outside the file, which the chain has already named",
                 };
                 _diagnostics.RecordWarning(
-                    PdfDiagnosticCodes.XRefChainCycle,
+                    PdfDiagnosticCode.XRefChainCycle,
                     string.Create(
                         CultureInfo.InvariantCulture,
                         $"The cross-reference chain loops back on itself: the {naming} of the section at offset {namedFrom} names offset {DescribeOffset(offset)}, {what}."),
@@ -909,7 +909,7 @@ internal sealed partial class PdfFileReader
 
             told.Add(at);
             _diagnostics.RecordWarning(
-                PdfDiagnosticCodes.XRefStreamPassedOver,
+                PdfDiagnosticCode.XRefStreamPassedOver,
                 string.Create(
                     CultureInfo.InvariantCulture,
                     $"The cross-reference stream at offset {at}, near offset {named}, which the /Prev of the cross-reference table at offset {table} names, gives no /Prev, or one that names that offset too, as that table's own stream may: the search near that offset took another section first, and the chain did not read the stream. If it is that table's own stream, the index the chain read lacks the objects only it indexes, which only a rebuild of the index for another cause finds."),
@@ -1636,7 +1636,7 @@ internal sealed partial class PdfFileReader
         naming.NamesNoStream = what;
         _indexIncomplete = true;
         _diagnostics.RecordWarning(
-            PdfDiagnosticCodes.XRefHybridStreamLost,
+            PdfDiagnosticCode.XRefHybridStreamLost,
             string.Create(
                 CultureInfo.InvariantCulture,
                 $"The /XRefStm of the cross-reference table at offset {naming.NamedFrom} names offset {DescribeOffset(naming.WrittenOffset)}, {what}: ISO 32000-1 has it name the cross-reference stream of the table's revision (Table 19). The objects only that stream indexes are looked for by rebuilding the index."),
@@ -2104,7 +2104,7 @@ internal sealed partial class PdfFileReader
         }
 
         _diagnostics.RecordWarning(
-            PdfDiagnosticCodes.XRefSectionUnreadable,
+            PdfDiagnosticCode.XRefSectionUnreadable,
             string.Create(CultureInfo.InvariantCulture, $"{SectionNamed(section, naming)} is there but cannot be read: {fault}. {lost}"),
             section.Offset);
     }
@@ -2138,7 +2138,7 @@ internal sealed partial class PdfFileReader
     /// <summary>
     /// Gives the words the reports on <paramref name="section"/>, a section of the chain the chain kept or lost, open with:
     /// the cross-reference table or stream <paramref name="naming"/> names at an offset, and, for one found moved, where it
-    /// was found, so that a report agrees with the <see cref="PdfDiagnosticCodes.XRefOffsetAdjusted"/> before it, which names
+    /// was found, so that a report agrees with the <see cref="PdfDiagnosticCode.XRefOffsetAdjusted"/> before it, which names
     /// both offsets too.
     /// </summary>
     /// <param name="section">The record of the section.</param>
@@ -2162,7 +2162,7 @@ internal sealed partial class PdfFileReader
     /// <remarks>
     /// <para>
     /// A section read only in part is reported once, at the section, under
-    /// <see cref="PdfDiagnosticCodes.XRefSectionUnreadable"/> — it cannot be read whole —, one fault in the message: the
+    /// <see cref="PdfDiagnosticCode.XRefSectionUnreadable"/> — it cannot be read whole —, one fault in the message: the
     /// first that lost rows, else the end of the file before its trailer, else the first row it refused (#207, #210). The
     /// section <c>startxref</c> names is reported so too, and what it lost is looked for by rebuilding the index when it is
     /// asked for, not at opening. What the reading met before a guard's cut is the file's, whatever the guard also did; a
@@ -2231,7 +2231,7 @@ internal sealed partial class PdfFileReader
         if (section.NoSubsection && !emptySaid)
         {
             _diagnostics.RecordRepair(
-                PdfDiagnosticCodes.XRefSectionEmpty,
+                PdfDiagnosticCode.XRefSectionEmpty,
                 string.Create(
                     CultureInfo.InvariantCulture,
                     $"{SectionNamed(section, naming)} holds no subsection: {(section.TrailerFault == XRefTrailerFault.Missing ? "a dictionary" : "its trailer keyword")} follows its xref keyword. It was read as indexing nothing."),
@@ -2364,7 +2364,7 @@ internal sealed partial class PdfFileReader
 
         _indexIncomplete = true;
         _diagnostics.RecordWarning(
-            PdfDiagnosticCodes.XRefSectionUnreadable,
+            PdfDiagnosticCode.XRefSectionUnreadable,
             string.Create(CultureInfo.InvariantCulture, $"{SectionNamed(section, naming)} was read only in part: {said}."),
             section.Offset);
     }
@@ -2429,7 +2429,7 @@ internal sealed partial class PdfFileReader
         };
 
         _diagnostics.RecordWarning(
-            PdfDiagnosticCodes.XRefEntryReserved,
+            PdfDiagnosticCode.XRefEntryReserved,
             string.Create(
                 CultureInfo.InvariantCulture,
                 $"{SectionNamed(section, naming)} gives {CountText.Of(section.ReservedRows, "row", "rows")} a reserved type: {first}{(many ? ", the first of them" : string.Empty)}. ISO 32000-1 defines types 0, 1 and 2, and reads any other as a reference to the null object (7.5.8.3){said}."),
@@ -2495,8 +2495,8 @@ internal sealed partial class PdfFileReader
 
     /// <summary>
     /// Reports the section <c>startxref</c> names that the chain could not read, the whole index to be rebuilt for it: one
-    /// that is there and cannot be read, as <see cref="PdfDiagnosticCodes.XRefSectionUnreadable"/>, and an offset that holds
-    /// no section, as <see cref="PdfDiagnosticCodes.XRefSectionMissing"/> (#323). A section a guard cut is the guard's, whose
+    /// that is there and cannot be read, as <see cref="PdfDiagnosticCode.XRefSectionUnreadable"/>, and an offset that holds
+    /// no section, as <see cref="PdfDiagnosticCode.XRefSectionMissing"/> (#323). A section a guard cut is the guard's, whose
     /// report names it (<see cref="XRefSectionRecord.CutByLimit"/>). Where a guard was met but its cut lost no section — a
     /// value of another type written whole before it, a token no header starts —, what lies at the offset is the file's, and
     /// is reported as a whole read reports it, beside the guard (#435).
@@ -2516,7 +2516,7 @@ internal sealed partial class PdfFileReader
         if (section.State == XRefSectionState.Malformed)
         {
             _diagnostics.RecordWarning(
-                PdfDiagnosticCodes.XRefSectionUnreadable,
+                PdfDiagnosticCode.XRefSectionUnreadable,
                 string.Create(
                     CultureInfo.InvariantCulture,
                     $"{SectionNamed(section, "startxref")} is there but cannot be read: {UnreadableFault(section)}. The whole index is rebuilt by scanning the file."),
@@ -2526,7 +2526,7 @@ internal sealed partial class PdfFileReader
 
         var inFile = IsInFile(section.Offset);
         _diagnostics.RecordWarning(
-            PdfDiagnosticCodes.XRefSectionMissing,
+            PdfDiagnosticCode.XRefSectionMissing,
             inFile
                 ? string.Create(
                     CultureInfo.InvariantCulture,
@@ -2558,7 +2558,7 @@ internal sealed partial class PdfFileReader
         _indexIncomplete = true;
         var absolute = PositionOf(offset);
         _diagnostics.RecordWarning(
-            PdfDiagnosticCodes.XRefSectionMissing,
+            PdfDiagnosticCode.XRefSectionMissing,
             IsInFile(absolute)
                 ? string.Create(
                     CultureInfo.InvariantCulture,
