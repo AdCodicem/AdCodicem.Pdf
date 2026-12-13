@@ -1,7 +1,7 @@
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.DestinationTargetInvalid"/>: each destination the document's navigation goes to names a
+/// <see cref="PdfValidationRuleId.DestinationTargetInvalid"/>: each destination the document's navigation goes to names a
 /// page of the page tree and a view ISO 32000 defines, with the parameters it takes.
 /// </summary>
 /// <remarks>
@@ -16,7 +16,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 internal sealed class DestinationTargetInvalidRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.DestinationTargetInvalid;
+    public PdfValidationRuleId Id => PdfValidationRuleId.DestinationTargetInvalid;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Warning;

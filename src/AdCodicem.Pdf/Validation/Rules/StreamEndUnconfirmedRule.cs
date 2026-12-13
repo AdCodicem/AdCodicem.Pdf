@@ -3,7 +3,7 @@ using System.Globalization;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.StreamEndUnconfirmed"/>: the file confirms where the data of every stream the document
+/// <see cref="PdfValidationRuleId.StreamEndUnconfirmed"/>: the file confirms where the data of every stream the document
 /// reads ends: those reachable from the trailer, the object streams its index uses, and its cross-reference streams.
 /// </summary>
 /// <remarks>
@@ -17,7 +17,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 internal sealed class StreamEndUnconfirmedRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.StreamEndUnconfirmed;
+    public PdfValidationRuleId Id => PdfValidationRuleId.StreamEndUnconfirmed;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Error;

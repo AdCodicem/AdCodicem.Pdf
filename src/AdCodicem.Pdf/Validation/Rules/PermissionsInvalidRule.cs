@@ -3,7 +3,7 @@ using System.Globalization;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.SecurityPermissionsInvalid"/>: the standard security handler's <c>/P</c> sets its
+/// <see cref="PdfValidationRuleId.SecurityPermissionsInvalid"/>: the standard security handler's <c>/P</c> sets its
 /// reserved bits as Table 22 of ISO 32000-1 writes them.
 /// </summary>
 /// <remarks>
@@ -17,7 +17,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 /// <para>
 /// A reader reads the permissions the other bits give all the same, and the document is decrypted with the value as
 /// written, which enters the key the standard security handler computes (Algorithm 2): a warning (ADR 45). Another
-/// handler's permissions are not in a <c>/P</c> (<see cref="PdfValidationRuleIds.SecurityHandlerUnknown"/>); a <c>/P</c>
+/// handler's permissions are not in a <c>/P</c> (<see cref="PdfValidationRuleId.SecurityHandlerUnknown"/>); a <c>/P</c>
 /// absent, or not an integer, is the Arlington model's (<c>object.key-missing</c>, <c>object.value-type-wrong</c>).
 /// </para>
 /// </remarks>
@@ -33,7 +33,7 @@ internal sealed class PermissionsInvalidRule : IValidationRule
     private const uint ThirteenOn = 0xFFFFF000;
 
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.SecurityPermissionsInvalid;
+    public PdfValidationRuleId Id => PdfValidationRuleId.SecurityPermissionsInvalid;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Warning;

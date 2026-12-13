@@ -16,9 +16,9 @@ internal static class RemedyCatalog
     /// Gives the remedy for a finding of <paramref name="ruleId"/>, or the reason it is left alone.
     /// </summary>
     /// <returns>True and the remedy's kind; or false and the reason the finding is left alone.</returns>
-    public static bool TryGetRemedy(string ruleId, out PdfRepairRemedyKind kind, out PdfRepairExclusionReason reason)
+    public static bool TryGetRemedy(PdfValidationRuleId ruleId, out PdfRepairRemedyKind kind, out PdfRepairExclusionReason reason)
     {
-        (PdfRepairRemedyKind? Kind, PdfRepairExclusionReason Reason) answer = ruleId switch
+        (PdfRepairRemedyKind? Kind, PdfRepairExclusionReason Reason) answer = ruleId.Value switch
         {
             PdfValidationRuleIds.FileHeaderMissing or
             PdfValidationRuleIds.FileHeaderOffset or

@@ -7,6 +7,21 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-13 — Validation rule identifiers as value objects ([#904], ADR 65)
+
+- **Done, last of #904.** `PdfValidationRuleId` replaces the string a finding, a profile and a report carry:
+  `PdfValidationFinding.RuleId` and its constructor, `ValidationProfile.RuleIds` and `ContentRuleIds`,
+  `PdfValidationReport.Contains`, `SkippedRuleIds` and the constructor a caller's test builds a report with. The 85 rules
+  are its named values, which carry the documentation; `PdfValidationRuleIds` stays as internal constants, held to the
+  named values by `StableCodeTests`. An identifier takes a code's shape, `StableCode` checking it.
+- **Wire unchanged.** The validation report's JSON, the repair plan's and `adpdf`'s output write the identifier's value,
+  as before; the remedy catalog and the repair's accounting switch on the constants.
+- **Tests.** About 1,100 uses moved, by the same compiler-driven script and the same temporary `Should()` guard. A
+  collection's `BeEquivalentTo`, generic over what it expects, compiles against strings where the guard cannot see:
+  seven such assertions, and the corpus test of the rules each document reports, now compare rule identifiers, or their
+  values, by type. The guard is not committed. `ValidationRuleIdTests` and the corpus tests read the named values. The
+  rules of a profile the library did not make are refused whatever its rule set holds, a test now says so.
+
 ## 2026-12-13 — Diagnostic and operation codes as value objects ([#904], ADR 65)
 
 - **Done, as the maintainer chose.** `PdfDiagnosticCode` and `PdfOperationCode` replace the strings: a diagnostic, a limit

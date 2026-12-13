@@ -6,7 +6,7 @@ using AdCodicem.Pdf.IO.XRef;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.XRefOffsetImprecise"/>: every offset names the first byte of what it designates.
+/// <see cref="PdfValidationRuleId.XRefOffsetImprecise"/>: every offset names the first byte of what it designates.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -32,7 +32,7 @@ internal sealed class OffsetImpreciseRule : IValidationRule
     private static readonly SearchValues<byte> SignsAndDigits = SearchValues.Create("+-0123456789"u8);
 
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.XRefOffsetImprecise;
+    public PdfValidationRuleId Id => PdfValidationRuleId.XRefOffsetImprecise;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Warning;

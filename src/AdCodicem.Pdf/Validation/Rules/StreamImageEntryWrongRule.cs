@@ -5,7 +5,7 @@ using AdCodicem.Pdf.Objects;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.StreamImageEntryWrong"/>: every image XObject reachable from the trailer has the entries
+/// <see cref="PdfValidationRuleId.StreamImageEntryWrong"/>: every image XObject reachable from the trailer has the entries
 /// its filter requires, with values its filter allows (ISO 32000-1, 8.9.5, Table 89; 7.4.6 to 7.4.9).
 /// </summary>
 /// <remarks>
@@ -16,7 +16,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 /// filter that decides is the last, the one that encodes the image itself. Readers draw such an image as they guess it was
 /// meant, or not at all: a warning (ADR 45). One finding per image, naming its first fault, at its object and where its
 /// data starts. <c>/Width</c> and <c>/Height</c> are required whatever the filter, which the object-shape rules judge
-/// (<see cref="PdfValidationRuleIds.ObjectKeyMissing"/>), and so is a value of the wrong kind, which this rule passes over.
+/// (<see cref="PdfValidationRuleId.ObjectKeyMissing"/>), and so is a value of the wrong kind, which this rule passes over.
 /// </para>
 /// <para>
 /// The rule reads the image's dictionary, never its data; an inline image is content, which M15's interpreter reads.
@@ -29,7 +29,7 @@ internal sealed class StreamImageEntryWrongRule : IValidationRule
     private static readonly PdfName ColorSpace = PdfName.Get("ColorSpace");
 
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.StreamImageEntryWrong;
+    public PdfValidationRuleId Id => PdfValidationRuleId.StreamImageEntryWrong;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Warning;

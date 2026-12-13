@@ -1,7 +1,7 @@
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.XRefObjectStreamCircular"/>: an object stream can be read without first reading
+/// <see cref="PdfValidationRuleId.XRefObjectStreamCircular"/>: an object stream can be read without first reading
 /// an object it holds.
 /// </summary>
 /// <remarks>
@@ -10,12 +10,12 @@ namespace AdCodicem.Pdf.Validation.Rules;
 /// from, its <c>/Type</c>, which makes it no object stream (#274) —; an object the stream holds cannot be, nor one another
 /// stream holds whose reading needs this one in turn. The reader reads the stream without that value — qpdf reports a loop — and cannot
 /// vouch that what it decoded is what was written: an error (ADR 45). A stream this makes unreadable is reported here
-/// alone, not by <see cref="PdfValidationRuleIds.XRefObjectStreamBroken"/>.
+/// alone, not by <see cref="PdfValidationRuleId.XRefObjectStreamBroken"/>.
 /// </remarks>
 internal sealed class ObjectStreamCircularRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.XRefObjectStreamCircular;
+    public PdfValidationRuleId Id => PdfValidationRuleId.XRefObjectStreamCircular;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Error;

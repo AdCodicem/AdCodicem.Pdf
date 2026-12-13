@@ -3,7 +3,7 @@ using AdCodicem.Pdf.Documents;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.SignatureGapNotContents"/>: the bytes a signature's range leaves out are exactly its own
+/// <see cref="PdfValidationRuleId.SignatureGapNotContents"/>: the bytes a signature's range leaves out are exactly its own
 /// <c>/Contents</c>.
 /// </summary>
 /// <remarks>
@@ -21,7 +21,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 internal sealed class SignatureGapNotContentsRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.SignatureGapNotContents;
+    public PdfValidationRuleId Id => PdfValidationRuleId.SignatureGapNotContents;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Error;

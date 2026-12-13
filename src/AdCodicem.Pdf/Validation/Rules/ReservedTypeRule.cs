@@ -4,7 +4,7 @@ using AdCodicem.Pdf.IO;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.XRefEntryTypeReserved"/>: no cross-reference stream the chain reads gives a row of a
+/// <see cref="PdfValidationRuleId.XRefEntryTypeReserved"/>: no cross-reference stream the chain reads gives a row of a
 /// reserved type — a type past 2, or a type field wider than 8 bytes whose leading bytes are not all zero. ISO 32000-1
 /// (7.5.8.3) defines types 0, 1 and 2, and reads any other as a reference to the null object, "thus permitting new entry
 /// types to be defined in the future".
@@ -13,7 +13,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 /// The reader reads such a row as the specification does, its object indexed as a free one's is, so that no older
 /// section's row stands for it (#221): the file breaks the specification and is read as the specification says, which is
 /// a warning (ADR 45), as a reference to an object the file lacks is
-/// (<see cref="PdfValidationRuleIds.ObjectReferenceMissing"/>). What a later version may define the type to mean is
+/// (<see cref="PdfValidationRuleId.ObjectReferenceMissing"/>). What a later version may define the type to mean is
 /// unknown to this one. Each section that gives such rows is reported once, the first named and the others counted,
 /// whatever became of the section once its rows were read: the rows it read are the file's, before a guard's cut too.
 /// A rebuilt index (<see cref="Documents.PdfDocument.WasRepaired"/>) — at opening; by a read after it that asks for an
@@ -31,7 +31,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 internal sealed class ReservedTypeRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.XRefEntryTypeReserved;
+    public PdfValidationRuleId Id => PdfValidationRuleId.XRefEntryTypeReserved;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Warning;

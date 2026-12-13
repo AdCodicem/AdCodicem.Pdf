@@ -4,7 +4,7 @@ using AdCodicem.Pdf.Documents;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.SignatureUnexplainedChange"/>: the revisions after a signature that no permission
+/// <see cref="PdfValidationRuleId.SignatureUnexplainedChange"/>: the revisions after a signature that no permission
 /// restricts change nothing a viewer shows but what signing, filling in, annotating or archiving explains.
 /// </summary>
 /// <remarks>
@@ -23,7 +23,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 internal sealed class SignatureUnexplainedChangeRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.SignatureUnexplainedChange;
+    public PdfValidationRuleId Id => PdfValidationRuleId.SignatureUnexplainedChange;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Warning;

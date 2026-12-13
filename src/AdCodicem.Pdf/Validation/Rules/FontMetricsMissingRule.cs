@@ -1,7 +1,7 @@
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.FontMetricsMissing"/>: every font gives the metrics its kind requires.
+/// <see cref="PdfValidationRuleId.FontMetricsMissing"/>: every font gives the metrics its kind requires.
 /// </summary>
 /// <remarks>
 /// A simple font lacks <c>/FirstChar</c>, <c>/LastChar</c> or <c>/Widths</c>, or, but for a Type 3 font, <c>/FontDescriptor</c>; or a CIDFont lacks <c>/FontDescriptor</c> (ISO 32000-1, Tables 111, 112 and 117). The standard 14 fonts of <c>/Subtype /Type1</c> are spared, as ISO 32000-1 spares them. Readers take the widths from the program, or guess them, and read the text as meant: a warning (ADR 45). The fonts judged are those a <c>/Font</c> resource dictionary names wherever the document draws
@@ -11,7 +11,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 internal sealed class FontMetricsMissingRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.FontMetricsMissing;
+    public PdfValidationRuleId Id => PdfValidationRuleId.FontMetricsMissing;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Warning;

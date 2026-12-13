@@ -5,7 +5,7 @@ using AdCodicem.Pdf.Objects;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.FileSizeWrong"/>: each section's <c>/Size</c> is one more than the highest object
+/// <see cref="PdfValidationRuleId.FileSizeWrong"/>: each section's <c>/Size</c> is one more than the highest object
 /// number the section and those it updates use.
 /// </summary>
 /// <remarks>
@@ -22,7 +22,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 /// </para>
 /// <para>
 /// A <c>/Size</c> that leaves in-use objects numbered above it is
-/// <see cref="PdfValidationRuleIds.XRefObjectPastSize"/>'s instead, which says the specification makes a conforming
+/// <see cref="PdfValidationRuleId.XRefObjectPastSize"/>'s instead, which says the specification makes a conforming
 /// reader ignore those objects. The rule needs the whole chain to count the objects each section updates: a chain
 /// that lost a section — a hybrid file's stream among them, where its table's <c>/XRefStm</c> names none (#156) —, or
 /// read one only in part — the rows it lost, or the older sections a trailer the end of the file cut, or a trailer keyword
@@ -35,7 +35,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 internal sealed class SizeWrongRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.FileSizeWrong;
+    public PdfValidationRuleId Id => PdfValidationRuleId.FileSizeWrong;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Warning;

@@ -1,7 +1,7 @@
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.FontWidthsMismatch"/>: every simple font's <c>/Widths</c> holds a width for each code from <c>/FirstChar</c> to <c>/LastChar</c>.
+/// <see cref="PdfValidationRuleId.FontWidthsMismatch"/>: every simple font's <c>/Widths</c> holds a width for each code from <c>/FirstChar</c> to <c>/LastChar</c>.
 /// </summary>
 /// <remarks>
 /// Fewer widths leave codes past them without one, which readers take from the descriptor's <c>/MissingWidth</c> or the program; more name no code; a <c>/FirstChar</c> past <c>/LastChar</c> gives none a width (ISO 32000-1, Table 111): a warning (ADR 45). Widths checked against the embedded program's advances are PDF/A's rule, M20's. The fonts judged are those a <c>/Font</c> resource dictionary names wherever the document draws
@@ -11,7 +11,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 internal sealed class FontWidthsMismatchRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.FontWidthsMismatch;
+    public PdfValidationRuleId Id => PdfValidationRuleId.FontWidthsMismatch;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Warning;

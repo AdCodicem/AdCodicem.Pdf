@@ -5,7 +5,7 @@ using AdCodicem.Pdf.Objects;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.PageTreePageOrphaned"/>: says which pages the file holds that its page tree does not
+/// <see cref="PdfValidationRuleId.PageTreePageOrphaned"/>: says which pages the file holds that its page tree does not
 /// list.
 /// </summary>
 /// <remarks>
@@ -39,7 +39,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 internal sealed class PageTreePageOrphanedRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.PageTreePageOrphaned;
+    public PdfValidationRuleId Id => PdfValidationRuleId.PageTreePageOrphaned;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Information;

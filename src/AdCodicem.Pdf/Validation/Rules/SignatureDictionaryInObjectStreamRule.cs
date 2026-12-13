@@ -3,7 +3,7 @@ using AdCodicem.Pdf.Documents;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.SignatureDictionaryInObjectStream"/>: a signature dictionary has bytes of its own in the
+/// <see cref="PdfValidationRuleId.SignatureDictionaryInObjectStream"/>: a signature dictionary has bytes of its own in the
 /// file.
 /// </summary>
 /// <remarks>
@@ -22,7 +22,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 internal sealed class SignatureDictionaryInObjectStreamRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.SignatureDictionaryInObjectStream;
+    public PdfValidationRuleId Id => PdfValidationRuleId.SignatureDictionaryInObjectStream;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Warning;

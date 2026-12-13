@@ -4,7 +4,7 @@ using AdCodicem.Pdf.Documents;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.SignatureForbiddenChange"/>: the revisions after a signature make no change its
+/// <see cref="PdfValidationRuleId.SignatureForbiddenChange"/>: the revisions after a signature make no change its
 /// certification or a field lock forbids.
 /// </summary>
 /// <remarks>
@@ -23,7 +23,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 internal sealed class SignatureForbiddenChangeRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.SignatureForbiddenChange;
+    public PdfValidationRuleId Id => PdfValidationRuleId.SignatureForbiddenChange;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Error;

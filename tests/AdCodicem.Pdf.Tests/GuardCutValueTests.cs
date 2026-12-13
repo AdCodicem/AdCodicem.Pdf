@@ -232,7 +232,7 @@ public class GuardCutValueTests
         document.Reader.Structure.Sections[1].CutByLimit.Should().BeTrue();
         document.Reader.Structure.Sections[1].Fault.Should().EndWith(
             string.Create(CultureInfo.InvariantCulture, $"the reference {(chained ? 6 : 5)} 0 R, which one of the reader's limits cut"));
-        new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.XRefSectionMalformed).Should().BeFalse();
+        new PdfValidator().Validate(document).Contains(PdfValidationRuleId.XRefSectionMalformed).Should().BeFalse();
 
         var throwing = () => new PdfReader(ObjectGuard with { ThrowOnLimit = true }).Open(file);
         throwing.Should().Throw<PdfLimitExceededException>().Which.LimitName.Should().Be(nameof(PdfReaderLimits.MaxObjectLength));
@@ -309,7 +309,7 @@ public class GuardCutValueTests
             guard == "cut" ? PdfDiagnosticCode.LimitObject : PdfDiagnosticCode.LimitIndexEntries);
         document.Reader.TryGetStreamLengthFault(4, out _).Should().BeFalse();
         document.Reader.IsEndObjMissing(4, out _).Should().BeFalse();
-        new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.ObjectEndObjMissing).Should().BeFalse();
+        new PdfValidator().Validate(document).Contains(PdfValidationRuleId.ObjectEndObjMissing).Should().BeFalse();
     }
 
     [Theory]
@@ -462,9 +462,9 @@ public class GuardCutValueTests
             entry.Code == PdfDiagnosticCode.ObjectStreamUnreadable || entry.Code == PdfDiagnosticCode.FilterUnsupported ||
             entry.Code == PdfDiagnosticCode.TrailerRootRecovered);
         var report = new PdfValidator().Validate(document);
-        report.Contains(PdfValidationRuleIds.FileRootInvalid).Should().BeFalse();
-        report.Contains(PdfValidationRuleIds.XRefObjectStreamBroken).Should().BeFalse();
-        report.Contains(PdfValidationRuleIds.XRefCheckedInPart).Should().BeTrue();
+        report.Contains(PdfValidationRuleId.FileRootInvalid).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.XRefObjectStreamBroken).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.XRefCheckedInPart).Should().BeTrue();
 
         using var control = new PdfReader().Open(file);
         control.Catalog.Should().NotBeNull();
@@ -528,7 +528,7 @@ public class GuardCutValueTests
 
         document.Reader.Structure.RootCutByGuard.Should().BeFalse();
         document.Diagnostics.Should().Contain(entry => entry.Code == PdfDiagnosticCode.ObjectStreamUnreadable);
-        new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.XRefObjectStreamBroken).Should().BeTrue();
+        new PdfValidator().Validate(document).Contains(PdfValidationRuleId.XRefObjectStreamBroken).Should().BeTrue();
     }
 
     [Theory]
@@ -553,7 +553,7 @@ public class GuardCutValueTests
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCode.LimitObject);
         document.Reader.Structure.Sections[1].CutByLimit.Should().BeTrue();
         document.Reader.Structure.Sections[1].Fault.Should().EndWith("the reference 5 0 R, which one of the reader's limits cut");
-        new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.XRefSectionMalformed).Should().BeFalse();
+        new PdfValidator().Validate(document).Contains(PdfValidationRuleId.XRefSectionMalformed).Should().BeFalse();
 
         var throwing = () => new PdfReader(ObjectGuard with { ThrowOnLimit = true }).Open(file);
         throwing.Should().Throw<PdfLimitExceededException>().Which.LimitName.Should().Be(nameof(PdfReaderLimits.MaxObjectLength));
@@ -1022,7 +1022,7 @@ public class GuardCutValueTests
         stream.Data.CutByGuard.Should().Be(bound != 0);
         stream.GetRawBytes().ToArray().Should().Equal(Encoding.ASCII.GetBytes(bound == 0 ? Data : "(x"));
         document.Reader.IsEndObjMissing(4, out _).Should().BeFalse();
-        new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.ObjectEndObjMissing).Should().BeFalse();
+        new PdfValidator().Validate(document).Contains(PdfValidationRuleId.ObjectEndObjMissing).Should().BeFalse();
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(bound == 0 ? [] : [PdfDiagnosticCode.LimitObject]);
     }
 
@@ -1064,7 +1064,7 @@ public class GuardCutValueTests
         document.GetObject(new PdfObjectId(8)).Should().BeOfType<PdfString>().Which.ToText().Should().Be("new");
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCode.XRefEntryReserved, PdfDiagnosticCode.LimitObject);
         document.WasRepaired.Should().BeFalse();
-        new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.XRefSectionMalformed).Should().BeFalse();
+        new PdfValidator().Validate(document).Contains(PdfValidationRuleId.XRefSectionMalformed).Should().BeFalse();
     }
 
     [Theory]
@@ -1164,7 +1164,7 @@ public class GuardCutValueTests
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCode.LimitObject);
         document.Reader.Structure.Sections[1].CutByLimit.Should().BeTrue();
         document.Reader.Structure.Sections[1].Incomplete.Should().BeFalse();
-        new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.XRefSectionMalformed).Should().BeFalse();
+        new PdfValidator().Validate(document).Contains(PdfValidationRuleId.XRefSectionMalformed).Should().BeFalse();
     }
 
     [Theory]
@@ -1202,7 +1202,7 @@ public class GuardCutValueTests
         document.Reader.TryGetStreamLengthFault(4, out _).Should().BeFalse();
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(
             guard == "left out" ? PdfDiagnosticCode.LimitIndexEntries : PdfDiagnosticCode.LimitObject);
-        new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.ObjectEndObjMissing).Should().BeFalse();
+        new PdfValidator().Validate(document).Contains(PdfValidationRuleId.ObjectEndObjMissing).Should().BeFalse();
     }
 
     [Theory]
@@ -1261,7 +1261,7 @@ public class GuardCutValueTests
                 ? [guard == "cut" ? PdfDiagnosticCode.LimitObject : PdfDiagnosticCode.LimitIndexEntries, PdfDiagnosticCode.FilterFailed]
                 : [guard == "cut" ? PdfDiagnosticCode.LimitObject : PdfDiagnosticCode.LimitIndexEntries]);
         stream.Data.EndHidden.Should().Be(endOfLine);
-        new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.ObjectEndObjMissing).Should().BeTrue();
+        new PdfValidator().Validate(document).Contains(PdfValidationRuleId.ObjectEndObjMissing).Should().BeTrue();
     }
 
     [Theory]
@@ -1404,7 +1404,7 @@ public class GuardCutValueTests
         document.GetObject(new PdfObjectId(10)).AsStream().Required().Data.EndHidden.Should().BeTrue();
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(
             guard == "cut" ? PdfDiagnosticCode.LimitObject : PdfDiagnosticCode.LimitIndexEntries);
-        new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.XRefObjectStreamBroken).Should().BeFalse();
+        new PdfValidator().Validate(document).Contains(PdfValidationRuleId.XRefObjectStreamBroken).Should().BeFalse();
     }
 
     /// <summary>Writes <paramref name="bytes"/> in ASCII85, whole groups but the last, with no <c>z</c> and no <c>~&gt;</c>.</summary>
@@ -2174,7 +2174,7 @@ public class GuardCutValueTests
         document.GetObject(new PdfObjectId(39)).Should().BeOfType<PdfNull>();
         document.WasRepaired.Should().BeFalse();
         var findings = new PdfValidator().Validate(document).Findings.Select(finding => finding.RuleId);
-        findings.Should().Contain(PdfValidationRuleIds.XRefCheckedInPart).And.NotContain(PdfValidationRuleIds.XRefSectionMalformed);
+        findings.Should().Contain(PdfValidationRuleId.XRefCheckedInPart).And.NotContain(PdfValidationRuleId.XRefSectionMalformed);
     }
 
     [Theory]
@@ -2261,7 +2261,7 @@ public class GuardCutValueTests
         using (var whole = new PdfReader().Open(file.Bytes))
         {
             whole.GetObject(new PdfObjectId(4)).AsStream().Required().Data.CutByGuard.Should().BeFalse();
-            wholeRules = [.. new PdfValidator().Validate(whole).Findings.Select(finding => finding.RuleId).Distinct().Order()];
+            wholeRules = [.. new PdfValidator().Validate(whole).Findings.Select(finding => finding.RuleId.Value).Distinct().Order()];
         }
 
         using var document = new PdfReader(ObjectGuard).Open(file.Bytes);
@@ -2271,7 +2271,7 @@ public class GuardCutValueTests
         stream.GetRawBytes().ToArray().Should().Equal("BT ET"u8.ToArray());
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCode.LimitObject);
         wholeRules.Contains(PdfValidationRuleIds.ObjectEndObjMissing).Should().Be(!endObj);
-        new PdfValidator().Validate(document).Findings.Select(finding => finding.RuleId).Distinct().Order().Should().Equal(wholeRules);
+        new PdfValidator().Validate(document).Findings.Select(finding => finding.RuleId.Value).Distinct().Order().Should().Equal(wholeRules);
     }
 
     [Fact]
@@ -2974,7 +2974,7 @@ public class GuardCutValueTests
 
         stream.Data.CutByGuard.Should().BeFalse();
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCode.LimitObject);
-        new PdfValidator().Validate(document).Findings.Should().ContainSingle(finding => finding.RuleId == PdfValidationRuleIds.XRefOffsetImprecise)
+        new PdfValidator().Validate(document).Findings.Should().ContainSingle(finding => finding.RuleId == PdfValidationRuleId.XRefOffsetImprecise)
             .Which.Message.Should().Contain(Invariant($"{padding} bytes before the header"));
     }
 
@@ -3413,7 +3413,7 @@ public class GuardCutValueTests
         document.GetObject(new PdfObjectId(3)).Should().BeOfType<PdfNull>();
         document.Reader.Structure.Sections.Should().ContainSingle().Which.CutByLimit.Should().BeTrue();
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCode.LimitObject);
-        new PdfValidator().Validate(document).Findings.Select(finding => finding.RuleId).Should().NotContain(PdfValidationRuleIds.XRefGenerationMismatch);
+        new PdfValidator().Validate(document).Findings.Select(finding => finding.RuleId).Should().NotContain(PdfValidationRuleId.XRefGenerationMismatch);
     }
 
     [Theory]
@@ -3510,7 +3510,7 @@ public class GuardCutValueTests
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCode.LimitObject);
         document.Reader.Structure.Sections[0].CutByLimit.Should().BeTrue();
         document.Reader.Structure.Sections[0].Incomplete.Should().BeFalse();
-        new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.XRefSectionMalformed).Should().BeFalse();
+        new PdfValidator().Validate(document).Contains(PdfValidationRuleId.XRefSectionMalformed).Should().BeFalse();
     }
 
     [Theory]
@@ -3539,7 +3539,7 @@ public class GuardCutValueTests
             stream.CutByLimit.Should().BeFalse();
             stream.Incomplete.Should().Be(lackingRow);
             read.GetObject(new PdfObjectId(3)).AsDictionary().Should().NotBeNull();
-            new PdfValidator().Validate(read).Contains(PdfValidationRuleIds.XRefSectionMalformed).Should().Be(lackingRow);
+            new PdfValidator().Validate(read).Contains(PdfValidationRuleId.XRefSectionMalformed).Should().Be(lackingRow);
         }
     }
 
@@ -3574,7 +3574,7 @@ public class GuardCutValueTests
             sections.Should().AllSatisfy(section => section.CutByLimit.Should().BeFalse());
             sections[2].Incomplete.Should().Be(lackingRow);
             read.GetObject(new PdfObjectId(3)).AsDictionary().Should().NotBeNull();
-            new PdfValidator().Validate(read).Contains(PdfValidationRuleIds.XRefSectionMalformed).Should().Be(lackingRow);
+            new PdfValidator().Validate(read).Contains(PdfValidationRuleId.XRefSectionMalformed).Should().Be(lackingRow);
         }
     }
 
@@ -3724,7 +3724,7 @@ public class GuardCutValueTests
         document.WasRepaired.Should().BeFalse();
         document.Reader.Structure.Sections[0].CutByLimit.Should().BeTrue();
         document.Reader.Structure.Sections[0].Incomplete.Should().BeFalse();
-        new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.XRefSectionMalformed).Should().BeFalse();
+        new PdfValidator().Validate(document).Contains(PdfValidationRuleId.XRefSectionMalformed).Should().BeFalse();
     }
 
     [Fact]
@@ -4037,10 +4037,10 @@ public class GuardCutValueTests
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCode.LimitObject);
         document.Reader.Structure.Sections.Should().ContainSingle();
         var report = new PdfValidator().Validate(document);
-        report.Contains(PdfValidationRuleIds.XRefSectionNotFound).Should().BeFalse();
-        report.Contains(PdfValidationRuleIds.FileSizeWrong).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.XRefSectionNotFound).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.FileSizeWrong).Should().BeFalse();
         var section = document.Reader.Structure.Sections[0].Offset;
-        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefCheckedInPart).Select(finding => finding.Message).Should().Equal(
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.XRefCheckedInPart).Select(finding => finding.Message).Should().Equal(
             key == "Prev"
                 ? $"The cross-reference section at offset {section} names older sections, but its /Prev is the reference {reference}, which one of the reader's limits cut: they were not checked."
                 : $"The cross-reference section at offset {section} names the cross-reference stream of its revision, but its /XRefStm is the reference {reference}, which one of the reader's limits cut: that stream, and any section older than it, were not checked.");
@@ -4103,8 +4103,8 @@ public class GuardCutValueTests
         document.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCode.LimitObject).Select(entry => entry.ToString()).Should().Equal(
             Invariant($"Warning limit.object at {nine}: The header of the object at this place runs past 1 KB; no object was read there. Raise PdfReaderLimits.MaxObjectLength to read past it."));
         var report = new PdfValidator().Validate(document);
-        report.Contains(PdfValidationRuleIds.XRefSectionNotFound).Should().BeFalse();
-        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefCheckedInPart).Select(finding => finding.Message).Should().Equal(
+        report.Contains(PdfValidationRuleId.XRefSectionNotFound).Should().BeFalse();
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.XRefCheckedInPart).Select(finding => finding.Message).Should().Equal(
             Invariant($"The cross-reference section at offset {newer} names older sections, but its /Prev is the reference 9 0 R, which one of the reader's limits cut: they were not checked."),
             Invariant($"Reading the header of object 9 where its entry places it, at offset {nine}, or near it, the reader reached PdfReaderLimits.MaxObjectLength: the entry was not checked. Raising the limit lets it be."));
 
@@ -4156,7 +4156,7 @@ public class GuardCutValueTests
 
             validated.WasRepaired.Should().Be(headerCut);
             validated.Diagnostics.Select(entry => entry.Code).Should().NotContain(PdfDiagnosticCode.StreamLengthInvalid);
-            report.Contains(PdfValidationRuleIds.StreamLengthWrong).Should().BeFalse();
+            report.Contains(PdfValidationRuleId.StreamLengthWrong).Should().BeFalse();
         }
 
         var throwing = () => new PdfReader(options with { ThrowOnLimit = true }).Open(bytes);
@@ -4257,7 +4257,7 @@ public class GuardCutValueTests
         validated.WasRepaired.Should().BeFalse();
         validated.Reader.IsCutAtLimit(9).Should().BeFalse();
         validated.Diagnostics.Select(entry => entry.Code.Value).Should().Equal([PdfDiagnosticCodes.LimitObject, .. later]);
-        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefCheckedInPart).Select(finding => finding.Message).Should().Equal(
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.XRefCheckedInPart).Select(finding => finding.Message).Should().Equal(
             Invariant($"Reading the header of object 9 where its entry places it, at offset {nine}, or near it, the reader reached PdfReaderLimits.MaxObjectLength: the entry was not checked. Raising the limit lets it be."));
     }
 
@@ -4403,8 +4403,8 @@ public class GuardCutValueTests
 
             validated.Diagnostics.Count.Should().Be(count);
             validated.Reader.IsCutAtLimit(number).Should().BeFalse();
-            report.Contains(found).Should().BeTrue();
-            report.Contains(PdfValidationRuleIds.FileRootInvalid).Should().BeFalse();
+            report.Contains(PdfValidationRuleId.Create(found)).Should().BeTrue();
+            report.Contains(PdfValidationRuleId.FileRootInvalid).Should().BeFalse();
         }
 
         var throwing = () => new PdfReader(ObjectGuard with { ThrowOnLimit = true }).Open(bytes);
@@ -4678,7 +4678,7 @@ public class GuardCutValueTests
             document.WasRepaired.Should().BeTrue();
             document.Reader.IsCutAtLimit(6).Should().BeFalse();
             document.GetObject(new PdfObjectId(6)).Should().BeOfType<PdfDictionary>();
-            new PdfValidator().Validate(document).Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.ObjectValueTypeWrong)
+            new PdfValidator().Validate(document).Findings.Where(finding => finding.RuleId == PdfValidationRuleId.ObjectValueTypeWrong)
                 .Select(finding => finding.Message).Should().Equal(metadata);
         }
 
@@ -4686,7 +4686,7 @@ public class GuardCutValueTests
         var report = new PdfValidator().Validate(validated);
 
         validated.WasRepaired.Should().BeTrue();
-        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.ObjectValueTypeWrong).Select(finding => finding.Message)
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.ObjectValueTypeWrong).Select(finding => finding.Message)
             .Should().Equal(metadata);
     }
 
@@ -4827,8 +4827,8 @@ public class GuardCutValueTests
         {
             whole.Reader.Structure.Sections.Should().HaveCount(2);
             var report = new PdfValidator().Validate(whole);
-            report.Contains(PdfValidationRuleIds.FileSizeWrong).Should().BeFalse();
-            report.Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeTrue();
+            report.Contains(PdfValidationRuleId.FileSizeWrong).Should().BeFalse();
+            report.Contains(PdfValidationRuleId.PageTreePageOrphaned).Should().BeTrue();
         }
 
         using var document = new PdfReader(ObjectGuard).Open(file);
@@ -4839,10 +4839,10 @@ public class GuardCutValueTests
         section.Kind.Should().Be(XRefSectionKind.Stream);
         section.ChainHiddenByGuard.Should().NotBeNull();
         var guarded = new PdfValidator().Validate(document);
-        guarded.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefCheckedInPart).Select(finding => finding.Message).Should().Equal(
+        guarded.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.XRefCheckedInPart).Select(finding => finding.Message).Should().Equal(
             $"The cross-reference section at offset {section.Offset} names older sections, but its /Prev is the reference 9 0 R, which one of the reader's limits cut: they were not checked.");
-        guarded.Contains(PdfValidationRuleIds.FileSizeWrong).Should().BeFalse();
-        guarded.Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse();
+        guarded.Contains(PdfValidationRuleId.FileSizeWrong).Should().BeFalse();
+        guarded.Contains(PdfValidationRuleId.PageTreePageOrphaned).Should().BeFalse();
 
         var throwing = () => new PdfReader(ObjectGuard with { ThrowOnLimit = true }).Open(file);
         throwing.Should().Throw<PdfLimitExceededException>().Which.LimitName.Should().Be(nameof(PdfReaderLimits.MaxObjectLength));
@@ -4868,8 +4868,8 @@ public class GuardCutValueTests
         document.GetObject(new PdfObjectId(3)).AsDictionary().Should().NotBeNull();
         document.Diagnostics.Should().BeEmpty();
         var report = new PdfValidator().Validate(document);
-        report.Contains(PdfValidationRuleIds.XRefSectionNotFound).Should().BeFalse();
-        report.Contains(PdfValidationRuleIds.XRefCheckedInPart).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.XRefSectionNotFound).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.XRefCheckedInPart).Should().BeFalse();
 
         using var judged = new PdfReader(guarded ? ObjectGuard : null).Open(file);
         var trailers = ValidationProfileRules.Create("trailers", 1, [new TrailerValueWrongRule()]);
@@ -5030,8 +5030,8 @@ public class GuardCutValueTests
         document.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.XRefHybridStreamLost);
         document.GetObject(new PdfObjectId(3)).AsDictionary().Should().NotBeNull();
         var report = new PdfValidator().Validate(document);
-        report.Contains(PdfValidationRuleIds.XRefSectionNotFound).Should().BeFalse();
-        report.Contains(PdfValidationRuleIds.XRefCheckedInPart).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.XRefSectionNotFound).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.XRefCheckedInPart).Should().BeFalse();
 
         using var judged = new PdfReader(guarded ? ObjectGuard : null).Open(file);
         var trailers = ValidationProfileRules.Create("trailers", 1, [new TrailerValueWrongRule()]);
@@ -5073,7 +5073,7 @@ public class GuardCutValueTests
         var moved = document.Reader.Structure.Sections.Should().ContainSingle(section => section.State == XRefSectionState.Relocated).Which;
         moved.ChainHiddenByGuard.Should().NotBeNull();
         new PdfValidator().Validate(document).Findings
-            .Where(finding => finding.RuleId == PdfValidationRuleIds.XRefCheckedInPart)
+            .Where(finding => finding.RuleId == PdfValidationRuleId.XRefCheckedInPart)
             .Should().ContainSingle(finding => finding.Message.Contains(
                 key == "Prev" ? "names older sections" : "names the cross-reference stream of its revision", StringComparison.Ordinal));
     }
@@ -5106,10 +5106,10 @@ public class GuardCutValueTests
         moved.Offset.Should().Be(stream);
         moved.CutByLimit.Should().BeTrue();
         var findings = new PdfValidator().Validate(document).Findings.Select(finding => finding.RuleId);
-        findings.Should().Contain(PdfValidationRuleIds.XRefCheckedInPart).And.NotContain(PdfValidationRuleIds.XRefSectionNotFound);
+        findings.Should().Contain(PdfValidationRuleId.XRefCheckedInPart).And.NotContain(PdfValidationRuleId.XRefSectionNotFound);
 
         // The /Prev names the wrong offset whatever the guard did: the section moved is reported, as read whole.
-        findings.Should().Contain(PdfValidationRuleIds.XRefSectionShifted);
+        findings.Should().Contain(PdfValidationRuleId.XRefSectionShifted);
     }
 
     [Theory]
@@ -5142,8 +5142,8 @@ public class GuardCutValueTests
         moved.Offset.Should().Be(stream);
         moved.CutByLimit.Should().BeTrue();
         var findings = new PdfValidator().Validate(document).Findings.Select(finding => finding.RuleId);
-        findings.Should().Contain([PdfValidationRuleIds.XRefCheckedInPart, PdfValidationRuleIds.XRefSectionShifted])
-            .And.NotContain(PdfValidationRuleIds.XRefSectionNotFound);
+        findings.Should().Contain([PdfValidationRuleId.XRefCheckedInPart, PdfValidationRuleId.XRefSectionShifted])
+            .And.NotContain(PdfValidationRuleId.XRefSectionNotFound);
 
         var opening = () => new PdfReader(ObjectGuard with { ThrowOnLimit = true }).Open(file).Dispose();
         opening.Should().Throw<PdfLimitExceededException>().Which.LimitName.Should().Be(nameof(PdfReaderLimits.MaxObjectLength));
@@ -5171,7 +5171,7 @@ public class GuardCutValueTests
         document.WasRepaired.Should().BeFalse();
         document.Reader.Structure.Sections[^1].CutByLimit.Should().BeTrue();
         var findings = new PdfValidator().Validate(document).Findings.Select(finding => finding.RuleId);
-        findings.Should().Contain(PdfValidationRuleIds.XRefCheckedInPart).And.NotContain(PdfValidationRuleIds.XRefSectionNotFound);
+        findings.Should().Contain(PdfValidationRuleId.XRefCheckedInPart).And.NotContain(PdfValidationRuleId.XRefSectionNotFound);
     }
 
     [Theory]
@@ -5198,7 +5198,7 @@ public class GuardCutValueTests
         document.Diagnostics.Select(entry => entry.Code).Should().Contain(PdfDiagnosticCode.LimitXRefSectionLength)
             .And.NotContain(PdfDiagnosticCode.XRefSectionMissing);
         var findings = new PdfValidator().Validate(document).Findings.Select(finding => finding.RuleId);
-        findings.Should().Contain(PdfValidationRuleIds.XRefCheckedInPart).And.NotContain(PdfValidationRuleIds.XRefSectionNotFound);
+        findings.Should().Contain(PdfValidationRuleId.XRefCheckedInPart).And.NotContain(PdfValidationRuleId.XRefSectionNotFound);
     }
 
     [Theory]
@@ -5501,7 +5501,7 @@ public class GuardCutValueTests
             whole.WasRepaired.Should().BeTrue();
             whole.Reader.Structure.Sections[^1].Incomplete.Should().BeTrue();
             wholeCodes = [.. whole.Diagnostics.Select(entry => entry.Code.Value)];
-            wholeRules = [.. new PdfValidator().Validate(whole).Findings.Select(finding => finding.RuleId).Distinct().Order()];
+            wholeRules = [.. new PdfValidator().Validate(whole).Findings.Select(finding => finding.RuleId.Value).Distinct().Order()];
             wholeKeys = [.. whole.Trailer.Keys.Select(key => key.Value).Order()];
         }
 
@@ -5533,7 +5533,7 @@ public class GuardCutValueTests
         // the highest number the chain uses, which they may raise, is not judged.
         document.Diagnostics.Select(entry => entry.Code).Should().Contain(PdfDiagnosticCode.LimitObject);
         document.Diagnostics.Select(entry => entry.Code.Value).Where(code => code != PdfDiagnosticCodes.LimitObject).Should().Equal(wholeCodes);
-        new PdfValidator().Validate(document).Findings.Select(finding => finding.RuleId).Distinct().Order().Should().Equal(
+        new PdfValidator().Validate(document).Findings.Select(finding => finding.RuleId.Value).Distinct().Order().Should().Equal(
             hidesRows
                 ? [.. wholeRules.Where(rule => rule != PdfValidationRuleIds.FileSizeWrong).Append(PdfValidationRuleIds.XRefCheckedInPart).Order()]
                 : wholeRules);
@@ -6303,14 +6303,14 @@ public class GuardCutValueTests
 
         using (var whole = new PdfReader().Open(file))
         {
-            wholeRules = [.. new PdfValidator().Validate(whole).Findings.Select(finding => finding.RuleId).Distinct().Order()];
+            wholeRules = [.. new PdfValidator().Validate(whole).Findings.Select(finding => finding.RuleId.Value).Distinct().Order()];
         }
 
         wholeRules.Should().NotContain(PdfValidationRuleIds.FileSizeWrong);
 
         using var document = new PdfReader(ObjectGuard).Open(file);
 
-        new PdfValidator().Validate(document).Findings.Select(finding => finding.RuleId).Distinct().Order().Should().Equal(
+        new PdfValidator().Validate(document).Findings.Select(finding => finding.RuleId.Value).Distinct().Order().Should().Equal(
             [.. wholeRules.Append(PdfValidationRuleIds.XRefCheckedInPart).Order()]);
     }
 
@@ -6616,16 +6616,16 @@ public class GuardCutValueTests
         using (var whole = new PdfReader().Open(file))
         {
             var report = new PdfValidator().Validate(whole);
-            report.Contains(PdfValidationRuleIds.FileSizeWrong).Should().BeFalse();
-            report.Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeTrue();
+            report.Contains(PdfValidationRuleId.FileSizeWrong).Should().BeFalse();
+            report.Contains(PdfValidationRuleId.PageTreePageOrphaned).Should().BeTrue();
         }
 
         using var guarded = new PdfReader(ObjectGuard).Open(file);
         var findings = new PdfValidator().Validate(guarded).Findings.Select(finding => finding.RuleId).ToArray();
 
-        findings.Should().Contain(PdfValidationRuleIds.XRefCheckedInPart);
-        findings.Should().NotContain(PdfValidationRuleIds.FileSizeWrong);
-        findings.Should().NotContain(PdfValidationRuleIds.PageTreePageOrphaned);
+        findings.Should().Contain(PdfValidationRuleId.XRefCheckedInPart);
+        findings.Should().NotContain(PdfValidationRuleId.FileSizeWrong);
+        findings.Should().NotContain(PdfValidationRuleId.PageTreePageOrphaned);
     }
 
     [Theory]

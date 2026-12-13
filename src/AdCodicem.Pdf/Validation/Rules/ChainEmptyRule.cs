@@ -4,7 +4,7 @@ using AdCodicem.Pdf.IO.XRef;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.XRefChainEmpty"/>: the chain of cross-reference sections gives the index a row — at
+/// <see cref="PdfValidationRuleId.XRefChainEmpty"/>: the chain of cross-reference sections gives the index a row — at
 /// least the free head of the list ISO 32000-1 makes a file's table hold (7.5.4).
 /// </summary>
 /// <remarks>
@@ -17,15 +17,15 @@ namespace AdCodicem.Pdf.Validation.Rules;
 /// </para>
 /// <para>
 /// A chain that lost a section, read one only in part, looped, or that one of the reader's limits stopped, gave no row for
-/// a fault another rule names — <see cref="PdfValidationRuleIds.XRefSectionMalformed"/>,
-/// <see cref="PdfValidationRuleIds.XRefSectionNotFound"/>, <see cref="PdfValidationRuleIds.XRefChainLoop"/>,
-/// <see cref="PdfValidationRuleIds.XRefCheckedInPart"/> among them — and is not this rule's.
+/// a fault another rule names — <see cref="PdfValidationRuleId.XRefSectionMalformed"/>,
+/// <see cref="PdfValidationRuleId.XRefSectionNotFound"/>, <see cref="PdfValidationRuleId.XRefChainLoop"/>,
+/// <see cref="PdfValidationRuleId.XRefCheckedInPart"/> among them — and is not this rule's.
 /// </para>
 /// </remarks>
 internal sealed class ChainEmptyRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.XRefChainEmpty;
+    public PdfValidationRuleId Id => PdfValidationRuleId.XRefChainEmpty;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Error;

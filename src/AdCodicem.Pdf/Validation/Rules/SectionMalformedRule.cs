@@ -4,7 +4,7 @@ using AdCodicem.Pdf.IO.XRef;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.XRefSectionMalformed"/>: each cross-reference section the chain names can be read
+/// <see cref="PdfValidationRuleId.XRefSectionMalformed"/>: each cross-reference section the chain names can be read
 /// whole — its subsection headers and rows, or its stream's <c>/W</c>, <c>/Index</c>, <c>/Size</c> and rows —, and no row
 /// of it gives an object in use what no entry can hold.
 /// </summary>
@@ -12,10 +12,10 @@ namespace AdCodicem.Pdf.Validation.Rules;
 /// A section that is there and cannot be read, or that holds fewer rows than it declares, leaves objects out of the
 /// index, to be found by scanning the file — the first section unreadable, the reader rebuilds the whole index —,
 /// after which it cannot vouch that it reads what was written: an error (ADR 45). A section whose only fault is its trailer's
-/// is <see cref="PdfValidationRuleIds.FileTrailerMissing"/>'s or <see cref="PdfValidationRuleIds.FileTrailerMalformed"/>'s;
+/// is <see cref="PdfValidationRuleId.FileTrailerMissing"/>'s or <see cref="PdfValidationRuleId.FileTrailerMalformed"/>'s;
 /// one that cannot be read for a fault of its own is this rule's too, whatever its trailer's (#325). A section one of the
 /// reader's limits cut is not
-/// malformed (ADR 34): <see cref="PdfValidationRuleIds.XRefCheckedInPart"/> says it was not checked whole. What the reader
+/// malformed (ADR 34): <see cref="PdfValidationRuleId.XRefCheckedInPart"/> says it was not checked whole. What the reader
 /// read of such a section — a row it refused before the cut, what it met past the rows reading on to the trailer, the fault
 /// a classic table cannot be read for, past which the reader read on to a trailer a limit cut (#324) — is the file's all
 /// the same.
@@ -23,7 +23,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 internal sealed class SectionMalformedRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.XRefSectionMalformed;
+    public PdfValidationRuleId Id => PdfValidationRuleId.XRefSectionMalformed;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Error;

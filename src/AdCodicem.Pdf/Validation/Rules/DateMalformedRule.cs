@@ -1,7 +1,7 @@
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.MetadataDateMalformed"/>: every value the Arlington PDF Model types as a date is one, in
+/// <see cref="PdfValidationRuleId.MetadataDateMalformed"/>: every value the Arlington PDF Model types as a date is one, in
 /// a form readers accept.
 /// </summary>
 /// <remarks>
@@ -23,7 +23,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 internal sealed class DateMalformedRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.MetadataDateMalformed;
+    public PdfValidationRuleId Id => PdfValidationRuleId.MetadataDateMalformed;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Warning;

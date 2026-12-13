@@ -58,7 +58,7 @@ public class FileRuleTests
         var report = Validate(file);
 
         var finding = report.Findings.Should().ContainSingle().Which;
-        finding.RuleId.Should().Be(PdfValidationRuleIds.FileHeaderOffset);
+        finding.RuleId.Should().Be(PdfValidationRuleId.FileHeaderOffset);
         finding.Severity.Should().Be(PdfValidationSeverity.Warning);
         finding.Location.Position.Should().Be(0);
         finding.Message.Should().Be("The PDF header starts 19 bytes into the file instead of at its first byte.");
@@ -194,7 +194,7 @@ public class FileRuleTests
         finding.Severity.Should().Be(PdfValidationSeverity.Error);
         finding.Location.Position.Should().Be(PdfTemplate.OffsetOf(file, "startxref"));
         finding.Message.Should().Be($"startxref gives offset {xref + shift}, which {what}.");
-        report.Contains(PdfValidationRuleIds.XRefEntryBroken).Should().BeFalse("no entry of an index the chain never gave is probed");
+        report.Contains(PdfValidationRuleId.XRefEntryBroken).Should().BeFalse("no entry of an index the chain never gave is probed");
     }
 
     [Fact]
@@ -247,7 +247,7 @@ public class FileRuleTests
         finding.Location.Position.Should().Be(dictionary);
         finding.Message.Should().Be(
             $"The cross-reference table at offset {PdfTemplate.OffsetOf(file, "xref\n")} is not followed by a trailer: a dictionary follows its rows at offset {dictionary} without the trailer keyword.");
-        report.Contains(PdfValidationRuleIds.XRefSectionMalformed).Should().BeFalse("the rows themselves are sound");
+        report.Contains(PdfValidationRuleId.XRefSectionMalformed).Should().BeFalse("the rows themselves are sound");
     }
 
     [Theory]
@@ -268,9 +268,9 @@ public class FileRuleTests
         var report = new PdfValidator().Validate(document);
 
         var at = PdfTemplate.OffsetOf(file, "<< /Size");
-        report.Findings.Where(finding => finding.RuleId is PdfValidationRuleIds.FileTrailerMissing or PdfValidationRuleIds.FileTrailerMalformed)
+        report.Findings.Where(finding => finding.RuleId.Value is PdfValidationRuleIds.FileTrailerMissing or PdfValidationRuleIds.FileTrailerMalformed)
             .Select(finding => (finding.RuleId, finding.Location.Position)).Should().Equal(
-                (PdfValidationRuleIds.FileTrailerMissing, at), (PdfValidationRuleIds.FileTrailerMalformed, at));
+                (PdfValidationRuleId.FileTrailerMissing, at), (PdfValidationRuleId.FileTrailerMalformed, at));
         Single(report, PdfValidationRuleIds.FileTrailerMalformed).Message.Should().Be(
             $"The trailer at offset {at} is not a well-formed dictionary: the reader read it despite syntax errors.");
     }
@@ -285,9 +285,9 @@ public class FileRuleTests
 
         var report = Validate(file);
 
-        report.Findings.Where(finding => finding.RuleId is PdfValidationRuleIds.FileTrailerMissing or PdfValidationRuleIds.FileTrailerMalformed or PdfValidationRuleIds.XRefSectionMalformed)
+        report.Findings.Where(finding => finding.RuleId.Value is PdfValidationRuleIds.FileTrailerMissing or PdfValidationRuleIds.FileTrailerMalformed or PdfValidationRuleIds.XRefSectionMalformed)
             .Select(finding => (finding.RuleId, finding.Location.Position)).Should().Equal(
-                (PdfValidationRuleIds.XRefSectionMalformed, PdfTemplate.OffsetOf(file, "xref\n")));
+                (PdfValidationRuleId.XRefSectionMalformed, PdfTemplate.OffsetOf(file, "xref\n")));
     }
 
     [Fact]
@@ -461,7 +461,7 @@ public class FileRuleTests
         var report = new PdfValidator().Validate(document);
 
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCode.LimitTrailer, PdfDiagnosticCode.SyntaxUnexpectedToken);
-        report.Findings.Select(finding => finding.RuleId).Should().Contain(PdfValidationRuleIds.FileTrailerMalformed);
+        report.Findings.Select(finding => finding.RuleId).Should().Contain(PdfValidationRuleId.FileTrailerMalformed);
     }
 
     [Fact]
@@ -539,7 +539,7 @@ public class FileRuleTests
         var report = Validate(PdfTemplate.SoundWith("/Root 1 0 R", "/Root 0 0 R"));
 
         Single(report, PdfValidationRuleIds.FileRootInvalid).Location.Object.Should().Be(new PdfObjectId(0));
-        report.Contains(PdfValidationRuleIds.FileTrailerMalformed).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.FileTrailerMalformed).Should().BeFalse();
     }
 
     [Fact]
@@ -700,7 +700,7 @@ public class FileRuleTests
 
         document.Reader.HasCatalog.Should().BeTrue();
         document.Reader.Structure.ChainRead.Should().Be(trailer == "chain");
-        report.Findings.Select(finding => finding.RuleId).Where(id => id != PdfValidationRuleIds.FileStartXRefWrong).Should().Equal(
+        report.Findings.Select(finding => finding.RuleId.Value).Where(id => id != PdfValidationRuleIds.FileStartXRefWrong).Should().Equal(
             rules.Split(' ', StringSplitOptions.RemoveEmptyEntries));
 
         if (rules.StartsWith(PdfValidationRuleIds.FileRootDirect, StringComparison.Ordinal))
@@ -746,7 +746,7 @@ public class FileRuleTests
         var report = new PdfValidator().Validate(document);
 
         document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitTrailer);
-        report.Findings.Select(finding => finding.RuleId).Where(id => id is PdfValidationRuleIds.FileRootDirect or PdfValidationRuleIds.FileRootInvalid)
+        report.Findings.Select(finding => finding.RuleId.Value).Where(id => id is PdfValidationRuleIds.FileRootDirect or PdfValidationRuleIds.FileRootInvalid)
             .Should().Equal(rules.Split(' ', StringSplitOptions.RemoveEmptyEntries));
     }
 
@@ -859,8 +859,8 @@ public class FileRuleTests
         var report = new PdfValidator().Validate(document);
 
         document.Reader.Structure.ChainRead.Should().BeFalse();
-        report.Contains(PdfValidationRuleIds.FileRootInvalid).Should().BeFalse();
-        report.Contains(PdfValidationRuleIds.XRefCheckedInPart).Should().BeTrue();
+        report.Contains(PdfValidationRuleId.FileRootInvalid).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.XRefCheckedInPart).Should().BeTrue();
     }
 
     [Fact]
@@ -878,7 +878,7 @@ public class FileRuleTests
         document.Reader.IsCutAtLimit(5).Should().BeTrue();
         document.Reader.RootLeadsPastGuard.Should().BeFalse();
         document.Reader.ObjectsLeftOutByGuard.Should().BeTrue();
-        report.Contains(PdfValidationRuleIds.FileRootInvalid).Should().BeFalse(string.Join("; ", report.Findings));
+        report.Contains(PdfValidationRuleId.FileRootInvalid).Should().BeFalse(string.Join("; ", report.Findings));
     }
 
     [Fact]
@@ -897,7 +897,7 @@ public class FileRuleTests
         document.Reader.IsCutAtLimit(13).Should().BeFalse();
         Single(report, PdfValidationRuleIds.FileRootInvalid).Message.Should().Be(
             "The trailer's /Root names object 13 0, which read as null through the cross-reference chain. The reader rebuilt the index, through which /Root leads to object 13, which one of the reader's limits cut or left out of the index, and looks for no other.");
-        report.Contains(PdfValidationRuleIds.XRefCheckedInPart).Should().BeTrue();
+        report.Contains(PdfValidationRuleId.XRefCheckedInPart).Should().BeTrue();
     }
 
     [Theory]
@@ -941,7 +941,7 @@ public class FileRuleTests
         document.Reader.RootLeadsPastGuard.Should().BeTrue();
         document.Reader.HasCatalog.Should().BeFalse();
         document.Reader.ObjectsLeftOutByGuard.Should().Be(!member, "a regular object a guard cut may be an object stream past the cut; a member is none");
-        report.Contains(PdfValidationRuleIds.FileRootInvalid).Should().BeFalse(string.Join("; ", report.Findings));
+        report.Contains(PdfValidationRuleId.FileRootInvalid).Should().BeFalse(string.Join("; ", report.Findings));
         document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code.Value.StartsWith("limit.", StringComparison.Ordinal));
     }
 
@@ -972,7 +972,7 @@ public class FileRuleTests
         document.Reader.HasCatalog.Should().Be(raised);
         document.Reader.RootLeadsPastGuard.Should().Be(!raised);
         document.Reader.ObjectsLeftOutByGuard.Should().BeFalse();
-        report.Contains(PdfValidationRuleIds.FileRootInvalid).Should().BeFalse(string.Join("; ", report.Findings));
+        report.Contains(PdfValidationRuleId.FileRootInvalid).Should().BeFalse(string.Join("; ", report.Findings));
     }
 
     [Fact]
@@ -1032,10 +1032,10 @@ public class FileRuleTests
         var report = new PdfValidator().Validate(document);
 
         document.Reader.Structure.ChainRead.Should().BeFalse();
-        report.Contains(PdfValidationRuleIds.FileStartXRefWrong).Should().BeTrue();
-        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.FileRootInvalid).Select(finding => finding.Message)
+        report.Contains(PdfValidationRuleId.FileStartXRefWrong).Should().BeTrue();
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.FileRootInvalid).Select(finding => finding.Message)
             .Should().Equal(message is null ? [] : [message]);
-        report.Contains(PdfValidationRuleIds.FileRootDirect).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.FileRootDirect).Should().BeFalse();
     }
 
     [Theory]
@@ -1074,7 +1074,7 @@ public class FileRuleTests
         // Read whole, object 1 is the catalog, and the older tree's page one no reader shows.
         using var whole = new PdfReader().Open(file);
         new PdfValidator().Validate(whole).Findings.Select(finding => (finding.RuleId, finding.Location.Object)).Should().Equal(
-            (PdfValidationRuleIds.PageTreePageOrphaned, new PdfObjectId(7)));
+            (PdfValidationRuleId.PageTreePageOrphaned, new PdfObjectId(7)));
     }
 
     [Fact]
@@ -1148,7 +1148,7 @@ public class FileRuleTests
     {
         // Readers take a dictionary with /Pages for the catalog; a missing /Type is the object-shape rules' (slice 3).
         Validate(PdfTemplate.SoundWith("<< /Type /Catalog /Pages 2 0 R >>", "<< /Pages 2 0 R >>")).Findings
-            .Should().ContainSingle().Which.RuleId.Should().Be(PdfValidationRuleIds.ObjectKeyMissing);
+            .Should().ContainSingle().Which.RuleId.Should().Be(PdfValidationRuleId.ObjectKeyMissing);
     }
 
     [Theory]
@@ -1182,7 +1182,7 @@ public class FileRuleTests
         var (file, stream) = Hybrid(tableSize, streamSize);
 
         var atStream = Validate(file).Findings
-            .Where(finding => finding.RuleId == PdfValidationRuleIds.FileSizeWrong && finding.Location.Position == stream)
+            .Where(finding => finding.RuleId == PdfValidationRuleId.FileSizeWrong && finding.Location.Position == stream)
             .Select(finding => finding.Message);
 
         if (message is null)
@@ -1214,7 +1214,7 @@ public class FileRuleTests
         else
         {
             var finding = findings.Should().ContainSingle().Which;
-            finding.RuleId.Should().Be(PdfValidationRuleIds.FileSizeWrong);
+            finding.RuleId.Should().Be(PdfValidationRuleId.FileSizeWrong);
             finding.Message.Should().Be($"The trailer of the cross-reference table at offset {older} {message}");
         }
     }
@@ -1229,7 +1229,7 @@ public class FileRuleTests
         // names it, and is judged there, once (#156).
         var (file, _, _, stream, _) = HybridFiles.SharedStream(olderSize: 7, streamSize, between: true);
 
-        var findings = Validate(file).Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.FileSizeWrong);
+        var findings = Validate(file).Findings.Where(finding => finding.RuleId == PdfValidationRuleId.FileSizeWrong);
 
         if (message is null)
         {
@@ -1266,7 +1266,7 @@ public class FileRuleTests
 
             """);
 
-        var findings = Validate(file).Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.FileSizeWrong);
+        var findings = Validate(file).Findings.Where(finding => finding.RuleId == PdfValidationRuleId.FileSizeWrong);
 
         if (message is null)
         {
@@ -1296,8 +1296,8 @@ public class FileRuleTests
         // section the chain cannot read is, and the /Size is not judged (#156).
         var report = Validate(HybridFiles.NamingItself());
 
-        report.Contains(PdfValidationRuleIds.XRefHybridStreamWrong).Should().BeTrue();
-        report.Contains(PdfValidationRuleIds.FileSizeWrong).Should().BeFalse("its /Size 4 counts the page, which no section indexes");
+        report.Contains(PdfValidationRuleId.XRefHybridStreamWrong).Should().BeTrue();
+        report.Contains(PdfValidationRuleId.FileSizeWrong).Should().BeFalse("its /Size 4 counts the page, which no section indexes");
     }
 
     [Fact]
@@ -1315,8 +1315,8 @@ public class FileRuleTests
         document.WasRepaired.Should().BeTrue();
         document.Reader.Structure.Sections.Should().ContainSingle().Which.HighestNumber.Should().Be(0);
         report.Findings.Select(finding => (finding.RuleId, finding.Location.Position)).Should().Equal(
-            (PdfValidationRuleIds.XRefSectionMalformed, PdfTemplate.OffsetOf(file, "xref\n")),
-            (PdfValidationRuleIds.XRefEntryWidthWrong, PdfTemplate.OffsetOf(file, "xref\n")));
+            (PdfValidationRuleId.XRefSectionMalformed, PdfTemplate.OffsetOf(file, "xref\n")),
+            (PdfValidationRuleId.XRefEntryWidthWrong, PdfTemplate.OffsetOf(file, "xref\n")));
     }
 
     [Fact]
@@ -1332,7 +1332,7 @@ public class FileRuleTests
 
         document.Reader.Structure.ChainCutAt.Should().Be(0);
         report.Findings.Select(finding => (finding.RuleId, finding.Location.Position)).Should().Equal(
-            (PdfValidationRuleIds.XRefCheckedInPart, 0L));
+            (PdfValidationRuleId.XRefCheckedInPart, 0L));
     }
 
     [Theory]
@@ -1401,7 +1401,7 @@ public class FileRuleTests
         var finding = Single(report, PdfValidationRuleIds.FileSizeWrong);
         finding.Location.Position.Should().Be(PdfTemplate.OffsetOf(file, "trailer"));
         finding.Message.Should().Be($"The trailer of the cross-reference table at offset {PdfTemplate.OffsetOf(file, "xref\n")} {message}");
-        report.Contains(PdfValidationRuleIds.XRefObjectPastSize).Should().Be(newest is not null);
+        report.Contains(PdfValidationRuleId.XRefObjectPastSize).Should().Be(newest is not null);
     }
 
     [Fact]
@@ -1409,8 +1409,8 @@ public class FileRuleTests
     {
         var report = Validate(PdfTemplate.SoundWith("/Size 4", "/Size 0"));
 
-        report.Contains(PdfValidationRuleIds.XRefObjectPastSize).Should().BeTrue();
-        report.Contains(PdfValidationRuleIds.FileSizeWrong).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.XRefObjectPastSize).Should().BeTrue();
+        report.Contains(PdfValidationRuleId.FileSizeWrong).Should().BeFalse();
     }
 
     [Fact]
@@ -1424,7 +1424,7 @@ public class FileRuleTests
         var report = Validate(updated);
 
         var finding = report.Findings.Should().ContainSingle().Which;
-        finding.RuleId.Should().Be(PdfValidationRuleIds.XRefObjectPastSize, "the /Size that leaves an object above it is that rule's alone");
+        finding.RuleId.Should().Be(PdfValidationRuleId.XRefObjectPastSize, "the /Size that leaves an object above it is that rule's alone");
         finding.Severity.Should().Be(PdfValidationSeverity.Warning, "the entry, the header and /Root agree against /Size (ADR 45)");
         finding.Location.Object.Should().Be(new PdfObjectId(4));
         finding.Message.Should().Be(
@@ -1449,8 +1449,8 @@ public class FileRuleTests
         // Table 15 ignores objects whose number is greater than /Size; one equal to it only makes /Size wrong.
         var report = Validate(PdfTemplate.SoundWith("/Size 4", "/Size 3"));
 
-        report.Contains(PdfValidationRuleIds.XRefObjectPastSize).Should().BeFalse();
-        report.Contains(PdfValidationRuleIds.FileSizeWrong).Should().BeTrue();
+        report.Contains(PdfValidationRuleId.XRefObjectPastSize).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.FileSizeWrong).Should().BeTrue();
     }
 
     /// <summary>
@@ -1482,9 +1482,9 @@ public class FileRuleTests
 
     private static PdfValidationFinding Single(PdfValidationReport report, string ruleId)
     {
-        report.Findings.Where(finding => finding.RuleId == ruleId).Should().ContainSingle(
+        report.Findings.Where(finding => finding.RuleId.Value == ruleId).Should().ContainSingle(
             $"one finding of {ruleId}, among: {string.Join("; ", report.Findings)}");
-        return report.Findings.First(finding => finding.RuleId == ruleId);
+        return report.Findings.First(finding => finding.RuleId.Value == ruleId);
     }
 
     /// <summary>

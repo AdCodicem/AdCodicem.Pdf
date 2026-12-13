@@ -5,7 +5,7 @@ using AdCodicem.Pdf.IO.XRef;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.XRefHybridStreamStale"/>: a hybrid file's stream is named through <c>/XRefStm</c> by
+/// <see cref="PdfValidationRuleId.XRefHybridStreamStale"/>: a hybrid file's stream is named through <c>/XRefStm</c> by
 /// the tables of its own revision alone, or by a newer table one revision late at most.
 /// </summary>
 /// <remarks>
@@ -35,13 +35,13 @@ namespace AdCodicem.Pdf.Validation.Rules;
 /// </para>
 /// <para>
 /// A stream that an older section's <c>/Prev</c> reads again, one that starts before that section, is an older revision's,
-/// and the <c>/XRefStm</c> the chain read it through first is <see cref="PdfValidationRuleIds.XRefHybridStreamWrong"/>'s,
+/// and the <c>/XRefStm</c> the chain read it through first is <see cref="PdfValidationRuleId.XRefHybridStreamWrong"/>'s,
 /// an error, whatever names it again (#330). Past a guard that ended the chain before the oldest table that names the stream
 /// — <see cref="Documents.PdfReaderLimits.MaxXRefSectionCount"/>, or a section whose rows a limit stopped —, that table is
 /// not read, nor its naming recorded: the stream is judged from the oldest naming the chain read, as in a file read whole,
 /// which may be a copy between — the finding then names the table that copies it as the older table, and counts between
 /// the sections read before that one —, and not judged where the chain read no naming past the newest. Which older table
-/// names the stream is the guard's to hide, which <see cref="PdfValidationRuleIds.XRefCheckedInPart"/> says. A naming the
+/// names the stream is the guard's to hide, which <see cref="PdfValidationRuleId.XRefCheckedInPart"/> says. A naming the
 /// chain judged as a whole read judges it, past a guard that stopped its table's rows or cut its trailer (#264, #328), is
 /// a naming all the same.
 /// </para>
@@ -54,7 +54,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 internal sealed class HybridStreamStaleRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.XRefHybridStreamStale;
+    public PdfValidationRuleId Id => PdfValidationRuleId.XRefHybridStreamStale;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Warning;

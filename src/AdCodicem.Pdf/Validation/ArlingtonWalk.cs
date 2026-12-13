@@ -38,7 +38,7 @@ namespace AdCodicem.Pdf.Validation;
 /// <para>
 /// A reference to an object the file lacks, or that the reader could not produce — an object stream an encryption
 /// hides, an object cut at a limit —, counts as present and is not checked: those are
-/// <see cref="PdfValidationRuleIds.ObjectReferenceMissing"/>'s and the cross-reference rules' faults. In a
+/// <see cref="PdfValidationRuleId.ObjectReferenceMissing"/>'s and the cross-reference rules' faults. In a
 /// dictionary, <c>null</c> is absence (ISO 32000-1, 7.3.7); in an array, only a <c>null</c> written there is checked.
 /// Nothing is judged of an object a reader limit cut, nor of what is written inside it: what it lacks may lie past the
 /// limit, and an ancestor so cut gives any key an object would inherit from it.
@@ -1256,7 +1256,7 @@ internal sealed class ArlingtonWalk
     /// for a <c>null</c> the file writes, <see cref="ValueClass.Unknown"/> for one the file lacks or the reader could
     /// not produce. Through a chain of references, the value is the object the chain leads to, whose value a resolution
     /// gives; one that reaches no value — looping, or too long — is unknown, as an object a limit cut: nothing is judged of
-    /// it, and the chain is <see cref="PdfValidationRuleIds.ObjectReferenceChainUnresolved"/>'s (#173). A reference, or a
+    /// it, and the chain is <see cref="PdfValidationRuleId.ObjectReferenceChainUnresolved"/>'s (#173). A reference, or a
     /// chain, that names a generation other than the one its object carries names an object the file lacks, unknown as
     /// one: it stands for no object, and neither takes nor gives the class of the object of its number, which is remembered
     /// by number (#185).

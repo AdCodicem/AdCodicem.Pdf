@@ -165,7 +165,7 @@ What one rule found.
 
 | Member | What it is |
 |---|---|
-| `RuleId` | The rule's identifier, such as `file.eof-missing` — stable, and what you filter on; `PdfValidationRuleIds` holds each as a constant |
+| `RuleId` | The rule's identifier, such as `file.eof-missing`: stable, and what you filter on — a [`PdfValidationRuleId`](api/AdCodicem.Pdf.Validation.PdfValidationRuleId.md), the library's own rules its named values |
 | `Severity` | A `PdfValidationSeverity`, always the same for a given rule |
 | `Location` | Where it applies: a `PdfValidationLocation`, below |
 | `Message` | What is wrong, for a person to read, quoting the file as [Diagnostics](diagnostics.md#how-a-message-quotes-the-file) says |

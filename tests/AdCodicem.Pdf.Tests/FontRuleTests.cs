@@ -34,7 +34,7 @@ public class FontRuleTests
         var report = Validate(WithFont(font));
 
         var finding = Fonts(report).Should().ContainSingle().Which;
-        finding.RuleId.Should().Be(PdfValidationRuleIds.FontSubtypeInvalid);
+        finding.RuleId.Should().Be(PdfValidationRuleId.FontSubtypeInvalid);
         finding.Severity.Should().Be(PdfValidationSeverity.Warning);
         finding.Location.Object.Should().Be(new PdfObjectId(5));
         finding.Message.Should().Be("The font in object 5 0 " + fault);
@@ -58,7 +58,7 @@ public class FontRuleTests
     [InlineData("/Type /Font /Subtype /Type3 /FontBBox [0 0 1 1] /FontMatrix [1 0 0 1 0 0] /CharProcs << >> /Encoding << /Differences [32 /space] >> /FirstChar 32 /LastChar 32 /Widths [1]")]
     public void A_standard_14_font_and_a_type_3_font_without_a_descriptor_need_no_more(string entries)
     {
-        Validate(WithFont("<< " + entries + " >>")).Contains(PdfValidationRuleIds.FontMetricsMissing).Should().BeFalse();
+        Validate(WithFont("<< " + entries + " >>")).Contains(PdfValidationRuleId.FontMetricsMissing).Should().BeFalse();
     }
 
     [Theory]
@@ -79,7 +79,7 @@ public class FontRuleTests
         // One code given one width, and codes whose widths are all zero, are unusual but legal (9.6.2.1).
         var font = "<< " + TrueType.Replace("/FirstChar 32 /LastChar 34 /Widths [250 300 350]", metrics, StringComparison.Ordinal) + " >>";
 
-        Validate(WithFont(font)).Contains(PdfValidationRuleIds.FontWidthsMismatch).Should().BeFalse();
+        Validate(WithFont(font)).Contains(PdfValidationRuleId.FontWidthsMismatch).Should().BeFalse();
     }
 
     [Fact]
@@ -114,7 +114,7 @@ public class FontRuleTests
         var descriptor = Descriptor.Replace("/FontName /ABCDEF+Lato", "/FontName " + fontName, StringComparison.Ordinal);
         descriptor = entries.Contains("/Type3", StringComparison.Ordinal) ? descriptor.Replace(" /FontFile2 9 0 R", string.Empty, StringComparison.Ordinal) : descriptor;
 
-        Validate(WithFont("<< " + entries + " >>", descriptor)).Contains(PdfValidationRuleIds.FontDescriptorMismatch).Should().BeFalse();
+        Validate(WithFont("<< " + entries + " >>", descriptor)).Contains(PdfValidationRuleId.FontDescriptorMismatch).Should().BeFalse();
     }
 
     [Theory]
@@ -127,7 +127,7 @@ public class FontRuleTests
         // and may be none (Table 114).
         var font = "<< " + TrueType.Replace("/Encoding /WinAnsiEncoding", encoding, StringComparison.Ordinal) + " >>";
 
-        Validate(WithFont(font)).Contains(PdfValidationRuleIds.FontEncodingInvalid).Should().BeFalse();
+        Validate(WithFont(font)).Contains(PdfValidationRuleId.FontEncodingInvalid).Should().BeFalse();
     }
 
     [Theory]
@@ -178,7 +178,7 @@ public class FontRuleTests
     {
         var report = Validate(WithFont("<< " + entries + " >>", Descriptor.Replace(" /FontFile2 9 0 R", string.Empty, StringComparison.Ordinal)));
 
-        report.Contains(PdfValidationRuleIds.FontNotEmbedded).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.FontNotEmbedded).Should().BeFalse();
     }
 
     [Fact]
@@ -206,7 +206,7 @@ public class FontRuleTests
     {
         var font = "<< " + TrueType.Replace("/Encoding /WinAnsiEncoding", encoding, StringComparison.Ordinal) + " >>";
 
-        Validate(WithFont(font, descriptor)).Contains(PdfValidationRuleIds.FontUnicodeUnmapped).Should().BeFalse();
+        Validate(WithFont(font, descriptor)).Contains(PdfValidationRuleId.FontUnicodeUnmapped).Should().BeFalse();
     }
 
     [Theory]
@@ -215,7 +215,7 @@ public class FontRuleTests
     [InlineData("/Encoding /UniJIS-UTF16-H", "/Registry (Adobe) /Ordering (Identity) /Supplement 0", false)]
     public void A_type_0_font_maps_by_a_predefined_cmap_or_an_adobe_collection(string encoding, string info, bool unmapped)
     {
-        Validate(WithFont(Composite(encoding, info))).Contains(PdfValidationRuleIds.FontUnicodeUnmapped).Should().Be(unmapped);
+        Validate(WithFont(Composite(encoding, info))).Contains(PdfValidationRuleId.FontUnicodeUnmapped).Should().Be(unmapped);
     }
 
     [Fact]
@@ -244,7 +244,7 @@ public class FontRuleTests
 
         file.Table(24, rows, "/Size 24 /Root 1 0 R");
 
-        Validate(file.Bytes).Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.FontSubtypeInvalid)
+        Validate(file.Bytes).Findings.Where(finding => finding.RuleId == PdfValidationRuleId.FontSubtypeInvalid)
             .Select(finding => finding.Location.Object!.Value.Number).Should().Equal(20, 21, 22, 23);
     }
 
@@ -295,7 +295,7 @@ public class FontRuleTests
 
         file.Table(300, rows, "/Size 300 /Root 1 0 R");
 
-        var findings = Validate(file.Bytes).Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.FontSubtypeInvalid).ToList();
+        var findings = Validate(file.Bytes).Findings.Where(finding => finding.RuleId == PdfValidationRuleId.FontSubtypeInvalid).ToList();
 
         findings.Should().HaveCount(51);
         findings.Take(1).Select(finding => finding.Location.Object).Should().Equal(new PdfObjectId(9));
@@ -418,7 +418,7 @@ public class FontRuleTests
 
         var report = Validate(file.Bytes);
 
-        report.Contains(PdfValidationRuleIds.FontSubtypeInvalid).Should().BeFalse(string.Join("; ", report.Findings));
+        report.Contains(PdfValidationRuleId.FontSubtypeInvalid).Should().BeFalse(string.Join("; ", report.Findings));
         Single(report, PdfValidationRuleIds.FontMetricsMissing).Message.Should().StartWith("The font /T written in object 3 0 lacks /FirstChar");
     }
 
@@ -464,12 +464,12 @@ public class FontRuleTests
         "<< /Type /Font /Subtype /Type0 /BaseFont /Lato " + encoding + " /DescendantFonts [<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Lato /CIDSystemInfo << " + info + " >> /FontDescriptor 6 0 R >>] >>";
 
     private static IEnumerable<PdfValidationFinding> Fonts(PdfValidationReport report) =>
-        report.Findings.Where(finding => finding.RuleId.StartsWith("font.", StringComparison.Ordinal));
+        report.Findings.Where(finding => finding.RuleId.Value.StartsWith("font.", StringComparison.Ordinal));
 
     private static PdfValidationFinding Single(PdfValidationReport report, string ruleId)
     {
-        report.Findings.Where(finding => finding.RuleId == ruleId).Should().ContainSingle(string.Join("; ", report.Findings));
-        return report.Findings.Single(finding => finding.RuleId == ruleId);
+        report.Findings.Where(finding => finding.RuleId.Value == ruleId).Should().ContainSingle(string.Join("; ", report.Findings));
+        return report.Findings.Single(finding => finding.RuleId.Value == ruleId);
     }
 
     private static PdfValidationReport Validate(byte[] file)

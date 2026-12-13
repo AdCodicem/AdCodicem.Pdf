@@ -3,7 +3,7 @@ using AdCodicem.Pdf.Documents;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.SignatureRevisionPartiallyCovered"/>: a signature covers a revision whole.
+/// <see cref="PdfValidationRuleId.SignatureRevisionPartiallyCovered"/>: a signature covers a revision whole.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -20,7 +20,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 internal sealed class SignatureRevisionPartiallyCoveredRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.SignatureRevisionPartiallyCovered;
+    public PdfValidationRuleId Id => PdfValidationRuleId.SignatureRevisionPartiallyCovered;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Warning;

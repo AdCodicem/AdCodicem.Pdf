@@ -4,7 +4,7 @@ using AdCodicem.Pdf.IO.XRef;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.XRefChainLoop"/>: the chain of cross-reference sections ends, each <c>/Prev</c>
+/// <see cref="PdfValidationRuleId.XRefChainLoop"/>: the chain of cross-reference sections ends, each <c>/Prev</c>
 /// naming an older section.
 /// </summary>
 /// <remarks>
@@ -16,7 +16,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 internal sealed class ChainLoopRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.XRefChainLoop;
+    public PdfValidationRuleId Id => PdfValidationRuleId.XRefChainLoop;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Error;

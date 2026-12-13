@@ -5,7 +5,7 @@ using AdCodicem.Pdf.IO.XRef;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.XRefSectionNotFound"/>: each cross-reference section a <c>/Prev</c> or an
+/// <see cref="PdfValidationRuleId.XRefSectionNotFound"/>: each cross-reference section a <c>/Prev</c> or an
 /// <c>/XRefStm</c> names is where it is named.
 /// </summary>
 /// <remarks>
@@ -13,12 +13,12 @@ namespace AdCodicem.Pdf.Validation.Rules;
 /// something that is not an offset, as tiff2pdf's <c>/Prev 576066 0 R</c> — leaves the objects only it indexes out
 /// of the index, to be found by rebuilding it, after which the reader cannot vouch that it reads what was written:
 /// an error (ADR 45). The section
-/// <c>startxref</c> names is <see cref="PdfValidationRuleIds.FileStartXRefWrong"/>'s.
+/// <c>startxref</c> names is <see cref="PdfValidationRuleId.FileStartXRefWrong"/>'s.
 /// </remarks>
 internal sealed class SectionNotFoundRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.XRefSectionNotFound;
+    public PdfValidationRuleId Id => PdfValidationRuleId.XRefSectionNotFound;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Error;

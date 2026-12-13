@@ -2,7 +2,7 @@ namespace AdCodicem.Pdf.IO.XRef;
 
 /// <summary>
 /// Whether the reader vouches for the header it takes for an entry, and, where it does not, why
-/// (<see cref="Validation.PdfValidationRuleIds.XRefEntryUnconfirmed"/>).
+/// (<see cref="Validation.PdfValidationRuleId.XRefEntryUnconfirmed"/>).
 /// </summary>
 internal enum HeaderConfirmation : byte
 {

@@ -2119,7 +2119,7 @@ internal sealed partial class PdfFileReader
     /// Such an object is read as the section where the chain names it, as #263 settled, and is the section when it reads as
     /// one. When it does not, it holds no section, as at a place the section may have been moved to, where such an object is
     /// no section at all, rather than a cross-reference stream that cannot be read: where <c>startxref</c> names it too, which
-    /// <see cref="Validation.PdfValidationRuleIds.FileStartXRefWrong"/> then judges. One that gives no <c>/Type</c> stays a
+    /// <see cref="Validation.PdfValidationRuleId.FileStartXRefWrong"/> then judges. One that gives no <c>/Type</c> stays a
     /// cross-reference stream that cannot be read, as untyped streams are read as sections; one a guard cut a value of is the
     /// guard's (ADR 34).
     /// </remarks>

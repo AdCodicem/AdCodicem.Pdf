@@ -12,18 +12,16 @@ public sealed record PdfValidationFinding
     /// Initializes a finding, as a rule reports one: a caller's test builds with it the report a substitute of
     /// <see cref="IPdfValidator"/> returns (ADR 64).
     /// </summary>
-    /// <param name="ruleId">The identifier of the rule that found it, one of <see cref="PdfValidationRuleIds"/>.</param>
+    /// <param name="ruleId">The identifier of the rule that found it, one of <see cref="PdfValidationRuleId"/>.</param>
     /// <param name="severity">How wrong it says the document is.</param>
     /// <param name="location">Where in the document it applies; the default value for the document as a whole.</param>
     /// <param name="message">What is wrong, for people.</param>
     /// <param name="remedy">What would put it right, or null when there is nothing to put right.</param>
-    /// <exception cref="ArgumentException"><paramref name="ruleId"/> is null or empty.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="message"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="severity"/> is not one of <see cref="PdfValidationSeverity"/>.</exception>
     public PdfValidationFinding(
-        string ruleId, PdfValidationSeverity severity, PdfValidationLocation location, string message, string? remedy = null)
+        PdfValidationRuleId ruleId, PdfValidationSeverity severity, PdfValidationLocation location, string message, string? remedy = null)
     {
-        ArgumentException.ThrowIfNullOrEmpty(ruleId);
         ArgumentNullException.ThrowIfNull(message);
 
         if (severity is < PdfValidationSeverity.Information or > PdfValidationSeverity.Error)
@@ -39,10 +37,10 @@ public sealed record PdfValidationFinding
     }
 
     /// <summary>
-    /// Gets the identifier of the rule that found it, one of <see cref="PdfValidationRuleIds"/>: stable, and
+    /// Gets the identifier of the rule that found it, one of <see cref="PdfValidationRuleId"/>: stable, and
     /// part of the public contract.
     /// </summary>
-    public string RuleId { get; }
+    public PdfValidationRuleId RuleId { get; }
 
     /// <summary>Gets how wrong the finding says the document is. A rule always reports at the same severity.</summary>
     public PdfValidationSeverity Severity { get; }

@@ -1,7 +1,7 @@
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.PageTreeCountMismatch"/>: each node of the page tree gives, as <c>/Count</c>, the number of pages below it.
+/// <see cref="PdfValidationRuleId.PageTreeCountMismatch"/>: each node of the page tree gives, as <c>/Count</c>, the number of pages below it.
 /// </summary>
 /// <remarks>
 /// ISO 32000-1 (Table 29) requires <c>/Count</c>, the number of leaves below the node. The reader counts the pages
@@ -13,7 +13,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 internal sealed class PageTreeCountMismatchRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.PageTreeCountMismatch;
+    public PdfValidationRuleId Id => PdfValidationRuleId.PageTreeCountMismatch;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Warning;

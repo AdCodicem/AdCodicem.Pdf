@@ -394,7 +394,7 @@ public class WindowEdgeTests
         section.Fault.Should().Be("its dictionary is not followed by stream data").And.Be(whole.Reader.Structure.Sections.Single().Fault);
         document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCode.TrailerRootRecovered);
         document.Catalog.Required().IsOfType(PdfName.Catalog).Should().BeTrue();
-        new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.FileRootInvalid).Should().BeFalse();
+        new PdfValidator().Validate(document).Contains(PdfValidationRuleId.FileRootInvalid).Should().BeFalse();
     }
 
     [Theory]
@@ -426,7 +426,7 @@ public class WindowEdgeTests
         document.Trailer.GetRaw(PdfName.Root).Should().BeOfType<PdfReference>().Which.Id.Should().Be(new PdfObjectId(1));
         document.Diagnostics.Should().BeEmpty();
         document.WasRepaired.Should().BeFalse();
-        new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.FileTrailerMalformed).Should().BeFalse();
+        new PdfValidator().Validate(document).Contains(PdfValidationRuleId.FileTrailerMalformed).Should().BeFalse();
     }
 
     [Fact]
@@ -2659,7 +2659,7 @@ public class WindowEdgeTests
             length,
             reported.Code + ":" + message[(colon + 1)..],
             document.Reader.IsEndObjMissing(ObjectNumber, out _),
-            new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.ObjectEndObjMissing));
+            new PdfValidator().Validate(document).Contains(PdfValidationRuleId.ObjectEndObjMissing));
     }
 
     /// <summary>
