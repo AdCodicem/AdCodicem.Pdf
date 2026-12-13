@@ -522,7 +522,7 @@ internal sealed partial class PdfFileReader
                 }
 
                 _diagnostics.RecordRepair(
-                    PdfDiagnosticCodes.XRefOffsetAdjusted,
+                    PdfDiagnosticCode.XRefOffsetAdjusted,
                     string.Create(
                         CultureInfo.InvariantCulture,
                         $"The cross-reference section {section.NamedBy} names at offset {absolute} was found {CountText.Distance(candidate - absolute, "it")}."),

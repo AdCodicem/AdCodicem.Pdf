@@ -137,7 +137,7 @@ public sealed class XmpPacketTests
 
         var result = document.Save(new MemoryStream(), new PdfSaveOptions { Version = PdfOutputVersion.Pdf20 });
 
-        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataNotMoved).Should().BeFalse("only the dates, which PDF 2.0 keeps, were in /Info");
+        result.Diagnostics.Contains(PdfDiagnosticCode.WriteMetadataNotMoved).Should().BeFalse("only the dates, which PDF 2.0 keeps, were in /Info");
     }
 
     [Fact]
@@ -154,7 +154,7 @@ public sealed class XmpPacketTests
 
         var result = document.Save(new MemoryStream(), new PdfSaveOptions { Version = PdfOutputVersion.Pdf20 });
 
-        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteMetadataNotMoved)
+        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteMetadataNotMoved)
             .Which.Message.Should().Contain("its data does not decode whole");
     }
 

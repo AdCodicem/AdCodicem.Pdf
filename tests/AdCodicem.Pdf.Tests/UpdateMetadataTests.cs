@@ -30,7 +30,7 @@ public sealed class UpdateMetadataTests
 
         var (result, output) = Save(document, Incremental);
 
-        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataSynchronized).Should().BeTrue();
+        result.Diagnostics.Contains(PdfDiagnosticCode.WriteMetadataSynchronized).Should().BeTrue();
         var tail = Tail(output, input);
         tail.Should().Contain("5 0 obj").And.NotContain("1 0 obj", "the catalog names the packet already");
         using var updated = new PdfReader().Open(output);
@@ -63,7 +63,7 @@ public sealed class UpdateMetadataTests
 
         var (result, output) = Save(document, Incremental);
 
-        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataSynchronized).Should().BeTrue();
+        result.Diagnostics.Contains(PdfDiagnosticCode.WriteMetadataSynchronized).Should().BeTrue();
         using var updated = new PdfReader().Open(output);
         updated.Info.GetText(Title).Should().Be("Q");
         updated.Trailer.GetRaw(PdfName.Info).Should().BeOfType<PdfReference>().Which.Id.Should().Be(new PdfObjectId(6), "the file's /Info, which another value may share, is not written over");
@@ -96,7 +96,7 @@ public sealed class UpdateMetadataTests
 
         var (result, output) = Save(document, Incremental);
 
-        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteMetadataConflict)
+        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteMetadataConflict)
             .Which.Message.Should().StartWith("/Title differs from dc:title, both changed");
         var tail = Tail(output, input);
         Occurrences(tail, "4 0 obj").Should().Be(1, "the /Info the caller set is written once, as the plan's");
@@ -113,7 +113,7 @@ public sealed class UpdateMetadataTests
         var (result, output) = Save(document, Pdf20);
 
         result.Version.Should().Be(PdfVersion.Pdf20);
-        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataMovedToXmp).Should().BeTrue();
+        result.Diagnostics.Contains(PdfDiagnosticCode.WriteMetadataMovedToXmp).Should().BeTrue();
         using var updated = new PdfReader().Open(output);
         updated.Version.Should().Be(PdfVersion.Pdf20);
         updated.Info!.ContainsKey(Title).Should().BeFalse();
@@ -293,7 +293,7 @@ public sealed class UpdateMetadataTests
 
         var (result, output) = Save(document, Incremental);
 
-        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteMetadataNotMoved)
+        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteMetadataNotMoved)
             .Which.Message.Should().Contain("names no catalog object");
         using var updated = new PdfReader().Open(output);
         updated.Info.GetText(Title).Should().Be("U");

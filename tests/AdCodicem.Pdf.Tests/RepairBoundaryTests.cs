@@ -253,7 +253,7 @@ public sealed class RepairBoundaryTests
         var conservative = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), new MemoryStream(), cancellationToken: Token);
         var rebuild = Rebuild.Apply(Rebuild.Analyze(document, cancellationToken: Token), new MemoryStream(), cancellationToken: Token);
 
-        document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.ObjectRedefined);
+        document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCode.ObjectRedefined);
         conservative.Losses.Should().NotContain(loss => loss.Kind == PdfRepairLossKind.Definition, "the copied bytes keep both definitions");
         rebuild.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.Definition, "the rewrite writes the one the reader kept");
     }
@@ -347,8 +347,8 @@ public sealed class RepairBoundaryTests
         {
             var monitor = default(OperationMonitor);
             var accounting = LossAccounting.Before(sound, Conservative.Analyze(sound, cancellationToken: Token), rebuild: false, ref monitor);
-            sound.Diagnostics.RecordRepair(PdfDiagnosticCodes.StreamTruncated, "Cut.", 40);
-            sound.Diagnostics.RecordRepair(PdfDiagnosticCodes.SyntaxTruncatedObject, "Cut somewhere.");
+            sound.Diagnostics.RecordRepair(PdfDiagnosticCode.StreamTruncated, "Cut.", 40);
+            sound.Diagnostics.RecordRepair(PdfDiagnosticCode.SyntaxTruncatedObject, "Cut somewhere.");
 
             var losses = accounting.After(sound, [], 0, new PdfDiagnostics());
 
@@ -364,8 +364,8 @@ public sealed class RepairBoundaryTests
         using var cut = new PdfReader().Open(Encoding.Latin1.GetBytes(text[..text.LastIndexOf("Tj ET", StringComparison.Ordinal)]));
         var walked = default(OperationMonitor);
         var reckoned = LossAccounting.Before(cut, Conservative.Analyze(cut, cancellationToken: Token), rebuild: false, ref walked);
-        var first = cut.Diagnostics.First(diagnostic => diagnostic.Code == PdfDiagnosticCodes.StreamTruncated);
-        cut.Diagnostics.RecordRepair(PdfDiagnosticCodes.StreamTruncated, "Cut again.", first.Position);
+        var first = cut.Diagnostics.First(diagnostic => diagnostic.Code == PdfDiagnosticCode.StreamTruncated);
+        cut.Diagnostics.RecordRepair(PdfDiagnosticCode.StreamTruncated, "Cut again.", first.Position);
 
         reckoned.After(cut, [], 0, new PdfDiagnostics()).Should().HaveCount(2)
             .And.OnlyContain(loss => loss.Kind == PdfRepairLossKind.StreamData && loss.PageIndex == 0);

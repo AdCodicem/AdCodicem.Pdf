@@ -5,83 +5,200 @@ namespace AdCodicem.Pdf.Diagnostics
 {
     public readonly struct PdfDiagnostic : System.IEquatable<AdCodicem.Pdf.Diagnostics.PdfDiagnostic>
     {
-        public PdfDiagnostic(AdCodicem.Pdf.Diagnostics.PdfDiagnosticSeverity Severity, string Code, string Message, long Position = -1) { }
-        public string Code { get; init; }
+        public PdfDiagnostic(AdCodicem.Pdf.Diagnostics.PdfDiagnosticSeverity Severity, AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode Code, string Message, long Position = -1) { }
+        public AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode Code { get; init; }
         public string Message { get; init; }
         public long Position { get; init; }
         public AdCodicem.Pdf.Diagnostics.PdfDiagnosticSeverity Severity { get; init; }
         public override int GetHashCode() { }
         public override string ToString() { }
     }
-    public static class PdfDiagnosticCodes
+    [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<string>(Description="A diagnostic\'s code, such as xref.rebuilt.", MaxLength=64, Unicode=false)]
+    [System.ComponentModel.TypeConverter(typeof(AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.ValueTypeConverter))]
+    [System.Text.Json.Serialization.JsonConverter(typeof(AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.ValueJsonConverter))]
+    public readonly struct PdfDiagnosticCode : AdCodicem.ValueObjects.IValueObject, AdCodicem.ValueObjects.IValueObjectValidator<string>, AdCodicem.ValueObjects.IValueObject<string>, AdCodicem.ValueObjects.IValueObject<AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode, string>, System.IComparable, System.IComparable<AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode>, System.IEquatable<AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode>, System.IFormattable, System.IParsable<AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode>, System.ISpanFormattable, System.ISpanParsable<AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode>
     {
-        public const string FilterChecksumMismatch = "filter.checksum-mismatch";
-        public const string FilterFailed = "filter.failed";
-        public const string FilterNameAbbreviated = "filter.name-abbreviated";
-        public const string FilterParametersInvalid = "filter.parameters-invalid";
-        public const string FilterUnsupported = "filter.unsupported";
-        public const string HeaderMissing = "header.missing";
-        public const string LimitContentCheck = "limit.content-check";
-        public const string LimitDecodedStream = "limit.decoded-stream";
-        public const string LimitFilterChain = "limit.filter-chain";
-        public const string LimitIndexEntries = "limit.index-entries";
-        public const string LimitNestedLoads = "limit.nested-loads";
-        public const string LimitNestingDepth = "limit.nesting-depth";
-        public const string LimitObject = "limit.object";
-        public const string LimitObjectStreamDecodes = "limit.object-stream-decodes";
-        public const string LimitRebuildReads = "limit.rebuild-reads";
-        public const string LimitSignatureClassification = "limit.signature-classification";
-        public const string LimitStreamLength = "limit.stream-length";
-        public const string LimitTrailer = "limit.trailer";
-        public const string LimitXRefSectionCount = "limit.xref-section-count";
-        public const string LimitXRefSectionLength = "limit.xref-section-length";
-        public const string ObjectGenerationMismatch = "object.generation-mismatch";
-        public const string ObjectNumberPastIndex = "object.number-past-index";
-        public const string ObjectRedefined = "object.redefined";
-        public const string ObjectReferenceChainCut = "object.reference-chain-cut";
-        public const string ObjectStreamMemberMoved = "object-stream.member-moved";
-        public const string ObjectStreamMemberStream = "object-stream.member-stream";
-        public const string ObjectStreamUnreadable = "object-stream.unreadable";
-        public const string PagesRepeatsCut = "pages.repeats-cut";
-        public const string RevisionEndNotFound = "revision.end-not-found";
-        public const string RevisionTrailingBytes = "revision.trailing-bytes";
-        public const string RevisionUnattributedBytes = "revision.unattributed-bytes";
-        public const string StreamKeywordWhiteSpace = "stream.keyword-whitespace";
-        public const string StreamLengthInvalid = "stream.length-invalid";
-        public const string StreamSelfReference = "stream.self-reference";
-        public const string StreamTruncated = "stream.truncated";
-        public const string SyntaxHexStringInvalid = "syntax.hex-string-invalid";
-        public const string SyntaxKeyRepeated = "syntax.key-repeated";
-        public const string SyntaxNameEscapeInvalid = "syntax.name-escape-invalid";
-        public const string SyntaxNumberOutOfRange = "syntax.number-out-of-range";
-        public const string SyntaxTruncatedObject = "syntax.truncated-object";
-        public const string SyntaxUnexpectedToken = "syntax.unexpected-token";
-        public const string TrailerEncryptInvalid = "trailer.encrypt-invalid";
-        public const string TrailerEncryptLate = "trailer.encrypt-late";
-        public const string TrailerRootRecovered = "trailer.root-recovered";
-        public const string WriteCatalogVersionDropped = "write.catalog-version-dropped";
-        public const string WriteConformanceLost = "write.conformance-lost";
-        public const string WriteDanglingReference = "write.dangling-reference";
-        public const string WriteLinearizationDropped = "write.linearization-dropped";
-        public const string WriteMetadataConflict = "write.metadata-conflict";
-        public const string WriteMetadataMovedToXmp = "write.metadata-moved-to-xmp";
-        public const string WriteMetadataNotMoved = "write.metadata-not-moved";
-        public const string WriteMetadataSynchronized = "write.metadata-synchronized";
-        public const string WriteSignatureInvalidated = "write.signature-invalidated";
-        public const string WriteUnreferencedDropped = "write.unreferenced-dropped";
-        public const string WriteVersionRaised = "write.version-raised";
-        public const string WriteVersionUnknown = "write.version-unknown";
-        public const string XRefChainCycle = "xref.chain-cycle";
-        public const string XRefEntryOutOfRange = "xref.entry-out-of-range";
-        public const string XRefEntryReserved = "xref.entry-reserved";
-        public const string XRefHybridStreamLost = "xref.hybrid-stream-lost";
-        public const string XRefHybridStreamUnreached = "xref.hybrid-stream-unreached";
-        public const string XRefOffsetAdjusted = "xref.offset-adjusted";
-        public const string XRefRebuilt = "xref.rebuilt";
-        public const string XRefSectionEmpty = "xref.section-empty";
-        public const string XRefSectionMissing = "xref.section-missing";
-        public const string XRefSectionUnreadable = "xref.section-unreadable";
-        public const string XRefStreamPassedOver = "xref.stream-passed-over";
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode FilterChecksumMismatch;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode FilterFailed;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode FilterNameAbbreviated;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode FilterParametersInvalid;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode FilterUnsupported;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode HeaderMissing;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitContentCheck;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitDecodedStream;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitFilterChain;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitIndexEntries;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitNestedLoads;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitNestingDepth;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitObject;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitObjectStreamDecodes;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitRebuildReads;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitSignatureClassification;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitStreamLength;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitTrailer;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitXRefSectionCount;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitXRefSectionLength;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode ObjectGenerationMismatch;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode ObjectNumberPastIndex;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode ObjectRedefined;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode ObjectReferenceChainCut;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode ObjectStreamMemberMoved;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode ObjectStreamMemberStream;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode ObjectStreamUnreadable;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode PagesRepeatsCut;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode RevisionEndNotFound;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode RevisionTrailingBytes;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode RevisionUnattributedBytes;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode StreamKeywordWhiteSpace;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode StreamLengthInvalid;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode StreamSelfReference;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode StreamTruncated;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode SyntaxHexStringInvalid;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode SyntaxKeyRepeated;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode SyntaxNameEscapeInvalid;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode SyntaxNumberOutOfRange;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode SyntaxTruncatedObject;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode SyntaxUnexpectedToken;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode TrailerEncryptInvalid;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode TrailerEncryptLate;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode TrailerRootRecovered;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode WriteCatalogVersionDropped;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode WriteConformanceLost;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode WriteDanglingReference;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode WriteLinearizationDropped;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode WriteMetadataConflict;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode WriteMetadataMovedToXmp;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode WriteMetadataNotMoved;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode WriteMetadataSynchronized;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode WriteSignatureInvalidated;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode WriteUnreferencedDropped;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode WriteVersionRaised;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode WriteVersionUnknown;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode XRefChainCycle;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode XRefEntryOutOfRange;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode XRefEntryReserved;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode XRefHybridStreamLost;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode XRefHybridStreamUnreached;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode XRefOffsetAdjusted;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode XRefRebuilt;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode XRefSectionEmpty;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode XRefSectionMissing;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode XRefSectionUnreadable;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode XRefStreamPassedOver;
+        public string Value { get; }
+        public static System.Collections.Immutable.ImmutableArray<AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode> KnownValues { get; }
+        public static AdCodicem.ValueObjects.Metadata.ValueObjectSchema Schema { get; }
+        public int CompareTo(AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode other) { }
+        public bool Equals(AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode other) { }
+        public override bool Equals(object? obj) { }
+        public override int GetHashCode() { }
+        public override string ToString() { }
+        public string ToString(string? format, System.IFormatProvider? formatProvider) { }
+        public bool TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode Create(string value) { }
+        public static AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode CreateUnchecked(string value) { }
+        public static string Normalize(string value) { }
+        public static AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode Parse(string s) { }
+        public static AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode Parse(string s, System.IFormatProvider? provider) { }
+        public static bool TryCreate(string value, out AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode result) { }
+        public static bool TryCreate(string value, out AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, out AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode result) { }
+        public static bool TryParse(string? s, out AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode result) { }
+        public static bool TryParse(string? s, System.IFormatProvider? provider, out AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static AdCodicem.ValueObjects.ValidationResult Validate(in string value) { }
+        public static AdCodicem.ValueObjects.ValidationResult ValidateValue(in string value) { }
+        public static bool operator !=(AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode left, AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode right) { }
+        public static bool operator <(AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode left, AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode right) { }
+        public static bool operator <=(AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode left, AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode right) { }
+        public static bool operator ==(AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode left, AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode right) { }
+        public static bool operator >(AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode left, AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode right) { }
+        public static bool operator >=(AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode left, AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode right) { }
+        public sealed class ValueJsonConverter : System.Text.Json.Serialization.JsonConverter<AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode>
+        {
+            public ValueJsonConverter() { }
+            public override AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override void Write(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode value, System.Text.Json.JsonSerializerOptions options) { }
+            public override void WriteAsPropertyName(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode value, System.Text.Json.JsonSerializerOptions options) { }
+        }
+        public sealed class ValueTypeConverter : System.ComponentModel.TypeConverter
+        {
+            public ValueTypeConverter() { }
+            public override bool CanConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Type sourceType) { }
+            public override bool CanConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Type? destinationType) { }
+            public override object? ConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object value) { }
+            public override object? ConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object? value, System.Type destinationType) { }
+        }
     }
     public enum PdfDiagnosticSeverity
     {
@@ -100,11 +217,11 @@ namespace AdCodicem.Pdf.Diagnostics
         public bool HasWarnings { get; }
         public AdCodicem.Pdf.Diagnostics.PdfDiagnostic this[int index] { get; }
         public int SuppressedCount { get; }
-        public void Add(AdCodicem.Pdf.Diagnostics.PdfDiagnosticSeverity severity, string code, string message, long position = -1) { }
-        public bool Contains(string code) { }
+        public void Add(AdCodicem.Pdf.Diagnostics.PdfDiagnosticSeverity severity, AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode code, string message, long position = -1) { }
+        public bool Contains(AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode code) { }
         public AdCodicem.Pdf.Diagnostics.PdfDiagnostics.Enumerator GetEnumerator() { }
-        public void Repair(string code, string message, long position = -1) { }
-        public void Warn(string code, string message, long position = -1) { }
+        public void Repair(AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode code, string message, long position = -1) { }
+        public void Warn(AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode code, string message, long position = -1) { }
         public struct Enumerator : System.Collections.Generic.IEnumerator<AdCodicem.Pdf.Diagnostics.PdfDiagnostic>, System.Collections.IEnumerator, System.IDisposable
         {
             public AdCodicem.Pdf.Diagnostics.PdfDiagnostic Current { get; }
@@ -130,8 +247,8 @@ namespace AdCodicem.Pdf.Diagnostics
     }
     public sealed class PdfLimitExceededException : AdCodicem.Pdf.Diagnostics.PdfException
     {
-        public PdfLimitExceededException(string code, string limitName, int limit, string message, long position = -1) { }
-        public string Code { get; }
+        public PdfLimitExceededException(AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode code, string limitName, int limit, string message, long position = -1) { }
+        public AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode Code { get; }
         public int Limit { get; }
         public string LimitName { get; }
         public long Position { get; }
@@ -298,24 +415,85 @@ namespace AdCodicem.Pdf.Documents
         Never = 1,
         Generate = 2,
     }
-    public static class PdfOperationCodes
+    [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<string>(Description="The code of an operation report\'s entry, such as assembly.link-removed.", MaxLength=64, Unicode=false)]
+    [System.ComponentModel.TypeConverter(typeof(AdCodicem.Pdf.Documents.PdfOperationCode.ValueTypeConverter))]
+    [System.Text.Json.Serialization.JsonConverter(typeof(AdCodicem.Pdf.Documents.PdfOperationCode.ValueJsonConverter))]
+    public readonly struct PdfOperationCode : AdCodicem.ValueObjects.IValueObject, AdCodicem.ValueObjects.IValueObjectValidator<string>, AdCodicem.ValueObjects.IValueObject<string>, AdCodicem.ValueObjects.IValueObject<AdCodicem.Pdf.Documents.PdfOperationCode, string>, System.IComparable, System.IComparable<AdCodicem.Pdf.Documents.PdfOperationCode>, System.IEquatable<AdCodicem.Pdf.Documents.PdfOperationCode>, System.IFormattable, System.IParsable<AdCodicem.Pdf.Documents.PdfOperationCode>, System.ISpanFormattable, System.ISpanParsable<AdCodicem.Pdf.Documents.PdfOperationCode>
     {
-        public const string BlankPageWritten = "assembly.blank-page-written";
-        public const string CatalogEntryDropped = "assembly.catalog-entry-dropped";
-        public const string FieldRemoved = "assembly.field-removed";
-        public const string LinkRemoved = "assembly.link-removed";
-        public const string NamedDestinationRemoved = "assembly.named-destination-removed";
-        public const string OpenActionRemoved = "assembly.open-action-removed";
-        public const string OutlineDestinationRemoved = "assembly.outline-destination-removed";
-        public const string PageReferenceDropped = "assembly.page-reference-dropped";
-        public const string StructureContentRemoved = "assembly.structure-content-removed";
-        public const string ThreadShortened = "assembly.thread-shortened";
-        public const string WidgetRemoved = "assembly.widget-removed";
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode BlankPageWritten;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode CatalogEntryDropped;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode FieldRemoved;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode LinkRemoved;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode NamedDestinationRemoved;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode OpenActionRemoved;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode OutlineDestinationRemoved;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode PageReferenceDropped;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode StructureContentRemoved;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode ThreadShortened;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode WidgetRemoved;
+        public string Value { get; }
+        public static System.Collections.Immutable.ImmutableArray<AdCodicem.Pdf.Documents.PdfOperationCode> KnownValues { get; }
+        public static AdCodicem.ValueObjects.Metadata.ValueObjectSchema Schema { get; }
+        public int CompareTo(AdCodicem.Pdf.Documents.PdfOperationCode other) { }
+        public bool Equals(AdCodicem.Pdf.Documents.PdfOperationCode other) { }
+        public override bool Equals(object? obj) { }
+        public override int GetHashCode() { }
+        public override string ToString() { }
+        public string ToString(string? format, System.IFormatProvider? formatProvider) { }
+        public bool TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Documents.PdfOperationCode Create(string value) { }
+        public static AdCodicem.Pdf.Documents.PdfOperationCode CreateUnchecked(string value) { }
+        public static string Normalize(string value) { }
+        public static AdCodicem.Pdf.Documents.PdfOperationCode Parse(string s) { }
+        public static AdCodicem.Pdf.Documents.PdfOperationCode Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Documents.PdfOperationCode Parse(string s, System.IFormatProvider? provider) { }
+        public static bool TryCreate(string value, out AdCodicem.Pdf.Documents.PdfOperationCode result) { }
+        public static bool TryCreate(string value, out AdCodicem.Pdf.Documents.PdfOperationCode result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, out AdCodicem.Pdf.Documents.PdfOperationCode result) { }
+        public static bool TryParse(string? s, out AdCodicem.Pdf.Documents.PdfOperationCode result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Documents.PdfOperationCode result) { }
+        public static bool TryParse(string? s, System.IFormatProvider? provider, out AdCodicem.Pdf.Documents.PdfOperationCode result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Documents.PdfOperationCode result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static AdCodicem.ValueObjects.ValidationResult Validate(in string value) { }
+        public static AdCodicem.ValueObjects.ValidationResult ValidateValue(in string value) { }
+        public static bool operator !=(AdCodicem.Pdf.Documents.PdfOperationCode left, AdCodicem.Pdf.Documents.PdfOperationCode right) { }
+        public static bool operator <(AdCodicem.Pdf.Documents.PdfOperationCode left, AdCodicem.Pdf.Documents.PdfOperationCode right) { }
+        public static bool operator <=(AdCodicem.Pdf.Documents.PdfOperationCode left, AdCodicem.Pdf.Documents.PdfOperationCode right) { }
+        public static bool operator ==(AdCodicem.Pdf.Documents.PdfOperationCode left, AdCodicem.Pdf.Documents.PdfOperationCode right) { }
+        public static bool operator >(AdCodicem.Pdf.Documents.PdfOperationCode left, AdCodicem.Pdf.Documents.PdfOperationCode right) { }
+        public static bool operator >=(AdCodicem.Pdf.Documents.PdfOperationCode left, AdCodicem.Pdf.Documents.PdfOperationCode right) { }
+        public sealed class ValueJsonConverter : System.Text.Json.Serialization.JsonConverter<AdCodicem.Pdf.Documents.PdfOperationCode>
+        {
+            public ValueJsonConverter() { }
+            public override AdCodicem.Pdf.Documents.PdfOperationCode Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override AdCodicem.Pdf.Documents.PdfOperationCode ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override void Write(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Documents.PdfOperationCode value, System.Text.Json.JsonSerializerOptions options) { }
+            public override void WriteAsPropertyName(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Documents.PdfOperationCode value, System.Text.Json.JsonSerializerOptions options) { }
+        }
+        public sealed class ValueTypeConverter : System.ComponentModel.TypeConverter
+        {
+            public ValueTypeConverter() { }
+            public override bool CanConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Type sourceType) { }
+            public override bool CanConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Type? destinationType) { }
+            public override object? ConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object value) { }
+            public override object? ConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object? value, System.Type destinationType) { }
+        }
     }
     public sealed record PdfOperationEntry : System.IEquatable<AdCodicem.Pdf.Documents.PdfOperationEntry>
     {
-        public PdfOperationEntry(string Code, string Message, AdCodicem.Pdf.Documents.PdfPageIndex? PageIndex = default, AdCodicem.Pdf.Objects.PdfObjectId? ObjectId = default, int? Part = default) { }
-        public string Code { get; init; }
+        public PdfOperationEntry(AdCodicem.Pdf.Documents.PdfOperationCode Code, string Message, AdCodicem.Pdf.Documents.PdfPageIndex? PageIndex = default, AdCodicem.Pdf.Objects.PdfObjectId? ObjectId = default, int? Part = default) { }
+        public AdCodicem.Pdf.Documents.PdfOperationCode Code { get; init; }
         public string Message { get; init; }
         public AdCodicem.Pdf.Objects.PdfObjectId? ObjectId { get; init; }
         public AdCodicem.Pdf.Documents.PdfPageIndex? PageIndex { get; init; }
@@ -327,8 +505,8 @@ namespace AdCodicem.Pdf.Documents
         public PdfOperationReport(System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Documents.PdfOperationEntry> entries) { }
         public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Documents.PdfOperationEntry> Entries { get; }
         public bool IsEmpty { get; }
-        public bool Contains(string code) { }
-        public int Count(string code) { }
+        public bool Contains(AdCodicem.Pdf.Documents.PdfOperationCode code) { }
+        public int Count(AdCodicem.Pdf.Documents.PdfOperationCode code) { }
     }
     public enum PdfOutputVersion
     {
@@ -1211,7 +1389,7 @@ namespace AdCodicem.Pdf.Validation
     }
 }
 // The public methods the compiler generates, which the lines above leave out:
-// AdCodicem.Pdf.Diagnostics.PdfDiagnostic.Deconstruct(out AdCodicem.Pdf.Diagnostics.PdfDiagnosticSeverity Severity, out System.String Code, out System.String Message, out System.Int64 Position) : System.Void
+// AdCodicem.Pdf.Diagnostics.PdfDiagnostic.Deconstruct(out AdCodicem.Pdf.Diagnostics.PdfDiagnosticSeverity Severity, out AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode Code, out System.String Message, out System.Int64 Position) : System.Void
 // AdCodicem.Pdf.Diagnostics.PdfDiagnostic.Equals(AdCodicem.Pdf.Diagnostics.PdfDiagnostic other) : System.Boolean
 // AdCodicem.Pdf.Diagnostics.PdfDiagnostic.Equals(System.Object obj) : System.Boolean
 // AdCodicem.Pdf.Diagnostics.PdfDiagnostic.op_Equality(AdCodicem.Pdf.Diagnostics.PdfDiagnostic left, AdCodicem.Pdf.Diagnostics.PdfDiagnostic right) : System.Boolean
@@ -1223,7 +1401,7 @@ namespace AdCodicem.Pdf.Validation
 // AdCodicem.Pdf.Documents.PdfFileRange.ToString() : System.String
 // AdCodicem.Pdf.Documents.PdfFileRange.op_Equality(AdCodicem.Pdf.Documents.PdfFileRange left, AdCodicem.Pdf.Documents.PdfFileRange right) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfFileRange.op_Inequality(AdCodicem.Pdf.Documents.PdfFileRange left, AdCodicem.Pdf.Documents.PdfFileRange right) : System.Boolean
-// AdCodicem.Pdf.Documents.PdfOperationEntry.Deconstruct(out System.String Code, out System.String Message, out System.Nullable<AdCodicem.Pdf.Documents.PdfPageIndex> PageIndex, out System.Nullable<AdCodicem.Pdf.Objects.PdfObjectId> ObjectId, out System.Nullable<System.Int32> Part) : System.Void
+// AdCodicem.Pdf.Documents.PdfOperationEntry.Deconstruct(out AdCodicem.Pdf.Documents.PdfOperationCode Code, out System.String Message, out System.Nullable<AdCodicem.Pdf.Documents.PdfPageIndex> PageIndex, out System.Nullable<AdCodicem.Pdf.Objects.PdfObjectId> ObjectId, out System.Nullable<System.Int32> Part) : System.Void
 // AdCodicem.Pdf.Documents.PdfOperationEntry.Equals(AdCodicem.Pdf.Documents.PdfOperationEntry other) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfOperationEntry.Equals(System.Object obj) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfOperationEntry.GetHashCode() : System.Int32

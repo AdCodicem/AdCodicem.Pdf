@@ -179,7 +179,7 @@ public sealed class RevisionCompareTests
         diff.Changed.Should().BeEmpty();
 
         // What the views repaired of their reading is their own.
-        document.Diagnostics.Should().NotContain(d => d.Code == Diagnostics.PdfDiagnosticCodes.XRefOffsetAdjusted);
+        document.Diagnostics.Should().NotContain(d => d.Code == Diagnostics.PdfDiagnosticCode.XRefOffsetAdjusted);
     }
 
     [Fact]
@@ -196,7 +196,7 @@ public sealed class RevisionCompareTests
         var history = document.GetRevisions();
 
         history.Compare(history.Revisions[0], history.Revisions[1]).Changed.Should().Equal(new PdfObjectId(4, 0));
-        document.Diagnostics.Should().Contain(d => d.Code == Diagnostics.PdfDiagnosticCodes.LimitDecodedStream);
+        document.Diagnostics.Should().Contain(d => d.Code == Diagnostics.PdfDiagnosticCode.LimitDecodedStream);
     }
 
     [Fact]
@@ -251,9 +251,9 @@ public sealed class RevisionCompareTests
         diff.Changed.Should().Equal(new PdfObjectId(4, 0));
 
         // Each view's guard is reported where it cut, once however often the comparison runs.
-        document.Diagnostics.Where(d => d.Code == Diagnostics.PdfDiagnosticCodes.LimitStreamLength).Select(d => d.Position).Distinct().Should().HaveCount(2);
+        document.Diagnostics.Where(d => d.Code == Diagnostics.PdfDiagnosticCode.LimitStreamLength).Select(d => d.Position).Distinct().Should().HaveCount(2);
         history.Compare(history.Revisions[0], history.Revisions[1]).Changed.Should().Equal(new PdfObjectId(4, 0));
-        document.Diagnostics.Count(d => d.Code == Diagnostics.PdfDiagnosticCodes.LimitStreamLength).Should().Be(2);
+        document.Diagnostics.Count(d => d.Code == Diagnostics.PdfDiagnosticCode.LimitStreamLength).Should().Be(2);
     }
 
     [Theory]

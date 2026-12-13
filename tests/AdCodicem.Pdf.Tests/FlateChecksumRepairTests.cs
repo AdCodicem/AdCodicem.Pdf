@@ -54,7 +54,7 @@ public class FlateChecksumRepairTests
         decoded.ToArray().Should().Equal(plain);
         var report = diagnostics.Should().ContainSingle().Which;
         report.Severity.Should().Be(PdfDiagnosticSeverity.Repair);
-        report.Code.Should().Be(PdfDiagnosticCodes.FilterChecksumMismatch);
+        report.Code.Should().Be(PdfDiagnosticCode.FilterChecksumMismatch);
         report.Message.Should().Be(
             "A Flate stream's checksum disagreed with its data, and agrees once " +
             string.Format(CultureInfo.InvariantCulture, edit, at, damaged.Length) + ", " +
@@ -83,7 +83,7 @@ public class FlateChecksumRepairTests
             var decoded = Decode(Replaced(compressed, i, 0x0A), diagnostics);
             var codes = diagnostics.Select(d => d.Code).ToArray();
 
-            if (codes.SequenceEqual([PdfDiagnosticCodes.FilterChecksumMismatch]))
+            if (codes.SequenceEqual([PdfDiagnosticCode.FilterChecksumMismatch]))
             {
                 repaired += diagnostics.Single().Severity == PdfDiagnosticSeverity.Repair && decoded.Span.SequenceEqual(plain) ? 1 : 0;
                 failures.AddRange(diagnostics.Single().Severity == PdfDiagnosticSeverity.Repair ? [] : [$"byte {i}: {diagnostics.Single().Message}"]);
@@ -113,7 +113,7 @@ public class FlateChecksumRepairTests
 
         kept.Length.Should().BeLessThan(plain.Length);
         bounded.Should().ContainSingle().Which.Should().Match<PdfDiagnostic>(d =>
-            d.Code == PdfDiagnosticCodes.FilterChecksumMismatch && d.Severity == PdfDiagnosticSeverity.Warning);
+            d.Code == PdfDiagnosticCode.FilterChecksumMismatch && d.Severity == PdfDiagnosticSeverity.Warning);
         repaired.ToArray().Should().Equal(plain);
         whole.Should().ContainSingle().Which.Severity.Should().Be(PdfDiagnosticSeverity.Repair);
     }
@@ -254,9 +254,9 @@ public class FlateChecksumRepairTests
         Decode(wrong, disagreeing).ToArray().Should().Equal(plain);
 
         agreeing.Should().ContainSingle().Which.Should().Match<PdfDiagnostic>(d =>
-            d.Severity == PdfDiagnosticSeverity.Repair && d.Code == PdfDiagnosticCodes.FilterFailed && d.Message == ChecksumPartial);
+            d.Severity == PdfDiagnosticSeverity.Repair && d.Code == PdfDiagnosticCode.FilterFailed && d.Message == ChecksumPartial);
         disagreeing.Should().ContainSingle().Which.Should().Match<PdfDiagnostic>(d =>
-            d.Severity == PdfDiagnosticSeverity.Warning && d.Code == PdfDiagnosticCodes.FilterChecksumMismatch);
+            d.Severity == PdfDiagnosticSeverity.Warning && d.Code == PdfDiagnosticCode.FilterChecksumMismatch);
     }
 
     [Fact]
@@ -274,7 +274,7 @@ public class FlateChecksumRepairTests
         decoded.Length.Should().Be(84);
         Adler32.Update(Adler32.Initial, decoded.Span).Should().Be(0x8C300F1Au);
         diagnostics.Should().ContainSingle().Which.Should().Match<PdfDiagnostic>(d =>
-            d.Severity == PdfDiagnosticSeverity.Repair && d.Code == PdfDiagnosticCodes.FilterFailed && d.Message == ChecksumPartial);
+            d.Severity == PdfDiagnosticSeverity.Repair && d.Code == PdfDiagnosticCode.FilterFailed && d.Message == ChecksumPartial);
     }
 
     /// <summary>
@@ -313,7 +313,7 @@ public class FlateChecksumRepairTests
 
         data.Length.Should().Be(decoded);
         diagnostics.Should().ContainSingle().Which.Should().Match<PdfDiagnostic>(d =>
-            d.Severity == PdfDiagnosticSeverity.Repair && d.Code == PdfDiagnosticCodes.FilterChecksumMismatch &&
+            d.Severity == PdfDiagnosticSeverity.Repair && d.Code == PdfDiagnosticCode.FilterChecksumMismatch &&
             d.Message == $"A Flate stream's checksum disagreed with its data, and agrees once a carriage return is inserted before the line feed at byte {at} of its {encoded}, undoing a conversion of its line endings; the {decoded} bytes it then decodes to were kept.");
     }
 
@@ -355,8 +355,8 @@ public class FlateChecksumRepairTests
                 {
                     var kind = report switch
                     {
-                        { Code: PdfDiagnosticCodes.FilterChecksumMismatch, Severity: PdfDiagnosticSeverity.Repair } => "repaired",
-                        { Code: PdfDiagnosticCodes.FilterChecksumMismatch } => "disagreeing",
+                        { Code.Value: PdfDiagnosticCodes.FilterChecksumMismatch, Severity: PdfDiagnosticSeverity.Repair } => "repaired",
+                        { Code.Value: PdfDiagnosticCodes.FilterChecksumMismatch } => "disagreeing",
                         _ when report.Message == ChecksumPartial => "partial",
                         _ => null,
                     };
@@ -410,7 +410,7 @@ public class FlateChecksumRepairTests
         var data = document.GetObject(new PdfObjectId(number)).AsStream().Required().Decode(diagnostics);
 
         data.Length.Should().Be(decoded);
-        diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.FilterChecksumMismatch || d.Message.Contains("checksum", StringComparison.Ordinal))
+        diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCode.FilterChecksumMismatch || d.Message.Contains("checksum", StringComparison.Ordinal))
             .Which.Should().Match<PdfDiagnostic>(d => d.Severity == PdfDiagnosticSeverity.Repair && d.Message.Contains(message, StringComparison.Ordinal));
     }
 

@@ -35,7 +35,7 @@ public sealed class PdfStream : PdfObject
     /// by nothing: a document held in memory lends them where they lie — a view of that memory, which keeps it alive and
     /// changes as it does —, and any other source is read again. No more than
     /// <see cref="Documents.PdfReaderLimits.MaxStreamLength"/> bytes are read: past it, what lies within it comes back, and
-    /// <see cref="Diagnostics.PdfDiagnosticCodes.LimitStreamLength"/> is reported once for the stream. A stream built over
+    /// <see cref="Diagnostics.PdfDiagnosticCode.LimitStreamLength"/> is reported once for the stream. A stream built over
     /// bytes in memory gives them back as they are.
     /// </remarks>
     /// <exception cref="ObjectDisposedException">The stream's document is disposed.</exception>

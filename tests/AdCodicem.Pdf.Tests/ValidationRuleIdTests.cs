@@ -25,7 +25,7 @@ public partial class ValidationRuleIdTests
     [MemberData(nameof(RuleIds))]
     public void A_rule_identifier_is_never_a_reader_diagnostic_code(string ruleId)
     {
-        Constants(typeof(PdfDiagnosticCodes)).Should().NotContain(ruleId, "findings and diagnostics are different things");
+        PdfDiagnosticCode.KnownValues.Select(code => code.Value).Should().NotContain(ruleId, "findings and diagnostics are different things");
     }
 
     [Fact]
@@ -76,7 +76,7 @@ public partial class ValidationRuleIdTests
     }
 
     private static List<string> Constants(Type type) =>
-        [.. type.GetFields(BindingFlags.Public | BindingFlags.Static)
+        [.. type.GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)
             .Where(field => field.IsLiteral && field.FieldType == typeof(string))
             .Select(field => (string)field.GetRawConstantValue()!)];
 

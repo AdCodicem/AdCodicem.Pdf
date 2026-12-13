@@ -22,7 +22,7 @@ internal sealed partial class PdfFileReader
     /// is decided. Where it did not, every object the rebuild defines is asked about, and the cross-reference streams the
     /// rebuild's scan found are read, newest first in the order of the file, the newest
     /// <see cref="PdfReaderLimits.MaxXRefSectionCount"/> of them — where the reading would go on past them, the guard reports
-    /// <see cref="PdfDiagnosticCodes.LimitXRefSectionCount"/> at the newest stream it leaves out —; a classic table the scan found has no start it records,
+    /// <see cref="PdfDiagnosticCode.LimitXRefSectionCount"/> at the newest stream it leaves out —; a classic table the scan found has no start it records,
     /// and frees nothing. A table is lexed as the revision history lexes one (<see cref="RevisionDefinitions.ReadTableRows"/>),
     /// within <see cref="PdfReaderLimits.MaxXRefSectionLength"/>; a stream is the object the rebuilt index serves where the
     /// section lies, read as any object is, its data decoded apart, reporting nothing and throwing at no guard

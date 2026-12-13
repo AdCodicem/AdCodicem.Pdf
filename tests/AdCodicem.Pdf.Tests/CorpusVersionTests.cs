@@ -64,8 +64,8 @@ public sealed class CorpusVersionTests
                 _ => Declared(original),
             };
             PdfVersionRequirements.Format(Math.Max(asked, needed)).Should().Be(result.Version.Value, $"{entry.Name} is written in the later of {PdfVersionRequirements.Format(asked)} and the {PdfVersionRequirements.Format(needed)} it needs");
-            result.Diagnostics.Contains(PdfDiagnosticCodes.WriteVersionRaised).Should().Be(needed > asked, $"a raise of {entry.Name} is reported exactly when there is one");
-            result.Diagnostics.Contains(PdfDiagnosticCodes.WriteVersionUnknown).Should().Be(!Defined(original.Version?.Value), $"{entry.Name} declares {original.Version?.Value ?? "no version"}");
+            result.Diagnostics.Contains(PdfDiagnosticCode.WriteVersionRaised).Should().Be(needed > asked, $"a raise of {entry.Name} is reported exactly when there is one");
+            result.Diagnostics.Contains(PdfDiagnosticCode.WriteVersionUnknown).Should().Be(!Defined(original.Version?.Value), $"{entry.Name} declares {original.Version?.Value ?? "no version"}");
 
             using var rewritten = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(output.ToArray());
             rewritten.Version.Should().Be(result.Version, $"{entry.Name} rewritten declares the version written");
@@ -88,7 +88,7 @@ public sealed class CorpusVersionTests
         var result = original.Save(output, new PdfSaveOptions { AllowInvalidatingSignatures = true });
 
         result.Version.Should().Be(PdfVersion.Create(version));
-        result.Diagnostics.Where(diagnostic => diagnostic.Code.StartsWith("write.version-", StringComparison.Ordinal)).Select(diagnostic => diagnostic.Code)
+        result.Diagnostics.Where(diagnostic => diagnostic.Code.Value.StartsWith("write.version-", StringComparison.Ordinal)).Select(diagnostic => diagnostic.Code.Value)
             .Should().Equal(reported is null ? [] : [reported]);
         using var rewritten = new PdfReader().Open(output.ToArray());
         Describe(rewritten).Should().Equal(extension is null ? [] : [extension]);
@@ -114,7 +114,7 @@ public sealed class CorpusVersionTests
         CarriesMetadataInXmp(entry.Name, original, result, rewritten);
 
         var claim = PdfAClaim.Part(original.Catalog!);
-        result.Diagnostics.Any(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteConformanceLost && diagnostic.Message.Contains("written in 2.0", StringComparison.Ordinal))
+        result.Diagnostics.Any(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteConformanceLost && diagnostic.Message.Contains("written in 2.0", StringComparison.Ordinal))
             .Should().Be(claim is >= 1 and <= 3, $"{entry.Name} claims PDF/A part {claim}");
 
         var again = new MemoryStream();
@@ -129,7 +129,7 @@ public sealed class CorpusVersionTests
     internal static void CarriesMetadataInXmp(string name, PdfDocument original, PdfSaveResult result, PdfDocument written)
     {
         var messages = result.Diagnostics.Select(diagnostic => diagnostic.Message).ToList();
-        var notMoved = result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataNotMoved);
+        var notMoved = result.Diagnostics.Contains(PdfDiagnosticCode.WriteMetadataNotMoved);
         var packet = written.Catalog.GetStream(PdfName.Metadata) is { } stream ? XmpPacketReader.Read(stream.Decode().Span, out _) : null;
 
         foreach (var property in XmpPropertyInfo.All)

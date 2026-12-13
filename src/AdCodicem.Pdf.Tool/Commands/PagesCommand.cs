@@ -369,8 +369,8 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
 
         // A removal reports each reference it dropped, hundreds on a long document: the text counts them by code, in the
         // order the codes come; the JSON lists every entry.
-        var codes = new List<string>();
-        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        var codes = new List<PdfOperationCode>();
+        var counts = new Dictionary<PdfOperationCode, int>();
 
         foreach (var entry in result.Saved.Report.Entries)
         {
@@ -409,7 +409,7 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
         foreach (var entry in result.Saved.Report.Entries)
         {
             writer.WriteStartObject();
-            writer.WriteString("code", entry.Code);
+            writer.WriteString("code", entry.Code.Value);
 
             if (entry.PageIndex is { } page)
             {

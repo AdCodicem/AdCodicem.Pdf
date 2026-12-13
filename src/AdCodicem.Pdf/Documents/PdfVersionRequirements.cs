@@ -141,7 +141,7 @@ internal static class PdfVersionRequirements
 
         diagnostics.Add(
             PdfDiagnosticSeverity.Information,
-            PdfDiagnosticCodes.WriteVersionRaised,
+            PdfDiagnosticCode.WriteVersionRaised,
             $"The version written was raised from {Format(target)} to {Format(minimum)}: {cause} needs it.");
         return minimum;
     }
@@ -189,7 +189,7 @@ internal static class PdfVersionRequirements
             // A header that names no version leaves the catalog's the one declaration the document makes: dropping it would
             // write a document below the version it declares.
             diagnostics.Warn(
-                PdfDiagnosticCodes.WriteVersionUnknown,
+                PdfDiagnosticCode.WriteVersionUnknown,
                 $"The document's header names no version: the {current} its catalog's /Version names was taken.");
             declared = current;
         }
@@ -201,7 +201,7 @@ internal static class PdfVersionRequirements
         if (!TryParse(declared, out var version))
         {
             diagnostics.Warn(
-                PdfDiagnosticCodes.WriteVersionUnknown,
+                PdfDiagnosticCode.WriteVersionUnknown,
                 $"The document declares no version — its header names none, nor its catalog —: it was written as a new document is, in {Format(NewDocument)}.");
             return NewDocument;
         }
@@ -211,7 +211,7 @@ internal static class PdfVersionRequirements
         if (normalized != version)
         {
             diagnostics.Warn(
-                PdfDiagnosticCodes.WriteVersionUnknown,
+                PdfDiagnosticCode.WriteVersionUnknown,
                 $"The document declares the version {declared}, which ISO 32000 does not define: it was read as {Format(normalized)}.");
         }
 

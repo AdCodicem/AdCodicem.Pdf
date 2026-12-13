@@ -481,8 +481,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   ([#897](https://github.com/AdCodicem/AdCodicem.Pdf/issues/897)). A real service refuses a document or a plan it did not make. A value with a rule of its own is a value object of
   `AdCodicem.ValueObjects` ([ADR 65](adr/0065-a-value-with-a-rule-of-its-own-is-a-value-object.md), amending invariant 1):
   the abstractions depend on its runtime contracts alone, the generator stays private. `PdfPageRotation`, `PdfPageIndex`
-  and `PdfVersion` are done, and `IPdfPageCollection`'s only indexer takes a `PdfPageIndex`; the diagnostic and operation
-  codes, then the validation rule identifiers, follow, their constant catalogs becoming internal
+  and `PdfVersion` are done, and `IPdfPageCollection`'s only indexer takes a `PdfPageIndex`; so are the diagnostic and
+  operation codes, `PdfDiagnosticCode` and `PdfOperationCode`, whose named values carry the documentation, their constant
+  catalogs now internal for switch labels and test attributes. The validation rule identifiers follow
   ([#904](https://github.com/AdCodicem/AdCodicem.Pdf/issues/904)).
 - **User documentation**: organized along Diátaxis since 2026-09-30 ([ADR 47](adr/0047-the-user-documentation-follows-diataxis.md),
   [#148]), on `main`: a tutorial held to its sample by a test, four how-to guides, four reference

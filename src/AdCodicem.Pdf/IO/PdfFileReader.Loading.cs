@@ -168,7 +168,7 @@ internal sealed partial class PdfFileReader
             // No position in the file names the entry, which the index does not keep where it was read. Only a row of the
             // file places an object there: one the reader found is in the file.
             _diagnostics.RecordWarning(
-                PdfDiagnosticCodes.XRefEntryOutOfRange,
+                PdfDiagnosticCode.XRefEntryOutOfRange,
                 string.Create(
                     CultureInfo.InvariantCulture, $"The entry of object {id.Number} places it at offset {DescribeOffset(entry.Offset)}, outside the file."));
         }
@@ -182,7 +182,7 @@ internal sealed partial class PdfFileReader
             }
 
             _diagnostics.RecordRepair(
-                PdfDiagnosticCodes.XRefOffsetAdjusted,
+                PdfDiagnosticCode.XRefOffsetAdjusted,
                 string.Create(CultureInfo.InvariantCulture, $"Object {id.Number} was found {CountText.Distance(nearby - offset, "where the index said")}."),
                 nearby);
 
@@ -2356,7 +2356,7 @@ internal sealed partial class PdfFileReader
                 if (_objectStreamReports.IsFirstStreamMember(contents.DataStart, id.Number))
                 {
                     _diagnostics.RecordWarning(
-                        PdfDiagnosticCodes.ObjectStreamMemberStream,
+                        PdfDiagnosticCode.ObjectStreamMemberStream,
                         string.Create(
                             CultureInfo.InvariantCulture,
                             $"Object {id.Number}, at byte {streamAt} of object stream {entry.ObjectStreamNumber}'s decoded data, is written as a stream, which an object stream cannot hold; it reads as null."),
@@ -3132,7 +3132,7 @@ internal sealed partial class PdfFileReader
                 if (_reports.IsFirstMove(_position, expectedNumber))
                 {
                     diagnostics.RecordRepair(
-                        PdfDiagnosticCodes.ObjectStreamMemberMoved,
+                        PdfDiagnosticCode.ObjectStreamMemberMoved,
                         string.Create(
                             CultureInfo.InvariantCulture,
                             $"Object {expectedNumber} is at index {corrected} of object stream {_number}, not at index {index}, where the cross-reference index places it."),
@@ -3205,7 +3205,7 @@ internal sealed partial class PdfFileReader
             }
 
             diagnostics.RecordWarning(
-                PdfDiagnosticCodes.ObjectStreamUnreadable,
+                PdfDiagnosticCode.ObjectStreamUnreadable,
                 kept == 0
                     ? string.Create(CultureInfo.InvariantCulture, $"Object stream {number} {fault}; none of its objects can be read from it.")
                     : string.Create(CultureInfo.InvariantCulture, $"Object stream {number} {fault}; only the first {kept} of its {count} objects can be read from it."),

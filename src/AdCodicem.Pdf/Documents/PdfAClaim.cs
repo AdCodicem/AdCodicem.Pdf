@@ -18,7 +18,7 @@ namespace AdCodicem.Pdf.Documents;
 /// (<c>p:part="1"</c>) or an element (<c>&lt;p:part&gt;1&lt;</c>), the two forms producers write, the first giving a number
 /// counting. Other forms RDF allows read as no claim: a default namespace, an element with attributes, character
 /// references, CDATA, UTF-32, and UTF-16 without a byte order mark that begins with white space. A claim missed so only
-/// misses <see cref="PdfDiagnosticCodes.WriteConformanceLost"/> when the caller asks for streams: left to
+/// misses <see cref="PdfDiagnosticCode.WriteConformanceLost"/> when the caller asks for streams: left to
 /// <see cref="PdfCrossReferenceFormat.Auto"/>, a PDF/A-1 file, which has no cross-reference stream, gets a table all the same. Nothing is expanded or fetched, and nothing is allocated past the decoded packet but for a UTF-16 one, read
 /// through the low byte of each code unit. A claim in a comment or out of its binding's scope counts all the same: it keeps
 /// a document on a classic table, which every reader reads.

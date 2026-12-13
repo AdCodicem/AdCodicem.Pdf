@@ -274,7 +274,7 @@ public class PageCopyTests
         ((PdfReference)link.GetRaw(PdfName.Get("P"))!).Id.Should().Be(extracted.Pages[(PdfPageIndex)0].Id!.Value, "/P names the page copied");
         link.GetArray(PdfName.Get("Dest"))!.Resolved(0).Should().BeOfType<PdfNull>();
         ((PdfDictionary)annotations.Resolved(1)).ContainsKey(PdfName.Parent).Should().BeFalse("a copy never follows /Parent");
-        result.Report.Count(PdfOperationCodes.PageReferenceDropped).Should().Be(1);
+        result.Report.Count(PdfOperationCode.PageReferenceDropped).Should().Be(1);
     }
 
     [Fact]
@@ -290,7 +290,7 @@ public class PageCopyTests
         var result = document.Pages.Extract(output, Indexes(0));
         using var extracted = new PdfReader().Open(output.ToArray());
 
-        result.Report.Count(PdfOperationCodes.CatalogEntryDropped).Should().Be(2);
+        result.Report.Count(PdfOperationCode.CatalogEntryDropped).Should().Be(2);
         result.Report.Entries.Should().OnlyContain(entry => entry.Part == null);
         extracted.Catalog!.Count.Should().Be(2, "the catalog names its type and its pages");
     }
@@ -324,7 +324,7 @@ public class PageCopyTests
 
         extracted.Pages[(PdfPageIndex)0].MediaBox.Should().Be(new PdfRectangle(0, 0, 612, 792));
         extracted.Pages[(PdfPageIndex)1].MediaBox.Should().Be(new PdfRectangle(0, 0, 10, 10));
-        result.Report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCodes.BlankPageWritten).Which.PageIndex.Should().Be((PdfPageIndex)0);
+        result.Report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.BlankPageWritten).Which.PageIndex.Should().Be((PdfPageIndex)0);
     }
 
     [Fact]
@@ -437,7 +437,7 @@ public class PageCopyTests
         var result = document.Pages.Extract(new MemoryStream(), Indexes(0), new PdfSaveOptions { Version = PdfOutputVersion.Pdf17 });
 
         result.Version.Should().Be(PdfVersion.Create("2.0"));
-        result.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteVersionRaised);
+        result.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteVersionRaised);
     }
 
     [Fact]
@@ -600,7 +600,7 @@ public class PageCopyTests
 
         var result = document.Pages.Extract(new MemoryStream(), Indexes(0));
 
-        result.Report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCodes.PageReferenceDropped)
+        result.Report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.PageReferenceDropped)
             .Which.Message.Should().StartWith("1 page ");
     }
 
@@ -619,7 +619,7 @@ public class PageCopyTests
         using var extracted = new PdfReader().Open(output.ToArray());
 
         extracted.Pages[(PdfPageIndex)0].Resources!.GetDictionary(PdfName.Get("ColorSpace"))!.ContainsKey(PdfName.Get("C")).Should().BeTrue();
-        result.Report.Count(PdfOperationCodes.PageReferenceDropped).Should().Be(0);
+        result.Report.Count(PdfOperationCode.PageReferenceDropped).Should().Be(0);
     }
 
     [Fact]
@@ -746,7 +746,7 @@ public class PageCopyTests
 
         var result = document.Pages.Extract(new MemoryStream(), Indexes(0));
 
-        result.Report.Count(PdfOperationCodes.PageReferenceDropped).Should().Be(0);
+        result.Report.Count(PdfOperationCode.PageReferenceDropped).Should().Be(0);
     }
 
     [Fact]

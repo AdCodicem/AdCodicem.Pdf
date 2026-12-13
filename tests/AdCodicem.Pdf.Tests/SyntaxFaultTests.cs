@@ -28,7 +28,7 @@ public class SyntaxFaultTests
         document.GetObject(new PdfObjectId(4)).Should().NotBeSameAs(PdfNull.Instance);
 
         var report = document.Diagnostics.Should().ContainSingle().Subject;
-        report.Code.Should().Be(PdfDiagnosticCodes.SyntaxTruncatedObject);
+        report.Code.Should().Be(PdfDiagnosticCode.SyntaxTruncatedObject);
         report.Position.Should().Be(PdfTemplate.OffsetOf(file, Header) + Header.Length);
         report.Message.Should().Be($"The file ended inside {what}.");
         new PdfValidator().Validate(document).Findings.Should().ContainSingle()
@@ -51,7 +51,7 @@ public class SyntaxFaultTests
         document.GetObject(new PdfObjectId(4)).Should().NotBeSameAs(PdfNull.Instance);
 
         var report = document.Diagnostics.Should().ContainSingle().Subject;
-        report.Code.Should().Be(PdfDiagnosticCodes.SyntaxTruncatedObject);
+        report.Code.Should().Be(PdfDiagnosticCode.SyntaxTruncatedObject);
         report.Position.Should().Be(DataStart(file));
         report.Message.Should().Be(string.Create(
             CultureInfo.InvariantCulture,
@@ -81,7 +81,7 @@ public class SyntaxFaultTests
             _ => open.AsString()?.Bytes.ToArray() is [0x41, 0x42, 0x43],
         }).Should().BeTrue();
         var report = document.Diagnostics.Should().ContainSingle().Subject;
-        report.Code.Should().Be(PdfDiagnosticCodes.SyntaxTruncatedObject);
+        report.Code.Should().Be(PdfDiagnosticCode.SyntaxTruncatedObject);
         report.Position.Should().Be(DataStart(file));
         report.Message.Should().Be(string.Create(
             CultureInfo.InvariantCulture,
@@ -102,7 +102,7 @@ public class SyntaxFaultTests
         using var document = new PdfReader().Open(file);
 
         document.WasRepaired.Should().BeTrue();
-        document.Diagnostics.Should().NotContain(entry => entry.Code.StartsWith("syntax.", StringComparison.Ordinal), shape);
+        document.Diagnostics.Should().NotContain(entry => entry.Code.Value.StartsWith("syntax.", StringComparison.Ordinal), shape);
         document.Catalog.Required().IsOfType(PdfName.Catalog).Should().BeTrue();
     }
 
@@ -113,7 +113,7 @@ public class SyntaxFaultTests
         using var document = new PdfReader().Open(file);
 
         document.WasRepaired.Should().BeTrue();
-        var report = document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.SyntaxTruncatedObject).Subject;
+        var report = document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.SyntaxTruncatedObject).Subject;
         report.Position.Should().Be(PdfTemplate.OffsetOf(file, "<< /Size 4"));
         report.Message.Should().Be("The file ended inside a dictionary, which was never closed.");
         document.Catalog.Required().IsOfType(PdfName.Catalog).Should().BeTrue();
@@ -138,7 +138,7 @@ public class SyntaxFaultTests
         (read is PdfArray { Count: 3 } || read is PdfDictionary { Count: 1 }).Should().BeTrue();
         document.GetObject(new PdfObjectId(5)).AsDictionary().Required().Should().HaveCount(2);
         var report = document.Diagnostics.Should().ContainSingle().Subject;
-        report.Code.Should().Be(PdfDiagnosticCodes.SyntaxTruncatedObject);
+        report.Code.Should().Be(PdfDiagnosticCode.SyntaxTruncatedObject);
         report.Position.Should().Be(PdfTemplate.OffsetOf(file, "4 0 obj\n") + "4 0 obj\n".Length);
         report.Message.Should().Be($"An endobj ended the object inside {what}.");
         new PdfValidator().Validate(document).Findings.Should().BeEmpty();
@@ -162,7 +162,7 @@ public class SyntaxFaultTests
         (read is not PdfDictionary dictionary || dictionary.ContainsKey(PdfName.Get("A")) == !value.EndsWith("/A", StringComparison.Ordinal)).Should().BeTrue();
         document.GetObject(new PdfObjectId(5)).AsDictionary().Required().Should().HaveCount(2);
         var report = document.Diagnostics.Should().ContainSingle().Subject;
-        report.Code.Should().Be(PdfDiagnosticCodes.SyntaxTruncatedObject);
+        report.Code.Should().Be(PdfDiagnosticCode.SyntaxTruncatedObject);
         report.Position.Should().Be(PdfTemplate.OffsetOf(file, "4 0 obj\n") + "4 0 obj\n".Length);
         report.Message.Should().Be($"An object header ended the object inside {what}.");
         document.Reader.IsEndObjMissing(4, out _).Should().BeTrue();
@@ -204,8 +204,8 @@ public class SyntaxFaultTests
         using var document = new PdfReader().Open(file);
 
         document.GetObject(new PdfObjectId(4)).AsArray().Required().Should().HaveCount(count);
-        document.Diagnostics.Count(entry => entry.Code == PdfDiagnosticCodes.SyntaxUnexpectedToken).Should().Be(strays);
-        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.SyntaxTruncatedObject)
+        document.Diagnostics.Count(entry => entry.Code == PdfDiagnosticCode.SyntaxUnexpectedToken).Should().Be(strays);
+        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.SyntaxTruncatedObject)
             .Which.Message.Should().Be("An object header ended the object inside an array, which was never closed.");
     }
 
@@ -223,8 +223,8 @@ public class SyntaxFaultTests
         using var document = new PdfReader().Open(file);
 
         document.GetObject(new PdfObjectId(4)).AsArray().Required().Should().ContainSingle();
-        document.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCodes.SyntaxUnexpectedToken);
-        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.SyntaxTruncatedObject)
+        document.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCode.SyntaxUnexpectedToken);
+        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.SyntaxTruncatedObject)
             .Which.Message.Should().Be("An object header ended the object inside an array, which was never closed.");
     }
 
@@ -242,7 +242,7 @@ public class SyntaxFaultTests
         document.GetObject(new PdfObjectId(4)).AsArray().Required().Should().ContainSingle()
             .Which.Should().BeOfType<PdfInteger>().Which.Value.Should().Be(1);
         document.Diagnostics.Select(entry => (entry.Code, entry.Position)).Should().Equal(
-            (PdfDiagnosticCodes.SyntaxTruncatedObject, PdfTemplate.OffsetOf(file, Header) + Header.Length));
+            (PdfDiagnosticCode.SyntaxTruncatedObject, PdfTemplate.OffsetOf(file, Header) + Header.Length));
     }
 
     [Fact]
@@ -270,7 +270,7 @@ public class SyntaxFaultTests
         using var document = new PdfReader().Open(file);
 
         document.GetObject(new PdfObjectId(4)).AsArray().Required().Should().HaveCount(6);
-        document.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCodes.SyntaxUnexpectedToken);
+        document.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.SyntaxUnexpectedToken);
     }
 
     [Fact]
@@ -283,7 +283,7 @@ public class SyntaxFaultTests
 
         document.GetObject(new PdfObjectId(4)).Should().BeOfType<PdfArray>();
         document.GetObject(new PdfObjectId(5)).AsDictionary().Required().Should().HaveCount(2);
-        document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCodes.LimitNestingDepth, PdfDiagnosticCodes.SyntaxTruncatedObject);
+        document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCode.LimitNestingDepth, PdfDiagnosticCode.SyntaxTruncatedObject);
         document.Reader.IsEndObjMissing(4, out _).Should().BeTrue();
     }
 
@@ -307,7 +307,7 @@ public class SyntaxFaultTests
         new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.ObjectReferenceMissing).Should().BeFalse();
 
         // A trailer is no object: the report said the header ended "the object" at the trailer's <<.
-        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.SyntaxTruncatedObject)
+        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.SyntaxTruncatedObject)
             .Which.Message.Should().Be("An object header came inside a dictionary, which was never closed.");
     }
 
@@ -338,8 +338,8 @@ public class SyntaxFaultTests
 
         document.GetObject(new PdfObjectId(4));
 
-        document.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCodes.SyntaxUnexpectedToken);
-        document.Diagnostics.Should().Contain(entry => entry.Code == PdfDiagnosticCodes.LimitObject);
+        document.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCode.SyntaxUnexpectedToken);
+        document.Diagnostics.Should().Contain(entry => entry.Code == PdfDiagnosticCode.LimitObject);
     }
 
     [Theory]
@@ -353,7 +353,7 @@ public class SyntaxFaultTests
         var document = CutAt(tail, 128);
 
         document.GetObject(new PdfObjectId(4)).AsDictionary().Required().GetInteger(PdfName.Get("A")).Should().Be(1);
-        document.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCodes.SyntaxKeyRepeated);
+        document.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCode.SyntaxKeyRepeated);
         document.Dispose();
     }
 
@@ -371,9 +371,9 @@ public class SyntaxFaultTests
         guarded.GetObject(new PdfObjectId(4));
         whole.GetObject(new PdfObjectId(4));
 
-        var reported = guarded.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCodes.SyntaxUnexpectedToken).Select(entry => entry.Position).ToArray();
+        var reported = guarded.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCode.SyntaxUnexpectedToken).Select(entry => entry.Position).ToArray();
         reported.Should().HaveCount(keys);
-        whole.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCodes.SyntaxUnexpectedToken).Select(entry => entry.Position).Should().Contain(reported);
+        whole.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCode.SyntaxUnexpectedToken).Select(entry => entry.Position).Should().Contain(reported);
     }
 
     [Theory]
@@ -411,7 +411,7 @@ public class SyntaxFaultTests
 
         document.GetObject(new PdfObjectId(4));
 
-        document.Diagnostics.Should().Contain(entry => entry.Code == PdfDiagnosticCodes.LimitObject);
+        document.Diagnostics.Should().Contain(entry => entry.Code == PdfDiagnosticCode.LimitObject);
         document.Reader.IsEndObjMissing(4, out _).Should().BeFalse();
         new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.ObjectEndObjMissing).Should().BeFalse();
     }
@@ -441,7 +441,7 @@ public class SyntaxFaultTests
 
         document.GetObject(new PdfObjectId(4));
 
-        document.Diagnostics.Should().Contain(entry => entry.Code == PdfDiagnosticCodes.LimitObject);
+        document.Diagnostics.Should().Contain(entry => entry.Code == PdfDiagnosticCode.LimitObject);
         document.Reader.IsEndObjMissing(4, out _).Should().BeFalse();
         new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.ObjectEndObjMissing).Should().BeFalse();
     }
@@ -508,7 +508,7 @@ public class SyntaxFaultTests
 
         using (var cut = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = limit - 1 } }).Open(file))
         {
-            cut.Diagnostics.Select(entry => entry.Code).Should().Contain(PdfDiagnosticCodes.LimitObject);
+            cut.Diagnostics.Select(entry => entry.Code).Should().Contain(PdfDiagnosticCode.LimitObject);
         }
 
         var throwing = () => new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = limit }, ThrowOnLimit = true }).Open(
@@ -561,7 +561,7 @@ public class SyntaxFaultTests
         throwing.Should().NotThrow();
 
         // What is reported of object 4, which starts at rows[4].
-        IEnumerable<(string, long)> Of4(PdfDocument document) =>
+        IEnumerable<(PdfDiagnosticCode, long)> Of4(PdfDocument document) =>
             document.Diagnostics.Where(entry => entry.Position >= rows[4]).Select(entry => (entry.Code, entry.Position));
     }
 
@@ -608,7 +608,7 @@ public class SyntaxFaultTests
 
         var report = new PdfValidator().Validate(document);
 
-        document.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(code);
+        document.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.Create(code));
         report.Findings.Should().ContainSingle().Which.RuleId.Should().Be(PdfValidationRuleIds.FileTrailerMalformed);
     }
 
@@ -624,7 +624,7 @@ public class SyntaxFaultTests
         var stream = document.GetObject(new PdfObjectId(4)).AsStream().Required();
 
         Encoding.ASCII.GetString(stream.Decode(document.Diagnostics).Span).Should().Be(decoded);
-        document.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCodes.SyntaxKeyRepeated);
+        document.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.SyntaxKeyRepeated);
     }
 
     [Fact]
@@ -637,7 +637,7 @@ public class SyntaxFaultTests
 
         var report = new PdfValidator().Validate(document);
 
-        document.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCodes.SyntaxKeyRepeated);
+        document.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.SyntaxKeyRepeated);
         report.Findings.Should().ContainSingle().Which.RuleId.Should().Be(PdfValidationRuleIds.FileTrailerMalformed);
     }
 
@@ -663,7 +663,7 @@ public class SyntaxFaultTests
             }
         }
 
-        document.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCodes.SyntaxUnexpectedToken);
+        document.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.SyntaxUnexpectedToken);
     }
 
     [Theory]
@@ -712,8 +712,8 @@ public class SyntaxFaultTests
         _ = document.GetObject(new PdfObjectId(4));
         _ = new PdfValidator().Validate(document);
 
-        document.Diagnostics.Should().ContainSingle(entry => entry.Code.StartsWith("syntax.", StringComparison.Ordinal))
-            .Which.Code.Should().Be(PdfDiagnosticCodes.SyntaxUnexpectedToken);
+        document.Diagnostics.Should().ContainSingle(entry => entry.Code.Value.StartsWith("syntax.", StringComparison.Ordinal))
+            .Which.Code.Should().Be(PdfDiagnosticCode.SyntaxUnexpectedToken);
     }
 
     [Fact]
@@ -729,7 +729,7 @@ public class SyntaxFaultTests
         using var document = new PdfReader().Open(file);
 
         document.WasRepaired.Should().BeTrue();
-        document.Diagnostics.Should().ContainSingle(entry => entry.Code.StartsWith("syntax.", StringComparison.Ordinal))
+        document.Diagnostics.Should().ContainSingle(entry => entry.Code.Value.StartsWith("syntax.", StringComparison.Ordinal))
             .Which.Position.Should().Be(PdfTemplate.OffsetOf(file, ") >>"));
     }
 
@@ -745,7 +745,7 @@ public class SyntaxFaultTests
         var report = new PdfValidator().Validate(document);
 
         document.WasRepaired.Should().BeTrue();
-        document.Diagnostics.Should().ContainSingle(entry => entry.Code.StartsWith("syntax.", StringComparison.Ordinal))
+        document.Diagnostics.Should().ContainSingle(entry => entry.Code.Value.StartsWith("syntax.", StringComparison.Ordinal))
             .Which.Position.Should().Be(PdfTemplate.OffsetOf(file, ") >>"));
         report.Findings.Select(finding => finding.RuleId).Should().Contain(PdfValidationRuleIds.FileTrailerMalformed);
     }
@@ -767,7 +767,7 @@ public class SyntaxFaultTests
         using var document = new PdfReader().Open(source, ownsSource: false);
 
         document.WasRepaired.Should().Be(!chained);
-        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.SyntaxTruncatedObject)
+        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.SyntaxTruncatedObject)
             .Which.Position.Should().Be(PdfTemplate.OffsetOf(file, "<< /Size 4 /Root"));
     }
 
@@ -792,7 +792,7 @@ public class SyntaxFaultTests
         _ = document.GetObject(new PdfObjectId(3));
 
         var report = document.Diagnostics.Should().ContainSingle().Subject;
-        report.Code.Should().Be(code);
+        report.Code.Should().Be(PdfDiagnosticCode.Create(code));
         report.Message.Should().Be(message);
     }
 

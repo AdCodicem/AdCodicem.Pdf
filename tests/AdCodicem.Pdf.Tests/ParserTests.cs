@@ -351,7 +351,7 @@ public class ParserTests
 
         _ = parser.ParseObject();
 
-        diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCodes.LimitNestingDepth, PdfDiagnosticCodes.SyntaxTruncatedObject);
+        diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCode.LimitNestingDepth, PdfDiagnosticCode.SyntaxTruncatedObject);
         diagnostics[1].Message.Should().Be(
             $"An object header came inside {what}, which was never closed; the 128 arrays or dictionaries around it were never closed either.");
     }
@@ -432,7 +432,7 @@ public class ParserTests
         var stream = ParseStream("<< /Length 3 >>\nstream\nHello World\nendstream", diagnostics);
 
         Encoding.ASCII.GetString(stream.GetRawBytes().Span).Should().Be("Hello World");
-        diagnostics.Contains(PdfDiagnosticCodes.StreamLengthInvalid).Should().BeTrue();
+        diagnostics.Contains(PdfDiagnosticCode.StreamLengthInvalid).Should().BeTrue();
     }
 
     [Theory]
@@ -465,7 +465,7 @@ public class ParserTests
         var stream = ParseStream("<< /Length 99 >>\nstream\ntruncated", diagnostics);
 
         Encoding.ASCII.GetString(stream.GetRawBytes().Span).Should().Be("truncated");
-        diagnostics.Contains(PdfDiagnosticCodes.StreamTruncated).Should().BeTrue();
+        diagnostics.Contains(PdfDiagnosticCode.StreamTruncated).Should().BeTrue();
     }
 
     [Fact]
@@ -477,7 +477,7 @@ public class ParserTests
         var stream = ParseStream("<< /Length 3 >>\nstream\nhello\nendobj\n6 0 obj\n<< /Length 5 >>\nstream\nworld\nendstream\nendobj", diagnostics);
 
         Encoding.ASCII.GetString(stream.GetRawBytes().Span).Should().Be("hello");
-        diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCodes.StreamTruncated);
+        diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.StreamTruncated);
     }
 
     [Fact]
@@ -487,7 +487,7 @@ public class ParserTests
         var stream = ParseStream("<< /Length 99 >>\nstream\nhello\n6 0 obj\n<< /Length 5 >>\nstream\nworld\nendstream\nendobj", diagnostics);
 
         Encoding.ASCII.GetString(stream.GetRawBytes().Span).Should().Be("hello\n");
-        diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCodes.StreamLengthInvalid);
+        diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.StreamLengthInvalid);
     }
 
     [Theory]
@@ -569,7 +569,7 @@ public class ParserTests
 
         parser.NestingCut.Should().Be(cut);
         parser.CutByStack.Should().BeFalse();
-        diagnostics.Contains(PdfDiagnosticCodes.LimitNestingDepth).Should().Be(cut);
+        diagnostics.Contains(PdfDiagnosticCode.LimitNestingDepth).Should().Be(cut);
 
         static int Depth(PdfObject value) => value is PdfArray array ? 1 + (array.Count > 0 ? Depth(array[0]) : 0) : 0;
     }
@@ -611,7 +611,7 @@ public class ParserTests
 
         _ = parser.ParseObject();
 
-        diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCodes.LimitNestingDepth, PdfDiagnosticCodes.LimitNestingDepth);
+        diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCode.LimitNestingDepth, PdfDiagnosticCode.LimitNestingDepth);
         diagnostics[0].Message.Should().Be(parser.NestingCutMessage);
         diagnostics[1].Message.Should().Be("An array");
     }
@@ -647,7 +647,7 @@ public class ParserTests
 
         parser.ParseObject();
 
-        diagnostics.Contains(PdfDiagnosticCodes.LimitNestingDepth).Should().BeTrue();
+        diagnostics.Contains(PdfDiagnosticCode.LimitNestingDepth).Should().BeTrue();
     }
 
     [Theory]
@@ -662,7 +662,7 @@ public class ParserTests
 
         parser.ParseObject().Should().BeOfType<PdfDictionary>();
 
-        diagnostics.Contains(PdfDiagnosticCodes.LimitNestingDepth).Should().BeTrue();
+        diagnostics.Contains(PdfDiagnosticCode.LimitNestingDepth).Should().BeTrue();
 
         // The levels past the limit are skipped whole, their delimiters balanced, an array among them included: the parse
         // ends with the input.
@@ -696,7 +696,7 @@ public class ParserTests
 
         dictionary[PdfName.Get("B")]?.ToString().Should().Be(kept);
         dictionary.Count.Should().Be(kept is null ? 0 : 1);
-        diagnostics.Select(entry => entry.Code).Should().AllBe(PdfDiagnosticCodes.SyntaxKeyRepeated);
+        diagnostics.Select(entry => entry.Code).Should().OnlyContain(code => code == PdfDiagnosticCode.SyntaxKeyRepeated);
         diagnostics.Select(entry => entry.Position.ToString(System.Globalization.CultureInfo.InvariantCulture)).Should().Equal(positions.Split(' '));
         diagnostics.Select(entry => entry.Message).Should().Equal(
             outcomes.Split('|').Select(outcome => $"The dictionary gives the key /B more than once; {outcome}."));
@@ -730,7 +730,7 @@ public class ParserTests
         var dictionary = parser.ParseObject().Should().BeOfType<PdfDictionary>().Subject;
 
         string.Join(' ', dictionary.Select(entry => entry.Value.ToString())).Should().Be(values);
-        diagnostics.Should().HaveCount(repeats).And.OnlyContain(entry => entry.Code == PdfDiagnosticCodes.SyntaxKeyRepeated);
+        diagnostics.Should().HaveCount(repeats).And.OnlyContain(entry => entry.Code == PdfDiagnosticCode.SyntaxKeyRepeated);
     }
 
     [Theory]
@@ -761,7 +761,7 @@ public class ParserTests
 
         _ = parser.ParseObject();
 
-        diagnostics.Where(entry => entry.Code == PdfDiagnosticCodes.SyntaxKeyRepeated).Should().ContainSingle()
+        diagnostics.Where(entry => entry.Code == PdfDiagnosticCode.SyntaxKeyRepeated).Should().ContainSingle()
             .Which.Message.Should().Be("The dictionary gives the key /A#23zz more than once; the last value given is kept.");
     }
 
@@ -806,7 +806,7 @@ public class ParserTests
         array.Count.Should().Be(3);
         array[1].Should().BeSameAs(PdfNull.Instance);
         var report = diagnostics.Should().ContainSingle().Subject;
-        report.Code.Should().Be(PdfDiagnosticCodes.SyntaxNumberOutOfRange);
+        report.Code.Should().Be(PdfDiagnosticCode.SyntaxNumberOutOfRange);
         report.Severity.Should().Be(PdfDiagnosticSeverity.Warning);
         report.Position.Should().Be(3);
         report.Message.Should().Be(
@@ -843,7 +843,7 @@ public class ParserTests
 
         dictionary.ContainsKey(PdfName.Get("A")).Should().BeFalse();
         dictionary.GetInteger(PdfName.Get("B")).Should().Be(2);
-        diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCodes.SyntaxNumberOutOfRange);
+        diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.SyntaxNumberOutOfRange);
     }
 
     [Fact]
@@ -910,7 +910,7 @@ public class ParserTests
 
         parser.IsTruncated.Should().BeTrue();
         var report = diagnostics.Should().ContainSingle().Subject;
-        report.Code.Should().Be(PdfDiagnosticCodes.SyntaxTruncatedObject);
+        report.Code.Should().Be(PdfDiagnosticCode.SyntaxTruncatedObject);
         report.Severity.Should().Be(PdfDiagnosticSeverity.Warning);
         report.Position.Should().Be(100 + opens);
         report.Message.Should().Be(message);
@@ -999,7 +999,7 @@ public class ParserTests
 
         _ = parser.ParseObject();
 
-        diagnostics.Should().Contain(entry => entry.Code == PdfDiagnosticCodes.SyntaxUnexpectedToken);
+        diagnostics.Should().Contain(entry => entry.Code == PdfDiagnosticCode.SyntaxUnexpectedToken);
     }
 
     [Fact]
@@ -1013,7 +1013,7 @@ public class ParserTests
         _ = parser.ParseObject();
 
         var report = diagnostics.Should().ContainSingle().Subject;
-        report.Code.Should().Be(PdfDiagnosticCodes.SyntaxTruncatedObject);
+        report.Code.Should().Be(PdfDiagnosticCode.SyntaxTruncatedObject);
         report.Position.Should().Be(1000);
         report.Message.Should().Be(
             "The object stream's decoded data ended inside a literal string, which takes the 4 bytes from where it opens to that end; " +
@@ -1046,7 +1046,7 @@ public class ParserTests
 
         _ = parser.ParseObject();
 
-        diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCodes.LimitNestingDepth, PdfDiagnosticCodes.SyntaxTruncatedObject);
+        diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCode.LimitNestingDepth, PdfDiagnosticCode.SyntaxTruncatedObject);
         diagnostics[1].Position.Should().Be(128);
         diagnostics[1].Message.Should().Be(
             "The file ended inside an array, which was never closed; the 128 arrays or dictionaries around it were never closed either.");
@@ -1069,7 +1069,7 @@ public class ParserTests
         parser.Position.Should().Be(endobj);
         parser.IsTruncated.Should().BeFalse();
         var report = diagnostics.Should().ContainSingle().Subject;
-        report.Code.Should().Be(PdfDiagnosticCodes.SyntaxTruncatedObject);
+        report.Code.Should().Be(PdfDiagnosticCode.SyntaxTruncatedObject);
         report.Position.Should().Be(opens);
         report.Message.Should().Be(message);
     }
@@ -1085,7 +1085,7 @@ public class ParserTests
         id.Should().Be(new PdfObjectId(4));
         value.Should().BeOfType<PdfArray>().Which.Select(item => item.AsInteger()).Should().Equal(1, 2, 3);
         parser.EndObj.Should().Be(EndObjState.Present);
-        diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCodes.SyntaxTruncatedObject);
+        diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.SyntaxTruncatedObject);
     }
 
     [Theory]
@@ -1114,7 +1114,7 @@ public class ParserTests
 
         parser.IsTruncated.Should().BeTrue();
         array.Should().HaveCount(3);
-        diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCodes.SyntaxTruncatedObject);
+        diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCode.SyntaxTruncatedObject);
     }
 
     [Fact]
@@ -1140,7 +1140,7 @@ public class ParserTests
 
         _ = parser.ParseObject();
 
-        diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCodes.LimitNestingDepth, PdfDiagnosticCodes.SyntaxTruncatedObject);
+        diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCode.LimitNestingDepth, PdfDiagnosticCode.SyntaxTruncatedObject);
         diagnostics[1].Message.Should().Be(
             "An endobj ended the object inside a dictionary, which was never closed; the 128 arrays or dictionaries around it were never closed either.");
     }
@@ -1170,7 +1170,7 @@ public class ParserTests
         _ = parser.ParseObject();
 
         parser.Position.Should().Be(text.Length - "endobj".Length);
-        diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCodes.LimitNestingDepth, PdfDiagnosticCodes.SyntaxTruncatedObject);
+        diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCode.LimitNestingDepth, PdfDiagnosticCode.SyntaxTruncatedObject);
         diagnostics[1].Message.Should().Be(
             "An endobj ended the object inside an array, which was never closed; the 128 arrays or dictionaries around it were never closed either.");
     }
@@ -1187,7 +1187,7 @@ public class ParserTests
         _ = parser.ParseObject();
 
         var report = diagnostics.Should().ContainSingle().Subject;
-        report.Code.Should().Be(PdfDiagnosticCodes.SyntaxHexStringInvalid);
+        report.Code.Should().Be(PdfDiagnosticCode.SyntaxHexStringInvalid);
         report.Severity.Should().Be(PdfDiagnosticSeverity.Warning);
         report.Position.Should().Be(position);
         report.Message.Should().Be(message);
@@ -1207,7 +1207,7 @@ public class ParserTests
         _ = parser.ParseObject();
 
         var report = diagnostics.Should().ContainSingle().Subject;
-        report.Code.Should().Be(PdfDiagnosticCodes.SyntaxNameEscapeInvalid);
+        report.Code.Should().Be(PdfDiagnosticCode.SyntaxNameEscapeInvalid);
         report.Position.Should().Be(position);
         report.Message.Should().Be(
             $"A name holds a number sign that two hexadecimal digits do not follow, kept as the byte it is: the name reads as {quoted}.");
@@ -1294,9 +1294,9 @@ public class ParserTests
         _ = parser.ParseObject();
 
         diagnostics.Select(entry => (entry.Code, entry.Position, entry.Message)).Should().Equal(
-            (PdfDiagnosticCodes.SyntaxNameEscapeInvalid, 1000L,
+            (PdfDiagnosticCode.SyntaxNameEscapeInvalid, 1000L,
                 "A name holds a number sign that two hexadecimal digits do not follow, kept as the byte it is: the name reads as /A#23zz. It was met in object 5, at byte 7 of object stream 9's decoded data."),
-            (PdfDiagnosticCodes.SyntaxHexStringInvalid, 1000L,
+            (PdfDiagnosticCode.SyntaxHexStringInvalid, 1000L,
                 "A hexadecimal string holds a byte that is neither a hexadecimal digit nor white space; it was skipped. It was met in object 5, at byte 13 of object stream 9's decoded data."));
     }
 
@@ -1504,7 +1504,7 @@ public class ParserTests
 
         Describe(parser.ParseObject()).Should().Be(read);
         parser.IsTruncated.Should().BeFalse();
-        diagnostics.Select(entry => entry.Code).Should().Equal(code);
+        diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCode.Create(code));
     }
 
     [Theory]
@@ -1520,7 +1520,7 @@ public class ParserTests
 
         Describe(parser.ParseObject()).Should().Be(read);
         parser.IsTruncated.Should().BeTrue();
-        diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCodes.SyntaxUnexpectedToken, PdfDiagnosticCodes.SyntaxKeyRepeated);
+        diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCode.SyntaxUnexpectedToken, PdfDiagnosticCode.SyntaxKeyRepeated);
         diagnostics[^1].Message.Should().Contain("left out");
     }
 

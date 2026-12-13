@@ -41,7 +41,7 @@ public sealed class CorpusRevisionTests
             entry.Expect.ExpectedRevisions!.Value,
             entry.Expect.RevisionsDisagreement is { } disagreement ? $"pyHanko counts {entry.Expect.Revisions}: {disagreement.Reason}" : "pyHanko counts as many");
         document.Diagnostics.Should().NotContain(
-            report => report.Code == Diagnostics.PdfDiagnosticCodes.RevisionUnattributedBytes,
+            report => report.Code == Diagnostics.PdfDiagnosticCode.RevisionUnattributedBytes,
             "every byte between two of its revisions is one a section of its history indexes, white space or a comment (#760)");
 
         if (entry.Expect.RevisionsDisagreement is not null)
@@ -123,7 +123,7 @@ public sealed class CorpusRevisionTests
 
         history.Revisions.Should().ContainSingle();
         history.TrailingBytes.Should().BeGreaterThan(0);
-        document.Diagnostics.Where(entry => entry.Code == "revision.trailing-bytes").Should().ContainSingle();
+        document.Diagnostics.Where(entry => entry.Code.Value == "revision.trailing-bytes").Should().ContainSingle();
     }
 
     /// <summary>The committed 1000-page journal after an incremental update the test writes (M03): its history has two revisions.</summary>

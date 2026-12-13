@@ -236,7 +236,7 @@ public class ReaderTimingTests
             }
 
             dictionaries.Should().Be(count);
-            document.Diagnostics.Contains(PdfDiagnosticCodes.ObjectStreamMemberMoved).Should().BeTrue();
+            document.Diagnostics.Contains(PdfDiagnosticCode.ObjectStreamMemberMoved).Should().BeTrue();
         }
     }
 
@@ -736,7 +736,7 @@ public class ReaderTimingTests
         {
             using var document = new PdfReader(options).Open(file);
             document.Reader.Structure.Sections.Should().HaveCount(streams + 2);
-            document.Diagnostics.Should().OnlyContain(d => d.Code == PdfDiagnosticCodes.XRefSectionUnreadable);
+            document.Diagnostics.Should().OnlyContain(d => d.Code == PdfDiagnosticCode.XRefSectionUnreadable);
             document.Reader.ChainIndex!.TryGet(3, out _).Should().BeFalse("past 4,096 ranges, every number is refused");
         }
     }

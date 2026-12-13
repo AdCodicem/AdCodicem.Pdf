@@ -43,7 +43,7 @@ public abstract class PdfStreamData
     /// <summary>
     /// Gets a value indicating whether the data starts past spaces or tabs between the <c>stream</c> keyword and its end of
     /// line, which the declared length, confirmed from there, says are not the data's
-    /// (<see cref="Diagnostics.PdfDiagnosticCodes.StreamKeywordWhiteSpace"/>). False for data that never came from a document.
+    /// (<see cref="Diagnostics.PdfDiagnosticCode.StreamKeywordWhiteSpace"/>). False for data that never came from a document.
     /// </summary>
     internal virtual bool AfterKeywordWhiteSpace => false;
 
@@ -60,7 +60,7 @@ public abstract class PdfStreamData
     /// Data read from a document held in memory is a view of that memory, which keeps it alive and changes as it does. Data
     /// read from a document gives no more than <see cref="Documents.PdfReaderLimits.MaxStreamLength"/> bytes: past it,
     /// what lies within it comes back, fewer bytes than <see cref="Length"/> says, and
-    /// <see cref="Diagnostics.PdfDiagnosticCodes.LimitStreamLength"/> is reported once in the document's diagnostics.
+    /// <see cref="Diagnostics.PdfDiagnosticCode.LimitStreamLength"/> is reported once in the document's diagnostics.
     /// </remarks>
     /// <exception cref="ObjectDisposedException">The data was read from a document that is disposed.</exception>
     /// <exception cref="Diagnostics.PdfLimitExceededException">

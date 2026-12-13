@@ -122,7 +122,7 @@ internal ref struct PdfObjectParser
 
     /// <summary>
     /// Whether the data of the last stream read starts past white space between its <c>stream</c> keyword and the end of
-    /// line (<see cref="PdfDiagnosticCodes.StreamKeywordWhiteSpace"/>).
+    /// line (<see cref="PdfDiagnosticCode.StreamKeywordWhiteSpace"/>).
     /// </summary>
     private bool _keywordWhiteSpace;
 
@@ -578,7 +578,7 @@ internal ref struct PdfObjectParser
                 {
                     _cutReported = true;
                     Report(
-                        PdfDiagnosticCodes.SyntaxTruncatedObject,
+                        PdfDiagnosticCode.SyntaxTruncatedObject,
                         $"{End} in the middle of an object.",
                         token.Start);
                 }
@@ -598,7 +598,7 @@ internal ref struct PdfObjectParser
                 // reaches the document.
                 // Hostile data can hold one at every token: the number is quoted only for a report that is kept.
                 Report(
-                    PdfDiagnosticCodes.SyntaxNumberOutOfRange,
+                    PdfDiagnosticCode.SyntaxNumberOutOfRange,
                     KeepsReports
                         ? $"The number {FileQuote.Keyword(_memory.Span[token.Start..token.End])} is beyond what a real can hold; it was read as null."
                         : "A number is beyond what a real can hold; it was read as null.",
@@ -637,7 +637,7 @@ internal ref struct PdfObjectParser
             default:
                 if (!MayBeCut(token) || IsEndObj(token))
                 {
-                    Report(PdfDiagnosticCodes.SyntaxUnexpectedToken, "A token was found where a value was expected.", token.Start);
+                    Report(PdfDiagnosticCode.SyntaxUnexpectedToken, "A token was found where a value was expected.", token.Start);
                 }
 
                 return PdfNull.Instance;
@@ -749,7 +749,7 @@ internal ref struct PdfObjectParser
                 case PdfTokenKind.DictionaryEnd:
                     if (!PastWindowEdge)
                     {
-                        Report(PdfDiagnosticCodes.SyntaxUnexpectedToken, "An array was closed by a dictionary end.", token.Start);
+                        Report(PdfDiagnosticCode.SyntaxUnexpectedToken, "An array was closed by a dictionary end.", token.Start);
                     }
 
                     return array;
@@ -868,7 +868,7 @@ internal ref struct PdfObjectParser
 
                 if (!MayBeCut(keyToken))
                 {
-                    Report(PdfDiagnosticCodes.SyntaxUnexpectedToken, "A dictionary key was not a name.", keyToken.Start);
+                    Report(PdfDiagnosticCode.SyntaxUnexpectedToken, "A dictionary key was not a name.", keyToken.Start);
                 }
 
                 continue;
@@ -883,7 +883,7 @@ internal ref struct PdfObjectParser
                 // A key with no value: the specification says an absent value is null, which removes what the key held.
                 if (!PastWindowEdge)
                 {
-                    Report(PdfDiagnosticCodes.SyntaxUnexpectedToken, "A dictionary key had no value.", valueToken.Start);
+                    Report(PdfDiagnosticCode.SyntaxUnexpectedToken, "A dictionary key had no value.", valueToken.Start);
                 }
 
                 Give(dictionary, ref nullKeys, keyToken, key, PdfNull.Instance, keyAtEdge, valueCut: false);
@@ -1060,7 +1060,7 @@ internal ref struct PdfObjectParser
         if (confirmed == true && past >= 0)
         {
             _diagnostics?.RecordRepair(
-                PdfDiagnosticCodes.StreamKeywordWhiteSpace,
+                PdfDiagnosticCode.StreamKeywordWhiteSpace,
                 string.Create(
                     CultureInfo.InvariantCulture,
                     $"The stream keyword is followed by white space before its end of line; the data is taken from past the end of line, where the {CountText.Bytes(length)} the stream declares end before its endstream."),
@@ -1091,7 +1091,7 @@ internal ref struct PdfObjectParser
                 {
                     if (KeepOverlapped(declared, dataStart, taken, placed, length))
                     {
-                        WarnLengthFault(PdfDiagnosticCodes.StreamLengthInvalid, DescribeConfirmedOverlapped(declared, taken, placed), dataStart);
+                        WarnLengthFault(PdfDiagnosticCode.StreamLengthInvalid, DescribeConfirmedOverlapped(declared, taken, placed), dataStart);
                     }
 
                     // The endstream that confirmed the length follows another object's data: where this one ends is unknown.
@@ -1136,7 +1136,7 @@ internal ref struct PdfObjectParser
             if (length != found && declared.Form != StreamLengthForm.Deferred && !hidden &&
                 KeepLengthFault(Fault(declared, dataStart, found, found, EndStreamState.Found, null)))
             {
-                WarnLengthFault(PdfDiagnosticCodes.StreamLengthInvalid, DescribeRecovered(declared, found), dataStart);
+                WarnLengthFault(PdfDiagnosticCode.StreamLengthInvalid, DescribeRecovered(declared, found), dataStart);
             }
 
             // Where a guard cut the /Length or left it out of the index, an endstream the data spells, as a valid stream's may —
@@ -1205,7 +1205,7 @@ internal ref struct PdfObjectParser
             {
                 if (KeepOverlapped(declared, dataStart, taken, placed, null))
                 {
-                    WarnLengthFault(PdfDiagnosticCodes.StreamLengthInvalid, DescribeUnsearchedOverlapped(declared, fits, length, taken, placed), dataStart);
+                    WarnLengthFault(PdfDiagnosticCode.StreamLengthInvalid, DescribeUnsearchedOverlapped(declared, fits, length, taken, placed), dataStart);
                 }
 
                 _endObjUnknown = true;
@@ -1224,7 +1224,7 @@ internal ref struct PdfObjectParser
             if (KeepLengthFault(Fault(declared, dataStart, kept, null, EndStreamState.NotSearched, null)))
             {
                 WarnLengthFault(
-                    PdfDiagnosticCodes.StreamLengthInvalid,
+                    PdfDiagnosticCode.StreamLengthInvalid,
                     fits
                         ? string.Create(
                             CultureInfo.InvariantCulture,
@@ -1251,7 +1251,7 @@ internal ref struct PdfObjectParser
             if (KeepLengthFault(Fault(declared, dataStart, length, null, EndStreamState.MissingBeforeEndObj, null)))
             {
                 WarnLengthFault(
-                    PdfDiagnosticCodes.StreamTruncated,
+                    PdfDiagnosticCode.StreamTruncated,
                     string.Create(
                         CultureInfo.InvariantCulture,
                         $"The stream has no endstream: its object's endobj follows the {CountText.Bytes(length)} it declared, which {(length == 1 ? "is" : "are")} taken as its data."),
@@ -1267,7 +1267,7 @@ internal ref struct PdfObjectParser
             if (KeepLengthFault(Fault(declared, dataStart, kept, null, EndStreamState.MissingBeforeEndObj, search.DataStop)))
             {
                 WarnLengthFault(
-                    PdfDiagnosticCodes.StreamTruncated,
+                    PdfDiagnosticCode.StreamTruncated,
                     string.Create(
                         CultureInfo.InvariantCulture,
                         $"{Describe(declared)}, and no endstream follows its data {Where(search.DataStop)}: its object's endobj ends it, after {CountText.Bytes(kept)}."),
@@ -1283,7 +1283,7 @@ internal ref struct PdfObjectParser
             if (KeepLengthFault(Fault(declared, dataStart, length, null, missing, search.DataStop)))
             {
                 WarnLengthFault(
-                    PdfDiagnosticCodes.StreamLengthInvalid,
+                    PdfDiagnosticCode.StreamLengthInvalid,
                     string.Create(
                         CultureInfo.InvariantCulture,
                         $"The stream declared {CountText.Bytes(length)}, and no endstream follows {(length == 1 ? "it" : "them")} {Where(search.DataStop)}; the declared length is kept."),
@@ -1310,7 +1310,7 @@ internal ref struct PdfObjectParser
         if (KeepLengthFault(Fault(declared, dataStart, upToStop, null, missing, search.DataStop)))
         {
             WarnLengthFault(
-                search.DataStop is null ? PdfDiagnosticCodes.StreamTruncated : PdfDiagnosticCodes.StreamLengthInvalid,
+                search.DataStop is null ? PdfDiagnosticCode.StreamTruncated : PdfDiagnosticCode.StreamLengthInvalid,
                 string.Create(
                     CultureInfo.InvariantCulture,
                     $"{Describe(declared)}, and no endstream follows its data {Where(search.DataStop)}; the {CountText.Bytes(upToStop)} {(search.DataStop is null ? "to the end of the file" : "up to that object")} {(upToStop == 1 ? "is" : "are")} taken as its data."),
@@ -1347,7 +1347,7 @@ internal ref struct PdfObjectParser
 
         if (KeepOverlapped(declared, dataStart, taken, placed, found))
         {
-            WarnLengthFault(PdfDiagnosticCodes.StreamLengthInvalid, DescribeSearchedOverlapped(declared, found, stop, taken, placed), dataStart);
+            WarnLengthFault(PdfDiagnosticCode.StreamLengthInvalid, DescribeSearchedOverlapped(declared, found, stop, taken, placed), dataStart);
         }
 
         _endObjAfterStream = null;
@@ -1733,7 +1733,7 @@ internal ref struct PdfObjectParser
     }
 
     /// <summary>Reports what was found of the stream being read, whose data starts at <paramref name="dataStart"/>.</summary>
-    private readonly void WarnLengthFault(string code, string message, int dataStart) =>
+    private readonly void WarnLengthFault(PdfDiagnosticCode code, string message, int dataStart) =>
         _diagnostics!.RecordWarning(code, message, _baseOffset + dataStart);
 
     private PdfStream Finish(
@@ -1862,7 +1862,7 @@ internal ref struct PdfObjectParser
     {
         if (!KeepsReports)
         {
-            Report(PdfDiagnosticCodes.SyntaxKeyRepeated, "A dictionary gives a key more than once.", token.Start);
+            Report(PdfDiagnosticCode.SyntaxKeyRepeated, "A dictionary gives a key more than once.", token.Start);
             return;
         }
 
@@ -1875,7 +1875,7 @@ internal ref struct PdfObjectParser
             _ => "the last value given is kept",
         };
 
-        Report(PdfDiagnosticCodes.SyntaxKeyRepeated, $"The dictionary gives the key {FileQuote.Name(key)} more than once{written}; {kept}.", token.Start);
+        Report(PdfDiagnosticCode.SyntaxKeyRepeated, $"The dictionary gives the key {FileQuote.Name(key)} more than once{written}; {kept}.", token.Start);
     }
 
     /// <summary>Reads a name token, and reports a number sign in it that two hexadecimal digits do not follow.</summary>
@@ -1886,7 +1886,7 @@ internal ref struct PdfObjectParser
         if (badEscape >= 0 && !MayBeCut(token))
         {
             Report(
-                PdfDiagnosticCodes.SyntaxNameEscapeInvalid,
+                PdfDiagnosticCode.SyntaxNameEscapeInvalid,
                 KeepsReports
                     ? $"A name holds a number sign that two hexadecimal digits do not follow, kept as the byte it is: the name reads as {FileQuote.Name(name)}."
                     : "A name holds a number sign that two hexadecimal digits do not follow, kept as the byte it is.",
@@ -1904,7 +1904,7 @@ internal ref struct PdfObjectParser
         if (strays > 0 && !MayBeCut(token))
         {
             Report(
-                PdfDiagnosticCodes.SyntaxHexStringInvalid,
+                PdfDiagnosticCode.SyntaxHexStringInvalid,
                 strays == 1
                     ? "A hexadecimal string holds a byte that is neither a hexadecimal digit nor white space; it was skipped."
                     : KeepsReports
@@ -1958,7 +1958,7 @@ internal ref struct PdfObjectParser
 
         if (!KeepsReports)
         {
-            Report(PdfDiagnosticCodes.SyntaxTruncatedObject, "The object ended inside a construct it left open.", openedAt);
+            Report(PdfDiagnosticCode.SyntaxTruncatedObject, "The object ended inside a construct it left open.", openedAt);
             return;
         }
 
@@ -1976,7 +1976,7 @@ internal ref struct PdfObjectParser
             _ => string.Create(CultureInfo.InvariantCulture, $"; the {enclosing} arrays or dictionaries around it were never closed either"),
         };
 
-        Report(PdfDiagnosticCodes.SyntaxTruncatedObject, $"{data} inside {what}{content}{around}.", openedAt);
+        Report(PdfDiagnosticCode.SyntaxTruncatedObject, $"{data} inside {what}{content}{around}.", openedAt);
     }
 
     /// <summary>
@@ -2143,7 +2143,7 @@ internal ref struct PdfObjectParser
 
         if (_nestingCutMessage is not null && diagnostics is null or { IsFull: true })
         {
-            diagnostics?.ReachLimit(PdfDiagnosticCodes.LimitNestingDepth, what, position);
+            diagnostics?.ReachLimit(PdfDiagnosticCode.LimitNestingDepth, what, position);
             return;
         }
 
@@ -2156,10 +2156,10 @@ internal ref struct PdfObjectParser
             (_nestingCutMessage, _nestingCutAt) = (message, position);
         }
 
-        diagnostics?.ReachLimit(PdfDiagnosticCodes.LimitNestingDepth, message, position);
+        diagnostics?.ReachLimit(PdfDiagnosticCode.LimitNestingDepth, message, position);
     }
 
-    private readonly void Report(string code, string message, long position)
+    private readonly void Report(PdfDiagnosticCode code, string message, long position)
     {
         if (_member is { } member)
         {
@@ -2245,7 +2245,7 @@ internal ref struct PdfObjectParser
         /// being full, is counted with its message as it stands: hostile data can meet a fault at every token, and none
         /// of those is formatted for nothing.
         /// </summary>
-        public void Report(string code, string message, long position) =>
+        public void Report(PdfDiagnosticCode code, string message, long position) =>
             Diagnostics.RecordWarning(code, Diagnostics.IsFull ? message : Place(message, position), DataStart);
 
         /// <summary>

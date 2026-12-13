@@ -243,7 +243,7 @@ internal static class PageAssemblyWriter
                     {
                         copier.WriteBlank(target, tree.ParentOf(written));
                         entries.Add(new PdfOperationEntry(
-                            PdfOperationCodes.BlankPageWritten,
+                            PdfOperationCode.BlankPageWritten,
                             string.Create(CultureInfo.InvariantCulture, $"Page {source} is a kid the page tree names that the file lacks, or that is no page: page {written} was written blank, of US Letter size."),
                             (PdfPageIndex)written,
                             null,
@@ -313,7 +313,7 @@ internal static class PageAssemblyWriter
 
         diagnostics.Add(
             PdfDiagnosticSeverity.Information,
-            PdfDiagnosticCodes.WriteVersionRaised,
+            PdfDiagnosticCode.WriteVersionRaised,
             $"The version written was raised from {PdfVersionRequirements.Format(target)} to {PdfVersionRequirements.Format(minimum)}: a document whose pages were copied needs it.");
         return minimum;
     }
@@ -328,7 +328,7 @@ internal static class PageAssemblyWriter
                 if (key != PdfName.Type && key != PdfName.Pages)
                 {
                     entries.Add(new PdfOperationEntry(
-                        PdfOperationCodes.CatalogEntryDropped,
+                        PdfOperationCode.CatalogEntryDropped,
                         $"The catalog's {key} is not carried by a copy of pages: it was left out.",
                         null,
                         null,
@@ -340,7 +340,7 @@ internal static class PageAssemblyWriter
         if (copier.DroppedPageReferences > 0)
         {
             entries.Add(new PdfOperationEntry(
-                PdfOperationCodes.PageReferenceDropped,
+                PdfOperationCode.PageReferenceDropped,
                 string.Create(
                     CultureInfo.InvariantCulture,
                     $"{copier.DroppedPageReferences} {(copier.DroppedPageReferences == 1 ? "page" : "pages")} not copied {(copier.DroppedPageReferences == 1 ? "was" : "were")} referred to: each reference was written as nothing."),

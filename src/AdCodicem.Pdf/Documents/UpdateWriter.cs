@@ -99,7 +99,7 @@ internal sealed class UpdateWriter : IPdfReferenceMap
     /// holds for the trailer's <c>/Info</c> where it holds one, and did not remove, and that is not the catalog —, written
     /// empty where the plan leaves it with nothing or the caller removed it, so that a reader does not take the previous
     /// trailer's. A packet a damaged file's catalog, held by no object, cannot name is not added, reported
-    /// (<see cref="PdfDiagnosticCodes.WriteMetadataNotMoved"/>).
+    /// (<see cref="PdfDiagnosticCode.WriteMetadataNotMoved"/>).
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// <see cref="PdfSaveOptions.CrossReference"/> names another kind of section than the one the update writes.
@@ -229,7 +229,7 @@ internal sealed class UpdateWriter : IPdfReferenceMap
 
             foreach (var report in resolved)
             {
-                if (report.Code == PdfDiagnosticCodes.WriteVersionUnknown)
+                if (report.Code == PdfDiagnosticCode.WriteVersionUnknown)
                 {
                     diagnostics.Add(report.Severity, report.Code, report.Message, report.Position);
                 }
@@ -249,7 +249,7 @@ internal sealed class UpdateWriter : IPdfReferenceMap
 
         for (var i = reported; i < diagnostics.Count; i++)
         {
-            raiseReported |= diagnostics[i].Code == PdfDiagnosticCodes.WriteVersionRaised;
+            raiseReported |= diagnostics[i].Code == PdfDiagnosticCode.WriteVersionRaised;
         }
 
         if (empty && !raise)
@@ -276,7 +276,7 @@ internal sealed class UpdateWriter : IPdfReferenceMap
             addPacket = false;
             planned = new PdfDiagnostics();
             planned.Warn(
-                PdfDiagnosticCodes.WriteMetadataNotMoved,
+                PdfDiagnosticCode.WriteMetadataNotMoved,
                 "The metadata was not brought in step: the packet it needs must be named by the catalog, which the update writes again, and the trailer's /Root names no catalog object to carry it. Save the document in full to keep the two forms in step.");
         }
 
@@ -311,7 +311,7 @@ internal sealed class UpdateWriter : IPdfReferenceMap
         {
             diagnostics.Add(
                 PdfDiagnosticSeverity.Information,
-                PdfDiagnosticCodes.WriteVersionRaised,
+                PdfDiagnosticCode.WriteVersionRaised,
                 $"The update raised the version the file declares, {PdfVersionRequirements.Format(floor)}, to {PdfVersionRequirements.Format(version)} through the catalog's /Version, object {catalogId.Number} {catalogId.Generation}, written in the revision: the header is among the bytes the update copies.");
         }
 
@@ -1022,7 +1022,7 @@ internal sealed class UpdateWriter : IPdfReferenceMap
         if (_dangling > 0)
         {
             diagnostics.Warn(
-                PdfDiagnosticCodes.WriteDanglingReference,
+                PdfDiagnosticCode.WriteDanglingReference,
                 string.Create(
                     CultureInfo.InvariantCulture,
                     $"{_dangling} {(_dangling == 1 ? "reference names" : "references name")} nothing the document can read — the first {_firstDangling.Number} {_firstDangling.Generation} R, which resolves through no document —, left out of the dictionaries that held them and written null elsewhere."));

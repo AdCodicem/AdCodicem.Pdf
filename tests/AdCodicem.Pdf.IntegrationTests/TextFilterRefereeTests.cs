@@ -69,7 +69,7 @@ public class TextFilterRefereeTests(RefereeContainer referee)
 
         exitCode.Should().NotBe(0, $"qpdf refuses {name}");
         stderr.Should().Contain("error decoding stream data for object 4 0", $"qpdf says why it refuses {name}");
-        reports.Should().Contain(report => report.Code == PdfDiagnosticCodes.FilterFailed, $"the reader reports {name}");
+        reports.Should().Contain(report => report.Code == PdfDiagnosticCode.FilterFailed, $"the reader reports {name}");
     }
 
     [Theory]

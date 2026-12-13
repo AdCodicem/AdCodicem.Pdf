@@ -125,7 +125,7 @@ public sealed class RebuiltFreeRowsTests
         using var document = new PdfReader().Open(file.Bytes);
         Text(document.Reader.GetObject(new PdfObjectId(5, 0))).Should().Be("five");
 
-        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCodes.XRefRebuilt);
+        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCode.XRefRebuilt);
         document.Reader.GetObject(Four).Should().Be(PdfNull.Instance);
     }
 
@@ -148,7 +148,7 @@ public sealed class RebuiltFreeRowsTests
         document.Reader.Structure.Sections[1].State.Should().Be(XRefSectionState.Relocated);
         _ = document.Reader.GetObject(new PdfObjectId(5, 0));
 
-        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCodes.XRefRebuilt);
+        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCode.XRefRebuilt);
         Text(document.Reader.GetObject(Four)).Should().Be(expected);
     }
 
@@ -168,7 +168,7 @@ public sealed class RebuiltFreeRowsTests
         document.Reader.GetObject(Four).Should().Be(PdfNull.Instance, "the chain frees object 4");
         _ = document.Reader.GetObject(new PdfObjectId(5, 0));
 
-        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCodes.XRefRebuilt);
+        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCode.XRefRebuilt);
         Text(document.Reader.GetObject(Four)).Should().Be("old");
     }
 
@@ -187,7 +187,7 @@ public sealed class RebuiltFreeRowsTests
         document.Reader.GetObject(Four).Should().Be(PdfNull.Instance, "the chain frees object 4");
         _ = document.Reader.GetObject(new PdfObjectId(5, 0));
 
-        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCodes.XRefRebuilt);
+        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCode.XRefRebuilt);
         Text(document.Reader.GetObject(Four)).Should().Be("old");
     }
 
@@ -206,7 +206,7 @@ public sealed class RebuiltFreeRowsTests
         using var document = new PdfReader().Open(file.Bytes);
         _ = document.Reader.GetObject(new PdfObjectId(5, 0));
 
-        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCodes.XRefRebuilt);
+        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCode.XRefRebuilt);
         Text(document.Reader.GetObject(Four)).Should().Be("old");
     }
 
@@ -242,7 +242,7 @@ public sealed class RebuiltFreeRowsTests
         using var document = new PdfReader().Open(file.Bytes);
         Text(document.Reader.GetObject(new PdfObjectId(5, 0))).Should().Be("five");
 
-        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCodes.XRefRebuilt);
+        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCode.XRefRebuilt);
         Text(document.Reader.GetObject(Four)).Should().Be("new", "the chain keeps object 4 in use");
 
         if (another)
@@ -285,7 +285,7 @@ public sealed class RebuiltFreeRowsTests
 
         Text(document.Reader.GetObject(new PdfObjectId(5, 0))).Should().Be("five");
 
-        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCodes.XRefRebuilt);
+        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCode.XRefRebuilt);
         document.Reader.GetObject(Four).Should().Be(PdfNull.Instance, "the rebuild honors the free row of the table the chain read whole");
     }
 
@@ -295,7 +295,7 @@ public sealed class RebuiltFreeRowsTests
         using var document = new PdfReader().Open(LateRebuildFile(hybrid: true));
         _ = document.Reader.GetObject(new PdfObjectId(5, 0));
 
-        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCodes.XRefRebuilt);
+        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCode.XRefRebuilt);
         Text(document.Reader.GetObject(Four)).Should().Be("old", "a hybrid table's free rows stand for what its stream holds");
     }
 
@@ -313,7 +313,7 @@ public sealed class RebuiltFreeRowsTests
         using var document = new PdfReader().Open(file.Bytes);
         _ = document.Reader.GetObject(new PdfObjectId(5, 0));
 
-        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCodes.XRefRebuilt);
+        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCode.XRefRebuilt);
         Text(document.Reader.GetObject(Four)).Should().Be("held", "a writer of classic tables writes no object stream");
     }
 
@@ -361,7 +361,7 @@ public sealed class RebuiltFreeRowsTests
 
         document.WasRepaired.Should().BeTrue();
         Text(document.Reader.GetObject(Four)).Should().Be(freed ? null : "old");
-        var reports = document.Diagnostics.Where(d => d.Code == PdfDiagnosticCodes.LimitXRefSectionCount).ToList();
+        var reports = document.Diagnostics.Where(d => d.Code == PdfDiagnosticCode.LimitXRefSectionCount).ToList();
 
         if (bound < 3)
         {
@@ -380,7 +380,7 @@ public sealed class RebuiltFreeRowsTests
 
         if (bound < 3)
         {
-            open.Should().Throw<PdfLimitExceededException>().Which.Code.Should().Be(PdfDiagnosticCodes.LimitXRefSectionCount);
+            open.Should().Throw<PdfLimitExceededException>().Which.Code.Should().Be(PdfDiagnosticCode.LimitXRefSectionCount);
         }
         else
         {
@@ -405,7 +405,7 @@ public sealed class RebuiltFreeRowsTests
 
         document.WasRepaired.Should().BeTrue();
         Text(document.Reader.GetObject(Four)).Should().Be("old");
-        document.Diagnostics.Contains(PdfDiagnosticCodes.LimitXRefSectionCount).Should().BeFalse();
+        document.Diagnostics.Contains(PdfDiagnosticCode.LimitXRefSectionCount).Should().BeFalse();
     }
 
     [Theory]
@@ -497,7 +497,7 @@ public sealed class RebuiltFreeRowsTests
 
         document.WasRepaired.Should().BeTrue();
         Text(document.Reader.GetObject(Four)).Should().Be("old");
-        document.Diagnostics.Contains(PdfDiagnosticCodes.LimitXRefSectionCount).Should().Be(!hybrid);
+        document.Diagnostics.Contains(PdfDiagnosticCode.LimitXRefSectionCount).Should().Be(!hybrid);
     }
 
     [Fact]
@@ -514,7 +514,7 @@ public sealed class RebuiltFreeRowsTests
         using var document = new PdfReader(options).Open(file);
 
         document.WasRepaired.Should().BeTrue();
-        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.LimitXRefSectionCount).Which.Position.Should().Be(0);
+        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCode.LimitXRefSectionCount).Which.Position.Should().Be(0);
     }
 
     [Fact]
@@ -547,7 +547,7 @@ public sealed class RebuiltFreeRowsTests
         document.Reader.GetObject(Four).Should().Be(PdfNull.Instance, "the chain frees object 4");
         _ = document.Reader.GetObject(new PdfObjectId(5, 0));
 
-        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCodes.XRefRebuilt);
+        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCode.XRefRebuilt);
         Text(document.Reader.GetObject(Four)).Should().Be("old");
     }
 
@@ -568,7 +568,7 @@ public sealed class RebuiltFreeRowsTests
         document.Reader.GetObject(Four).Should().Be(PdfNull.Instance, "the chain frees object 4");
         _ = document.Reader.GetObject(new PdfObjectId(5, 0));
 
-        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCodes.XRefRebuilt);
+        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCode.XRefRebuilt);
         Text(document.Reader.GetObject(Four)).Should().Be("old");
     }
 
@@ -589,7 +589,7 @@ public sealed class RebuiltFreeRowsTests
         source.Reset();
         _ = document.Reader.GetObject(new PdfObjectId(5, 0));
 
-        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCodes.XRefRebuilt);
+        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCode.XRefRebuilt);
         Text(document.Reader.GetObject(Four)).Should().Be(frees ? null : "old");
         var starts = new List<long>();
 

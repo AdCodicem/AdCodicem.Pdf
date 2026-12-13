@@ -583,7 +583,7 @@ public class ObjectRuleTests
         using var document = new PdfReader().Open(PdfTemplate.Build(template.Replace("/Outlines 4 0 R", "/Outlines 4 1 R", StringComparison.Ordinal)));
         Single(new PdfValidator().Validate(document), PdfValidationRuleIds.ObjectReferenceMissing).Message.Should().Be(
             "Object 1 refers to object 4 1 under /Outlines, which the file lacks: the reference reads as null.");
-        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.ObjectGenerationMismatch);
+        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCode.ObjectGenerationMismatch);
     }
 
     [Fact]
@@ -643,7 +643,7 @@ public class ObjectRuleTests
 
         using var document = new PdfReader().Open(file);
         document.GetObject(new PdfObjectId(6));
-        document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().NotContain(PdfDiagnosticCodes.StreamSelfReference);
+        document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().NotContain(PdfDiagnosticCode.StreamSelfReference);
 
         new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().BeFalse();
     }
@@ -1038,7 +1038,7 @@ public class ObjectRuleTests
         finding.Location.Position.Should().Be(PdfTemplate.OffsetOf(file, "7 0 obj"));
         finding.Message.Should().Be(
             $"Object stream 7 needs object 5, which it holds, to be read: its {key} names it, and the object cannot be read before the stream is.");
-        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.StreamSelfReference);
+        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.StreamSelfReference);
     }
 
     [Fact]
@@ -1140,7 +1140,7 @@ public class ObjectRuleTests
 
         using var document = new PdfReader().Open(written.Bytes);
         document.GetObject(new PdfObjectId(6));
-        document.Diagnostics.Select(diagnostic => diagnostic.Code).Contains(PdfDiagnosticCodes.StreamSelfReference).Should().Be(circular);
+        document.Diagnostics.Select(diagnostic => diagnostic.Code).Contains(PdfDiagnosticCode.StreamSelfReference).Should().Be(circular);
     }
 
     [Fact]
@@ -1246,8 +1246,8 @@ public class ObjectRuleTests
 
         using var document = new PdfReader().Open(file);
         document.GetObject(new PdfObjectId(6)).Should().BeSameAs(PdfNull.Instance);
-        document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Contain(PdfDiagnosticCodes.StreamSelfReference)
-            .And.Contain(PdfDiagnosticCodes.ObjectStreamUnreadable);
+        document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Contain(PdfDiagnosticCode.StreamSelfReference)
+            .And.Contain(PdfDiagnosticCode.ObjectStreamUnreadable);
     }
 
     [Fact]
@@ -1275,7 +1275,7 @@ public class ObjectRuleTests
         document.GetObject(new PdfObjectId(first)).Should().NotBeOfType<PdfNull>();
         document.GetObject(new PdfObjectId(second)).Should().NotBeOfType<PdfNull>();
         document.GetObject(new PdfObjectId(5)).AsDictionary()!.GetInteger(PdfName.Get("Predictor")).Should().Be(1);
-        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.StreamSelfReference)
+        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.StreamSelfReference)
             .Which.Message.Should().Be(
                 "Object stream 7 needs object 5, which it holds, to be read: the object reads as null while the stream is decoded, and the stream is decoded without it.");
     }
@@ -1287,7 +1287,7 @@ public class ObjectRuleTests
 
         document.GetObject(new PdfObjectId(6)).Should().BeOfType<PdfNull>();
         document.GetObject(new PdfObjectId(5)).Should().BeOfType<PdfNull>();
-        document.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCodes.StreamSelfReference).Should().ContainSingle();
+        document.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCode.StreamSelfReference).Should().ContainSingle();
     }
 
     [Fact]
@@ -1305,7 +1305,7 @@ public class ObjectRuleTests
 
         document.GetObject(new PdfObjectId(6)).AsDictionary()!.GetText(PdfName.Get("Title")).Should().Be("six");
         document.GetObject(new PdfObjectId(5)).Should().BeOfType<PdfInteger>("the null read while the stream's dictionary was read is not kept");
-        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.StreamSelfReference);
+        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.StreamSelfReference);
         Single(new PdfValidator().Validate(document), PdfValidationRuleIds.XRefObjectStreamCircular).Message.Should().Be(
             "Object stream 7 needs object 5, which it holds, to be read: its /Length names it, and the object cannot be read before the stream is.");
 
@@ -1324,7 +1324,7 @@ public class ObjectRuleTests
         document.GetObject(new PdfObjectId(5));
         document.GetObject(new PdfObjectId(6));
 
-        document.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCodes.StreamSelfReference).Should().ContainSingle();
+        document.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCode.StreamSelfReference).Should().ContainSingle();
     }
 
     [Fact]
@@ -1347,7 +1347,7 @@ public class ObjectRuleTests
         using var document = new PdfReader().Open(file);
 
         document.GetObject(new PdfObjectId(5)).Should().BeSameAs(PdfNull.Instance);
-        var diagnostic = document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.StreamSelfReference).Which;
+        var diagnostic = document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.StreamSelfReference).Which;
         diagnostic.Message.Should().Be(
             "Object stream 10 needs object 5, which it holds, to be read: the object reads as null while the stream is decoded, and the stream is decoded without it.");
         diagnostic.Position.Should().Be(-1);
@@ -4342,7 +4342,7 @@ public class ObjectRuleTests
             List<string> cuts =
             [
                 .. document.Diagnostics
-                    .Where(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitNestedLoads)
+                    .Where(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitNestedLoads)
                     .Select(diagnostic => diagnostic.Message),
             ];
             return (findings, cuts);
@@ -4373,7 +4373,7 @@ public class ObjectRuleTests
         });
 
         second.Findings.Should().Equal(first.Findings);
-        cuts.Should().Equal(new PdfDiagnostic(PdfDiagnosticSeverity.Warning, PdfDiagnosticCodes.LimitNestedLoads, ReadAsNull(100), ObjectAt(file, 100)));
+        cuts.Should().Equal(new PdfDiagnostic(PdfDiagnosticSeverity.Warning, PdfDiagnosticCode.LimitNestedLoads, ReadAsNull(100), ObjectAt(file, 100)));
     }
 
     [Fact]
@@ -4395,7 +4395,7 @@ public class ObjectRuleTests
 
         Single(room, PdfValidationRuleIds.XRefObjectStreamCircular).Message.Should().Be(HoldsFive("/DecodeParms"));
         cut.Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().BeFalse();
-        cuts.Should().Equal(new PdfDiagnostic(PdfDiagnosticSeverity.Warning, PdfDiagnosticCodes.LimitNestedLoads, ReadAsNull(50)));
+        cuts.Should().Equal(new PdfDiagnostic(PdfDiagnosticSeverity.Warning, PdfDiagnosticCode.LimitNestedLoads, ReadAsNull(50)));
     }
 
     [Fact]
@@ -4420,7 +4420,7 @@ public class ObjectRuleTests
         Single(room, PdfValidationRuleIds.XRefObjectStreamCircular).Message.Should().Be(HoldsFive("/DecodeParms"));
         cut.Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().BeFalse();
         Enumerable.Range(300, 60)
-            .Select(stream => new PdfDiagnostic(PdfDiagnosticSeverity.Warning, PdfDiagnosticCodes.LimitNestedLoads, ReadAsNull(stream, unlike: 9), ObjectAt(file, stream)))
+            .Select(stream => new PdfDiagnostic(PdfDiagnosticSeverity.Warning, PdfDiagnosticCode.LimitNestedLoads, ReadAsNull(stream, unlike: 9), ObjectAt(file, stream)))
             .Should().Contain(cuts.Should().ContainSingle().Subject);
     }
 
@@ -4763,7 +4763,7 @@ public class ObjectRuleTests
         using var reading = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = capacity }).Open(file);
         reading.GetObject(new PdfObjectId(41));
         reading.Diagnostics.Should().Contain(diagnostic =>
-            diagnostic.Code == PdfDiagnosticCodes.StreamSelfReference && diagnostic.Message.StartsWith("Object stream 16 needs object 41,", StringComparison.Ordinal));
+            diagnostic.Code == PdfDiagnosticCode.StreamSelfReference && diagnostic.Message.StartsWith("Object stream 16 needs object 41,", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -5148,7 +5148,7 @@ public class ObjectRuleTests
 
         foreach (var diagnostic in document.Diagnostics)
         {
-            if (diagnostic.Code == PdfDiagnosticCodes.StreamSelfReference && diagnostic.Message.StartsWith(Needs, StringComparison.Ordinal))
+            if (diagnostic.Code == PdfDiagnosticCode.StreamSelfReference && diagnostic.Message.StartsWith(Needs, StringComparison.Ordinal))
             {
                 var end = diagnostic.Message.IndexOf(',', Needs.Length);
                 return int.Parse(diagnostic.Message.AsSpan(Needs.Length, end - Needs.Length), CultureInfo.InvariantCulture);
@@ -5308,7 +5308,7 @@ public class ObjectRuleTests
         }
 
         return document.Diagnostics.Any(diagnostic =>
-            diagnostic.Code == PdfDiagnosticCodes.StreamSelfReference && diagnostic.Message.StartsWith("Object stream 6 needs object 7,", StringComparison.Ordinal));
+            diagnostic.Code == PdfDiagnosticCode.StreamSelfReference && diagnostic.Message.StartsWith("Object stream 6 needs object 7,", StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -5536,7 +5536,7 @@ public class ObjectRuleTests
     private static List<PdfDiagnostic> WalkCuts(PdfDocument document) =>
     [
         .. document.Diagnostics.Where(diagnostic =>
-            diagnostic.Code == PdfDiagnosticCodes.LimitNestedLoads && diagnostic.Message.Contains("lets the validator follow", StringComparison.Ordinal)),
+            diagnostic.Code == PdfDiagnosticCode.LimitNestedLoads && diagnostic.Message.Contains("lets the validator follow", StringComparison.Ordinal)),
     ];
 
     /// <summary>

@@ -27,7 +27,7 @@ internal static class Utf8JsonWriterExtensions
             {
                 writer.WriteStartObject();
                 writer.WriteString("severity", diagnostic.Severity.ToCamelCase());
-                writer.WriteString("code", diagnostic.Code);
+                writer.WriteString("code", diagnostic.Code.Value);
 
                 if (diagnostic.Position >= 0)
                 {

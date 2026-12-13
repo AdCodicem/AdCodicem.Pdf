@@ -6,7 +6,7 @@ namespace AdCodicem.Pdf.Documents;
 /// names, through each <c>/Prev</c>. What the chain leaves out — an update <c>startxref</c> does not reach, junk after the
 /// last <c>%%EOF</c> — is not a revision: what lies past the newest revision's end is counted in <see cref="TrailingBytes"/>,
 /// and an update between two revisions the chain skips belongs to none, reported
-/// (<see cref="Diagnostics.PdfDiagnosticCodes.RevisionUnattributedBytes"/>).
+/// (<see cref="Diagnostics.PdfDiagnosticCode.RevisionUnattributedBytes"/>).
 /// </remarks>
 public interface IPdfRevisionHistory
 {
@@ -29,7 +29,7 @@ public interface IPdfRevisionHistory
 
     /// <summary>
     /// Gets how many bytes lie past the newest revision's end — junk after the last <c>%%EOF</c>, an update the chain does
-    /// not reach —, which <see cref="Diagnostics.PdfDiagnosticCodes.RevisionTrailingBytes"/> reports; 0 when none do, and
+    /// not reach —, which <see cref="Diagnostics.PdfDiagnosticCode.RevisionTrailingBytes"/> reports; 0 when none do, and
     /// when the newest revision's end is unknown (<see cref="IPdfRevision.End"/>).
     /// </summary>
     long TrailingBytes { get; }

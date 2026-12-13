@@ -31,7 +31,7 @@ internal sealed partial class PdfFileReader
     /// <summary>
     /// Gets a value indicating whether a rebuild after opening merged into the trailer an <c>/Encrypt</c> the trailer the
     /// document opened with did not give, or resolved the one it gave, which left the document unencrypted, as encrypting
-    /// it (<see cref="EncryptResolvedAfterOpening"/>, <see cref="PdfDiagnosticCodes.TrailerEncryptLate"/>): the document is
+    /// it (<see cref="EncryptResolvedAfterOpening"/>, <see cref="PdfDiagnosticCode.TrailerEncryptLate"/>): the document is
     /// read as it opened, and what an encrypted file holds may be encrypted.
     /// </summary>
     public bool EncryptFoundAfterOpening => _encryptResolvedLate || EncryptMergedAfterOpening;
@@ -55,7 +55,7 @@ internal sealed partial class PdfFileReader
     /// or names an object one of the reader's guards kept it from reading — through a chain of references, the object the
     /// chain leads to (#173). One that names an object the file lacks, or one
     /// that is null, or that is a value of another type, leaves the document unencrypted, and is reported
-    /// (<see cref="PdfDiagnosticCodes.TrailerEncryptInvalid"/>, #154).
+    /// (<see cref="PdfDiagnosticCode.TrailerEncryptInvalid"/>, #154).
     /// </summary>
     /// <remarks>
     /// Loading the object <c>/Encrypt</c> names may rebuild the index, its entry broken, as the document opens: the load then
@@ -63,7 +63,7 @@ internal sealed partial class PdfFileReader
     /// <c>/Encrypt</c> as it was, so nothing is resolved again. A guard that load reaches, the document opened to throw on
     /// one, leaves opening. What a rebuild after this merges is reported, not followed, and so is an <c>/Encrypt</c> that
     /// left the document unencrypted and that a rebuild after this resolves as encrypting it
-    /// (<see cref="PdfDiagnosticCodes.TrailerEncryptLate"/>, <see cref="ResolveEncryptAfterRebuild"/>).
+    /// (<see cref="PdfDiagnosticCode.TrailerEncryptLate"/>, <see cref="ResolveEncryptAfterRebuild"/>).
     /// </remarks>
     internal void DecideEncryption()
     {
@@ -81,7 +81,7 @@ internal sealed partial class PdfFileReader
             ? string.Create(CultureInfo.InvariantCulture, $"names object {named}, which reads as {PdfObjectParser.KindOf(resolved)}")
             : "is " + PdfObjectParser.KindOf(resolved);
         _diagnostics.RecordWarning(
-            PdfDiagnosticCodes.TrailerEncryptInvalid,
+            PdfDiagnosticCode.TrailerEncryptInvalid,
             $"The trailer's /Encrypt {what}, not an encryption dictionary; the document is read as unencrypted.",
             TrailerLocation);
     }
@@ -102,7 +102,7 @@ internal sealed partial class PdfFileReader
     /// <summary>
     /// Resolves again, once a rebuild after opening is finished, the <c>/Encrypt</c> the trailer the document opened with
     /// gave, which left the document unencrypted, and reports it where it now encrypts it
-    /// (<see cref="EncryptResolvedAfterOpening"/>, <see cref="PdfDiagnosticCodes.TrailerEncryptLate"/>): a reference whose
+    /// (<see cref="EncryptResolvedAfterOpening"/>, <see cref="PdfDiagnosticCode.TrailerEncryptLate"/>): a reference whose
     /// object the index the document opened with did not give as a dictionary, which the rebuilt index finds (#354). Nothing
     /// before the document has opened, and nothing for a value that is no reference, which no index changes.
     /// </summary>
@@ -140,7 +140,7 @@ internal sealed partial class PdfFileReader
         _encryptResolvedLate = true;
         var what = resolved is PdfDictionary ? "a dictionary" : "an object one of the reader's limits kept it from reading";
         _diagnostics.RecordWarning(
-            PdfDiagnosticCodes.TrailerEncryptLate,
+            PdfDiagnosticCode.TrailerEncryptLate,
             string.Create(
                 CultureInfo.InvariantCulture,
                 $"The trailer's /Encrypt names object {encrypt.Id.Number}, which gave no encryption dictionary as the document opened and leads through the rebuilt index to {what}; the document is still read as unencrypted, as it opened."),
@@ -149,14 +149,14 @@ internal sealed partial class PdfFileReader
 
     /// <summary>
     /// Reports that the trailer a rebuild after opening merged gives an <c>/Encrypt</c> the trailer the document opened with
-    /// did not (<see cref="PdfDiagnosticCodes.TrailerEncryptLate"/>); nothing before the document has opened.
+    /// did not (<see cref="PdfDiagnosticCode.TrailerEncryptLate"/>); nothing before the document has opened.
     /// </summary>
     private void ReportEncryptFoundLate()
     {
         if (EncryptMergedAfterOpening)
         {
             _diagnostics.RecordWarning(
-                PdfDiagnosticCodes.TrailerEncryptLate,
+                PdfDiagnosticCode.TrailerEncryptLate,
                 "The trailer the rebuilt index merged gives /Encrypt, which the trailer the document opened with did not; the document is still read as unencrypted, as it opened.",
                 TrailerLocation);
         }

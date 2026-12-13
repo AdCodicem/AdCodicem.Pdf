@@ -224,7 +224,7 @@ public class PropertyTests
             var parser = new PdfObjectParser(bytes, diagnostics: diagnostics, endsData: false);
             _ = parser.ParseObject();
 
-            return !diagnostics.Contains(PdfDiagnosticCodes.SyntaxTruncatedObject);
+            return !diagnostics.Contains(PdfDiagnosticCode.SyntaxTruncatedObject);
         }));
     }
 
@@ -254,10 +254,10 @@ public class PropertyTests
             _ = new PdfObjectParser(bytes, diagnostics: whole).ParseObject();
             _ = new PdfObjectParser(bytes.AsMemory(0, drawn.cut), diagnostics: window, endsData: false).ParseObject();
 
-            var made = whole.Where(entry => entry.Code.StartsWith("syntax.", StringComparison.Ordinal)).Select(entry => (entry.Code, entry.Position)).ToList();
+            var made = whole.Where(entry => entry.Code.Value.StartsWith("syntax.", StringComparison.Ordinal)).Select(entry => (entry.Code, entry.Position)).ToList();
             var next = 0;
 
-            foreach (var entry in window.Where(entry => entry.Code.StartsWith("syntax.", StringComparison.Ordinal)))
+            foreach (var entry in window.Where(entry => entry.Code.Value.StartsWith("syntax.", StringComparison.Ordinal)))
             {
                 next = made.IndexOf((entry.Code, entry.Position), next) + 1;
 

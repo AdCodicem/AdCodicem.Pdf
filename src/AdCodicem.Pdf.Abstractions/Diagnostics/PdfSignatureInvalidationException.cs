@@ -11,7 +11,7 @@ namespace AdCodicem.Pdf.Diagnostics;
 /// An incremental update (<see cref="PdfSaveMode.Incremental"/>) appends the changes after the signed bytes; it is refused
 /// only for a change one of the document's signatures forbids, classified as <see cref="IPdfDocument.ClassifyChanges"/>
 /// classifies a later revision. <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> lets either save go on, and the
-/// save then reports each loss as <see cref="PdfDiagnosticCodes.WriteSignatureInvalidated"/>.
+/// save then reports each loss as <see cref="PdfDiagnosticCode.WriteSignatureInvalidated"/>.
 /// </remarks>
 public sealed class PdfSignatureInvalidationException : PdfException
 {

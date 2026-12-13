@@ -61,7 +61,7 @@ public sealed class ChangeClassificationTests
 
         document.ClassifyChanges(signature, cancellationToken: Token);
 
-        document.Diagnostics.Should().Contain(entry => entry.Code == "limit.nesting-depth", which);
+        document.Diagnostics.Should().Contain(entry => entry.Code.Value == "limit.nesting-depth", which);
     }
 
     [Fact]
@@ -815,7 +815,7 @@ public sealed class ChangeClassificationTests
             document.GetSignatures(cancellationToken: Token).Single(signature => signature.FieldName == "Signature1"), cancellationToken: Token);
 
         changes.Changes.Should().HaveCount(Kids, Describe(changes));
-        document.Diagnostics.Count(report => report.Code == PdfDiagnosticCodes.LimitObject).Should().Be(named ? 1 : 0);
+        document.Diagnostics.Count(report => report.Code == PdfDiagnosticCode.LimitObject).Should().Be(named ? 1 : 0);
         changes.Changes.Count(change => change.BrokenPermission == PdfSignaturePermissionKind.FieldLock).Should().Be(locked, Describe(changes));
     }
 
@@ -853,7 +853,7 @@ public sealed class ChangeClassificationTests
 
         var changes = document.ClassifyChanges(document.GetSignatures(cancellationToken: Token).Single(), cancellationToken: Token);
 
-        document.Diagnostics.Should().ContainSingle(report => report.Code == PdfDiagnosticCodes.LimitObject);
+        document.Diagnostics.Should().ContainSingle(report => report.Code == PdfDiagnosticCode.LimitObject);
         changes.Changes.Should().HaveCount(Kids).And.Contain(change => change.BrokenPermission == PdfSignaturePermissionKind.FieldLock, Describe(changes));
     }
 
@@ -887,7 +887,7 @@ public sealed class ChangeClassificationTests
 
         var changes = document.ClassifyChanges(signature, cancellationToken: Token);
 
-        document.Diagnostics.Should().ContainSingle(report => report.Code == PdfDiagnosticCodes.LimitObject);
+        document.Diagnostics.Should().ContainSingle(report => report.Code == PdfDiagnosticCode.LimitObject);
         changes.Changes.Should().HaveCount(2).And.OnlyContain(change => change.BrokenPermission == PdfSignaturePermissionKind.FieldLock);
         changes.Changes.Single(change => change.Id.Number == 100).FieldName.Should().BeNull();
     }
@@ -920,7 +920,7 @@ public sealed class ChangeClassificationTests
 
         var changes = document.ClassifyChanges(document.GetSignatures(cancellationToken: Token).Single(), cancellationToken: Token);
 
-        document.Diagnostics.Should().ContainSingle(report => report.Code == PdfDiagnosticCodes.LimitObject);
+        document.Diagnostics.Should().ContainSingle(report => report.Code == PdfDiagnosticCode.LimitObject);
         changes.Changes.Should().HaveCount(Kids).And.Contain(change => change.BrokenPermission == PdfSignaturePermissionKind.FieldLock, Describe(changes));
     }
 
@@ -950,7 +950,7 @@ public sealed class ChangeClassificationTests
 
         var changes = document.ClassifyChanges(document.GetSignatures(cancellationToken: Token).Single(), cancellationToken: Token);
 
-        document.Diagnostics.Should().ContainSingle(report => report.Code == PdfDiagnosticCodes.LimitObject);
+        document.Diagnostics.Should().ContainSingle(report => report.Code == PdfDiagnosticCode.LimitObject);
         changes.Changes.Should().Contain(change => change.BrokenPermission == PdfSignaturePermissionKind.FieldLock, Describe(changes));
     }
 

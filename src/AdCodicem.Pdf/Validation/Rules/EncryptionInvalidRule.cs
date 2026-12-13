@@ -11,7 +11,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 /// <para>
 /// An <c>/Encrypt</c> that reads as a value of another type than a dictionary — a name, an integer, a stream —, or names an
 /// object that is one, gives nothing to decrypt with: the reader reads the document as unencrypted, as qpdf, pdf.js and
-/// PDFBox do, and reports it (<see cref="Diagnostics.PdfDiagnosticCodes.TrailerEncryptInvalid"/>). One that reads as null
+/// PDFBox do, and reports it (<see cref="Diagnostics.PdfDiagnosticCode.TrailerEncryptInvalid"/>). One that reads as null
 /// is no <c>/Encrypt</c> at all (<see cref="EncryptionDictionary"/>).
 /// </para>
 /// <para>

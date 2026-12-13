@@ -380,12 +380,12 @@ public sealed class SignaturePermissionTests
             last.FieldLock!.Action.Should().Be(PdfFieldLockAction.All, "past the bound what the locks lock is unknown");
             last.FieldLock.Permission.Should().Be(3);
             last.LockDisagrees.Should().BeTrue();
-            document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == Diagnostics.PdfDiagnosticCodes.LimitObject);
+            document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == Diagnostics.PdfDiagnosticCode.LimitObject);
         }
         else
         {
             last.FieldLock!.Fields.Should().HaveCount(400);
-            document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == Diagnostics.PdfDiagnosticCodes.LimitObject);
+            document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == Diagnostics.PdfDiagnosticCode.LimitObject);
         }
     }
 
@@ -493,7 +493,7 @@ public sealed class SignaturePermissionTests
         var permissions = document.GetSignatures().Should().ContainSingle().Subject.Permissions;
 
         (shape == "kids" ? permissions.Lock : permissions.ReferenceLock)!.Fields.Should().HaveCount(10);
-        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == Diagnostics.PdfDiagnosticCodes.LimitObject);
+        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == Diagnostics.PdfDiagnosticCode.LimitObject);
     }
 
     [Fact]
@@ -518,7 +518,7 @@ public sealed class SignaturePermissionTests
 
         permissions.Lock!.Fields.Should().HaveCount(10);
         permissions.Lock.Permission.Should().Be(1, "the stricter permission of the locks united is kept");
-        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == Diagnostics.PdfDiagnosticCodes.LimitObject);
+        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == Diagnostics.PdfDiagnosticCode.LimitObject);
     }
 
     [Fact]
@@ -549,7 +549,7 @@ public sealed class SignaturePermissionTests
         var permissions = document.GetSignatures().Should().ContainSingle().Subject.Permissions;
 
         permissions.Lock!.Action.Should().Be(PdfFieldLockAction.All, "past the bound what the locks lock is unknown");
-        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == Diagnostics.PdfDiagnosticCodes.LimitObject);
+        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == Diagnostics.PdfDiagnosticCode.LimitObject);
     }
 
     [Fact]
@@ -668,7 +668,7 @@ public sealed class SignaturePermissionTests
         using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 1_000 } }).Open(builder.BuildClassic(1));
         var permissions = document.GetSignatures().Should().ContainSingle().Subject.Permissions;
 
-        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == Diagnostics.PdfDiagnosticCodes.LimitObject);
+        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == Diagnostics.PdfDiagnosticCode.LimitObject);
         permissions.Lock!.Action.Should().Be(first is null || first.Contains("/Include", StringComparison.Ordinal) ? PdfFieldLockAction.Include
             : first.Contains("/All", StringComparison.Ordinal) ? PdfFieldLockAction.All
             : PdfFieldLockAction.Exclude);
@@ -696,7 +696,7 @@ public sealed class SignaturePermissionTests
         var signatures = document.GetSignatures();
 
         signatures.Should().HaveCount(2);
-        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == Diagnostics.PdfDiagnosticCodes.LimitObject);
+        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == Diagnostics.PdfDiagnosticCode.LimitObject);
         signatures.Should().OnlyContain(signature => signature.Permissions.FieldLock!.Fields.Count == 61);
     }
 
@@ -851,7 +851,7 @@ public sealed class SignaturePermissionTests
         using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 15_999 } }).Open(Unions(5));
 
         document.GetSignatures()[^1].Permissions.FieldLock!.Action.Should().Be(PdfFieldLockAction.All);
-        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == Diagnostics.PdfDiagnosticCodes.LimitObject);
+        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == Diagnostics.PdfDiagnosticCode.LimitObject);
     }
 
     [Fact]
@@ -867,7 +867,7 @@ public sealed class SignaturePermissionTests
         permissions[6].LockDisagrees.Should().BeFalse("two locks of all fields read no name, and are united past the bound");
         permissions[7].FieldLock!.Action.Should().Be(PdfFieldLockAction.All, "past the bound a union of names locks every field");
         permissions[7].LockDisagrees.Should().BeTrue();
-        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == Diagnostics.PdfDiagnosticCodes.LimitObject);
+        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == Diagnostics.PdfDiagnosticCode.LimitObject);
     }
 
     [Theory]
@@ -928,7 +928,7 @@ public sealed class SignaturePermissionTests
 
         var permissions = document.GetSignatures().Select(signature => signature.Permissions).ToList();
 
-        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == Diagnostics.PdfDiagnosticCodes.LimitObjectStreamDecodes);
+        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == Diagnostics.PdfDiagnosticCode.LimitObjectStreamDecodes);
         permissions.Should().NotBeEmpty();
     }
 
