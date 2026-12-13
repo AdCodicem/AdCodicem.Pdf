@@ -20,10 +20,10 @@ namespace AdCodicem.Pdf.Documents;
 /// object copied, plus a key per object shared.
 /// </para>
 /// <para>
-/// The document written has a catalog that names its page tree and nothing else, and the first part's document information
-/// dictionary. Every other key of each part's catalog is left out and reported, under
-/// <see cref="PdfOperationCodes.CatalogEntryDropped"/>: links, names, labels, forms, layers, attachments and structure are
-/// carried by later slices.
+/// The catalog written names the page tree, and what the merges of the parts' catalogs carry (<see cref="CatalogAssembly"/>):
+/// each part is analyzed before a page is copied, readied once its copier is built, and collected once its pages are copied,
+/// its copier still open; the catalog is written last. A key no merge owns is left out and reported, under
+/// <see cref="PdfOperationCode.CatalogEntryDropped"/>. The document information dictionary is the first part's.
 /// </para>
 /// </remarks>
 internal static class PageAssemblyWriter
@@ -44,7 +44,19 @@ internal static class PageAssemblyWriter
     /// <exception cref="IOException">A source ended before a stream's data: the file changed since it was read.</exception>
     /// <exception cref="OperationCanceledException">The monitor's token was canceled.</exception>
     /// <exception cref="InvalidOperationException">Another operation runs on a document.</exception>
-    public static PdfSaveResult Write(IReadOnlyList<Part> parts, Stream output, PdfSaveOptions? options, OperationMonitor monitor)
+    /// <param name="parts">The parts, in order.</param>
+    /// <param name="output">The stream the document is written to.</param>
+    /// <param name="options">The save's options; the defaults where null.</param>
+    /// <param name="monitor">The operation's progress and cancellation.</param>
+    /// <param name="settings">The policies of the catalog's merges; the defaults where null.</param>
+    /// <param name="merges">The merges of the catalog; the table's own (<see cref="CatalogAssembly.Table"/>) where null.</param>
+    public static PdfSaveResult Write(
+        IReadOnlyList<Part> parts,
+        Stream output,
+        PdfSaveOptions? options,
+        OperationMonitor monitor,
+        AssemblySettings? settings = null,
+        CatalogMerge[]? merges = null)
     {
         ArgumentNullException.ThrowIfNull(output);
         options ??= PdfSaveOptions.Default;
@@ -113,7 +125,8 @@ internal static class PageAssemblyWriter
                 throw new ArgumentException("No page is named: a document written needs one at least.", nameof(parts));
             }
 
-            return WriteStarted(parts, output, options, total);
+            settings ??= AssemblySettings.Default;
+            return WriteStarted(parts, output, options, total, settings, merges ?? CatalogAssembly.Table(settings));
         }
         finally
         {
@@ -162,7 +175,13 @@ internal static class PageAssemblyWriter
         }
     }
 
-    private static PdfSaveResult WriteStarted(IReadOnlyList<Part> parts, Stream output, PdfSaveOptions options, int total)
+    private static PdfSaveResult WriteStarted(
+        IReadOnlyList<Part> parts,
+        Stream output,
+        PdfSaveOptions options,
+        int total,
+        AssemblySettings settings,
+        CatalogMerge[] merges)
     {
         var first = parts[0].Document;
         var monitor = first.Reader;
@@ -180,6 +199,22 @@ internal static class PageAssemblyWriter
             objectStreams: plan.ObjectStreams);
         var catalogId = writer.Reserve();
         var tree = BalancedPageTree.Reserve(writer, total);
+        var built = new CatalogOutput(writer, plan.ObjectStreams, tree, entries, settings);
+        built.Catalog.Set(PdfName.Type, PdfName.Catalog);
+        built.Catalog.Set(PdfName.Pages, PdfObjectCopier.Own(tree.Root));
+
+        var catalog = new CatalogAssembly(built, merges);
+        var sources = new CatalogSource[parts.Count];
+        var start = 0;
+
+        for (var p = 0; p < parts.Count; p++)
+        {
+            var (document, pages) = parts[p];
+            sources[p] = new CatalogSource(p, several ? p : null, p == 0, document, document.Catalog ?? new PdfDictionary(0), pages, start);
+            start += pages.Length;
+            catalog.Analyze(sources[p]);
+        }
+
         var index = new Dictionary<ObjectKey, PdfObjectId>(SeededComparer.Instance);
         var buffer = ArrayPool<byte>.Shared.Rent(DocumentRewriter.CopyBufferLength);
         var infoId = default(PdfObjectId);
@@ -233,6 +268,9 @@ internal static class PageAssemblyWriter
                     infoId = copier.WriteDirect(info, buffer);
                 }
 
+                var part = new CatalogPart(sources[p], copier, buffer);
+                catalog.Prepare(part);
+
                 foreach (var source in pages)
                 {
                     monitor.Monitor.Advance(written);
@@ -257,14 +295,12 @@ internal static class PageAssemblyWriter
                     written++;
                 }
 
-                Report(entries, document, copier, several ? p : null);
+                catalog.Collect(part);
+                Report(entries, copier, several ? p : null);
             }
 
             tree.WriteNodes(writer, plan.ObjectStreams);
-            var catalog = new PdfDictionary(2);
-            catalog.Set(PdfName.Type, PdfName.Catalog);
-            catalog.Set(PdfName.Pages, PdfObjectCopier.Own(tree.Root));
-            writer.WriteObject(catalogId, catalog, BalancedPageTree.OwnNumbers.Instance, plan.ObjectStreams);
+            writer.WriteObject(catalogId, catalog.Write(), BalancedPageTree.OwnNumbers.Instance, plan.ObjectStreams);
             monitor.Monitor.End(written);
         }
         finally
@@ -318,25 +354,9 @@ internal static class PageAssemblyWriter
         return minimum;
     }
 
-    /// <summary>Reports what the copy of <paramref name="document"/>'s pages left out.</summary>
-    private static void Report(List<PdfOperationEntry> entries, PdfDocument document, PdfObjectCopier copier, int? part)
+    /// <summary>Reports the pages of a part not copied that what was copied of it referred to.</summary>
+    private static void Report(List<PdfOperationEntry> entries, PdfObjectCopier copier, int? part)
     {
-        if (document.Catalog is { } catalog)
-        {
-            foreach (var (key, _) in catalog)
-            {
-                if (key != PdfName.Type && key != PdfName.Pages)
-                {
-                    entries.Add(new PdfOperationEntry(
-                        PdfOperationCode.CatalogEntryDropped,
-                        $"The catalog's {key} is not carried by a copy of pages: it was left out.",
-                        null,
-                        null,
-                        part));
-                }
-            }
-        }
-
         if (copier.DroppedPageReferences > 0)
         {
             entries.Add(new PdfOperationEntry(
