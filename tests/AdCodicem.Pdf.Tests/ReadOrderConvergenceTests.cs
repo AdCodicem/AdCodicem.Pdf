@@ -159,7 +159,7 @@ public class ReadOrderConvergenceTests
             }
 
             return [.. new PdfValidator().Validate(document).Findings
-                .Where(finding => finding.RuleId == PdfValidationRuleIds.XRefObjectStreamCircular).Select(finding => finding.ToString())];
+                .Where(finding => finding.RuleId == PdfValidationRuleId.XRefObjectStreamCircular).Select(finding => finding.ToString())];
         }
     }
 

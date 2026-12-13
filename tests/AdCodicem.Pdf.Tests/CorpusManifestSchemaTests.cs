@@ -250,7 +250,7 @@ public partial class CorpusManifestSchemaTests
         var expectation = Definition("expectation")["properties"]!;
 
         Enumeration(expectation["requiredDiagnostics"]!).Should().BeEquivalentTo([.. PdfDiagnosticCode.KnownValues.Select(code => code.Value)]);
-        Enumeration(expectation["findings"]!).Should().BeEquivalentTo(Constants(typeof(PdfValidationRuleIds)));
+        Enumeration(expectation["findings"]!).Should().BeEquivalentTo([.. PdfValidationRuleId.KnownValues.Select(id => id.Value)]);
     }
 
     [Fact]
@@ -834,11 +834,6 @@ public partial class CorpusManifestSchemaTests
 
     private static List<string> Enumeration(JsonNode array) =>
         [.. array["items"]!["enum"]!.AsArray().Select(value => value!.GetValue<string>())];
-
-    private static List<string> Constants(Type type) =>
-        [.. type.GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)
-            .Where(field => field.IsLiteral && field.FieldType == typeof(string))
-            .Select(field => (string)field.GetRawConstantValue()!)];
 
     /// <summary>A test method of the integration suite: <c>[Fact]</c> or <c>[Theory]</c>, then its other attributes, then its name.</summary>
     [GeneratedRegex(@"\[(?:Fact|Theory)\b[^\]]*\]\s*(?:\[[^\]]*\]\s*)*public\s+(?:async\s+Task|void)\s+([A-Za-z0-9_]+)\s*\(", RegexOptions.CultureInvariant)]

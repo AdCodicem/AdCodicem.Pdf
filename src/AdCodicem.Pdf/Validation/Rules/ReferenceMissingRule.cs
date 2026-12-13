@@ -1,7 +1,7 @@
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.ObjectReferenceMissing"/>: every reference of an object reachable from the trailer
+/// <see cref="PdfValidationRuleId.ObjectReferenceMissing"/>: every reference of an object reachable from the trailer
 /// names an object the file holds.
 /// </summary>
 /// <remarks>
@@ -14,16 +14,16 @@ namespace AdCodicem.Pdf.Validation.Rules;
 /// </para>
 /// <para>
 /// An object the index holds in use and the reader could not produce is the index's fault, which
-/// <see cref="PdfValidationRuleIds.XRefEntryBroken"/> or <see cref="PdfValidationRuleIds.XRefObjectStreamBroken"/>
+/// <see cref="PdfValidationRuleId.XRefEntryBroken"/> or <see cref="PdfValidationRuleId.XRefObjectStreamBroken"/>
 /// reports, or its encryption's (M16); an object numbered past <c>/Size</c> that the file holds is
-/// <see cref="PdfValidationRuleIds.XRefObjectPastSize"/>'s; a kid of the page tree that names nothing is
-/// <see cref="PdfValidationRuleIds.PageTreeKidInvalid"/>'s. Objects nothing reachable refers to are not walked.
+/// <see cref="PdfValidationRuleId.XRefObjectPastSize"/>'s; a kid of the page tree that names nothing is
+/// <see cref="PdfValidationRuleId.PageTreeKidInvalid"/>'s. Objects nothing reachable refers to are not walked.
 /// </para>
 /// </remarks>
 internal sealed class ReferenceMissingRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.ObjectReferenceMissing;
+    public PdfValidationRuleId Id => PdfValidationRuleId.ObjectReferenceMissing;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Warning;

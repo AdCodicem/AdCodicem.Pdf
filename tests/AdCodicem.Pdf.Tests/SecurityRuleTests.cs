@@ -74,7 +74,7 @@ public class SecurityRuleTests
         // rules'. No /Encrypt asks for no /ID either.
         var report = Validate(Encrypted(dictionary: "42", encrypt: written, trailer: string.Empty));
 
-        report.Findings.Where(finding => finding.RuleId.StartsWith("security.", StringComparison.Ordinal) || finding.RuleId.StartsWith("metadata.", StringComparison.Ordinal))
+        report.Findings.Where(finding => finding.RuleId.Value.StartsWith("security.", StringComparison.Ordinal) || finding.RuleId.Value.StartsWith("metadata.", StringComparison.Ordinal))
             .Should().BeEmpty();
     }
 
@@ -124,7 +124,7 @@ public class SecurityRuleTests
         // ISO/TS 32003 adds them to ISO 32000-2, with the method /AESV4.
         var dictionary = Aes256.Replace("/V 5 /R 6", "/V 6 /R 7", StringComparison.Ordinal).Replace("/AESV3", "/AESV4", StringComparison.Ordinal);
 
-        Validate(Encrypted(dictionary, version: "2.0")).Findings.Where(finding => finding.RuleId.StartsWith("security.", StringComparison.Ordinal))
+        Validate(Encrypted(dictionary, version: "2.0")).Findings.Where(finding => finding.RuleId.Value.StartsWith("security.", StringComparison.Ordinal))
             .Should().BeEmpty();
     }
 
@@ -147,7 +147,7 @@ public class SecurityRuleTests
         dictionary.Should().Contain(Expand(sound));
 
         var findings = Validate(Encrypted(dictionary.Replace(Expand(sound), written, StringComparison.Ordinal))).Findings
-            .Where(finding => finding.RuleId == PdfValidationRuleIds.SecurityEncryptionIncoherent).ToList();
+            .Where(finding => finding.RuleId == PdfValidationRuleId.SecurityEncryptionIncoherent).ToList();
 
         findings.Should().NotBeEmpty();
         findings[0].Severity.Should().Be(PdfValidationSeverity.Warning);
@@ -171,7 +171,7 @@ public class SecurityRuleTests
     {
         var dictionary = Aes256.Replace("/AESV3", "/AESV4", StringComparison.Ordinal);
 
-        Validate(Encrypted(dictionary, version: "2.0")).Findings.First(finding => finding.RuleId == PdfValidationRuleIds.SecurityEncryptionIncoherent).Message.Should().Be(
+        Validate(Encrypted(dictionary, version: "2.0")).Findings.First(finding => finding.RuleId == PdfValidationRuleId.SecurityEncryptionIncoherent).Message.Should().Be(
             "The encryption dictionary, object 4, gives /V 5 and names under /StmF the crypt filter /StdCF, whose method /AESV4 is ISO/TS 32003's, which a /V of 6 uses.");
     }
 
@@ -181,7 +181,7 @@ public class SecurityRuleTests
         // /P 4294967296 is security.permissions-invalid's: its low 32 bits, all clear, are no restriction the file wrote.
         var dictionary = Rc440.Replace("/P -4", "/P 4294967296", StringComparison.Ordinal);
 
-        Validate(Encrypted(dictionary)).Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.SecurityEncryptionIncoherent);
+        Validate(Encrypted(dictionary)).Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleId.SecurityEncryptionIncoherent);
     }
 
     [Fact]
@@ -209,7 +209,7 @@ public class SecurityRuleTests
         file.Raw("4 0 obj\n" + Rc4.Replace("/P -1028", "/P 0", StringComparison.Ordinal) + "\n");
         file.Table(5, rows, "/Size 5 /Root 1 0 R /Encrypt 4 0 R " + IdEntry);
 
-        Validate(file.Bytes).Findings.Should().NotContain(finding => finding.RuleId.StartsWith("security.", StringComparison.Ordinal));
+        Validate(file.Bytes).Findings.Should().NotContain(finding => finding.RuleId.Value.StartsWith("security.", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -221,8 +221,8 @@ public class SecurityRuleTests
         // 32003's method for a /V of 6.
         var dictionary = (pair == "/V 4 /R 4" ? Aes128 : Aes256).Replace(sound, written, StringComparison.Ordinal);
 
-        Validate(Encrypted(dictionary, version: version)).Findings.Where(finding => finding.RuleId.StartsWith("security.", StringComparison.Ordinal))
-            .Select(finding => finding.RuleId).Distinct().Should().Equal(rule);
+        Validate(Encrypted(dictionary, version: version)).Findings.Where(finding => finding.RuleId.Value.StartsWith("security.", StringComparison.Ordinal))
+            .Select(finding => finding.RuleId).Distinct().Should().Equal(PdfValidationRuleId.Create(rule));
     }
 
     [Fact]
@@ -240,7 +240,7 @@ public class SecurityRuleTests
         file.Table(5, rows, "/Size 5 /Root 1 0 R /Encrypt 4 0 R " + IdEntry);
         file.Raw("4 0 obj\n" + Rc4[..(Rc4.IndexOf("/P -1028", StringComparison.Ordinal) + 4)]);
 
-        Validate(file.Bytes).Findings.Should().NotContain(finding => finding.RuleId.StartsWith("security.", StringComparison.Ordinal));
+        Validate(file.Bytes).Findings.Should().NotContain(finding => finding.RuleId.Value.StartsWith("security.", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -264,10 +264,10 @@ public class SecurityRuleTests
 
         // Whole, /O is 202 bytes, which is judged; /CF gives /StdCF, which is coherent.
         var whole = Validate(file.Bytes).Findings.Select(finding => finding.RuleId).ToList();
-        whole.Contains(PdfValidationRuleIds.SecurityEncryptionInvalid).Should().Be(entry.StartsWith("/O", StringComparison.Ordinal));
-        whole.Should().NotContain(PdfValidationRuleIds.SecurityEncryptionIncoherent);
+        whole.Contains(PdfValidationRuleId.SecurityEncryptionInvalid).Should().Be(entry.StartsWith("/O", StringComparison.Ordinal));
+        whole.Should().NotContain(PdfValidationRuleId.SecurityEncryptionIncoherent);
         Validate(file.Bytes, PdfReaderLimits.Default with { MaxObjectLength = 128 }).Findings
-            .Should().NotContain(finding => finding.RuleId.StartsWith("security.", StringComparison.Ordinal));
+            .Should().NotContain(finding => finding.RuleId.Value.StartsWith("security.", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -294,7 +294,7 @@ public class SecurityRuleTests
         file.Table(8, rows, "/Size 8 /Root 1 0 R /Encrypt 4 0 R " + IdEntry);
 
         Validate(file.Bytes, PdfReaderLimits.Default with { MaxObjectLength = 1024 }).Findings
-            .Should().NotContain(finding => finding.RuleId.StartsWith("security.", StringComparison.Ordinal));
+            .Should().NotContain(finding => finding.RuleId.Value.StartsWith("security.", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -347,7 +347,7 @@ public class SecurityRuleTests
         var report = Validate(Encrypted("<< /Filter /AcmeSecure /V 2 /Length 128 /R 99 /P 0 /O <00> >>"));
 
         var finding = report.Findings.Should().ContainSingle().Which;
-        finding.RuleId.Should().Be(PdfValidationRuleIds.SecurityHandlerUnknown);
+        finding.RuleId.Should().Be(PdfValidationRuleId.SecurityHandlerUnknown);
         finding.Severity.Should().Be(PdfValidationSeverity.Information);
         finding.Location.Object.Should().Be(new PdfObjectId(4));
         finding.Message.Should().Be(
@@ -361,7 +361,7 @@ public class SecurityRuleTests
         var report = Validate(Encrypted("<< /Filter /AcmeSecure /V 0 >>"));
 
         report.Findings.Select(finding => finding.RuleId).Should().Equal(
-            PdfValidationRuleIds.SecurityEncryptionInvalid, PdfValidationRuleIds.SecurityHandlerUnknown);
+            PdfValidationRuleId.SecurityEncryptionInvalid, PdfValidationRuleId.SecurityHandlerUnknown);
     }
 
     [Fact]
@@ -386,7 +386,7 @@ public class SecurityRuleTests
         using var document = new PdfReader(options).Open(Encrypted(dictionary));
         var report = new PdfValidator().Validate(document);
 
-        report.Findings.Where(finding => finding.RuleId.StartsWith("security.", StringComparison.Ordinal)).Should().BeEmpty();
+        report.Findings.Where(finding => finding.RuleId.Value.StartsWith("security.", StringComparison.Ordinal)).Should().BeEmpty();
     }
 
     [Fact]
@@ -438,9 +438,9 @@ public class SecurityRuleTests
 
     internal static PdfValidationFinding Single(PdfValidationReport report, string ruleId)
     {
-        report.Findings.Where(finding => finding.RuleId == ruleId).Should().ContainSingle(
+        report.Findings.Where(finding => finding.RuleId.Value == ruleId).Should().ContainSingle(
             $"one finding of {ruleId}, among: {string.Join("; ", report.Findings)}");
-        return report.Findings.First(finding => finding.RuleId == ruleId);
+        return report.Findings.First(finding => finding.RuleId.Value == ruleId);
     }
 
     /// <summary>Writes the strings a case names by their length: <c>{16}</c>, <c>{32}</c>, <c>{48}</c>.</summary>

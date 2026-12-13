@@ -88,7 +88,7 @@ public class ValidationReportJsonTests
         root.GetProperty("counts").GetProperty("suppressed").GetInt32().Should().Be(report.SuppressedCount).And.BePositive();
         root.GetProperty("findings").GetArrayLength().Should().Be(0);
         root.GetProperty("rules").EnumerateArray().Select(rule => rule.GetString()).Should().Equal(PdfValidationRuleIds.ObjectReferenceMissing);
-        root.GetProperty("skippedRules").EnumerateArray().Select(rule => rule.GetString()).Should().Equal(ValidationProfile.Structural.ContentRuleIds);
+        root.GetProperty("skippedRules").EnumerateArray().Select(rule => rule.GetString()).Should().Equal(ValidationProfile.Structural.ContentRuleIds.Select(id => id.Value));
     }
 
     [Theory]
@@ -166,7 +166,7 @@ public class ValidationReportJsonTests
         using var schema = JsonDocument.Parse(File.ReadAllText(SchemaPath));
         var pattern = new System.Text.RegularExpressions.Regex(schema.RootElement.GetProperty("$defs").GetProperty("ruleId").GetProperty("pattern").GetString()!);
 
-        ValidationProfile.Structural.RuleIds.Should().OnlyContain(id => pattern.IsMatch(id));
+        ValidationProfile.Structural.RuleIds.Should().OnlyContain(id => pattern.IsMatch(id.Value));
         MetaSchemas.Draft202012.Evaluate(schema.RootElement).IsValid.Should().BeTrue("the schema is a draft 2020-12 schema");
         schema.RootElement.GetProperty("$id").GetString().Should().Be(ValidationReportJson.SchemaUri);
     }

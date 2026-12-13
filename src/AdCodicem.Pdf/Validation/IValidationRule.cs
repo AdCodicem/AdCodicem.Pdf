@@ -8,8 +8,8 @@ namespace AdCodicem.Pdf.Validation;
 /// </remarks>
 internal interface IValidationRule
 {
-    /// <summary>Gets the rule's identifier, one of <see cref="PdfValidationRuleIds"/>.</summary>
-    string Id { get; }
+    /// <summary>Gets the rule's identifier, one of <see cref="PdfValidationRuleId"/>.</summary>
+    PdfValidationRuleId Id { get; }
 
     /// <summary>Gets the severity the rule reports at.</summary>
     PdfValidationSeverity Severity { get; }

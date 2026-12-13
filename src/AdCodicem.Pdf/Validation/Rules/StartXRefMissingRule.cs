@@ -4,7 +4,7 @@ using AdCodicem.Pdf.IO;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.FileStartXRefMissing"/>: the file ends with <c>startxref</c> and the offset of
+/// <see cref="PdfValidationRuleId.FileStartXRefMissing"/>: the file ends with <c>startxref</c> and the offset of
 /// its cross-reference section.
 /// </summary>
 /// <remarks>
@@ -19,7 +19,7 @@ internal sealed class StartXRefMissingRule : IValidationRule
         "Write startxref and the offset of the file's last cross-reference section before %%EOF; if the index itself is lost, rewrite the file.";
 
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.FileStartXRefMissing;
+    public PdfValidationRuleId Id => PdfValidationRuleId.FileStartXRefMissing;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Error;

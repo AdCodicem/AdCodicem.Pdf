@@ -75,7 +75,7 @@ public class ArlingtonMessageTests
 
         var report = Validate(Document("<< /Type /Catalog /Pages 2 0 R /Version /2.0 >>", TwoPages, page, page));
 
-        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.ObjectKeyDeprecated)
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.ObjectKeyDeprecated)
             .Select(finding => finding.Message).Should().Equal(
             "A Resource has /ProcSet, which the Arlington model says PDF 2.0 deprecates, and the file declares PDF 2.0; 2 objects do, the first the dictionary under /Resources of object 3 0.",
             "An ArrayOfNamesForProcSet has element 0, which the Arlington model says PDF 2.0 deprecates, and the file declares PDF 2.0; 2 arrays do, the first the array under /Resources/ProcSet of object 3 0.");
@@ -128,9 +128,9 @@ public class ArlingtonMessageTests
 
     private static PdfValidationFinding Single(PdfValidationReport report, string ruleId)
     {
-        report.Findings.Where(finding => finding.RuleId == ruleId).Should().ContainSingle(
+        report.Findings.Where(finding => finding.RuleId.Value == ruleId).Should().ContainSingle(
             $"one finding of {ruleId}, among: {string.Join("; ", report.Findings)}");
-        return report.Findings.First(finding => finding.RuleId == ruleId);
+        return report.Findings.First(finding => finding.RuleId.Value == ruleId);
     }
 
     private static PdfValidationReport Validate(byte[] file)

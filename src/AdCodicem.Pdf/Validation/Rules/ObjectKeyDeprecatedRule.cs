@@ -1,7 +1,7 @@
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.ObjectKeyDeprecated"/>: no object reachable from the trailer has a key the
+/// <see cref="PdfValidationRuleId.ObjectKeyDeprecated"/>: no object reachable from the trailer has a key the
 /// Arlington PDF Model says the version the file declares deprecates.
 /// </summary>
 /// <remarks>
@@ -18,7 +18,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 internal sealed class ObjectKeyDeprecatedRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.ObjectKeyDeprecated;
+    public PdfValidationRuleId Id => PdfValidationRuleId.ObjectKeyDeprecated;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Information;

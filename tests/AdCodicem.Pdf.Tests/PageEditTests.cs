@@ -102,7 +102,7 @@ public class PageEditTests
         saved.Pages.Should().ContainSingle();
         saved.Pages[(PdfPageIndex)0].MediaBox.Should().Be(new PdfRectangle(0, 0, 300, 400));
         new PdfValidator().Validate(saved, cancellationToken: TestContext.Current.CancellationToken).Findings
-            .Should().NotContain(finding => finding.RuleId.StartsWith("page-tree.", StringComparison.Ordinal));
+            .Should().NotContain(finding => finding.RuleId.Value.StartsWith("page-tree.", StringComparison.Ordinal));
     }
 
     [Fact]

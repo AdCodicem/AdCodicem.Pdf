@@ -3,7 +3,7 @@ using AdCodicem.Pdf.Objects;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.SecurityHandlerUnknown"/>: the encryption dictionary names a security handler ISO 32000
+/// <see cref="PdfValidationRuleId.SecurityHandlerUnknown"/>: the encryption dictionary names a security handler ISO 32000
 /// defines.
 /// </summary>
 /// <remarks>
@@ -17,7 +17,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 internal sealed class HandlerUnknownRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.SecurityHandlerUnknown;
+    public PdfValidationRuleId Id => PdfValidationRuleId.SecurityHandlerUnknown;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Information;

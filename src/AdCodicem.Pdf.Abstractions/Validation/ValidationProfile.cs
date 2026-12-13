@@ -21,7 +21,7 @@ public sealed class ValidationProfile
     /// The rules themselves, which the validator reads, or null for a profile whose rules the validator knows by the
     /// profile itself.
     /// </param>
-    internal ValidationProfile(string name, int version, IReadOnlyList<string> ruleIds, IReadOnlyList<string> contentRuleIds, object? ruleSet = null)
+    internal ValidationProfile(string name, int version, IReadOnlyList<PdfValidationRuleId> ruleIds, IReadOnlyList<PdfValidationRuleId> contentRuleIds, object? ruleSet = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(version);
@@ -31,7 +31,7 @@ public sealed class ValidationProfile
         var distinct = new HashSet<string>(StringComparer.Ordinal);
         foreach (var id in ruleIds)
         {
-            if (!distinct.Add(id))
+            if (!distinct.Add(id.Value))
             {
                 throw new ArgumentException($"The rule '{id}' appears twice in the profile '{name}'.", nameof(ruleIds));
             }
@@ -39,8 +39,8 @@ public sealed class ValidationProfile
 
         Name = name;
         Version = version;
-        RuleIds = new ReadOnlyCollection<string>([.. ruleIds]);
-        ContentRuleIds = new ReadOnlyCollection<string>([.. contentRuleIds]);
+        RuleIds = new ReadOnlyCollection<PdfValidationRuleId>([.. ruleIds]);
+        ContentRuleIds = new ReadOnlyCollection<PdfValidationRuleId>([.. contentRuleIds]);
         RuleSet = ruleSet;
     }
 
@@ -51,99 +51,99 @@ public sealed class ValidationProfile
         "structural",
         1,
         [
-            PdfValidationRuleIds.FileHeaderMissing,
-            PdfValidationRuleIds.FileHeaderOffset,
-            PdfValidationRuleIds.FileHeaderVersionInvalid,
-            PdfValidationRuleIds.FileEofMissing,
-            PdfValidationRuleIds.FileStartXRefMissing,
-            PdfValidationRuleIds.FileStartXRefWrong,
-            PdfValidationRuleIds.FileTrailerMissing,
-            PdfValidationRuleIds.FileTrailerMalformed,
-            PdfValidationRuleIds.FileRootInvalid,
-            PdfValidationRuleIds.FileRootDirect,
-            PdfValidationRuleIds.FileSizeWrong,
-            PdfValidationRuleIds.FileTrailerValueWrong,
-            PdfValidationRuleIds.XRefSectionMalformed,
-            PdfValidationRuleIds.XRefEntryTypeReserved,
-            PdfValidationRuleIds.XRefSectionNotFound,
-            PdfValidationRuleIds.XRefSectionShifted,
-            PdfValidationRuleIds.XRefSectionUnconfirmed,
-            PdfValidationRuleIds.XRefSubsectionMissing,
-            PdfValidationRuleIds.XRefEntryWidthWrong,
-            PdfValidationRuleIds.XRefChainLoop,
-            PdfValidationRuleIds.XRefChainEmpty,
-            PdfValidationRuleIds.XRefHybridStreamWrong,
-            PdfValidationRuleIds.XRefHybridStreamStale,
-            PdfValidationRuleIds.XRefEntryBroken,
-            PdfValidationRuleIds.XRefEntryShifted,
-            PdfValidationRuleIds.XRefEntryUnconfirmed,
-            PdfValidationRuleIds.XRefGenerationMismatch,
-            PdfValidationRuleIds.XRefObjectStreamCircular,
-            PdfValidationRuleIds.XRefObjectStreamBroken,
-            PdfValidationRuleIds.XRefObjectStreamValueWrong,
-            PdfValidationRuleIds.XRefOffsetImprecise,
-            PdfValidationRuleIds.XRefObjectPastSize,
-            PdfValidationRuleIds.XRefCheckedInPart,
-            PdfValidationRuleIds.ObjectReferenceMissing,
-            PdfValidationRuleIds.ObjectReferenceChainUnresolved,
-            PdfValidationRuleIds.ObjectEndObjMissing,
-            PdfValidationRuleIds.ObjectNameNullCharacter,
-            PdfValidationRuleIds.ObjectKeyMissing,
-            PdfValidationRuleIds.ObjectValueTypeWrong,
-            PdfValidationRuleIds.ObjectTypeValueWrong,
-            PdfValidationRuleIds.ObjectKeyDeprecated,
-            PdfValidationRuleIds.PageTreeCycle,
-            PdfValidationRuleIds.PageTreeNodeRepeated,
-            PdfValidationRuleIds.PageTreeKidsMissing,
-            PdfValidationRuleIds.PageTreeKidInvalid,
-            PdfValidationRuleIds.PageTreeCountMismatch,
-            PdfValidationRuleIds.PageTreeParentWrong,
-            PdfValidationRuleIds.PageTreeMediaBoxInvalid,
-            PdfValidationRuleIds.PageTreeResourcesMissing,
-            PdfValidationRuleIds.PageTreePageOrphaned,
-            PdfValidationRuleIds.StreamLengthWrong,
-            PdfValidationRuleIds.StreamEndStreamMissing,
-            PdfValidationRuleIds.StreamEndUnconfirmed,
-            PdfValidationRuleIds.StreamKeywordEolWrong,
-            PdfValidationRuleIds.StreamDecodeParmsMismatch,
-            PdfValidationRuleIds.StreamImageEntryWrong,
-            PdfValidationRuleIds.StreamDataLost,
-            PdfValidationRuleIds.StreamDataMalformed,
-            PdfValidationRuleIds.StreamCheckedInPart,
-            PdfValidationRuleIds.AnnotationWidgetFieldMissing,
-            PdfValidationRuleIds.DestinationTargetInvalid,
-            PdfValidationRuleIds.DestinationNameUnresolved,
-            PdfValidationRuleIds.MetadataIdMissing,
-            PdfValidationRuleIds.MetadataIdInvalid,
-            PdfValidationRuleIds.MetadataDateMalformed,
-            PdfValidationRuleIds.SecurityEncryptionInvalid,
-            PdfValidationRuleIds.SecurityEncryptionIncoherent,
-            PdfValidationRuleIds.SecurityPermissionsInvalid,
-            PdfValidationRuleIds.SecurityHandlerUnknown,
-            PdfValidationRuleIds.FontSubtypeInvalid,
-            PdfValidationRuleIds.FontMetricsMissing,
-            PdfValidationRuleIds.FontWidthsMismatch,
-            PdfValidationRuleIds.FontDescriptorMismatch,
-            PdfValidationRuleIds.FontEncodingInvalid,
-            PdfValidationRuleIds.FontNotEmbedded,
-            PdfValidationRuleIds.FontUnicodeUnmapped,
-            PdfValidationRuleIds.SignatureByteRangeMalformed,
-            PdfValidationRuleIds.SignatureGapNotContents,
-            PdfValidationRuleIds.SignatureRevisionPartiallyCovered,
-            PdfValidationRuleIds.SignatureDictionaryInObjectStream,
-            PdfValidationRuleIds.SignatureUnsignedPlaceholder,
-            PdfValidationRuleIds.SignaturePermissionsMalformed,
-            PdfValidationRuleIds.SignatureForbiddenChange,
-            PdfValidationRuleIds.SignatureUnexplainedChange,
-            PdfValidationRuleIds.SignatureCheckedInPart,
+            PdfValidationRuleId.FileHeaderMissing,
+            PdfValidationRuleId.FileHeaderOffset,
+            PdfValidationRuleId.FileHeaderVersionInvalid,
+            PdfValidationRuleId.FileEofMissing,
+            PdfValidationRuleId.FileStartXRefMissing,
+            PdfValidationRuleId.FileStartXRefWrong,
+            PdfValidationRuleId.FileTrailerMissing,
+            PdfValidationRuleId.FileTrailerMalformed,
+            PdfValidationRuleId.FileRootInvalid,
+            PdfValidationRuleId.FileRootDirect,
+            PdfValidationRuleId.FileSizeWrong,
+            PdfValidationRuleId.FileTrailerValueWrong,
+            PdfValidationRuleId.XRefSectionMalformed,
+            PdfValidationRuleId.XRefEntryTypeReserved,
+            PdfValidationRuleId.XRefSectionNotFound,
+            PdfValidationRuleId.XRefSectionShifted,
+            PdfValidationRuleId.XRefSectionUnconfirmed,
+            PdfValidationRuleId.XRefSubsectionMissing,
+            PdfValidationRuleId.XRefEntryWidthWrong,
+            PdfValidationRuleId.XRefChainLoop,
+            PdfValidationRuleId.XRefChainEmpty,
+            PdfValidationRuleId.XRefHybridStreamWrong,
+            PdfValidationRuleId.XRefHybridStreamStale,
+            PdfValidationRuleId.XRefEntryBroken,
+            PdfValidationRuleId.XRefEntryShifted,
+            PdfValidationRuleId.XRefEntryUnconfirmed,
+            PdfValidationRuleId.XRefGenerationMismatch,
+            PdfValidationRuleId.XRefObjectStreamCircular,
+            PdfValidationRuleId.XRefObjectStreamBroken,
+            PdfValidationRuleId.XRefObjectStreamValueWrong,
+            PdfValidationRuleId.XRefOffsetImprecise,
+            PdfValidationRuleId.XRefObjectPastSize,
+            PdfValidationRuleId.XRefCheckedInPart,
+            PdfValidationRuleId.ObjectReferenceMissing,
+            PdfValidationRuleId.ObjectReferenceChainUnresolved,
+            PdfValidationRuleId.ObjectEndObjMissing,
+            PdfValidationRuleId.ObjectNameNullCharacter,
+            PdfValidationRuleId.ObjectKeyMissing,
+            PdfValidationRuleId.ObjectValueTypeWrong,
+            PdfValidationRuleId.ObjectTypeValueWrong,
+            PdfValidationRuleId.ObjectKeyDeprecated,
+            PdfValidationRuleId.PageTreeCycle,
+            PdfValidationRuleId.PageTreeNodeRepeated,
+            PdfValidationRuleId.PageTreeKidsMissing,
+            PdfValidationRuleId.PageTreeKidInvalid,
+            PdfValidationRuleId.PageTreeCountMismatch,
+            PdfValidationRuleId.PageTreeParentWrong,
+            PdfValidationRuleId.PageTreeMediaBoxInvalid,
+            PdfValidationRuleId.PageTreeResourcesMissing,
+            PdfValidationRuleId.PageTreePageOrphaned,
+            PdfValidationRuleId.StreamLengthWrong,
+            PdfValidationRuleId.StreamEndStreamMissing,
+            PdfValidationRuleId.StreamEndUnconfirmed,
+            PdfValidationRuleId.StreamKeywordEolWrong,
+            PdfValidationRuleId.StreamDecodeParmsMismatch,
+            PdfValidationRuleId.StreamImageEntryWrong,
+            PdfValidationRuleId.StreamDataLost,
+            PdfValidationRuleId.StreamDataMalformed,
+            PdfValidationRuleId.StreamCheckedInPart,
+            PdfValidationRuleId.AnnotationWidgetFieldMissing,
+            PdfValidationRuleId.DestinationTargetInvalid,
+            PdfValidationRuleId.DestinationNameUnresolved,
+            PdfValidationRuleId.MetadataIdMissing,
+            PdfValidationRuleId.MetadataIdInvalid,
+            PdfValidationRuleId.MetadataDateMalformed,
+            PdfValidationRuleId.SecurityEncryptionInvalid,
+            PdfValidationRuleId.SecurityEncryptionIncoherent,
+            PdfValidationRuleId.SecurityPermissionsInvalid,
+            PdfValidationRuleId.SecurityHandlerUnknown,
+            PdfValidationRuleId.FontSubtypeInvalid,
+            PdfValidationRuleId.FontMetricsMissing,
+            PdfValidationRuleId.FontWidthsMismatch,
+            PdfValidationRuleId.FontDescriptorMismatch,
+            PdfValidationRuleId.FontEncodingInvalid,
+            PdfValidationRuleId.FontNotEmbedded,
+            PdfValidationRuleId.FontUnicodeUnmapped,
+            PdfValidationRuleId.SignatureByteRangeMalformed,
+            PdfValidationRuleId.SignatureGapNotContents,
+            PdfValidationRuleId.SignatureRevisionPartiallyCovered,
+            PdfValidationRuleId.SignatureDictionaryInObjectStream,
+            PdfValidationRuleId.SignatureUnsignedPlaceholder,
+            PdfValidationRuleId.SignaturePermissionsMalformed,
+            PdfValidationRuleId.SignatureForbiddenChange,
+            PdfValidationRuleId.SignatureUnexplainedChange,
+            PdfValidationRuleId.SignatureCheckedInPart,
         ],
         [
-            PdfValidationRuleIds.StreamDataLost,
-            PdfValidationRuleIds.StreamDataMalformed,
-            PdfValidationRuleIds.StreamCheckedInPart,
-            PdfValidationRuleIds.SignatureForbiddenChange,
-            PdfValidationRuleIds.SignatureUnexplainedChange,
-            PdfValidationRuleIds.SignatureCheckedInPart,
+            PdfValidationRuleId.StreamDataLost,
+            PdfValidationRuleId.StreamDataMalformed,
+            PdfValidationRuleId.StreamCheckedInPart,
+            PdfValidationRuleId.SignatureForbiddenChange,
+            PdfValidationRuleId.SignatureUnexplainedChange,
+            PdfValidationRuleId.SignatureCheckedInPart,
         ]);
 
     /// <summary>Gets the profile's name, as reports carry it.</summary>
@@ -156,7 +156,7 @@ public sealed class ValidationProfile
     public int Version { get; }
 
     /// <summary>Gets the identifiers of the rules the profile runs, in the order it runs them.</summary>
-    public IReadOnlyList<string> RuleIds { get; }
+    public IReadOnlyList<PdfValidationRuleId> RuleIds { get; }
 
     /// <summary>
     /// Gets the identifiers of the profile's content rules, in the order it runs them: those that decode stream data, which
@@ -166,7 +166,7 @@ public sealed class ValidationProfile
     /// stream a later revision rewrites under the same filters, with <c>signature.checked-in-part</c>, which says what they
     /// left.
     /// </summary>
-    public IReadOnlyList<string> ContentRuleIds { get; }
+    public IReadOnlyList<PdfValidationRuleId> ContentRuleIds { get; }
 
     /// <summary>
     /// Gets the rules themselves, which only the validator reads, or null where the validator knows them by the profile.

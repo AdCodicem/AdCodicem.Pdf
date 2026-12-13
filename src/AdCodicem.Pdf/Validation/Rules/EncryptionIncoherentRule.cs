@@ -4,7 +4,7 @@ using AdCodicem.Pdf.Objects;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.SecurityEncryptionIncoherent"/>: the values the encryption dictionary gives, each one
+/// <see cref="PdfValidationRuleId.SecurityEncryptionIncoherent"/>: the values the encryption dictionary gives, each one
 /// ISO 32000 defines, agree with each other.
 /// </summary>
 /// <remarks>
@@ -33,7 +33,7 @@ internal sealed class EncryptionIncoherentRule : IValidationRule
     private static readonly PdfName Cfm = PdfName.Get("CFM");
 
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.SecurityEncryptionIncoherent;
+    public PdfValidationRuleId Id => PdfValidationRuleId.SecurityEncryptionIncoherent;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Warning;

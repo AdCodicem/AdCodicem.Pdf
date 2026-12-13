@@ -807,7 +807,7 @@ public class HostileInputTests
             six.Should().BeSameAs(PdfNull.Instance);
             reading.Should().BeLessThan(readingHonest + (64 * 1024), "nothing is allocated in proportion to /N");
             validating.Should().BeLessThan(validatingHonest + (64 * 1024), "the validator reads the header as the reader does");
-            report.Contains(PdfValidationRuleIds.XRefObjectStreamBroken).Should().BeTrue();
+            report.Contains(PdfValidationRuleId.XRefObjectStreamBroken).Should().BeTrue();
         }
 
         static PdfObject Read(PdfDocument document) => Measure(() => document.GetObject(new PdfObjectId(6)));
@@ -1079,7 +1079,7 @@ public class HostileInputTests
         var file = PdfTemplate.SoundWith("{row:3}\ntrailer", "{row:3}\n" + keyword + "\ntrailer");
 
         using var document = new PdfReader().Open(file);
-        var finding = new PdfValidator().Validate(document).Findings.Single(f => f.RuleId == PdfValidationRuleIds.XRefSectionMalformed);
+        var finding = new PdfValidator().Validate(document).Findings.Single(f => f.RuleId == PdfValidationRuleId.XRefSectionMalformed);
 
         finding.Message.Length.Should().BeLessThan(512);
         finding.Message.Should().Contain("it holds the keyword " + new string('k', 127) + " (the first 127 of 10485760 bytes) at offset ");
@@ -1113,7 +1113,7 @@ public class HostileInputTests
 
         allocated.Should().BeLessThan(4 * 1024 * 1024, "a path quotes 127 bytes of each of the eight keys it keeps");
         var quoted = "/" + new string('A', 127) + " (the first 127 of 1048576 bytes)";
-        findings.Single(f => f.RuleId == PdfValidationRuleIds.ObjectReferenceMissing).Message
+        findings.Single(f => f.RuleId == PdfValidationRuleId.ObjectReferenceMissing).Message
             .Should().Contain("under " + quoted).And.Contain(" (2 steps) /" + new string('G', 127));
     }
 
@@ -1241,7 +1241,7 @@ public class HostileInputTests
 
         document.Catalog.Required();
         document.WasRepaired.Should().BeTrue();
-        new PdfValidator().Validate(document).Findings.Should().ContainSingle(finding => finding.RuleId == PdfValidationRuleIds.XRefSectionMalformed)
+        new PdfValidator().Validate(document).Findings.Should().ContainSingle(finding => finding.RuleId == PdfValidationRuleId.XRefSectionMalformed)
             .Which.Message.Should().EndWith(fault);
     }
 
@@ -1607,7 +1607,7 @@ public class HostileInputTests
         var report = Measure(() => new PdfValidator().Validate(document));
 
         document.Catalog.GetDictionary(PdfName.Pages).Required();
-        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.PageTreeCycle).Should().ContainSingle().Which.Message.Should().Be(
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.PageTreeCycle).Should().ContainSingle().Which.Message.Should().Be(
             "The kid at index 0 of page tree node 2 names object 2, which is that node itself: the tree loops back on itself there, and what it should have listed is unknown.");
     }
 
@@ -2332,7 +2332,7 @@ public class HostileInputTests
 
         (source.BytesRead - opened).Should().BeLessThan(8L * file.Length, "the rules decode each stream a few times, not once for each object");
         document.Diagnostics.Should().BeEmpty();
-        report.Findings.Should().OnlyContain(finding => finding.RuleId == PdfValidationRuleIds.PageTreePageOrphaned);
+        report.Findings.Should().OnlyContain(finding => finding.RuleId == PdfValidationRuleId.PageTreePageOrphaned);
         report.Findings.Select(finding => finding.Location.Object!.Value.Number).Should().Equal(Enumerable.Range(20, 200));
     }
 
@@ -7255,7 +7255,7 @@ public class HostileInputTests
         var report = new PdfValidator().Validate(document);
 
         report.Findings.Should().Contain(finding =>
-            finding.RuleId == PdfValidationRuleIds.XRefEntryBroken && finding.Location.Object == new PdfObjectId(3));
+            finding.RuleId == PdfValidationRuleId.XRefEntryBroken && finding.Location.Object == new PdfObjectId(3));
         document.GetObject(new PdfObjectId(3)).Should().Be(PdfNull.Instance);
     }
 
@@ -7407,7 +7407,7 @@ public class HostileInputTests
 
         (source.BytesRead - opened).Should().BeLessThan(3L * bytes.Length);
         document.WasRepaired.Should().BeFalse();
-        report.Findings.Should().HaveCount(Rows).And.OnlyContain(finding => finding.RuleId == PdfValidationRuleIds.XRefCheckedInPart);
+        report.Findings.Should().HaveCount(Rows).And.OnlyContain(finding => finding.RuleId == PdfValidationRuleId.XRefCheckedInPart);
     }
 
     [Fact]
@@ -7533,7 +7533,7 @@ public class HostileInputTests
         document.WasRepaired.Should().BeFalse();
         (source.BytesRead - opened).Should().BeLessThan((2L * bytes.Length) + (2 * 64 * 1024) + (2 * Objects * (128L + (2 * PdfFileReader.NearbySearchRadius) + 64)));
         new PdfValidator().Validate(document).Findings.Should().HaveCount(2 * Objects)
-            .And.OnlyContain(finding => finding.RuleId == PdfValidationRuleIds.XRefEntryShifted);
+            .And.OnlyContain(finding => finding.RuleId == PdfValidationRuleId.XRefEntryShifted);
     }
 
     [Fact]
@@ -7906,9 +7906,9 @@ public class HostileInputTests
         // The first bytes of each row; before the allowance is spent, a few times what the rows read consumed, twice the
         // file's length in all; and the rebuild settling sets off, once over the file.
         (source.BytesRead - opened).Should().BeLessThan((Count * 64L) + (20L * bytes.Length));
-        report.Findings.Should().ContainSingle(finding => finding.RuleId == PdfValidationRuleIds.XRefCheckedInPart)
+        report.Findings.Should().ContainSingle(finding => finding.RuleId == PdfValidationRuleId.XRefCheckedInPart)
             .Which.Message.Should().EndWith(" were not checked.");
-        report.Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleIds.XRefEntryBroken);
+        report.Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleId.XRefEntryBroken);
     }
 
     [Theory]

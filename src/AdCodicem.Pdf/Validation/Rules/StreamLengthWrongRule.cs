@@ -3,7 +3,7 @@ using System.Globalization;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.StreamLengthWrong"/>: the <c>/Length</c> of every stream the document reads gives the
+/// <see cref="PdfValidationRuleId.StreamLengthWrong"/>: the <c>/Length</c> of every stream the document reads gives the
 /// length of its data: those reachable from the trailer, the object streams its index uses, and its cross-reference streams.
 /// </summary>
 /// <remarks>
@@ -17,7 +17,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 internal sealed class StreamLengthWrongRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.StreamLengthWrong;
+    public PdfValidationRuleId Id => PdfValidationRuleId.StreamLengthWrong;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Warning;

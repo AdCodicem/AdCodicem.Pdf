@@ -175,7 +175,7 @@ internal sealed class RepairCommand(IDocumentOpener opener) : IToolCommand
         {
             writer.WriteStartObject();
             writer.WriteString("kind", remedy.Kind.ToCamelCase());
-            writer.WriteString("ruleId", remedy.Finding.RuleId);
+            writer.WriteString("ruleId", remedy.Finding.RuleId.Value);
             writer.WriteString("severity", remedy.Finding.Severity.ToCamelCase());
 
             if (remedy.Object is { } id)
@@ -206,7 +206,7 @@ internal sealed class RepairCommand(IDocumentOpener opener) : IToolCommand
         {
             writer.WriteStartObject();
             writer.WriteString("reason", exclusion.Reason.ToCamelCase());
-            writer.WriteString("ruleId", exclusion.Finding.RuleId);
+            writer.WriteString("ruleId", exclusion.Finding.RuleId.Value);
             writer.WriteString("severity", exclusion.Finding.Severity.ToCamelCase());
             writer.WriteString("message", exclusion.Finding.Message);
             writer.WriteEndObject();

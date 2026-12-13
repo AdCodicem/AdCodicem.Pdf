@@ -1,7 +1,7 @@
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.ObjectTypeValueWrong"/>: the <c>/Type</c> and <c>/Subtype</c> of every object
+/// <see cref="PdfValidationRuleId.ObjectTypeValueWrong"/>: the <c>/Type</c> and <c>/Subtype</c> of every object
 /// reachable from the trailer are names the Arlington PDF Model lists for its type.
 /// </summary>
 /// <remarks>
@@ -19,7 +19,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 internal sealed class ObjectTypeValueWrongRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.ObjectTypeValueWrong;
+    public PdfValidationRuleId Id => PdfValidationRuleId.ObjectTypeValueWrong;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Warning;

@@ -99,7 +99,7 @@ public class ValidationRefereeTests(RefereeContainer referee)
         // A signature's errors — a change its certification forbids, a gap that is not its /Contents — leave the structure
         // sound: qpdf judges structure, and pyHanko is their referee (CorpusSignatureTests, ClassificationRefereeTests).
         var errors = Validate(entry).Findings
-            .Where(finding => finding.Severity == PdfValidationSeverity.Error && !finding.RuleId.StartsWith("signature.", StringComparison.Ordinal))
+            .Where(finding => finding.Severity == PdfValidationSeverity.Error && !finding.RuleId.Value.StartsWith("signature.", StringComparison.Ordinal))
             .Select(finding => finding.ToString())
             .ToList();
 
@@ -127,7 +127,7 @@ public class ValidationRefereeTests(RefereeContainer referee)
         if (output.Contains(CatalogTypeInvalid, StringComparison.Ordinal))
         {
             findings.Should().Contain(
-                finding => IsAboutTheCatalogType(finding) || finding.RuleId == PdfValidationRuleIds.FileRootInvalid,
+                finding => IsAboutTheCatalogType(finding) || finding.RuleId == PdfValidationRuleId.FileRootInvalid,
                 $"qpdf finds the catalog /Type of {file} missing or invalid, and said:\n{output}");
             return;
         }
@@ -137,14 +137,14 @@ public class ValidationRefereeTests(RefereeContainer referee)
 
     /// <summary>A finding of the generated rules on the catalog's <c>/Type</c>: missing, or not <c>/Catalog</c>.</summary>
     private static bool IsAboutTheCatalogType(PdfValidationFinding finding) =>
-        finding.RuleId is PdfValidationRuleIds.ObjectKeyMissing or PdfValidationRuleIds.ObjectTypeValueWrong &&
+        finding.RuleId.Value is PdfValidationRuleIds.ObjectKeyMissing or PdfValidationRuleIds.ObjectTypeValueWrong &&
         (finding.Message.Contains(", a Catalog in the Arlington model, ", StringComparison.Ordinal) ||
          finding.Message.StartsWith("A Catalog ", StringComparison.Ordinal)) &&
         (finding.Message.Contains(" lacks /Type,", StringComparison.Ordinal) ||
          finding.Message.Contains(" has /Type /", StringComparison.Ordinal));
 
     private static bool IsStructural(PdfValidationFinding finding) =>
-        finding.RuleId.StartsWith("file.", StringComparison.Ordinal) || finding.RuleId.StartsWith("xref.", StringComparison.Ordinal);
+        finding.RuleId.Value.StartsWith("file.", StringComparison.Ordinal) || finding.RuleId.Value.StartsWith("xref.", StringComparison.Ordinal);
 
     /// <summary>Runs <c>qpdf --check</c> on a document, with its password when it has one.</summary>
     private async Task<(long? ExitCode, string Output)> Check(CorpusDocument entry)

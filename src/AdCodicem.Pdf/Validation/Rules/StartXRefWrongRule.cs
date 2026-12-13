@@ -4,22 +4,22 @@ using AdCodicem.Pdf.IO.XRef;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.FileStartXRefWrong"/>: the offset <c>startxref</c> gives holds a cross-reference
+/// <see cref="PdfValidationRuleId.FileStartXRefWrong"/>: the offset <c>startxref</c> gives holds a cross-reference
 /// section — the <c>xref</c> keyword, or a cross-reference stream —, the file's newest.
 /// </summary>
 /// <remarks>
 /// Pointing anywhere else, it leaves the file's index out of reach, and the reader rebuilds one by scanning: an
-/// error, as <see cref="PdfValidationRuleIds.FileStartXRefMissing"/> is (ADR 45). White space before the
-/// section is not this rule's but <see cref="PdfValidationRuleIds.XRefOffsetImprecise"/>'s; a section that is
-/// there and cannot be read is <see cref="PdfValidationRuleIds.XRefSectionMalformed"/>'s, or, a table whose only fault is
-/// its trailer's, <see cref="PdfValidationRuleIds.FileTrailerMissing"/>'s (#325). A revision's view whose tail holds no
+/// error, as <see cref="PdfValidationRuleId.FileStartXRefMissing"/> is (ADR 45). White space before the
+/// section is not this rule's but <see cref="PdfValidationRuleId.XRefOffsetImprecise"/>'s; a section that is
+/// there and cannot be read is <see cref="PdfValidationRuleId.XRefSectionMalformed"/>'s, or, a table whose only fault is
+/// its trailer's, <see cref="PdfValidationRuleId.FileTrailerMissing"/>'s (#325). A revision's view whose tail holds no
 /// <c>startxref</c> of its own, its chain read from its newest section (<see cref="Documents.PdfRevision.Open"/>), finds
 /// there the previous revision's, which names an older section: reported too (#721).
 /// </remarks>
 internal sealed class StartXRefWrongRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.FileStartXRefWrong;
+    public PdfValidationRuleId Id => PdfValidationRuleId.FileStartXRefWrong;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Error;

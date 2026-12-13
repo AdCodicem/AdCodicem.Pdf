@@ -1,7 +1,7 @@
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.StreamCheckedInPart"/>: reports each stream reachable from the trailer whose data was not decoded whole.
+/// <see cref="PdfValidationRuleId.StreamCheckedInPart"/>: reports each stream reachable from the trailer whose data was not decoded whole.
 /// </summary>
 /// <remarks>
 /// A content rule (ADR 57): it decodes stream data, and <see cref="PdfValidatorOptions.IncludeContentRules"/> leaves it out.
@@ -10,7 +10,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 internal sealed class StreamCheckedInPartRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.StreamCheckedInPart;
+    public PdfValidationRuleId Id => PdfValidationRuleId.StreamCheckedInPart;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Information;

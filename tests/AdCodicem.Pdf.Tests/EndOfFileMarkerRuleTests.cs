@@ -19,7 +19,7 @@ public class EndOfFileMarkerRuleTests
     [Fact]
     public void A_file_that_ends_with_the_marker_is_not_reported()
     {
-        Validate(ValidatorTests.SoundFile()).Contains(PdfValidationRuleIds.FileEofMissing).Should().BeFalse();
+        Validate(ValidatorTests.SoundFile()).Contains(PdfValidationRuleId.FileEofMissing).Should().BeFalse();
     }
 
     [Fact]
@@ -30,7 +30,7 @@ public class EndOfFileMarkerRuleTests
         var report = Validate(file);
 
         var finding = report.Findings.Should().ContainSingle().Which;
-        finding.RuleId.Should().Be(PdfValidationRuleIds.FileEofMissing);
+        finding.RuleId.Should().Be(PdfValidationRuleId.FileEofMissing);
         finding.Severity.Should().Be(PdfValidationSeverity.Warning);
         finding.Location.Position.Should().Be(file.Length);
         finding.Location.Object.Should().BeNull();
@@ -94,7 +94,7 @@ public class EndOfFileMarkerRuleTests
         // Past the boundary the search window starts inside the marker, and "%EOF", "EOF" or "F" is not one.
         var file = ValidatorTests.SoundFile().Concat(new byte[trailingBytes].Select(_ => (byte)' ')).ToArray();
 
-        Validate(file).Contains(PdfValidationRuleIds.FileEofMissing).Should().Be(reported);
+        Validate(file).Contains(PdfValidationRuleId.FileEofMissing).Should().Be(reported);
     }
 
     [Fact]
@@ -123,7 +123,7 @@ public class EndOfFileMarkerRuleTests
         using var document = new PdfReader().Open(cut);
 
         document.WasRepaired.Should().BeTrue();
-        new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.FileEofMissing).Should().BeTrue();
+        new PdfValidator().Validate(document).Contains(PdfValidationRuleId.FileEofMissing).Should().BeTrue();
     }
 
     private static PdfValidationReport Validate(byte[] file)

@@ -7,7 +7,7 @@ using AdCodicem.Pdf.Objects;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.StreamDecodeParmsMismatch"/>: the <c>/DecodeParms</c> of every stream reachable from the
+/// <see cref="PdfValidationRuleId.StreamDecodeParmsMismatch"/>: the <c>/DecodeParms</c> of every stream reachable from the
 /// trailer matches its <c>/Filter</c> (ISO 32000-1, 7.3.8.2, Table 5).
 /// </summary>
 /// <remarks>
@@ -29,7 +29,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 internal sealed class StreamDecodeParmsMismatchRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.StreamDecodeParmsMismatch;
+    public PdfValidationRuleId Id => PdfValidationRuleId.StreamDecodeParmsMismatch;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Warning;

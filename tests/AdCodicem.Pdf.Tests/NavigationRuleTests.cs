@@ -169,7 +169,7 @@ public class NavigationRuleTests
                 [12] = "<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /Dest /Bare >>",
             }));
 
-        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.DestinationTargetInvalid).Select(finding => finding.Message).Should().Equal(
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.DestinationTargetInvalid).Select(finding => finding.Message).Should().Equal(
             "Object 11 gives under /Dest a destination that goes through the named destination /Old to object 9, which is not a page of the page tree.",
             "Object 12 gives under /Dest a destination that names the destination /Bare, which is a number, not a destination.");
     }
@@ -259,11 +259,11 @@ public class NavigationRuleTests
             });
 
         var whole = Validate(file).Findings.Select(finding => finding.RuleId).ToList();
-        whole.Should().Contain(PdfValidationRuleIds.DestinationTargetInvalid).And.NotContain(PdfValidationRuleIds.AnnotationWidgetFieldMissing)
-            .And.NotContain(PdfValidationRuleIds.DestinationNameUnresolved);
+        whole.Should().Contain(PdfValidationRuleId.DestinationTargetInvalid).And.NotContain(PdfValidationRuleId.AnnotationWidgetFieldMissing)
+            .And.NotContain(PdfValidationRuleId.DestinationNameUnresolved);
 
         var cut = Validate(file, PdfReaderLimits.Default with { MaxObjectLength = 128 }).Findings.Select(finding => finding.RuleId).ToList();
-        cut.Should().NotContain(PdfValidationRuleIds.AnnotationWidgetFieldMissing).And.NotContain(PdfValidationRuleIds.DestinationNameUnresolved);
+        cut.Should().NotContain(PdfValidationRuleId.AnnotationWidgetFieldMissing).And.NotContain(PdfValidationRuleId.DestinationNameUnresolved);
     }
 
     [Theory]
@@ -333,8 +333,8 @@ public class NavigationRuleTests
                 [18] = "<< /Pad (" + pad + ") /Dests << /Names [(Here) [3 0 R /Fit]] >> >>",
             });
 
-        Validate(file).Findings.Should().NotContain(finding => finding.RuleId == rule);
-        Validate(file, PdfReaderLimits.Default with { MaxObjectLength = 200 }).Findings.Should().NotContain(finding => finding.RuleId == rule);
+        Validate(file).Findings.Should().NotContain(finding => finding.RuleId.Value == rule);
+        Validate(file, PdfReaderLimits.Default with { MaxObjectLength = 200 }).Findings.Should().NotContain(finding => finding.RuleId.Value == rule);
     }
 
     [Theory]
@@ -374,9 +374,9 @@ public class NavigationRuleTests
 
         var findings = Validate(file.Bytes).Findings.Select(finding => finding.RuleId).ToList();
 
-        findings.Should().NotContain(PdfValidationRuleIds.DestinationTargetInvalid).And.NotContain(PdfValidationRuleIds.DestinationNameUnresolved);
+        findings.Should().NotContain(PdfValidationRuleId.DestinationTargetInvalid).And.NotContain(PdfValidationRuleId.DestinationNameUnresolved);
         // Lost, the tree's root leaves no page whose widgets are walked; the form or a field may list the widget.
-        findings.Contains(PdfValidationRuleIds.AnnotationWidgetFieldMissing).Should().Be(lost is not ("pages" or "form" or "field"));
+        findings.Contains(PdfValidationRuleId.AnnotationWidgetFieldMissing).Should().Be(lost is not ("pages" or "form" or "field"));
     }
 
     [Theory]
@@ -408,8 +408,8 @@ public class NavigationRuleTests
         var whole = Validate(file).Findings.Select(finding => finding.RuleId);
         var cut = Validate(file, PdfReaderLimits.Default with { MaxObjectLength = 200 }).Findings.Select(finding => finding.RuleId);
 
-        whole.Should().Contain(PdfValidationRuleIds.DestinationTargetInvalid);
-        cut.Should().NotContain(PdfValidationRuleIds.DestinationTargetInvalid);
+        whole.Should().Contain(PdfValidationRuleId.DestinationTargetInvalid);
+        cut.Should().NotContain(PdfValidationRuleId.DestinationTargetInvalid);
     }
 
     [Fact]
@@ -417,8 +417,8 @@ public class NavigationRuleTests
     {
         var report = Validate(Document(string.Empty, "[11 0 R]", new() { [11] = "<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] /Dest [99 0 R /Fit] >>" }));
 
-        report.Findings.Select(finding => finding.RuleId).Should().Contain(PdfValidationRuleIds.ObjectReferenceMissing)
-            .And.NotContain(PdfValidationRuleIds.DestinationTargetInvalid);
+        report.Findings.Select(finding => finding.RuleId).Should().Contain(PdfValidationRuleId.ObjectReferenceMissing)
+            .And.NotContain(PdfValidationRuleId.DestinationTargetInvalid);
     }
 
     [Fact]
@@ -434,7 +434,7 @@ public class NavigationRuleTests
                 [30] = "[<< /S /GoTo /D [9 0 R /Fit] >>]",
             }));
 
-        report.Findings.Count(finding => finding.RuleId == PdfValidationRuleIds.DestinationTargetInvalid).Should().Be(1);
+        report.Findings.Count(finding => finding.RuleId == PdfValidationRuleId.DestinationTargetInvalid).Should().Be(1);
     }
 
     [Theory]
@@ -447,7 +447,7 @@ public class NavigationRuleTests
         {
             [11] = "<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] /Dest " + name + " >>",
             [42] = "42",
-        })).Findings.Where(finding => finding.RuleId.StartsWith("destination.", StringComparison.Ordinal)).Should().BeEmpty();
+        })).Findings.Where(finding => finding.RuleId.Value.StartsWith("destination.", StringComparison.Ordinal)).Should().BeEmpty();
     }
 
     [Fact]
@@ -487,7 +487,7 @@ public class NavigationRuleTests
         };
         file.Table(42, rows, "/Size 42 /Root 1 0 R");
 
-        Validate(file.Bytes).Findings.Select(finding => finding.RuleId).Should().Contain(PdfValidationRuleIds.DestinationTargetInvalid);
+        Validate(file.Bytes).Findings.Select(finding => finding.RuleId).Should().Contain(PdfValidationRuleId.DestinationTargetInvalid);
     }
 
     [Fact]

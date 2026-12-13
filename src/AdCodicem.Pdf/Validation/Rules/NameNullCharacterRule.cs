@@ -1,7 +1,7 @@
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.ObjectNameNullCharacter"/>: no name of an object reachable from the trailer contains
+/// <see cref="PdfValidationRuleId.ObjectNameNullCharacter"/>: no name of an object reachable from the trailer contains
 /// a null character.
 /// </summary>
 /// <remarks>
@@ -13,7 +13,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 internal sealed class NameNullCharacterRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.ObjectNameNullCharacter;
+    public PdfValidationRuleId Id => PdfValidationRuleId.ObjectNameNullCharacter;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Warning;

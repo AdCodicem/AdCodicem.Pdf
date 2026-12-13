@@ -2056,8 +2056,8 @@ public class ScannedPlacesTests
         document.Diagnostics.Select(entry => (entry.Code, entry.Position)).Should().Equal(reported);
         var finding = new PdfValidator().Validate(document).Findings.Should().ContainSingle(finding => finding.Location.Object == new PdfObjectId(4)).Which;
         (finding.RuleId, finding.Severity).Should().Be(past
-            ? (PdfValidationRuleIds.XRefEntryUnconfirmed, PdfValidationSeverity.Error)
-            : (PdfValidationRuleIds.XRefEntryShifted, PdfValidationSeverity.Warning));
+            ? (PdfValidationRuleId.XRefEntryUnconfirmed, PdfValidationSeverity.Error)
+            : (PdfValidationRuleId.XRefEntryShifted, PdfValidationSeverity.Warning));
         finding.Message.Should().EndWith(shortReads
             ? "which it cannot tell lies between objects: it lies past the last object its scan for objects passed before where a source's data ends, short of the length it gives, or, where that data ended while the scan awaited the object of a stream's indirect /Length, past that stream's data's start."
             : past
@@ -2104,7 +2104,7 @@ public class ScannedPlacesTests
         document.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCode.LimitIndexEntries).Select(entry => entry.Position).Should().Equal(reported);
         var finding = report.Findings.Should().ContainSingle(finding => finding.Location.Object == new PdfObjectId(4)).Which;
         (finding.RuleId, finding.Location).Should().Be(
-            (PdfValidationRuleIds.XRefEntryUnconfirmed, PdfValidationLocation.OfObject(new PdfObjectId(4), rows[4])));
+            (PdfValidationRuleId.XRefEntryUnconfirmed, PdfValidationLocation.OfObject(new PdfObjectId(4), rows[4])));
     }
 
     [Theory]
@@ -2189,7 +2189,7 @@ public class ScannedPlacesTests
         (memo.FullAt < four).Should().Be(boundFirst);
         document.Diagnostics.Select(entry => (entry.Code, entry.Position)).Should().Equal((PdfDiagnosticCode.XRefOffsetAdjusted, four));
         var finding = new PdfValidator().Validate(document).Findings.Should().ContainSingle(finding => finding.Location.Object == new PdfObjectId(4)).Which;
-        (finding.RuleId, finding.Severity).Should().Be((PdfValidationRuleIds.XRefEntryUnconfirmed, PdfValidationSeverity.Error));
+        (finding.RuleId, finding.Severity).Should().Be((PdfValidationRuleId.XRefEntryUnconfirmed, PdfValidationSeverity.Error));
         finding.Message.Should().EndWith("it lies past the last object its scan for objects passed before where a source's data ends, short of the length it gives, or, where that data ended while the scan awaited the object of a stream's indirect /Length, past that stream's data's start.");
     }
 
@@ -2226,7 +2226,7 @@ public class ScannedPlacesTests
         (document.WasRepaired, memo.IsPastBound(four)).Should().Be((true, true));
         document.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCode.LimitIndexEntries).Select(entry => entry.Position).Should().Equal(reported);
         var finding = report.Findings.Should().ContainSingle(finding => finding.Location.Object == new PdfObjectId(4)).Which;
-        finding.RuleId.Should().Be(PdfValidationRuleIds.XRefEntryUnconfirmed);
+        finding.RuleId.Should().Be(PdfValidationRuleId.XRefEntryUnconfirmed);
         finding.Message.Should().EndWith("it lies past the places its scan for objects records within PdfReaderLimits.MaxIndexEntries, or, where the scan reached that bound while it awaited the object of a stream's indirect /Length, past that stream's data's start. Raising the limit lets it tell.");
     }
 
@@ -2518,7 +2518,7 @@ public class ScannedPlacesTests
 
         (sound.Kind, hidden.Kind).Should().Be((ScannedPlaceKind.Clean, ScannedPlaceKind.Raw));
         new PdfValidator().Validate(document).Findings.Should().ContainSingle(finding => finding.Location.Object == new PdfObjectId(7))
-            .Which.RuleId.Should().Be(PdfValidationRuleIds.XRefEntryUnconfirmed);
+            .Which.RuleId.Should().Be(PdfValidationRuleId.XRefEntryUnconfirmed);
     }
 
     [Theory]
@@ -2553,7 +2553,7 @@ public class ScannedPlacesTests
         memo.WholeUntil.Should().BeInRange(rows[3] + 1, header);
         memo.TryGetHeaderAt(rows[3], out _).Should().BeTrue();
         new PdfValidator().Validate(document).Findings.Where(finding => finding.Location.Object == new PdfObjectId(4))
-            .Select(finding => (finding.RuleId, finding.Severity)).Should().Equal((PdfValidationRuleIds.XRefEntryUnconfirmed, PdfValidationSeverity.Error));
+            .Select(finding => (finding.RuleId, finding.Severity)).Should().Equal((PdfValidationRuleId.XRefEntryUnconfirmed, PdfValidationSeverity.Error));
     }
 
     [Theory]
@@ -2585,7 +2585,7 @@ public class ScannedPlacesTests
         (served, seven, document.WasRepaired).Should().Be(("twelve", "after", false));
         (memo.IsWhole, memo.WholeUntil, memo.TryGetHeaderAt(twelve, out _)).Should().Be((true, twelve, false));
         new PdfValidator().Validate(document).Findings.Where(finding => finding.Location.Object == new PdfObjectId(12))
-            .Select(finding => (finding.RuleId, finding.Severity)).Should().Equal((PdfValidationRuleIds.XRefEntryUnconfirmed, PdfValidationSeverity.Error));
+            .Select(finding => (finding.RuleId, finding.Severity)).Should().Equal((PdfValidationRuleId.XRefEntryUnconfirmed, PdfValidationSeverity.Error));
     }
 
     [Theory]
@@ -2674,7 +2674,7 @@ public class ScannedPlacesTests
         (twelveServed, seven, document.WasRepaired).Should().Be((served, "after", false));
         (memo.IsWhole, memo.WholeUntil).Should().Be((true, pagesEnd));
         new PdfValidator().Validate(document).Findings.Where(finding => finding.Location.Object == new PdfObjectId(12))
-            .Select(finding => (finding.RuleId, finding.Severity)).Should().Equal((PdfValidationRuleIds.XRefEntryUnconfirmed, PdfValidationSeverity.Error));
+            .Select(finding => (finding.RuleId, finding.Severity)).Should().Equal((PdfValidationRuleId.XRefEntryUnconfirmed, PdfValidationSeverity.Error));
     }
 
     [Theory]
@@ -2769,7 +2769,7 @@ public class ScannedPlacesTests
         stream.Should().BeOfType<PdfStream>();
         (memo.IsWhole, memo.WholeUntil).Should().Be((true, pagesEnd));
         new PdfValidator().Validate(document).Findings.Where(finding => finding.Location.Object == new PdfObjectId(5))
-            .Select(finding => (finding.RuleId, finding.Severity)).Should().Equal((PdfValidationRuleIds.XRefEntryUnconfirmed, PdfValidationSeverity.Error));
+            .Select(finding => (finding.RuleId, finding.Severity)).Should().Equal((PdfValidationRuleId.XRefEntryUnconfirmed, PdfValidationSeverity.Error));
     }
 
     [Theory]
@@ -2873,7 +2873,7 @@ public class ScannedPlacesTests
         memo.TryGetHeaderAt(outer, out var own).Should().BeTrue();
         own.Kind.Should().Be(ScannedPlaceKind.Clean);
         new PdfValidator().Validate(document).Findings.Where(finding => finding.Location.Object == new PdfObjectId(9))
-            .Select(finding => (finding.RuleId, finding.Severity)).Should().Equal((PdfValidationRuleIds.XRefEntryShifted, PdfValidationSeverity.Warning));
+            .Select(finding => (finding.RuleId, finding.Severity)).Should().Equal((PdfValidationRuleId.XRefEntryShifted, PdfValidationSeverity.Warning));
     }
 
     [Fact]
@@ -3488,9 +3488,9 @@ public class ScannedPlacesTests
         document.GetObject(new PdfObjectId(3)).AsText().Should().Be("three");
         document.WasRepaired.Should().BeFalse();
         (memo.IsWhole, memo.WholeUntil, memo.TryGetXRefKeywordAt(keyword, out _)).Should().Be((true, pagesEnd, false));
-        new PdfValidator().Validate(document).Findings.Where(finding => finding.RuleId.StartsWith("xref.section", StringComparison.Ordinal))
+        new PdfValidator().Validate(document).Findings.Where(finding => finding.RuleId.Value.StartsWith("xref.section", StringComparison.Ordinal))
             .Select(finding => (finding.RuleId, finding.Severity, finding.Location.Position)).Should().Equal(
-                (PdfValidationRuleIds.XRefSectionUnconfirmed, PdfValidationSeverity.Error, keyword));
+                (PdfValidationRuleId.XRefSectionUnconfirmed, PdfValidationSeverity.Error, keyword));
     }
 
     [Fact]
@@ -3566,9 +3566,9 @@ public class ScannedPlacesTests
             CultureInfo.InvariantCulture, $"The cross-reference section /Prev names at offset {named} was found 2 bytes before it."));
         document.GetObject(new PdfObjectId(3)).AsText().Should().Be(new string('x', padding));
         document.WasRepaired.Should().BeFalse();
-        new PdfValidator().Validate(document).Findings.Where(finding => finding.RuleId.StartsWith("xref.section", StringComparison.Ordinal))
+        new PdfValidator().Validate(document).Findings.Where(finding => finding.RuleId.Value.StartsWith("xref.section", StringComparison.Ordinal))
             .Select(finding => (finding.RuleId, finding.Severity, finding.Location.Position)).Should().Equal(
-                (PdfValidationRuleIds.XRefSectionUnconfirmed, PdfValidationSeverity.Error, keyword));
+                (PdfValidationRuleId.XRefSectionUnconfirmed, PdfValidationSeverity.Error, keyword));
     }
 
     [Theory]

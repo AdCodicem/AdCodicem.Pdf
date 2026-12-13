@@ -151,7 +151,7 @@ public sealed class HeaderOffsetTests
         using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.LoopOffset.Should().Be(-1);
-        new PdfValidator().Validate(document).Findings.Where(f => f.RuleId == PdfValidationRuleIds.XRefSectionNotFound).Select(f => f.Message)
+        new PdfValidator().Validate(document).Findings.Where(f => f.RuleId == PdfValidationRuleId.XRefSectionNotFound).Select(f => f.Message)
             .Should().BeEquivalentTo(
                 $"The cross-reference section /XRefStm names at offset {LargestShifted} is not there, nor within 512 bytes of it: the offset lies outside the file.",
                 "The cross-reference section /Prev names at offset 9223372036854775811 is not there, nor within 512 bytes of it: the offset lies outside the file.");
@@ -185,8 +185,8 @@ public sealed class HeaderOffsetTests
         finding.Location.Position.Should().Be(update);
         finding.Message.Should().Be(
             $"The cross-reference chain goes on at offset {LargestShifted}, outside the file, past the sections PdfReaderLimits.MaxXRefSectionCount lets the reader read: the older sections were not checked.");
-        report.Contains(PdfValidationRuleIds.FileSizeWrong).Should().BeFalse();
-        report.Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.FileSizeWrong).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.PageTreePageOrphaned).Should().BeFalse();
         Codes(file, options).Should().BeEquivalentTo(Codes(Updated("/Prev {offset}", "999999", four, size), options));
     }
 
@@ -314,7 +314,7 @@ public sealed class HeaderOffsetTests
             CultureInfo.InvariantCulture,
             $"The entry of object 3 gives offset -3, outside the file; the object starts {three + 3} bytes after it, at offset {three}."));
         finding.Location.Position.Should().BeNull();
-        report.Contains(PdfValidationRuleIds.XRefEntryBroken).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.XRefEntryBroken).Should().BeFalse();
     }
 
     [Theory]
@@ -470,7 +470,7 @@ public sealed class HeaderOffsetTests
         document.GetObject(new PdfObjectId(4)).Should().BeOfType<PdfString>().Which.ToText().Should().Be("first four");
         Relocations(document).Should().ContainSingle().Which.Position.Should().Be(four);
         new PdfValidator().Validate(document).Findings.Should().ContainSingle(finding => finding.Location.Object == new PdfObjectId(4))
-            .Which.RuleId.Should().Be(PdfValidationRuleIds.XRefEntryShifted);
+            .Which.RuleId.Should().Be(PdfValidationRuleId.XRefEntryShifted);
     }
 
     [Fact]
@@ -694,13 +694,13 @@ public sealed class HeaderOffsetTests
         using var document = new PdfReader(options ?? new PdfReaderOptions()).Open(file);
         var report = new PdfValidator().Validate(document);
         return ([.. document.Diagnostics.Select(d => d.Code.Value).Order(StringComparer.Ordinal)],
-            [.. report.Findings.Select(f => f.RuleId).Order(StringComparer.Ordinal)]);
+            [.. report.Findings.Select(f => f.RuleId.Value).Order(StringComparer.Ordinal)]);
     }
 
     private static PdfValidationFinding Single(PdfValidationReport report, string ruleId)
     {
-        report.Findings.Where(finding => finding.RuleId == ruleId).Should().ContainSingle(
+        report.Findings.Where(finding => finding.RuleId.Value == ruleId).Should().ContainSingle(
             $"one finding of {ruleId}, among: {string.Join("; ", report.Findings)}");
-        return report.Findings.First(finding => finding.RuleId == ruleId);
+        return report.Findings.First(finding => finding.RuleId.Value == ruleId);
     }
 }

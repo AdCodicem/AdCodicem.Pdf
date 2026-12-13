@@ -199,7 +199,7 @@ public sealed class RepairBoundaryTests
         var report = Conservative.Apply(plan, output, cancellationToken: Token);
 
         plan.Remedies.Should().NotContain(remedy => remedy.Kind == PdfRepairRemedyKind.AdoptCatalog, "there is no catalog to adopt");
-        report.LeftAlone.Should().ContainSingle(exclusion => exclusion.Finding.RuleId == PdfValidationRuleIds.FileRootInvalid)
+        report.LeftAlone.Should().ContainSingle(exclusion => exclusion.Finding.RuleId == PdfValidationRuleId.FileRootInvalid)
             .Which.Reason.Should().Be(PdfRepairExclusionReason.NotRestorable);
         report.Losses.Should().Contain(loss => loss.Kind == PdfRepairLossKind.Reference);
         report.LeavesFaults.Should().BeTrue("the repaired file still has no catalog");
@@ -237,7 +237,7 @@ public sealed class RepairBoundaryTests
         var report = repairer.Apply(plan, new MemoryStream(), cancellationToken: Token);
 
         plan.Remedies.Should().NotContain(remedy => remedy.Kind == PdfRepairRemedyKind.AdoptCatalog, "there is no catalog to adopt");
-        report.LeftAlone.Should().ContainSingle(exclusion => exclusion.Finding.RuleId == PdfValidationRuleIds.FileRootInvalid)
+        report.LeftAlone.Should().ContainSingle(exclusion => exclusion.Finding.RuleId == PdfValidationRuleId.FileRootInvalid)
             .Which.Reason.Should().Be(PdfRepairExclusionReason.NotRestorable);
         report.LeavesFaults.Should().BeTrue("the repaired file still has no catalog");
     }

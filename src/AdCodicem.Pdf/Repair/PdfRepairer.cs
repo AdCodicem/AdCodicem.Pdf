@@ -271,7 +271,7 @@ public sealed class PdfRepairer : IPdfRepairer
     /// </summary>
     private static void RederiveWhatTheIndexLost(PdfDocument document, PdfValidationReport validation, List<PdfRepairRemedy> remedies)
     {
-        if (!validation.PageTreeLostToIndex || !validation.Contains(PdfValidationRuleIds.PageTreePageOrphaned) ||
+        if (!validation.PageTreeLostToIndex || !validation.Contains(PdfValidationRuleId.PageTreePageOrphaned) ||
             Contains(remedies, PdfRepairRemedyKind.RederivePageTree))
         {
             return;
@@ -287,7 +287,7 @@ public sealed class PdfRepairer : IPdfRepairer
         var finding = at < remedies.Count
             ? remedies[at].Finding
             : new PdfValidationFinding(
-                PdfValidationRuleIds.PageTreePageOrphaned,
+                PdfValidationRuleId.PageTreePageOrphaned,
                 PdfValidationSeverity.Information,
                 default,
                 "The validation counted findings of this rule past the findings it keeps, beside a page tree part of which the index lost: the remedy acts on the whole tree, whichever pages they concern.",
@@ -683,7 +683,7 @@ public sealed class PdfRepairer : IPdfRepairer
     /// found some, and kept fewer findings than it counted. The tree repair then finds them itself (#820).
     /// </summary>
     private static bool OrphansPastTheCap(PdfValidationReport validation) =>
-        validation.SuppressedCount > 0 && validation.Contains(PdfValidationRuleIds.PageTreePageOrphaned);
+        validation.SuppressedCount > 0 && validation.Contains(PdfValidationRuleId.PageTreePageOrphaned);
 
     /// <summary>The pages whose <see cref="PdfRepairRemedyKind.ReattachPage"/> the caller took out of the plan, which stay where they are.</summary>
     private static HashSet<int> Removed(PdfRepairPlan plan)
@@ -718,7 +718,7 @@ public sealed class PdfRepairer : IPdfRepairer
         {
             if (remedy is { Kind: PdfRepairRemedyKind.RebuildIndex, Object: { } id })
             {
-                _ = remedy.Finding.RuleId == PdfValidationRuleIds.XRefObjectStreamBroken ? streams.Add(id.Number) : named.Add(id.Number);
+                _ = remedy.Finding.RuleId == PdfValidationRuleId.XRefObjectStreamBroken ? streams.Add(id.Number) : named.Add(id.Number);
             }
         }
 
@@ -837,7 +837,7 @@ public sealed class PdfRepairer : IPdfRepairer
         for (var index = applied.Count - 1; index >= 0 && streams.Count > 0; index--)
         {
             if (applied[index] is { Kind: PdfRepairRemedyKind.RebuildIndex, Object: { } id } remedy &&
-                remedy.Finding.RuleId == PdfValidationRuleIds.XRefObjectStreamBroken && streams.Contains(id.Number))
+                remedy.Finding.RuleId == PdfValidationRuleId.XRefObjectStreamBroken && streams.Contains(id.Number))
             {
                 leftAlone.Add(new PdfRepairExclusion(remedy.Finding, PdfRepairExclusionReason.NeedsRebuild, remedy));
                 applied.RemoveAt(index);

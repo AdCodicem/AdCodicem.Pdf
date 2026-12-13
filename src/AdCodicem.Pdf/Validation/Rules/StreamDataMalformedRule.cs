@@ -1,7 +1,7 @@
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.StreamDataMalformed"/>: reports each stream reachable from the trailer whose data decodes whole but not as its filters write it.
+/// <see cref="PdfValidationRuleId.StreamDataMalformed"/>: reports each stream reachable from the trailer whose data decodes whole but not as its filters write it.
 /// </summary>
 /// <remarks>
 /// A content rule (ADR 57): it decodes stream data, and <see cref="PdfValidatorOptions.IncludeContentRules"/> leaves it out.
@@ -10,7 +10,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 internal sealed class StreamDataMalformedRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.StreamDataMalformed;
+    public PdfValidationRuleId Id => PdfValidationRuleId.StreamDataMalformed;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Warning;

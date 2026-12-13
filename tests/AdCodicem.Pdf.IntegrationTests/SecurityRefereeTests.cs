@@ -55,7 +55,7 @@ public partial class SecurityRefereeTests(RefereeContainer referee)
         var bits = unchecked((uint)long.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture));
         var breaks = (bits & 0x3) != 0 || (bits & 0xC0) != 0xC0 || (bits & 0xFFFFF000) != 0xFFFFF000;
 
-        Validate(entry).Findings.Any(finding => finding.RuleId == PdfValidationRuleIds.SecurityPermissionsInvalid)
+        Validate(entry).Findings.Any(finding => finding.RuleId == PdfValidationRuleId.SecurityPermissionsInvalid)
             .Should().Be(breaks, $"qpdf reads the permissions of {file} as {match.Groups[1].Value}, and said:\n{output}");
     }
 
@@ -74,7 +74,7 @@ public partial class SecurityRefereeTests(RefereeContainer referee)
         }
 
         Validate(entry).Findings
-            .Where(finding => finding.RuleId is PdfValidationRuleIds.SecurityEncryptionInvalid or PdfValidationRuleIds.SecurityEncryptionIncoherent)
+            .Where(finding => finding.RuleId.Value is PdfValidationRuleIds.SecurityEncryptionInvalid or PdfValidationRuleIds.SecurityEncryptionIncoherent)
             .Select(finding => finding.ToString())
             .Should().BeEmpty($"qpdf reads the encryption dictionary of {file}, and said:\n{output}");
     }

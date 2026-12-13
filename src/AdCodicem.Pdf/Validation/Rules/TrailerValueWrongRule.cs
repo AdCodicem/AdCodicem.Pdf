@@ -7,7 +7,7 @@ using AdCodicem.Pdf.Objects;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.FileTrailerValueWrong"/>: the values a section's trailer — a classic table's, or a
+/// <see cref="PdfValidationRuleId.FileTrailerValueWrong"/>: the values a section's trailer — a classic table's, or a
 /// cross-reference stream's dictionary — gives the reader to read the chain are written as the specification asks:
 /// direct where it makes them direct, and integers where it makes them integers.
 /// </summary>
@@ -24,8 +24,8 @@ namespace AdCodicem.Pdf.Validation.Rules;
 /// The reader reads such a value all the same, as other readers do — a reference where a section already read places
 /// its object, a real with no fractional part as the integer it equals —: a warning (ADR 45). A value it could not read
 /// so — a reference no section read before it places, a real with a fractional part — is another fault, the section's
-/// (<see cref="PdfValidationRuleIds.XRefSectionMalformed"/>, <see cref="PdfValidationRuleIds.XRefSectionNotFound"/>) or
-/// the stream's; a <c>/Size</c> is <see cref="PdfValidationRuleIds.FileSizeWrong"/>'s. Only the sections the reader read
+/// (<see cref="PdfValidationRuleId.XRefSectionMalformed"/>, <see cref="PdfValidationRuleId.XRefSectionNotFound"/>) or
+/// the stream's; a <c>/Size</c> is <see cref="PdfValidationRuleId.FileSizeWrong"/>'s. Only the sections the reader read
 /// are judged — and of a cross-reference stream whose rows it could not read, the chain going on through its <c>/Prev</c>,
 /// that <c>/Prev</c> alone, the one value the reader read (#208), as of a classic table read on past a fault among its rows
 /// to its trailer, the chain going on through that trailer's <c>/Prev</c> (#324), or judging that <c>/Prev</c>, written
@@ -58,7 +58,7 @@ internal sealed class TrailerValueWrongRule : IValidationRule
         [PdfName.Predictor, PdfName.Colors, PdfName.BitsPerComponent, PdfName.Columns, PdfName.EarlyChange];
 
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.FileTrailerValueWrong;
+    public PdfValidationRuleId Id => PdfValidationRuleId.FileTrailerValueWrong;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Warning;
@@ -140,7 +140,7 @@ internal sealed class TrailerValueWrongRule : IValidationRule
 
     /// <summary>
     /// Determines whether the <paramref name="key"/> of <paramref name="section"/> named a section the chain found, or none
-    /// it looked for: one that names no section is <see cref="PdfValidationRuleIds.XRefSectionNotFound"/>'s to report.
+    /// it looked for: one that names no section is <see cref="PdfValidationRuleId.XRefSectionNotFound"/>'s to report.
     /// </summary>
     private static bool IsFollowed(IReadOnlyList<XRefSectionRecord> sections, XRefSectionRecord section, PdfName key)
     {

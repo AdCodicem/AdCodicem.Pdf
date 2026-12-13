@@ -506,7 +506,7 @@ internal sealed class ValidationContext
     /// <summary>Closes the validation, handing what was found to a report.</summary>
     /// <param name="profile">The profile the rules came from.</param>
     /// <param name="skipped">The profile's rules that did not run; none when null.</param>
-    public PdfValidationReport ToReport(ValidationProfile profile, IReadOnlyList<string>? skipped = null) =>
+    public PdfValidationReport ToReport(ValidationProfile profile, IReadOnlyList<PdfValidationRuleId>? skipped = null) =>
         new(profile, _findings, _ruleIds, _errors, _warnings, _information, _suppressed, skipped ?? [])
         {
             PageTreeLostToIndex = _pageTree?.LostToIndex == true,
@@ -531,7 +531,7 @@ internal sealed class ValidationContext
                 break;
         }
 
-        _ruleIds.Add(rule.Id);
+        _ruleIds.Add(rule.Id.Value);
     }
 
     /// <summary>Adds <paramref name="findings"/> to <paramref name="count"/>, a sum past what an <see langword="int"/> holds staying at its greatest.</summary>

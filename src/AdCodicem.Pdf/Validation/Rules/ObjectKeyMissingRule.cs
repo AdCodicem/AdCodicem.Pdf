@@ -1,7 +1,7 @@
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.ObjectKeyMissing"/>: every object reachable from the trailer has the keys the
+/// <see cref="PdfValidationRuleId.ObjectKeyMissing"/>: every object reachable from the trailer has the keys the
 /// Arlington PDF Model requires of its type, in the version the file declares.
 /// </summary>
 /// <remarks>
@@ -12,7 +12,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 /// ancestors through <c>/Parent</c>, and a field's <c>/DA</c> also in the interactive form's (ISO 32000-1, 12.7.2).
 /// An array shorter than the elements its type requires lacks each required element it does not hold. A key given as
 /// <c>null</c> is absent (7.3.7); one that names an object the file lacks, or that the reader could not produce, is
-/// present, the fault being <see cref="PdfValidationRuleIds.ObjectReferenceMissing"/>'s or the index's.
+/// present, the fault being <see cref="PdfValidationRuleId.ObjectReferenceMissing"/>'s or the index's.
 /// </para>
 /// <para>
 /// A reader goes on without the key — it takes a default, or does without what the key gives —, so the file is read
@@ -25,7 +25,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 internal sealed class ObjectKeyMissingRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.ObjectKeyMissing;
+    public PdfValidationRuleId Id => PdfValidationRuleId.ObjectKeyMissing;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Warning;

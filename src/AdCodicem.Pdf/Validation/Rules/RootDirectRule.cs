@@ -3,23 +3,23 @@ using AdCodicem.Pdf.Objects;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.FileRootDirect"/>: the trailer's <c>/Root</c> is an indirect reference, not the catalog
+/// <see cref="PdfValidationRuleId.FileRootDirect"/>: the trailer's <c>/Root</c> is an indirect reference, not the catalog
 /// written in the trailer (ISO 32000-1, Table 15).
 /// </summary>
 /// <remarks>
 /// The reader takes a direct dictionary of <c>/Type /Catalog</c>, or one holding <c>/Pages</c>, as the catalog it is: the
-/// file reads as written, and <see cref="PdfValidationRuleIds.FileRootInvalid"/>, whose error is the reader choosing a
+/// file reads as written, and <see cref="PdfValidationRuleId.FileRootInvalid"/>, whose error is the reader choosing a
 /// catalog the file does not name, does not apply. A warning (ADR 45): an object no reference names has no number for an
 /// incremental update to replace it under, nor for a signature or a structure to name it by. A direct dictionary that is no
-/// catalog is <see cref="PdfValidationRuleIds.FileRootInvalid"/>'s; one a guard cut, which the reader takes for the catalog as
+/// catalog is <see cref="PdfValidationRuleId.FileRootInvalid"/>'s; one a guard cut, which the reader takes for the catalog as
 /// read, is no reference whatever lay past the cut, and is reported. It judges the trailer
-/// <see cref="PdfValidationRuleIds.FileRootInvalid"/> judges: the one the chain gave, as written; where the chain gave no
+/// <see cref="PdfValidationRuleId.FileRootInvalid"/> judges: the one the chain gave, as written; where the chain gave no
 /// index, the one the rebuild merged.
 /// </remarks>
 internal sealed class RootDirectRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.FileRootDirect;
+    public PdfValidationRuleId Id => PdfValidationRuleId.FileRootDirect;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Warning;
