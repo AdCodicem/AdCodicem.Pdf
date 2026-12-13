@@ -14,4 +14,7 @@ internal static class PdfOperationCodes
     internal const string WidgetRemoved = "assembly.widget-removed";
     internal const string FieldRemoved = "assembly.field-removed";
     internal const string ThreadShortened = "assembly.thread-shortened";
+    internal const string CatalogEntryDropped = "assembly.catalog-entry-dropped";
+    internal const string PageReferenceDropped = "assembly.page-reference-dropped";
+    internal const string BlankPageWritten = "assembly.blank-page-written";
 }

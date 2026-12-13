@@ -87,4 +87,36 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     void AddBlank(PdfRectangle size);
+
+    /// <summary>
+    /// Writes the pages at <paramref name="indexes"/>, in that order, into <paramref name="output"/> as a new document: each
+    /// page with what it inherited made its own, under a fresh balanced page tree, and every object it leads to copied with
+    /// its streams as they are encoded, a resource equal to one written already written once. The document itself does not
+    /// change; its pending edits are what is copied.
+    /// </summary>
+    /// <remarks>
+    /// The document written carries the pages and the document information dictionary: each other key of the catalog — the
+    /// outline, the names, the form, the structure — is left out and named in the result's
+    /// <see cref="PdfSaveResult.Report"/> (<see cref="PdfOperationCodes.CatalogEntryDropped"/>), and a value that referred to a
+    /// page not extracted is written as nothing (<see cref="PdfOperationCodes.PageReferenceDropped"/>).
+    /// </remarks>
+    /// <param name="output">The stream the new document is written to.</param>
+    /// <param name="indexes">The pages to extract, each once.</param>
+    /// <param name="options">The options of the file written — version, cross-reference format, identifier —; null for the defaults.</param>
+    /// <param name="progress">What receives the progress, counted in pages under <see cref="PdfProgressStage.Writing"/>; null for none.</param>
+    /// <param name="cancellationToken">The token that cancels the extraction.</param>
+    /// <returns>What was written, and the report of what was left out.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="output"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="output"/> does not write; <paramref name="indexes"/> is empty or names a page twice; or
+    /// <paramref name="options"/> ask for an incremental update, or for object streams with a classic table.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">An index is outside the pages.</exception>
+    /// <exception cref="Diagnostics.PdfEncryptedException">The document is encrypted.</exception>
+    /// <exception cref="Diagnostics.PdfLimitExceededException">A read the copy made was cut by a guard.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
+    /// <exception cref="InvalidOperationException">Another operation runs on the document.</exception>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    PdfSaveResult Extract(
+        Stream output, ReadOnlySpan<PdfPageIndex> indexes, PdfSaveOptions? options = null, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default);
 }

@@ -1,3 +1,5 @@
+using AdCodicem.Pdf.Documents;
+
 namespace AdCodicem.Pdf.IO;
 
 /// <summary>
@@ -20,7 +22,8 @@ internal sealed class SeededComparer :
     IEqualityComparer<(long, bool)>,
     IEqualityComparer<(long, EndObjState)>,
     IEqualityComparer<(PdfLimit, long)>,
-    IEqualityComparer<(long, long)>
+    IEqualityComparer<(long, long)>,
+    IEqualityComparer<ObjectKey>
 {
     /// <summary>Gets the comparer.</summary>
     public static SeededComparer Instance { get; } = new();
@@ -73,4 +76,11 @@ internal sealed class SeededComparer :
     /// <inheritdoc/>
     public int GetHashCode((long, long) obj) =>
         HashCode.Combine((int)obj.Item1, (int)(obj.Item1 >> 32), (int)obj.Item2, (int)(obj.Item2 >> 32));
+
+    /// <inheritdoc/>
+    public bool Equals(ObjectKey x, ObjectKey y) => x == y;
+
+    /// <inheritdoc/>
+    /// <remarks>A key is a SHA-256, which no file chooses: its first word, mixed in apart, spreads it.</remarks>
+    public int GetHashCode(ObjectKey obj) => HashCode.Combine((int)obj.A, (int)(obj.A >> 32));
 }

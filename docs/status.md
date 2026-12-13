@@ -32,8 +32,20 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     each reported in `PdfSaveResult.Report`, a `PdfOperationReport` of `PdfOperationEntry` under `PdfOperationCodes`.
     The certified US Code refuses a rotation (`PdfSignatureInvalidationException`). Every committed document of three
     pages or more, edited and saved both ways, lists its pages as qpdf does (`PageEditRefereeTests`, run locally with
-    pikepdf: 82 of 82). A full rewrite keeps the tree's shape; the fresh balanced tree M06's design names waits for
-    slice 3's writer of copied pages ([#903]).
+    pikepdf: 82 of 82). A full rewrite keeps the tree's shape; the fresh balanced tree M06's design names, which slice
+    3's writer of copied pages builds, reaches the full rewrite in its own pull request ([#903]).
+  - **Slice 3** ([#882]) is done in its pull request: `PdfPageCollection.Extract` writes pages into a new document, and
+    the internal `PageAssemblyWriter` merges pages of several documents, the assembly service's core (slice 11). Numbers
+    are reserved ahead — catalog, a balanced tree of 32 kids a node, pages —; `PdfObjectCopier` copies each part's
+    closure through a remap table and a queue, streams encoded, a page reference through the page map or to nothing,
+    never `/Parent`, the tree or the catalog; `StructuralKeys` keys what resources and appearances reach (SHA-256 of the
+    canonical form, references by their target's key, color profiles on their decoded bytes, a cycle by identity), never
+    pages, content or what carries `/StructParent(s)`. Every catalog key but `/Pages` is dropped and reported
+    (`assembly.catalog-entry-dropped`). Every committed document split in two halves and joined back lists its pages
+    with their attributes (`CorpusPageCopyTests`, 388 cases); qpdf `--check` and pdftotext read the 172 committed ones as
+    the originals (`PageCopyRefereeTests`, one run of the container; checked locally with pikepdf and poppler 24.02).
+    Merging the Chromium report with its two qpdf rewrites writes each font program once, in under half the inputs'
+    bytes. Copying pages in place into an open document (`Insert` from another document) comes with slice 11.
   - **Slice 12, the command-line tool** ([#891]), in progress. Merged ([#894]): `AdCodicem.Pdf.Tool` installs `adpdf`
     with `info`, `validate` and `repair`, `--json` against the published schemas `adpdf-info-1.json` and
     `adpdf-repair-1.json`, and the exit-code table, 7 added for an output not written. Its own argument parser, measured:

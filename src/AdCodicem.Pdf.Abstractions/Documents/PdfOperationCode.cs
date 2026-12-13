@@ -71,6 +71,30 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     [KnownValue]
     public static readonly PdfOperationCode ThreadShortened = Known(PdfOperationCodes.ThreadShortened);
 
+    /// <summary>
+    /// A key of a part's catalog that the pages copied do not carry: it is left out of the document written. Every key but
+    /// <c>/Type</c> and <c>/Pages</c> is named once for each part that has it, the part numbered from 0 in
+    /// <see cref="PdfOperationEntry.Part"/>; a later version carries more of them.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode CatalogEntryDropped = Known(PdfOperationCodes.CatalogEntryDropped);
+
+    /// <summary>
+    /// Values of the pages copied referred to a page of their document that was not copied — a link's destination, an
+    /// annotation's <c>/P</c> —: each is written as nothing, as a reference to an object the file lacks reads. One entry for
+    /// each part, counting the pages referred to.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode PageReferenceDropped = Known(PdfOperationCodes.PageReferenceDropped);
+
+    /// <summary>
+    /// A page copied was a kid the page tree names that the file lacks, or that is no page: it is written as a blank page
+    /// of US Letter size with no resources, the page readers show in its place. The entry names the page in the document
+    /// written.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode BlankPageWritten = Known(PdfOperationCodes.BlankPageWritten);
+
     /// <summary>Accepts segments separated by periods, each lowercase letters and digits joined by single hyphens.</summary>
     /// <param name="value">The code as written.</param>
     /// <returns>Success, or an invalid-format failure.</returns>

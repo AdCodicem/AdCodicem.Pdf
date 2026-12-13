@@ -7,6 +7,30 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-13 — M06 slice 3: pages copied into a new document ([#882])
+
+- **Done.** `PdfPageCollection.Extract(output, indexes, options, progress, token)` writes the pages named into a new
+  document and returns a `PdfSaveResult` whose `Report` names what was left out. The internal `PageAssemblyWriter` takes
+  several parts — a document and its pages — and is what the assembly service (slice 11) grows from.
+- **Shape.** Numbers are reserved ahead: catalog, a balanced page tree (`BalancedPageTree`, 32 kids a node, levels from
+  the top), then the pages, so a link to a later page needs no second pass. Each part is copied a page at a time through
+  its own `PdfObjectCopier` (`IPdfReferenceMap`): a remap table, a queue instead of recursion, streams through the save's
+  `StreamCopy`. A page takes what it inherited as entries of its own; `/Parent` and a page's `/B` are never followed; a
+  reference to a page goes through the page map or to nothing (`assembly.page-reference-dropped`), one to a node or the
+  catalog to nothing; a kid the file lacks is a blank Letter page (`assembly.blank-page-written`).
+- **Deduplication.** What a page's `/Resources` and an annotation's `/AP` reach is mapped in a shared context and looked
+  up by `StructuralKeys`: SHA-256 of the canonical form (types exact, names sorted, `/Length` left out, references by key),
+  color profiles keyed on decoded bytes when they decode, cycles and anything carrying `/StructParent(s)` by identity.
+  The first occurrence keeps its number. A stream is read twice at most: hashed, then copied.
+- **Decided here.** Extraction is a document's operation on itself (no service); copying pages into an open document
+  waits for slice 11, which shares the copier. The output's version is the highest the parts need, the caller's raised
+  to it and reported.
+- **Held.** `PageCopyTests` (cycles, self-reference, missing objects, 10,000 nested arrays, lying `/Length`, fonts equal
+  through two numbers and differing by one byte, `/StructParents`, content never shared, profiles under two encodings),
+  `CorpusPageCopyTests` (every document halved and joined back; the three reports merged in under half their bytes,
+  each font program once), `PageCopyRefereeTests` (qpdf `--check` and pdftotext over the 172 committed documents, judged
+  in one container run so the integration step stays inside its 15 minutes).
+
 ## 2026-12-13 — Validation rule identifiers as value objects ([#904], ADR 65)
 
 - **Done, last of #904.** `PdfValidationRuleId` replaces the string a finding, a profile and a report carry:
@@ -4879,6 +4903,7 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#893]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/893
 [#892]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/892
 [#881]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/881
+[#882]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/882
 [#903]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/903
 [#887]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/887
 [#890]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/890

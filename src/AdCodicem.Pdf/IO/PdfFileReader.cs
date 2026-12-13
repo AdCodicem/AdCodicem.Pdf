@@ -2376,6 +2376,9 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// </summary>
     internal int WalkCuts => _walkCuts;
 
+    /// <summary>Gets how many walks are begun and not ended: 0 outside any, for the tests that end an operation early.</summary>
+    internal int WalkDepth => _walkDepth;
+
     /// <summary>
     /// Starts one of the library's walks of the document, which <see cref="EndWalk"/> ends: the search for a catalog, a
     /// validation's rules, or a save. Within it, the object streams the walk decoded and the reader let go are decoded again within
