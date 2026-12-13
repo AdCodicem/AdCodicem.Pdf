@@ -42,23 +42,17 @@ internal sealed class RepairCommand(IDocumentOpener opener) : IToolCommand
             AllowInvalidatingSignatures = arguments.Has(AllowInvalidating.Name),
         };
 
-        // The library will not replace the file a document reads while it holds it open: a repair in place is written
-        // beside it, and moved over it once the document is closed.
-        var inPlace = SameFile(input, output);
-        var target = inPlace ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(output))!, $".{Path.GetFileName(output)}.{Path.GetRandomFileName()}") : output;
+        var file = new OutputFile(input, output);
         PdfRepairReport report;
 
         using (var document = opener.Open(input, allowEncrypted: false))
         {
             var repairer = new PdfRepairer(options);
             var plan = repairer.Analyze(document, cancellationToken: cancellationToken);
-            report = Apply(repairer, plan, input, target, cancellationToken);
+            report = Apply(repairer, plan, input, file.WritePath, cancellationToken);
         }
 
-        if (inPlace)
-        {
-            Replace(target, output);
-        }
+        file.Commit();
 
         if (arguments.Has(ToolOption.Json.Name))
         {
@@ -102,25 +96,6 @@ internal sealed class RepairCommand(IDocumentOpener opener) : IToolCommand
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or PdfWriteException)
         {
-            throw new ToolOutputException($"{output}: {exception.Message}", exception);
-        }
-    }
-
-    /// <summary>Whether <paramref name="first"/> and <paramref name="second"/> name the same file, as their full paths say.</summary>
-    internal static bool SameFile(string first, string second) => string.Equals(
-        Path.GetFullPath(first),
-        Path.GetFullPath(second),
-        OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
-
-    private static void Replace(string written, string output)
-    {
-        try
-        {
-            File.Move(written, output, overwrite: true);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            File.Delete(written);
             throw new ToolOutputException($"{output}: {exception.Message}", exception);
         }
     }

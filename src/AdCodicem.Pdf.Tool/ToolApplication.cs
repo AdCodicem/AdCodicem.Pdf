@@ -13,7 +13,7 @@ internal sealed class ToolApplication(IReadOnlyList<IToolCommand> commands)
     public static ToolApplication CreateDefault()
     {
         var opener = new DocumentOpener();
-        return new ToolApplication([new InfoCommand(opener), new ValidateCommand(opener), new RepairCommand(opener)]);
+        return new ToolApplication([new InfoCommand(opener), new ValidateCommand(opener), new RepairCommand(opener), new PagesCommand(opener)]);
     }
 
     /// <summary>The tool's version, as the package carries it.</summary>

@@ -7,6 +7,18 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-13 — M06 slice 12: `adpdf pages` ([#891])
+
+- **Delivered.** The verb `pages IN -o OUT ACTION PAGES` over slice 2's `PdfDocument.Pages` ([#893]): `select`,
+  `remove`, `rotate` (`--degrees`), `move` (`--to`), `insert-blank` (`--size`, by default the size of the page it goes
+  before), saved as a full rewrite or, with `--incremental`, as an update that leaves a signature standing. M06's page
+  ranges, `1-3,7,z`, read by `PageRanges`. JSON under `adpdf-pages-1.json`; the text counts the save's report by code.
+- **Shared.** `OutputFile` writes beside an output that is the input and moves it into place, for `repair` and `pages`.
+- **Proven** by `ToolPagesTests` (each action, the ranges, every refusal, a signed file, a tree an edit cannot change)
+  and by `CorpusToolTests`, which keeps the last page then the first of every writable committed document, the JSON
+  held to its schema; the AOT comparison runs `pages` too.
+- **Left.** `merge` and `attachments` wait for slices 11 and 8 ([#890], [#887]).
+
 ## 2026-12-12 — Nightly fuzzing: the three targets side by side
 
 - **Measured.** The campaign's fuzzing step took 7 to 26 minutes up to night 87, then 43 to 47 on nights 88 and 90, and
@@ -4785,6 +4797,7 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#815]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/815
 [#880]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/880
 [#891]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/891
+[#893]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/893
 [#892]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/892
 [#881]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/881
 [#903]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/903

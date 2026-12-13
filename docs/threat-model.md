@@ -989,14 +989,16 @@ file's; the plan, the options and the output are the caller's.
 ## The command line
 
 `adpdf` (`AdCodicem.Pdf.Tool`, M06) runs the public API over the files its arguments name: `info` reads the document
-information, the revisions and the signatures; `validate` and `repair` are the validator and the repairer above. The
+information, the revisions and the signatures; `validate` and `repair` are the validator and the repairer above; `pages`
+edits pages through `PdfDocument.Pages`. The
 arguments are the caller's; every byte of the files is hostile, and so is every string the tool prints from them.
 
 | Threat | Defense | Held by | Fuzzed |
 |---|---|---|---|
 | A file that makes a verb cost more than the library's call it makes, or crash the process | The tool opens every file under `PdfReaderOptions.Default` — the guards on, an encrypted file refused where the verb needs its content — and adds no read of its own: each defense above holds unchanged. An exception the library documents for a file it cannot read ends the run with exit code 3, never a stack trace | `CorpusToolTests`, `ToolApplicationTests` | Through the reader |
-| A title, a field name or a diagnostic that carries a terminal escape sequence, printed to the terminal of the person who runs the tool | Text output writes every control character as `\u` and four hexadecimal digits (`ToolText.Printable`); JSON escapes them as JSON does | `ToolCommandTests`, `ToolApplicationTests` | No |
-| A repair whose output is its input, lost when the write fails halfway | The repair is written beside the output and moved over it only once whole; a failure leaves the input as it was and ends with exit code 7 | `ToolCommandTests` | No |
+| A title, a field name or a diagnostic that carries a terminal escape sequence, printed to the terminal of the person who runs the tool | Text output writes every control character as `\u` and four hexadecimal digits (`ToolTextExtensions.Printable`); JSON escapes them as JSON does | `ToolCommandTests`, `ToolApplicationTests` | No |
+| A repair or a page edit whose output is its input, lost when the write fails halfway | The file is written beside the output and moved over it only once whole (`OutputFile`); a failure leaves the input as it was and ends with exit code 7 | `ToolCommandTests`, `ToolPagesTests` | No |
+| A page edit whose cost or memory follows the page count of a hostile file times the ranges given | `PageRanges` resolves each page once against the document's count, every bound checked before it is used: the list it gives is at most the page count, and an edit then costs what the library's own calls cost | `ToolPagesTests`, `CorpusToolTests` | No |
 
 ## What holds the defenses
 
