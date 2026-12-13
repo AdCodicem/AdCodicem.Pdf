@@ -79,7 +79,7 @@ public class ValidationReportJsonTests
     {
         // A finding the report has no room for, the content rules left out: it is counted, and its rule named.
         var file = PdfTemplate.SoundWith("/Resources << >>", "/Resources << /XObject << /Im0 9 0 R >> >>");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var report = new PdfValidator(new PdfValidatorOptions { FindingCapacity = 0, IncludeContentRules = false }).Validate(document);
 
         using var json = JsonDocument.Parse(Json(report));
@@ -180,13 +180,13 @@ public class ValidationReportJsonTests
 
     private static PdfValidationReport Validate(byte[] file)
     {
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         return new PdfValidator().Validate(document);
     }
 
     private static PdfValidationReport Validate(CorpusDocument entry)
     {
-        using var document = PdfDocument.Open(Corpus.PathOf(entry.File), CorpusReadingTests.OptionsFor(entry) with { ThrowOnEncrypted = false });
+        using var document = new PdfReader(CorpusReadingTests.OptionsFor(entry) with { ThrowOnEncrypted = false }).Open(Corpus.PathOf(entry.File));
         return new PdfValidator().Validate(document);
     }
 }

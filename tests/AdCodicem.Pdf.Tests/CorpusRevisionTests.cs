@@ -33,7 +33,7 @@ public sealed class CorpusRevisionTests
         var entry = Corpus.Get(file);
         Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(Every_document_has_the_revisions_an_independent_tool_sees)), $"{entry.Name}: {entry.Expect.Unsupported}");
         // Revisions need no key: an encrypted document is opened, not refused.
-        using var document = PdfDocument.Open(Corpus.PathOf(file), CorpusReadingTests.OptionsFor(entry) with { ThrowOnEncrypted = false });
+        using var document = new PdfReader(CorpusReadingTests.OptionsFor(entry) with { ThrowOnEncrypted = false }).Open(Corpus.PathOf(file));
 
         var history = document.GetRevisions(cancellationToken: TestContext.Current.CancellationToken);
 
@@ -63,7 +63,7 @@ public sealed class CorpusRevisionTests
         // PDFMaker's updates change the metadata alone; Illustrator's last update removes text, a page's content stream
         // redefined; Word's empty update changes nothing.
         var entry = Corpus.Get(file);
-        using var document = PdfDocument.Open(Corpus.PathOf(file), CorpusReadingTests.OptionsFor(entry));
+        using var document = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(Corpus.PathOf(file));
         var history = document.GetRevisions(cancellationToken: TestContext.Current.CancellationToken);
 
         for (var index = 1; index < history.Revisions.Count; index++)
@@ -117,7 +117,7 @@ public sealed class CorpusRevisionTests
         // The PDF Association's hand-made file appends a second table after the first's trailer, which no startxref reaches:
         // one revision, the table past its end counted as trailing bytes and reported once (M04's acceptance).
         const string File = "vendor/pdf-association/handwritten-dual-startxref.pdf";
-        using var document = PdfDocument.Open(Corpus.PathOf(File), CorpusReadingTests.OptionsFor(Corpus.Get(File)));
+        using var document = new PdfReader(CorpusReadingTests.OptionsFor(Corpus.Get(File))).Open(Corpus.PathOf(File));
 
         var history = document.GetRevisions(cancellationToken: TestContext.Current.CancellationToken);
 
@@ -157,7 +157,7 @@ public sealed class CorpusRevisionTests
         }
 
         using var source = new RecordingSource(inner);
-        using var document = PdfDocument.Open(source, CorpusReadingTests.OptionsFor(Corpus.Get(file)), ownsSource: false);
+        using var document = new PdfReader(CorpusReadingTests.OptionsFor(Corpus.Get(file))).Open(source, ownsSource: false);
         var opened = source.BytesRead;
         source.Reset();
 
@@ -256,7 +256,7 @@ public sealed class CorpusRevisionTests
 
     private static byte[] Updated(string path)
     {
-        using var document = PdfDocument.Open(path);
+        using var document = new PdfReader().Open(path);
         var info = new PdfDictionary();
         info.Set(PdfName.Get("Title"), new PdfString("Updated"u8.ToArray()));
         document.SetInfo(info);

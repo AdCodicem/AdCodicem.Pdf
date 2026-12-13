@@ -24,7 +24,7 @@ public sealed class CorpusSignatureTests
         Assert.SkipWhen(
             entry.Expect.IsUnsupportedIn(nameof(Each_signature_covers_the_revision_pyhanko_says_it_covers)),
             $"{entry.Name}: {entry.Expect.Unsupported}");
-        using var document = PdfDocument.Open(Corpus.PathOf(file), CorpusReadingTests.OptionsFor(entry) with { ThrowOnEncrypted = false });
+        using var document = new PdfReader(CorpusReadingTests.OptionsFor(entry) with { ThrowOnEncrypted = false }).Open(Corpus.PathOf(file));
         var expected = entry.Expect.Signatures!;
 
         var ours = document.GetSignatures(cancellationToken: TestContext.Current.CancellationToken).ToList();
@@ -81,7 +81,7 @@ public sealed class CorpusSignatureTests
         Assert.SkipWhen(
             entry.Expect.IsUnsupportedIn(nameof(Changes_after_signing_are_classified_as_pyhanko_classifies_them)),
             $"{entry.Name}: {entry.Expect.Unsupported}");
-        using var document = PdfDocument.Open(Corpus.PathOf(file), CorpusReadingTests.OptionsFor(entry) with { ThrowOnEncrypted = false });
+        using var document = new PdfReader(CorpusReadingTests.OptionsFor(entry) with { ThrowOnEncrypted = false }).Open(Corpus.PathOf(file));
         var token = TestContext.Current.CancellationToken;
         var last = document.GetRevisions(cancellationToken: token).Revisions.Count - 1;
         var ours = document.GetSignatures(cancellationToken: token).ToList();
@@ -147,7 +147,7 @@ public sealed class CorpusSignatureTests
     {
         var file = "documents/signed/" + name;
         var entry = Corpus.Get(file);
-        using var document = PdfDocument.Open(Corpus.PathOf(file));
+        using var document = new PdfReader().Open(Corpus.PathOf(file));
         var token = TestContext.Current.CancellationToken;
         var signature = document.GetSignatures(cancellationToken: token).Single(candidate => candidate.FieldName == field);
         var expected = entry.Expect.Signatures!.Single(candidate => candidate.Field == field);
@@ -195,7 +195,7 @@ public sealed class CorpusSignatureTests
     public void A_locked_field_changed_beside_an_unlocked_one_breaks_the_lock_alone()
     {
         const string File = "documents/signed/pyhanko-contract-locked-field-changed.pdf";
-        using var document = PdfDocument.Open(Corpus.PathOf(File));
+        using var document = new PdfReader().Open(Corpus.PathOf(File));
         var signature = document.GetSignatures(cancellationToken: TestContext.Current.CancellationToken).Single();
 
         var changes = document.ClassifyChanges(signature, cancellationToken: TestContext.Current.CancellationToken);
@@ -217,13 +217,13 @@ public sealed class CorpusSignatureTests
         var bytes = System.IO.File.ReadAllBytes(Corpus.PathOf(File));
         long end;
 
-        using (var full = PdfDocument.Open(bytes))
+        using (var full = new PdfReader().Open(bytes))
         {
             var closed = full.GetSignatures(cancellationToken: token).Single().Revision!.Value;
             end = full.GetRevisions(cancellationToken: token).Revisions[closed].End!.Value;
         }
 
-        using var document = PdfDocument.Open(bytes.AsSpan(0, (int)end).ToArray());
+        using var document = new PdfReader().Open(bytes.AsSpan(0, (int)end).ToArray());
         var acroForm = PdfName.Get("AcroForm");
         var fieldsKey = PdfName.Get("Fields");
         var catalog = document.Catalog!;
@@ -262,7 +262,7 @@ public sealed class CorpusSignatureTests
     public void A_field_whose_appearance_lies_over_signed_text_is_a_fill_of_the_named_field()
     {
         const string File = "documents/signed/pyhanko-contract-shadow-replace-field.pdf";
-        using var document = PdfDocument.Open(Corpus.PathOf(File));
+        using var document = new PdfReader().Open(Corpus.PathOf(File));
         var signature = document.GetSignatures(cancellationToken: TestContext.Current.CancellationToken).Single(candidate => candidate.FieldName == "Certification");
 
         var changes = document.ClassifyChanges(signature, cancellationToken: TestContext.Current.CancellationToken);
@@ -282,7 +282,7 @@ public sealed class CorpusSignatureTests
         // which neither pyHanko nor pdfsig reads, is listed with the coverage the file's own %%EOF positions give and the
         // rights it grants, kept as written: described, never weighed.
         var entry = Corpus.Get(file);
-        using var document = PdfDocument.Open(Corpus.PathOf(file), CorpusReadingTests.OptionsFor(entry) with { ThrowOnEncrypted = false });
+        using var document = new PdfReader(CorpusReadingTests.OptionsFor(entry) with { ThrowOnEncrypted = false }).Open(Corpus.PathOf(file));
         var token = TestContext.Current.CancellationToken;
         var expected = entry.Expect.Signatures!.Should().ContainSingle().Subject;
 
@@ -325,7 +325,7 @@ public sealed class CorpusSignatureTests
         // the whole file, as pyHanko says. Remote, on the nightly job (ADR 32).
         Assert.SkipUnless(Corpus.Paths.Contains(file), $"{file} is a remote document this machine did not fetch");
         var entry = Corpus.Get(file);
-        using var document = PdfDocument.Open(Corpus.PathOf(file), CorpusReadingTests.OptionsFor(entry));
+        using var document = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(Corpus.PathOf(file));
         var token = TestContext.Current.CancellationToken;
 
         var signatures = document.GetSignatures(cancellationToken: token);
@@ -359,7 +359,7 @@ public sealed class CorpusSignatureTests
     public void Encrypted_documents_get_coverage_without_decryption(string file)
     {
         var entry = Corpus.Get(file);
-        using var document = PdfDocument.Open(Corpus.PathOf(file), CorpusReadingTests.OptionsFor(entry) with { ThrowOnEncrypted = false });
+        using var document = new PdfReader(CorpusReadingTests.OptionsFor(entry) with { ThrowOnEncrypted = false }).Open(Corpus.PathOf(file));
         var token = TestContext.Current.CancellationToken;
 
         foreach (var signature in document.GetSignatures(cancellationToken: token))
@@ -405,7 +405,7 @@ public sealed class CorpusSignatureTests
         var entry = Corpus.Get(file);
         Assert.SkipWhen(entry.Expect.Encrypted, $"{entry.Name}: an encrypted document is refused for its encryption, not judged");
         var options = CorpusReadingTests.OptionsFor(entry);
-        using var document = PdfDocument.Open(Corpus.PathOf(file), options, cancellationToken: token);
+        using var document = new PdfReader(options).Open(Corpus.PathOf(file), cancellationToken: token);
 
         var info = document.Info?.Clone() ?? new PdfDictionary();
         info.Set(PdfName.Get("Producer"), new PdfString("Edited"u8.ToArray()));
@@ -425,7 +425,7 @@ public sealed class CorpusSignatureTests
 
         using var output = new MemoryStream();
         _ = document.Save(output, new PdfSaveOptions { Mode = PdfSaveMode.Incremental, AllowInvalidatingSignatures = true }, cancellationToken: token);
-        using var written = PdfDocument.Open(output.ToArray(), options, cancellationToken: token);
+        using var written = new PdfReader(options).Open(output.ToArray(), cancellationToken: token);
         var read = document.GetSignatures();
         var listed = written.GetSignatures();
         var added = new HashSet<string>(StringComparer.Ordinal);
@@ -484,7 +484,7 @@ public sealed class CorpusSignatureTests
         var token = TestContext.Current.CancellationToken;
         var update = new PdfSaveOptions { Mode = PdfSaveMode.Incremental };
 
-        using (var document = PdfDocument.Open(Corpus.PathOf(GpoCertification), cancellationToken: token))
+        using (var document = new PdfReader().Open(Corpus.PathOf(GpoCertification), cancellationToken: token))
         {
             var info = document.Info!.Clone();
             info.Set(PdfName.Get("Producer"), new PdfString("Edited"u8.ToArray()));
@@ -499,7 +499,7 @@ public sealed class CorpusSignatureTests
             insisted.Diagnostics.Should().ContainSingle(report => report.Code == Diagnostics.PdfDiagnosticCodes.WriteSignatureInvalidated);
         }
 
-        using (var document = PdfDocument.Open(Corpus.PathOf(GpoCertification), cancellationToken: token))
+        using (var document = new PdfReader().Open(Corpus.PathOf(GpoCertification), cancellationToken: token))
         {
             // The same edit with the version raised to 2.0: the catalog's /Version is a security store's class, which a lone
             // metadata change does not hide behind (#758).
@@ -511,7 +511,7 @@ public sealed class CorpusSignatureTests
                 .Should().Throw<PdfSignatureInvalidationException>().Which.Permission.Should().Be(PdfSignaturePermissionKind.DocMdp);
         }
 
-        using (var document = PdfDocument.Open(Corpus.PathOf(GpoCertification), cancellationToken: token))
+        using (var document = new PdfReader().Open(Corpus.PathOf(GpoCertification), cancellationToken: token))
         {
             // An object nothing refers to, saved under 2.0: the metadata the save's plan writes is a lone metadata change.
             document.AddObject(new PdfDictionary());
@@ -520,14 +520,14 @@ public sealed class CorpusSignatureTests
                 .Should().Throw<PdfSignatureInvalidationException>().Which.Permission.Should().Be(PdfSignaturePermissionKind.DocMdp);
         }
 
-        using (var document = PdfDocument.Open(Corpus.PathOf(GpoCertification), cancellationToken: token))
+        using (var document = new PdfReader().Open(Corpus.PathOf(GpoCertification), cancellationToken: token))
         {
             // No edit at all, saved under 2.0: the update still writes the metadata and the catalog, and is judged (#758).
             FluentActions.Invoking(() => document.Save(new MemoryStream(), update with { Version = PdfOutputVersion.Pdf20 }, cancellationToken: token))
                 .Should().Throw<PdfSignatureInvalidationException>().Which.Permission.Should().Be(PdfSignaturePermissionKind.DocMdp);
         }
 
-        using (var document = PdfDocument.Open(Corpus.PathOf(GpoCertification), cancellationToken: token))
+        using (var document = new PdfReader().Open(Corpus.PathOf(GpoCertification), cancellationToken: token))
         {
             var catalogId = ((PdfReference)document.Trailer.GetRaw(PdfName.Root)!).Id;
             var catalog = document.Catalog!.Clone();
@@ -540,7 +540,7 @@ public sealed class CorpusSignatureTests
                 .Should().NotContain(report => report.Code == Diagnostics.PdfDiagnosticCodes.WriteSignatureInvalidated, "a security store is what DocMDP 1 allows");
         }
 
-        using (var document = PdfDocument.Open(Corpus.PathOf(GpoCertification), cancellationToken: token))
+        using (var document = new PdfReader().Open(Corpus.PathOf(GpoCertification), cancellationToken: token))
         {
             document.Save(new MemoryStream(), update, cancellationToken: token).ObjectsWritten.Should().Be(0, "an empty change set is never refused");
         }

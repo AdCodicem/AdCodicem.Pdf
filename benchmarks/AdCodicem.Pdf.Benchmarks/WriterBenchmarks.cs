@@ -33,6 +33,8 @@ namespace AdCodicem.Pdf.Benchmarks;
 [MemoryDiagnoser]
 public class WriterBenchmarks
 {
+    private static readonly PdfReader Reader = new();
+
     private const int ObjectsPerInvoke = 1_000;
 
     private readonly ArrayBufferWriter<byte> _output = new(1024 * 1024);
@@ -58,7 +60,7 @@ public class WriterBenchmarks
     [GlobalSetup]
     public void Setup()
     {
-        using var document = PdfDocument.Open(File.ReadAllBytes(Path.Combine(Corpus.Root, "documents", Document + ".pdf")));
+        using var document = Reader.Open(File.ReadAllBytes(Path.Combine(Corpus.Root, "documents", Document + ".pdf")));
         var objects = new List<PdfObject>(document.ObjectCount);
 
         foreach (var number in document.ObjectNumbers)
@@ -79,11 +81,11 @@ public class WriterBenchmarks
             _serializer.Write(value, _output);
         }
 
-        _document = PdfDocument.Open(File.ReadAllBytes(Path.Combine(Corpus.Root, "documents", Document + ".pdf")));
+        _document = Reader.Open(File.ReadAllBytes(Path.Combine(Corpus.Root, "documents", Document + ".pdf")));
         _ = _document.Save(Stream.Null);
         _ = Yielding.Run(_document.SaveAsync(Yielding));
 
-        _edited = PdfDocument.Open(File.ReadAllBytes(Path.Combine(Corpus.Root, "documents", Document + ".pdf")));
+        _edited = Reader.Open(File.ReadAllBytes(Path.Combine(Corpus.Root, "documents", Document + ".pdf")));
         var info = _edited.Info?.Clone() ?? new PdfDictionary();
         info.Set(PdfName.Get("Title"), PdfString.FromText("Updated"));
         _edited.SetInfo(info);

@@ -39,7 +39,7 @@ public class PageEditRefereeTests(PythonRefereeContainer referee, RefereeOutput 
         var written = output.PathOf($"page-edit-{mode}-{Path.GetFileNameWithoutExtension(file)}.pdf");
         int expected;
 
-        using (var document = PdfDocument.Open(Corpus.PathOf(file), options, cancellationToken: token))
+        using (var document = new PdfReader(options).Open(Corpus.PathOf(file), cancellationToken: token))
         {
             var pages = document.Pages;
             expected = pages.Count;
@@ -62,7 +62,7 @@ public class PageEditRefereeTests(PythonRefereeContainer referee, RefereeOutput 
         var (exitCode, stdout, stderr) = await referee.RunScriptAsync("pikepdf_referee.py", ["pages", referee.Map(written)]);
         exitCode.Should().Be(0, stderr);
         using var answer = JsonDocument.Parse(stdout);
-        using var saved = PdfDocument.Open(written, options, cancellationToken: token);
+        using var saved = new PdfReader(options).Open(written, cancellationToken: token);
 
         saved.Pages.Count.Should().Be(expected, "one page went, a blank one came");
         RefereePages.Compare(saved.Pages, answer.RootElement.GetProperty("pages")).Should().BeEmpty($"qpdf lists the pages of {file} edited as the reader does");

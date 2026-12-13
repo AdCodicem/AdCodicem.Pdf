@@ -100,7 +100,7 @@ public class PikepdfRoundTripTests(PythonRefereeContainer referee, RefereeOutput
     private (string Written, bool VersionDropped, bool MetadataRewritten) Rewrite(string file, PdfSaveOptions options, string format)
     {
         var entry = Corpus.Get(file);
-        using var document = PdfDocument.Open(Corpus.PathOf(file), CorpusOptions.For(entry), cancellationToken: TestContext.Current.CancellationToken);
+        using var document = new PdfReader(CorpusOptions.For(entry)).Open(Corpus.PathOf(file), cancellationToken: TestContext.Current.CancellationToken);
         var written = output.PathOf(string.Create(CultureInfo.InvariantCulture, $"{format}-{file.Replace('/', '_')}"));
         var result = document.Save(written, options, cancellationToken: TestContext.Current.CancellationToken);
         return (

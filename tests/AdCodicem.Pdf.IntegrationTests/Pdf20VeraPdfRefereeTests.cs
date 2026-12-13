@@ -26,7 +26,7 @@ public class Pdf20VeraPdfRefereeTests(VeraPdfContainer referee, RefereeOutput ou
 
         var written = output.PathOf($"pdf20-pdfa4-{(infoSet ? "info-set" : "as-read")}{(incremental ? "-update" : string.Empty)}.pdf");
 
-        using (var document = PdfDocument.Open(Corpus.PathOf(Fixture), CorpusOptions.For(Corpus.Get(Fixture)), cancellationToken: TestContext.Current.CancellationToken))
+        using (var document = new PdfReader(CorpusOptions.For(Corpus.Get(Fixture))).Open(Corpus.PathOf(Fixture), cancellationToken: TestContext.Current.CancellationToken))
         {
             if (infoSet)
             {

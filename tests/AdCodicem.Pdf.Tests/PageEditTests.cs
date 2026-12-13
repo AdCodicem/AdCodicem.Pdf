@@ -236,9 +236,8 @@ public class PageEditTests
         builder.WithObject(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /Padding (" + new string('x', 2048) + ") >>");
         builder.WithObject(3, "<< /Type /Page /Parent 2 0 R >>");
         builder.WithObject(4, "<< /Type /Page /Parent 2 0 R >>");
-        using var document = PdfDocument.Open(
-            builder.BuildClassic(rootNumber: 1),
-            new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } }).Open(
+            builder.BuildClassic(rootNumber: 1));
 
         FluentActions.Invoking(() => document.Pages.RemoveAt(0)).Should().Throw<InvalidOperationException>();
         document.ChangeVersion.Should().Be(0);
@@ -613,7 +612,7 @@ public class PageEditTests
     public void A_certified_document_refuses_a_rotation_unless_the_caller_insists()
     {
         var token = TestContext.Current.CancellationToken;
-        using var document = PdfDocument.Open(Corpus.PathOf("vendor/us-federal/itext-govinfo-us-code-certified.pdf"), cancellationToken: token);
+        using var document = new PdfReader().Open(Corpus.PathOf("vendor/us-federal/itext-govinfo-us-code-certified.pdf"), cancellationToken: token);
         document.Pages.Rotate(0, 90);
         using var output = new MemoryStream();
 
@@ -623,7 +622,7 @@ public class PageEditTests
 
         output.SetLength(0);
         _ = document.Save(output, new PdfSaveOptions { Mode = PdfSaveMode.Incremental, AllowInvalidatingSignatures = true }, cancellationToken: token);
-        using var written = PdfDocument.Open(output.ToArray(), cancellationToken: token);
+        using var written = new PdfReader().Open(output.ToArray(), cancellationToken: token);
         written.Pages[0].Rotate.Should().Be((document.Pages[0].Rotate + 360) % 360);
         written.GetSignatures().Should().NotBeEmpty("the certified revision is left as it was");
     }
@@ -634,7 +633,7 @@ public class PageEditTests
     {
         using var output = new MemoryStream();
         var result = document.Save(output, new PdfSaveOptions { Mode = mode }, cancellationToken: TestContext.Current.CancellationToken);
-        using var written = PdfDocument.Open(output.ToArray(), cancellationToken: TestContext.Current.CancellationToken);
+        using var written = new PdfReader().Open(output.ToArray(), cancellationToken: TestContext.Current.CancellationToken);
         written.Pages.Count.Should().Be(document.Pages.Count);
         return result.Report;
     }
@@ -645,7 +644,7 @@ public class PageEditTests
     {
         using var output = new MemoryStream();
         _ = document.Save(output, new PdfSaveOptions { Mode = mode }, cancellationToken: TestContext.Current.CancellationToken);
-        return PdfDocument.Open(output.ToArray(), cancellationToken: TestContext.Current.CancellationToken);
+        return new PdfReader().Open(output.ToArray(), cancellationToken: TestContext.Current.CancellationToken);
     }
 
     private static int[] Rotations(PdfDocument document) => [.. document.Pages.Select(page => page.Rotate)];
@@ -661,6 +660,6 @@ public class PageEditTests
             builder.WithObject(index + 1, bodies[index]);
         }
 
-        return PdfDocument.Open(builder.BuildClassic(rootNumber: 1));
+        return new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
     }
 }

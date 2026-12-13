@@ -22,7 +22,7 @@ public sealed class RevisionHistoryTests
         var file = new RevisionFile();
         var table = file.Table("/Size 4 /Root 1 0 R");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
 
         history.IsReliable.Should().BeTrue();
@@ -50,7 +50,7 @@ public sealed class RevisionHistoryTests
         file.Raw("4 0 obj\n(update)\nendobj\n");
         var second = file.Table("/Size 5 /Root 1 0 R /Prev " + first, rows: [(4, end)]);
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
 
         history.Revisions.Select(revision => revision.End).Should().Equal(end, file.Bytes.Length);
@@ -68,7 +68,7 @@ public sealed class RevisionHistoryTests
         var end = file.Position;
         var second = file.Stream(6, "/Root 1 0 R /Prev " + first);
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
 
         history.Revisions.Should().HaveCount(2);
@@ -85,7 +85,7 @@ public sealed class RevisionHistoryTests
         var stream = file.Stream(5, "", tail: "");
         var table = file.Table("/Size 6 /Root 1 0 R /XRefStm " + stream);
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var revision = document.GetRevisions().Revisions.Should().ContainSingle().Subject;
 
         revision.Sections.Should().Equal(new PdfXRefSection(table, PdfXRefSectionKind.HybridTable, stream));
@@ -103,7 +103,7 @@ public sealed class RevisionHistoryTests
         var end = file.Position;
         var second = file.Table($"/Size 6 /Root 1 0 R /Prev {first} /XRefStm {stream}", rows: []);
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
 
         history.Revisions.Should().HaveCount(2);
@@ -126,7 +126,7 @@ public sealed class RevisionHistoryTests
         file.Patch("MAINOFFSET", main.ToString("D10", CultureInfo.InvariantCulture));
         var update = file.Table("/Size 4 /Root 1 0 R /Prev " + firstPage, rows: []);
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var reports = new List<PdfProgress>();
         var history = document.GetRevisions(new SynchronousProgress(reports.Add));
 
@@ -151,7 +151,7 @@ public sealed class RevisionHistoryTests
         var update = file.Table("/Size 5 /Root 1 0 R /Prev " + original, rows: [(4, objectAt)], tail: "");
         var empty = file.Table("/Size 5 /Root 1 0 R /Prev " + update, rows: [], subsections: "0 0\n");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
 
         history.Revisions.Select(revision => revision.Sections[0].Offset).Should().Equal(original, update, empty);
@@ -163,7 +163,7 @@ public sealed class RevisionHistoryTests
         var next = glued.Position;
         glued.Raw("4 0 obj\n(update)\nendobj\n");
         glued.Table("/Size 5 /Root 1 0 R /Prev " + first, rows: [(4, next)]);
-        using var other = PdfDocument.Open(glued.Bytes);
+        using var other = new PdfReader().Open(glued.Bytes);
         other.GetRevisions().Revisions[0].Should().Match<PdfRevision>(revision => revision.End == next && revision.StartXRef == first);
         document.Diagnostics.Should().BeEmpty();
     }
@@ -176,7 +176,7 @@ public sealed class RevisionHistoryTests
         var end = file.Position;
         file.Raw("junk after the marker\n");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
 
         history.TrailingBytes.Should().Be(file.Bytes.Length - end);
@@ -196,7 +196,7 @@ public sealed class RevisionHistoryTests
         var leftOut = file.Position;
         file.Table("/Size 4 /Root 1 0 R", tail: $"startxref\n{reached}\n%%EOF\n");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
 
         history.Revisions.Should().ContainSingle().Which.End.Should().Be(leftOut);
@@ -220,7 +220,7 @@ public sealed class RevisionHistoryTests
         var table = file.Table("/Size 4 /Root 1 0 R", tail: tail);
         var trailer = Encoding.Latin1.GetString(file.Bytes).IndexOf("trailer", StringComparison.Ordinal);
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
 
         history.Revisions.Should().ContainSingle().Which.End.Should().BeNull();
@@ -244,7 +244,7 @@ public sealed class RevisionHistoryTests
         var lines = comment.Length == 0 ? string.Empty : comment + new string('c', 1500 - comment.Length) + "\n";
         var table = file.Table("/Size 4 /Root 1 0 R", tail: "startxref\n{at}\n" + new string(' ', spaces) + lines + lines + "%%EOF\n");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var revision = document.GetRevisions().Revisions[0];
 
         revision.End.Should().Be(file.Bytes.Length);
@@ -262,7 +262,7 @@ public sealed class RevisionHistoryTests
         var padding = new string('x', 9000);
         file.Table($"/Size 4 /Root 1 0 R /Junk (%%EOF) /Long ({padding}) /Nested << /Deeper << /A 1 >> >>", tail: "startxref\n{at}\n% %%EOF? no\n%%EOF\n");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.GetRevisions().Revisions[0].End.Should().Be(file.Bytes.Length);
     }
@@ -274,7 +274,7 @@ public sealed class RevisionHistoryTests
         var table = file.Table("/Size 4 /Root 1 0 R", tail: "startxref\n{early}\n%%EOF\n");
         file.Patch("{early}", (table - 1).ToString(CultureInfo.InvariantCulture));
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var revision = document.GetRevisions().Revisions.Should().ContainSingle().Subject;
 
         revision.StartXRef.Should().Be(table - 1);
@@ -288,7 +288,7 @@ public sealed class RevisionHistoryTests
         var file = new RevisionFile(prefix: "junk\n");
         var table = file.Table("/Size 4 /Root 1 0 R");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var revision = document.GetRevisions().Revisions[0];
 
         revision.Sections[0].Offset.Should().Be(table + 5);
@@ -302,7 +302,7 @@ public sealed class RevisionHistoryTests
         var file = new RevisionFile();
         var table = file.Table("/Size 4 /Root 1 0 R /Prev 999999");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
 
         history.IsReliable.Should().BeFalse();
@@ -320,7 +320,7 @@ public sealed class RevisionHistoryTests
         var file = new RevisionFile();
         file.Table("/Size 4 /Root 1 0 R /Prev /Name");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
 
         history.IsReliable.Should().BeFalse();
@@ -335,7 +335,7 @@ public sealed class RevisionHistoryTests
         var second = file.Table("/Size 4 /Root 1 0 R /Prev " + first, rows: []);
         file.Patch("SECONDOFFS", second.ToString("D10", CultureInfo.InvariantCulture));
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
 
         history.IsReliable.Should().BeFalse();
@@ -354,7 +354,7 @@ public sealed class RevisionHistoryTests
         }
 
         var options = new PdfReaderOptions { Limits = new PdfReaderLimits { MaxXRefSectionCount = 2 } };
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
         var history = document.GetRevisions();
 
         history.IsReliable.Should().BeFalse();
@@ -372,7 +372,7 @@ public sealed class RevisionHistoryTests
         var end = file.Position;
         var stream = file.Stream(5, "/Root 1 0 R", tail: "startxref\n999999\n%%EOF\n");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
 
         document.WasRepaired.Should().BeTrue();
@@ -397,7 +397,7 @@ public sealed class RevisionHistoryTests
         file.Raw("5 0 obj\n(update)\nendobj\n");
         file.Stream(6, $"/Root 1 0 R /Prev {original}", tail: "startxref\n999999\n%%EOF\n");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
 
         document.WasRepaired.Should().BeTrue();
@@ -414,7 +414,7 @@ public sealed class RevisionHistoryTests
     {
         var file = new RevisionFile();
         file.Stream(4, "/Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         var at = pastEnd < 0 ? pastEnd : document.Reader.Source.Length + pastEnd;
 
@@ -432,7 +432,7 @@ public sealed class RevisionHistoryTests
         }
 
         var options = new PdfReaderOptions { Limits = new PdfReaderLimits { MaxXRefSectionCount = 3 } };
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
         var history = document.GetRevisions();
 
         history.Revisions.Should().HaveCount(3);
@@ -452,7 +452,7 @@ public sealed class RevisionHistoryTests
         // a table's trailer keyword, or a stream's header —, whichever kind remains older than it (#835).
         var (bytes, starts) = Saves(layout);
         var options = new PdfReaderOptions { Limits = new PdfReaderLimits { MaxXRefSectionCount = bound } };
-        using var document = PdfDocument.Open(bytes, options);
+        using var document = new PdfReader(options).Open(bytes);
         var before = document.Diagnostics.Count(d => d.Code == PdfDiagnosticCodes.LimitXRefSectionCount);
         var limits = document.Diagnostics.LimitsReached;
 
@@ -476,7 +476,7 @@ public sealed class RevisionHistoryTests
     {
         var (bytes, _) = Saves(layout);
         var options = new PdfReaderOptions { Limits = new PdfReaderLimits { MaxXRefSectionCount = layout.Length } };
-        using var document = PdfDocument.Open(bytes, options);
+        using var document = new PdfReader(options).Open(bytes);
         var before = document.Diagnostics.Count(d => d.Code == PdfDiagnosticCodes.LimitXRefSectionCount);
 
         document.GetRevisions().Revisions.Should().HaveCount(layout.Length);
@@ -489,7 +489,7 @@ public sealed class RevisionHistoryTests
     {
         var (bytes, starts) = Saves("TTTT");
         var options = new PdfReaderOptions { Limits = new PdfReaderLimits { MaxXRefSectionCount = 3 }, ThrowOnLimit = true };
-        using var document = PdfDocument.Open(bytes, options);
+        using var document = new PdfReader(options).Open(bytes);
         var reports = document.Diagnostics.Count;
 
         var read = () => document.GetRevisions();
@@ -545,7 +545,7 @@ public sealed class RevisionHistoryTests
         var options = new PdfReaderOptions { Limits = new PdfReaderLimits { MaxXRefSectionCount = 8 } };
 
         var allocated = Allocations.Least(
-            () => PdfDocument.Open(bytes, options),
+            () => new PdfReader(options).Open(bytes),
             document =>
             {
                 using (document)
@@ -569,7 +569,7 @@ public sealed class RevisionHistoryTests
         var table = file.Table("/Size 4 /Root 1 0 R /Prev 999999", tail: "startxref\n99999999999999999999999999\n%%EOF\n");
         var previous = file.Table($"/Size 4 /Root 1 0 R /Prev {table}", rows: []);
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
 
         var revision = history.Revisions.Single(each => each.Sections[0].Offset == table);
@@ -588,7 +588,7 @@ public sealed class RevisionHistoryTests
         file.Patch("STREAMOFFS", stream.ToString("D10", CultureInfo.InvariantCulture));
         var second = file.Table($"/Size 6 /Root 1 0 R /Prev {first} /XRefStm {stream}", rows: []);
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
 
         history.Revisions.Select(revision => revision.End).Should().Equal(second, file.Bytes.Length);
@@ -601,7 +601,7 @@ public sealed class RevisionHistoryTests
         var file = new RevisionFile();
         var table = file.Table("/Size 4 /Root 1 0 R /XRefStm 99999");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
 
         history.Revisions.Should().ContainSingle().Which.Sections.Should().Equal(new PdfXRefSection(table, PdfXRefSectionKind.HybridTable));
@@ -617,7 +617,7 @@ public sealed class RevisionHistoryTests
         file.Table("/Size 4 /Root 1 0 R /Prev " + middle, rows: []);
 
         var options = new PdfReaderOptions { Limits = new PdfReaderLimits { MaxTrailerLength = 128 } };
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
         var history = document.GetRevisions();
 
         history.IsReliable.Should().BeFalse();
@@ -635,7 +635,7 @@ public sealed class RevisionHistoryTests
         var update = Encoding.Latin1.GetByteCount(cut);
         var bytes = Encoding.Latin1.GetBytes(cut + $"xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 4 /Root 1 0 R /Prev {original} >>\nstartxref\n{update}\n%%EOF\n");
 
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var history = document.GetRevisions();
 
         history.IsReliable.Should().BeFalse();
@@ -657,7 +657,7 @@ public sealed class RevisionHistoryTests
         var padding = RevisionHistoryReader.TailWindow - beyond - 2;
         file.Raw(new string(' ', padding) + "%%EOF\r\n");
 
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions());
+        using var document = new PdfReader(new PdfReaderOptions()).Open(file.Bytes);
         var revision = document.GetRevisions().Revisions[0];
 
         revision.End.Should().Be(file.Bytes.Length, $"the trailer ends at {trailerEnd}");
@@ -669,7 +669,7 @@ public sealed class RevisionHistoryTests
         var file = new RevisionFile();
         file.Table("/Size 4 /Root 1 0 R", tail: "startxref\n{at}\n/" + new string('a', RevisionHistoryReader.TailWindow) + "\n%%EOF\n");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.GetRevisions().Revisions[0].End.Should().BeNull();
     }
@@ -683,7 +683,7 @@ public sealed class RevisionHistoryTests
         var text = "%PDF-1.7\n" + Objects + "trailer\n<< /Size 4 /Root 1 0 R >>\n" + new string(' ', 5000) + "trailer\n" + trailer + new string('x', 9000) + tail;
         var bytes = Encoding.Latin1.GetBytes(text);
 
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var history = document.GetRevisions();
 
         history.IsReliable.Should().BeFalse();
@@ -696,7 +696,7 @@ public sealed class RevisionHistoryTests
     {
         var bytes = Encoding.Latin1.GetBytes("%PDF-1.7\n" + Objects + "trailer\n<< /Size 4 /Root 1 0 R >>");
 
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var history = document.GetRevisions();
 
         history.Revisions.Should().ContainSingle().Which.End.Should().BeNull();
@@ -720,7 +720,7 @@ public sealed class RevisionHistoryTests
         var text = "%PDF-1.7\n" + Objects + "trailer\n<< /Size 4 /Root 1 0 R >>\n" + "trailer" + new string(' ', lead) + dictionary + "\nstartxref\n999999\n%%EOF\n";
         var bytes = Encoding.Latin1.GetBytes(text);
 
-        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = new PdfReaderLimits { MaxTrailerLength = guard } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxTrailerLength = guard } }).Open(bytes);
         var history = document.GetRevisions();
 
         document.WasRepaired.Should().BeTrue();
@@ -735,7 +735,7 @@ public sealed class RevisionHistoryTests
         file.Table("/Size 4 /Root 1 0 R");
         var trailer = Encoding.Latin1.GetString(file.Bytes).IndexOf("trailer", StringComparison.Ordinal);
         using var source = new CutShortSource(file.Bytes);
-        using var document = PdfDocument.Open(source, new PdfReaderOptions(), ownsSource: false);
+        using var document = new PdfReader(new PdfReaderOptions()).Open(source, ownsSource: false);
         source.CutAt(trailer + 20);
 
         var history = document.GetRevisions();
@@ -758,7 +758,7 @@ public sealed class RevisionHistoryTests
         file.Table("/Size 4 /Root 1 0 R" + new string(' ', inside));
         file.Patch("trailer\n<< ", "trailer" + new string(' ', lead + 1) + "<< ");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.GetRevisions().Revisions.Should().ContainSingle().Which.End.Should().Be(file.Bytes.Length);
     }
@@ -771,7 +771,7 @@ public sealed class RevisionHistoryTests
         var file = new RevisionFile();
         file.Table("/Size 4 /Root 1 0 R", tail: string.Concat(Enumerable.Repeat("endobj\n", keywords)) + "%%EOF\n");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.GetRevisions().Revisions[0].End.Should().Be(ends ? file.Bytes.Length : null);
     }
@@ -784,7 +784,7 @@ public sealed class RevisionHistoryTests
         var file = new RevisionFile();
         var table = file.Table("/Size 4 /Root 1 0 R", tail: "startxref\n{at}\n" + marker);
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var revision = document.GetRevisions().Revisions[0];
 
         revision.End.Should().Be(file.Bytes.Length);
@@ -805,7 +805,7 @@ public sealed class RevisionHistoryTests
         file.Table("/Size 4 /Root 1 0 R", tail: "");
         file.Raw(new string(' ', RevisionHistoryReader.TailWindow + beyond) + "%%EOF\r\n");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.GetRevisions().Revisions[0].End.Should().Be(file.Bytes.Length);
     }
@@ -821,7 +821,7 @@ public sealed class RevisionHistoryTests
         var padded = file.Position + 3000;
         file.Raw(new string('\0', 3000) + after);
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
 
         history.Revisions[0].End.Should().Be(padded);
@@ -849,7 +849,7 @@ public sealed class RevisionHistoryTests
         var header = file.Position + padding;
         file.Raw(new string(' ', padding) + Header + "\n(next)\nendobj\n");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.GetRevisions().Revisions[0].End.Should().Be(header);
     }
@@ -867,7 +867,7 @@ public sealed class RevisionHistoryTests
         file.Raw("5 0 obj\n(third)\nendobj\n");
         file.Table($"/Size 6 /Root 1 0 R /Prev {first}", rows: [(5, third)]);
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
 
         history.Revisions.Should().HaveCount(2);
@@ -895,7 +895,7 @@ public sealed class RevisionHistoryTests
         file.Raw("4 0 obj\n(new)\nendobj\n");
         file.Table($"/Size 5 /Root 1 0 R /Prev {original}", rows: [(4, four + off)]);
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.GetRevisions().Revisions.Should().HaveCount(2);
         document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCodes.RevisionUnattributedBytes);
@@ -913,7 +913,7 @@ public sealed class RevisionHistoryTests
         file.Raw("4 0 obj\n(new)\nendobj\n");
         file.Table($"/Size 5 /Root 1 0 R /Prev {original}", rows: [(4, four - early)]);
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.GetRevisions().Revisions.Should().HaveCount(2);
         document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCodes.RevisionUnattributedBytes);
@@ -927,7 +927,7 @@ public sealed class RevisionHistoryTests
         file.Raw("5 0 obj\n(update)\nendobj\n");
         file.Stream(6, $"/Root 1 0 R /Prev {original}");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.GetRevisions().Revisions.Should().HaveCount(2);
         document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCodes.RevisionUnattributedBytes);
@@ -961,7 +961,7 @@ public sealed class RevisionHistoryTests
         }
 
         using var source = new RecordingSource(IO.PdfFileSource.FromMemory(file.Bytes));
-        using var document = PdfDocument.Open(source, new PdfReaderOptions(), ownsSource: false);
+        using var document = new PdfReader(new PdfReaderOptions()).Open(source, ownsSource: false);
         source.Reset();
 
         _ = document.GetRevisions();
@@ -980,7 +980,7 @@ public sealed class RevisionHistoryTests
         var table = file.Table($"/Size 6 /Root 1 0 R /XRefStm {stream}");
         var length = file.Bytes.Length;
         using var source = new RecordingSource(IO.PdfFileSource.FromMemory(file.Bytes));
-        using var document = PdfDocument.Open(source, new PdfReaderOptions(), ownsSource: false);
+        using var document = new PdfReader(new PdfReaderOptions()).Open(source, ownsSource: false);
         const int Revisions = 40;
         var ends = new long[Revisions];
         var sections = new IReadOnlyList<PdfXRefSection>[Revisions];
@@ -1028,7 +1028,7 @@ public sealed class RevisionHistoryTests
         var four = file.Position;
         file.Raw("4 0 obj\n(four)\nendobj\n");
         var table = file.Table("/Size 5 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var sections = new IReadOnlyList<PdfXRefSection>[] { [], [new PdfXRefSection(table, PdfXRefSectionKind.Table)] };
         var definitions = new RevisionDefinitions(document.Reader, new RevisionBoundaries([table - 1, file.Bytes.Length], true, null, sections));
 
@@ -1044,7 +1044,7 @@ public sealed class RevisionHistoryTests
         var file = new RevisionFile();
         var table = file.Table("/Size 4 /Root 1 0 R", tail: new string(' ', RevisionHistoryReader.TailWindow - 4) + "startxref\n{at}\n%%EOF\n");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var revision = document.GetRevisions().Revisions[0];
 
         revision.End.Should().Be(file.Bytes.Length);
@@ -1059,7 +1059,7 @@ public sealed class RevisionHistoryTests
         file.Table("/Size 4 /Root 1 0 R", tail: "");
         var from = file.Position;
         file.Raw("startxref\n9\n" + new string(' ', 3 * RevisionHistoryReader.TailWindow) + "%%EOF\n");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var budget = (long)file.Bytes.Length;
 
         RevisionHistoryReader.FindMarker(document.Reader, from, ref budget, out var startXRef, out _).Should().Be(file.Bytes.Length);
@@ -1078,7 +1078,7 @@ public sealed class RevisionHistoryTests
         near.Table("/Size 4 /Root 1 0 R", tail: "");
         var start = near.Position;
         near.Raw("startxref\n9\n" + new string(' ', 200) + "%%EOF\n");
-        using var nearby = PdfDocument.Open(near.Bytes);
+        using var nearby = new PdfReader().Open(near.Bytes);
         budget = 100;
         RevisionHistoryReader.FindMarker(nearby.Reader, start, ref budget, out _, out _).Should().BeNull("the marker lies past the budget");
     }
@@ -1095,7 +1095,7 @@ public sealed class RevisionHistoryTests
         file.Raw("4 0 obj\n(update)\nendobj\n");
         file.Table($"/Size 5 /Root 1 0 R /Prev {first}", rows: [(4, four)]);
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         _ = document.GetRevisions();
 
         document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.RevisionUnattributedBytes).Which.Position.Should().Be(junk);
@@ -1116,7 +1116,7 @@ public sealed class RevisionHistoryTests
         file.Raw("5 0 obj\n(third)\nendobj\n");
         file.Table($"/Size 6 /Root 1 0 R /Prev {first}", rows: [(3, three), (5, third)]);
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         _ = document.GetRevisions();
 
         document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.RevisionUnattributedBytes).Which.Position.Should().Be(skipped);
@@ -1137,7 +1137,7 @@ public sealed class RevisionHistoryTests
         var second = file.Table($"/Size 5 /Root 1 0 R /Prev {first}", rows: [(4, four)]);
         file.Table($"/Size 10 /Root 1 0 R /Prev {second} /XRefStm {stream}", rows: [], subsections: "0 0\n");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.GetRevisions().Revisions.Should().HaveCount(3);
         document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCodes.RevisionUnattributedBytes);
@@ -1165,7 +1165,7 @@ public sealed class RevisionHistoryTests
         file.Table($"/Size 12 /Root 1 0 R /Prev {third}", rows: [(6, six)]);
         file.Patch("0999999999 00000 n", forward.ToString("D10", CultureInfo.InvariantCulture) + " 00000 n");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         _ = document.GetRevisions();
 
         document.Diagnostics.Where(d => d.Code == PdfDiagnosticCodes.RevisionUnattributedBytes).Select(d => d.Position).Should().Equal(orphan, forward);
@@ -1180,7 +1180,7 @@ public sealed class RevisionHistoryTests
         var far = (long)int.MaxValue + 4096;
         var table = Encoding.ASCII.GetBytes("xref\n0 2\n0000000000 65535 f \n0000000050 00000 n \ntrailer\n<< /Size 2 >>\n");
         using var source = new FarSource(small.Bytes, far, table);
-        using var document = PdfDocument.Open(source, new PdfReaderOptions(), ownsSource: false);
+        using var document = new PdfReader(new PdfReaderOptions()).Open(source, ownsSource: false);
         IReadOnlyList<PdfXRefSection>[] sections = [[], [new PdfXRefSection(far, PdfXRefSectionKind.Table)]];
         var definitions = new RevisionDefinitions(document.Reader, new RevisionBoundaries([100, far + 200], true, null, sections));
 
@@ -1225,7 +1225,7 @@ public sealed class RevisionHistoryTests
         var file = new RevisionFile();
         file.Table("/Size 4 /Root 1 0 R", tail: "12 0 R\nstartxref\n{at}\n%%EOF\n");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.GetRevisions().Revisions[0].End.Should().BeNull();
     }
@@ -1242,7 +1242,7 @@ public sealed class RevisionHistoryTests
         file.Raw("5 0 obj\n(third)\nendobj\n");
         file.Table($"/Size 6 /Root 1 0 R /Prev {first}", rows: [(5, third)], tail: "startxref\n{at}\n");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
 
         history.Revisions[^1].End.Should().BeNull();
@@ -1280,7 +1280,7 @@ public sealed class RevisionHistoryTests
         var second = file.Table($"/Size 8 /Root 1 0 R /Prev {first}", rows: [(4, four)]);
         file.Table($"/Size 8 /Root 1 0 R /Prev {second}", rows: [(7, seven)]);
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.GetRevisions().Revisions.Should().HaveCount(3);
         document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCodes.RevisionUnattributedBytes);
@@ -1304,7 +1304,7 @@ public sealed class RevisionHistoryTests
         }
 
         using var source = new RecordingSource(IO.PdfFileSource.FromMemory(file.Bytes));
-        using var document = PdfDocument.Open(source, new PdfReaderOptions(), ownsSource: false);
+        using var document = new PdfReader(new PdfReaderOptions()).Open(source, ownsSource: false);
         source.Reset();
 
         var history = document.GetRevisions();
@@ -1327,7 +1327,7 @@ public sealed class RevisionHistoryTests
         file.Raw("4 0 obj\n(update)\nendobj\n");
         file.Table($"/Size 5 /Root 1 0 R /Prev {first}");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.GetRevisions().Revisions.Should().HaveCount(2);
         document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCodes.RevisionUnattributedBytes);
@@ -1339,7 +1339,7 @@ public sealed class RevisionHistoryTests
         var file = new RevisionFile();
         file.Table("/Size 4 /Root 1 0 R", tail: "startxref\r{at}\r% written by hand\r%%EOF\r");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.GetRevisions().Revisions[0].End.Should().Be(file.Bytes.Length);
     }
@@ -1353,7 +1353,7 @@ public sealed class RevisionHistoryTests
         file.Raw($"4 0 obj\n({new string('x', 2 * RevisionHistoryReader.TailWindow)})\nendobj\n");
         file.Table("/Size 5 /Root 1 0 R /Prev " + first, rows: [(4, end)]);
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.GetRevisions().Revisions.Select(revision => revision.End).Should().Equal(end, file.Bytes.Length);
     }
@@ -1367,7 +1367,7 @@ public sealed class RevisionHistoryTests
         var update = file.Position;
         file.Raw("xref");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
 
         history.Revisions.Should().ContainSingle().Which.End.Should().Be(update);
@@ -1379,7 +1379,7 @@ public sealed class RevisionHistoryTests
     {
         var bytes = Encoding.Latin1.GetBytes("trailer\n<< /Size 4 /Root 1 0 R >>\njunk\n" + Objects + "startxref\n999999\n%%EOF\n");
 
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var history = document.GetRevisions();
 
         document.WasRepaired.Should().BeTrue();
@@ -1396,7 +1396,7 @@ public sealed class RevisionHistoryTests
         file.Table("/Size 6 /Root 1 0 R", tail: "startxref\n999999\n%%EOF\n");
         var trailer = Encoding.Latin1.GetString(file.Bytes).LastIndexOf("trailer", StringComparison.Ordinal);
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
 
         document.WasRepaired.Should().BeTrue();
@@ -1417,7 +1417,7 @@ public sealed class RevisionHistoryTests
             text = text.Replace("#########" + number.ToString(CultureInfo.InvariantCulture), at.ToString("D10", CultureInfo.InvariantCulture), StringComparison.Ordinal);
         }
 
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text));
+        using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(text));
         var history = document.GetRevisions();
 
         document.WasRepaired.Should().BeFalse();
@@ -1430,7 +1430,7 @@ public sealed class RevisionHistoryTests
     {
         var bytes = Encoding.Latin1.GetBytes("%PDF-1.7\n" + Objects + "trailer\n<< /Size 4 /Root 1 0 R   \n");
 
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         document.GetRevisions().Revisions.Should().ContainSingle().Which.End.Should().BeNull();
     }
@@ -1444,7 +1444,7 @@ public sealed class RevisionHistoryTests
         var original = file.Table("/Size 4 /Root 1 0 R");
         var update = file.Table($"/Size 4 /Root 1 0 R /Prev {original} /XRefStm {original}", rows: []);
 
-        using (var document = PdfDocument.Open(file.Bytes))
+        using (var document = new PdfReader().Open(file.Bytes))
         {
             var history = document.GetRevisions();
             history.Revisions.Should().HaveCount(2);
@@ -1455,7 +1455,7 @@ public sealed class RevisionHistoryTests
         var stray = other.Table("/Size 4 /Root 1 0 R", tail: "");
         var table = other.Table($"/Size 4 /Root 1 0 R /XRefStm {stray}", rows: []);
 
-        using var second = PdfDocument.Open(other.Bytes);
+        using var second = new PdfReader().Open(other.Bytes);
         second.GetRevisions().Revisions.Should().ContainSingle().Which.Sections.Should().Equal(new PdfXRefSection(table, PdfXRefSectionKind.HybridTable));
     }
 
@@ -1467,7 +1467,7 @@ public sealed class RevisionHistoryTests
         var original = file.Table("/Size 4 /Root 1 0 R", subsections: "0 2\n0000000000 65535 f \nnot a row at all!!\n");
         file.Table($"/Size 4 /Root 1 0 R /Prev {original}");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
 
         history.Revisions.Should().HaveCount(2);
@@ -1481,7 +1481,7 @@ public sealed class RevisionHistoryTests
         var file = new RevisionFile();
         var stream = file.Stream(5, "/Root 1 0 R /XRefStm 9");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.GetRevisions().Revisions.Should().ContainSingle().Which.Sections.Should().Equal(new PdfXRefSection(stream, PdfXRefSectionKind.Stream));
     }
@@ -1496,7 +1496,7 @@ public sealed class RevisionHistoryTests
         file.Table("/Size 4 /Root 1 0 R", tail: "startxref\n{at}\n" + marker);
         var markerAt = Encoding.Latin1.GetString(file.Bytes).LastIndexOf("%%EOF", StringComparison.Ordinal);
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var history = document.GetRevisions();
 
         history.TrailingBytes.Should().Be(0);
@@ -1511,7 +1511,7 @@ public sealed class RevisionHistoryTests
         file.Table("/Size 4 /Root 1 0 R");
         file.Raw("junk");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var first = document.GetRevisions();
 
         document.GetRevisions().Should().BeSameAs(first);
@@ -1527,7 +1527,7 @@ public sealed class RevisionHistoryTests
         file.Raw("junk");
         long checks;
 
-        using (var document = PdfDocument.Open(file.Bytes))
+        using (var document = new PdfReader().Open(file.Bytes))
         {
             document.GetRevisions();
             checks = document.Reader.LastOperationChecks;
@@ -1537,7 +1537,7 @@ public sealed class RevisionHistoryTests
 
         for (var cancelAt = 1L; cancelAt <= checks; cancelAt++)
         {
-            using var document = PdfDocument.Open(file.Bytes);
+            using var document = new PdfReader().Open(file.Bytes);
             var before = document.Diagnostics.Count;
 
             FluentActions.Invoking(() => document.GetRevisionsUnder(new OperationMonitor(null, default, cancelAt)))
@@ -1555,7 +1555,7 @@ public sealed class RevisionHistoryTests
         file.Table("/Size 4 /Root 1 0 R /Prev " + previous, rows: []);
         var reports = new List<PdfProgress>();
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         document.GetRevisions(new SynchronousProgress(reports.Add));
 
         reports.Should().Equal(new PdfProgress(PdfProgressStage.Enumerating, 0, -1), new PdfProgress(PdfProgressStage.Enumerating, 2, 2));
@@ -1569,7 +1569,7 @@ public sealed class RevisionHistoryTests
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         FluentActions.Invoking(() => document.GetRevisions(cancellationToken: cancellation.Token)).Should().Throw<OperationCanceledException>();
     }
@@ -1579,19 +1579,19 @@ public sealed class RevisionHistoryTests
     {
         var file = new RevisionFile();
         file.Table("/Size 4 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         Exception? inner = null;
 
         document.GetRevisions(new SynchronousProgress(_ => inner ??= Catch(() => document.GetRevisions())));
         inner.Should().BeOfType<InvalidOperationException>()
             .Which.Message.Should().Be("A reading of the revision history cannot start while the revision history is being read — the call came from its progress reporter or the caller's source —: start it once that has returned.");
 
-        using var other = PdfDocument.Open(file.Bytes);
+        using var other = new PdfReader().Open(file.Bytes);
         inner = null;
         new Validation.PdfValidator().Validate(other, new SynchronousProgress(_ => inner ??= Catch(() => other.GetRevisions())));
         inner.Should().BeOfType<InvalidOperationException>();
 
-        using var third = PdfDocument.Open(file.Bytes);
+        using var third = new PdfReader().Open(file.Bytes);
         inner = null;
         third.GetRevisions(new SynchronousProgress(_ => inner ??= Catch(() => third.SetObject(new PdfObjectId(1, 0), PdfNull.Instance))));
         inner.Should().BeOfType<InvalidOperationException>("a change made meanwhile is refused too");
@@ -1602,7 +1602,7 @@ public sealed class RevisionHistoryTests
     {
         var file = new RevisionFile();
         file.Table("/Size 4 /Root 1 0 R");
-        var document = PdfDocument.Open(file.Bytes);
+        var document = new PdfReader().Open(file.Bytes);
         document.Dispose();
 
         FluentActions.Invoking(() => document.GetRevisions()).Should().Throw<ObjectDisposedException>();
@@ -1613,7 +1613,7 @@ public sealed class RevisionHistoryTests
     {
         var file = new RevisionFile();
         file.Table("/Size 4 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         document.AddObject(new PdfString("edit"u8.ToArray()));
 
         document.GetRevisions().Revisions.Should().ContainSingle();
@@ -1626,7 +1626,7 @@ public sealed class RevisionHistoryTests
         file.Raw("9 0 obj\n<< /Filter /Standard /V 1 /R 2 /O <00> /U <00> /P -4 >>\nendobj\n");
         file.Table("/Size 10 /Root 1 0 R /Encrypt 9 0 R /ID [<01> <01>]", rows: [(1, -1), (2, -1), (3, -1), (9, -1)]);
 
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { ThrowOnEncrypted = false });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnEncrypted = false }).Open(file.Bytes);
 
         document.IsEncrypted.Should().BeTrue();
         document.GetRevisions().Revisions.Should().ContainSingle().Which.End.Should().Be(file.Bytes.Length);
@@ -1642,7 +1642,7 @@ public sealed class RevisionHistoryTests
         var second = file.Stream(6, "/Root 1 0 R /Prev " + first);
         var text = Encoding.Latin1.GetString(file.Bytes);
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var sections = document.Reader.Structure.Sections;
 
         sections.Select(section => section.Offset).Should().Equal(second, first);
@@ -1659,7 +1659,7 @@ public sealed class RevisionHistoryTests
         var table = file.Table($"/Size 6 /Root 1 0 R /Prev {stream + 4}", rows: []);
         var text = Encoding.Latin1.GetString(file.Bytes);
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var section = document.Reader.Structure.Sections[1];
 
         section.WasRelocated.Should().BeTrue();

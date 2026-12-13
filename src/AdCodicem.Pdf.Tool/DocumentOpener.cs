@@ -16,7 +16,7 @@ internal sealed class DocumentOpener(IPdfReader reader, IPdfReader encryptedRead
     }
 
     /// <inheritdoc/>
-    public PdfDocument Open(string path, bool allowEncrypted)
+    public IPdfDocument Open(string path, bool allowEncrypted)
     {
         try
         {

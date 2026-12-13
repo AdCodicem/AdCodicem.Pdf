@@ -10,47 +10,7 @@ public sealed partial class PdfDocument
     /// <summary>The signatures a listing that completed found, kept for the next call.</summary>
     private IReadOnlyList<PdfSignatureInfo>? _signatures;
 
-    /// <summary>
-    /// Lists the signatures of the document's file — every signed or unsigned signature field's value, document time stamp
-    /// and usage-rights signature — and says which bytes each covers, without any cryptography.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// The signatures are found in the field tree the catalog's <c>/AcroForm</c> holds — every field whose <c>/FT</c>, its
-    /// own or inherited, is <c>/Sig</c>, and whose <c>/V</c>, its own or inherited, is a dictionary —, then in the
-    /// catalog's <c>/Perms</c>: <c>/DocMDP</c> names the certification, <c>/UR3</c> and <c>/UR</c> the usage rights. Each
-    /// dictionary is listed once, however many fields or entries name it, in the order of the tree, then of <c>/Perms</c>.
-    /// The tree is walked without recursion, each node entered three times at most, whatever cycles the file holds.
-    /// </para>
-    /// <para>
-    /// Each signature's <see cref="PdfSignatureInfo.Coverage"/> is read from its <c>/ByteRange</c>, weighed against the file's
-    /// length, its <c>/Contents</c>, located by lexing the dictionary's own bytes, and the revisions' ends: a description of
-    /// what it covers, never a verdict on whether it is valid, which needs the cryptography of <c>AdCodicem.Pdf.Signing</c>.
-    /// </para>
-    /// <para>
-    /// The file is read as it is, the change set aside: an edit signs nothing. A call that completes keeps what it found, and
-    /// the next call returns it without reading anything, from anywhere — a callback of another operation included. A call
-    /// canceled keeps nothing, and leaves the document as usable as before (ADR 61); so does one during which a guard cut a
-    /// read (<see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/>), whose list may lack the signatures the cut hid, and
-    /// whose report the document's diagnostics hold.
-    /// </para>
-    /// </remarks>
-    /// <param name="progress">
-    /// Where the listing reports how far it has gone (<see cref="PdfProgressStage.Enumerating"/>, a unit a node of the field
-    /// tree, and <see cref="PdfProgressStage.Rebuilding"/> when a rebuild of the index is still due), or null. It is called
-    /// on the listing's thread, in the middle of the work, and must not touch the document.
-    /// </param>
-    /// <param name="cancellationToken">The token checked once a node of the field tree, once a signature, once a lock another field adds to one, and once a cross-reference section, and every 65,536 rows, read to find where a revision placed a signature a later one wrote again.</param>
-    /// <returns>The signatures, in the order found; empty when the document holds none.</returns>
-    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
-    /// <exception cref="InvalidOperationException">
-    /// No listing has completed yet, and a save, a validation, another listing or a read of the document is under way: the
-    /// call came from one of their callbacks, or before a save's task completed.
-    /// </exception>
-    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
-    /// <exception cref="Diagnostics.PdfLimitExceededException">
-    /// A guard was reached and the document was opened to throw on one (<see cref="PdfReaderOptions.ThrowOnLimit"/>).
-    /// </exception>
+    /// <inheritdoc/>
     public IReadOnlyList<PdfSignatureInfo> GetSignatures(
         IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default) =>
         GetSignaturesUnder(new OperationMonitor(progress, cancellationToken));

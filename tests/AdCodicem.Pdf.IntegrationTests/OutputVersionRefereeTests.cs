@@ -29,7 +29,7 @@ public class OutputVersionRefereeTests(PythonRefereeContainer referee, RefereeOu
         var written = output.PathOf(string.Create(CultureInfo.InvariantCulture, $"version-{choice?.ToString() ?? "default"}-{file.Replace('/', '_')}"));
         PdfSaveResult result;
 
-        using (var document = PdfDocument.Open(Corpus.PathOf(file), CorpusOptions.For(Corpus.Get(file)), cancellationToken: TestContext.Current.CancellationToken))
+        using (var document = new PdfReader(CorpusOptions.For(Corpus.Get(file))).Open(Corpus.PathOf(file), cancellationToken: TestContext.Current.CancellationToken))
         {
             result = document.Save(written, new PdfSaveOptions { Version = choice, AllowInvalidatingSignatures = true }, cancellationToken: TestContext.Current.CancellationToken);
         }
@@ -52,7 +52,7 @@ public class OutputVersionRefereeTests(PythonRefereeContainer referee, RefereeOu
             .BuildClassic(1, version: "1.4");
         var written = output.PathOf("version-iso-extension.pdf");
 
-        using (var document = PdfDocument.Open(bytes, cancellationToken: TestContext.Current.CancellationToken))
+        using (var document = new PdfReader().Open(bytes, cancellationToken: TestContext.Current.CancellationToken))
         {
             document.Save(written, new PdfSaveOptions { Version = PdfOutputVersion.Pdf17 }, cancellationToken: TestContext.Current.CancellationToken).Version.Should().Be("2.0");
         }

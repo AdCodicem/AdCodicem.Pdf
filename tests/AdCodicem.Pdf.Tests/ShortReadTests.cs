@@ -68,9 +68,9 @@ public class ShortReadTests
     {
         var file = new TestPdfBuilder().WithObject(1, "<< /Type /Catalog >>").BuildClassic(rootNumber: 1);
 
-        var negative = () => PdfDocument.Open(new MiscountingSource(file, -1), options: null, ownsSource: true);
+        var negative = () => new PdfReader().Open(new MiscountingSource(file, -1), ownsSource: true);
         negative.Should().Throw<InvalidOperationException>().WithMessage("MiscountingSource.Read returned -1 for a read of * bytes at *");
-        var over = () => PdfDocument.Open(new MiscountingSource(file, 1), options: null, ownsSource: true);
+        var over = () => new PdfReader().Open(new MiscountingSource(file, 1), ownsSource: true);
         over.Should().Throw<InvalidOperationException>().WithMessage("MiscountingSource.Read returned * for a read of * bytes at *");
     }
 
@@ -205,7 +205,7 @@ public class ShortReadTests
     /// </summary>
     private static List<string> Memo(PdfFileSource source, PdfReaderOptions? options, int asked)
     {
-        using var document = PdfDocument.Open(source, options, ownsSource: true);
+        using var document = new PdfReader(options).Open(source, ownsSource: true);
         var said = new List<string> { Invariant($"{asked}: {document.GetObject(new PdfObjectId(asked))}") };
         var memo = document.Reader.GetScanMemo();
         said.Add(Invariant($"memo whole: {memo.IsWhole}, until {memo.WholeUntil}"));
@@ -223,7 +223,7 @@ public class ShortReadTests
     {
         var reads = new List<long>();
 
-        using (var recorded = PdfDocument.Open(new EndingSource(file, reads), options, ownsSource: true))
+        using (var recorded = new PdfReader(options).Open(new EndingSource(file, reads), ownsSource: true))
         {
             Everything(recorded);
         }
@@ -237,7 +237,7 @@ public class ShortReadTests
                 {
                     try
                     {
-                        using var document = PdfDocument.Open(source, options, ownsSource: true);
+                        using var document = new PdfReader(options).Open(source, ownsSource: true);
                         Everything(document);
                     }
                     catch (PdfFormatException)
@@ -257,7 +257,7 @@ public class ShortReadTests
     /// </summary>
     private static List<string> Everything(PdfFileSource source, PdfReaderOptions options)
     {
-        using var document = PdfDocument.Open(source, options, ownsSource: true);
+        using var document = new PdfReader(options).Open(source, ownsSource: true);
         var served = Everything(document);
         served.AddRange(document.Diagnostics.Select(diagnostic => diagnostic.ToString()));
         return served;

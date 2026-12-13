@@ -64,7 +64,7 @@ public class FilterChainCorpusTests
     {
         Assert.SkipUnless(Corpus.Paths.Contains(file), $"{file} is a remote document this machine did not fetch");
         var entry = Corpus.Get(file);
-        using var document = PdfDocument.Open(Corpus.PathOf(file), CorpusReadingTests.OptionsFor(entry) with { ThrowOnEncrypted = false });
+        using var document = new PdfReader(CorpusReadingTests.OptionsFor(entry) with { ThrowOnEncrypted = false }).Open(Corpus.PathOf(file));
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var diagnostics = new PdfDiagnostics();
         var decoded = 0;

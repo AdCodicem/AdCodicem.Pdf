@@ -1326,7 +1326,7 @@ public class FilterDamageTests
                 .Stream(3, "/Filter /ASCII85Decode", Encoded + new string(' ', 400))
                 .BuildClassic(rootNumber: 1);
             var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxStreamLength = Encoded.Length - 1 } };
-            using var document = PdfDocument.Open(file, options);
+            using var document = new PdfReader(options).Open(file);
 
             Encoding.ASCII.GetString(document.GetObject(new PdfObjectId(3)).AsStream().Required().Decode(diagnostics).Span).Should().Be("Hello World");
 
@@ -1419,7 +1419,7 @@ public class FilterDamageTests
             .BuildClassic(rootNumber: 1);
         var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxStreamLength = characters } };
 
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
         document.GetObject(new PdfObjectId(3)).AsStream().Required().Decode(document.Diagnostics);
 
         string[] expected = stray && filter == "ASCII85Decode"
@@ -1463,7 +1463,7 @@ public class FilterDamageTests
             .BuildClassic(rootNumber: 1);
         var dataStart = file.AsSpan().IndexOf(Encoding.ASCII.GetBytes(hex));
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var collected = new PdfDiagnostics();
         var decoded = document.GetObject(new PdfObjectId(3)).AsStream().Required().Decode(callerCollects ? collected : null);
 
@@ -1535,7 +1535,7 @@ public class FilterDamageTests
         var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxStreamLength = 2 * Kept } };
         faultAt.Should().BeLessThan(Kept);
 
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
         var decoded = document.GetObject(new PdfObjectId(3)).AsStream().Required().Decode(document.Diagnostics);
 
         decoded.ToArray().Should().Equal(plain);
@@ -1557,8 +1557,8 @@ public class FilterDamageTests
             .BuildClassic(rootNumber: 1);
         var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxStreamLength = 64 * 1024 } };
 
-        using var cut = PdfDocument.Open(file, options);
-        using var whole = PdfDocument.Open(file);
+        using var cut = new PdfReader(options).Open(file);
+        using var whole = new PdfReader().Open(file);
         cut.GetObject(new PdfObjectId(3)).AsStream().Required().Decode(cut.Diagnostics);
         whole.GetObject(new PdfObjectId(3)).AsStream().Required().Decode(whole.Diagnostics).Length.Should().Be(100_000);
 
@@ -1595,7 +1595,7 @@ public class FilterDamageTests
             builder.Stream(3, $"/Filter /{filter}", data + (filter == "ASCIIHexDecode" ? new string('4', 200) + ">" : new string('!', 200) + "~>"));
         }
 
-        using var document = PdfDocument.Open(builder.BuildClassic(rootNumber: 1), new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(builder.BuildClassic(rootNumber: 1));
         document.GetObject(new PdfObjectId(3)).AsStream().Required().Decode();
 
         document.Diagnostics.Select(d => d.Code).Should().Equal(
@@ -1698,7 +1698,7 @@ public class FilterDamageTests
             .BuildClassic(rootNumber: 1);
         var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxStreamLength = characters } };
 
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
         var decoded = document.GetObject(new PdfObjectId(3)).AsStream().Required().Decode(document.Diagnostics);
 
         var whole = filter == "ASCIIHexDecode" ? characters / 2 : characters / 5 * 4;
@@ -1721,7 +1721,7 @@ public class FilterDamageTests
             .BuildClassic(rootNumber: 1);
         var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxStreamLength = encoded.Length + 5 } };
 
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
         var decoded = document.GetObject(new PdfObjectId(3)).AsStream().Required().Decode(document.Diagnostics);
 
         Encoding.ASCII.GetString(decoded.Span).Should().Be(expected);
@@ -1785,7 +1785,7 @@ public class FilterDamageTests
         runs.CopyTo(file, file.AsSpan().IndexOf(Encoding.ASCII.GetBytes(placeholder)));
         var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 1_000 } };
 
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
         var decoded = document.GetObject(new PdfObjectId(3)).AsStream().Required().Decode(document.Diagnostics);
 
         decoded.Length.Should().Be(993);
@@ -1811,7 +1811,7 @@ public class FilterDamageTests
         var cut = bytesPastTheBody < 0 ? bodyEnd + (2 * -bytesPastTheBody) : hex.Length + bytesPastTheBody;
         var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxStreamLength = cut } };
 
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
         var decoded = document.GetObject(new PdfObjectId(3)).AsStream().Required().Decode(document.Diagnostics);
 
         decoded.Length.Should().Be(ContentStream(200).Length);

@@ -22,7 +22,7 @@ public sealed class SignatureTests
             .WithObject(7, "<< /Parent 6 0 R /T (Signatures) /Kids [4 0 R] >>")
             .WithObject(8, "<< /Parent 4 0 R /Type /Annot /Subtype /Widget /Rect [0 0 0 0] >>")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         var signature = document.GetSignatures().Should().ContainSingle().Subject;
 
@@ -45,7 +45,7 @@ public sealed class SignatureTests
             .WithObject(9, "<< /Type /Sig /Filter /Adobe.PPKLite /Contents <3082> >>")
             .WithObject(10, "<< /Type /Sig >>")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         var signatures = document.GetSignatures();
 
@@ -64,7 +64,7 @@ public sealed class SignatureTests
             .WithObject(5, SignedFiles.Dictionary())
             .WithObject(7, "5 0 R")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         var signature = document.GetSignatures().Should().ContainSingle().Which;
 
@@ -82,7 +82,7 @@ public sealed class SignatureTests
     public void A_document_time_stamp_is_told_by_its_type_or_its_subfilter(string entries, PdfSignatureKind kind)
     {
         var bytes = SignedFiles.Builder().WithObject(5, $"<< {entries} /ByteRange [0 1 2 3] /Contents <3082> >>").BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         document.GetSignatures().Should().ContainSingle().Which.Kind.Should().Be(kind);
     }
@@ -95,7 +95,7 @@ public sealed class SignatureTests
             .WithObject(5, SignedFiles.Dictionary())
             .WithObject(6, "<< /T (Parent) /V 5 0 R /Kids [4 0 R] >>")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         document.GetSignatures().Should().ContainSingle().Which.FieldName.Should().Be("Parent.Kid");
     }
@@ -106,7 +106,7 @@ public sealed class SignatureTests
         var bytes = SignedFiles.Builder("/AcroForm << /Fields [6 0 R] >>", "<< /Parent 6 0 R /FT /Sig /T (Kid) >>")
             .WithObject(6, "<< /T (Parent) /V << /Type /Sig /ByteRange [0 1 2 3] >> /Kids [4 0 R] >>")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         document.GetSignatures().Should().BeEmpty();
     }
@@ -120,7 +120,7 @@ public sealed class SignatureTests
             .WithObject(6, "<< /T (Plain) /Kids [4 0 R] >>")
             .WithObject(7, "<< /T (Valued) /V 5 0 R /Kids [4 0 R] >>")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         document.GetSignatures().Should().ContainSingle().Which.FieldName.Should().Be("Valued.Kid");
     }
@@ -133,7 +133,7 @@ public sealed class SignatureTests
             .WithObject(6, "<< /FT /Sig /Kids [4 0 R] >>")
             .WithObject(7, "<< /V 5 0 R /Kids [4 0 R] >>")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         document.GetSignatures().Should().ContainSingle();
     }
@@ -145,7 +145,7 @@ public sealed class SignatureTests
             .WithObject(5, SignedFiles.Dictionary())
             .WithObject(6, "<< /FT /Sig /T (Signature2) /V 5 0 R >>")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         document.GetSignatures().Should().ContainSingle().Which.FieldName.Should().Be("Signature1");
     }
@@ -178,7 +178,7 @@ public sealed class SignatureTests
         var fields = $"<< /FT /Sig /T (One) /V {SignedFiles.Dictionary()} >> << /FT /Sig /T (Two) /V {SignedFiles.Dictionary()} >>";
         var bytes = SignedFiles.Builder(catalogEntries.Replace("FIELDS", fields, StringComparison.Ordinal), field.Replace("FIELDS", fields, StringComparison.Ordinal))
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         document.GetSignatures().Select(signature => signature.FieldName).Should().HaveCount(2).And.OnlyHaveUniqueItems();
     }
@@ -190,7 +190,7 @@ public sealed class SignatureTests
         var bytes = SignedFiles.Builder("/AcroForm << /Fields [4 0 R 6 0 R] >>", $"<< /FT /Sig /T (Signature1) /V {SignedFiles.Dictionary()} >>")
             .WithObject(6, "4 0 R")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         document.GetSignatures().Should().ContainSingle().Which.FieldName.Should().Be("Signature1");
     }
@@ -249,7 +249,7 @@ public sealed class SignatureTests
             .WithObject(5, SignedFiles.Dictionary())
             .WithObject(6, "<< /T (Parent) /V 5 0 R /Kids [4 0 R] >>")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         document.GetSignatures().Should().ContainSingle().Which.FieldName.Should().Be("Parent.Kid");
         SignatureFinder.Find(document.Catalog).Should().Equal("the signature field 4 0 R");
@@ -266,7 +266,7 @@ public sealed class SignatureTests
             .WithObject(8, "[7 0 R]")
             .WithObject(9, "[6 0 R << /T (C) /V 5 0 R >>]")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var sink = new CollectingSink();
 
         var entered = SignatureFinder.Search(document.Catalog, sink, monitor: null);
@@ -281,7 +281,7 @@ public sealed class SignatureTests
         var bytes = SignedFiles.Builder(field: "<< /Parent 4 0 R /FT /Sig /T (Loop) /V 5 0 R /Kids [4 0 R] >>")
             .WithObject(5, SignedFiles.Dictionary())
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         document.GetSignatures().Should().ContainSingle().Which.FieldName.Should().Be("Loop");
     }
@@ -300,7 +300,7 @@ public sealed class SignatureTests
                 : level == Depth - 1 ? "<< /T (Bottom) /V 5 0 R >>" : $"<< /Kids [{number + 1} 0 R] >>");
         }
 
-        using var document = PdfDocument.Open(builder.BuildClassic(1));
+        using var document = new PdfReader().Open(builder.BuildClassic(1));
 
         document.GetSignatures().Should().ContainSingle().Which.FieldName.Should().Be("Top.Bottom");
     }
@@ -313,7 +313,7 @@ public sealed class SignatureTests
             .WithObject(5, SignedFiles.Dictionary())
             .WithObject(6, $"<< /T (Many) /Kids [{kids}] >>")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         document.GetSignatures().Should().ContainSingle().Which.FieldName.Should().Be("Signature1");
     }
@@ -324,7 +324,7 @@ public sealed class SignatureTests
         var bytes = SignedFiles.Builder("/AcroForm << /Fields [4 0 R] >> /Perms << /UR3 9 0 R /UR 9 0 R >>", "<< /FT /Sig /V 9 0 R >>")
             .WithObject(9, "(text)")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         document.GetSignatures().Should().BeEmpty();
         SignatureFinder.Find(document.Catalog).Should().BeEmpty();
@@ -334,7 +334,7 @@ public sealed class SignatureTests
     public void A_perms_entry_no_field_names_and_that_names_no_dictionary_lists_nothing()
     {
         var bytes = SignedFiles.Builder("/Perms << /UR3 9 0 R >>").WithObject(9, "(text)").BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         document.GetSignatures().Should().BeEmpty();
     }
@@ -347,7 +347,7 @@ public sealed class SignatureTests
     public void A_field_whose_value_is_no_signature_dictionary_lists_nothing(string field)
     {
         var bytes = SignedFiles.Builder(field: field).WithObject(5, SignedFiles.Dictionary()).BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         document.GetSignatures().Should().BeEmpty();
     }
@@ -355,7 +355,7 @@ public sealed class SignatureTests
     [Fact]
     public void A_document_without_a_form_lists_nothing()
     {
-        using var document = PdfDocument.Open(SignedFiles.Builder(catalogEntries: string.Empty).BuildClassic(1));
+        using var document = new PdfReader().Open(SignedFiles.Builder(catalogEntries: string.Empty).BuildClassic(1));
 
         document.GetSignatures().Should().BeEmpty();
         SignatureFinder.Search(null, new CollectingSink(), monitor: null).Should().Be(0);
@@ -369,7 +369,7 @@ public sealed class SignatureTests
             .WithObject(6, "<< /Filter /Standard /V 1 /R 2 /O <00> /U <00> /P -4 >>")
             .BuildClassic(1, trailerEntries: "/Encrypt 6 0 R /ID [<00> <00>]");
         bytes = SignedFiles.Cover(bytes, bytes.Length);
-        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { ThrowOnEncrypted = false });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnEncrypted = false }).Open(bytes);
         document.IsEncrypted.Should().BeTrue();
 
         var signature = SignatureDescriber.Describe(document, new RevisionBoundaries([bytes.Length], isReliable: true)).Should().ContainSingle().Subject;
@@ -382,7 +382,7 @@ public sealed class SignatureTests
     [Fact]
     public void The_listing_reads_the_file_not_the_change_set()
     {
-        using var document = PdfDocument.Open(SignedFiles.WholeFile());
+        using var document = new PdfReader().Open(SignedFiles.WholeFile());
         document.SetObject(new PdfObjectId(4, 0), new PdfDictionary());
 
         document.GetSignatures().Should().ContainSingle();
@@ -391,7 +391,7 @@ public sealed class SignatureTests
     [Fact]
     public void A_listing_that_completes_is_kept_for_the_next_call()
     {
-        using var document = PdfDocument.Open(SignedFiles.WholeFile());
+        using var document = new PdfReader().Open(SignedFiles.WholeFile());
 
         var first = document.GetSignatures();
 
@@ -403,7 +403,7 @@ public sealed class SignatureTests
     [Fact]
     public void Listing_reports_its_progress_and_checks_its_token()
     {
-        using var document = PdfDocument.Open(SignedFiles.WholeFile());
+        using var document = new PdfReader().Open(SignedFiles.WholeFile());
         var reports = new List<PdfProgress>();
 
         document.GetSignatures(new SynchronousProgress(reports.Add));
@@ -414,7 +414,7 @@ public sealed class SignatureTests
 
         using var canceled = new CancellationTokenSource();
         canceled.Cancel();
-        using var other = PdfDocument.Open(SignedFiles.WholeFile());
+        using var other = new PdfReader().Open(SignedFiles.WholeFile());
         FluentActions.Invoking(() => other.GetSignatures(cancellationToken: canceled.Token)).Should().Throw<OperationCanceledException>();
     }
 
@@ -432,7 +432,7 @@ public sealed class SignatureTests
         long checks;
         string expected;
 
-        using (var document = PdfDocument.Open(bytes))
+        using (var document = new PdfReader().Open(bytes))
         {
             expected = Describe(document.GetSignaturesUnder(default));
             checks = document.Reader.LastOperationChecks;
@@ -442,7 +442,7 @@ public sealed class SignatureTests
 
         for (var cancelAt = 1L; cancelAt <= checks; cancelAt++)
         {
-            using var document = PdfDocument.Open(bytes);
+            using var document = new PdfReader().Open(bytes);
             FluentActions.Invoking(() => document.GetSignaturesUnder(new OperationMonitor(null, default, cancelAt)))
                 .Should().Throw<OperationCanceledException>($"the listing was canceled at its check {cancelAt}");
             Describe(document.GetSignatures()).Should().Be(expected, $"a listing canceled at check {cancelAt} keeps nothing");
@@ -467,7 +467,7 @@ public sealed class SignatureTests
                 builder.WithObject(number, $"<< /FT /Sig /T (f{number}) /V 5 0 R {fieldLock} >>");
             }
 
-            using var document = PdfDocument.Open(builder.BuildClassic(1));
+            using var document = new PdfReader().Open(builder.BuildClassic(1));
             _ = document.GetSignatures();
             return document.Reader.LastOperationChecks;
         }
@@ -478,7 +478,7 @@ public sealed class SignatureTests
     [Fact]
     public void A_listing_is_refused_from_inside_another_and_once_the_document_is_disposed()
     {
-        var document = PdfDocument.Open(SignedFiles.WholeFile());
+        var document = new PdfReader().Open(SignedFiles.WholeFile());
         Exception? inner = null;
 
         document.GetSignatures(new SynchronousProgress(_ => inner ??= Record.Exception(() => document.GetSignatures())));
@@ -510,8 +510,8 @@ public sealed class SignatureTests
             .WithObject(7, $"({text})")
             .WithObject(8, "<< /Parent 6 0 R /T 7 0 R /Kids [4 0 R] >>")
             .BuildClassic(1);
-        using var whole = PdfDocument.Open(bytes);
-        using var bounded = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 10_000 } });
+        using var whole = new PdfReader().Open(bytes);
+        using var bounded = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 10_000 } }).Open(bytes);
 
         whole.GetSignatures().Should().ContainSingle().Which.FieldName.Should().Be($"{text}.{text}.{text}");
         bounded.GetSignatures().Should().ContainSingle().Which.FieldName.Should().BeNull();
@@ -534,7 +534,7 @@ public sealed class SignatureTests
             .WithObject(7, $"({text})")
             .WithObject(8, "<< /Parent 6 0 R /T 7 0 R /Kids [4 0 R] >>")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 12_002 - under } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 12_002 - under } }).Open(bytes);
 
         var name = document.GetSignatures().Should().ContainSingle().Which.FieldName;
 
@@ -556,7 +556,7 @@ public sealed class SignatureTests
         (int, string)[] members = [.. Enumerable.Range(20, 8).Select(number => (number, $"<< /FT /Sig /T (f{number}) /V << /Type /Sig >> >>"))];
         var fields = string.Join(' ', Enumerable.Range(20, 8).Select(number => $"{number} 0 R"));
         var file = SaveTests.Alternating(members, SaveTests.Catalog($"/AcroForm << /Fields [{fields}] >>"), "/Root 1 0 R");
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } }).Open(file);
 
         var first = document.GetSignatures();
         var second = document.GetSignatures();
@@ -574,7 +574,7 @@ public sealed class SignatureTests
             .WithObject(6, "<< /T /Name /Kids [4 0 R] >>")
             .WithObject(7, "(Kid)")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         document.GetSignatures().Should().ContainSingle().Which.FieldName.Should().Be("Kid");
     }
@@ -599,7 +599,7 @@ public sealed class SignatureTests
             .WithObject(5, SignedFiles.Dictionary())
             .WithObject(6, "<< /FT /Sig /T (Second) /V 5 0 R /Lock << /Action /All >> >>")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         SignatureFinder.Find(document.Catalog).Should().Equal("the signature field 4 0 R");
     }
@@ -612,7 +612,7 @@ public sealed class SignatureTests
             .WithObject(6, "<< /FT /Sig /T (Second) /V 5 0 R /Lock 7 0 R >>")
             .WithObject(7, "null")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         document.GetSignatures().Should().ContainSingle().Which.Permissions.Lock.Should().BeNull();
     }

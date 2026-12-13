@@ -51,7 +51,7 @@ internal static class Program
 
         while (rebuilds < MaxRebuilds && !listener.SawFinalCompile)
         {
-            using var document = PdfDocument.Open(file);
+            using var document = new PdfReader().Open(file);
             _ = document.ObjectCount;
             rebuilds++;
         }

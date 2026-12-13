@@ -45,7 +45,7 @@ var options = new PdfReaderOptions
     Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 512 * 1024 * 1024 },
 };
 
-using var document = PdfDocument.Open("topographic-map.pdf", options);
+using var document = new PdfReader(options).Open("topographic-map.pdf");
 ```
 
 Every stream of that document decodes under its limits, however long after opening you decode it.
@@ -84,7 +84,7 @@ var options = new PdfReaderOptions { ThrowOnLimit = true };
 
 try
 {
-    using var document = PdfDocument.Open(path, options);
+    using var document = new PdfReader(options).Open(path);
     Process(document);
 }
 catch (PdfLimitExceededException exception)

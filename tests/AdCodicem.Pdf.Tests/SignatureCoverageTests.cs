@@ -49,7 +49,7 @@ public sealed class SignatureCoverageTests
         var signed = SignedFiles.WholeFile();
         var bytes = SignedFiles.Cover([.. signed, .. "\r\n\n"u8], signed.Length);
         using var source = new CountingSource(bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         _ = Coverage(document, new RevisionBoundaries([signed.Length], isReliable: true));
 
         var before = source.BytesRead;
@@ -118,7 +118,7 @@ public sealed class SignatureCoverageTests
         var first = builder.BuildClassic(1);
         var bytes = rewritten ? TestPdfBuilder.AppendIncrementalUpdate(first, 1, rewrites) : first;
         var source = new CountingSource(bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         _ = document.GetRevisions();
         var before = source.BytesRead;
 
@@ -202,7 +202,7 @@ public sealed class SignatureCoverageTests
         var (_, end) = SignedFiles.ContentsOf(bytes);
         var cut = SignedFiles.Cover(bytes, end + " >>".Length);
         using var source = new CountingSource(cut);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
 
         Coverage(document, new RevisionBoundaries([cut.Length], isReliable: true)).Should().Be(PdfSignatureCoverage.Partial);
         source.BytesRead.Should().BeLessThan(500_000, "the million bytes between the range's end and the revision's are not read");
@@ -295,7 +295,7 @@ public sealed class SignatureCoverageTests
         values[^1] = built.Length - end;
         var bytes = WriteRange(built, values);
         using var source = new CountingSource(bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         var opened = source.BytesRead;
 
         var signature = SignatureDescriber.Describe(document, new RevisionBoundaries([bytes.Length], isReliable: true)).Should().ContainSingle().Subject;
@@ -464,7 +464,7 @@ public sealed class SignatureCoverageTests
         var other = text.IndexOf("<3082EEEE>", StringComparison.Ordinal);
         var patched = SignedFiles.Patch(bytes, 0, other, other + 10, bytes.Length - other - 10);
 
-        using var document = PdfDocument.Open(patched);
+        using var document = new PdfReader().Open(patched);
         var signatures = SignatureDescriber.Describe(document, new RevisionBoundaries([patched.Length], isReliable: true));
 
         signatures[0].Coverage.Should().Be(PdfSignatureCoverage.Malformed);
@@ -575,7 +575,7 @@ public sealed class SignatureCoverageTests
     public void An_unreliable_history_or_an_unknown_end_leaves_the_coverage_undecidable()
     {
         var bytes = SignedFiles.WholeFile();
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         Coverage(document, new RevisionBoundaries([bytes.Length], isReliable: false)).Should().Be(PdfSignatureCoverage.Undecidable);
         Coverage(document, new RevisionBoundaries([-1], isReliable: true)).Should().Be(PdfSignatureCoverage.Undecidable);
@@ -590,8 +590,8 @@ public sealed class SignatureCoverageTests
     {
         var digits = new string('A', 2 * SignatureBytes.InitialWindow);
         var bytes = SignedFiles.WholeFile($"<{digits}>");
-        using var whole = PdfDocument.Open(bytes);
-        using var bounded = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = SignatureBytes.InitialWindow } });
+        using var whole = new PdfReader().Open(bytes);
+        using var bounded = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = SignatureBytes.InitialWindow } }).Open(bytes);
         var boundaries = new RevisionBoundaries([bytes.Length], isReliable: true);
 
         Coverage(whole, boundaries).Should().Be(PdfSignatureCoverage.WholeFile, "the window grows to the object's end");
@@ -651,7 +651,7 @@ public sealed class SignatureCoverageTests
     {
         var bytes = SignedFiles.Builder().WithObject(5, $"<< {SignedFiles.Head} /ByteRange [0 10 20 30] /Contents <3082ABCD> /X [").BuildClassic(1);
         var position = Encoding.Latin1.GetString(bytes).IndexOf("5 0 obj", StringComparison.Ordinal);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         SignatureBytes.Locate(document.Source, position, new Objects.PdfObjectId(5, 0), int.MaxValue).Status.Should().Be(SignatureBytesStatus.NotFound);
     }
@@ -808,7 +808,7 @@ public sealed class SignatureCoverageTests
     public void A_well_formed_range_over_a_dictionary_longer_than_one_object_may_be_is_undecidable()
     {
         var bytes = SignedFiles.WholeFile($"<{new string('A', 2 * SignatureBytes.InitialWindow)}>");
-        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = SignatureBytes.InitialWindow } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = SignatureBytes.InitialWindow } }).Open(bytes);
 
         Coverage(document, new RevisionBoundaries([bytes.Length], isReliable: true)).Should().Be(PdfSignatureCoverage.Undecidable);
     }
@@ -837,7 +837,7 @@ public sealed class SignatureCoverageTests
         byte[] bytes = [.. built.AsSpan(0, built.Length - 1), .. " \r\n"u8];
         var marker = bytes.Length - 3;
         var patched = SignedFiles.Cover(bytes, marker + pastMarker);
-        using var document = PdfDocument.Open(patched);
+        using var document = new PdfReader().Open(patched);
 
         var signature = SignatureDescriber.Describe(document, new RevisionBoundaries([patched.Length], isReliable: true, [marker])).Should().ContainSingle().Subject;
 
@@ -846,7 +846,7 @@ public sealed class SignatureCoverageTests
 
     private static PdfSignatureInfo Single(byte[] bytes, params long[] ends)
     {
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var signatures = SignatureDescriber.Describe(document, new RevisionBoundaries(ends, isReliable: true));
         return signatures.Should().ContainSingle().Subject;
     }

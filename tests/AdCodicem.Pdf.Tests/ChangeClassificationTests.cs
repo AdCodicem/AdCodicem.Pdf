@@ -18,7 +18,7 @@ public sealed class ChangeClassificationTests
     [Fact]
     public void A_signature_over_the_newest_revision_is_intact()
     {
-        using var document = PdfDocument.Open(SignedHistory.Signed());
+        using var document = new PdfReader().Open(SignedHistory.Signed());
         var signature = document.GetSignatures(cancellationToken: Token).Single();
 
         var changes = document.ClassifyChanges(signature, cancellationToken: Token);
@@ -56,7 +56,7 @@ public sealed class ChangeClassificationTests
             51: << /Type /Annot /Subtype /Text /Rect [0 0 1 1] >>
             """);
         var bytes = SignedHistory.Update(signed, $"3: {SignedHistory.Page(after)}");
-        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxNestingDepth = 16 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxNestingDepth = 16 } }).Open(bytes);
         var signature = document.GetSignatures(cancellationToken: Token).Single();
 
         document.ClassifyChanges(signature, cancellationToken: Token);
@@ -236,7 +236,7 @@ public sealed class ChangeClassificationTests
     {
         var signed = SignedHistory.Signed("3", extraObjects: "28: << /Type /Annot /Subtype /Text /Rect [500 700 520 720] >>");
         var withNote = SignedHistory.Update(signed, $"3: {SignedHistory.Page("[4 0 R 6 0 R 28 0 R]")}");
-        using var document = PdfDocument.Open(SignedHistory.Update(withNote, $"3: {SignedHistory.Page()}", freed: [28]));
+        using var document = new PdfReader().Open(SignedHistory.Update(withNote, $"3: {SignedHistory.Page()}", freed: [28]));
 
         // The certification closes the first revision, which lists no comment: adding then removing it is no change of the page.
         var changes = document.ClassifyChanges(document.GetSignatures(cancellationToken: Token).Single(), cancellationToken: Token);
@@ -568,7 +568,7 @@ public sealed class ChangeClassificationTests
                 72: {heavy}
                 """);
         var bytes = SignedHistory.Update(signed, $"{update}\n41: << /Type /Font /Subtype /Type1 /BaseFont /Courier >>");
-        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 2048 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 2048 } }).Open(bytes);
         var signature = document.GetSignatures(cancellationToken: Token).Single();
 
         var first = document.ClassifyChanges(signature, cancellationToken: Token);
@@ -591,7 +591,7 @@ public sealed class ChangeClassificationTests
             3: {page.Replace("/Contents 7 0 R", "/Contents [7 0 R 71 0 R]", StringComparison.Ordinal)}
             71: {SignedHistory.Stream("BT ET")}
             """, freed: [73]);
-        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 2048 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 2048 } }).Open(bytes);
         var signature = document.GetSignatures(cancellationToken: Token).Single();
 
         var first = document.ClassifyChanges(signature, cancellationToken: Token);
@@ -684,11 +684,11 @@ public sealed class ChangeClassificationTests
         signed = holder.StartsWith("28", StringComparison.Ordinal)
             ? SignedHistory.Update(SignedHistory.Signed("3", extraObjects: holder), $"3: {SignedHistory.Page("[4 0 R 6 0 R 28 0 R]")}")
             : signed;
-        using var reference = PdfDocument.Open(signed);
+        using var reference = new PdfReader().Open(signed);
         var revisions = reference.GetRevisions(cancellationToken: Token).Revisions.Count;
         var bytes = SignedHistory.Update(signed, $"7: {SignedHistory.Stream("BT (Forged) Tj ET")}");
 
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var signature = document.GetSignatures(cancellationToken: Token).Single();
         var changes = document.ClassifyChanges(signature, cancellationToken: Token);
 
@@ -762,7 +762,7 @@ public sealed class ChangeClassificationTests
             99: ({name})
             {chain}
             """);
-        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 64 * 1024 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 64 * 1024 } }).Open(bytes);
 
         var changes = document.ClassifyChanges(document.GetSignatures(cancellationToken: Token).Single(), cancellationToken: Token);
 
@@ -809,7 +809,7 @@ public sealed class ChangeClassificationTests
                 {signedKids}
                 """);
         var bytes = SignedHistory.Update(signed, filledKids.ToString(), root: "50 0 R");
-        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 16 * 1024 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 16 * 1024 } }).Open(bytes);
 
         var changes = document.ClassifyChanges(
             document.GetSignatures(cancellationToken: Token).Single(signature => signature.FieldName == "Signature1"), cancellationToken: Token);
@@ -848,9 +848,8 @@ public sealed class ChangeClassificationTests
             fieldLock: "/Action /Include /Fields [(Elsewhere)]",
             root: "50 0 R",
             extraObjects: $"50: {SignedHistory.Catalog(fields: "[4 0 R 6 0 R 100 0 R]")}\n{objects}");
-        using var document = PdfDocument.Open(
-            SignedHistory.Update(signed, filled.ToString(), root: "50 0 R"),
-            new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 16 * 1024 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 16 * 1024 } }).Open(
+            SignedHistory.Update(signed, filled.ToString(), root: "50 0 R"));
 
         var changes = document.ClassifyChanges(document.GetSignatures(cancellationToken: Token).Single(), cancellationToken: Token);
 
@@ -875,8 +874,8 @@ public sealed class ChangeClassificationTests
             101: {Small} >>
             """);
         var bytes = SignedHistory.Update(signed, $"100: {kid} /V (x) >>\n101: {Small} /V (x) >>");
-        using var document = PdfDocument.Open(
-            bytes, new PdfReaderOptions { ThrowOnLimit = throwOnLimit, Limits = new PdfReaderLimits { MaxObjectLength = 16 * 1024 } });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnLimit = throwOnLimit, Limits = new PdfReaderLimits { MaxObjectLength = 16 * 1024 } }).Open(
+            bytes);
         var signature = document.GetSignatures(cancellationToken: Token).Single();
 
         if (throwOnLimit)
@@ -916,9 +915,8 @@ public sealed class ChangeClassificationTests
             fieldLock: $"/Action /Include /Fields [{lockNames}]",
             root: "50 0 R",
             extraObjects: $"50: {SignedHistory.Catalog(fields: $"[4 0 R 6 0 R {fields}]")}\n{objects}");
-        using var document = PdfDocument.Open(
-            SignedHistory.Update(signed, filled.ToString(), root: "50 0 R"),
-            new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 16 * 1024 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 16 * 1024 } }).Open(
+            SignedHistory.Update(signed, filled.ToString(), root: "50 0 R"));
 
         var changes = document.ClassifyChanges(document.GetSignatures(cancellationToken: Token).Single(), cancellationToken: Token);
 
@@ -947,9 +945,8 @@ public sealed class ChangeClassificationTests
             fieldLock: $"/Action /Include /Fields [({new string('x', 1500)})]",
             root: "50 0 R",
             extraObjects: $"50: {SignedHistory.Catalog(fields: $"[4 0 R 6 0 R {fields}]")}\n{objects}");
-        using var document = PdfDocument.Open(
-            SignedHistory.Update(signed, filled.ToString(), root: "50 0 R"),
-            new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 16 * 1024 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 16 * 1024 } }).Open(
+            SignedHistory.Update(signed, filled.ToString(), root: "50 0 R"));
 
         var changes = document.ClassifyChanges(document.GetSignatures(cancellationToken: Token).Single(), cancellationToken: Token);
 
@@ -991,7 +988,7 @@ public sealed class ChangeClassificationTests
 
         objects.Append(System.Globalization.CultureInfo.InvariantCulture, $"1: {SignedHistory.Catalog(fields: $"[4 0 R 6 0 R {fields}]")}\n");
         var bytes = SignedHistory.Update(SignedHistory.Signed(extraObjects: objects.ToString()), $"6: {SignedHistory.TextField("/V (x)")}");
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var signature = document.GetSignatures(cancellationToken: Token).Single(candidate => candidate.FieldName == "Signature1");
         var watch = System.Diagnostics.Stopwatch.StartNew();
 
@@ -1018,7 +1015,7 @@ public sealed class ChangeClassificationTests
         var signed = SignedHistory.Signed(extraObjects: objects.ToString());
         var dotted = new string('.', 1_000_000) + "x";
         var bytes = SignedHistory.Update(signed, $"6: << /FT /Tx /T ({dotted}) /Type /Annot /Subtype /Widget /Rect [10 10 200 30] /V (x) >>");
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var signature = document.GetSignatures(cancellationToken: Token)[0];
         var watch = System.Diagnostics.Stopwatch.StartNew();
 
@@ -1127,7 +1124,7 @@ public sealed class ChangeClassificationTests
             61: << /FT /Sig /T (Certification) /V 62 0 R >>
             62: << /Type /Sig /ByteRange [0 1 2 3] /Contents <00> /Reference [<< /TransformMethod /DocMDP /TransformParams << /P 1 >> >>] >>
             """);
-        using var document = PdfDocument.Open(SignedHistory.Update(certified, $"6: {SignedHistory.TextField("/V (x)")}"));
+        using var document = new PdfReader().Open(SignedHistory.Update(certified, $"6: {SignedHistory.TextField("/V (x)")}"));
         var signatures = document.GetSignatures(cancellationToken: Token);
         var approval = signatures.Single(signature => signature.FieldName == "Signature1");
 
@@ -1164,7 +1161,7 @@ public sealed class ChangeClassificationTests
             100: << /T ({parent}) /Kids [101 0 R] >>
             101: << /FT /Tx /T ({child}) /Parent 100 0 R /Type /Annot /Subtype /Widget /Rect [0 0 1 1] /V (x) >>
             """);
-        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = Bound } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = Bound } }).Open(bytes);
 
         var changes = document.ClassifyChanges(document.GetSignatures(cancellationToken: Token).Single(), cancellationToken: Token);
 
@@ -1267,7 +1264,7 @@ public sealed class ChangeClassificationTests
         var signed = builder.BuildClassic(1);
         var dotted = new string('.', 1_000_000) + "x";
         var bytes = SignedHistory.Update(SignedFiles.Cover(signed, signed.Length), $"6: << /FT /Tx /T ({dotted}) /Type /Annot /Subtype /Widget /Rect [10 10 200 30] /V (x) >>", trailer: string.Empty);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var signature = document.GetSignatures(cancellationToken: Token)[0];
         var watch = System.Diagnostics.Stopwatch.StartNew();
 
@@ -1308,7 +1305,7 @@ public sealed class ChangeClassificationTests
 
     private static long ChecksOf(byte[] bytes)
     {
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var signature = document.GetSignatures(cancellationToken: Token).Single();
         _ = document.GetRevisions(cancellationToken: Token);
         var monitor = default(OperationMonitor);
@@ -1862,7 +1859,7 @@ public sealed class ChangeClassificationTests
             9: << /Producer (Second) >>
             12: {SignedHistory.Stream("0 0 1 rg 0 0 10 10 re f", Form)}
             """);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var signature = document.GetSignatures(cancellationToken: Token).Single();
         using var cancellation = new CancellationTokenSource();
         var reports = new List<PdfProgress>();
@@ -1919,7 +1916,7 @@ public sealed class ChangeClassificationTests
         };
         var signed = SignedHistory.Signed(fieldLock: fieldLock, extraObjects: extra);
         var bytes = SignedHistory.Update(signed, $"{changed}\n8: {Font}");
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var signature = document.GetSignatures(cancellationToken: Token).Single();
         using var cancellation = new CancellationTokenSource();
         var reports = new List<PdfProgress>();
@@ -2512,7 +2509,7 @@ public sealed class ChangeClassificationTests
                 102: [101 0 R]
                 """);
         var bytes = SignedHistory.Update(signed, indirectKids ? "102: []" : $"100: << /T ({parent}) /Kids [] >>");
-        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = Bound } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = Bound } }).Open(bytes);
 
         var changes = document.ClassifyChanges(document.GetSignatures(cancellationToken: Token).Single(), cancellationToken: Token);
 
@@ -2680,7 +2677,7 @@ public sealed class ChangeClassificationTests
     {
         // A dictionary longer than an object may be: where its /Contents ends is not read, nor what the range covers.
         var bytes = SignedHistory.Update(SignedHistory.Signed("1", contents: $"<{new string('A', 2 * SignatureBytes.InitialWindow)}>"), "9: << /Producer (x) >>");
-        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = SignatureBytes.InitialWindow } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = SignatureBytes.InitialWindow } }).Open(bytes);
         var signature = document.GetSignatures(cancellationToken: Token).Single();
 
         var changes = document.ClassifyChanges(signature, cancellationToken: Token);
@@ -2694,7 +2691,7 @@ public sealed class ChangeClassificationTests
     {
         const string File = "vendor/pikepdf/livecycle-dod-dd293-aes128-xfa.pdf";
         var entry = Corpus.Get(File);
-        using var document = PdfDocument.Open(Corpus.PathOf(File), CorpusReadingTests.OptionsFor(entry) with { ThrowOnEncrypted = false });
+        using var document = new PdfReader(CorpusReadingTests.OptionsFor(entry) with { ThrowOnEncrypted = false }).Open(Corpus.PathOf(File));
 
         foreach (var signature in document.GetSignatures(cancellationToken: Token))
         {
@@ -2710,8 +2707,8 @@ public sealed class ChangeClassificationTests
     public void A_completed_classification_is_kept_and_a_foreign_signature_refused()
     {
         var bytes = SignedHistory.Update(SignedHistory.Signed("2"), $"6: {SignedHistory.TextField("/V (x)")}");
-        using var document = PdfDocument.Open(bytes);
-        using var other = PdfDocument.Open(SignedHistory.Signed());
+        using var document = new PdfReader().Open(bytes);
+        using var other = new PdfReader().Open(SignedHistory.Signed());
         var signature = document.GetSignatures(cancellationToken: Token).Single();
 
         var first = document.ClassifyChanges(signature, cancellationToken: Token);
@@ -2734,7 +2731,7 @@ public sealed class ChangeClassificationTests
             """);
         var reports = new List<PdfProgress>();
 
-        using (var fresh = PdfDocument.Open(bytes))
+        using (var fresh = new PdfReader().Open(bytes))
         {
             var listed = fresh.GetSignatures(cancellationToken: Token).Single();
             reports.Clear();
@@ -2744,7 +2741,7 @@ public sealed class ChangeClassificationTests
         reports.Where(report => report.Stage == PdfProgressStage.Comparing).Should().EndWith(new PdfProgress(PdfProgressStage.Comparing, 3, 3));
 
         var counting = default(OperationMonitor);
-        using var probe = PdfDocument.Open(bytes);
+        using var probe = new PdfReader().Open(bytes);
         var probed = probe.GetSignatures(cancellationToken: Token).Single();
         probe.ClassifyChangesUnder(probed, ref counting);
         var checks = counting.Checks;
@@ -2752,7 +2749,7 @@ public sealed class ChangeClassificationTests
 
         for (var cancelAt = 1L; cancelAt <= checks; cancelAt++)
         {
-            using var canceled = PdfDocument.Open(bytes);
+            using var canceled = new PdfReader().Open(bytes);
             var listed = canceled.GetSignatures(cancellationToken: Token).Single();
             _ = canceled.GetRevisions(cancellationToken: Token);
             var monitor = new OperationMonitor(null, default, cancelAt);
@@ -2763,7 +2760,7 @@ public sealed class ChangeClassificationTests
 
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
-        using var late = PdfDocument.Open(bytes);
+        using var late = new PdfReader().Open(bytes);
         var lateSignature = late.GetSignatures(cancellationToken: Token).Single();
         FluentActions.Invoking(() => late.ClassifyChanges(lateSignature, cancellationToken: cancellation.Token)).Should().Throw<OperationCanceledException>();
     }
@@ -2891,7 +2888,7 @@ public sealed class ChangeClassificationTests
     {
         // The update redefines the page into an object longer than one may be: the views read it, cut.
         var bytes = SignedHistory.Update(SignedHistory.Signed(), $"3: {SignedHistory.Page().Replace(">>", "/Pad (" + new string('x', 4000) + ") >>", StringComparison.Ordinal)}");
-        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 2048 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 2048 } }).Open(bytes);
         var signature = document.GetSignatures(cancellationToken: Token).Single();
 
         var first = document.ClassifyChanges(signature, cancellationToken: Token);
@@ -2901,7 +2898,7 @@ public sealed class ChangeClassificationTests
 
     private static PdfSignatureChanges Classify(byte[] bytes, string? field = null)
     {
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var signatures = document.GetSignatures(cancellationToken: Token);
         var signature = field is null ? signatures[0] : signatures.Single(candidate => candidate.FieldName == field);
         return document.ClassifyChanges(signature, cancellationToken: Token);

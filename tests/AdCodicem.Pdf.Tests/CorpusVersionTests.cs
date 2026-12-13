@@ -35,7 +35,7 @@ public sealed class CorpusVersionTests
                 .WithObject(1, $"<< /Type /Catalog /Pages 2 0 R /Version /{catalog} >>")
                 .WithObject(2, "<< /Type /Pages /Kids [] /Count 0 >>")
                 .BuildClassic(1, version: string.Empty);
-            using var document = PdfDocument.Open(bytes);
+            using var document = new PdfReader().Open(bytes);
             document.Version.Should().BeNull();
             document.Save(Stream.Null).Version.Should().Be(Expected(document));
         }
@@ -47,7 +47,7 @@ public sealed class CorpusVersionTests
     {
         var entry = Corpus.Get(file);
         Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(No_document_is_written_below_the_version_it_needs)), $"{entry.Name}: {entry.Expect.Unsupported}");
-        using var original = PdfDocument.Open(Corpus.PathOf(file), CorpusReadingTests.OptionsFor(entry));
+        using var original = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(Corpus.PathOf(file));
         var extensions = Describe(original);
 
         foreach (var choice in (PdfOutputVersion?[])[null, PdfOutputVersion.Pdf17, PdfOutputVersion.Pdf20])
@@ -67,7 +67,7 @@ public sealed class CorpusVersionTests
             result.Diagnostics.Contains(PdfDiagnosticCodes.WriteVersionRaised).Should().Be(needed > asked, $"a raise of {entry.Name} is reported exactly when there is one");
             result.Diagnostics.Contains(PdfDiagnosticCodes.WriteVersionUnknown).Should().Be(!Defined(original.Version), $"{entry.Name} declares {original.Version ?? "no version"}");
 
-            using var rewritten = PdfDocument.Open(output.ToArray(), CorpusReadingTests.OptionsFor(entry));
+            using var rewritten = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(output.ToArray());
             rewritten.Version.Should().Be(result.Version, $"{entry.Name} rewritten declares the version written");
             Describe(rewritten).Should().Equal(extensions, $"{entry.Name} keeps its developer extensions");
         }
@@ -82,7 +82,7 @@ public sealed class CorpusVersionTests
     [InlineData("vendor/opf-format-corpus/ibooks-author11-quartz-lorem-ipsum-image.pdf", "1.4", null, null)]
     public void The_documents_that_declare_extensions_or_unusual_versions_keep_them(string file, string version, string? reported, string? extension)
     {
-        using var original = PdfDocument.Open(Corpus.PathOf(file), CorpusReadingTests.OptionsFor(Corpus.Get(file)));
+        using var original = new PdfReader(CorpusReadingTests.OptionsFor(Corpus.Get(file))).Open(Corpus.PathOf(file));
         var output = new MemoryStream();
 
         var result = original.Save(output, new PdfSaveOptions { AllowInvalidatingSignatures = true });
@@ -90,7 +90,7 @@ public sealed class CorpusVersionTests
         result.Version.Should().Be(version);
         result.Diagnostics.Where(diagnostic => diagnostic.Code.StartsWith("write.version-", StringComparison.Ordinal)).Select(diagnostic => diagnostic.Code)
             .Should().Equal(reported is null ? [] : [reported]);
-        using var rewritten = PdfDocument.Open(output.ToArray());
+        using var rewritten = new PdfReader().Open(output.ToArray());
         Describe(rewritten).Should().Equal(extension is null ? [] : [extension]);
     }
 
@@ -101,13 +101,13 @@ public sealed class CorpusVersionTests
         var entry = Corpus.Get(file);
         Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(Pdf20_output_carries_the_metadata_in_xmp)), $"{entry.Name}: {entry.Expect.Unsupported}");
         var options = CorpusReadingTests.OptionsFor(entry);
-        using var original = PdfDocument.Open(Corpus.PathOf(file), options);
+        using var original = new PdfReader(options).Open(Corpus.PathOf(file));
         var output = new MemoryStream();
 
         var result = original.Save(output, new PdfSaveOptions { Version = PdfOutputVersion.Pdf20, AllowInvalidatingSignatures = true });
 
         result.Version.Should().Be("2.0");
-        using var rewritten = PdfDocument.Open(output.ToArray(), options);
+        using var rewritten = new PdfReader(options).Open(output.ToArray());
         rewritten.WasRepaired.Should().BeFalse($"{entry.Name} rewritten in 2.0 needs no repair");
         rewritten.Version.Should().Be("2.0");
 

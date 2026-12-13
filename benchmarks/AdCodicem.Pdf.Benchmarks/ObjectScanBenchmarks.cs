@@ -35,6 +35,8 @@ namespace AdCodicem.Pdf.Benchmarks;
 [MemoryDiagnoser]
 public class ObjectScanBenchmarks
 {
+    private static readonly PdfReader Reader = new();
+
     /// <summary>How many objects the files of headers hold, and how many bytes about the files of lines hold.</summary>
     private const int Objects = 100_000;
 
@@ -69,12 +71,12 @@ public class ObjectScanBenchmarks
     [Benchmark(Description = "Rebuild an index by scanning the file for objects")]
     public int Open()
     {
-        using var document = PdfDocument.Open(_document);
+        using var document = Reader.Open(_document);
         return document.ObjectCount;
     }
 
     [IterationSetup(Target = nameof(ScanForMemo))]
-    public void OpenForMemo() => _opened = PdfDocument.Open(_document);
+    public void OpenForMemo() => _opened = Reader.Open(_document);
 
     [IterationCleanup(Target = nameof(ScanForMemo))]
     public void CloseAfterMemo() => _opened?.Dispose();

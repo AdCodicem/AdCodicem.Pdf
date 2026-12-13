@@ -383,7 +383,7 @@ public class SecurityRuleTests
         var dictionary = Rc4.Replace("/P -1028", "/P 0 /V 0 /Pad (" + new string('x', 2000) + ")", StringComparison.Ordinal);
         var options = new PdfReaderOptions { ThrowOnEncrypted = false, Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } };
 
-        using var document = PdfDocument.Open(Encrypted(dictionary), options);
+        using var document = new PdfReader(options).Open(Encrypted(dictionary));
         var report = new PdfValidator().Validate(document);
 
         report.Findings.Where(finding => finding.RuleId.StartsWith("security.", StringComparison.Ordinal)).Should().BeEmpty();
@@ -395,7 +395,7 @@ public class SecurityRuleTests
         // #168: one finding per value, as many as the dictionary holds crypt filters.
         var filters = string.Concat(Enumerable.Range(0, 6).Select(index => string.Create(CultureInfo.InvariantCulture, $"/F{index} << /CFM /Bad /Length 16 >> ")));
         var dictionary = Aes128.Replace("/StdCF << /Type", filters + "/StdCF << /Type", StringComparison.Ordinal);
-        using var document = PdfDocument.Open(Encrypted(dictionary), new PdfReaderOptions { ThrowOnEncrypted = false });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnEncrypted = false }).Open(Encrypted(dictionary));
 
         var report = new PdfValidator(new PdfValidatorOptions { FindingCapacity = 2 }).Validate(document);
 
@@ -432,7 +432,7 @@ public class SecurityRuleTests
 
     internal static PdfValidationReport Validate(byte[] file, PdfReaderLimits? limits = null)
     {
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { ThrowOnEncrypted = false, Limits = limits ?? PdfReaderLimits.Default });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnEncrypted = false, Limits = limits ?? PdfReaderLimits.Default }).Open(file);
         return new PdfValidator().Validate(document);
     }
 

@@ -135,7 +135,7 @@ public class ArlingtonMessageTests
 
     private static PdfValidationReport Validate(byte[] file)
     {
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         return new PdfValidator().Validate(document);
     }
 }

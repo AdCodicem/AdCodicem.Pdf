@@ -83,7 +83,7 @@ public class ReaderLimitsTests
         var file = ChainFiles.AloneWithIndirectLength(padding: 150);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 256 }, ThrowOnLimit = true };
 
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         document.Diagnostics.Should().BeEmpty();
         document.Reader.Index.Count.Should().Be(156);
@@ -160,9 +160,8 @@ public class ReaderLimitsTests
     [InlineData(65, 65)]
     public void The_cache_keeps_at_least_64_objects_whatever_the_options_ask(int asked, int kept)
     {
-        using var document = PdfDocument.Open(
-            new TestPdfBuilder().WithObject(1, Catalog).WithObject(2, "<< /Type /Pages /Kids [] /Count 0 >>").BuildClassic(rootNumber: 1),
-            PdfReaderOptions.Default with { ObjectCacheCapacity = asked });
+        using var document = new PdfReader(PdfReaderOptions.Default with { ObjectCacheCapacity = asked }).Open(
+            new TestPdfBuilder().WithObject(1, Catalog).WithObject(2, "<< /Type /Pages /Kids [] /Count 0 >>").BuildClassic(rootNumber: 1));
 
         document.Reader.CacheCapacity.Should().Be(kept);
     }
@@ -229,7 +228,7 @@ public class ReaderLimitsTests
     public void Reaching_a_guard_keeps_what_fits_and_names_the_property_that_lifts_it(string guard)
     {
         var @case = Case.For(guard);
-        using var document = PdfDocument.Open(@case.File, new PdfReaderOptions { Limits = @case.Reached });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = @case.Reached }).Open(@case.File);
 
         if (@case.ReadsWholeAtGuard)
         {
@@ -262,7 +261,7 @@ public class ReaderLimitsTests
         // The next validation's budget starts again: it reads the pages the cache kept, decodes stream 11, its first
         // decoding in that walk, and finds all eight; the guard is reported once. The caller's reads after them are whole.
         var file = HostileInputTests.AlternatingPages(8, 17 * 1024 * 1024, "<< /Type /Page /Parent 1 0 R >>");
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } }).Open(file);
 
         WrongParents(new PdfValidator().Validate(document)).Should().Equal(20, 21, 22, 23, 25, 27);
         WrongParents(new PdfValidator().Validate(document)).Should().Equal(Enumerable.Range(20, 8));
@@ -320,7 +319,7 @@ public class ReaderLimitsTests
             ObjectCacheCapacity = 0,
             Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 },
         };
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
         var chain = document.GetObject(new PdfObjectId(3)).AsDictionary().Required().GetRaw(PdfName.Get("Chain")).Should().BeOfType<PdfReference>().Which;
         PdfObject resolved, seventyOne, seventy;
         document.Reader.BeginWalk("validation");
@@ -362,7 +361,7 @@ public class ReaderLimitsTests
         // search — which finds the catalog, object 16, reading again what its guard cut —, object 18 reads whole, and nothing
         // is reported of stream 6.
         var file = ObjectStreamsReadInTurnFile(parametersCut: true);
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } }).Open(file);
 
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCodes.LimitObjectStreamDecodes, PdfDiagnosticCodes.TrailerRootRecovered);
         document.Reader.CatalogFoundAs.Should().Be(16);
@@ -379,7 +378,7 @@ public class ReaderLimitsTests
         // Object stream 6 takes its value from object 14, which the search for a catalog, past what it may decode again, reads
         // as null: the stream is not reported unreadable for it, and reads whole once the search ends (#395).
         var file = ObjectStreamsReadInTurnFile(parametersCut: true, headerKey: key);
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } }).Open(file);
 
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCodes.LimitObjectStreamDecodes, PdfDiagnosticCodes.TrailerRootRecovered);
         document.GetObject(new PdfObjectId(18)).AsDictionary().Required().GetRaw(PdfName.Get("Kept")).Should().Be(PdfBoolean.True);
@@ -414,7 +413,7 @@ public class ReaderLimitsTests
         using var source = new OffsetCountingSource(bytes);
         var options = new PdfReaderOptions { ThrowOnLimit = throwOnLimit, Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } };
         PdfDocument? opened = null;
-        var opening = () => opened = PdfDocument.Open(source, options, ownsSource: false);
+        var opening = () => opened = new PdfReader(options).Open(source, ownsSource: false);
 
         if (throwOnLimit)
         {
@@ -464,7 +463,7 @@ public class ReaderLimitsTests
         };
         file.Object(5, string.Create(CultureInfo.InvariantCulture, $"<< {entries} /Length {Data.Length} >>\nstream\n{Data}\nendstream"));
         file.Raw("trailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n");
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } }).Open(file.Bytes);
 
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(
             PdfDiagnosticCodes.XRefSectionMissing, PdfDiagnosticCodes.XRefRebuilt, PdfDiagnosticCodes.LimitObjectStreamDecodes);
@@ -487,7 +486,7 @@ public class ReaderLimitsTests
         ObjectStreamsDecodedInTurn(file, 150, "1");
         file.Object(16, "<< /Length 91 0 R >>\nstream\n0123456789\nendstream");
         file.Raw("trailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n");
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } }).Open(file.Bytes);
 
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(
             PdfDiagnosticCodes.XRefSectionMissing, PdfDiagnosticCodes.XRefRebuilt, PdfDiagnosticCodes.LimitObjectStreamDecodes);
@@ -504,7 +503,7 @@ public class ReaderLimitsTests
         // changes no entry it read. Once the object streams are taken in, neither is one a guard cut (#356).
         var file = ObjectStreamsDecodedInTurn(150, "1");
         file.Raw("trailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n");
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } }).Open(file.Bytes);
 
         document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Contain(PdfDiagnosticCodes.LimitObjectStreamDecodes);
         document.Reader.IsCutAtLimit(104).Should().BeFalse();
@@ -532,7 +531,7 @@ public class ReaderLimitsTests
         }
 
         file.Raw("trailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n");
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } }).Open(file.Bytes);
 
         document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(
             PdfDiagnosticCodes.XRefSectionMissing,
@@ -569,7 +568,7 @@ public class ReaderLimitsTests
         ObjectStreamsDecodedInTurn(file, 150, "1");
         file.Table(5, rows, "/Size 5 /Root 1 0 R");
         var options = new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } };
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
 
         var reading = () => document.GetObject(new PdfObjectId(4));
 
@@ -604,7 +603,7 @@ public class ReaderLimitsTests
         file.Raw("trailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n");
         var bytes = file.Bytes;
         using var source = new OffsetCountingSource(bytes);
-        using var document = PdfDocument.Open(source, new PdfReaderOptions(), ownsSource: false);
+        using var document = new PdfReader(new PdfReaderOptions()).Open(source, ownsSource: false);
 
         source.Reads.GetValueOrDefault(six + bytes.AsSpan(six).IndexOf("stream\n"u8) + "stream\n".Length).Should().Be(
             3, "6 is decoded as the first round takes it in, once again in that round, and once as the second takes it in");
@@ -636,7 +635,7 @@ public class ReaderLimitsTests
         file.ObjectStream(20, [(9, "10")]);
         file.Raw("trailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n");
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxNestedLoads = smallStack ? 100_000 : 3 } };
-        using var document = Stacks.Run(smallStack ? Stacks.Small : Stacks.Large, () => PdfDocument.Open(file.Bytes, options));
+        using var document = Stacks.Run(smallStack ? Stacks.Small : Stacks.Large, () => new PdfReader(options).Open(file.Bytes));
 
         document.WasRepaired.Should().BeTrue();
         document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().IntersectWith(
@@ -703,8 +702,8 @@ public class ReaderLimitsTests
         };
         rows[10] = (1, file.Object(10, string.Create(CultureInfo.InvariantCulture, $"<< {entries} /Length {Data.Length} >>\nstream\n{Data}\nendstream")), 0);
         file.CompressedCrossReferenceStream(20, 21, number => rows.TryGetValue(number, out var row) ? row : (0, 0, 0), "/Root 1 0 R");
-        using var cut = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } });
-        using var whole = PdfDocument.Open(file.Bytes);
+        using var cut = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } }).Open(file.Bytes);
+        using var whole = new PdfReader().Open(file.Bytes);
 
         cut.GetObject(new PdfObjectId(4)).Should().Be(PdfNull.Instance);
         cut.Reader.IsCutAtLimit(4).Should().BeTrue();
@@ -750,7 +749,7 @@ public class ReaderLimitsTests
         var entries = key == "/N" ? "/Type /ObjStm /N 5 0 R /First 8" : "/Type /ObjStm /N 2 /First 5 0 R";
         rows[10] = (1, file.Object(10, string.Create(CultureInfo.InvariantCulture, $"<< {entries} /Length {Data.Length} >>\nstream\n{Data}\nendstream")), 0);
         file.CompressedCrossReferenceStream(20, 21, number => rows.TryGetValue(number, out var row) ? row : (0, 0, 0), "/Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } }).Open(file.Bytes);
 
         var four = document.GetObject(new PdfObjectId(4));
         var report = new PdfValidator().Validate(document);
@@ -779,8 +778,8 @@ public class ReaderLimitsTests
         // again, reads objects 14 and 16 as null; read again, neither is a catalog, and the index is rebuilt, as a search
         // within its guard rebuilds it, and the rebuild finds object 30.
         var file = ObjectStreamsReadInTurnFile(parametersCut: false, catalogWrittenDirectly: true);
-        using var cut = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } });
-        using var whole = PdfDocument.Open(file);
+        using var cut = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } }).Open(file);
+        using var whole = new PdfReader().Open(file);
 
         cut.Diagnostics.Select(entry => entry.Code).Should().Equal(
             PdfDiagnosticCodes.LimitObjectStreamDecodes, PdfDiagnosticCodes.XRefRebuilt, PdfDiagnosticCodes.TrailerRootRecovered);
@@ -798,8 +797,8 @@ public class ReaderLimitsTests
         // bound —, and decodes neither a third time. It notes that it passed over objects a limit cut.
         var file = ObjectStreamsReadInTurnFile(parametersCut: false, catalogWrittenDirectly: true, catalogRow: true);
         using var source = new OffsetCountingSource(file);
-        using var cut = PdfDocument.Open(source, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } }, ownsSource: false);
-        using var whole = PdfDocument.Open(file);
+        using var cut = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } }).Open(source, ownsSource: false);
+        using var whole = new PdfReader().Open(file);
 
         source.Reads.GetValueOrDefault(DataStart(file, "4 0 obj")).Should().Be(2, "object stream 4 is decoded for objects 10 and 12 alone");
         source.Reads.GetValueOrDefault(DataStart(file, "5 0 obj")).Should().Be(2, "object stream 5 is decoded for objects 11 and 13 alone");
@@ -828,7 +827,7 @@ public class ReaderLimitsTests
         // reads every page whole after it.
         var file = HostileInputTests.AlternatingPages(8, 17 * 1024 * 1024, "<< /Type /Page /Parent 2 0 R >>");
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 }, ThrowOnLimit = throwOnLimit };
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         if (throwOnLimit)
         {
@@ -872,7 +871,7 @@ public class ReaderLimitsTests
         rows[200] = (1, file.Object(200, Catalog), 0);
         file.CompressedCrossReferenceStream(201, 202, number => rows.TryGetValue(number, out var row) ? row : (0, 0, 0), "/Root 1 0 R");
         var limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1, MaxNestedLoads = 4 };
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = limits, ObjectCacheCapacity = 64 });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits, ObjectCacheCapacity = 64 }).Open(file.Bytes);
 
         document.Reader.CatalogFoundAs.Should().Be(200);
         document.Diagnostics.Should().Contain(entry => entry.Code == PdfDiagnosticCodes.LimitObjectStreamDecodes);
@@ -898,7 +897,7 @@ public class ReaderLimitsTests
         var file = DecodedThroughACutValueFile(value, 100, catalogCut, out var dataStart);
         using var source = new OffsetCountingSource(file);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 }, ObjectCacheCapacity = 64 };
-        using var document = PdfDocument.Open(source, options, ownsSource: false);
+        using var document = new PdfReader(options).Open(source, ownsSource: false);
 
         source.Reads.GetValueOrDefault(dataStart).Should().Be(catalogCut ? 2 : 1, "stream 60 is decoded once a walk");
         document.Reader.CatalogFoundAs.Should().Be(FirstMemberOfSixty + 100);
@@ -919,7 +918,7 @@ public class ReaderLimitsTests
         var file = DecodedThroughACutValueFile("own", 100, catalogCut, out var dataStart);
         using var source = new OffsetCountingSource(file);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 }, ObjectCacheCapacity = 64 };
-        using var document = PdfDocument.Open(source, options, ownsSource: false);
+        using var document = new PdfReader(options).Open(source, ownsSource: false);
 
         source.Reads.GetValueOrDefault(dataStart).Should().Be(1, "stream 60 is decoded once");
         document.Reader.CatalogFoundAs.Should().Be(FirstMemberOfSixty + 100);
@@ -938,8 +937,8 @@ public class ReaderLimitsTests
         // guard besides — the rebuilt index's own search takes the catalog, object 62, and serves object 61 whole, from
         // stream 60 read with its /Length.
         var file = DecodedThroughACutValueFile("length", 1, catalogCut: false, out _, countMisplaced: true);
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } });
-        using var whole = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = int.MaxValue } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } }).Open(file);
+        using var whole = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = int.MaxValue } }).Open(file);
 
         whole.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCodes.LimitObjectStreamDecodes);
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(
@@ -963,7 +962,7 @@ public class ReaderLimitsTests
         var file = CandidatesThroughALengthCutFile(candidates, out var at);
         using var source = new OffsetCountingSource(file);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } };
-        using var document = PdfDocument.Open(source, options, ownsSource: false);
+        using var document = new PdfReader(options).Open(source, ownsSource: false);
 
         // Object 61 is read from the end of the line before its header, and is a candidate itself.
         source.Reads.GetValueOrDefault(at - 1).Should().Be(1, "object 61 is read once a walk");
@@ -997,7 +996,7 @@ public class ReaderLimitsTests
         var at = OffsetOf(file, through == "object stream length" ? "\n60 0 obj" : "\n61 0 obj");
         using var source = new OffsetCountingSource(file);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 }, ThrowOnLimit = true };
-        var opening = () => PdfDocument.Open(source, options, ownsSource: false);
+        var opening = () => new PdfReader(options).Open(source, ownsSource: false);
 
         opening.Should().Throw<PdfLimitExceededException>().Which.Code.Should().Be(PdfDiagnosticCodes.LimitObjectStreamDecodes);
         source.Reads.GetValueOrDefault(at).Should().Be(1, "the object is read once a walk");
@@ -1018,7 +1017,7 @@ public class ReaderLimitsTests
         var at = OffsetOf(file, through == "type" ? "\n61 0 obj" : "\n60 0 obj");
         using var source = new OffsetCountingSource(file);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 }, ThrowOnLimit = true };
-        using var document = PdfDocument.Open(source, options, ownsSource: false);
+        using var document = new PdfReader(options).Open(source, ownsSource: false);
         var reading = () => document.GetObject(new PdfObjectId(61));
         PdfLimitExceededException first, again;
         int readInWalk;
@@ -1067,7 +1066,7 @@ public class ReaderLimitsTests
         // threw through.
         var file = CandidatesThroughALengthCutFile(1, out _, rootIsCatalog: true);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 }, ThrowOnLimit = true };
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
         var thrown = new List<(int Number, PdfLimitExceededException Exception)>();
         var again = new List<PdfLimitExceededException>();
         document.Reader.BeginWalk("validation");
@@ -1109,7 +1108,7 @@ public class ReaderLimitsTests
         // and keeps its own exception. Once both end, no page is one a guard cut, and each reads whole (#181).
         var file = HostileInputTests.AlternatingPages(16, 17 * 1024 * 1024, "<< /Type /Page /Parent 2 0 R >>");
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 }, ThrowOnLimit = throwOnLimit };
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         var first = Walk(document, 20);
         var second = Walk(document, 28);
@@ -1177,7 +1176,7 @@ public class ReaderLimitsTests
         // most: what it weighs starts from its own first decodings, and it leaves pages 24 and 26 unread, as a walk with
         // nothing decoded before it does (#181).
         var file = HostileInputTests.AlternatingPages(16, 17 * 1024 * 1024, "<< /Type /Page /Parent 2 0 R >>");
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } }).Open(file);
         var cut = new List<int>();
         document.GetObject(new PdfObjectId(34)).Should().BeOfType<PdfDictionary>();
         document.GetObject(new PdfObjectId(35)).Should().BeOfType<PdfDictionary>();
@@ -1209,7 +1208,7 @@ public class ReaderLimitsTests
         // 61, which it holds, reads as null, one the guard cut while the walk lasts. Once it ends, 61 reads whole, and is no
         // object a guard cut (#181).
         var file = DecodedThroughACutValueFile("parameters", 1, catalogCut: false, out _, rootIsCatalog: true);
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } }).Open(file);
         PdfObject member;
         bool cut;
         document.Reader.BeginWalk("validation");
@@ -1257,7 +1256,7 @@ public class ReaderLimitsTests
         rows[240] = (1, direct + 1, 0);
         file.CompressedCrossReferenceStream(251, 252, number => rows.TryGetValue(number, out var row) ? row : (0, 0, 0), "/Root 1 0 R");
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 }, ObjectCacheCapacity = 64 };
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
 
         document.Reader.CatalogFoundAs.Should().Be(100);
         var report = new PdfValidator().Validate(document);
@@ -1288,7 +1287,7 @@ public class ReaderLimitsTests
         var bytes = file.Bytes;
         using var source = new OffsetCountingSource(bytes);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 }, ThrowOnLimit = true };
-        var opening = () => PdfDocument.Open(source, options, ownsSource: false);
+        var opening = () => new PdfReader(options).Open(source, ownsSource: false);
 
         opening.Should().Throw<PdfLimitExceededException>().Which.Code.Should().Be(PdfDiagnosticCodes.LimitObjectStreamDecodes);
 
@@ -1323,7 +1322,7 @@ public class ReaderLimitsTests
         // stream 5 decoded for 64 already (#181).
         var file = SearchCutFile(shape);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1, MaxObjectLength = 1024 } };
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         document.WasRepaired.Should().Be(shape.EndsWith("a candidate that rebuilds the index", StringComparison.Ordinal));
         document.Reader.CatalogFoundAs.Should().Be(shape switch { "a candidate that rebuilds the index" => 70, "no catalog, a candidate that rebuilds the index" => 0, _ => 58 });
@@ -1346,7 +1345,7 @@ public class ReaderLimitsTests
             ThrowOnLimit = true,
             Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1, MaxObjectLength = 1024 },
         };
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
         document.Reader.CatalogFoundAs.Should().Be(0);
 
         ReadPastGuard(document, 5000).Should().NotBeNull();
@@ -1406,7 +1405,7 @@ public class ReaderLimitsTests
             ThrowOnLimit = true,
             Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1, MaxObjectLength = 1024 },
         };
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
         document.Reader.CatalogFoundAs.Should().Be(0);
 
         ReadPastGuard(document, 5000).Should().NotBeNull();
@@ -1469,7 +1468,7 @@ public class ReaderLimitsTests
         // and takes it (#181).
         var file = ObjectStreamDecodedAgainAsItIsTakenInFile();
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } };
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         document.WasRepaired.Should().BeTrue();
         document.Reader.CatalogFoundAs.Should().Be(24);
@@ -1515,7 +1514,7 @@ public class ReaderLimitsTests
         var (file, candidate) = SearchWithinASearchFile();
         using var source = new OffsetCountingSource(file);
         var options = new PdfReaderOptions { ObjectCacheCapacity = 64, Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } };
-        using var document = PdfDocument.Open(source, options, ownsSource: false);
+        using var document = new PdfReader(options).Open(source, ownsSource: false);
 
         document.WasRepaired.Should().BeTrue();
         document.Reader.CatalogFoundAs.Should().Be(0);
@@ -1583,7 +1582,7 @@ public class ReaderLimitsTests
 
         rows[50] = (1, file.Object(50, "<< /Type /Catalog /Pages 2 0 R /Length 60 0 R >>\nstream\nabc\nendstream"), 0);
         file.CompressedCrossReferenceStream(61, 62, number => rows.TryGetValue(number, out var row) ? row : (0, 0, 0), "/Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } }).Open(file.Bytes);
 
         document.Reader.CatalogFoundAs.Should().Be(50);
         document.Reader.CatalogCandidateCut.Should().BeTrue();
@@ -1599,7 +1598,7 @@ public class ReaderLimitsTests
         var file = SearchCutFile("none");
         using var source = new OffsetCountingSource(file);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 }, ThrowOnLimit = true };
-        var opening = () => PdfDocument.Open(source, options, ownsSource: false);
+        var opening = () => new PdfReader(options).Open(source, ownsSource: false);
 
         opening.Should().Throw<PdfLimitExceededException>().Which.Code.Should().Be(PdfDiagnosticCodes.LimitObjectStreamDecodes);
 
@@ -1676,7 +1675,7 @@ public class ReaderLimitsTests
         // comes before most of them in its order: 199, read, rebuilds the index, and the search ends (#181).
         var file = SearchCutFileWithAStreamNumberedLast();
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } };
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         document.WasRepaired.Should().BeTrue();
     }
@@ -1752,7 +1751,7 @@ public class ReaderLimitsTests
         // once, as much as it may; a search for a catalog runs within it, as one a rebuild sets off would, and ends. The
         // validation goes on as it was: page 24 reads as null, the guard's cut, which its report says of the validation (#181).
         var file = HostileInputTests.AlternatingPages(8, 17 * 1024 * 1024, "<< /Type /Page /Parent 2 0 R >>");
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } }).Open(file);
         PdfObject page;
         document.Reader.BeginWalk("validation");
 
@@ -1785,7 +1784,7 @@ public class ReaderLimitsTests
         // again within the walk, is the one the cache kept (#181).
         var file = HostileInputTests.AlternatingPages(80, 17 * 1024 * 1024, "<< /Type /Page /Parent 2 0 R >>");
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 }, ObjectCacheCapacity = 64 };
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
         var cut = new List<int>();
         PdfObject again;
         document.Reader.BeginWalk("validation");
@@ -1821,7 +1820,7 @@ public class ReaderLimitsTests
         // after it, they fill the cache again, and a walk that reads nothing lets go of none of them (#181).
         var file = StreamsThroughALengthCutFile(70);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 }, ObjectCacheCapacity = 64 };
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
         document.Reader.BeginWalk("validation");
 
         try
@@ -1884,7 +1883,7 @@ public class ReaderLimitsTests
         // cut inside its keyword, before its first entry, which its report says rather than claim entries read (#289); a
         // cross-reference stream, inside its object's header, which its report says rather than name a dictionary.
         var @case = Case.For(guard);
-        using var document = PdfDocument.Open(@case.File, new PdfReaderOptions { Limits = With(@case.Reached, @case.LimitName, 1) });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = With(@case.Reached, @case.LimitName, 1) }).Open(@case.File);
 
         if (document.GetObject(new PdfObjectId(3)) is PdfStream stream)
         {
@@ -1900,7 +1899,7 @@ public class ReaderLimitsTests
     public void Raising_a_guard_reads_the_document_whole(string guard)
     {
         var @case = Case.For(guard);
-        using var document = PdfDocument.Open(@case.File, new PdfReaderOptions { Limits = @case.Raised });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = @case.Raised }).Open(@case.File);
 
         @case.Read(document).Should().Be(@case.Whole);
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(
@@ -1919,7 +1918,7 @@ public class ReaderLimitsTests
         {
             var reading = () =>
             {
-                document = PdfDocument.Open(@case.File, options);
+                document = new PdfReader(options).Open(@case.File);
                 @case.Read(document);
             };
 
@@ -1956,7 +1955,7 @@ public class ReaderLimitsTests
 
         static string Outcome(byte[] file, PdfReaderLimits limits)
         {
-            using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+            using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
             var page = document.GetObject(new PdfObjectId(3)) is PdfDictionary ? "page" : "null";
             var findings = new PdfValidator().Validate(document).Findings
                 .Where(finding => finding.RuleId != PdfValidationRuleIds.PageTreeResourcesMissing)
@@ -1969,7 +1968,7 @@ public class ReaderLimitsTests
     public void A_stream_decoded_without_diagnostics_reports_the_bound_to_its_document()
     {
         var @case = Case.For("decoded stream");
-        using var document = PdfDocument.Open(@case.File, new PdfReaderOptions { Limits = @case.Reached });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = @case.Reached }).Open(@case.File);
 
         // Opening decodes nothing: the stream carries its document's guards until it is decoded.
         document.Diagnostics.Should().BeEmpty();
@@ -1996,7 +1995,7 @@ public class ReaderLimitsTests
         written.Table(4, rows, "/Size 4 /Root 1 0 R");
         var file = written.Bytes;
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxStreamLength = 10 * 1024 } };
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
         var stream = document.GetObject(new PdfObjectId(3)).AsStream().Required();
 
         stream.GetRawBytes().Length.Should().Be(10 * 1024);
@@ -2035,7 +2034,7 @@ public class ReaderLimitsTests
             .Stream(3, filter, new string('4', 50_000))
             .BuildClassic(rootNumber: 1);
         var limits = PdfReaderLimits.Default with { MaxStreamLength = 10 * 1024, MaxDecodedStreamLength = 1024 };
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
         var stream = document.GetObject(new PdfObjectId(3)).AsStream().Required();
 
         var decoded = stream.Decode(document.Diagnostics);
@@ -2055,7 +2054,7 @@ public class ReaderLimitsTests
         // a bound of 1 MB, a megabyte is read and the guard reported; under no bound the guard's ceiling is the array's.
         using var source = SparseSource.Huge(declared);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxStreamLength = 1024 * 1024 } };
-        using var document = PdfDocument.Open(source, options, ownsSource: false);
+        using var document = new PdfReader(options).Open(source, ownsSource: false);
         var stream = document.GetObject(new PdfObjectId(3)).AsStream().Required();
 
         stream.RawLength.Should().Be((int)declared);
@@ -2063,7 +2062,7 @@ public class ReaderLimitsTests
         stream.Decode(document.Diagnostics).Length.Should().Be(1024 * 1024);
         document.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCodes.LimitStreamLength);
 
-        using var throwing = PdfDocument.Open(source, options with { ThrowOnLimit = true }, ownsSource: false);
+        using var throwing = new PdfReader(options with { ThrowOnLimit = true }).Open(source, ownsSource: false);
         var reading = () => throwing.GetObject(new PdfObjectId(3)).AsStream().Required().GetRawBytes();
         reading.Should().Throw<PdfLimitExceededException>().Which.LimitName.Should().Be(nameof(PdfReaderLimits.MaxStreamLength));
     }
@@ -2080,13 +2079,13 @@ public class ReaderLimitsTests
         var file = builder.BuildClassic(rootNumber: 1);
         var limits = PdfReaderLimits.Default with { MaxObjectLength = 4096 };
 
-        using (var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits, ObjectCacheCapacity = 64 }))
+        using (var document = new PdfReader(new PdfReaderOptions { Limits = limits, ObjectCacheCapacity = 64 }).Open(file))
         {
             ReadTwiceAcrossTheCache(document);
             document.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCodes.LimitObject).Should().ContainSingle();
         }
 
-        using var strict = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits, ObjectCacheCapacity = 64, ThrowOnLimit = true });
+        using var strict = new PdfReader(new PdfReaderOptions { Limits = limits, ObjectCacheCapacity = 64, ThrowOnLimit = true }).Open(file);
 
         for (var attempt = 0; attempt < 2; attempt++)
         {
@@ -2127,7 +2126,7 @@ public class ReaderLimitsTests
             ThrowOnLimit = true,
         };
 
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
         var rebuilding = () => document.GetObject(new PdfObjectId(13));
 
         rebuilding.Should().Throw<PdfLimitExceededException>().Which.LimitName.Should().Be("MaxDecodedStreamLength");
@@ -2155,7 +2154,7 @@ public class ReaderLimitsTests
             ThrowOnLimit = true,
         };
 
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
         var rebuilding = () => document.GetObject(new PdfObjectId(99));
 
         rebuilding.Should().Throw<PdfLimitExceededException>().Which.LimitName.Should().Be("MaxObjectLength");
@@ -2179,12 +2178,12 @@ public class ReaderLimitsTests
             .BuildClassic(rootNumber: 1, includeXRef: false);
         var limits = PdfReaderLimits.Default with { MaxObjectLength = 4096 };
 
-        var opening = () => PdfDocument.Open(file, new PdfReaderOptions { Limits = limits, ThrowOnLimit = true });
+        var opening = () => new PdfReader(new PdfReaderOptions { Limits = limits, ThrowOnLimit = true }).Open(file);
 
         var thrown = opening.Should().Throw<PdfLimitExceededException>().Which;
         thrown.LimitName.Should().Be(nameof(PdfReaderLimits.MaxObjectLength));
         thrown.Message.Should().StartWith("Object 1, at byte 4 of object stream 10's decoded data, runs past 4 KB;");
-        using var tolerant = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var tolerant = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
         tolerant.WasRepaired.Should().BeTrue();
         tolerant.GetObject(new PdfObjectId(13)).AsText().Should().Be("found");
         tolerant.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitObject)
@@ -2198,7 +2197,7 @@ public class ReaderLimitsTests
         // are indexed, in the file's order, and read; the rest read as null; the header of the fifty-first is reported.
         var file = Numbered(100).BuildClassic(rootNumber: 1, includeXRef: false);
 
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 50 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 50 } }).Open(file);
 
         document.WasRepaired.Should().BeTrue();
         document.ObjectCount.Should().Be(50);
@@ -2218,7 +2217,7 @@ public class ReaderLimitsTests
         var written = Numbered(100).BuildClassic(rootNumber: 1, includeXRef: false);
         byte[] file = [.. written, .. "5 0 obj\n(newest)\nendobj\n101 0 obj\n(no room)\nendobj\n"u8];
 
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 50 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 50 } }).Open(file);
 
         document.GetObject(new PdfObjectId(5)).AsText().Should().Be("newest");
         document.GetObject(new PdfObjectId(101)).Should().BeSameAs(PdfNull.Instance);
@@ -2246,7 +2245,7 @@ public class ReaderLimitsTests
         var (file, _, _) = Build(dataStarts, runStart);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = 16 } };
 
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         document.GetObject(new PdfObjectId(77)).Should().BeSameAs(PdfNull.Instance);
         document.WasRepaired.Should().BeTrue();
@@ -2336,7 +2335,7 @@ public class ReaderLimitsTests
         pdf.Table(31, rows, "/Size 31 /Root 1 0 R");
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = 16 } };
 
-        using var document = PdfDocument.Open(pdf.Bytes, options);
+        using var document = new PdfReader(options).Open(pdf.Bytes);
 
         document.GetObject(new PdfObjectId(77)).Should().BeSameAs(PdfNull.Instance);
         document.GetObject(new PdfObjectId(30)).AsStream().Required().GetRawBytes().Length.Should().Be(24);
@@ -2374,7 +2373,7 @@ public class ReaderLimitsTests
             new string(' ', 70) + "endstream endobj 31 0 obj (real) endobj\n");
         pdf.Table(31, rows, "/Size 31 /Root 1 0 R /Prev 1 0 R");
         var file = pdf.Bytes;
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var memo = document.Reader.GetScanMemo();
         var reportedBefore = document.Diagnostics.Contains(PdfDiagnosticCodes.LimitRebuildReads);
@@ -2436,8 +2435,8 @@ public class ReaderLimitsTests
             ? Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(file.Bytes).Replace("startxref\n", "startxref\n1", StringComparison.Ordinal))
             : file.Bytes;
         var limits = rebuiltBy == "a guard" ? PdfReaderLimits.Default with { MaxXRefSectionLength = 16 } : PdfReaderLimits.Default;
-        using var document = PdfDocument.Open(
-            bytes, new PdfReaderOptions { Limits = objectGuard > 0 ? limits with { MaxObjectLength = objectGuard } : limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = objectGuard > 0 ? limits with { MaxObjectLength = objectGuard } : limits }).Open(
+            bytes);
 
         var five = document.GetObject(new PdfObjectId(5));
         var read = (five is PdfStream { Dictionary: var dictionary } ? dictionary : five.AsDictionary().Required()).GetRaw(PdfName.Get(key));
@@ -2508,7 +2507,7 @@ public class ReaderLimitsTests
         }
 
         var file = Encoding.Latin1.GetBytes(text);
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxRebuildReadPasses = passes } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxRebuildReadPasses = passes } }).Open(file);
 
         var findings = new PdfValidator().Validate(document).Findings;
         var reports = document.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCodes.LimitRebuildReads);
@@ -2604,7 +2603,7 @@ public class ReaderLimitsTests
         using var source = new ShortCountSource(
             Encoding.Latin1.GetBytes(text.ToString()), (offset, held) => shortRead && offset == dataStart ? Math.Min(held, 1000) : held);
         using var document = await Task.Run(
-            () => PdfDocument.Open(source, options: null, ownsSource: false), TestContext.Current.CancellationToken);
+            () => new PdfReader().Open(source, ownsSource: false), TestContext.Current.CancellationToken);
 
         document.WasRepaired.Should().BeTrue();
         document.Diagnostics.Contains(PdfDiagnosticCodes.LimitRebuildReads).Should().BeTrue();
@@ -2614,8 +2613,8 @@ public class ReaderLimitsTests
         // The source that gives one read short ends the data only for that read, which the scan without the guard never asks.
         if (!shortRead)
         {
-            using var unbounded = PdfDocument.Open(
-                Encoding.Latin1.GetBytes(text.ToString()), new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxRebuildReadPasses = 64 } });
+            using var unbounded = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxRebuildReadPasses = 64 } }).Open(
+                Encoding.Latin1.GetBytes(text.ToString()));
             unbounded.Diagnostics.Contains(PdfDiagnosticCodes.LimitRebuildReads).Should().BeFalse();
             unbounded.Reader.GetPresence(77).Should().Be(presence == "Unindexed" ? ObjectPresence.Defined : ObjectPresence.Missing);
         }
@@ -2633,8 +2632,8 @@ public class ReaderLimitsTests
         // places object 31, and the rebuilt index lacks it for the guard's reasons: whether the file holds it is unknown, not
         // a reading the reader gave up on, and its row is not judged. Raised, the guard reads object 31, three bytes before
         // its row.
-        using var document = PdfDocument.Open(
-            SpelledStreamsUnderShiftedRows(), new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxRebuildReadPasses = passes } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxRebuildReadPasses = passes } }).Open(
+            SpelledStreamsUnderShiftedRows());
 
         var findings = new PdfValidator().Validate(document).Findings;
 
@@ -2650,7 +2649,7 @@ public class ReaderLimitsTests
         // searches near its row, from the scan's memo, whose scan reaches MaxRebuildReadPasses where the data of stream 24
         // holds stream 25's header; the catalog is found there, and no rebuild follows. The memo reports nothing, and the
         // chain's index is not one a guard stopped short: an object it does not number is missing (#361).
-        using var document = PdfDocument.Open(SpelledStreamsUnderShiftedRows());
+        using var document = new PdfReader().Open(SpelledStreamsUnderShiftedRows());
 
         var catalog = document.GetObject(new PdfObjectId(1));
 
@@ -2675,8 +2674,8 @@ public class ReaderLimitsTests
         // opened to throw on one is told each time it asks, as where the index filled, where the guard was reported: at the
         // first stream the guard left unread, whether its data holds a header, or stream 25's is spoiled and object 30's
         // data, further on, is the first to hold one.
-        using var document = PdfDocument.Open(
-            SpelledStreamsUnderShiftedRows(firstStreamHoldsHeader), new PdfReaderOptions { ThrowOnLimit = true });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnLimit = true }).Open(
+            SpelledStreamsUnderShiftedRows(firstStreamHoldsHeader));
         var first = () => document.GetObject(new PdfObjectId(31));
         var again = () => document.GetObject(new PdfObjectId(number));
 
@@ -2729,7 +2728,7 @@ public class ReaderLimitsTests
         }
 
         var file = Encoding.Latin1.GetBytes(text.Append('p', (Spelled * spent) + shortOfTheBound - text.Length - 1).Append('\n').ToString());
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxRebuildReadPasses = 1 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxRebuildReadPasses = 1 } }).Open(file);
 
         file.Length.Should().Be((Spelled * spent) + shortOfTheBound);
         document.WasRepaired.Should().BeTrue();
@@ -2763,7 +2762,7 @@ public class ReaderLimitsTests
         var file = MissedLengths(misses, named: named, marked: marked);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxRebuildReadPasses = 1 }, ThrowOnLimit = throwOnLimit };
 
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         document.WasRepaired.Should().BeTrue();
         document.Diagnostics.Select(entry => entry.Code).Should().NotContain(PdfDiagnosticCodes.LimitRebuildReads);
@@ -2783,7 +2782,7 @@ public class ReaderLimitsTests
         // data as the bytes give it, object 77 taken there (#363).
         var file = MissedLengths(4, farther ? "past the comment lines after it" : "right after it");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.WasRepaired.Should().BeTrue();
         document.Reader.GetPresence(77).Should().Be(farther ? ObjectPresence.Defined : ObjectPresence.Missing);
@@ -2811,7 +2810,7 @@ public class ReaderLimitsTests
         // 130 bytes of padding, the searches read exactly the bound before object 21 is read, with 131 a byte short of it.
         var file = MissedLengths(4, where, prefix: 25, padding: padding, confirmedFirst: confirmedFirst);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         file.Length.Should().Be((confirmedFirst ? 66_276 : where == "before it" ? 66_136 : 66_218) + padding);
         document.WasRepaired.Should().BeTrue();
@@ -2836,7 +2835,7 @@ public class ReaderLimitsTests
         var marker = OffsetOf(file, "%%EOF\nendstream") + "%%EOF".Length;
         using var source = new ShortCountSource(file, (offset, held) => cut && offset == 0 && held == file.Length ? marker : held);
 
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
 
         file.Length.Should().Be(66_136 + AttachedBeforeLength.Length + padding);
         source.ShortReads.Should().Be(cut ? 1 : 0);
@@ -2860,7 +2859,7 @@ public class ReaderLimitsTests
         text = text.Replace("31 0 obj (real) endobj\n", "31 0 obj (real) endobj\n32 0 obj\n" + length + "\nendobj\n", StringComparison.Ordinal);
         var file = Encoding.Latin1.GetBytes(text);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.GetObject(new PdfObjectId(31)).AsText().Should().Be("real");
         document.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCodes.LimitRebuildReads).Select(entry => entry.Position)
@@ -2897,7 +2896,7 @@ public class ReaderLimitsTests
         var file = pdf.Bytes;
         using var source = new StrictCountingSource(file);
 
-        using var document = PdfDocument.Open(source, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = 16 } }, ownsSource: false);
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = 16 } }).Open(source, ownsSource: false);
 
         document.WasRepaired.Should().BeTrue();
         document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitXRefSectionLength);
@@ -2963,7 +2962,7 @@ public class ReaderLimitsTests
 
         foreach (var lengthNote in new[] { string.Empty, LengthNote })
         {
-            using var document = PdfDocument.Open(Write(lengthNote), options);
+            using var document = new PdfReader(options).Open(Write(lengthNote));
 
             document.GetObject(new PdfObjectId(13)).AsText().Should().Be("real");
             document.GetObject(new PdfObjectId(12)).AsText().Should().Be("early");
@@ -3061,7 +3060,7 @@ public class ReaderLimitsTests
 
         foreach (var lengthNote in new[] { string.Empty, LengthNote })
         {
-            using var document = PdfDocument.Open(Write(lengthNote), options);
+            using var document = new PdfReader(options).Open(Write(lengthNote));
 
             document.GetObject(new PdfObjectId(13)).AsText().Should().Be("real");
             document.GetObject(new PdfObjectId(12)).AsText().Should().Be("early");
@@ -3177,7 +3176,7 @@ public class ReaderLimitsTests
 
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = 16 } };
 
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(written), options);
+        using var document = new PdfReader(options).Open(Encoding.Latin1.GetBytes(written));
 
         var memo = document.Reader.GetScanMemo();
         document.IsEncrypted.Should().BeFalse();
@@ -3284,7 +3283,7 @@ public class ReaderLimitsTests
         pdf.Table(40, rows, trailer);
         var file = older ? pdf.Bytes : Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(pdf.Bytes).Replace("LLLL", newData.Length.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal));
 
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = 16 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = 16 } }).Open(file);
 
         document.WasRepaired.Should().BeTrue();
         document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitXRefSectionLength);
@@ -3418,8 +3417,8 @@ public class ReaderLimitsTests
         pdf.Table(30, rows, trailer);
         var file = Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(pdf.Bytes).Replace("LLLLLLLLLL", length.ToString("D10", CultureInfo.InvariantCulture), StringComparison.Ordinal));
 
-        using var intact = PdfDocument.Open(file);
-        using var rebuilt = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = 16 } });
+        using var intact = new PdfReader().Open(file);
+        using var rebuilt = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = 16 } }).Open(file);
 
         intact.WasRepaired.Should().BeFalse();
         rebuilt.WasRepaired.Should().BeTrue();
@@ -3486,10 +3485,10 @@ public class ReaderLimitsTests
             _ => Attached(shape),
         };
 
-        using var intact = PdfDocument.Open(file);
+        using var intact = new PdfReader().Open(file);
         using var rebuilt = damage == "a guard"
-            ? PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = 16 } })
-            : PdfDocument.Open(StartXRefMoved(file, 7));
+            ? new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = 16 } }).Open(file)
+            : new PdfReader().Open(StartXRefMoved(file, 7));
 
         rebuilt.WasRepaired.Should().BeTrue();
         rebuilt.Diagnostics.Any(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitXRefSectionLength).Should().Be(damage == "a guard");
@@ -3702,7 +3701,7 @@ public class ReaderLimitsTests
             .Append(CultureInfo.InvariantCulture, $"endstream\nendobj\n91 0 obj\n{Data.Length}\nendobj\n");
         var file = Encoding.Latin1.GetBytes(text.Append("trailer\n<< /Root 1 0 R >>\n%%EOF\n").ToString());
 
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { ThrowOnLimit = true });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnLimit = true }).Open(file);
 
         document.WasRepaired.Should().BeTrue();
         document.Diagnostics.Select(entry => entry.Code).Should().NotContain(PdfDiagnosticCodes.LimitRebuildReads);
@@ -3765,7 +3764,7 @@ public class ReaderLimitsTests
             _ => text[..(int)xref] + "startxref\n0\n%%EOF\n",
         };
 
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text), new PdfReaderOptions { ThrowOnLimit = throwOnLimit });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnLimit = throwOnLimit }).Open(Encoding.Latin1.GetBytes(text));
 
         document.Diagnostics.Select(entry => entry.Code).Should().NotContain(PdfDiagnosticCodes.LimitRebuildReads);
         document.Reader.GetPresence(77).Should().Be(ObjectPresence.Missing);
@@ -3796,7 +3795,7 @@ public class ReaderLimitsTests
         byte[] file = [.. objects, .. Encoding.ASCII.GetBytes(table)];
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 50 }, ThrowOnLimit = true };
 
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
         var rebuilding = () => document.GetObject(new PdfObjectId(80));
 
         var thrown = rebuilding.Should().Throw<PdfLimitExceededException>().Which;
@@ -3851,7 +3850,7 @@ public class ReaderLimitsTests
             Limits = PdfReaderLimits.Default with { MaxIndexEntries = 12, MaxDecodedStreamLength = 4096 },
             ThrowOnLimit = true,
         };
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
 
         FluentActions.Invoking(() => document.GetObject(new PdfObjectId(7))).Should().Throw<PdfLimitExceededException>()
             .Which.LimitName.Should().Be(nameof(PdfReaderLimits.MaxIndexEntries));
@@ -3866,7 +3865,7 @@ public class ReaderLimitsTests
         // #164, #183: a rebuild would scan the whole file to refill an index already at its bound, and could add nothing.
         var @case = Case.For("index entries");
 
-        using var document = PdfDocument.Open(@case.File, new PdfReaderOptions { Limits = @case.Reached });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = @case.Reached }).Open(@case.File);
 
         document.GetObject(new PdfObjectId(250)).Should().BeSameAs(PdfNull.Instance);
         document.Reader.GetPresence(250).Should().Be(ObjectPresence.Unindexed, "whether the file holds it is unknown");
@@ -3882,7 +3881,7 @@ public class ReaderLimitsTests
         // because of the guard, which is no damage, and the document opens without a catalog until the guard is lifted.
         var @case = Case.For("section count");
 
-        using (var document = PdfDocument.Open(@case.File, new PdfReaderOptions { Limits = @case.Reached }))
+        using (var document = new PdfReader(new PdfReaderOptions { Limits = @case.Reached }).Open(@case.File))
         {
             document.Catalog.Should().BeNull();
             document.WasRepaired.Should().BeFalse();
@@ -3893,7 +3892,7 @@ public class ReaderLimitsTests
             findings.Should().Contain(PdfValidationRuleIds.XRefCheckedInPart).And.NotContain(PdfValidationRuleIds.FileRootInvalid);
         }
 
-        using var lifted = PdfDocument.Open(@case.File, new PdfReaderOptions { Limits = @case.Raised });
+        using var lifted = new PdfReader(new PdfReaderOptions { Limits = @case.Raised }).Open(@case.File);
         lifted.Catalog.Required().IsOfType(PdfName.Catalog).Should().BeTrue();
     }
 
@@ -3909,7 +3908,7 @@ public class ReaderLimitsTests
             .BuildWithXRefStream(rootNumber: 1, compressedObjects: [3]);
         var limits = PdfReaderLimits.Default with { MaxIndexEntries = 4 };
 
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
         document.GetObject(new PdfObjectId(3)).Should().BeSameAs(PdfNull.Instance);
         document.Reader.GetPresence(3).Should().Be(ObjectPresence.Unindexed);
@@ -3947,7 +3946,7 @@ public class ReaderLimitsTests
 
         var limits = PdfReaderLimits.Default with { MaxIndexEntries = 4 };
 
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text), new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(Encoding.Latin1.GetBytes(text));
 
         document.Reader.Structure.Sections.Should().HaveCount(2);
         document.Diagnostics.Select(entry => entry.Code).Should().NotContain(PdfDiagnosticCodes.LimitIndexEntries);
@@ -3991,7 +3990,7 @@ public class ReaderLimitsTests
         Append(string.Create(CultureInfo.InvariantCulture, $"\nendstream\nendobj\nstartxref\n{xref}\n%%EOF\n"));
         var limits = PdfReaderLimits.Default with { MaxIndexEntries = bound };
 
-        using var document = PdfDocument.Open(file.ToArray(), new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file.ToArray());
 
         document.WasRepaired.Should().Be(bound == 4);
         var findings = new PdfValidator().Validate(document).Findings;
@@ -4014,7 +4013,7 @@ public class ReaderLimitsTests
             .BuildWithXRefStream(rootNumber: 1, compressedObjects: [1, 3]);
         var limits = PdfReaderLimits.Default with { MaxIndexEntries = 4 };
 
-        using (var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits }))
+        using (var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file))
         {
             document.Catalog.Should().BeNull();
             document.WasRepaired.Should().BeFalse();
@@ -4027,7 +4026,7 @@ public class ReaderLimitsTests
             findings.Should().NotContain([PdfValidationRuleIds.FileRootInvalid, PdfValidationRuleIds.XRefObjectStreamBroken]);
         }
 
-        using var lifted = PdfDocument.Open(file);
+        using var lifted = new PdfReader().Open(file);
         lifted.Catalog.Required().IsOfType(PdfName.Catalog).Should().BeTrue();
     }
 
@@ -4039,7 +4038,7 @@ public class ReaderLimitsTests
         // them go, neither is reported again (#160).
         var file = LongMembers(out var starts);
         var options = new PdfReaderOptions { ObjectCacheCapacity = 64, Limits = PdfReaderLimits.Default with { MaxObjectLength = 4096 } };
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         for (var round = 0; round < 2; round++)
         {
@@ -4066,7 +4065,7 @@ public class ReaderLimitsTests
     {
         var file = LongMembers(out _);
         var options = new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxObjectLength = 4096 } };
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         for (var attempt = 0; attempt < 2; attempt++)
         {
@@ -4087,7 +4086,7 @@ public class ReaderLimitsTests
         file.Table(6, rows, "/Size 6 /Root 1 0 R");
         using var source = new OffsetCountingSource(file.Bytes);
         var options = new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } };
-        using var document = PdfDocument.Open(source, options, ownsSource: false);
+        using var document = new PdfReader(options).Open(source, ownsSource: false);
         var trailer = document.Trailer;
 
         var first = ReadPastGuard(document, 5);
@@ -4117,7 +4116,7 @@ public class ReaderLimitsTests
         file.Table(75, rows, "/Size 75 /Root 1 0 R");
         using var source = new OffsetCountingSource(file.Bytes);
         var options = new PdfReaderOptions { ThrowOnLimit = true, ObjectCacheCapacity = 64, Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } };
-        using var document = PdfDocument.Open(source, options, ownsSource: false);
+        using var document = new PdfReader(options).Open(source, ownsSource: false);
 
         var thrown = Enumerable.Range(10, 65).Select(number => ReadPastGuard(document, number)).ToList();
         var read = source.BytesRead;
@@ -4155,7 +4154,7 @@ public class ReaderLimitsTests
         file.CompressedCrossReferenceStream(300, 301, number => rows.TryGetValue(number, out var row) ? row : (0, 0, 0), "/Root 1 0 R");
         using var source = new OffsetCountingSource(file.Bytes);
         var options = new PdfReaderOptions { ThrowOnLimit = true, ObjectCacheCapacity = 64, Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 4096 } };
-        using var document = PdfDocument.Open(source, options, ownsSource: false);
+        using var document = new PdfReader(options).Open(source, ownsSource: false);
 
         var thrown = Enumerable.Range(0, 65).Select(k => ReadPastGuard(document, 100 + (2 * k))).ToList();
         var read = source.BytesRead;
@@ -4209,7 +4208,7 @@ public class ReaderLimitsTests
             ObjectCacheCapacity = 64,
             Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 4096, MaxObjectLength = 1024 },
         };
-        using var document = PdfDocument.Open(source, options, ownsSource: false);
+        using var document = new PdfReader(options).Open(source, ownsSource: false);
 
         var thrown = ReadPastGuard(document, 11);
 
@@ -4242,7 +4241,7 @@ public class ReaderLimitsTests
             .WithObject(2, Pages)
             .WithObject(3, new string('[', levels) + new string(']', levels))
             .BuildClassic(rootNumber: 1);
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Unbounded, ThrowOnLimit = true });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Unbounded, ThrowOnLimit = true }).Open(file);
 
         Depth(document.GetObject(new PdfObjectId(3))).Should().Be(levels);
 
@@ -4272,7 +4271,7 @@ public class ReaderLimitsTests
             _ => HostileInputTests.ObjectStreamsTakingTheirFilterFromTheNext(60),
         };
         var limits = PdfReaderLimits.Default with { MaxNestingDepth = 1000, MaxNestedLoads = 1000 };
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
         var small = Stacks.Run(Stacks.Small, () => ObjectRuleTests.NearTheProbe(32, () => Read(document, nesting)));
         var large = Stacks.Run(Stacks.Large, () => Read(document, nesting));
@@ -4327,7 +4326,7 @@ public class ReaderLimitsTests
             [4] = (2, 10, 1),
         };
         file.CrossReferenceStream(20, 21, rows, "/Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxNestingDepth = bound } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxNestingDepth = bound } }).Open(file.Bytes);
 
         Depth(document.GetObject(new PdfObjectId(3))).Should().Be(read);
 
@@ -4358,7 +4357,7 @@ public class ReaderLimitsTests
             DiagnosticCapacity = capacity,
             Limits = PdfReaderLimits.Default with { MaxNestingDepth = 3, MaxObjectLength = 1024 },
         };
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
 
         document.GetObject(new PdfObjectId(3));
 
@@ -4377,7 +4376,7 @@ public class ReaderLimitsTests
         const string Remedy = " reads as null, and what it holds is not read. Raise PdfReaderLimits.MaxNestingDepth to read past it.";
         var first = OffsetOf(file, "[[[[0") + 2;
 
-        using (var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits }))
+        using (var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file))
         {
             Depth(document.GetObject(new PdfObjectId(3))).Should().Be(3);
 
@@ -4386,7 +4385,7 @@ public class ReaderLimitsTests
                 new PdfDiagnostic(PdfDiagnosticSeverity.Warning, PdfDiagnosticCodes.LimitNestingDepth, "A dictionary nested inside 3 others" + Remedy, OffsetOf(file, "<< /A 1")));
         }
 
-        using var throwing = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits, ThrowOnLimit = true });
+        using var throwing = new PdfReader(new PdfReaderOptions { Limits = limits, ThrowOnLimit = true }).Open(file);
         var reading = () => throwing.GetObject(new PdfObjectId(3));
 
         var thrown = reading.Should().Throw<PdfLimitExceededException>().Which;
@@ -4417,7 +4416,7 @@ public class ReaderLimitsTests
 
         for (var taken = 96 * 1024; taken < 160 * 1024; taken += 128)
         {
-            using var document = PdfDocument.Open(file.Bytes);
+            using var document = new PdfReader().Open(file.Bytes);
 
             Stacks.Run(Stacks.Small, () => Beneath(taken, () => document.GetObject(new PdfObjectId(3))));
 
@@ -4446,7 +4445,7 @@ public class ReaderLimitsTests
         // and the decodings it leaves for that read alone. Read again on a large thread, 3 reads whole (#163, #397).
         var file = HostileInputTests.ObjectStreamsTakingTheirFilterFromTheNext(60);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxNestingDepth = 1000, MaxNestedLoads = 1000 }, ThrowOnLimit = true };
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         var small = Stacks.Run(Stacks.Small, () => ReadPastGuard(document, 3));
         var large = Stacks.Run(Stacks.Large, () => string.Create(CultureInfo.InvariantCulture, $"{document.GetObject(new PdfObjectId(3))}"));
@@ -4482,7 +4481,7 @@ public class ReaderLimitsTests
 
         for (var taken = 64 * 1024; taken < 160 * 1024; taken += 128)
         {
-            using var document = PdfDocument.Open(file.Bytes);
+            using var document = new PdfReader().Open(file.Bytes);
 
             Stacks.Run(Stacks.Small, () => Beneath(taken, () => document.GetObject(new PdfObjectId(3))));
 
@@ -4523,7 +4522,7 @@ public class ReaderLimitsTests
 
         for (var taken = 96 * 1024; taken < 160 * 1024; taken += 128)
         {
-            using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { ThrowOnLimit = true });
+            using var document = new PdfReader(new PdfReaderOptions { ThrowOnLimit = true }).Open(file.Bytes);
 
             var (code, length) = Stacks.Run(Stacks.Small, () => Beneath(taken, () => DecodedLength(document)));
 
@@ -4588,7 +4587,7 @@ public class ReaderLimitsTests
         rows[101] = rows[9] + 600;
         file.Table(401, rows, "/Size 401 /Root 1 0 R");
         var limits = PdfReaderLimits.Default with { MaxNestingDepth = 1000, MaxNestedLoads = 1000 };
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = limits, ThrowOnLimit = true });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits, ThrowOnLimit = true }).Open(file.Bytes);
 
         var code = Stacks.Run(Stacks.Small, () => ReadPastGuard(document, 100)?.Code);
 
@@ -4613,7 +4612,7 @@ public class ReaderLimitsTests
             "the loads' nesting" => (HostileInputTests.ObjectStreamsTakingTheirFilterFromTheNext(70), PdfReaderLimits.Default, PdfDiagnosticCodes.LimitNestedLoads),
             _ => (HostileInputTests.ObjectStreamsTakingTheirFilterFromTheNext(63, 2 * 1024 * 1024), PdfReaderLimits.Default with { MaxDecodedStreamLength = 1024 * 1024 }, PdfDiagnosticCodes.LimitDecodedStream),
         };
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits, ThrowOnLimit = true });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits, ThrowOnLimit = true }).Open(file);
 
         var thrown = Stacks.Run(stack, () =>
         {
@@ -4645,13 +4644,13 @@ public class ReaderLimitsTests
         var bytes = IndexGiving(where, new string('[', levels) + new string(']', levels));
         var limits = PdfReaderLimits.Default with { MaxNestingDepth = bound };
 
-        using (var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = limits }))
+        using (var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(bytes))
         {
             string.Create(CultureInfo.InvariantCulture, $"{document.GetObject(new PdfObjectId(3))}").Should().Be("\"three\"");
             document.Diagnostics.Select(entry => entry.Code).Should().Equal(levels > bound ? [PdfDiagnosticCodes.LimitNestingDepth] : []);
         }
 
-        var opening = () => PdfDocument.Open(bytes, new PdfReaderOptions { Limits = limits, ThrowOnLimit = true }).Dispose();
+        var opening = () => new PdfReader(new PdfReaderOptions { Limits = limits, ThrowOnLimit = true }).Open(bytes).Dispose();
 
         if (levels > bound)
         {
@@ -4708,7 +4707,7 @@ public class ReaderLimitsTests
 
         table.Append(CultureInfo.InvariantCulture, $"trailer\n<< /Size {5 + count} /Root 1 0 R /Prev {first} /Deep {new string('[', 129)}{new string(']', 129)} >>\nstartxref\n{xref}\n%%EOF\n");
         file.Raw(table.ToString());
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         string.Create(CultureInfo.InvariantCulture, $"{document.GetObject(new PdfObjectId(3))}").Should().Be("\"three\"");
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCodes.LimitNestingDepth);
@@ -4750,7 +4749,7 @@ public class ReaderLimitsTests
 
         string Read(bool throwOnLimit)
         {
-            using var document = PdfDocument.Open(bytes, new PdfReaderOptions { ThrowOnLimit = throwOnLimit });
+            using var document = new PdfReader(new PdfReaderOptions { ThrowOnLimit = throwOnLimit }).Open(bytes);
             return string.Create(CultureInfo.InvariantCulture, $"{document.GetObject(new PdfObjectId(3))}");
         }
 
@@ -4797,7 +4796,7 @@ public class ReaderLimitsTests
 
         PdfLimitExceededException Thrown(int capacity)
         {
-            using var document = PdfDocument.Open(bytes, new PdfReaderOptions { ThrowOnLimit = true, DiagnosticCapacity = capacity });
+            using var document = new PdfReader(new PdfReaderOptions { ThrowOnLimit = true, DiagnosticCapacity = capacity }).Open(bytes);
             var thrown = ReadPastGuard(document, 3);
             document.Diagnostics.Contains(PdfDiagnosticCodes.LimitNestingDepth).Should().BeFalse("the cut is thrown, not reported");
             return thrown!;
@@ -4816,14 +4815,14 @@ public class ReaderLimitsTests
         var bytes = file.Bytes;
         bytes[OffsetOf(bytes, "\nxref") + 4] = (byte)'g';
 
-        using (var document = PdfDocument.Open(bytes))
+        using (var document = new PdfReader().Open(bytes))
         {
             string.Create(CultureInfo.InvariantCulture, $"{document.GetObject(new PdfObjectId(3))}").Should().Be("\"three\"");
             document.Diagnostics.Select(entry => entry.Code).Should().Equal(
                 PdfDiagnosticCodes.XRefSectionMissing, PdfDiagnosticCodes.XRefRebuilt, PdfDiagnosticCodes.LimitNestingDepth);
         }
 
-        var opening = () => PdfDocument.Open(bytes, new PdfReaderOptions { ThrowOnLimit = true }).Dispose();
+        var opening = () => new PdfReader(new PdfReaderOptions { ThrowOnLimit = true }).Open(bytes).Dispose();
 
         opening.Should().Throw<PdfLimitExceededException>().Which.Code.Should().Be(PdfDiagnosticCodes.LimitNestingDepth);
     }
@@ -4845,7 +4844,7 @@ public class ReaderLimitsTests
             bytes[at + 4] = (byte)'g';
         }
 
-        var opening = () => PdfDocument.Open(bytes, new PdfReaderOptions { ThrowOnLimit = true }).Dispose();
+        var opening = () => new PdfReader(new PdfReaderOptions { ThrowOnLimit = true }).Open(bytes).Dispose();
 
         opening.Should().Throw<PdfLimitExceededException>().Which.Message.Should().StartWith("An array nested inside ");
     }
@@ -4864,7 +4863,7 @@ public class ReaderLimitsTests
             var bytes = new TestPdfBuilder().WithObject(1, Catalog).WithObject(2, Pages).WithObject(3, nested).BuildClassic(rootNumber: 1);
 
             return Allocations.Least(
-                () => PdfDocument.Open(bytes, new PdfReaderOptions { ThrowOnLimit = true }),
+                () => new PdfReader(new PdfReaderOptions { ThrowOnLimit = true }).Open(bytes),
                 static document =>
                 {
                     using (document)
@@ -4906,7 +4905,7 @@ public class ReaderLimitsTests
             bytes = new TestPdfBuilder().WithObject(1, Catalog).WithObject(2, Pages).WithObject(3, nested).BuildClassic(rootNumber: 1);
         }
 
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         Depth(document.GetObject(new PdfObjectId(3))).Should().Be(128);
         document.Reader.IsCutAtLimit(3).Should().BeTrue();
@@ -4929,7 +4928,7 @@ public class ReaderLimitsTests
             [4] = (2, 10, 0),
         };
         file.CrossReferenceStream(20, 21, rows, "/Root 1 0 R /Deep " + new string('[', 129) + new string(']', 129));
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.Reader.IsCutAtLimit(20).Should().BeFalse();
         document.GetObject(new PdfObjectId(4)).Should().Be(PdfNull.Instance);
@@ -4943,7 +4942,7 @@ public class ReaderLimitsTests
         // loads' nesting: the 63 decodings that reach the cut give no contents, and each is kept for the depth it was made
         // from, weighing 256 bytes against the 32 MB the reader keeps of object streams, which thus bounds how many are kept
         // (#163).
-        using var document = PdfDocument.Open(HostileInputTests.ObjectStreamsTakingTheirFilterFromTheNext(70));
+        using var document = new PdfReader().Open(HostileInputTests.ObjectStreamsTakingTheirFilterFromTheNext(70));
 
         document.GetObject(new PdfObjectId(3)).Should().Be(PdfNull.Instance);
         document.Reader.ObjectStreamBytes.Should().Be(63 * 256);
@@ -4961,7 +4960,7 @@ public class ReaderLimitsTests
         file.Table(7, rows, "/Size 7 /Root 1 0 R");
         using var source = new OffsetCountingSource(file.Bytes);
         var options = new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } };
-        using var document = PdfDocument.Open(source, options, ownsSource: false);
+        using var document = new PdfReader(options).Open(source, ownsSource: false);
 
         var first = ReadPastGuard(document, 6);
         var read = source.BytesRead;
@@ -4992,7 +4991,7 @@ public class ReaderLimitsTests
 
         file.Table(163, rows, "/Size 163 /Root 1 0 R");
         var options = new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } };
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
 
         ReadPastGuard(document, 6)!.Code.Should().Be(PdfDiagnosticCodes.LimitObject);
         ReadPastGuard(document, 100)!.Code.Should().Be(PdfDiagnosticCodes.LimitNestedLoads);
@@ -5020,7 +5019,7 @@ public class ReaderLimitsTests
         }
 
         file.Table(263, rows, "/Size 263 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { ThrowOnLimit = true });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnLimit = true }).Open(file.Bytes);
 
         ReadPastGuard(document, 100)!.Code.Should().Be(PdfDiagnosticCodes.LimitNestedLoads);
         ReadPastGuard(document, 200)!.Code.Should().Be(PdfDiagnosticCodes.LimitNestedLoads);
@@ -5061,7 +5060,7 @@ public class ReaderLimitsTests
 
         file.CrossReferenceStream(200, 201, rows, "/Root 1 0 R");
         var options = new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } };
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
 
         if (chainReadBefore)
         {
@@ -5090,7 +5089,7 @@ public class ReaderLimitsTests
         rows[12] = (1, file.Padding(9) + 600, 0);
         file.CrossReferenceStream(20, 21, rows, "/Root 1 0 R");
         file.Object(10, "<< /K 1 >>");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.GetObject(new PdfObjectId(12)).Should().Be(PdfNull.Instance);
         new PdfValidator().Validate(document);
@@ -5126,7 +5125,7 @@ public class ReaderLimitsTests
         file.CrossReferenceStream(200, 201, rows, "/Root 1 0 R");
         using var source = new OffsetCountingSource(file.Bytes);
         var options = new PdfReaderOptions { ThrowOnLimit = true, ObjectCacheCapacity = 64, Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } };
-        using var document = PdfDocument.Open(source, options, ownsSource: false);
+        using var document = new PdfReader(options).Open(source, ownsSource: false);
 
         ReadPastGuard(document, 3)!.Code.Should().Be(PdfDiagnosticCodes.LimitObject);
 
@@ -5157,7 +5156,7 @@ public class ReaderLimitsTests
         const string Data = "4 0 6 6 (four) (six) ";
         rows[10] = (1, file.Object(10, string.Create(CultureInfo.InvariantCulture, $"<< /Type /ObjStm /First 5 0 R /Length {Data.Length} >>\nstream\n{Data}\nendstream")), 0);
         file.CompressedCrossReferenceStream(20, 21, number => rows.TryGetValue(number, out var row) ? row : (0, 0, 0), "/Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } }).Open(file.Bytes);
 
         var report = new PdfValidator().Validate(document);
 
@@ -5181,7 +5180,7 @@ public class ReaderLimitsTests
         rows[3] = file.Position;
         file.Table(4, rows, "/Size 4 /Root 1 0 R");
         var options = new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxIndexEntries = 40 } };
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
         ReadPastGuard(document, 3).Should().NotBeNull();
 
         var first = ReadPastGuard(document, 5_000_000);
@@ -5199,7 +5198,7 @@ public class ReaderLimitsTests
         // rebuild's expansion throws the guard at the lookup, and keeps from the chain's index 60's member 61. Opened to
         // throw, each read of 61 decodes 60 again and throws anew at the lookup, which no decoding keeps (#181).
         var file = LookupInAnObjectStreamDecoding();
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { ThrowOnLimit = true });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnLimit = true }).Open(file);
         ReadPastGuard(document, 50).Should().NotBeNull().And.Match<PdfLimitExceededException>(thrown => thrown.Code == PdfDiagnosticCodes.LimitRebuildReads);
 
         var first = ReadPastGuard(document, 61);
@@ -5236,7 +5235,7 @@ public class ReaderLimitsTests
             builder.WithObject(number, string.Create(CultureInfo.InvariantCulture, $"<< /Length {(number == 169 ? "1" : string.Create(CultureInfo.InvariantCulture, $"{number + 1} 0 R"))} >>\nstream\nx\nendstream"));
         }
 
-        var document = PdfDocument.Open(builder.BuildClassic(rootNumber: 1));
+        var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
         var cut = document.GetObject(new PdfObjectId(100));
         ReferenceEquals(document.GetObject(new PdfObjectId(100)), cut).Should().BeTrue("the read the nesting cut is kept for its depth");
         var held = document.Trailer.GetRaw(PdfName.Root)!;
@@ -5270,7 +5269,7 @@ public class ReaderLimitsTests
         rows[5] = file.Object(5, "(" + new string('x', 2000) + ")");
         file.Table(6, rows, "/Size 6 /Root 1 0 R");
         var options = new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } };
-        var document = PdfDocument.Open(file.Bytes, options);
+        var document = new PdfReader(options).Open(file.Bytes);
         var thrown = ReadPastGuard(document, 5);
         var kept = thrown is not null && ReferenceEquals(ReadPastGuard(document, 5), thrown);
         var held = document.Trailer.GetRaw(PdfName.Root)!;
@@ -5317,7 +5316,7 @@ public class ReaderLimitsTests
         file.Object(5, "(five)");
         file.Table(6, rows, "/Size 6 /Root 1 0 R /Prev 1 0 R");
         var options = new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } };
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
 
         ReadPastGuard(document, 5).Should().NotBeNull();
         _ = ReadPastGuard(document, 31);
@@ -5342,7 +5341,7 @@ public class ReaderLimitsTests
         file.Table(3, rows, "/Size 3 /Root 1 0 R /Prev 1 0 R");
         using var source = new OffsetCountingSource(file.Bytes);
         var options = new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } };
-        using var document = PdfDocument.Open(source, options, ownsSource: false);
+        using var document = new PdfReader(options).Open(source, ownsSource: false);
 
         ReadPastGuard(document, 31).Should().NotBeNull();
         var read = source.Reads.Where(entry => entry.Key >= six - 1 && entry.Key < six + 2000).Sum(entry => entry.Value);
@@ -5368,7 +5367,7 @@ public class ReaderLimitsTests
         file.ObjectStream(10, [(5, "1")]);
         file.Table(3, rows, "/Size 3 /Root 1 0 R /Prev 1 0 R");
         var options = new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } };
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
 
         ReadPastGuard(document, 31).Should().NotBeNull();
 
@@ -5400,7 +5399,7 @@ public class ReaderLimitsTests
         file.ObjectStream(10, [(5, "(five)"), (7, "(" + new string('y', 2000) + ")"), (8, "(" + new string('z', 2000) + ")")]);
         file.Table(3, rows, "/Size 3 /Root 1 0 R /Prev 1 0 R");
         var options = new PdfReaderOptions { ThrowOnLimit = true, ObjectCacheCapacity = 64, Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } };
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
 
         ReadPastGuard(document, 31).Should().NotBeNull();
 
@@ -5436,7 +5435,7 @@ public class ReaderLimitsTests
         file.Object(4, "/FlateDecode");
         file.CompressedCrossReferenceStream(20, 21, number => rows.TryGetValue(number, out var row) ? row : (0, 0, 0), "/Root 1 0 R /Prev 1 0 R");
         var options = new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxFilterChainLength = 1 } };
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
 
         ReadPastGuard(document, 11).Should().NotBeNull().And.Match<PdfLimitExceededException>(thrown => thrown.Code == PdfDiagnosticCodes.LimitFilterChain);
         _ = ReadPastGuard(document, 500);
@@ -5462,7 +5461,7 @@ public class ReaderLimitsTests
         var dataStart = at + file.AsSpan(at).IndexOf("stream\n"u8) + "stream\n".Length;
         using var source = new OffsetCountingSource(file);
         var options = new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 4096 } };
-        using var document = PdfDocument.Open(source, options, ownsSource: false);
+        using var document = new PdfReader(options).Open(source, ownsSource: false);
         var rebuilding = ReadPastGuard(document, 5000);
         var decoded = source.Reads.GetValueOrDefault(dataStart);
 
@@ -5510,7 +5509,7 @@ public class ReaderLimitsTests
         var file = StreamsThroughALengthCutFile(1, "/Prev 1 0 R");
         using var source = new OffsetCountingSource(file);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } };
-        using var document = PdfDocument.Open(source, options, ownsSource: false);
+        using var document = new PdfReader(options).Open(source, ownsSource: false);
         bool cutBefore, cutAfter;
         PdfObject member;
         document.Reader.BeginWalk("validation");
@@ -5564,7 +5563,7 @@ public class ReaderLimitsTests
         };
         file.CompressedCrossReferenceStream(21, 22, number => rows.TryGetValue(number, out var row) ? row : (0, 0, 0), "/Root 1 0 R");
         var options = new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 1024 } };
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
 
         var first = Reading(9).Should().Throw<PdfLimitExceededException>().Which;
 
@@ -5579,7 +5578,7 @@ public class ReaderLimitsTests
     public void A_member_within_MaxObjectLength_is_read_whole_and_reported_nowhere()
     {
         var file = LongMembers(out _);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.GetObject(new PdfObjectId(4)).AsArray().Required().Count.Should().Be(4000);
         document.GetObject(new PdfObjectId(5)).AsArray().Required().Count.Should().Be(4000);
@@ -5609,7 +5608,7 @@ public class ReaderLimitsTests
             .BuildWithXRefStream(rootNumber: 1, compressedObjects: [3]);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = bound } };
 
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         document.GetObject(new PdfObjectId(3)).Should().BeOfType<PdfDictionary>();
         document.Reader.IsCutAtLimit(3).Should().BeTrue();
@@ -5633,7 +5632,7 @@ public class ReaderLimitsTests
             .BuildWithXRefStream(rootNumber: 1, compressedObjects: [3]);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = bound }, ThrowOnLimit = throwOnLimit };
 
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         document.GetObject(new PdfObjectId(3)).Should().BeSameAs(PdfNull.Instance);
         document.Reader.IsCutAtLimit(3).Should().BeFalse();
@@ -5657,7 +5656,7 @@ public class ReaderLimitsTests
             .WithObject(2, "<< /Type /Pages /Kids [] /Count 0 >>")
             .WithObject(3, Member)
             .BuildWithXRefStream(rootNumber: 1, compressedObjects: [3]);
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = bound } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = bound } }).Open(file);
 
         var findings = new PdfValidator().Validate(document).Findings;
 
@@ -5688,7 +5687,7 @@ public class ReaderLimitsTests
         file.Table(10, rows, "/Size 10 /Root 3 0 R");
         var options = new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxObjectLength = 2048 } };
 
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
         Action rebuilding = settle ? document.Reader.SettleIndex : () => document.GetObject(new PdfObjectId(5));
 
         rebuilding.Should().Throw<PdfLimitExceededException>().Which.LimitName.Should().Be(nameof(PdfReaderLimits.MaxObjectLength));
@@ -5724,7 +5723,7 @@ public class ReaderLimitsTests
         };
         written.CrossReferenceStream(6, 7, rows, "/Root 1 0 R");
 
-        using var document = PdfDocument.Open(written.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = member.Length } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = member.Length } }).Open(written.Bytes);
 
         document.GetObject(new PdfObjectId(4)).Should().BeOfType<PdfDictionary>();
         document.Reader.IsCutAtLimit(4).Should().BeFalse();
@@ -5751,7 +5750,7 @@ public class ReaderLimitsTests
         };
         written.CrossReferenceStream(6, 7, rows, "/Root 1 0 R");
 
-        using var document = PdfDocument.Open(written.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = member.Length } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = member.Length } }).Open(written.Bytes);
 
         document.GetObject(new PdfObjectId(4)).AsArray().Required().Single().Should().BeOfType<PdfDictionary>();
         document.Reader.IsCutAtLimit(4).Should().BeFalse();
@@ -5785,9 +5784,9 @@ public class ReaderLimitsTests
             _ => "true",
         };
         var file = MemberReachingItsBound(value);
-        using var whole = PdfDocument.Open(file);
-        using var document = PdfDocument.Open(
-            file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 200 + value.Length }, ThrowOnLimit = throwOnLimit });
+        using var whole = new PdfReader().Open(file);
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 200 + value.Length }, ThrowOnLimit = throwOnLimit }).Open(
+            file);
 
         var read = document.GetObject(new PdfObjectId(4));
         read.Should().NotBeSameAs(PdfNull.Instance).And.BeOfType(whole.GetObject(new PdfObjectId(4)).GetType());
@@ -5810,8 +5809,8 @@ public class ReaderLimitsTests
         // decoded data goes on past with a regular byte is parted, and no value the file wrote; so is an integer, whole or
         // not, that may be the number or the generation of a reference the window's edge cuts. The member reads as null, cut
         // (#262, #279).
-        using var document = PdfDocument.Open(
-            MemberReachingItsBound(value), new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 200 + kept } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 200 + kept } }).Open(
+            MemberReachingItsBound(value));
 
         document.GetObject(new PdfObjectId(4)).Should().BeSameAs(PdfNull.Instance);
         document.Reader.IsCutAtLimit(4).Should().BeTrue();
@@ -5844,8 +5843,8 @@ public class ReaderLimitsTests
             $"<< /Type {entries["/Type"]} /N {entries["/N"]} /First {entries["/First"]} /Length {Data.Length} >>\nstream\n{Data}\nendstream")), 0);
         rows[4] = (2, 10, 0);
         file.CrossReferenceStream(20, 21, rows, "/Root 1 0 R");
-        using var guarded = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 128 } });
-        using var whole = PdfDocument.Open(file.Bytes);
+        using var guarded = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 128 } }).Open(file.Bytes);
+        using var whole = new PdfReader().Open(file.Bytes);
 
         guarded.GetObject(new PdfObjectId(4)).Should().BeSameAs(PdfNull.Instance);
         whole.GetObject(new PdfObjectId(4)).Should().BeSameAs(PdfNull.Instance);
@@ -5872,9 +5871,9 @@ public class ReaderLimitsTests
         // extends, a keyword or a name the data ends there — a keyword that only begins "stream" among them, which no byte past
         // the edge makes the stream keyword — is whole, read and reported as under a larger bound, and the member not cut
         // (#420, #421).
-        using var guarded = PdfDocument.Open(
-            MemberReachingItsBound(value), new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 200 + value.Length } });
-        using var whole = PdfDocument.Open(MemberReachingItsBound(value));
+        using var guarded = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 200 + value.Length } }).Open(
+            MemberReachingItsBound(value));
+        using var whole = new PdfReader().Open(MemberReachingItsBound(value));
 
         guarded.GetObject(new PdfObjectId(4)).ToString().Should().Be(whole.GetObject(new PdfObjectId(4)).ToString());
         guarded.Reader.IsCutAtLimit(4).Should().BeFalse();
@@ -5890,8 +5889,8 @@ public class ReaderLimitsTests
     {
         // Member 4 ends, at MaxObjectLength's edge, with a lone >, which may be the first half of >>, or a string the edge leaves
         // open: neither is a value the file wrote, and the guard's report stands for what lies past it (#420).
-        using var document = PdfDocument.Open(
-            MemberReachingItsBound(value), new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 200 + value.Length } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 200 + value.Length } }).Open(
+            MemberReachingItsBound(value));
 
         document.GetObject(new PdfObjectId(4)).Should().BeSameAs(PdfNull.Instance);
         document.Reader.IsCutAtLimit(4).Should().BeTrue();
@@ -5904,9 +5903,8 @@ public class ReaderLimitsTests
         // Member 4's window ends where MaxObjectLength does, right after the R of "6 0 R": the decoded byte past it says the
         // R is whole, as the file says of an object's, so the member is the reference the window the member would have
         // without the guard reads, and nothing is reported, under ThrowOnLimit as without.
-        using var document = PdfDocument.Open(
-            MemberReachingItsBound("6 0 R"),
-            new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 205 }, ThrowOnLimit = true });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 205 }, ThrowOnLimit = true }).Open(
+            MemberReachingItsBound("6 0 R"));
 
         document.GetObject(new PdfObjectId(4)).Should().BeOfType<PdfReference>().Which.Id.Should().Be(new PdfObjectId(6));
         document.Reader.IsCutAtLimit(4).Should().BeFalse();
@@ -5918,8 +5916,8 @@ public class ReaderLimitsTests
     {
         // The byte past member 4's window continues the R, "RG": what the window holds may be no reference, and the member
         // is one the guard cut.
-        using var document = PdfDocument.Open(
-            MemberReachingItsBound("6 0 RG"), new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 205 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 205 } }).Open(
+            MemberReachingItsBound("6 0 RG"));
 
         _ = document.GetObject(new PdfObjectId(4));
 
@@ -5944,7 +5942,7 @@ public class ReaderLimitsTests
         };
         written.CrossReferenceStream(12, 13, rows, "/Root 1 0 R");
 
-        using var document = PdfDocument.Open(written.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 17 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 17 } }).Open(written.Bytes);
 
         document.GetObject(new PdfObjectId(10)).AsArray().Required().Single().Should().BeOfType<PdfDictionary>();
         document.Reader.IsCutAtLimit(10).Should().BeFalse();
@@ -5972,7 +5970,7 @@ public class ReaderLimitsTests
         written.CrossReferenceStream(12, 13, rows, "/Root 1 0 R");
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 10 }, ThrowOnLimit = throwOnLimit };
 
-        using var document = PdfDocument.Open(written.Bytes, options);
+        using var document = new PdfReader(options).Open(written.Bytes);
 
         if (throwOnLimit)
         {
@@ -6005,7 +6003,7 @@ public class ReaderLimitsTests
         };
         written.CrossReferenceStream(12, 13, rows, "/Root 1 0 R");
 
-        using var document = PdfDocument.Open(written.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 14 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 14 } }).Open(written.Bytes);
 
         document.GetObject(new PdfObjectId(10)).AsArray().Required().Count.Should().Be(2);
         document.Reader.IsCutAtLimit(10).Should().BeFalse();
@@ -6032,7 +6030,7 @@ public class ReaderLimitsTests
         var file = Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(written).Replace("/Type /ObjStm", "/Kind /ObjStm", StringComparison.Ordinal));
         var limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 35 };
 
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
         document.WasRepaired.Should().BeTrue();
         document.Catalog.Required().IsOfType(PdfName.Catalog).Should().BeTrue();
@@ -6093,7 +6091,7 @@ public class ReaderLimitsTests
         var stream = Encoding.Latin1.GetString(compressed.ToArray());
         file.Object(30, string.Create(CultureInfo.InvariantCulture, $"<< /Type /XRef /Size 31 /W [1 4 2] /Root 1 0 R /Filter /FlateDecode /Length {stream.Length} >>\nstream\n{stream}\nendstream"));
         file.Raw(string.Create(CultureInfo.InvariantCulture, $"startxref\n{xref}\n%%EOF\n"));
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 70 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 70 } }).Open(file.Bytes);
 
         document.GetObject(new PdfObjectId(4)).AsText().Should().Be("four");
 
@@ -6116,7 +6114,7 @@ public class ReaderLimitsTests
             .WithObject(4, "(direct)")
             .BuildClassic(rootNumber: 1, includeXRef: false);
 
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 100 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 100 } }).Open(file);
 
         document.ObjectCount.Should().Be(100);
         document.GetObject(new PdfObjectId(105)).Should().BeOfType<PdfInteger>();
@@ -6134,10 +6132,10 @@ public class ReaderLimitsTests
         var file = Trailed("/Encrypt 5 0 R /Info 6 0 R /ID [<0123> <4567>]");
         var limits = PdfReaderLimits.Default with { MaxXRefSectionLength = 128 };
 
-        var opening = () => PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        var opening = () => new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
         opening.Should().Throw<PdfEncryptedException>();
 
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits, ThrowOnEncrypted = false });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits, ThrowOnEncrypted = false }).Open(file);
         document.IsEncrypted.Should().BeTrue();
         document.Trailer.ContainsKey(PdfName.Info).Should().BeTrue();
         document.Trailer.ContainsKey(PdfName.ID).Should().BeTrue();
@@ -6162,13 +6160,13 @@ public class ReaderLimitsTests
         var file = Encoding.Latin1.GetBytes(text.Replace(written, replacement, StringComparison.Ordinal));
         var limits = PdfReaderLimits.Default with { MaxXRefSectionLength = 128 };
 
-        var unguarded = () => PdfDocument.Open(file);
+        var unguarded = () => new PdfReader().Open(file);
         unguarded.Should().Throw<PdfEncryptedException>();
-        var opening = () => PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        var opening = () => new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
         opening.Should().Throw<PdfEncryptedException>();
 
         // A comment and a signed number are no fault; a damaged row is, and "trailer" ending a longer token is no keyword.
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits, ThrowOnEncrypted = false });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits, ThrowOnEncrypted = false }).Open(file);
         var section = document.Reader.Structure.Sections.Should().ContainSingle().Which;
         section.TrailerPosition.Should().Be(OffsetOf(file, "trailer\n<<"));
         (section.Fault is not null).Should().Be(damaged);
@@ -6187,7 +6185,7 @@ public class ReaderLimitsTests
             ? PdfReaderLimits.Default with { MaxIndexEntries = 4 }
             : PdfReaderLimits.Default with { MaxXRefSectionLength = 128 };
 
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
         var section = document.Reader.Structure.Sections.Should().ContainSingle().Which;
         section.TrailerCutByLimit.Should().BeTrue();
@@ -6220,14 +6218,14 @@ public class ReaderLimitsTests
 
         if (throwOnLimit)
         {
-            var opening = () => PdfDocument.Open(file, options);
+            var opening = () => new PdfReader(options).Open(file);
             var thrown = opening.Should().Throw<PdfLimitExceededException>().Which;
             thrown.Code.Should().Be(PdfDiagnosticCodes.LimitTrailer);
             thrown.LimitName.Should().Be(nameof(PdfReaderLimits.MaxTrailerLength));
             return;
         }
 
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         var section = document.Reader.Structure.Sections.Should().ContainSingle().Which;
         section.TrailerCutByLimit.Should().BeTrue();
@@ -6251,7 +6249,7 @@ public class ReaderLimitsTests
         var length = text.IndexOf(">>", text.IndexOf("/Info 6 0 R", StringComparison.Ordinal), StringComparison.Ordinal) + 2 - start;
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = length + shift } };
 
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         document.Reader.Structure.Sections.Should().ContainSingle().Which.TrailerCutByLimit.Should().Be(cut);
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(cut ? [PdfDiagnosticCodes.LimitTrailer] : Array.Empty<string>());
@@ -6268,7 +6266,7 @@ public class ReaderLimitsTests
         var end = PdfTemplate.OffsetOf(file, "stream\nendstream") + "stream".Length;
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = (int)(end - start) } };
 
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         document.Reader.Structure.Sections.Should().ContainSingle().Which.TrailerFault.Should().Be(XRefTrailerFault.NotADictionary);
         document.Trailer.ContainsKey(PdfName.Info).Should().BeFalse();
@@ -6291,7 +6289,7 @@ public class ReaderLimitsTests
             Limits = PdfReaderLimits.Default with { MaxTrailerLength = (int)(Cap - position) },
         };
 
-        using var document = PdfDocument.Open(new CappedReadSource(file, Cap), options, ownsSource: true);
+        using var document = new PdfReader(options).Open(new CappedReadSource(file, Cap), ownsSource: true);
 
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCodes.SyntaxTruncatedObject);
         var section = document.Reader.Structure.Sections.Should().ContainSingle().Which;
@@ -6310,7 +6308,7 @@ public class ReaderLimitsTests
         var file = PdfTemplate.Build(PdfTemplate.Sound.Replace(
             "<< /Size 4 /Root 1 0 R >>", "<< /Size 4 /Root 1 0 R /Pad (" + new string('x', pad) + ") /Info 3 0 R >>", StringComparison.Ordinal));
 
-        using var document = PdfDocument.Open(new CappedReadSource(file, Cap), options: null, ownsSource: true);
+        using var document = new PdfReader().Open(new CappedReadSource(file, Cap), ownsSource: true);
 
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCodes.SyntaxTruncatedObject);
         document.Reader.Structure.Sections.Should().ContainSingle().Which.TrailerFault.Should().Be(XRefTrailerFault.Malformed);
@@ -6332,7 +6330,7 @@ public class ReaderLimitsTests
         var file = PdfTemplate.Build(PartialFiles.BeforeTrailerKeyword("<< /Size 8 /Root 3 0 R /Pad (" + new string('x', pad) + ") >>\n"));
         var limits = maxTrailerLength > 0 ? PdfReaderLimits.Default with { MaxTrailerLength = maxTrailerLength } : PdfReaderLimits.Default;
 
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = sectionLength > 0 ? limits with { MaxXRefSectionLength = sectionLength } : limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = sectionLength > 0 ? limits with { MaxXRefSectionLength = sectionLength } : limits }).Open(file);
 
         document.Diagnostics.Select(entry => entry.Code).Contains(PdfDiagnosticCodes.LimitTrailer).Should().Be(root == 3);
         document.Trailer.GetRaw(PdfName.Root).Should().BeOfType<PdfReference>().Which.Id.Number.Should().Be(root);
@@ -6350,10 +6348,10 @@ public class ReaderLimitsTests
         var file = Encoding.Latin1.GetBytes(text.Replace(FirstRow, FirstRow + comment + "\r\n", StringComparison.Ordinal));
         var limits = PdfReaderLimits.Default with { MaxXRefSectionLength = OffsetOf(file, comment) - OffsetOf(file, "xref\n") + into };
 
-        var opening = () => PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        var opening = () => new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
         opening.Should().Throw<PdfEncryptedException>();
 
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits, ThrowOnEncrypted = false });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits, ThrowOnEncrypted = false }).Open(file);
         var section = document.Reader.Structure.Sections.Should().ContainSingle().Which;
         section.CutByLimit.Should().BeTrue();
         section.Fault.Should().BeNull();
@@ -6386,7 +6384,7 @@ public class ReaderLimitsTests
             file.AsSpan(head.Length, spaces).Fill((byte)' ');
             tail.CopyTo(file, head.Length + spaces);
 
-            using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+            using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
             var section = document.Reader.Structure.Sections.Should().ContainSingle().Which;
             section.TrailerPosition.Should().Be(head.Length + spaces + tail.AsSpan().IndexOf("trailer\n<<"u8), "with {0} spaces", spaces);
@@ -6407,7 +6405,7 @@ public class ReaderLimitsTests
         var file = Trailed("/Info 6 0 R");
         var limits = PdfReaderLimits.Default with { MaxXRefSectionLength = bound };
 
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
         var section = document.Reader.Structure.Sections.Should().ContainSingle().Which;
         section.Fault.Should().BeNull();
@@ -6427,10 +6425,10 @@ public class ReaderLimitsTests
         var file = Encoding.Latin1.GetBytes(text.Replace(" 00000 n \ntrailer", " 70000 n \ntrailer", StringComparison.Ordinal));
         var limits = PdfReaderLimits.Default with { MaxIndexEntries = 8 };
 
-        var opening = () => PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        var opening = () => new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
         opening.Should().Throw<PdfEncryptedException>();
 
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits, ThrowOnEncrypted = false });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits, ThrowOnEncrypted = false }).Open(file);
         document.GetObject(new PdfObjectId(10)).Should().BeSameAs(PdfNull.Instance);
         document.WasRepaired.Should().BeFalse();
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCodes.LimitIndexEntries);
@@ -6448,7 +6446,7 @@ public class ReaderLimitsTests
         var update = OffsetOf(file, "xref\n1 1");
         var limits = PdfReaderLimits.Default with { MaxXRefSectionLength = 64 };
 
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
         document.Reader.Structure.Sections.Should().ContainSingle().Which.Offset.Should().Be(update);
         document.Trailer.ContainsKey(PdfName.Prev).Should().BeTrue();
@@ -6465,7 +6463,7 @@ public class ReaderLimitsTests
             "<< /Size 4 /Root 1 0 R >>", "[ (" + new string('x', 300) + ") ]", StringComparison.Ordinal));
         var limits = PdfReaderLimits.Default with { MaxXRefSectionLength = 128, MaxTrailerLength = 64 };
 
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
         var section = document.Reader.Structure.Sections.Should().ContainSingle().Which;
         section.TrailerCutByLimit.Should().BeTrue();
@@ -6492,8 +6490,8 @@ public class ReaderLimitsTests
         var keywordEnd = text.IndexOf("trailer\n", StringComparison.Ordinal) + "trailer\n".Length;
         var limits = PdfReaderLimits.Default with { MaxXRefSectionLength = keywordEnd - table };
 
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits with { MaxTrailerLength = 1 + stray.Length } });
-        using var larger = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits with { MaxTrailerLength = 1 + stray.Length } }).Open(file);
+        using var larger = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
         var cut = stray == ">";
         document.Reader.Structure.Sections.Should().ContainSingle().Which.TrailerCutByLimit.Should().Be(cut);
@@ -6520,7 +6518,7 @@ public class ReaderLimitsTests
             "trailer\n<< /Size 4 /Root 1 0 R >>", "trailer 12" + new string(' ', 12) + "-5 0 R", StringComparison.Ordinal));
         var limits = PdfReaderLimits.Default with { MaxTrailerLength = 16 };
 
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
         _ = document.Catalog;
 
         document.Diagnostics.Select(entry => entry.Code).Should().NotContain(PdfDiagnosticCodes.LimitTrailer);
@@ -6548,8 +6546,8 @@ public class ReaderLimitsTests
         var start = text.IndexOf("<< /Size 3", StringComparison.Ordinal);
         var end = text.IndexOf(cutAfter, start, StringComparison.Ordinal) + cutAfter.Length;
 
-        using var document = PdfDocument.Open(
-            file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = end - start } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = end - start } }).Open(
+            file.Bytes);
 
         document.Catalog.IsOfType(PdfName.Catalog).Should().BeTrue();
         document.WasRepaired.Should().BeFalse();
@@ -6566,7 +6564,7 @@ public class ReaderLimitsTests
             .Replace("<< /Size 4 /Root 1 0 R >>", "[ (" + new string('x', 300) + ") ]", StringComparison.Ordinal));
         var limits = PdfReaderLimits.Default with { MaxXRefSectionLength = 128, MaxTrailerLength = 64 };
 
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
         document.Reader.Structure.Sections.Should().ContainSingle().Which.TrailerCutByLimit.Should().BeTrue();
         document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.XRefSectionUnreadable).Which.Message
@@ -6586,7 +6584,7 @@ public class ReaderLimitsTests
         var end = Encoding.Latin1.GetString(file).LastIndexOf(replacement, StringComparison.Ordinal);
         var limits = PdfReaderLimits.Default with { MaxXRefSectionLength = 128 };
 
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
         var section = document.Reader.Structure.Sections.Should().ContainSingle().Which;
         section.TrailerPosition.Should().Be(end);
@@ -6633,7 +6631,7 @@ public class ReaderLimitsTests
         byte[] file = [.. written.AsSpan(0, table), .. pointer, .. rows, .. Encoding.ASCII.GetBytes(tail)];
         var limits = PdfReaderLimits.Default with { MaxXRefSectionLength = 128 };
 
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
         var section = document.Reader.Structure.Sections.Should().ContainSingle().Which;
         section.Offset.Should().Be(table + pointer.Length);
@@ -6667,11 +6665,11 @@ public class ReaderLimitsTests
             .WithObject(3, Catalog)
             .BuildClassic(rootNumber: 9);
         var limits = PdfReaderLimits.Default with { MaxObjectLength = 4096 };
-        var opening = () => PdfDocument.Open(file, new PdfReaderOptions { Limits = limits, ThrowOnLimit = true });
+        var opening = () => new PdfReader(new PdfReaderOptions { Limits = limits, ThrowOnLimit = true }).Open(file);
 
         opening.Should().Throw<PdfLimitExceededException>().Which.LimitName.Should().Be("MaxObjectLength");
 
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
         document.Catalog.Required().IsOfType(PdfName.Catalog).Should().BeTrue();
         document.WasRepaired.Should().BeFalse();
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCodes.LimitObject, PdfDiagnosticCodes.TrailerRootRecovered);
@@ -6720,7 +6718,7 @@ public class ReaderLimitsTests
             """);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 128 } };
 
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         document.WasRepaired.Should().BeFalse("a catalog a guard cut is no damage to rebuild the index for");
         document.Reader.Structure.RootCutByGuard.Should().BeTrue();
@@ -6754,7 +6752,7 @@ public class ReaderLimitsTests
         file.Object(6, "(six)");
         rows[6] = 3;
         file.Table(10, rows, "/Size 10 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 128 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 128 } }).Open(file.Bytes);
 
         document.Reader.CatalogFoundAs.Should().Be(4);
         var report = new PdfValidator().Validate(document);
@@ -6800,7 +6798,7 @@ public class ReaderLimitsTests
         file.Object(6, "(six)");
         rows[6] = 3;
         file.Table(8, rows, "/Size 8 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 128 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 128 } }).Open(file.Bytes);
         document.Reader.CatalogFoundAs.Should().Be(5);
 
         document.Reader.SettleIndex();
@@ -6843,8 +6841,8 @@ public class ReaderLimitsTests
         file.Object(6, "(six)");
         rows[6] = 3;
         file.Table(10, rows, "/Size 10 /Root 1 0 R");
-        using var document = PdfDocument.Open(
-            file.Bytes, new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxObjectLength = 128 } });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxObjectLength = 128 } }).Open(
+            file.Bytes);
         document.Reader.CatalogFoundAs.Should().Be(4);
 
         FluentActions.Invoking(document.Reader.SettleIndex).Should().Throw<PdfLimitExceededException>();
@@ -6878,8 +6876,8 @@ public class ReaderLimitsTests
         file.Object(6, "(six)");
         rows[6] = 3;
         file.Table(9, rows, "/Size 9 /Root 8 0 R");
-        using var document = PdfDocument.Open(
-            file.Bytes, new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxObjectLength = 128 } });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxObjectLength = 128 } }).Open(
+            file.Bytes);
         document.Reader.CatalogFoundAs.Should().Be(5);
 
         FluentActions.Invoking(document.Reader.SettleIndex).Should().Throw<PdfLimitExceededException>().Which.Position.Should().Be(one);
@@ -6910,7 +6908,7 @@ public class ReaderLimitsTests
         }
 
         file.Table(8, rows, "/Size 8 /Root 7 0 R");
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 128 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 128 } }).Open(file.Bytes);
 
         document.Reader.Structure.RootCutByGuard.Should().BeTrue();
         document.Reader.CatalogFoundAs.Should().Be(0);
@@ -6964,7 +6962,7 @@ public class ReaderLimitsTests
             limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 100 };
         }
 
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
         document.Reader.IsCutAtLimit(1).Should().BeTrue();
         document.Reader.Structure.RootCutByGuard.Should().BeTrue();
@@ -6986,7 +6984,8 @@ public class ReaderLimitsTests
         // of the catalog, and, where the stream's header lies past the cut or its dictionary is cut, the expansion none in
         // the stream a guard hides: the catalog left the index, read as missing, and the search took the older catalog 5.
         // Past the decoded data, the header read, the expansion indexes the catalog, cut as before.
-        using var document = PdfDocument.Open(HiddenMemberRebuilt(shape, member: 1, out var limits), new PdfReaderOptions { Limits = limits });
+        var file = HiddenMemberRebuilt(shape, member: 1, out var limits);
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -7006,7 +7005,7 @@ public class ReaderLimitsTests
         // N2-01: opened to throw, the rebuild's expansion caught the guard decoding the stream and indexed none of its members;
         // read again, the root of the page tree was missing, and null, where the guard throws each time it is reached.
         var file = HiddenMemberRebuilt(shape, member: 2, out var limits);
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits, ThrowOnLimit = true });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits, ThrowOnLimit = true }).Open(file);
 
         FluentActions.Invoking(() => document.GetObject(new PdfObjectId(2))).Should().Throw<PdfLimitExceededException>();
         FluentActions.Invoking(document.Reader.SettleIndex).Should().Throw<PdfLimitExceededException>();
@@ -7026,7 +7025,7 @@ public class ReaderLimitsTests
         // the guard, the rebuild goes on, and takes 41 in. The exception was kept for 41, and thrown by every read of 41 and
         // of 42 for the document's life; both read whole.
         var file = LengthInAMemberTakenInLate();
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { ThrowOnLimit = true });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnLimit = true }).Open(file);
         Action rebuilding = how == "read" ? () => document.GetObject(new PdfObjectId(50)) : () => new PdfValidator().Validate(document);
 
         rebuilding.Should().Throw<PdfLimitExceededException>().Which.Code.Should().Be(PdfDiagnosticCodes.LimitRebuildReads);
@@ -7050,7 +7049,7 @@ public class ReaderLimitsTests
         file.ObjectStream(10, [(5, "(five)")]);
         file.Table(3, rows, "/Size 3 /Root 1 0 R /Prev 1 0 R");
         var options = new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } };
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
 
         FluentActions.Invoking(() => document.GetObject(new PdfObjectId(31))).Should().Throw<PdfLimitExceededException>()
             .Which.Code.Should().Be(PdfDiagnosticCodes.LimitObject);
@@ -7116,8 +7115,8 @@ public class ReaderLimitsTests
         // hides, reads it.
         var file = HiddenAndWholeObjectStreams(
             direct: shape == "a member written again directly", unindexed: 0, redefined: shape == "a member of a stream a later object stream defines again");
-        using var whole = PdfDocument.Open(file);
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 128 } });
+        using var whole = new PdfReader().Open(file);
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 128 } }).Open(file);
 
         whole.Reader.SettleIndex();
         document.Reader.SettleIndex();
@@ -7152,8 +7151,8 @@ public class ReaderLimitsTests
         // The same file, with six objects no row indexes: the rebuild settling makes fills MaxIndexEntries with what it
         // found, and has no room left for object stream 10's member, which the chain gave.
         var file = HiddenAndWholeObjectStreams(direct: false, unindexed: 6);
-        using var document = PdfDocument.Open(
-            file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 128, MaxIndexEntries = 14 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 128, MaxIndexEntries = 14 } }).Open(
+            file);
 
         document.Reader.SettleIndex();
 
@@ -7180,7 +7179,7 @@ public class ReaderLimitsTests
             [1] = (2, 10, 0),
         };
         file.CrossReferenceStream(11, 12, rows, "/Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxStreamLength = 256 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxStreamLength = 256 } }).Open(file.Bytes);
 
         document.GetObject(new PdfObjectId(10)).AsStream().Required().GetRawBytes().Length.Should().Be(256);
         document.Diagnostics.Should().Contain(entry => entry.Code == PdfDiagnosticCodes.LimitStreamLength);
@@ -7201,7 +7200,7 @@ public class ReaderLimitsTests
             "<< /Size 4 /Root 1 0 R >>",
             "<< /Size 4 /Root << /Pad (" + new string('x', 400) + ") /Type /Catalog /Pages 2 0 R >> >>");
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 300, MaxXRefSectionLength = 128 } };
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -7229,7 +7228,7 @@ public class ReaderLimitsTests
         rows[3] = padding + 1500;
         rows[4] = padding;
         file.Table(5, rows, "/Size 5 /Root << /Pad (" + new string('x', 400) + ") /Type /Catalog /Pages 2 0 R >>");
-        using var document = PdfDocument.Open(file.Bytes, TrailerCut());
+        using var document = new PdfReader(TrailerCut()).Open(file.Bytes);
 
         var report = new PdfValidator().Validate(document);
 
@@ -7258,8 +7257,8 @@ public class ReaderLimitsTests
             ? [(9, "1 0 R"), (7, "<< /Type /Catalog /Pages 2 0 R /Lang (stray) >>")]
             : [(7, "<< /Type /Catalog /Pages 2 0 R /Lang (stray) >>")];
         var file = TestPdfBuilder.AppendIncrementalUpdate(original, rootNumber: chain ? 9 : 1, update);
-        using var whole = PdfDocument.Open(file);
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 1 } });
+        using var whole = new PdfReader().Open(file);
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 1 } }).Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -7295,8 +7294,8 @@ public class ReaderLimitsTests
         file.Table(16, rows, "/Size 16 /Root 1 0 R");
         var text = Encoding.Latin1.GetString(file.Bytes);
         var broken = Encoding.Latin1.GetBytes(text[..text.LastIndexOf("startxref", StringComparison.Ordinal)] + "startxref\n3\n%%EOF\n");
-        using var whole = PdfDocument.Open(broken);
-        using var document = PdfDocument.Open(broken, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 8 } });
+        using var whole = new PdfReader().Open(broken);
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 8 } }).Open(broken);
 
         whole.WasRepaired.Should().BeTrue();
         whole.Catalog.Required()[PdfName.Lang].Should().BeOfType<PdfString>().Which.ToText().Should().Be("file");
@@ -7316,7 +7315,7 @@ public class ReaderLimitsTests
         // index holds, as for a /Root it cannot read; file.root-invalid said the trailer has no /Root, which may lie past the
         // cut.
         var file = PdfTemplate.SoundWith("<< /Size 4 /Root 1 0 R >>", "<< /Size 4 /Pad (" + new string('x', 400) + ") /Root 1 0 R >>");
-        using var document = PdfDocument.Open(file, TrailerCut());
+        using var document = new PdfReader(TrailerCut()).Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -7413,7 +7412,7 @@ public class ReaderLimitsTests
             options = TrailerCut();
         }
 
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
 
         var report = new PdfValidator().Validate(document);
 
@@ -7422,7 +7421,7 @@ public class ReaderLimitsTests
         document.Reader.Structure.RootHiddenByGuard.Should().BeTrue();
         report.Contains(PdfValidationRuleIds.FileRootInvalid).Should().BeFalse(string.Join("; ", report.Findings));
         report.Contains(PdfValidationRuleIds.XRefCheckedInPart).Should().BeTrue();
-        using var whole = PdfDocument.Open(file.Bytes);
+        using var whole = new PdfReader().Open(file.Bytes);
         whole.Catalog.Should().NotBeNull("read whole, the oldest trailer gives /Root");
 
         static string Row(int type, long offset, int generation) =>
@@ -7452,7 +7451,7 @@ public class ReaderLimitsTests
         var newest = file.Position;
         file.Raw(string.Create(CultureInfo.InvariantCulture, $"xref\n0 1\n0000000000 65535 f \n3 1\n{page:D10} 00000 n \ntrailer\n<< /Size 4 /Prev {first} /Root {root} >>\nstartxref\n{newest}\n%%EOF\n"));
 
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 1 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 1 } }).Open(file.Bytes);
 
         var report = new PdfValidator().Validate(document);
 
@@ -7484,7 +7483,7 @@ public class ReaderLimitsTests
         file.Raw(string.Create(CultureInfo.InvariantCulture, $"xref\n0 21\n0000000000 65535 f \n0000000000 00000 f \n{pages:D10} 00000 n \n{page:D10} 00000 n \n{free}{catalog:D10} 00000 n \ntrailer\n<< /Size 21 {older} >>\nstartxref\n{table}\n%%EOF\n"));
         var limits = guard == "rows" ? PdfReaderLimits.Default with { MaxXRefSectionLength = 128 } : PdfReaderLimits.Default with { MaxIndexEntries = 4 };
 
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file.Bytes);
 
         document.Reader.Structure.TrailersHiddenByGuard.Should().BeFalse();
         document.WasRepaired.Should().BeTrue();
@@ -7515,7 +7514,7 @@ public class ReaderLimitsTests
             _ => PdfReaderLimits.Default with { MaxXRefSectionCount = 1 },
         };
 
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file.Bytes);
 
         document.Reader.Structure.TrailersHiddenByGuard.Should().BeFalse();
         document.Reader.CatalogFoundAs.Should().Be(20);
@@ -7543,7 +7542,7 @@ public class ReaderLimitsTests
         var table = file.Position;
         file.Raw(string.Create(CultureInfo.InvariantCulture, $"xref\n0 4\n0000000000 65535 f \n0000000000 00000 f \n{pages:D10} 00000 n \n{page:D10} 00000 n \ntrailer\n<< /Size 21 /XRefStm {stream} /Prev 99999999 >>\nstartxref\n{table}\n%%EOF\n"));
 
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 4 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 4 } }).Open(file.Bytes);
 
         document.Reader.Structure.TrailersHiddenByGuard.Should().BeFalse();
         document.Reader.CatalogFoundAs.Should().Be(20);
@@ -7569,9 +7568,9 @@ public class ReaderLimitsTests
         var table = file.Position;
         var free = string.Concat(Enumerable.Repeat("0000000000 00000 f \n", 16));
         file.Raw(string.Create(CultureInfo.InvariantCulture, $"xref\n0 20\n0000000000 65535 f \n0000000000 00000 f \n{pages:D10} 00000 n \n{page:D10} 00000 n \n{free}trailer\n<< /Size 21 /XRefStm {stream} >>\nstartxref\n{table}\n%%EOF\n"));
-        using var whole = PdfDocument.Open(file.Bytes);
+        using var whole = new PdfReader().Open(file.Bytes);
 
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 4 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 4 } }).Open(file.Bytes);
 
         var report = new PdfValidator().Validate(document);
 
@@ -7608,9 +7607,9 @@ public class ReaderLimitsTests
         file.Object(10, string.Create(CultureInfo.InvariantCulture, $"<< /Type /XRef /Size 11 /Index [4 7] /W [1 4 2] /Filter /ASCIIHexDecode /Length {data.Length} >>\nstream\n{data}\nendstream"));
         var table = file.Position;
         file.Raw(string.Create(CultureInfo.InvariantCulture, $"xref\n0 1\n0000000000 65535 f \n3 1\n{page:D10} 00000 n \ntrailer\n<< /Size 11 /XRefStm {stream} /Prev {older} >>\nstartxref\n{table}\n%%EOF\n"));
-        using var whole = PdfDocument.Open(file.Bytes);
+        using var whole = new PdfReader().Open(file.Bytes);
 
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 4 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 4 } }).Open(file.Bytes);
 
         var report = new PdfValidator().Validate(document);
 
@@ -7652,8 +7651,8 @@ public class ReaderLimitsTests
         // rebuilt for the /Root the trailers lack, as read whole, and the guard still throws where asked.
         var (file, _) = StoppedSectionFiles.Stopped(prev, stream: guard.StartsWith("stream", StringComparison.Ordinal));
 
-        using var whole = PdfDocument.Open(file);
-        using var document = PdfDocument.Open(file, StoppedSectionFiles.Guard(guard));
+        using var whole = new PdfReader().Open(file);
+        using var document = new PdfReader(StoppedSectionFiles.Guard(guard)).Open(file);
 
         whole.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.XRefSectionMissing || entry.Code == PdfDiagnosticCodes.XRefChainCycle);
         document.Diagnostics[0].Code.Should().Be(StoppedSectionFiles.GuardCode(guard));
@@ -7662,7 +7661,7 @@ public class ReaderLimitsTests
         document.WasRepaired.Should().BeTrue();
         document.Catalog.Should().NotBeNull();
 
-        var throwing = () => PdfDocument.Open(file, StoppedSectionFiles.Guard(guard) with { ThrowOnLimit = true });
+        var throwing = () => new PdfReader(StoppedSectionFiles.Guard(guard) with { ThrowOnLimit = true }).Open(file);
         throwing.Should().Throw<PdfLimitExceededException>();
     }
 
@@ -7688,8 +7687,8 @@ public class ReaderLimitsTests
         // section, the guard's, and nothing was said of it.
         var (file, _) = StoppedSectionFiles.Stopped(prev, stream: guard.StartsWith("stream", StringComparison.Ordinal), lost: index);
 
-        using var whole = PdfDocument.Open(file);
-        using var document = PdfDocument.Open(file, StoppedSectionFiles.Guard(guard));
+        using var whole = new PdfReader().Open(file);
+        using var document = new PdfReader(StoppedSectionFiles.Guard(guard)).Open(file);
 
         whole.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.XRefSectionMissing);
         document.Diagnostics.Where(entry => entry.Code != StoppedSectionFiles.GuardCode(guard)).Should().Equal(whole.Diagnostics);
@@ -7708,7 +7707,7 @@ public class ReaderLimitsTests
         // guard may place object 30, which may name a sound section, the guard's (#264).
         var (file, _) = StoppedSectionFiles.Stopped("/Prev 30 0 R", stream: guard.StartsWith("stream", StringComparison.Ordinal), lost: "[45 1]");
 
-        using var document = PdfDocument.Open(file, StoppedSectionFiles.Guard(guard));
+        using var document = new PdfReader(StoppedSectionFiles.Guard(guard)).Open(file);
 
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCodes.XRefSectionUnreadable, StoppedSectionFiles.GuardCode(guard));
         document.Reader.Structure.TrailersHiddenByGuard.Should().BeTrue();
@@ -7765,7 +7764,7 @@ public class ReaderLimitsTests
 
         file.Raw(string.Create(CultureInfo.InvariantCulture, $"startxref\n{newest}\n%%EOF\n"));
 
-        using (var whole = PdfDocument.Open(file.Bytes))
+        using (var whole = new PdfReader().Open(file.Bytes))
         {
             whole.Reader.Structure.Sections.Should().HaveCount(2);
             whole.Reader.Structure.TrailersHiddenByGuard.Should().BeFalse();
@@ -7773,7 +7772,7 @@ public class ReaderLimitsTests
             whole.Catalog.IsOfType(PdfName.Catalog).Should().BeTrue();
         }
 
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file.Bytes);
 
         document.Reader.Structure.Sections.Should().ContainSingle().Which.Incomplete.Should().BeTrue();
         document.Reader.Structure.TrailersHiddenByGuard.Should().BeTrue();
@@ -7798,8 +7797,8 @@ public class ReaderLimitsTests
         // index empty, which is rebuilt at opening, as for any chain a guard leaves no row (ADR 34).
         var (file, table) = StoppedSectionFiles.CutBeforeItsRows(prev, updated);
 
-        using var whole = PdfDocument.Open(file);
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = 150 } });
+        using var whole = new PdfReader().Open(file);
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = 150 } }).Open(file);
 
         var judged = whole.Diagnostics.Should().ContainSingle().Which;
         judged.Code.Should().Be(code);
@@ -7840,8 +7839,8 @@ public class ReaderLimitsTests
         // trailers are the guard's to hide.
         var (file, _) = StoppedSectionFiles.Stopped(links, stream: guard.StartsWith("stream", StringComparison.Ordinal));
 
-        using var whole = PdfDocument.Open(file);
-        using var document = PdfDocument.Open(file, StoppedSectionFiles.Guard(guard));
+        using var whole = new PdfReader().Open(file);
+        using var document = new PdfReader(StoppedSectionFiles.Guard(guard)).Open(file);
 
         document.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(StoppedSectionFiles.GuardCode(guard));
         document.Reader.Structure.TrailersHiddenByGuard.Should().BeTrue();
@@ -7864,8 +7863,8 @@ public class ReaderLimitsTests
         // whole, beside the guard. Offset 0 is an offset like any other.
         var file = StoppedSectionFiles.AtTheFirstByte(links, stream: guard.StartsWith("stream", StringComparison.Ordinal));
 
-        using var whole = PdfDocument.Open(file);
-        using var document = PdfDocument.Open(file, StoppedSectionFiles.Guard(guard));
+        using var whole = new PdfReader().Open(file);
+        using var document = new PdfReader(StoppedSectionFiles.Guard(guard)).Open(file);
 
         whole.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.XRefChainCycle || entry.Code == PdfDiagnosticCodes.XRefHybridStreamLost);
         document.Diagnostics.Where(entry => entry.Code != StoppedSectionFiles.GuardCode(guard)).Should().Equal(whole.Diagnostics);
@@ -7882,7 +7881,7 @@ public class ReaderLimitsTests
         // ends there, its /Prev — the older table, in the file, or a reference to a row past the full point — the guard's.
         var file = StoppedSectionFiles.AtTheFirstByte(links, stream: guard.StartsWith("stream", StringComparison.Ordinal));
 
-        using var document = PdfDocument.Open(file, StoppedSectionFiles.Guard(guard));
+        using var document = new PdfReader(StoppedSectionFiles.Guard(guard)).Open(file);
 
         document.Reader.IndexFullAt.Should().Be(0);
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCodes.HeaderMissing, PdfDiagnosticCodes.LimitIndexEntries);
@@ -7908,8 +7907,8 @@ public class ReaderLimitsTests
         // stops, and the /XRefStm is reported as naming no stream of the table's revision (#156).
         var (file, _) = StoppedSectionFiles.HybridWhoseStreamIsStopped(prev, shift);
 
-        using var whole = PdfDocument.Open(file);
-        using var document = PdfDocument.Open(file, StoppedSectionFiles.Guard(guard));
+        using var whole = new PdfReader().Open(file);
+        using var document = new PdfReader(StoppedSectionFiles.Guard(guard)).Open(file);
 
         whole.Diagnostics.Should().ContainSingle(entry =>
             entry.Code == PdfDiagnosticCodes.XRefSectionMissing ||
@@ -7932,8 +7931,8 @@ public class ReaderLimitsTests
         // report, and nothing is rebuilt for the /Root the table's trailer lacks.
         var (file, _) = StoppedSectionFiles.HybridWhoseStreamIsStopped("0");
 
-        using var whole = PdfDocument.Open(file);
-        using var document = PdfDocument.Open(file, StoppedSectionFiles.Guard(guard));
+        using var whole = new PdfReader().Open(file);
+        using var document = new PdfReader(StoppedSectionFiles.Guard(guard)).Open(file);
 
         whole.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCodes.XRefOffsetAdjusted);
         whole.Catalog.IsOfType(PdfName.Catalog).Should().BeTrue();
@@ -7964,8 +7963,8 @@ public class ReaderLimitsTests
         // that names the older table, in the file, is the guard's, and so are the trailers past it.
         var (file, _) = StoppedSectionFiles.Stopped(links, newer: "/Prev");
 
-        using var whole = PdfDocument.Open(file);
-        using var document = PdfDocument.Open(file, StoppedSectionFiles.Guard(guard));
+        using var whole = new PdfReader().Open(file);
+        using var document = new PdfReader(StoppedSectionFiles.Guard(guard)).Open(file);
 
         whole.Diagnostics.Should().Contain(entry => entry.Code == PdfDiagnosticCodes.XRefSectionMissing || entry.Code == PdfDiagnosticCodes.XRefHybridStreamLost);
         document.Diagnostics[0].Code.Should().Be(StoppedSectionFiles.GuardCode(guard));
@@ -7984,8 +7983,8 @@ public class ReaderLimitsTests
         // guard's to hide.
         var (file, section) = StoppedSectionFiles.Stopped("/Prev {older} /XRefStm {older}");
 
-        using var whole = PdfDocument.Open(file);
-        using var document = PdfDocument.Open(file, StoppedSectionFiles.Guard(guard));
+        using var whole = new PdfReader().Open(file);
+        using var document = new PdfReader(StoppedSectionFiles.Guard(guard)).Open(file);
 
         var read = whole.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.XRefHybridStreamLost).Which;
         var guarded = document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.XRefHybridStreamLost).Which;
@@ -8033,8 +8032,8 @@ public class ReaderLimitsTests
             string.Create(CultureInfo.InvariantCulture, $"/Size 45 /Root 1 0 R /XRefStm {stream - 1 + namedShortBy} /Prev {named}"));
         file.Table(1, [], string.Create(CultureInfo.InvariantCulture, $"/Size 45 /XRefStm {named} /Prev {older}"));
 
-        using var whole = PdfDocument.Open(file.Bytes);
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } });
+        using var whole = new PdfReader().Open(file.Bytes);
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } }).Open(file.Bytes);
 
         whole.Reader.Structure.LoopTarget.Should().NotBe(XRefLoopTarget.Named, "read whole, the stream is a section the chain reached");
         document.Diagnostics.Select(entry => (entry.Code, entry.Position)).Should().Equal(
@@ -8061,8 +8060,8 @@ public class ReaderLimitsTests
         // section whatever the guard hid, and is reported as read whole.
         var (file, _) = StoppedSectionFiles.Stopped("/Prev 99999999 /XRefStm {older}");
 
-        using var whole = PdfDocument.Open(file);
-        using var document = PdfDocument.Open(file, StoppedSectionFiles.Guard(guard));
+        using var whole = new PdfReader().Open(file);
+        using var document = new PdfReader(StoppedSectionFiles.Guard(guard)).Open(file);
 
         whole.Diagnostics.Should().Contain(entry => entry.Code == PdfDiagnosticCodes.XRefHybridStreamLost);
         var missing = whole.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.XRefSectionMissing).Which;
@@ -8082,8 +8081,8 @@ public class ReaderLimitsTests
         // own /Prev: so does a read past the guard, which reports the guard beside what the whole read reports.
         var (file, _) = StoppedSectionFiles.Stopped("/Prev /Garbage /XRefStm 99999999", newer: "/XRefStm");
 
-        using var whole = PdfDocument.Open(file);
-        using var document = PdfDocument.Open(file, StoppedSectionFiles.Guard(guard));
+        using var whole = new PdfReader().Open(file);
+        using var document = new PdfReader(StoppedSectionFiles.Guard(guard)).Open(file);
 
         whole.Diagnostics.Should().Contain(entry => entry.Code == PdfDiagnosticCodes.XRefHybridStreamLost);
         whole.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCodes.XRefSectionMissing);
@@ -8103,8 +8102,8 @@ public class ReaderLimitsTests
         var (file, _) = StoppedSectionFiles.Stopped($"/Prev 99999999 /Pad ({new string('x', 400)})");
         var limits = StoppedSectionFiles.Guard(guard).Limits with { MaxTrailerLength = 300 };
 
-        using var whole = PdfDocument.Open(file);
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var whole = new PdfReader().Open(file);
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
         var missing = whole.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.XRefSectionMissing).Which;
         document.Diagnostics.Should().Equal(document.Diagnostics[0], document.Diagnostics[1], missing);
@@ -8141,8 +8140,8 @@ public class ReaderLimitsTests
         // for it; under the cut, it may lie past the cut, the guard's, and nothing is rebuilt (#175).
         var (file, _) = StoppedSectionFiles.Stopped(StoppedSectionFiles.CutAfter(links), newer: newer);
 
-        using var whole = PdfDocument.Open(file, StoppedSectionFiles.Whole);
-        using var document = PdfDocument.Open(file, StoppedSectionFiles.Guard(guard));
+        using var whole = new PdfReader(StoppedSectionFiles.Whole).Open(file);
+        using var document = new PdfReader(StoppedSectionFiles.Guard(guard)).Open(file);
 
         var judged = whole.Diagnostics.Where(IsChainJudgment).ToArray();
         judged.Should().NotBeEmpty();
@@ -8154,7 +8153,7 @@ public class ReaderLimitsTests
         document.WasRepaired.Should().BeFalse();
         whole.WasRepaired.Should().BeTrue();
 
-        var throwing = () => PdfDocument.Open(file, StoppedSectionFiles.Guard(guard) with { ThrowOnLimit = true });
+        var throwing = () => new PdfReader(StoppedSectionFiles.Guard(guard) with { ThrowOnLimit = true }).Open(file);
         throwing.Should().Throw<PdfLimitExceededException>();
     }
 
@@ -8174,7 +8173,7 @@ public class ReaderLimitsTests
         // only reports, the older trailers theirs to hide and nothing rebuilt.
         var (file, _) = StoppedSectionFiles.Stopped(StoppedSectionFiles.CutAfter(links));
 
-        using var document = PdfDocument.Open(file, StoppedSectionFiles.Guard(guard));
+        using var document = new PdfReader(StoppedSectionFiles.Guard(guard)).Open(file);
 
         document.Diagnostics.Should().OnlyContain(entry => entry.Code.StartsWith("limit.", StringComparison.Ordinal));
         document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.LimitTrailer);
@@ -8195,8 +8194,8 @@ public class ReaderLimitsTests
         // and what it reaches reported as read whole.
         var (file, _) = StoppedSectionFiles.Stopped(StoppedSectionFiles.CutAfter(links));
 
-        using var whole = PdfDocument.Open(file, StoppedSectionFiles.Whole);
-        using var document = PdfDocument.Open(file, StoppedSectionFiles.Guard("trailer"));
+        using var whole = new PdfReader(StoppedSectionFiles.Whole).Open(file);
+        using var document = new PdfReader(StoppedSectionFiles.Guard("trailer")).Open(file);
 
         var judged = whole.Diagnostics.Where(IsChainJudgment).ToArray();
         judged.Should().NotBeEmpty();
@@ -8220,7 +8219,7 @@ public class ReaderLimitsTests
         // the older table, in the file, is the guard's to hide.
         var (file, _) = StoppedSectionFiles.HybridWhoseStreamIsStopped(StoppedSectionFiles.CutAfter("{older}"));
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCodes.LimitTrailer);
         document.GetObject(new PdfObjectId(3)).AsDictionary().Required().GetArray(PdfName.MediaBox).Required()[2].AsInteger()
@@ -8242,8 +8241,8 @@ public class ReaderLimitsTests
         // left to that guard.
         var (file, section) = StoppedSectionFiles.Stopped(StoppedSectionFiles.CutAfter(links));
 
-        using var whole = PdfDocument.Open(file, StoppedSectionFiles.Whole);
-        using var document = PdfDocument.Open(file, StoppedSectionFiles.Guard("trailer"));
+        using var whole = new PdfReader(StoppedSectionFiles.Whole).Open(file);
+        using var document = new PdfReader(StoppedSectionFiles.Guard("trailer")).Open(file);
 
         var read = whole.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.XRefHybridStreamLost).Which;
         read.Message.Should().Contain("what its /Prev names too, which the chain looks for through that /Prev:");
@@ -8284,7 +8283,7 @@ public class ReaderLimitsTests
         var newest = file.Table(
             1, [], StoppedSectionFiles.CutAfter(string.Create(CultureInfo.InvariantCulture, $"/Size 3 /Root 1 0 R /Prev {older} /XRefStm {older + shift}")));
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(
             PdfDiagnosticCodes.LimitTrailer, PdfDiagnosticCodes.XRefHybridStreamLost, PdfDiagnosticCodes.XRefRebuilt);
@@ -8317,7 +8316,7 @@ public class ReaderLimitsTests
             twentyOne: "% " + new string('-', 3000) + "\n{older}");
         var limits = StoppedSectionFiles.Guard(guard).Limits with { MaxObjectLength = 1024 };
 
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(StoppedSectionFiles.GuardCode(guard), PdfDiagnosticCodes.LimitObject);
         document.WasRepaired.Should().BeFalse();
@@ -8342,8 +8341,8 @@ public class ReaderLimitsTests
         // and is reported as read whole, beside the guard.
         var file = StoppedSectionFiles.StreamFoundMoved(prev);
 
-        using var whole = PdfDocument.Open(file);
-        using var document = PdfDocument.Open(file, StoppedSectionFiles.Guard("stream rows"));
+        using var whole = new PdfReader().Open(file);
+        using var document = new PdfReader(StoppedSectionFiles.Guard("stream rows")).Open(file);
 
         whole.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.XRefSectionMissing || entry.Code == PdfDiagnosticCodes.XRefChainCycle);
         document.Diagnostics[0].Code.Should().Be(PdfDiagnosticCodes.LimitDecodedStream);
@@ -8358,7 +8357,7 @@ public class ReaderLimitsTests
         // #264: as above, the stream's /Prev naming the older table, in the file: it may be sound, and is the guard's.
         var file = StoppedSectionFiles.StreamFoundMoved("{older}");
 
-        using var document = PdfDocument.Open(file, StoppedSectionFiles.Guard("stream rows"));
+        using var document = new PdfReader(StoppedSectionFiles.Guard("stream rows")).Open(file);
 
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCodes.LimitDecodedStream, PdfDiagnosticCodes.XRefOffsetAdjusted);
         document.Reader.Structure.TrailersHiddenByGuard.Should().BeTrue();
@@ -8384,7 +8383,7 @@ public class ReaderLimitsTests
         file.Raw(string.Create(CultureInfo.InvariantCulture, $"xref\n0 1\n0000000000 65535 f \n2 2\n{pages:D10} 00000 n \n{page:D10} 00000 n \n4 17\n{free}21 1\n{prev:D10} 00000 n \ntrailer\n<< /Size 22 /Prev 21 0 R >>\nstartxref\n{table}\n%%EOF\n"));
         var limits = guard == "rows" ? PdfReaderLimits.Default with { MaxXRefSectionLength = 128 } : PdfReaderLimits.Default with { MaxIndexEntries = 4 };
 
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file.Bytes);
 
         var report = new PdfValidator().Validate(document);
 
@@ -8442,14 +8441,14 @@ public class ReaderLimitsTests
         var lastRow = twentyTwo < 0 ? "0000000000 00000 f \n" : string.Create(CultureInfo.InvariantCulture, $"{twentyTwo:D10} 00000 n \n");
         var free = string.Concat(Enumerable.Repeat("0000000000 00000 f \n", 17));
         file.Raw(string.Create(CultureInfo.InvariantCulture, $"xref\n0 1\n0000000000 65535 f \n21 1\n{placed}2 2\n{pages:D10} 00000 n \n{page:D10} 00000 n \n4 17\n{free}22 1\n{lastRow}trailer\n<< /Size 23 {prev} >>\nstartxref\n{table}\n%%EOF\n"));
-        using var whole = PdfDocument.Open(file.Bytes);
+        using var whole = new PdfReader().Open(file.Bytes);
 
         var limits = PdfReaderLimits.Default with
         {
             MaxXRefSectionLength = 128,
             MaxObjectLength = row21.EndsWith("past the object guard", StringComparison.Ordinal) ? 1_024 : PdfReaderLimits.Default.MaxObjectLength,
         };
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file.Bytes);
 
         if (row21 is "a chain past the cut" or "an object past the object guard")
         {
@@ -8500,7 +8499,7 @@ public class ReaderLimitsTests
         file.Object(22, string.Create(CultureInfo.InvariantCulture, $"<< /Type /XRef /Size 23 /Index [0 1 2 21] /W [1 4 2] /Filter /ASCIIHexDecode /Prev {(chain ? 5 : 21)} 0 R /Length {data.Length} >>\nstream\n{data}\nendstream"));
         file.Raw(string.Create(CultureInfo.InvariantCulture, $"startxref\n{stream}\n%%EOF\n"));
 
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 8 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 8 } }).Open(file.Bytes);
 
         var report = new PdfValidator().Validate(document);
 
@@ -8533,8 +8532,8 @@ public class ReaderLimitsTests
         };
         var file = NewestStreamNaming(index, rows, prev, refused: shape == "a number whose row was refused" ? 21 : -1);
         var limits = PdfReaderLimits.Default with { MaxIndexEntries = shape == "a number whose row was refused" ? 21 : 8 };
-        using var whole = PdfDocument.Open(file);
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var whole = new PdfReader().Open(file);
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -8575,7 +8574,7 @@ public class ReaderLimitsTests
         var limits = shape == "a row past the data a guard cut"
             ? PdfReaderLimits.Default with { MaxDecodedStreamLength = 70 }
             : PdfReaderLimits.Default with { MaxIndexEntries = 8 };
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
         document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code.StartsWith("limit.", StringComparison.Ordinal));
         document.Reader.Structure.TrailersHiddenByGuard.Should().Be(hidden);
@@ -8599,9 +8598,9 @@ public class ReaderLimitsTests
         var free = string.Concat(Enumerable.Repeat("0000000000 00000 f \n", 17));
         file.Raw(string.Create(CultureInfo.InvariantCulture, $"xref\n0 1\n0000000000 65535 f \n2 2\n{pages:D10} 00000 n \n{page:D10} 00000 n \n4 17\n{free}21 1\n{prev:D10} 00000 n \ntrailer\n<< /Size 22 /Prev 21 0 R >>\nstartxref\n{table}\n%%EOF\n"));
         file.CrossReferenceStream(22, 23, [], string.Create(CultureInfo.InvariantCulture, $"/Index [22 1] /Prev {table}"));
-        using var whole = PdfDocument.Open(file.Bytes);
+        using var whole = new PdfReader().Open(file.Bytes);
 
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = 128 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = 128 } }).Open(file.Bytes);
 
         whole.Catalog.Should().NotBeNull();
         document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitXRefSectionLength);
@@ -8617,8 +8616,8 @@ public class ReaderLimitsTests
         // and neither xref.section-not-found nor file.root-invalid blames the file.
         var file = NewestStreamNaming("[0 1 21 1 2 21]", [0, 21, .. Numbers(2, 21)], "21 0 R", refused: -1, twentyOne: "%" + new string('c', 3_000) + "\n");
         var limits = PdfReaderLimits.Default with { MaxIndexEntries = 8, MaxObjectLength = 1_024 };
-        using var whole = PdfDocument.Open(file);
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var whole = new PdfReader().Open(file);
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -8659,9 +8658,9 @@ public class ReaderLimitsTests
         data.Append('>');
         file.Object(22, string.Create(CultureInfo.InvariantCulture, $"<< /Type /XRef /Size 23 /Index [0 1 2 21] /W [1 4 2] /Filter /ASCIIHexDecode /XRefStm {older} /Length {data.Length} >>\nstream\n{data}\nendstream"));
         file.Raw(string.Create(CultureInfo.InvariantCulture, $"startxref\n{stream}\n%%EOF\n"));
-        using var whole = PdfDocument.Open(file.Bytes);
+        using var whole = new PdfReader().Open(file.Bytes);
 
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 8 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 8 } }).Open(file.Bytes);
 
         document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitIndexEntries);
         document.Reader.Structure.TrailersHiddenByGuard.Should().BeFalse();
@@ -8711,8 +8710,8 @@ public class ReaderLimitsTests
         text.Append(CultureInfo.InvariantCulture, $"{last + 1} 100\n").Append(string.Concat(Enumerable.Repeat("0000000000 00000 f \n", 100)));
         text.Append(CultureInfo.InvariantCulture, $"trailer\n<< /Size {last + 101} /Prev 21 0 R >>\nstartxref\n{table}\n%%EOF\n");
         file.Raw(text.ToString());
-        using var whole = PdfDocument.Open(file.Bytes);
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = 900 } });
+        using var whole = new PdfReader().Open(file.Bytes);
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = 900 } }).Open(file.Bytes);
 
         whole.WasRepaired.Should().Be(!hidden);
         document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitXRefSectionLength);
@@ -8748,9 +8747,9 @@ public class ReaderLimitsTests
         var data = Row(0, 0, 65535) + Row(0, 0, 0) + Row(1, rows[2], 0) + Row(1, page, 0) + Row(0, 0, 0) + Row(1, at, 0) + new string('0', 400) + ">";
         file.Object(5, string.Create(CultureInfo.InvariantCulture, $"<< /Type /XRef /Size 6 /W [1 4 2] /Prev {oldest} /Filter /ASCIIHexDecode /Length {data.Length} >>\nstream\n{data}\nendstream"));
         file.Raw(string.Create(CultureInfo.InvariantCulture, $"startxref\n{at}\n%%EOF\n"));
-        using var whole = PdfDocument.Open(file.Bytes);
+        using var whole = new PdfReader().Open(file.Bytes);
 
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 60 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 60 } }).Open(file.Bytes);
 
         var report = new PdfValidator().Validate(document);
 
@@ -8778,9 +8777,9 @@ public class ReaderLimitsTests
         var table = file.Position;
         var free = string.Concat(Enumerable.Repeat("0000000000 00000 f \n", 16));
         file.Raw(string.Create(CultureInfo.InvariantCulture, $"xref\n0 21\n0000000000 65535 f \n0000000000 00000 f \n{pages:D10} 00000 n \n{page:D10} 00000 n \n{free}{catalog:D10} 00000 n \nstartxref\n{table}\n%%EOF\n"));
-        using var whole = PdfDocument.Open(file.Bytes);
+        using var whole = new PdfReader().Open(file.Bytes);
 
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = 128 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = 128 } }).Open(file.Bytes);
 
         document.Reader.Structure.TrailersHiddenByGuard.Should().BeFalse();
         document.Reader.Structure.RootHiddenByGuard.Should().BeFalse();
@@ -8812,7 +8811,7 @@ public class ReaderLimitsTests
         };
         var middle = file.Table(4, rows, string.Create(CultureInfo.InvariantCulture, $"/Size 10 /Prev {first} /Pad ({new string('x', 400)}) /Root 1 0 R"));
         file.Table(1, [], string.Create(CultureInfo.InvariantCulture, $"/Size 10 /Prev {middle - shift}"));
-        using var document = PdfDocument.Open(file.Bytes, TrailerCut());
+        using var document = new PdfReader(TrailerCut()).Open(file.Bytes);
 
         var report = new PdfValidator().Validate(document);
 
@@ -8840,9 +8839,9 @@ public class ReaderLimitsTests
         var older = file.Table(40, rows, "/Size 40 /Root 1 0 R");
         file.Table(1, [], string.Create(CultureInfo.InvariantCulture, $"/Size 40 /Prev {older - 3}"));
         var limits = guard == "rows" ? PdfReaderLimits.Default with { MaxXRefSectionLength = 128 } : PdfReaderLimits.Default with { MaxIndexEntries = 8 };
-        using var whole = PdfDocument.Open(file.Bytes);
+        using var whole = new PdfReader().Open(file.Bytes);
 
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file.Bytes);
 
         var report = new PdfValidator().Validate(document);
 
@@ -8872,7 +8871,7 @@ public class ReaderLimitsTests
         file.Raw(string.Create(
             CultureInfo.InvariantCulture,
             $"xref\n0 1\n0000000000 65535 f \n5 1\n{outlines:D10} 00000 n \ntrailer\n<< /Size 6 /Root 5 0 R /Prev {stream} >>\nstartxref\n{table}\n%%EOF\n"));
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 200 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 200 } }).Open(file.Bytes);
 
         document.Reader.Structure.RootCutByGuard.Should().BeFalse();
         document.Catalog.Required().IsOfType(PdfName.Catalog).Should().BeTrue("the reader looks for the catalog /Root does not lead to");
@@ -8892,7 +8891,7 @@ public class ReaderLimitsTests
             .BuildClassic(rootNumber: 1);
         var limits = PdfReaderLimits.Default with { MaxObjectLength = 4096 };
 
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
         document.GetObject(new PdfObjectId(3)).AsDictionary().Required();
 
@@ -8909,7 +8908,7 @@ public class ReaderLimitsTests
             .WithObject(2, Pages)
             .WithObject(3, "<< /A 1 ) /B 2 /Pad (" + new string('x', 3000) + ") >>")
             .BuildClassic(rootNumber: 1);
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } }).Open(file);
 
         document.GetObject(new PdfObjectId(3)).AsDictionary().Required().GetInteger(PdfName.Get("B")).Should().Be(2);
 
@@ -8930,7 +8929,7 @@ public class ReaderLimitsTests
             .WithObject(3, "<< /S << /Length 99999999 >> stream\nabc\nendstream /A 1 /A 2 >>")
             .WithObject(4, "(" + new string('x', 3000) + ")")
             .BuildClassic(rootNumber: 1);
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } }).Open(file);
 
         document.GetObject(new PdfObjectId(3)).AsDictionary().Required().GetInteger(PdfName.Get("A")).Should().Be(2);
 
@@ -8948,7 +8947,7 @@ public class ReaderLimitsTests
             .WithObject(3, "<< " + string.Concat(Enumerable.Repeat(") ", 20)) + "/Pad (" + new string('x', 3000) + ") >>")
             .BuildClassic(rootNumber: 1);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 }, DiagnosticCapacity = 5 };
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         _ = document.GetObject(new PdfObjectId(3));
 
@@ -8965,7 +8964,7 @@ public class ReaderLimitsTests
         const string Body = "<< /Pad (xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx) /A 1 /A true >>";
         var file = new TestPdfBuilder().WithObject(1, Catalog).WithObject(2, Pages).WithObject(3, Body).BuildClassic(rootNumber: 1);
         var bound = OffsetOf(file, "/A true") - OffsetOf(file, "3 0 obj") + "/A tr".Length;
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = bound } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = bound } }).Open(file);
 
         document.GetObject(new PdfObjectId(3)).AsDictionary().Required().GetInteger(PdfName.Get("A")).Should().Be(1);
 
@@ -8984,7 +8983,7 @@ public class ReaderLimitsTests
             .WithObject(3, "[1 " + new string('9', 400) + "]")
             .BuildClassic(rootNumber: 1);
         var bound = OffsetOf(file, "[1 ") - OffsetOf(file, "3 0 obj") + "[1 ".Length + 350;
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = bound } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = bound } }).Open(file);
 
         _ = document.GetObject(new PdfObjectId(3));
 
@@ -9009,7 +9008,7 @@ public class ReaderLimitsTests
 
         for (var bound = tail; bound < tail + Tail.Length; bound++)
         {
-            using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = bound } });
+            using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = bound } }).Open(file);
             _ = document.GetObject(new PdfObjectId(3));
             var codes = string.Join(", ", document.Diagnostics.Select(entry => entry.Code));
 
@@ -9037,7 +9036,7 @@ public class ReaderLimitsTests
             .WithObject(4, body)
             .BuildWithXRefStream(rootNumber: 1, compressedObjects: [4], compressObjectStream: true);
         var bound = "4 0 ".Length + cutAfter.Length;
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = bound } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = bound } }).Open(file);
 
         _ = document.GetObject(new PdfObjectId(4));
 
@@ -9051,7 +9050,7 @@ public class ReaderLimitsTests
     {
         var file = Case.For("object").File;
         using var source = new StrictCountingSource(file);
-        using var document = PdfDocument.Open(source, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 4096 } }, ownsSource: false);
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 4096 } }).Open(source, ownsSource: false);
         var before = source.BytesRead;
 
         document.GetObject(new PdfObjectId(3)).AsArray().Required();
@@ -9064,7 +9063,7 @@ public class ReaderLimitsTests
     {
         var file = new TestPdfBuilder().WithObject(1, Catalog).WithObject(2, Pages).BuildClassic(rootNumber: 1);
 
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 4 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 4 } }).Open(file);
 
         document.Diagnostics.Should().Contain(entry =>
             entry.Code == PdfDiagnosticCodes.LimitObject && entry.Position == OffsetOf(file, "1 0 obj"));
@@ -9082,7 +9081,7 @@ public class ReaderLimitsTests
         var table = OffsetOf(file, "xref\n");
         var bound = cut == "xre" ? 3 : OffsetOf(file, "trailer") - table + cut.Length;
 
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = bound } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = bound } }).Open(file);
 
         document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.LimitXRefSectionLength)
             .Which.Position.Should().Be(table);
@@ -9097,7 +9096,7 @@ public class ReaderLimitsTests
         var file = new TestPdfBuilder().WithObject(1, Catalog).WithObject(2, Pages).BuildClassic(rootNumber: 1);
         var bound = OffsetOf(file, "trailer\n<< /Size 3") + "trailer\n<< /Size 3".Length - OffsetOf(file, "xref\n");
 
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = bound } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = bound } }).Open(file);
 
         document.WasRepaired.Should().BeFalse();
         document.Diagnostics.Should().BeEmpty();
@@ -9111,7 +9110,7 @@ public class ReaderLimitsTests
         // lacks its endobj, is the file's to report, not the guard's. Its padding makes it the longest of the file.
         var file = PdfTemplate.Build(PdfTemplate.SoundEndingWith(PaddedArray));
         var length = file.Length - OffsetOf(file, "4 0 obj");
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = length } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = length } }).Open(file);
 
         document.GetObject(new PdfObjectId(4)).AsArray().Required().Should().HaveCount(3);
 
@@ -9125,7 +9124,7 @@ public class ReaderLimitsTests
     {
         var file = PdfTemplate.Build(PdfTemplate.SoundEndingWith(PaddedArray));
         var length = file.Length - OffsetOf(file, "4 0 obj");
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = length - 1 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = length - 1 } }).Open(file);
 
         // The cut falls before the "]": "2 3" may start "2 3 R", which it hides, and both are dropped (#262).
         document.GetObject(new PdfObjectId(4)).AsArray().Required().Should().ContainSingle().Which.Should().BeOfType<PdfInteger>().Which.Value.Should().Be(1);
@@ -9157,7 +9156,7 @@ public class ReaderLimitsTests
         file.Table(5, rows, "/Size 5 /Root 1 0 R");
         var bound = "2 0 obj\n".Length + padded.IndexOf(cutAfter, StringComparison.Ordinal) + cutAfter.Length;
 
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = bound } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = bound } }).Open(file.Bytes);
         var read = document.GetObject(new PdfObjectId(2)).AsDictionary().Required();
 
         read.GetRaw(PdfName.Kids).Should().BeOfType<PdfArray>().Which.Should().ContainSingle()
@@ -9197,7 +9196,7 @@ public class ReaderLimitsTests
         };
         file.Table(21, rows, "/Size 21 /Root 1 0 R");
 
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } }).Open(file.Bytes);
         var read = document.GetObject(new PdfObjectId(20));
 
         switch (value[0])
@@ -9256,7 +9255,7 @@ public class ReaderLimitsTests
             9 0 obj
             """ + new string(' ', 200) + "{xref:1}");
         var length = file.Length - OffsetOf(file, "9 0 obj");
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = length } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = length } }).Open(file);
 
         document.WasRepaired.Should().BeFalse();
         document.Diagnostics.Should().BeEmpty();
@@ -9290,7 +9289,7 @@ public class ReaderLimitsTests
             {row:3}
             """);
         var length = file.Length - OffsetOf(file, "xref\n0 4");
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = length } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = length } }).Open(file);
 
         document.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCodes.LimitXRefSectionLength);
         new PdfValidator().Validate(document).Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleIds.FileTrailerMissing);
@@ -9303,7 +9302,7 @@ public class ReaderLimitsTests
     {
         var @case = Case.For("section length");
         using var source = new TrackedSource(@case.File);
-        var opening = () => PdfDocument.Open(source, new PdfReaderOptions { Limits = @case.Reached, ThrowOnLimit = true }, ownsSource);
+        var opening = () => new PdfReader(new PdfReaderOptions { Limits = @case.Reached, ThrowOnLimit = true }).Open(source, ownsSource);
 
         opening.Should().Throw<PdfLimitExceededException>();
         source.Disposed.Should().Be(ownsSource);
@@ -9313,7 +9312,7 @@ public class ReaderLimitsTests
     public void Opening_an_empty_input_releases_the_source_it_owns()
     {
         using var source = new TrackedSource([]);
-        var opening = () => PdfDocument.Open(source, options: null, ownsSource: true);
+        var opening = () => new PdfReader().Open(source, ownsSource: true);
 
         opening.Should().Throw<PdfFormatException>();
         source.Disposed.Should().BeTrue();
@@ -9339,7 +9338,7 @@ public class ReaderLimitsTests
             _ => (Trailed("/Encrypt 5 0 R"), new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxObjectLength = 48 } }, typeof(PdfLimitExceededException)),
         };
         using var source = new TrackedSource(file);
-        var opening = () => PdfDocument.Open(source, options, ownsSource);
+        var opening = () => new PdfReader(options).Open(source, ownsSource);
 
         opening.Should().Throw<PdfException>().Which.Should().BeOfType(refused);
         source.Disposed.Should().Be(ownsSource);
@@ -9353,7 +9352,7 @@ public class ReaderLimitsTests
         var file = Numbered(5000).BuildClassic(rootNumber: 1);
         var limits = PdfReaderLimits.Default with { MaxXRefSectionLength = 2048 };
 
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
         document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.LimitXRefSectionLength);
         document.ObjectCount.Should().BeLessThan(103);
@@ -9375,7 +9374,7 @@ public class ReaderLimitsTests
         var newest = text.LastIndexOf("/Size 4 ", StringComparison.Ordinal);
         var file = Encoding.Latin1.GetBytes(string.Concat(text.AsSpan(0, newest), "/Size 5000000 ", text.AsSpan(newest + "/Size 4 ".Length)));
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.ObjectCount.Should().Be(4);
         document.Diagnostics.Should().BeEmpty();
@@ -10647,7 +10646,7 @@ public class ReaderLimitsTests
             [4] = file.Object(4, "<< /Length 2000 >>\nstream\n" + new string('x', 2000) + "\nendstream"),
         };
         file.Table(5, rows, "/Size 5 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxStreamLength = 1024 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxStreamLength = 1024 } }).Open(file.Bytes);
         var stream = document.GetObject(new PdfObjectId(4)).AsStream().Required();
         var mine = new PdfDiagnostics();
 

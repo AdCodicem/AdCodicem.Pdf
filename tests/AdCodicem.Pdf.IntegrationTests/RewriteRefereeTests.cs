@@ -100,7 +100,7 @@ public partial class RewriteRefereeTests(RefereeContainer referee, RefereeOutput
             .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
             .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes, cancellationToken: TestContext.Current.CancellationToken);
+        using var document = new PdfReader().Open(bytes, cancellationToken: TestContext.Current.CancellationToken);
         var written = output.PathOf("rewrite-catalog-version-lower.pdf");
 
         await using (var stream = File.Create(written))
@@ -171,7 +171,7 @@ public partial class RewriteRefereeTests(RefereeContainer referee, RefereeOutput
     private async Task<(string Written, PdfSaveResult Result)> RewriteAsync(string file)
     {
         var entry = Corpus.Get(file);
-        using var document = PdfDocument.Open(Corpus.PathOf(file), CorpusOptions.For(entry));
+        using var document = new PdfReader(CorpusOptions.For(entry)).Open(Corpus.PathOf(file));
         var written = output.PathOf(string.Create(CultureInfo.InvariantCulture, $"rewrite-{file.Replace('/', '_')}"));
         PdfSaveResult result;
 

@@ -45,7 +45,7 @@ public sealed partial class CorpusRoundTripTests
         [Fact]
         public void Rewriting_the_largest_document_holds_memory_flat()
         {
-            using var document = PdfDocument.Open(Corpus.Read(CorpusReadingTests.LargestDocument));
+            using var document = new PdfReader().Open(Corpus.Read(CorpusReadingTests.LargestDocument));
 
             // A first save reads every object, fills the reader's cache and the shared pools, and gives the output's length.
             var total = document.Save(Stream.Null).BytesWritten;
@@ -85,7 +85,7 @@ public sealed partial class CorpusRoundTripTests
             // edit of the journal holds what its revision needs: 2 KB on 2026-12-07, under the rewrite's ceiling. The file is
             // given a megabyte at a time, so the checkpoints at 10 and 50 % fall at the same write, within the copy; the one
             // at 100 % follows the revision.
-            using var document = PdfDocument.Open(Corpus.Read(CorpusReadingTests.LargestDocument));
+            using var document = new PdfReader().Open(Corpus.Read(CorpusReadingTests.LargestDocument));
             var info = document.Info?.Clone() ?? new PdfDictionary();
             info.Set(PdfName.Get("Title"), PdfString.FromText("Updated"));
             document.SetInfo(info);
@@ -125,7 +125,7 @@ public sealed partial class CorpusRoundTripTests
         {
             var entry = Corpus.Get(file);
             Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(Rewriting_a_stream_larger_than_the_copy_buffer_holds_one_buffer_s_memory)), $"{entry.Name}: {entry.Expect.Unsupported}");
-            using var document = PdfDocument.Open(Corpus.PathOf(file), CorpusReadingTests.OptionsFor(entry));
+            using var document = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(Corpus.PathOf(file));
             var options = new PdfSaveOptions { AllowInvalidatingSignatures = true };
 
             var total = document.Save(Stream.Null, options).BytesWritten;

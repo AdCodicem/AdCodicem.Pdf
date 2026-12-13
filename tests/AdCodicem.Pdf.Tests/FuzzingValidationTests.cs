@@ -25,7 +25,7 @@ public sealed class FuzzingValidationTests
 
             try
             {
-                document = PdfDocument.Open(mutated, FuzzingTests.ReaderOptions);
+                document = new PdfReader(FuzzingTests.ReaderOptions).Open(mutated);
             }
             catch (PdfException)
             {

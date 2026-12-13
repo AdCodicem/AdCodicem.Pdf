@@ -204,7 +204,7 @@ public sealed class TextStringTests
     [Fact]
     public void A_corpus_document_s_info_reads_its_accented_title()
     {
-        using var document = PdfDocument.Open(Corpus.PathOf("documents/report/libreoffice-report-fr.pdf"));
+        using var document = new PdfReader().Open(Corpus.PathOf("documents/report/libreoffice-report-fr.pdf"));
         var info = document.Trailer.GetDictionary(PdfName.Get("Info")).Required();
 
         info.GetText(PdfName.Get("Title")).Should().Be("Audit de la cha\u00EEne documentaire \u2014 rapport de synth\u00E8se");
@@ -232,7 +232,7 @@ public sealed class TextStringTests
     [Fact]
     public void A_corpus_document_s_info_reads_its_registered_sign()
     {
-        using var document = PdfDocument.Open(Corpus.PathOf("documents/invoice/word-invoice-fr.pdf"));
+        using var document = new PdfReader().Open(Corpus.PathOf("documents/invoice/word-invoice-fr.pdf"));
         var info = document.Trailer.GetDictionary(PdfName.Get("Info")).Required();
 
         info.GetText(PdfName.Get("Producer")).Should().Be("Microsoft\u00AE Word for Microsoft 365");
@@ -241,7 +241,7 @@ public sealed class TextStringTests
     [Fact]
     public void A_corpus_document_s_outline_titles_read_their_accented_text()
     {
-        using var document = PdfDocument.Open(Corpus.PathOf("documents/report/libreoffice-report-fr.pdf"));
+        using var document = new PdfReader().Open(Corpus.PathOf("documents/report/libreoffice-report-fr.pdf"));
         var outlines = document.Catalog.Required().GetDictionary(PdfName.Get("Outlines")).Required();
         var top = outlines.GetDictionary(PdfName.Get("First")).Required();
 

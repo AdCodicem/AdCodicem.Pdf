@@ -113,7 +113,7 @@ public class ObjectRuleTests
         rows.Remove(5);
         rows[9] = (1, 999_999, 0);
         file.CrossReferenceStream(10, 11, rows, "/Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         var report = new PdfValidator().Validate(document);
 
@@ -344,7 +344,7 @@ public class ObjectRuleTests
         rows[9] = file.Object(9, many.Append(']').ToString());
         rows[90] = file.Object(90, more.Append(']').ToString());
         file.Table(171, rows, "/Size 171 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { DiagnosticCapacity = 0, ObjectCacheCapacity = 0 });
+        using var document = new PdfReader(new PdfReaderOptions { DiagnosticCapacity = 0, ObjectCacheCapacity = 0 }).Open(file.Bytes);
 
         _ = new PdfValidator().Validate(document);
 
@@ -478,7 +478,7 @@ public class ObjectRuleTests
             [5] = file.Object(5, "(five)"),
         };
         file.Table(6, rows, "/Size 6 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { DiagnosticCapacity = 0 });
+        using var document = new PdfReader(new PdfReaderOptions { DiagnosticCapacity = 0 }).Open(file.Bytes);
 
         _ = new PdfValidator().Validate(document);
 
@@ -499,7 +499,7 @@ public class ObjectRuleTests
             [5] = file.Object(5, "(five)"),
         };
         file.Table(6, rows, "/Size 6 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { DiagnosticCapacity = 0 });
+        using var document = new PdfReader(new PdfReaderOptions { DiagnosticCapacity = 0 }).Open(file.Bytes);
 
         var report = new PdfValidator().Validate(document);
 
@@ -531,7 +531,7 @@ public class ObjectRuleTests
             builder.WithObject(1_000 + k, "[" + objects + "]");
         }
 
-        using var document = PdfDocument.Open(builder.BuildClassic(rootNumber: 1));
+        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
         document.Reader.SettleIndex();
 
         var graph = ObjectGraph.Run(document, PageTreeWalk.Run(document));
@@ -557,7 +557,7 @@ public class ObjectRuleTests
             [4] = file.Object(4, "<< /X 1 >>"),
         };
         file.Table(5, rows, "/Size 5 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var trailer = document.Trailer;
         trailer.RemoveEntry(PdfName.Root);
         trailer.SetEntry(PdfName.Get("A"), new PdfReference(new PdfObjectId(4, 1)));
@@ -580,7 +580,7 @@ public class ObjectRuleTests
             "Object 1 refers to object 4 0 under /Outlines, which the file lacks: the reference reads as null.");
 
         // Named under a generation other than 0, a free entry still defines nothing, and carries no generation (#185).
-        using var document = PdfDocument.Open(PdfTemplate.Build(template.Replace("/Outlines 4 0 R", "/Outlines 4 1 R", StringComparison.Ordinal)));
+        using var document = new PdfReader().Open(PdfTemplate.Build(template.Replace("/Outlines 4 0 R", "/Outlines 4 1 R", StringComparison.Ordinal)));
         Single(new PdfValidator().Validate(document), PdfValidationRuleIds.ObjectReferenceMissing).Message.Should().Be(
             "Object 1 refers to object 4 1 under /Outlines, which the file lacks: the reference reads as null.");
         document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.ObjectGenerationMismatch);
@@ -610,7 +610,7 @@ public class ObjectRuleTests
             .Replace("{free}\n", "{row:1}\n", StringComparison.Ordinal)
             .Replace("/Type /Catalog /Pages 2 0 R", "/Type /Catalog /Pages 2 0 R /Outlines 0 0 R", StringComparison.Ordinal);
 
-        using var document = PdfDocument.Open(PdfTemplate.Build(template));
+        using var document = new PdfReader().Open(PdfTemplate.Build(template));
         document.GetObject(new PdfObjectId(0)).Should().BeSameAs(PdfNull.Instance);
 
         Single(new PdfValidator().Validate(document), PdfValidationRuleIds.ObjectReferenceMissing).Message.Should().Be(
@@ -641,7 +641,7 @@ public class ObjectRuleTests
         file[rows + 5] = 0;
         file[rows + 6] = 0;
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         document.GetObject(new PdfObjectId(6));
         document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().NotContain(PdfDiagnosticCodes.StreamSelfReference);
 
@@ -748,7 +748,7 @@ public class ObjectRuleTests
             .Replace("/Type /Catalog /Pages 2 0 R", "/Type /Catalog /Pages 2 0 R /Foo 4 0 R", StringComparison.Ordinal)
             .Replace("xref\n0 4\n", "4 0 obj\n<< /A 9 0 R >>\nendobj\nxref\n0 4\n", StringComparison.Ordinal)
             .Replace("/Size 4", "/Size 4 /Prev 9999999", StringComparison.Ordinal));
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var pages = PageTreeWalk.Run(document);
         document.Reader.GetPresence(4).Should().Be(ObjectPresence.Missing, "the index the chain gave lacks it");
 
@@ -781,7 +781,7 @@ public class ObjectRuleTests
         var file = Encoding.Latin1.GetBytes(text
             .Insert(trailer + "/Root 1 0 R".Length, $" /Pad ({new string('x', 70 * 1024)})")
             .Replace(five, "0000000010 00000 n", StringComparison.Ordinal));
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var pages = PageTreeWalk.Run(document);
         document.Reader.GetPresence(9).Should().Be(ObjectPresence.Unindexed, "a guard left part of the chain unread");
 
@@ -978,7 +978,7 @@ public class ObjectRuleTests
             .Replace("{row:1}", "{row:1:0:3000}", StringComparison.Ordinal)
             .Replace("/Type /Catalog /Pages 2 0 R", "/Type /Catalog /Pages 2 0 R /PieceInfo 5 1 R", StringComparison.Ordinal)
             .Replace("endobj\nxref", "endobj\n5 1 obj\n<< /Missing 9 0 R >>\nendobj\nxref", StringComparison.Ordinal);
-        using var document = PdfDocument.Open(PdfTemplate.Build(template));
+        using var document = new PdfReader().Open(PdfTemplate.Build(template));
         var report = new PdfValidator().Validate(document);
 
         document.WasRepaired.Should().BeTrue();
@@ -1028,7 +1028,7 @@ public class ObjectRuleTests
     {
         var file = ObjectStream(entries, parameter);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var report = new PdfValidator().Validate(document);
 
         var finding = report.Findings.Should().ContainSingle().Which;
@@ -1138,7 +1138,7 @@ public class ObjectRuleTests
 
         Validate(written.Bytes).Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().Be(circular);
 
-        using var document = PdfDocument.Open(written.Bytes);
+        using var document = new PdfReader().Open(written.Bytes);
         document.GetObject(new PdfObjectId(6));
         document.Diagnostics.Select(diagnostic => diagnostic.Code).Contains(PdfDiagnosticCodes.StreamSelfReference).Should().Be(circular);
     }
@@ -1244,7 +1244,7 @@ public class ObjectRuleTests
         Single(report, PdfValidationRuleIds.XRefObjectStreamBroken).Message.Should().EndWith("is a stream that is not of /Type /ObjStm.");
         report.Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().BeFalse();
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         document.GetObject(new PdfObjectId(6)).Should().BeSameAs(PdfNull.Instance);
         document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Contain(PdfDiagnosticCodes.StreamSelfReference)
             .And.Contain(PdfDiagnosticCodes.ObjectStreamUnreadable);
@@ -1270,7 +1270,7 @@ public class ObjectRuleTests
     public void An_object_an_object_stream_needs_is_read_once_the_stream_is_whichever_is_asked_first(int first, int second)
     {
         // #51: the null read while the stream was decoded is not kept.
-        using var document = PdfDocument.Open(ObjectStream("/DecodeParms 5 0 R", "<< /Predictor 1 >>"));
+        using var document = new PdfReader().Open(ObjectStream("/DecodeParms 5 0 R", "<< /Predictor 1 >>"));
 
         document.GetObject(new PdfObjectId(first)).Should().NotBeOfType<PdfNull>();
         document.GetObject(new PdfObjectId(second)).Should().NotBeOfType<PdfNull>();
@@ -1283,7 +1283,7 @@ public class ObjectRuleTests
     [Fact]
     public void An_object_stream_that_can_never_be_read_loses_its_objects_and_says_so_once()
     {
-        using var document = PdfDocument.Open(ObjectStream("/N 5 0 R", "2", compress: false));
+        using var document = new PdfReader().Open(ObjectStream("/N 5 0 R", "2", compress: false));
 
         document.GetObject(new PdfObjectId(6)).Should().BeOfType<PdfNull>();
         document.GetObject(new PdfObjectId(5)).Should().BeOfType<PdfNull>();
@@ -1301,7 +1301,7 @@ public class ObjectRuleTests
         var replaced = "/Length 5 0 R";
         text = text[..dictionary] + replaced.PadRight(end - dictionary) + text[end..];
 
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text));
+        using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(text));
 
         document.GetObject(new PdfObjectId(6)).AsDictionary()!.GetText(PdfName.Get("Title")).Should().Be("six");
         document.GetObject(new PdfObjectId(5)).Should().BeOfType<PdfInteger>("the null read while the stream's dictionary was read is not kept");
@@ -1310,7 +1310,7 @@ public class ObjectRuleTests
             "Object stream 7 needs object 5, which it holds, to be read: its /Length names it, and the object cannot be read before the stream is.");
 
         // Asked for first, the stream is read without its length, and still serves its objects afterwards.
-        using var streamFirst = PdfDocument.Open(Encoding.Latin1.GetBytes(text));
+        using var streamFirst = new PdfReader().Open(Encoding.Latin1.GetBytes(text));
         streamFirst.GetObject(new PdfObjectId(7)).Should().BeOfType<PdfStream>();
         streamFirst.GetObject(new PdfObjectId(6)).AsDictionary()!.GetText(PdfName.Get("Title")).Should().Be("six");
         streamFirst.GetObject(new PdfObjectId(5)).Should().BeOfType<PdfInteger>();
@@ -1319,7 +1319,7 @@ public class ObjectRuleTests
     [Fact]
     public void An_object_stream_that_needs_two_objects_it_holds_is_reported_once()
     {
-        using var document = PdfDocument.Open(ObjectStream("/N 5 0 R /First 6 0 R", "2", compress: true));
+        using var document = new PdfReader().Open(ObjectStream("/N 5 0 R /First 6 0 R", "2", compress: true));
 
         document.GetObject(new PdfObjectId(5));
         document.GetObject(new PdfObjectId(6));
@@ -1344,7 +1344,7 @@ public class ObjectRuleTests
         file[rows + (5 * 7)] = 2;
         file[rows + (5 * 7) + 4] = 10;
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.GetObject(new PdfObjectId(5)).Should().BeSameAs(PdfNull.Instance);
         var diagnostic = document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.StreamSelfReference).Which;
@@ -1381,12 +1381,12 @@ public class ObjectRuleTests
 
         file.CrossReferenceStream(200, 201, rows, "/Root 1 0 R");
 
-        using (var read = PdfDocument.Open(file.Bytes))
+        using (var read = new PdfReader().Open(file.Bytes))
         {
             read.GetObject(new PdfObjectId(5)).Should().BeSameAs(PdfNull.Instance, "the reader decodes nothing of stream 7");
         }
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         ObjectStreamDependencies.Run(document).CircularStreams.Should().BeEmpty();
         Validate(file.Bytes).Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().BeFalse();
         ReaderNeeds(file.Bytes).Should().BeNull();
@@ -1477,7 +1477,7 @@ public class ObjectRuleTests
                 needs[k] = [.. picks.Skip(4 * k).Take(lengths[k]).Select(pick => members[pick].Object)];
             }
 
-            using var document = PdfDocument.Open(NeedingStreams(holds, needs));
+            using var document = new PdfReader().Open(NeedingStreams(holds, needs));
             var walk = ObjectStreamDependencies.Run(document);
             var expected = SearchedWayBack(needs, members);
 
@@ -1527,7 +1527,7 @@ public class ObjectRuleTests
         // made later finds: it keeps a record of every broken stream, whatever the room, and the rule writes the findings of
         // the others while the report has room for them. Each is counted once, as circular or as broken.
         var file = ValidatorTests.ObjectStreamFaults();
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         document.Reader.SettleIndex();
 
         CrossReferenceProbe.Run(document, room: 0).BrokenObjectStreams.Select(broken => (broken.Stream, broken.Kind)).Should().Equal(
@@ -1570,7 +1570,7 @@ public class ObjectRuleTests
         (long Read, ObjectGraph Graph) Walk(int room)
         {
             using var source = new StrictCountingSource(file);
-            using var document = PdfDocument.Open(source, new PdfReaderOptions { ObjectCacheCapacity = 64 }, ownsSource: false);
+            using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(source, ownsSource: false);
             var pages = PageTreeWalk.Run(document);
             var before = source.BytesRead;
             var graph = ObjectGraph.Run(document, pages, room);
@@ -1616,7 +1616,7 @@ public class ObjectRuleTests
         (long Read, ObjectStreamDependencies Found) Walk(int cache)
         {
             using var source = new StrictCountingSource(file.Bytes);
-            using var document = PdfDocument.Open(source, new PdfReaderOptions { ObjectCacheCapacity = cache }, ownsSource: false);
+            using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = cache }).Open(source, ownsSource: false);
             document.Reader.SettleIndex();
             var before = source.BytesRead;
             var dependencies = ObjectStreamDependencies.Run(document);
@@ -1658,7 +1658,7 @@ public class ObjectRuleTests
         long Walk(int cache)
         {
             using var source = new StrictCountingSource(file.Bytes);
-            using var document = PdfDocument.Open(source, new PdfReaderOptions { ObjectCacheCapacity = cache }, ownsSource: false);
+            using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = cache }).Open(source, ownsSource: false);
             document.Reader.SettleIndex();
             var before = source.BytesRead;
             ObjectStreamDependencies.Run(document).CircularStreams.Should().BeEmpty();
@@ -1695,7 +1695,7 @@ public class ObjectRuleTests
         file.CrossReferenceStream(3000, 3001, rows, "/Root 1 0 R");
 
         using var source = new OffsetCountingSource(file.Bytes);
-        using var document = PdfDocument.Open(source, new PdfReaderOptions { ObjectCacheCapacity = 64 }, ownsSource: false);
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(source, ownsSource: false);
         document.Reader.SettleIndex();
         source.Reads.Clear();
 
@@ -1740,7 +1740,7 @@ public class ObjectRuleTests
         file.CrossReferenceStream(200, 201, rows, "/Root 1 0 R");
 
         using var source = new OffsetCountingSource(file.Bytes);
-        using var document = PdfDocument.Open(source, PdfReaderOptions.Default, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         document.Reader.SettleIndex();
         source.Reads.Clear();
 
@@ -1822,7 +1822,7 @@ public class ObjectRuleTests
         (long Read, Dictionary<long, int> Reads) Walk(int capacity)
         {
             using var source = new OffsetCountingSource(bytes);
-            using var document = PdfDocument.Open(source, new PdfReaderOptions { ObjectCacheCapacity = capacity }, ownsSource: false);
+            using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = capacity }).Open(source, ownsSource: false);
             document.Reader.SettleIndex();
             source.Reads.Clear();
             var before = source.BytesRead;
@@ -1860,7 +1860,7 @@ public class ObjectRuleTests
         // whose /Length names an object of the stream walked; a stream parsed is not parsed again, from higher up either. The
         // verdict is the one the walk gives with nothing kept.
         var (file, circular) = NestShapes[shape];
-        using var document = PdfDocument.Open(file());
+        using var document = new PdfReader().Open(file());
 
         ObjectStreamDependencies.Run(document).CircularStreams.Should().BeEquivalentTo(circular);
     }
@@ -1909,7 +1909,7 @@ public class ObjectRuleTests
                 new(14, $"/Filter [{string.Concat(Enumerable.Repeat("/FlateDecode ", Heads))}] /DecodeParms [{heads}]", [(15, "<< >>")]),
                 new(16, $"/Filter /FlateDecode /DecodeParms {parameters}", [(17, "<< >>")]));
             using var source = new StrictCountingSource(file);
-            using var document = PdfDocument.Open(source, new PdfReaderOptions { ObjectCacheCapacity = 64 }, ownsSource: false);
+            using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(source, ownsSource: false);
             document.Reader.SettleIndex();
             var before = source.BytesRead;
             ObjectStreamDependencies.Run(document).CircularStreams.Should().BeEmpty();
@@ -1953,7 +1953,7 @@ public class ObjectRuleTests
                 new(14, "/Filter /FlateDecode /DecodeParms 200 0 R", [(15, "<< >>")]),
                 new(16, $"/Filter /FlateDecode /DecodeParms {parameters}", [(17, "<< >>")]));
             using var source = new StrictCountingSource(file);
-            using var document = PdfDocument.Open(source, new PdfReaderOptions { ObjectCacheCapacity = 64 }, ownsSource: false);
+            using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(source, ownsSource: false);
             document.Reader.SettleIndex();
             var before = source.BytesRead;
             ObjectStreamDependencies.Run(document).CircularStreams.Should().BeEmpty();
@@ -1999,7 +1999,7 @@ public class ObjectRuleTests
             }
 
             using var source = new StrictCountingSource(PlainObjectStreams(written, [.. streams]));
-            using var document = PdfDocument.Open(source, new PdfReaderOptions { ObjectCacheCapacity = 64 }, ownsSource: false);
+            using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(source, ownsSource: false);
             document.Reader.SettleIndex();
             var before = source.BytesRead;
             ObjectStreamDependencies.Run(document).CircularStreams.Should().BeEmpty();
@@ -2050,7 +2050,7 @@ public class ObjectRuleTests
 
             streams.Add(new(26, $"/Filter /FlateDecode /DecodeParms {meets}", [(27, "<< >>")]));
             using var source = new StrictCountingSource(PlainObjectStreams(written, [.. streams]));
-            using var document = PdfDocument.Open(source, new PdfReaderOptions { ObjectCacheCapacity = 64 }, ownsSource: false);
+            using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(source, ownsSource: false);
             document.Reader.SettleIndex();
             var before = source.BytesRead;
             ObjectStreamDependencies.Run(document).CircularStreams.Should().BeEmpty();
@@ -2086,7 +2086,7 @@ public class ObjectRuleTests
             new(10, $"{steps} [{heads[0]}]", [(11, "<< >>")]),
             new(12, $"{steps} [{heads[1]}]", [(13, "<< >>")]),
             new(14, "/Filter [/FlateDecode /FlateDecode] /DecodeParms [100 0 R 101 0 R]", [(15, "<< >>")]));
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { ObjectCacheCapacity = 64 });
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(file);
 
         ObjectStreamDependencies.Run(document).CircularStreams.Should().BeEquivalentTo([14]);
     }
@@ -2122,7 +2122,7 @@ public class ObjectRuleTests
             new(36, "/Filter /FlateDecode /DecodeParms 10 0 R", [(37, "<< >>")]),
             new(40, string.Empty, [(41, "11 0 R")]));
         using var source = new OffsetCountingSource(file);
-        using var document = PdfDocument.Open(source, new PdfReaderOptions { ObjectCacheCapacity = 64 }, ownsSource: false);
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(source, ownsSource: false);
         document.Reader.SettleIndex();
         source.Reads.Clear();
 
@@ -2163,7 +2163,7 @@ public class ObjectRuleTests
             new(10, string.Create(CultureInfo.InvariantCulture, $"/Filter /FlateDecode /DecodeParms {meets} 0 R"), [(11, "<< >>")]),
             new(20, string.Empty, [(21, "300 0 R")]));
         using var source = new OffsetCountingSource(file);
-        using var document = PdfDocument.Open(source, new PdfReaderOptions { ObjectCacheCapacity = 64 }, ownsSource: false);
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(source, ownsSource: false);
         document.Reader.SettleIndex();
         source.Reads.Clear();
 
@@ -2205,7 +2205,7 @@ public class ObjectRuleTests
             new(8, $"/Filter [{string.Concat(Enumerable.Repeat("/FlateDecode ", 64))}] /DecodeParms [{(deeper ? "500 0 R " : string.Empty)}{after}]", [(9, "<< >>")]),
             new(10, "/Filter /FlateDecode /DecodeParms 100 0 R", [(11, "<< >>")]));
         using var source = new OffsetCountingSource(file);
-        using var document = PdfDocument.Open(source, new PdfReaderOptions { ObjectCacheCapacity = 64 }, ownsSource: false);
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(source, ownsSource: false);
         document.Reader.SettleIndex();
         source.Reads.Clear();
 
@@ -2262,7 +2262,7 @@ public class ObjectRuleTests
             new(32, $"{steps} [{heads[1]}]", [(33, "<< >>")]),
             new(34, $"/Filter [/FlateDecode /FlateDecode] /DecodeParms [{meets}]", [(35, "<< >>")]));
         using var source = new OffsetCountingSource(file);
-        using var document = PdfDocument.Open(source, new PdfReaderOptions { ObjectCacheCapacity = 64 }, ownsSource: false);
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(source, ownsSource: false);
         document.Reader.SettleIndex();
         source.Reads.Clear();
 
@@ -2322,7 +2322,7 @@ public class ObjectRuleTests
                 }),
         };
 
-        using var document = PdfDocument.Open(RebuiltObjectStreams(written, twice, streams));
+        using var document = new PdfReader().Open(RebuiltObjectStreams(written, twice, streams));
         document.Reader.SettleIndex();
         document.WasRepaired.Should().BeTrue();
 
@@ -2401,7 +2401,7 @@ public class ObjectRuleTests
 
         var file = RebuiltObjectStreams(written, twice, streams);
         using var source = new OffsetCountingSource(file);
-        using var document = PdfDocument.Open(source, new PdfReaderOptions { ObjectCacheCapacity = 64 }, ownsSource: false);
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(source, ownsSource: false);
         document.Reader.SettleIndex();
         document.WasRepaired.Should().BeTrue();
         source.Reads.Clear();
@@ -2440,7 +2440,7 @@ public class ObjectRuleTests
             new(14, "/Filter /FlateDecode /DecodeParms 5 0 R", [(15, "<< >>")]),
             new(16, "/Filter /FlateDecode /DecodeParms 6 0 R", [(17, "<< >>")]));
         using var source = new OffsetCountingSource(file);
-        using var document = PdfDocument.Open(source, new PdfReaderOptions { ObjectCacheCapacity = 64 }, ownsSource: false);
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(source, ownsSource: false);
         document.Reader.SettleIndex();
         source.Reads.Clear();
 
@@ -2497,7 +2497,7 @@ public class ObjectRuleTests
                 new(20, $"/Filter /FlateDecode /DecodeParms {meets}", [(21, "<< >>")]),
                 new(30, string.Empty, [(31, "2")]));
             using var source = new StrictCountingSource(file);
-            using var document = PdfDocument.Open(source, new PdfReaderOptions { ObjectCacheCapacity = 64 }, ownsSource: false);
+            using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(source, ownsSource: false);
             document.Reader.SettleIndex();
             var before = source.BytesRead;
             ObjectStreamDependencies.Run(document).CircularStreams.Should().BeEmpty();
@@ -2577,7 +2577,7 @@ public class ObjectRuleTests
             }
 
             using var source = new StrictCountingSource(PlainObjectStreams(written, [.. streams]));
-            using var document = PdfDocument.Open(source, new PdfReaderOptions { ObjectCacheCapacity = 64 }, ownsSource: false);
+            using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(source, ownsSource: false);
             document.Reader.SettleIndex();
             var before = source.BytesRead;
             ObjectStreamDependencies.Run(document).CircularStreams.Should().BeEquivalentTo(standing ? [30] : Array.Empty<int>());
@@ -2671,7 +2671,7 @@ public class ObjectRuleTests
 
         var file = PlainObjectStreams(written, [.. streams]);
         using var source = new OffsetCountingSource(file);
-        using var document = PdfDocument.Open(source, new PdfReaderOptions { ObjectCacheCapacity = 64 }, ownsSource: false);
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(source, ownsSource: false);
         document.Reader.SettleIndex();
         source.Reads.Clear();
 
@@ -2738,7 +2738,7 @@ public class ObjectRuleTests
             new(100, string.Empty, [(101, "61 0 R")]),
             new(110, string.Empty, [(111, "2")]));
         using var source = new OffsetCountingSource(file);
-        using var document = PdfDocument.Open(source, new PdfReaderOptions { ObjectCacheCapacity = 64 }, ownsSource: false);
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(source, ownsSource: false);
         document.Reader.SettleIndex();
         source.Reads.Clear();
 
@@ -2806,7 +2806,7 @@ public class ObjectRuleTests
 
         var file = PlainObjectStreams(written, [.. streams]);
         using var source = new OffsetCountingSource(file);
-        using var document = PdfDocument.Open(source, new PdfReaderOptions { ObjectCacheCapacity = 64 }, ownsSource: false);
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(source, ownsSource: false);
         document.Reader.SettleIndex();
         source.Reads.Clear();
 
@@ -2846,7 +2846,7 @@ public class ObjectRuleTests
         streams.Add(new(97, string.Empty, [(98, "1")], Count: "96 0 R"));
         streams.Add(new(99, "/Filter [/FlateDecode /FlateDecode] /DecodeParms [102 0 R 92 0 R]", [(100, LengthOf([(96, "98 0 R")]))]));
         streams.Add(new(101, string.Empty, [(102, "<< /Predictor 12 0 R /Colors 13 0 R >>")]));
-        using var document = PdfDocument.Open(PlainObjectStreams(written, [.. streams]), new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } }).Open(PlainObjectStreams(written, [.. streams]));
 
         Single(new PdfValidator().Validate(document), PdfValidationRuleIds.XRefObjectStreamCircular).Message.Should().Be(
             "Object stream 97 needs object 98, which it holds, to be read: its /N names it, and the object cannot be read before the stream is.");
@@ -2939,7 +2939,7 @@ public class ObjectRuleTests
             streams.Add(new(30, string.Empty, [(31, "2")]));
             var bytes = PlainObjectStreams(written, [.. streams]);
             using var source = new OffsetCountingSource(bytes);
-            using var document = PdfDocument.Open(source, new PdfReaderOptions { ObjectCacheCapacity = 64 }, ownsSource: false);
+            using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(source, ownsSource: false);
             document.Reader.SettleIndex();
             source.Reads.Clear();
             ObjectStreamDependencies.Run(document).CircularStreams.Should().BeEmpty();
@@ -2983,7 +2983,7 @@ public class ObjectRuleTests
 
         var file = PlainObjectStreams(written, [.. streams]);
         using var source = new OffsetCountingSource(file);
-        using var document = PdfDocument.Open(source, new PdfReaderOptions { ObjectCacheCapacity = 64 }, ownsSource: false);
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(source, ownsSource: false);
         document.Reader.SettleIndex();
         source.Reads.Clear();
 
@@ -3020,7 +3020,7 @@ public class ObjectRuleTests
             new(10, $"/Filter [{string.Concat(Enumerable.Repeat("/FlateDecode ", 64))}] /DecodeParms [{parameters}]", [(11, "<< >>")]),
             new(12, "/Filter /FlateDecode /DecodeParms 5 0 R", [(13, "<< >>")]));
         using var source = new OffsetCountingSource(file);
-        using var document = PdfDocument.Open(source, new PdfReaderOptions { ObjectCacheCapacity = 64 }, ownsSource: false);
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(source, ownsSource: false);
         document.Reader.SettleIndex();
         source.Reads.Clear();
 
@@ -3207,7 +3207,7 @@ public class ObjectRuleTests
         }.Build();
         var options = guarded ? new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 128 } } : null;
 
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
         new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().Be(!guarded);
         ReaderNeeds(file, options).Should().Be(guarded ? null : 5);
     }
@@ -3226,7 +3226,7 @@ public class ObjectRuleTests
         }.Build();
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 128 } };
 
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
         Single(new PdfValidator().Validate(document), PdfValidationRuleIds.XRefObjectStreamCircular).Message.Should().Be(HoldsFive("/DecodeParms"));
         ReaderNeeds(file, options).Should().Be(5);
     }
@@ -3247,7 +3247,7 @@ public class ObjectRuleTests
         }.Build();
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 128 } };
 
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
         new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().BeFalse();
         ReaderNeeds(file, options).Should().BeNull();
     }
@@ -3289,7 +3289,7 @@ public class ObjectRuleTests
         rows[7] = (1, file.Object(7, string.Create(CultureInfo.InvariantCulture, $"<< /Type /ObjStm /N 2 /First {first} {entries} >>\nstream\n{compressed}\nendstream")), 0);
         file.CrossReferenceStream(200, 201, rows, "/Root 1 0 R");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         ObjectStreamDependencies.Run(document).CircularStreams.Should().BeEmpty();
         Validate(file.Bytes).Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().BeFalse();
         ReaderNeeds(file.Bytes).Should().BeNull();
@@ -3308,7 +3308,7 @@ public class ObjectRuleTests
             : new StreamSeven("/Filter /FlateDecode /DecodeParms 3 0 R") { Five = "<< /Predictor 1 >>", Written = new Dictionary<int, string> { [3] = "[5 0 R]" } }.Build();
         var unbounded = new PdfReaderOptions { Limits = PdfReaderLimits.Unbounded };
 
-        using var document = PdfDocument.Open(file, unbounded);
+        using var document = new PdfReader(unbounded).Open(file);
         Single(new PdfValidator().Validate(document), PdfValidationRuleIds.XRefObjectStreamCircular).Message.Should().Be(HoldsFive(key));
         ReaderNeeds(file, unbounded).Should().Be(5);
     }
@@ -3360,7 +3360,7 @@ public class ObjectRuleTests
         }
 
         PdfDocument Open(int filters) =>
-            PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxFilterChainLength = filters } });
+            new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxFilterChainLength = filters } }).Open(file);
     }
 
     [Theory]
@@ -3379,7 +3379,7 @@ public class ObjectRuleTests
         }.Build();
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxFilterChainLength = 2 } };
 
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
         Single(new PdfValidator().Validate(document), PdfValidationRuleIds.XRefObjectStreamCircular).Message.Should().Be(HoldsFive("/Filter"));
         ReaderNeeds(file, options).Should().Be(5);
     }
@@ -3501,7 +3501,7 @@ public class ObjectRuleTests
         report.Contains(PdfValidationRuleIds.XRefObjectStreamBroken).Should().BeFalse("the loop is the fault, reported once");
         ReaderNeeds(file).Should().Be(5);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         document.GetObject(new PdfObjectId(6)).Should().BeOfType<PdfDictionary>("the reader decodes the stream without the predictor");
     }
 
@@ -3523,7 +3523,7 @@ public class ObjectRuleTests
         // holds: 12 was found circular after nothing was read, or 6, and not after 5, 7 or 8, though no read of an object 10
         // holds decodes 12 (#277). Neither 10 nor 11 decodes alike in every read order, each lying on a loop with the other:
         // 6 and 5 are needs and read as null, 10 and 11 are circular, and 12, which leads into their loop, is not (#312).
-        using var document = PdfDocument.Open(ConvergenceShapes.ObjectStreamsTakingParametersFromOneAnother());
+        using var document = new PdfReader().Open(ConvergenceShapes.ObjectStreamsTakingParametersFromOneAnother());
 
         if (before == "a validation")
         {
@@ -3578,7 +3578,7 @@ public class ObjectRuleTests
             [11] = ConvergenceShapes.FlateObjectStream("/DecodeParms 101 0 R", (170, "<< /Predictor 1 >>")),
         };
         var file = ConvergenceShapes.StreamsAndMembers(objects, new() { [5] = (7, 0), [6] = (7, 1), [100] = (9, 0), [101] = (9, 1), [170] = (11, 0) });
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         ObjectStreamDependencies.Run(document).CircularStreams.Should().BeEquivalentTo([9, 11]);
         ReaderNeeds(file).Should().Be(5);
@@ -3614,7 +3614,7 @@ public class ObjectRuleTests
         }
 
         file.CrossReferenceStream(200, 201, rows, "/Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         ObjectStreamDependencies.Run(document).CircularStreams.Should().BeEmpty();
         document.WasRepaired.Should().BeFalse();
@@ -3693,7 +3693,7 @@ public class ObjectRuleTests
         // misses the loop the reader meets at the default cache in the shape with nothing between: deterministic, and on the
         // safe side of the read orders.
         var crafted = ConvergenceShapes.All[shape];
-        using var document = PdfDocument.Open(crafted.File);
+        using var document = new PdfReader().Open(crafted.File);
 
         var findings = new PdfValidator().Validate(document).Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefObjectStreamCircular);
 
@@ -3737,7 +3737,7 @@ public class ObjectRuleTests
         // not circular. Where they place it alike, 50 is followed to 5. A number past the chain's /Size, of which its index has
         // no row, is no more held there than one it lists free.
         var file = RedefinedByARebuild(redefined);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var circularStreams = new PdfValidator().Validate(document).Findings
             .Where(finding => finding.RuleId == PdfValidationRuleIds.XRefObjectStreamCircular).Select(finding => finding.Location.Object?.Number);
@@ -3759,7 +3759,7 @@ public class ObjectRuleTests
         // index gives. The reader's index places 9 otherwise than the chain's: 100 is a need, read as null, and 7 needs nothing
         // that leads back to it, as under the chain's index, whatever was read before. Where the chain's rows place the later
         // 9, 7 and 9 need each other.
-        using var document = PdfDocument.Open(ConvergenceShapes.RedefinedHolder(laterOnly));
+        using var document = new PdfReader().Open(ConvergenceShapes.RedefinedHolder(laterOnly));
 
         if (before == "a validation")
         {
@@ -3801,7 +3801,7 @@ public class ObjectRuleTests
             [100] = (2, 9, 0),
         };
         file.CrossReferenceStream(200, 201, rows, "/Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         if (foundFirst)
         {
@@ -4013,7 +4013,7 @@ public class ObjectRuleTests
 
         var file = ConvergenceShapes.StreamsAndMembers(objects, members);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxNestedLoads = maxLoads } };
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         Single(new PdfValidator().Validate(document), PdfValidationRuleIds.XRefObjectStreamCircular).Message.Should().Be(HoldsFive("/DecodeParms"));
         ReaderNeeds(file, options).Should().Be(5);
@@ -4032,7 +4032,7 @@ public class ObjectRuleTests
         // reader parses 60 again where 7's second step meets it, at the 2nd load, where 9 decodes whole and 90 leads to 5.
         var file = ConvergenceShapes.AlikeHolderTooDeepForItsReach(maxLoads);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxNestedLoads = maxLoads } };
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         Single(new PdfValidator().Validate(document), PdfValidationRuleIds.XRefObjectStreamCircular).Message.Should().Be(HoldsFive("/DecodeParms"));
         ReaderNeeds(file, options).Should().Be(5);
@@ -4072,7 +4072,7 @@ public class ObjectRuleTests
             [20] = (string.Create(CultureInfo.InvariantCulture, $"/Type /ObjStm /N 31 0 R /First {first} /Length @L"), Encoding.Latin1.GetBytes(twenty)),
         };
         var file = ConvergenceShapes.StreamsAndMembers(objects, new() { [31] = (30, 0), [51] = (50, 0), [21] = (20, 0), [22] = (20, 1) });
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxNestedLoads = maxLoads } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxNestedLoads = maxLoads } }).Open(file);
 
         string.Create(CultureInfo.InvariantCulture, $"{document.GetObject(new PdfObjectId(21))}").Should().Be("\"twenty-one\"");
 
@@ -4098,7 +4098,7 @@ public class ObjectRuleTests
         // the probe reads 7 as null, whatever the reader served before: 19 has no /N (#410). A 5 the chain's index has no row
         // for, which only the rebuild finds, is walked where the rebuild places it all the same.
         var file = ConvergenceShapes.HolderARebuildPlacesAByteOff(entries, seven, looping, listed);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -4137,7 +4137,7 @@ public class ObjectRuleTests
         rows[21] = (2, 20, 0);
         rows[22] = (2, 20, 1);
         file.CrossReferenceStream(50, 51, rows, "/Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.GetObject(new PdfObjectId(2));
         document.WasRepaired.Should().BeTrue();
@@ -4196,7 +4196,7 @@ public class ObjectRuleTests
         }
 
         var file = ConvergenceShapes.StreamsAndMembers(objects, members);
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxNestedLoads = 8 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxNestedLoads = 8 } }).Open(file);
 
         new PdfValidator().Validate(document).Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefObjectStreamCircular)
             .Select(finding => finding.Location.Object?.Number).Should().Equal(30);
@@ -4277,7 +4277,7 @@ public class ObjectRuleTests
         // then 170. Streams 100 onward, 62 of them, each take their /Length from the next, the last from 170. Read first, 100
         // has the reader decode 9 at its 64th load, 50 cut at the 65th, 170 left out; the walk then reads 170 from a shallower
         // place, where that decoding does not serve it, and finds 7 needing 5 in every order (#163).
-        using var document = PdfDocument.Open(ConvergenceShapes.Shallow(62));
+        using var document = new PdfReader().Open(ConvergenceShapes.Shallow(62));
 
         foreach (var number in before)
         {
@@ -4298,7 +4298,7 @@ public class ObjectRuleTests
         // predictor, 77 0 R otherwise. 20's /Length leads through 62 streams to 30, written in the file, 20 0 R. Read after
         // 30, which the reader kept from a shallow read, 50 meets 30 past the reader's nesting, where what was kept does not
         // serve it: 30 is cut there as in a fresh read, and 50 gives 7 0 R in every order (#163).
-        using var document = PdfDocument.Open(ConvergenceShapes.CachedPastTheCut(62));
+        using var document = new PdfReader().Open(ConvergenceShapes.CachedPastTheCut(62));
 
         foreach (var number in before)
         {
@@ -4337,7 +4337,7 @@ public class ObjectRuleTests
 
         static (List<string> Findings, List<string> Cuts) Read(byte[] file, PdfReaderOptions options)
         {
-            using var document = PdfDocument.Open(file, options);
+            using var document = new PdfReader(options).Open(file);
             List<string> findings = [.. new PdfValidator().Validate(document).Findings.Select(finding => finding.ToString())];
             List<string> cuts =
             [
@@ -4365,7 +4365,7 @@ public class ObjectRuleTests
 
         var (first, second, cuts) = Stacks.Run(Stacks.Large, () =>
         {
-            using var document = PdfDocument.Open(file);
+            using var document = new PdfReader().Open(file);
             validator.Validate(document);
             var first = NearTheProbe(-40, () => validator.Validate(document));
             var second = NearTheProbe(-40, () => validator.Validate(document));
@@ -4387,7 +4387,7 @@ public class ObjectRuleTests
 
         var (room, cut, cuts) = Stacks.Run(Stacks.Large, () =>
         {
-            using var document = PdfDocument.Open(file);
+            using var document = new PdfReader().Open(file);
             var room = new PdfValidator().Validate(document);
             var cut = NearTheProbe(-40, () => new PdfValidator().Validate(document));
             return (room, cut, WalkCuts(document));
@@ -4411,7 +4411,7 @@ public class ObjectRuleTests
 
         var (room, cut, cuts) = Stacks.Run(Stacks.Large, () =>
         {
-            using var document = PdfDocument.Open(file);
+            using var document = new PdfReader().Open(file);
             var room = new PdfValidator().Validate(document);
             var cut = NearTheProbe(20, () => new PdfValidator().Validate(document));
             return (room, cut, WalkCuts(document));
@@ -4444,7 +4444,7 @@ public class ObjectRuleTests
         {
             var (cut, cuts) = Stacks.Run(Stacks.Large, () =>
             {
-                using var document = PdfDocument.Open(file);
+                using var document = new PdfReader().Open(file);
                 new PdfValidator().Validate(document);
                 var cut = NearTheProbe(frames, () => new PdfValidator().Validate(document));
                 return (cut, WalkCuts(document));
@@ -4479,7 +4479,7 @@ public class ObjectRuleTests
             {
                 var cuts = Stacks.Run(Stacks.Large, () =>
                 {
-                    using var document = PdfDocument.Open(file);
+                    using var document = new PdfReader().Open(file);
                     new PdfValidator().Validate(document);
                     NearTheProbe(frames, () => Lowered(bytes, () => new PdfValidator().Validate(document)));
                     return WalkCuts(document);
@@ -4550,7 +4550,7 @@ public class ObjectRuleTests
         // probe fails at, the even ones half a frame lower, and lowered a further number of bytes.
         List<string> CutsFrom(int halves, int bytes) => Stacks.Run(Stacks.Large, () =>
         {
-            using var document = PdfDocument.Open(file);
+            using var document = new PdfReader().Open(file);
             new PdfValidator().Validate(document);
             NearTheProbe(halves / 2, () => Lowered(bytes, () => halves % 2 == 0
                 ? HalfAFrameBelow(() => new PdfValidator().Validate(document))
@@ -4582,7 +4582,7 @@ public class ObjectRuleTests
         };
         FlateObjectStream(file, 9, [(100, "5 0 R")], string.Empty);
         file.CrossReferenceStream(200, 201, rows, "/Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         if (rebuiltFirst)
         {
@@ -4696,12 +4696,12 @@ public class ObjectRuleTests
             "Object stream 11 needs object 5, which object stream 7 holds, to be read: its /DecodeParms names it, and reading object stream 7 needs object stream 11 in turn.");
         Single(report, PdfValidationRuleIds.XRefObjectStreamBroken).Location.Object.Should().Be(new PdfObjectId(9));
 
-        using (var fresh = PdfDocument.Open(file.Bytes))
+        using (var fresh = new PdfReader().Open(file.Bytes))
         {
             fresh.GetObject(new PdfObjectId(200)).Should().BeOfType<PdfInteger>().Which.Value.Should().Be(56);
         }
 
-        using var afterSix = PdfDocument.Open(file.Bytes);
+        using var afterSix = new PdfReader().Open(file.Bytes);
         afterSix.GetObject(new PdfObjectId(6));
         afterSix.GetObject(new PdfObjectId(200)).Should().BeOfType<PdfInteger>().Which.Value.Should().Be(4, "the reader keeps what it decoded 11 to while 7 was in flight");
     }
@@ -4755,12 +4755,12 @@ public class ObjectRuleTests
         // reaches no deeper than what it loads (#312). Caches of 8 and 1 objects, which a caller may ask for, run the
         // smallest cache again: the reader keeps 64 objects at least.
         var file = keptFrom == "a longer chain" ? ConvergenceShapes.RunPastTheLoadsLeft(ladder) : ConvergenceShapes.LengthRunPastTheLoadsLeft(ladder);
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { ObjectCacheCapacity = capacity });
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = capacity }).Open(file);
 
         Single(new PdfValidator().Validate(document), PdfValidationRuleIds.XRefObjectStreamCircular).Message.Should().Be(
             "Object stream 16 needs object 41, which it holds, to be read: its /DecodeParms names it, and the object cannot be read before the stream is.");
 
-        using var reading = PdfDocument.Open(file, new PdfReaderOptions { ObjectCacheCapacity = capacity });
+        using var reading = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = capacity }).Open(file);
         reading.GetObject(new PdfObjectId(41));
         reading.Diagnostics.Should().Contain(diagnostic =>
             diagnostic.Code == PdfDiagnosticCodes.StreamSelfReference && diagnostic.Message.StartsWith("Object stream 16 needs object 41,", StringComparison.Ordinal));
@@ -4787,10 +4787,10 @@ public class ObjectRuleTests
         var few = StreamsSharingALengthChain(Few);
         var many = StreamsSharingALengthChain(Many);
 
-        var oneAllocated = Allocations.Least(() => PdfDocument.Open(one), document => ObjectStreamDependencies.Run(document), out var oneDocument, out var oneResult);
-        var firstAllocated = Allocations.Least(() => PdfDocument.Open(first), document => ObjectStreamDependencies.Run(document), out var firstDocument, out var firstResult);
-        var fewAllocated = Allocations.Least(() => PdfDocument.Open(few), document => ObjectStreamDependencies.Run(document), out var fewDocument, out var fewResult);
-        var manyAllocated = Allocations.Least(() => PdfDocument.Open(many), document => ObjectStreamDependencies.Run(document), out var manyDocument, out var manyResult);
+        var oneAllocated = Allocations.Least(() => new PdfReader().Open(one), document => ObjectStreamDependencies.Run(document), out var oneDocument, out var oneResult);
+        var firstAllocated = Allocations.Least(() => new PdfReader().Open(first), document => ObjectStreamDependencies.Run(document), out var firstDocument, out var firstResult);
+        var fewAllocated = Allocations.Least(() => new PdfReader().Open(few), document => ObjectStreamDependencies.Run(document), out var fewDocument, out var fewResult);
+        var manyAllocated = Allocations.Least(() => new PdfReader().Open(many), document => ObjectStreamDependencies.Run(document), out var manyDocument, out var manyResult);
 
         using (oneDocument)
         using (firstDocument)
@@ -4845,8 +4845,8 @@ public class ObjectRuleTests
         var shorter = ChainThroughALadder(61);
         var longer = ChainThroughALadder(62);
 
-        var shorterAllocated = Allocations.Least(() => PdfDocument.Open(shorter, options), document => ObjectStreamDependencies.Run(document), out var shorterDocument, out var shorterResult);
-        var longerAllocated = Allocations.Least(() => PdfDocument.Open(longer, options), document => ObjectStreamDependencies.Run(document), out var longerDocument, out var longerResult);
+        var shorterAllocated = Allocations.Least(() => new PdfReader(options).Open(shorter), document => ObjectStreamDependencies.Run(document), out var shorterDocument, out var shorterResult);
+        var longerAllocated = Allocations.Least(() => new PdfReader(options).Open(longer), document => ObjectStreamDependencies.Run(document), out var longerDocument, out var longerResult);
 
         using (shorterDocument)
         using (longerDocument)
@@ -4899,7 +4899,7 @@ public class ObjectRuleTests
         var members = new Dictionary<int, (int Stream, int Index)> { [9] = (8, 0), [11] = (10, 0), [4001] = (4000, 0), [4002] = (4000, 1) };
         ConvergenceShapes.Ladder(objects, members, 63, (3001, "4001 0 R"), (3002, "1"));
 
-        using var document = PdfDocument.Open(ConvergenceShapes.StreamsAndMembers(objects, members));
+        using var document = new PdfReader().Open(ConvergenceShapes.StreamsAndMembers(objects, members));
         ObjectStreamDependencies.Run(document).CircularStreams.Should().BeEmpty();
     }
 
@@ -4921,7 +4921,7 @@ public class ObjectRuleTests
         // 3, lost both; and with the broken stream read first, so did an object 7's key leads through, which the rebuild
         // cannot find either.
         var file = RebuiltAfterTwoObjectStreams(broken, throughObject);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         if (before == "the broken stream")
         {
@@ -4965,7 +4965,7 @@ public class ObjectRuleTests
         rows[6] = (1, file.Padding(6), 0);
         file.Object(7, "(later)");
         file.CrossReferenceStream(32, 33, rows, "/Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         document.GetObject(new PdfObjectId(30)).Should().Be(PdfNull.Instance);
         document.WasRepaired.Should().BeTrue();
 
@@ -5025,7 +5025,7 @@ public class ObjectRuleTests
         // The file has no trailer: the rebuild recovers /Root alone, which nothing locates at the trailer. A value a caller
         // sets on the trailer has no trailer in the file to point at.
         var file = PdfTemplate.SoundWith("trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n{xref:1}\n", string.Empty);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         document.Reader.TrailerLocation.Should().Be(-1);
         document.Trailer.SetEntry(PdfName.Get("Kind"), PdfName.Get("B\0"));
 
@@ -5143,7 +5143,7 @@ public class ObjectRuleTests
     private static int? ReaderNeeds(byte[] file, PdfReaderOptions? options = null)
     {
         const string Needs = "Object stream 7 needs object ";
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
         document.GetObject(new PdfObjectId(6));
 
         foreach (var diagnostic in document.Diagnostics)
@@ -5300,7 +5300,7 @@ public class ObjectRuleTests
     /// </summary>
     private static bool ReaderMeetsTheLoopOfSix(byte[] file, PdfObjectId[] reads)
     {
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         foreach (var id in reads)
         {
@@ -6094,7 +6094,7 @@ public class ObjectRuleTests
 
     private static PdfValidationReport Validate(byte[] file)
     {
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         return new PdfValidator().Validate(document);
     }
 

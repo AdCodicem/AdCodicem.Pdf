@@ -55,7 +55,7 @@ public sealed partial class CorpusRepairTests
 
         foreach (var repairer in RepairersFor(entry))
         {
-            using var document = PdfDocument.Open(input, CorpusReadingTests.OptionsFor(entry));
+            using var document = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(input);
             var plan = repairer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken);
             var output = new MemoryStream();
             var report = ApplyGuarded(repairer, plan, output, entry);
@@ -66,7 +66,7 @@ public sealed partial class CorpusRepairTests
                 output.ToArray().AsSpan(0, input.Length).SequenceEqual(input).Should().BeTrue($"{entry.Name} is signed: a conservative repair keeps every byte it had");
             }
 
-            using var repaired = PdfDocument.Open(output.ToArray(), CorpusReadingTests.OptionsFor(entry));
+            using var repaired = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(output.ToArray());
             repaired.WasRepaired.Should().BeFalse($"{entry.Name} repaired ({repairer.Options.Mode}) opens without repair");
             HoldsItsRevision(report, repaired, entry);
             var again = repairer.Analyze(repaired, cancellationToken: TestContext.Current.CancellationToken);
@@ -119,12 +119,12 @@ public sealed partial class CorpusRepairTests
         var entry = Corpus.Get(file);
         Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(Repaired_documents_match_their_original)), $"{entry.Name}: {entry.Expect.Unsupported}");
         var original = Corpus.Get(entry.DerivedFrom!.File);
-        using var source = PdfDocument.Open(Corpus.Read(original.File), CorpusReadingTests.OptionsFor(original));
+        using var source = new PdfReader(CorpusReadingTests.OptionsFor(original)).Open(Corpus.Read(original.File));
         var pages = PageTreeWalk.Run(source).PageCount;
 
         foreach (var repairer in RepairersFor(entry))
         {
-            using var document = PdfDocument.Open(Corpus.Read(file), CorpusReadingTests.OptionsFor(entry));
+            using var document = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(Corpus.Read(file));
             var output = new MemoryStream();
             var report = repairer.Apply(repairer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken), output, cancellationToken: TestContext.Current.CancellationToken);
 
@@ -134,7 +134,7 @@ public sealed partial class CorpusRepairTests
                 continue;
             }
 
-            using var repaired = PdfDocument.Open(output.ToArray());
+            using var repaired = new PdfReader().Open(output.ToArray());
             PageTreeWalk.Run(repaired).PageCount.Should().Be(pages, $"{entry.Name} repaired ({repairer.Options.Mode}) has the pages of {original.Name}");
         }
     }
@@ -144,7 +144,7 @@ public sealed partial class CorpusRepairTests
     public void A_signed_document_is_not_rebuilt_unless_the_caller_insists(string file)
     {
         var entry = Corpus.Get(file);
-        using var document = PdfDocument.Open(Corpus.Read(file), CorpusReadingTests.OptionsFor(entry));
+        using var document = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(Corpus.Read(file));
 
         FluentActions.Invoking(() => Rebuild.Apply(Rebuild.Analyze(document, cancellationToken: TestContext.Current.CancellationToken), new MemoryStream(), cancellationToken: TestContext.Current.CancellationToken))
             .Should().Throw<PdfSignatureInvalidationException>($"{entry.Name} is signed, and a rebuild rewrites the bytes its signature covers");
@@ -152,7 +152,7 @@ public sealed partial class CorpusRepairTests
         var insisting = new PdfRepairer(new PdfRepairOptions { Mode = PdfRepairMode.Rebuild, AllowInvalidatingSignatures = true });
         var output = new MemoryStream();
         _ = insisting.Apply(insisting.Analyze(document, cancellationToken: TestContext.Current.CancellationToken), output, cancellationToken: TestContext.Current.CancellationToken);
-        using var rebuilt = PdfDocument.Open(output.ToArray());
+        using var rebuilt = new PdfReader().Open(output.ToArray());
         rebuilt.WasRepaired.Should().BeFalse($"{entry.Name} rebuilt at the caller's request opens without repair");
     }
 
@@ -163,7 +163,7 @@ public sealed partial class CorpusRepairTests
         var entry = Corpus.Get(file);
         Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(Repairing_a_sound_document_changes_nothing)), $"{entry.Name}: {entry.Expect.Unsupported}");
         var input = Corpus.Read(file);
-        using var document = PdfDocument.Open(input, CorpusReadingTests.OptionsFor(entry));
+        using var document = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(input);
 
         var plan = Conservative.Analyze(document, cancellationToken: TestContext.Current.CancellationToken);
         var output = new MemoryStream();
@@ -182,7 +182,7 @@ public sealed partial class CorpusRepairTests
         var entry = Corpus.Get(file);
         var token = TestContext.Current.CancellationToken;
         var input = Corpus.Read(file);
-        using var document = PdfDocument.Open(input, CorpusReadingTests.OptionsFor(entry));
+        using var document = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(input);
         var signatures = document.GetSignatures(cancellationToken: token);
         var history = document.GetRevisions(cancellationToken: token);
         var plan = Conservative.Analyze(document, cancellationToken: token);
@@ -205,7 +205,7 @@ public sealed partial class CorpusRepairTests
             return;
         }
 
-        using var repaired = PdfDocument.Open(bytes, CorpusReadingTests.OptionsFor(entry));
+        using var repaired = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(bytes);
         var after = repaired.GetSignatures(cancellationToken: token);
 
         HoldsItsRevision(report, repaired, entry);
@@ -243,7 +243,7 @@ public sealed partial class CorpusRepairTests
 
         if (entry.DerivedFrom is { } derived && signatures.Any(signature => signature.Coverage == PdfSignatureCoverage.Undecidable))
         {
-            using var source = PdfDocument.Open(Corpus.Read(derived.File), CorpusReadingTests.OptionsFor(Corpus.Get(derived.File)));
+            using var source = new PdfReader(CorpusReadingTests.OptionsFor(Corpus.Get(derived.File))).Open(Corpus.Read(derived.File));
             original = source.GetSignatures(cancellationToken: TestContext.Current.CancellationToken);
         }
 
@@ -267,7 +267,7 @@ public sealed partial class CorpusRepairTests
     [Fact]
     public void Lost_content_is_reported()
     {
-        using var document = PdfDocument.Open(Corpus.Read("documents/damaged/invoice-truncated-tail.pdf"));
+        using var document = new PdfReader().Open(Corpus.Read("documents/damaged/invoice-truncated-tail.pdf"));
 
         foreach (var repairer in new[] { Rebuild, Conservative })
         {
@@ -289,7 +289,7 @@ public sealed partial class CorpusRepairTests
 
         foreach (var repairer in new[] { Rebuild, Conservative })
         {
-            using var document = PdfDocument.Open(input, CorpusReadingTests.OptionsFor(entry));
+            using var document = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(input);
             var plan = repairer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken);
             plan.LeftAlone.Should().Contain(
                 exclusion => exclusion.Finding.RuleId == PdfValidationRuleIds.FileRootInvalid && exclusion.Reason == PdfRepairExclusionReason.NotRestorable,
@@ -327,7 +327,7 @@ public sealed partial class CorpusRepairTests
         expected.Should().NotBeNullOrEmpty($"{entry.Name} is derived from a signed original");
         input.AsSpan().StartsWith(original).Should().BeTrue($"{entry.Name} appends to {entry.DerivedFrom.File}");
 
-        using var document = PdfDocument.Open(input, CorpusReadingTests.OptionsFor(entry));
+        using var document = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(input);
         var found = document.GetSignatures(cancellationToken: TestContext.Current.CancellationToken);
         found.Select(signature => signature.FieldName).Should().Equal(expected!.Select(signature => signature.Field), $"{entry.Name} holds the signatures of its original");
 
@@ -399,7 +399,7 @@ public sealed partial class CorpusRepairTests
             return true;
         }
 
-        using var opened = PdfDocument.Open(Corpus.Read(document.File), CorpusReadingTests.OptionsFor(document));
+        using var opened = new PdfReader(CorpusReadingTests.OptionsFor(document)).Open(Corpus.Read(document.File));
         return opened.GetSignatures().Count > 0;
     }
 

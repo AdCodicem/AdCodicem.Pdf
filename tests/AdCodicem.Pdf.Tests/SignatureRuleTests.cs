@@ -41,7 +41,7 @@ public sealed class SignatureRuleTests
     {
         foreach (var file in new[] { ContentsBeforeRange(), FieldInObjectStream() })
         {
-            using var document = PdfDocument.Open(file);
+            using var document = new PdfReader().Open(file);
             document.GetSignatures().Should().ContainSingle().Which.Coverage.Should().Be(PdfSignatureCoverage.WholeFile);
         }
     }
@@ -252,7 +252,7 @@ public sealed class SignatureRuleTests
             .BuildClassic(1);
         var (start, end) = SignedFiles.ContentsOf(built);
         var file = SignedFiles.Patch(built, 0, start, end, built.Length - end + 1);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         document.GetSignatures().Single().Permissions.Lock.Should().NotBeNull("the second field's lock was added");
 
         var report = Validate(file);
@@ -312,7 +312,7 @@ public sealed class SignatureRuleTests
     public void The_change_rules_are_content_rules_left_out_on_request()
     {
         var bytes = SignedHistory.Update(SignedHistory.Signed("1"), $"7: {SignedHistory.Stream("BT (Forged) Tj ET")}");
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         var report = new PdfValidator(new PdfValidatorOptions { IncludeContentRules = false }).Validate(document);
 
@@ -327,7 +327,7 @@ public sealed class SignatureRuleTests
         // the validation's alone, so what the document keeps does not grow with the signatures' changes.
         var bytes = SignedHistory.Update(SignedHistory.Signed("1"), $"7: {SignedHistory.Stream("BT (Forged) Tj ET")}");
         using var source = new CountingSource(bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         new PdfValidator().Validate(document);
         var read = source.BytesRead;
 
@@ -350,14 +350,14 @@ public sealed class SignatureRuleTests
         var signed = PatchLast(SignedFiles.Cover(bytes, bytes.Length), 0);
         var updated = TestPdfBuilder.AppendIncrementalUpdate(signed, 1, [(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >>")]);
         using var source = new CountingSource(updated);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
 
         var report = new PdfValidator().Validate(document);
 
         report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.SignatureUnexplainedChange).Should().HaveCount(2);
         var once = source.BytesRead;
         using var again = new CountingSource(updated);
-        using var single = PdfDocument.Open(again, options: null, ownsSource: false);
+        using var single = new PdfReader().Open(again, ownsSource: false);
         var first = single.GetSignatures()[0];
         var before = again.BytesRead;
         single.ClassifyChanges(first);
@@ -375,7 +375,7 @@ public sealed class SignatureRuleTests
             + $"\n1: {SignedHistory.Catalog(fields: $"[4 0 R 6 0 R {fields}]", entries: "/Perms << /DocMDP 5 0 R >> ")}");
         var reports = new ProgressRecorder();
 
-        using (var document = PdfDocument.Open(form))
+        using (var document = new PdfReader().Open(form))
         {
             new PdfValidator().Validate(document, reports);
         }
@@ -390,7 +390,7 @@ public sealed class SignatureRuleTests
     public void Past_the_classifications_a_validation_may_make_the_change_rules_are_silent_and_the_guard_says_so()
     {
         var file = TwoSignedRevisionsThenAChange();
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxSignatureClassifications = 1 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxSignatureClassifications = 1 } }).Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -408,7 +408,7 @@ public sealed class SignatureRuleTests
     [Fact]
     public void Within_the_classifications_a_validation_may_make_every_signed_revision_is_judged()
     {
-        using var document = PdfDocument.Open(TwoSignedRevisionsThenAChange(), new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxSignatureClassifications = 2 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxSignatureClassifications = 2 } }).Open(TwoSignedRevisionsThenAChange());
 
         var report = new PdfValidator().Validate(document);
 
@@ -422,7 +422,7 @@ public sealed class SignatureRuleTests
     {
         // The second signature closes the newest revision: its changes are none, and judging it compares nothing (#741).
         var file = SignRevision(SignedHistory.Signed(), "Second", 20, "[4 0 R 6 0 R 20 0 R]");
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxSignatureClassifications = 1 } });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxSignatureClassifications = 1 } }).Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -435,7 +435,7 @@ public sealed class SignatureRuleTests
     {
         // The older signature's changes were classified by a call: the validation reuses them, and the bound of one is left
         // for the newer signature's revision (#741).
-        using var document = PdfDocument.Open(TwoSignedRevisionsThenAChange(), new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxSignatureClassifications = 1 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxSignatureClassifications = 1 } }).Open(TwoSignedRevisionsThenAChange());
         document.ClassifyChanges(document.GetSignatures()[0]);
 
         var report = new PdfValidator().Validate(document);
@@ -457,7 +457,7 @@ public sealed class SignatureRuleTests
         var updated = TestPdfBuilder.AppendIncrementalUpdate(signed, 1, [(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >>")]);
         var forged = SignRevision(updated, "Third", 30, "[4 0 R 6 0 R 30 0 R]");
         forged = SignedHistory.Update(forged, "9: << /Producer (Last) >>");
-        using var document = PdfDocument.Open(forged, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxSignatureClassifications = 1 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxSignatureClassifications = 1 } }).Open(forged);
         document.ClassifyChanges(document.GetSignatures()[0]);
 
         var report = new PdfValidator().Validate(document);
@@ -473,7 +473,7 @@ public sealed class SignatureRuleTests
         // content rules' bound, spent by the stream rules, refuses — the signature is left unjudged, never read as forged (#740).
         var signed = SignedHistory.Signed("1", extraObjects: $"7: {SignedHistory.Stream("425420285369676E6564207465787429205466204554>", "/Filter /ASCIIHexDecode")}");
         var bytes = SignedHistory.Update(signed, $"7: {SignedHistory.Stream("42 54 20 28 53 69 67 6E 65 64 20 74 65 78 74 29 20 54 66 20 45 54>", "/Filter /ASCIIHexDecode")}");
-        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = 1 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = 1 } }).Open(bytes);
 
         var report = new PdfValidator().Validate(document);
 
@@ -518,7 +518,7 @@ public sealed class SignatureRuleTests
         // The bound holds the stream rules' decoding of the newest stream and one decoding of the pair: the second signature's
         // classification is served the first's verdict, or it would be refused.
         var bound = SpacedHex.Length + Decoded.Length + Hex.Length + SpacedHex.Length + (2 * Decoded.Length);
-        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = bound } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = bound } }).Open(bytes);
         var report = new PdfValidator().Validate(document);
 
         SignatureFindings(report).Should().BeEmpty();
@@ -549,12 +549,12 @@ public sealed class SignatureRuleTests
             11: {SignedHistory.Stream(SpacedHex, "/Filter /ASCIIHexDecode")}
             """);
         var streamRules = 2 * (SpacedHex.Length + Decoded.Length);
-        using var document = PdfDocument.Open(rewritten, new PdfReaderOptions
+        using var document = new PdfReader(new PdfReaderOptions
         {
             ThrowOnLimit = throwOnLimit,
             // Thrown, the classifications' own bound would stop the validation first: it is left at its default there.
             Limits = PdfReaderLimits.Default with { MaxContentCheckLength = streamRules + 1, MaxSignatureClassifications = throwOnLimit ? 100 : 1 },
-        });
+        }).Open(rewritten);
 
         if (throwOnLimit)
         {
@@ -590,7 +590,7 @@ public sealed class SignatureRuleTests
             11: {SignedHistory.Stream(SpacedHex, "/Filter /ASCIIHexDecode")}
             """);
         var bound = (2 * (SpacedHex.Length + Decoded.Length)) + Hex.Length + SpacedHex.Length + (2 * Decoded.Length);
-        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = bound } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = bound } }).Open(bytes);
 
         var report = new PdfValidator().Validate(document);
 
@@ -609,7 +609,7 @@ public sealed class SignatureRuleTests
             11: {SignedHistory.Stream(Hex, "/Filter /ASCIIHexDecode")}
             """);
         var bytes = SignedHistory.Update(signed, $"7: {SignedHistory.Stream(SpacedHex, "/Filter /ASCIIHexDecode")}");
-        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = 1 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = 1 } }).Open(bytes);
 
         var report = new PdfValidator().Validate(document);
 
@@ -629,7 +629,7 @@ public sealed class SignatureRuleTests
                 "9: << /Producer (Last) >>\n40: " + SecurityRuleTests.Rc4,
                 trailer: "/Info 9 0 R /Encrypt 40 0 R " + SecurityRuleTests.IdEntry)
             : Unreliable(SignedHistory.Update(SignRevision(SignedHistory.Signed(), "Second", 20, "[4 0 R 6 0 R 20 0 R]"), "9: << /Producer (Last) >>"));
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { ThrowOnEncrypted = false, ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxSignatureClassifications = 1 } });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnEncrypted = false, ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxSignatureClassifications = 1 } }).Open(file);
         var history = document.GetRevisions();
         (what == "an encrypted document" ? document.IsEncrypted : !history.IsReliable).Should().BeTrue(what);
 
@@ -654,7 +654,7 @@ public sealed class SignatureRuleTests
                 """),
             signed.Length);
         var changed = SignedHistory.Update(second, $"3: {SignedHistory.Page(contents: "[7 0 R 46 0 R]")}\n46: {SignedHistory.Stream("BT (Appended) Tj ET")}");
-        using var document = PdfDocument.Open(changed, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = 1 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = 1 } }).Open(changed);
 
         var report = new PdfValidator().Validate(document);
 
@@ -713,7 +713,7 @@ public sealed class SignatureRuleTests
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 600 } };
         byte[] decoded;
 
-        using (var document = PdfDocument.Open(second, options))
+        using (var document = new PdfReader(options).Open(second))
         {
             using var view = document.GetRevisions().Revisions[1].Open();
             var stream = (PdfStream)view.GetObject(7)!;
@@ -727,7 +727,7 @@ public sealed class SignatureRuleTests
             SignedHistory.Update(second, $"7: << /Filter /FlateDecode /Length {recompressed.Length} >>\\nstream\\n{placeholder}\\nendstream"),
             placeholder,
             recompressed);
-        using var newest = PdfDocument.Open(rewritten, options);
+        using var newest = new PdfReader(options).Open(rewritten);
 
         var report = new PdfValidator().Validate(newest);
 
@@ -745,7 +745,7 @@ public sealed class SignatureRuleTests
         var signed = SignRevision(SignedHistory.Signed(extraObjects: $"7: {SignedHistory.Stream(Hex, entries)}"), "Second", 20, "[4 0 R 6 0 R 20 0 R]");
         var bytes = SignedHistory.Update(signed, $"7: {SignedHistory.Stream(SpacedHex, entries)}");
         var bound = SpacedHex.Length + Decoded.Length + Hex.Length + SpacedHex.Length + (2 * Decoded.Length);
-        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = bound } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = bound } }).Open(bytes);
 
         var report = new PdfValidator().Validate(document);
 
@@ -772,7 +772,7 @@ public sealed class SignatureRuleTests
         var file = SignedHistory.Update(
             SignRevision(SignRevision(signed, "Middle", 20, "[20 0 R 4 0 R 6 0 R]"), "Last", 30, "[30 0 R 20 0 R 4 0 R 6 0 R]"),
             $"7: {SignedHistory.Stream("BT (Forged) Tj ET")}");
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxSignatureClassifications = 1 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxSignatureClassifications = 1 } }).Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -785,7 +785,7 @@ public sealed class SignatureRuleTests
     {
         var file = SignRevision(TwoSignedRevisionsThenAChange(), "Third", 30, "[4 0 R 6 0 R 20 0 R 30 0 R]");
         file = SignedHistory.Update(file, "9: << /Producer (Last) >>");
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxSignatureClassifications = 1 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxSignatureClassifications = 1 } }).Open(file);
 
         new PdfValidator().Validate(document);
 
@@ -796,7 +796,7 @@ public sealed class SignatureRuleTests
     public void The_classification_guard_counts_the_revisions_it_classified()
     {
         var file = SignedHistory.Update(SignRevision(TwoSignedRevisionsThenAChange(), "Third", 30, "[4 0 R 6 0 R 20 0 R 30 0 R]"), "9: << /Producer (Last) >>");
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxSignatureClassifications = 2 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxSignatureClassifications = 2 } }).Open(file);
 
         new PdfValidator().Validate(document);
 
@@ -809,7 +809,7 @@ public sealed class SignatureRuleTests
     {
         var bytes = SignedHistory.Update(SignedHistory.Signed("1"), $"7: {SignedHistory.Stream("BT (Forged) Tj ET")}");
         using var source = new CountingSource(bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         document.ClassifyChanges(document.GetSignatures().Single());
         var read = source.BytesRead;
 
@@ -817,7 +817,7 @@ public sealed class SignatureRuleTests
 
         report.Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleIds.SignatureForbiddenChange);
         using var fresh = new CountingSource(bytes);
-        using var other = PdfDocument.Open(fresh, options: null, ownsSource: false);
+        using var other = new PdfReader().Open(fresh, ownsSource: false);
         other.GetSignatures();
         new PdfValidator().Validate(other);
         (source.BytesRead - read).Should().BeLessThan(fresh.BytesRead, "the validation read no classification again");
@@ -835,7 +835,7 @@ public sealed class SignatureRuleTests
             21: << /Type /Sig /ByteRange [0 0 0 0] /Contents <00> >>
             7: {SignedHistory.Stream("BT (Forged) Tj ET")}
             """);
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxSignatureClassifications = 1 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxSignatureClassifications = 1 } }).Open(file);
 
         var report = new PdfValidator().Validate(document);
 
@@ -846,8 +846,8 @@ public sealed class SignatureRuleTests
     [Fact]
     public void The_classification_guard_throws_when_the_caller_asked_for_it()
     {
-        using var document = PdfDocument.Open(
-            TwoSignedRevisionsThenAChange(), new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxSignatureClassifications = 1 } });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxSignatureClassifications = 1 } }).Open(
+            TwoSignedRevisionsThenAChange());
 
         var validating = () => new PdfValidator().Validate(document);
 
@@ -982,7 +982,7 @@ public sealed class SignatureRuleTests
 
     private static PdfValidationReport Validate(byte[] file)
     {
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         return new PdfValidator().Validate(document);
     }
 

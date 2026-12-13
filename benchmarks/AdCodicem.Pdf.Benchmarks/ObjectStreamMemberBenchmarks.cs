@@ -19,6 +19,8 @@ namespace AdCodicem.Pdf.Benchmarks;
 [MemoryDiagnoser]
 public class ObjectStreamMemberBenchmarks
 {
+    private static readonly PdfReader Reader = new();
+
     private const int FirstMember = 4;
 
     private byte[] _document = [];
@@ -35,7 +37,7 @@ public class ObjectStreamMemberBenchmarks
     [Benchmark(Description = "Index, then read every member of an object stream")]
     public int ReadEveryMember()
     {
-        using var document = PdfDocument.Open(_document);
+        using var document = Reader.Open(_document);
         var read = 0;
 
         for (var number = FirstMember; number < FirstMember + MemberCount; number++)

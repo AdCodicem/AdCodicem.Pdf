@@ -28,7 +28,7 @@ public sealed class RebuiltFreeRowsTests
     {
         var file = StreamFile(update: Rows((0, 0, 0, 255), (4, 0, 0, 1)), index: "[0 1 4 1]");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.WasRepaired.Should().BeTrue();
         document.Reader.GetObject(Four).Should().Be(PdfNull.Instance, "the update deleted object 4 under its next generation");
@@ -45,7 +45,7 @@ public sealed class RebuiltFreeRowsTests
     {
         var file = StreamFile(update: Rows((0, 0, 0, 255), (4, 0, 0, generation)), index: "[0 1 4 1]");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.WasRepaired.Should().BeTrue();
         Text(document.Reader.GetObject(Four)).Should().Be("old");
@@ -57,7 +57,7 @@ public sealed class RebuiltFreeRowsTests
         // The update declares rows for objects 4 and 5, and holds the first alone: it does not read whole.
         var file = StreamFile(update: Rows((0, 0, 0, 255), (4, 0, 0, 1)), index: "[0 1 4 2]");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.WasRepaired.Should().BeTrue();
         Text(document.Reader.GetObject(Four)).Should().Be("old");
@@ -70,7 +70,7 @@ public sealed class RebuiltFreeRowsTests
     {
         var file = StreamFile(update: Rows((0, 0, 0, 255), (4, 0, 0, 1)), index: "[0 1 4 1]", after: $"4 {generation} obj\n(again)\nendobj\n");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.WasRepaired.Should().BeTrue();
         Text(document.Reader.GetObject(new PdfObjectId(4, generation))).Should().Be("again");
@@ -82,7 +82,7 @@ public sealed class RebuiltFreeRowsTests
         // Cross-reference stream 6 gives itself a free row under its next generation.
         var file = StreamFile(update: Rows((6, 0, 0, 1)), index: "[6 1]");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.WasRepaired.Should().BeTrue();
         document.Reader.GetObject(new PdfObjectId(6, 0)).Should().BeOfType<PdfStream>();
@@ -103,7 +103,7 @@ public sealed class RebuiltFreeRowsTests
             $"7 0 obj\n<< /Type /XRef {widths} /Index [4 1] /Size 8 /Root 1 0 R /Prev {freeing} /Length {rows.Length} >>\nstream\n{rows}\nendstream\nendobj\n"
             + "startxref\n999999\n%%EOF\n");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.WasRepaired.Should().BeTrue();
         Text(document.Reader.GetObject(Four)).Should().Be("old", "what the newer update gives object 4 is not known");
@@ -122,7 +122,7 @@ public sealed class RebuiltFreeRowsTests
         file.Raw("% the update\n");
         file.Raw(XRefStream(7, $"/Prev {original}", "[4 2]", Rows((4, 0, 0, 1), (5, 1, 1, 0)), "startxref\n{at}\n%%EOF\n", named));
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         Text(document.Reader.GetObject(new PdfObjectId(5, 0))).Should().Be("five");
 
         document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCodes.XRefRebuilt);
@@ -144,7 +144,7 @@ public sealed class RebuiltFreeRowsTests
         var relocated = file.Table($"/Size 6 /Root 1 0 R /Prev {freeing}", subsections: frees ? "4 1\n0000000000 00001 f \n" : "0 1\n0000000000 65535 f \n");
         file.Table($"/Size 6 /Root 1 0 R /Prev {relocated + 2}", subsections: "5 1\n0000000001 00000 n \n");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         document.Reader.Structure.Sections[1].State.Should().Be(XRefSectionState.Relocated);
         _ = document.Reader.GetObject(new PdfObjectId(5, 0));
 
@@ -164,7 +164,7 @@ public sealed class RebuiltFreeRowsTests
         file.Raw(Padding + "5 0 obj\n(five)\nendobj\n");
         file.Table($"/Size 7 /Root 1 0 R /Prev {original}", subsections: subsections);
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         document.Reader.GetObject(Four).Should().Be(PdfNull.Instance, "the chain frees object 4");
         _ = document.Reader.GetObject(new PdfObjectId(5, 0));
 
@@ -183,7 +183,7 @@ public sealed class RebuiltFreeRowsTests
         var update = file.Position;
         file.Raw(XRefStream(7, $"/Prev {original}", "[4 2 8 1]", Rows((4, 0, 0, 1), (5, 1, 1, 0), (8, 3, 0, 0)), "startxref\n{at}\n%%EOF\n", update));
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         document.Reader.GetObject(Four).Should().Be(PdfNull.Instance, "the chain frees object 4");
         _ = document.Reader.GetObject(new PdfObjectId(5, 0));
 
@@ -203,7 +203,7 @@ public sealed class RebuiltFreeRowsTests
         file.Raw(Padding + "5 0 obj\n(five)\nendobj\n");
         file.Table($"/Size 7 /Root 1 0 R /Prev {original} /XRefStm {stream}", subsections: "5 1\n0000000001 00000 n \n");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         _ = document.Reader.GetObject(new PdfObjectId(5, 0));
 
         document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCodes.XRefRebuilt);
@@ -239,7 +239,7 @@ public sealed class RebuiltFreeRowsTests
         file.Patch("##########", older.ToString("D10", CultureInfo.InvariantCulture));
         file.Patch("@@@@@@@@@@", At(text, 4).ToString("D10", CultureInfo.InvariantCulture));
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         Text(document.Reader.GetObject(new PdfObjectId(5, 0))).Should().Be("five");
 
         document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCodes.XRefRebuilt);
@@ -267,7 +267,7 @@ public sealed class RebuiltFreeRowsTests
         var giving = file.Position;
         file.Raw(XRefStream(7, $"/Prev {freeing}", "[4 1]", Rows((4, 1, old, 0)), "startxref\n999999\n%%EOF\n", giving));
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.WasRepaired.Should().BeTrue();
         Text(document.Reader.GetObject(Four)).Should().Be("old");
@@ -280,7 +280,7 @@ public sealed class RebuiltFreeRowsTests
     {
         // The chain is read whole; object 5's row names bytes far from its header, and its load rebuilds the index. With
         // thousands of free rows more, the table outgrows the first window it is lexed in, and is lexed again in a larger one.
-        using var document = PdfDocument.Open(LateRebuildFile(hybrid: false, freeRows));
+        using var document = new PdfReader().Open(LateRebuildFile(hybrid: false, freeRows));
         document.Reader.GetObject(Four).Should().Be(PdfNull.Instance, "the chain frees object 4");
 
         Text(document.Reader.GetObject(new PdfObjectId(5, 0))).Should().Be("five");
@@ -292,7 +292,7 @@ public sealed class RebuiltFreeRowsTests
     [Fact]
     public void A_hybrid_tables_free_row_keeps_the_definition()
     {
-        using var document = PdfDocument.Open(LateRebuildFile(hybrid: true));
+        using var document = new PdfReader().Open(LateRebuildFile(hybrid: true));
         _ = document.Reader.GetObject(new PdfObjectId(5, 0));
 
         document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCodes.XRefRebuilt);
@@ -310,7 +310,7 @@ public sealed class RebuiltFreeRowsTests
         file.Raw(Padding + "5 0 obj\n(five)\nendobj\n");
         file.Table($"/Size 10 /Root 1 0 R /Prev {original}", subsections: "4 2\n0000000000 00001 f \n0000000001 00000 n \n");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         _ = document.Reader.GetObject(new PdfObjectId(5, 0));
 
         document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCodes.XRefRebuilt);
@@ -325,7 +325,7 @@ public sealed class RebuiltFreeRowsTests
         var original = file.CompressedStream(9, "/Root 1 0 R", 8, [4]);
         file.Raw(XRefStream(10, $"/Prev {original}", "[4 1]", Rows((4, 0, 0, 1)), "startxref\n999999\n%%EOF\n", file.Position));
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.WasRepaired.Should().BeTrue();
         document.Reader.GetObject(Four).Should().Be(PdfNull.Instance);
@@ -337,7 +337,7 @@ public sealed class RebuiltFreeRowsTests
         var file = StreamFile(update: Rows((0, 0, 0, 255), (4, 0, 0, 1)), index: "[0 1 4 1]");
         var options = new PdfReaderOptions { ThrowOnLimit = true, Limits = new PdfReaderLimits { MaxStreamLength = 4 } };
 
-        var open = () => PdfDocument.Open(file, options);
+        var open = () => new PdfReader(options).Open(file);
 
         open.Should().Throw<PdfLimitExceededException>();
     }
@@ -357,7 +357,7 @@ public sealed class RebuiltFreeRowsTests
         file.Raw(XRefStream(7, $"/Prev {freeing}", "[0 1]", Rows((0, 0, 0, 255)), "startxref\n999999\n%%EOF\n", file.Position));
         var options = new PdfReaderOptions { Limits = new PdfReaderLimits { MaxXRefSectionCount = bound } };
 
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
 
         document.WasRepaired.Should().BeTrue();
         Text(document.Reader.GetObject(Four)).Should().Be(freed ? null : "old");
@@ -376,7 +376,7 @@ public sealed class RebuiltFreeRowsTests
             reports.Should().BeEmpty("every stream the scan found was read");
         }
 
-        var open = () => PdfDocument.Open(file.Bytes, options with { ThrowOnLimit = true });
+        var open = () => new PdfReader(options with { ThrowOnLimit = true }).Open(file.Bytes);
 
         if (bound < 3)
         {
@@ -401,7 +401,7 @@ public sealed class RebuiltFreeRowsTests
         file.Raw(XRefStream(7, $"/Prev {freeing}", "[0 2]", Rows((0, 0, 0, 255)), "startxref\n999999\n%%EOF\n", file.Position));
         var options = new PdfReaderOptions { Limits = new PdfReaderLimits { MaxXRefSectionCount = 1 } };
 
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
 
         document.WasRepaired.Should().BeTrue();
         Text(document.Reader.GetObject(Four)).Should().Be("old");
@@ -428,7 +428,7 @@ public sealed class RebuiltFreeRowsTests
         // The update frees object 4, then gives object 9 a row of /W [1 8 8]; the tail names no section.
         var file = StreamFile(update: WideRows((0, 0, 1), (type, second, third)), index: "[4 1 9 1]", widths: "[1 8 8]");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.WasRepaired.Should().BeTrue();
         Text(document.Reader.GetObject(Four)).Should().Be(frees ? null : "old");
@@ -445,7 +445,7 @@ public sealed class RebuiltFreeRowsTests
         file.Raw(XRefStream(6, $"/Prev {original}", "[4 1]", Rows((4, 0, 0, 1)), "startxref\n{at}\n%%EOF\n", freeing));
         file.Raw(XRefStream(7, $"/Prev {freeing}", "[9 1]", Rows((9, 3, 0, 0)), "startxref\n999999\n%%EOF\n", file.Position));
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.WasRepaired.Should().BeTrue();
         document.Reader.GetObject(Four).Should().Be(PdfNull.Instance, "the older update, which refuses no row, frees object 4");
@@ -467,7 +467,7 @@ public sealed class RebuiltFreeRowsTests
             subsections: "0 1\n0000000000 65535 f \n",
             tail: "startxref\n999999\n%%EOF\n");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.WasRepaired.Should().BeTrue();
         Text(document.Reader.GetObject(Four)).Should().Be(expected);
@@ -493,7 +493,7 @@ public sealed class RebuiltFreeRowsTests
             tail: "startxref\n999999\n%%EOF\n");
         var options = new PdfReaderOptions { Limits = new PdfReaderLimits { MaxXRefSectionCount = 1 } };
 
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
 
         document.WasRepaired.Should().BeTrue();
         Text(document.Reader.GetObject(Four)).Should().Be("old");
@@ -511,7 +511,7 @@ public sealed class RebuiltFreeRowsTests
             XRefStream(6, string.Empty, "[4 1]", Rows((4, 0, 0, 1)), string.Empty, 0) + Encoding.Latin1.GetString(rest.Bytes)["%PDF-1.7\n".Length..]);
         var options = new PdfReaderOptions { Limits = new PdfReaderLimits { MaxXRefSectionCount = 1 } };
 
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         document.WasRepaired.Should().BeTrue();
         document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.LimitXRefSectionCount).Which.Position.Should().Be(0);
@@ -524,7 +524,7 @@ public sealed class RebuiltFreeRowsTests
         var file = StreamFile(update: Rows((0, 0, 0, 255), (4, 0, 0, 1)), index: "[0 1 4 1]");
         var options = new PdfReaderOptions { Limits = new PdfReaderLimits { MaxStreamLength = 4 } };
 
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         document.WasRepaired.Should().BeTrue();
         Text(document.Reader.GetObject(Four)).Should().Be("old");
@@ -543,7 +543,7 @@ public sealed class RebuiltFreeRowsTests
             subsections: "4 2\n0000000000 00001 f \n0000000001 00000 n \n");
         var options = new PdfReaderOptions { Limits = new PdfReaderLimits { MaxTrailerLength = 128 } };
 
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
         document.Reader.GetObject(Four).Should().Be(PdfNull.Instance, "the chain frees object 4");
         _ = document.Reader.GetObject(new PdfObjectId(5, 0));
 
@@ -563,7 +563,7 @@ public sealed class RebuiltFreeRowsTests
         file.Raw(Padding + "5 0 obj\n(five)\nendobj\n");
         file.Table($"/Size 7 /Root 1 0 R /Prev {freeing}", subsections: "5 2\n0000000001 00000 n \n0000000009 65536 n \n");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         document.Reader.Structure.Sections[1].RowsRefusedBefore.Should().BeTrue();
         document.Reader.GetObject(Four).Should().Be(PdfNull.Instance, "the chain frees object 4");
         _ = document.Reader.GetObject(new PdfObjectId(5, 0));
@@ -585,7 +585,7 @@ public sealed class RebuiltFreeRowsTests
         var newest = file.Table($"/Size 6 /Root 1 0 R /Prev {original}", subsections: (frees ? "4 2\n0000000000 00001 f \n" : "5 1\n") + "0000000001 00000 n \n");
 
         using var source = new RecordingSource(PdfFileSource.FromMemory(file.Bytes));
-        using var document = PdfDocument.Open(source, new PdfReaderOptions(), ownsSource: false);
+        using var document = new PdfReader(new PdfReaderOptions()).Open(source, ownsSource: false);
         source.Reset();
         _ = document.Reader.GetObject(new PdfObjectId(5, 0));
 
@@ -619,7 +619,7 @@ public sealed class RebuiltFreeRowsTests
             + $"stream\n{rows}\nendstream\nendobj\nstartxref\n{at}\n%%EOF\n");
         var options = new PdfReaderOptions { ThrowOnLimit = true, Limits = new PdfReaderLimits { MaxObjectLength = 200 } };
 
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
         document.Reader.GetObject(Four).Should().Be(PdfNull.Instance, "the chain frees object 4");
         var load = () => document.Reader.GetObject(new PdfObjectId(5, 0));
         load.Should().Throw<PdfLimitExceededException>();

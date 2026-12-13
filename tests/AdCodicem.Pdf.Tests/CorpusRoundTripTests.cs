@@ -22,7 +22,7 @@ public sealed partial class CorpusRoundTripTests
     {
         var entry = Corpus.Get(file);
         Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(Every_document_survives_a_full_rewrite_with_its_object_graph_intact)), $"{entry.Name}: {entry.Expect.Unsupported}");
-        using var original = PdfDocument.Open(Corpus.PathOf(file), CorpusReadingTests.OptionsFor(entry));
+        using var original = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(Corpus.PathOf(file));
 
         if (IsSigned(entry))
         {
@@ -38,7 +38,7 @@ public sealed partial class CorpusRoundTripTests
     {
         var entry = Corpus.Get(file);
         Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(Every_document_survives_a_full_rewrite_in_the_format_auto_does_not_choose)), $"{entry.Name}: {entry.Expect.Unsupported}");
-        using var original = PdfDocument.Open(Corpus.PathOf(file), CorpusReadingTests.OptionsFor(entry));
+        using var original = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(Corpus.PathOf(file));
 
         AssertRoundTrip(entry, original, Other(original));
     }
@@ -52,7 +52,7 @@ public sealed partial class CorpusRoundTripTests
         var options = CorpusReadingTests.OptionsFor(entry);
         PdfSaveOptions other;
 
-        using (var original = PdfDocument.Open(Corpus.Read(file), options))
+        using (var original = new PdfReader(options).Open(Corpus.Read(file)))
         {
             other = Other(original);
         }
@@ -81,7 +81,7 @@ public sealed partial class CorpusRoundTripTests
         Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(Encrypted_documents_are_refused_until_m16)), $"{entry.Name}: {entry.Expect.Unsupported}");
         // Opened without decryption, which arrives in M16: every save, a full rewrite or an update, is refused, typed, before
         // a byte is written.
-        using var document = PdfDocument.Open(Corpus.PathOf(file), CorpusReadingTests.OptionsFor(entry) with { ThrowOnEncrypted = false });
+        using var document = new PdfReader(CorpusReadingTests.OptionsFor(entry) with { ThrowOnEncrypted = false }).Open(Corpus.PathOf(file));
         document.IsEncrypted.Should().BeTrue($"{entry.Name} is encrypted");
 
         await AssertRefusedBeforeTheFirstByte<PdfEncryptedException>(entry, document, Invalidating);
@@ -100,7 +100,7 @@ public sealed partial class CorpusRoundTripTests
         // A file written without a catalog opens in no reader: every full rewrite is refused, typed, before a byte is
         // written. An update, which writes the file's bytes as they are, is not refused (#654 keeps it out of the update's
         // theory).
-        using var document = PdfDocument.Open(Corpus.PathOf(file), CorpusReadingTests.OptionsFor(entry));
+        using var document = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(Corpus.PathOf(file));
         document.Catalog.Should().BeNull($"{entry.Name} has no catalog a reader recovers");
 
         await AssertRefusedBeforeTheFirstByte<PdfWriteException>(entry, document, Invalidating);
@@ -171,7 +171,7 @@ public sealed partial class CorpusRoundTripTests
     public void A_full_rewrite_never_breaks_a_signature_in_silence(string file, int signatures)
     {
         var entry = Corpus.Get(file);
-        using var original = PdfDocument.Open(Corpus.PathOf(file), CorpusReadingTests.OptionsFor(entry));
+        using var original = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(Corpus.PathOf(file));
         var output = new MemoryStream();
 
         if (signatures > 0)
@@ -197,7 +197,7 @@ public sealed partial class CorpusRoundTripTests
         Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(A_full_rewrite_reports_each_signature_of_the_remote_documents)), $"{entry.Name}: {entry.Expect.Unsupported}");
         // No referee's count is pinned for a remote document: the signature dictionaries the file defines, each with a
         // byte range of four integers, are counted instead.
-        using var original = PdfDocument.Open(Corpus.PathOf(file), CorpusReadingTests.OptionsFor(entry));
+        using var original = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(Corpus.PathOf(file));
         var signatures = 0;
 
         foreach (var number in original.ObjectNumbers)
@@ -225,7 +225,7 @@ public sealed partial class CorpusRoundTripTests
     {
         var entry = Corpus.Get(file);
         Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(A_pdf_a_1_document_is_written_with_a_table_and_no_object_stream_and_its_claim_read_as_veraPDF_reads_it)), $"{entry.Name}: {entry.Expect.Unsupported}");
-        using var original = PdfDocument.Open(Corpus.PathOf(file), CorpusReadingTests.OptionsFor(entry));
+        using var original = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(Corpus.PathOf(file));
         var part = entry.Expect.ClaimsConformance![6] - '0';
 
         PdfAClaim.Part(original.Catalog!).Should().Be(part, $"{entry.Name} claims {entry.Expect.ClaimsConformance}");
@@ -254,7 +254,7 @@ public sealed partial class CorpusRoundTripTests
         result.Version.Should().Be(CorpusVersionTests.Expected(original, result.CrossReference.NeedsPdf15), $"{entry.Name} is written in the version it declares, raised to the minimum it needs — 1.5 with a cross-reference stream");
         result.Diagnostics.Contains(PdfDiagnosticCodes.WriteSignatureInvalidated).Should().Be(signed, $"a signature of {entry.Name} is reported invalidated exactly when the manifest says it is signed");
 
-        using var rewritten = PdfDocument.Open(output.ToArray(), CorpusReadingTests.OptionsFor(entry));
+        using var rewritten = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(output.ToArray());
         rewritten.WasRepaired.Should().BeFalse($"{entry.Name} rewritten needs no repair");
         rewritten.Version.Should().Be(result.Version);
 
@@ -296,7 +296,7 @@ public sealed partial class CorpusRoundTripTests
 
     private static byte[] Rewrite(byte[] bytes, PdfReaderOptions options, PdfSaveOptions save)
     {
-        using var document = PdfDocument.Open(bytes, options);
+        using var document = new PdfReader(options).Open(bytes);
         var output = new MemoryStream();
         _ = document.Save(output, save);
         return output.ToArray();

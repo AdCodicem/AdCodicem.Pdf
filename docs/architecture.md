@@ -20,7 +20,8 @@ ordinary composition of the two paths.
 
 | Package | Role | Dependencies | Milestone |
 |---|---|---|---|
-| `AdCodicem.Pdf` | Object model, reader, writer, revisions, pages, fonts, logical structure, security (password handler, AES-GCM), CCITT decoding, OCR text layer, redaction, diagnostics, validation and its structural profile | **none** | M01 onwards |
+| `AdCodicem.Pdf.Abstractions` | The core's contracts ([ADR 64](adr/0064-every-service-is-an-interface-and-an-implementation.md)): the service interfaces, `IPdfDocument` and the interfaces of the revisions and the repair plan, the object model, the options, results, reports, diagnostics and exceptions, `ValidationProfile` as a descriptor | **none** | from M06 |
+| `AdCodicem.Pdf` | The implementation: reader, writer, revisions, pages, fonts, logical structure, security (password handler, AES-GCM), CCITT decoding, OCR text layer, redaction, validation rules and the structural profile's, repair, the services and their registration | `AdCodicem.Pdf.Abstractions`, exactly its own version | M01 onwards |
 | `AdCodicem.Pdf.Tool` | The command-line tool: a `dotnet tool` and a Native AOT binary | `AdCodicem.Pdf` and the satellites it drives | from M06 |
 | `AdCodicem.Pdf.Fonts` | Data only: the OFL set — Liberation Sans, Serif and Mono, four styles each — as WOFF2, referenced by `AdCodicem.Pdf.Html`; the core carries Liberation Sans regular itself, so that it can stamp a PDF/A document alone ([#34]; sizes and the OFL checks confirmed by M08's ADR) | `AdCodicem.Pdf` | M08 |
 | `AdCodicem.Pdf.Barcodes` | QR, Data Matrix, Code 128, GS1-128, PDF417, EAN and UPC as vectors; EPC and Swiss QR-bill payloads | `AdCodicem.Pdf` | M10 |
@@ -44,6 +45,11 @@ memory profile and its reuse on a server as much as in a serverless function. An
 AngleSharp or a native dependency into it is a sign the split is wrong.
 
 ## 3. The core, `AdCodicem.Pdf`
+
+The core is two assemblies, one namespace tree (ADR 64): `AdCodicem.Pdf.Abstractions` holds what a caller names — the
+service interfaces, `IPdfDocument`, the object model, the options, the reports and the diagnostics —, and `AdCodicem.Pdf`
+what does the work. The abstractions show their internals to the implementation, which depends on exactly their
+version; a type keeps its namespace whichever assembly holds it, and the tree below is the two together.
 
 ```
 Objects/      COS object model: PdfName, PdfInteger, PdfReal, PdfString, PdfArray, PdfDictionary,
@@ -264,7 +270,7 @@ goes wrong. No intermediate layer may drop it.
 - **Strings**: PDF names are interned once; the rest of parsing avoids `string` wherever it can.
 - **Asynchrony**: the public API is asynchronous at its I/O edges; computation (layout, writing) stays
   synchronous, because parallelizing across documents buys more than making one document await. The edges are the
-  caller's streams: `PdfDocument.OpenAsync(Stream)` reads one through `ReadAsync` alone into memory, then opens from
+  caller's streams: `PdfReader.OpenAsync(Stream)` reads one through `ReadAsync` alone into memory, then opens from
   there synchronously; `SaveAsync` (M03) serializes each object synchronously and flushes with `WriteAsync` between
   objects and between the 1 MB pieces of a copied stream, 64 KB at a time. Neither calls a stream's synchronous `Read` or
   `Write`, which ASP.NET Core refuses by default. The reader's own reads, from a file or from memory, stay synchronous

@@ -43,7 +43,7 @@ public class ObjectSerializerTests
     public void Every_object_of_a_corpus_document_parses_back_to_itself(string file)
     {
         var options = CorpusReadingTests.OptionsFor(Corpus.Get(file)) with { ThrowOnEncrypted = false };
-        using var document = PdfDocument.Open(Corpus.PathOf(file), options);
+        using var document = new PdfReader(options).Open(Corpus.PathOf(file));
         var serializer = new PdfObjectSerializer(options.Limits.MaxNestingDepth);
         var output = new ArrayBufferWriter<byte>();
 

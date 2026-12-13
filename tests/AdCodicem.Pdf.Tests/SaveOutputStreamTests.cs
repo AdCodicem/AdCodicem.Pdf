@@ -12,7 +12,7 @@ public sealed class SaveOutputStreamTests
     [Fact]
     public async Task Writes_and_flushes_pass_on_and_the_document_refuses_reads_only_while_one_waits()
     {
-        using var document = PdfDocument.Open(CancellationTests.File("sound"));
+        using var document = new PdfReader().Open(CancellationTests.File("sound"));
         var inner = new WaitingStream();
         using var stream = new SaveOutputStream(inner, document);
 
@@ -45,7 +45,7 @@ public sealed class SaveOutputStreamTests
     [Fact]
     public async Task A_write_that_fails_while_it_waits_ends_the_wait()
     {
-        using var document = PdfDocument.Open(CancellationTests.File("sound"));
+        using var document = new PdfReader().Open(CancellationTests.File("sound"));
         var inner = new WaitingStream { Wait = true };
         using var stream = new SaveOutputStream(inner, document);
 
@@ -59,7 +59,7 @@ public sealed class SaveOutputStreamTests
     [Fact]
     public void It_writes_as_the_callers_stream_does_and_neither_reads_nor_seeks()
     {
-        using var document = PdfDocument.Open(CancellationTests.File("sound"));
+        using var document = new PdfReader().Open(CancellationTests.File("sound"));
         using var stream = new SaveOutputStream(new MemoryStream([], writable: false), document);
 
         stream.CanWrite.Should().BeFalse();

@@ -55,7 +55,7 @@ internal static class RepairedDocuments
     public static (string Written, PdfRepairReport Report) Repair(RefereeOutput output, string file, PdfRepairMode mode, string prefix)
     {
         var written = output.PathOf($"{prefix}-{Name(mode)}-{file.Replace('/', '_')}");
-        using var document = PdfDocument.Open(Corpus.PathOf(file), CorpusOptions.For(Corpus.Get(file)));
+        using var document = new PdfReader(CorpusOptions.For(Corpus.Get(file))).Open(Corpus.PathOf(file));
         var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
         var plan = repairer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken);
 
@@ -89,7 +89,7 @@ internal static class RepairedDocuments
             return pages.Trim();
         }
 
-        using var repaired = PdfDocument.Open(written, CorpusOptions.For(Corpus.Get(file)));
+        using var repaired = new PdfReader(CorpusOptions.For(Corpus.Get(file))).Open(written);
         return PageTreeWalk.Run(repaired).PageCount.ToString(CultureInfo.InvariantCulture);
     }
 
@@ -175,7 +175,7 @@ internal static class RepairedDocuments
             return true;
         }
 
-        using var document = PdfDocument.Open(Corpus.PathOf(entry.File), CorpusOptions.For(entry));
+        using var document = new PdfReader(CorpusOptions.For(entry)).Open(Corpus.PathOf(entry.File));
         return document.GetSignatures().Count > 0;
     }
 

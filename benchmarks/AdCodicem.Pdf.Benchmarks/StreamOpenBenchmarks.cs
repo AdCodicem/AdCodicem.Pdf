@@ -14,6 +14,8 @@ namespace AdCodicem.Pdf.Benchmarks;
 [MemoryDiagnoser]
 public class StreamOpenBenchmarks
 {
+    private static readonly PdfReader Reader = new();
+
     private byte[] _document = [];
     private string _path = string.Empty;
 
@@ -35,7 +37,7 @@ public class StreamOpenBenchmarks
     public int OpenFromFileStream()
     {
         using var stream = new FileStream(_path, FileMode.Open, FileAccess.Read);
-        using var document = PdfDocument.Open(stream);
+        using var document = Reader.Open(stream);
         return document.ObjectCount;
     }
 
@@ -43,7 +45,7 @@ public class StreamOpenBenchmarks
     public int OpenFromDerivedMemoryStream()
     {
         using var stream = new DerivedMemoryStream(_document);
-        using var document = PdfDocument.Open(stream);
+        using var document = Reader.Open(stream);
         return document.ObjectCount;
     }
 

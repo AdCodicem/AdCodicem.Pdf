@@ -23,7 +23,7 @@ directly copied in its turn, since they are part of the object. A reference stay
 copy changes this object, not what it refers to.
 
 ```csharp
-using var document = PdfDocument.Open("report.pdf");
+using var document = new PdfReader().Open("report.pdf");
 
 var catalog = document.Catalog!.Clone();
 catalog.Set(PdfName.Get("PageMode"), PdfName.Get("UseOutlines"));

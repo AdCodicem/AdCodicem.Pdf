@@ -47,7 +47,7 @@ public class HostileInputTests
         builder.WithObject(4, "<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] /A << /S /GoTo /D (k00_000) /Next [" + actions + "] >> >>");
         var file = builder.BuildClassic(rootNumber: 1);
         using var source = new CountingSource(file);
-        using var document = PdfDocument.Open(source, PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }, ownsSource: false);
+        using var document = new PdfReader(PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }).Open(source, ownsSource: false);
         document.Reader.SettleIndex();
         var pages = PageTreeWalk.Run(document);
         var before = source.BytesRead;
@@ -97,7 +97,7 @@ public class HostileInputTests
 
         var file = builder.BuildClassic(rootNumber: 1);
         using var source = new CountingSource(file);
-        using var document = PdfDocument.Open(source, PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }, ownsSource: false);
+        using var document = new PdfReader(PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }).Open(source, ownsSource: false);
         document.Reader.SettleIndex();
         var pages = PageTreeWalk.Run(document);
         var before = source.BytesRead;
@@ -128,7 +128,7 @@ public class HostileInputTests
             .WithObject(2, "<< /Type /Pages /Kids [] /Count 0 >>")
             .WithObject(3, "<< " + string.Concat(Enumerable.Repeat(entry, 1_000_000)) + ">>")
             .BuildClassic(rootNumber: 1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         var allocated = GC.GetAllocatedBytesForCurrentThread();
         var value = Measure(() => document.GetObject(new PdfObjectId(3)).AsDictionary().Required());
@@ -152,7 +152,7 @@ public class HostileInputTests
             .WithObject(2, "<< /Type /Pages /Kids [] /Count 0 >>")
             .WithObject(3, "<< " + string.Concat(Enumerable.Range(0, 200_000).Select(i => $"/K{i} null ")) + ">>")
             .BuildClassic(rootNumber: 1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         Measure(() => document.GetObject(new PdfObjectId(3)).AsDictionary().Required()).Should().BeEmpty();
         document.Diagnostics.Should().BeEmpty();
@@ -193,7 +193,7 @@ public class HostileInputTests
 
             """);
         var opens = PdfTemplate.OffsetOf(file, "(abc(def)");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var swallowed = document.GetObject(new PdfObjectId(4)).AsString().Required();
 
@@ -213,7 +213,7 @@ public class HostileInputTests
     {
         var noise = Encoding.ASCII.GetBytes("%PDF-1.7\n" + new string('x', 5000));
 
-        FluentThrow<PdfFormatException>(() => PdfDocument.Open(noise));
+        FluentThrow<PdfFormatException>(() => new PdfReader().Open(noise));
     }
 
     [Fact]
@@ -226,7 +226,7 @@ public class HostileInputTests
             .WithObject(4, "<< /Length 2147483647 >>\nstream\nshort\nendstream")
             .BuildClassic(rootNumber: 1);
 
-        using var document = Measure(() => PdfDocument.Open(bytes));
+        using var document = Measure(() => new PdfReader().Open(bytes));
 
         var stream = document.GetObject(new PdfObjectId(4)).AsStream().Required();
         stream.GetRawBytes().Length.Should().BeLessThan(bytes.Length);
@@ -238,11 +238,11 @@ public class HostileInputTests
         // A billion objects in /N, and a header of four bytes: the tables grow with the pairs read, not with /N — what a /N
         // of one allocates (#160). That they start no larger than the header can hold, the header's own test holds.
         var allocated = Allocations.Least(
-            () => PdfDocument.Open(Claiming(1_000_000_000)),
+            () => new PdfReader().Open(Claiming(1_000_000_000)),
             document => Measure(() => document.GetObject(new PdfObjectId(6))),
             out var document,
             out var six);
-        var honest = Allocations.Least(() => PdfDocument.Open(Claiming(1)), document => Measure(() => document.GetObject(new PdfObjectId(6))), out var opened, out _);
+        var honest = Allocations.Least(() => new PdfReader().Open(Claiming(1)), document => Measure(() => document.GetObject(new PdfObjectId(6))), out var opened, out _);
         opened.Dispose();
 
         using (document)
@@ -288,7 +288,7 @@ public class HostileInputTests
         foreach (var throwOnLimit in new[] { false, true })
         {
             using var source = new StrictCountingSource(file);
-            using var document = PdfDocument.Open(source, new PdfReaderOptions { ThrowOnLimit = throwOnLimit }, ownsSource: false);
+            using var document = new PdfReader(new PdfReaderOptions { ThrowOnLimit = throwOnLimit }).Open(source, ownsSource: false);
             var opened = source.BytesRead;
             var stream = document.GetObject(new PdfObjectId(5)).AsStream().Required();
 
@@ -317,7 +317,7 @@ public class HostileInputTests
 
         var file = builder.WithObject(100, "(" + new string('p', 17 * 1024 * 1024) + ")").BuildClassic(rootNumber: 1);
         using var source = new StrictCountingSource(file);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         var opened = source.BytesRead;
 
         for (var k = 0; k < Streams; k++)
@@ -344,7 +344,7 @@ public class HostileInputTests
             .BuildClassic(rootNumber: 1);
 
         using var source = new StrictCountingSource(file);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         var opened = source.BytesRead;
 
         document.GetObject(new PdfObjectId(5)).AsStream().Required().Data.Length.Should().Be(68);
@@ -365,7 +365,7 @@ public class HostileInputTests
             "5 0 obj\n<< /Length 2147483647 >>\nstream\n";
         var file = Encoding.ASCII.GetBytes(text + new string('d', 20 * 1024 * 1024));
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var stream = document.GetObject(new PdfObjectId(5)).AsStream().Required();
 
         stream.Data.Length.Should().Be(20 * 1024 * 1024);
@@ -410,7 +410,7 @@ public class HostileInputTests
         using var source = new StrictCountingSource(bytes);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 64 * 1024 } };
 
-        using var document = PdfDocument.Open(source, options, ownsSource: false);
+        using var document = new PdfReader(options).Open(source, ownsSource: false);
 
         document.Reader.Structure.Sections.Should().HaveCount(Sections + 1).And.OnlyContain(section => !section.CutByLimit);
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(
@@ -432,7 +432,7 @@ public class HostileInputTests
         file[(int)PdfTemplate.OffsetOf(file, "endstream")] = (byte)'x';
         using var source = new StrictCountingSource(file);
 
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
 
         document.Reader.Structure.Sections.Should().ContainSingle().Which.State.Should().Be(XRefSectionState.Malformed);
         document.Diagnostics.Should().NotContain(d => d.Code.StartsWith("limit.", StringComparison.Ordinal));
@@ -478,7 +478,7 @@ public class HostileInputTests
         var file = Overlapping(
             Streams, filler: 1024 * 1024, objectStreams, lead: lead, rowShift: rowShift, decoys: decoys, decoyAt: decoyAt);
         using var source = new StrictCountingSource(file);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         var opened = source.BytesRead;
 
         if (objectStreams)
@@ -513,7 +513,7 @@ public class HostileInputTests
         var file = OverlappingWithCutLength(Streams, Length);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 16 * 1024 } };
         using var source = new StrictCountingSource(file);
-        using var document = PdfDocument.Open(source, options, ownsSource: false);
+        using var document = new PdfReader(options).Open(source, ownsSource: false);
         var opened = source.BytesRead;
         var streams = new PdfStream[Streams];
 
@@ -592,7 +592,7 @@ public class HostileInputTests
         };
         var options = guarded ? new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 16 * 1024 } } : null;
         using var source = new StrictCountingSource(file);
-        using var document = PdfDocument.Open(source, options, ownsSource: false);
+        using var document = new PdfReader(options).Open(source, ownsSource: false);
         var opened = source.BytesRead;
 
         if (lengthened)
@@ -682,7 +682,7 @@ public class HostileInputTests
             Limits = guarded ? PdfReaderLimits.Default with { MaxObjectLength = 16 * 1024 } : PdfReaderLimits.Default,
         };
         using var source = new StrictCountingSource(file);
-        using var document = PdfDocument.Open(source, options, ownsSource: false);
+        using var document = new PdfReader(options).Open(source, ownsSource: false);
         var opened = source.BytesRead;
         var streams = new PdfStream[headers];
         long served = 0;
@@ -748,7 +748,7 @@ public class HostileInputTests
         file.CrossReferenceStream(9000, 9001, rows, "/Root 1 0 R");
         var bytes = file.Bytes;
         using var source = new StrictCountingSource(bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         var opened = source.BytesRead;
 
         new PdfValidator().Validate(document);
@@ -794,10 +794,10 @@ public class HostileInputTests
         var lying = BlankHeader(First, (First / 4) + 1);
         var honest = BlankHeader(First, 1);
 
-        var reading = Allocations.Least(() => PdfDocument.Open(lying), Read, out var opened, out var six);
-        var readingHonest = Allocations.Least(() => PdfDocument.Open(honest), Read, out var openedHonest, out _);
-        var validating = Allocations.Least(() => PdfDocument.Open(lying), Validate, out var validated, out var report);
-        var validatingHonest = Allocations.Least(() => PdfDocument.Open(honest), Validate, out var validatedHonest, out _);
+        var reading = Allocations.Least(() => new PdfReader().Open(lying), Read, out var opened, out var six);
+        var readingHonest = Allocations.Least(() => new PdfReader().Open(honest), Read, out var openedHonest, out _);
+        var validating = Allocations.Least(() => new PdfReader().Open(lying), Validate, out var validated, out var report);
+        var validatingHonest = Allocations.Least(() => new PdfReader().Open(honest), Validate, out var validatedHonest, out _);
 
         using (opened)
         using (openedHonest)
@@ -848,7 +848,7 @@ public class HostileInputTests
         rows[6] = (2, 5, 0);
         file.CrossReferenceStream(7, 8, rows, "/Root 1 0 R");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         Measure(() => document.GetObject(new PdfObjectId(6))).Should().BeSameAs(PdfNull.Instance);
         document.Reader.ObjectStreamBytes.Should().Be(decoded.Length + 16);
@@ -885,7 +885,7 @@ public class HostileInputTests
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 256 * 1024 } };
 
         var allocated = Allocations.Least(
-            () => PdfDocument.Open(file.Bytes, options),
+            () => new PdfReader(options).Open(file.Bytes),
             document => Measure(() => document.GetObject(new PdfObjectId(4))),
             out var opened,
             out var four);
@@ -918,7 +918,7 @@ public class HostileInputTests
         var options = new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 1024 * 1024 } };
 
         var allocated = Allocations.Least(
-            () => PdfDocument.Open(file.Bytes, options),
+            () => new PdfReader(options).Open(file.Bytes),
             document => Measure(() =>
             {
                 // A caller decodes the stream it is given: that is where a member's data was decoded.
@@ -945,7 +945,7 @@ public class HostileInputTests
         // diagnostics keep it.
         const int Members = 160_000;
         var file = MembersOneByteApart(Members);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var arrays = Measure(() =>
         {
@@ -970,7 +970,7 @@ public class HostileInputTests
         // Each member costs its number and its offset, and its place in the lookup an entry's wrong index builds (#160).
         const int Members = 1000;
         var file = ObjectStreams(streams: 1, decodedLength: 0, objectsPerStream: Members, everyIndexWrong: false);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.GetObject(new PdfObjectId(PackedNumber(0, 0, Members))).AsDictionary().Required();
 
@@ -992,7 +992,7 @@ public class HostileInputTests
             .WithObject(8, "<< /Length 5 0 R >>\nstream\nabc\nendstream")
             .WithObject(9, "<< /Length 5 0 R >>\nstream\nabc\nendstream")
             .BuildWithXRefStream(rootNumber: 1, compressedObjects: [5], compressObjectStream: true);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         _ = document.GetObject(new PdfObjectId(5));
 
         var allocated = GC.GetAllocatedBytesForCurrentThread();
@@ -1026,7 +1026,7 @@ public class HostileInputTests
             builder.WithObject(number, "<< /Length 5 0 R >>\nstream\nabc\nendstream");
         }
 
-        using var document = PdfDocument.Open(builder.BuildClassic(rootNumber: 1), PdfReaderOptions.Default with { DiagnosticCapacity = 1 });
+        using var document = new PdfReader(PdfReaderOptions.Default with { DiagnosticCapacity = 1 }).Open(builder.BuildClassic(rootNumber: 1));
         _ = document.GetObject(new PdfObjectId(5));
 
         var allocated = GC.GetAllocatedBytesForCurrentThread();
@@ -1078,7 +1078,7 @@ public class HostileInputTests
         var keyword = new string('k', 10 * 1024 * 1024);
         var file = PdfTemplate.SoundWith("{row:3}\ntrailer", "{row:3}\n" + keyword + "\ntrailer");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var finding = new PdfValidator().Validate(document).Findings.Single(f => f.RuleId == PdfValidationRuleIds.XRefSectionMalformed);
 
         finding.Message.Length.Should().BeLessThan(512);
@@ -1104,7 +1104,7 @@ public class HostileInputTests
             .WithObject(2, "<< /Type /Pages /Kids [] /Count 0 >>")
             .WithObject(3, value.ToString())
             .BuildClassic(rootNumber: 1);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         _ = document.GetObject(new PdfObjectId(3));
 
         var allocated = GC.GetAllocatedBytesForCurrentThread();
@@ -1128,7 +1128,7 @@ public class HostileInputTests
             .WithObject(2, "<< /Type /Pages /Kids [] /Count 0 >>")
             .WithObject(3, member)
             .BuildWithXRefStream(rootNumber: 1, compressedObjects: [3]);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var allocated = GC.GetAllocatedBytesForCurrentThread();
         var array = Measure(() => document.GetObject(new PdfObjectId(3)).AsArray().Required());
@@ -1152,7 +1152,7 @@ public class HostileInputTests
             .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
             .WithObject(2, "<< /Type /Pages /Kids [] /Count 0 >>")
             .WithObject(3, numbers);
-        using var document = PdfDocument.Open(packed ? builder.BuildWithXRefStream(rootNumber: 1, compressedObjects: [3]) : builder.BuildClassic(rootNumber: 1));
+        using var document = new PdfReader().Open(packed ? builder.BuildWithXRefStream(rootNumber: 1, compressedObjects: [3]) : builder.BuildClassic(rootNumber: 1));
 
         var allocated = GC.GetAllocatedBytesForCurrentThread();
         var array = Measure(() => document.GetObject(new PdfObjectId(3)).AsArray().Required());
@@ -1237,7 +1237,7 @@ public class HostileInputTests
             .BuildWithXRefStream(rootNumber: 1);
         var bytes = Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(sound).Replace("/W [1 4 2]", widths, StringComparison.Ordinal));
 
-        using var document = Measure(() => PdfDocument.Open(bytes));
+        using var document = Measure(() => new PdfReader().Open(bytes));
 
         document.Catalog.Required();
         document.WasRepaired.Should().BeTrue();
@@ -1258,7 +1258,7 @@ public class HostileInputTests
         file.Length.Should().BeLessThan(2048);
 
         var allocated = GC.GetAllocatedBytesForCurrentThread();
-        using var document = Measure(() => PdfDocument.Open(file, new PdfReaderOptions { Limits = limits }));
+        using var document = Measure(() => new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file));
         allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
 
         document.ObjectCount.Should().Be(1_000_000);
@@ -1285,7 +1285,7 @@ public class HostileInputTests
             .BuildClassic(rootNumber: 1));
         var file = Encoding.Latin1.GetBytes(text.Replace("trailer\n", new string('\n', 2_000_000) + "trailer\n", StringComparison.Ordinal));
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.ObjectCount.Should().Be(4);
         document.Reader.Index.Capacity.Should().BeLessThan(200_000);
@@ -1306,7 +1306,7 @@ public class HostileInputTests
         file.Length.Should().BeLessThan(1024);
 
         var allocated = GC.GetAllocatedBytesForCurrentThread();
-        using var document = Measure(() => PdfDocument.Open(file));
+        using var document = Measure(() => new PdfReader().Open(file));
         allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
 
         document.Catalog.Required().IsOfType(PdfName.Catalog).Should().BeTrue();
@@ -1326,7 +1326,7 @@ public class HostileInputTests
         file.Length.Should().BeLessThan(32 * 1024);
 
         var allocated = GC.GetAllocatedBytesForCurrentThread();
-        using var document = Measure(() => PdfDocument.Open(file, new PdfReaderOptions { Limits = limits }));
+        using var document = Measure(() => new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file));
         allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
 
         document.ObjectCount.Should().Be(1_000_000);
@@ -1356,7 +1356,7 @@ public class HostileInputTests
         ];
 
         var allocated = GC.GetAllocatedBytesForCurrentThread();
-        using var document = Measure(() => PdfDocument.Open(file));
+        using var document = Measure(() => new PdfReader().Open(file));
         allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
 
         document.WasRepaired.Should().BeTrue();
@@ -1392,7 +1392,7 @@ public class HostileInputTests
             {
                 try
                 {
-                    return PdfDocument.Open(file, options);
+                    return new PdfReader(options).Open(file);
                 }
                 catch (PdfLimitExceededException exception)
                 {
@@ -1429,7 +1429,7 @@ public class HostileInputTests
         // 0 and the three objects of the file are indexed; the rows for 4 to 53 give offsets past what a long holds.
         var file = RefusedRows(50, out var section);
 
-        using (var guarded = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 20 } }))
+        using (var guarded = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 20 } }).Open(file))
         {
             guarded.ObjectCount.Should().Be(4);
             guarded.Catalog.Required().IsOfType(PdfName.Catalog).Should().BeTrue();
@@ -1437,7 +1437,7 @@ public class HostileInputTests
                 .Which.Position.Should().Be(section);
         }
 
-        using var whole = PdfDocument.Open(file);
+        using var whole = new PdfReader().Open(file);
         whole.ObjectCount.Should().Be(4);
         whole.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCodes.LimitIndexEntries);
     }
@@ -1450,7 +1450,7 @@ public class HostileInputTests
         var file = RefusedRows(50, out _);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 2 } };
 
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
 
         document.GetObject(new PdfObjectId(10)).Should().BeSameAs(PdfNull.Instance);
         document.WasRepaired.Should().BeFalse();
@@ -1480,7 +1480,7 @@ public class HostileInputTests
 
         static string[] Opened(byte[] file)
         {
-            using var document = PdfDocument.Open(file);
+            using var document = new PdfReader().Open(file);
             return [.. document.Diagnostics.Select(entry => entry.Code)];
         }
 
@@ -1510,7 +1510,7 @@ public class HostileInputTests
             Encoding.Latin1.GetString(PdfTemplate.Build(template))
                 .Replace("2 00000000000000000000 obj", "92233720368547758082 0 obj", StringComparison.Ordinal));
 
-        using var document = Measure(() => PdfDocument.Open(bytes));
+        using var document = Measure(() => new PdfReader().Open(bytes));
 
         document.Catalog.GetRaw(PdfName.Pages).Should().BeOfType<PdfReal>().Which.Value.Should().Be(92233720368547758082d);
         document.GetObject(new PdfObjectId(2)).Should().BeSameAs(PdfNull.Instance);
@@ -1531,7 +1531,7 @@ public class HostileInputTests
             .WithObject(2, "<< /Type /Pages /Kids [] /Count 0 >>")
             .WithObject(3, "[" + lead + new string('7', 15_000_000) + "]")
             .BuildClassic(rootNumber: 1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         var value = Measure(() => document.GetObject(new PdfObjectId(3)).AsArray().Required()[0]);
 
@@ -1555,7 +1555,7 @@ public class HostileInputTests
             .WithObject(3, "<< /Length 3 0 R >>\nstream\nloop\nendstream")
             .BuildClassic(rootNumber: 1);
 
-        using var document = Measure(() => PdfDocument.Open(bytes));
+        using var document = Measure(() => new PdfReader().Open(bytes));
 
         document.GetObject(new PdfObjectId(3)).Required();
     }
@@ -1586,7 +1586,7 @@ public class HostileInputTests
             placed: true,
             placedToo: placed);
 
-        using var document = Measure(() => PdfDocument.Open(file), TimeSpan.FromSeconds(20));
+        using var document = Measure(() => new PdfReader().Open(file), TimeSpan.FromSeconds(20));
 
         document.Reader.Structure.Sections[1].Fault.Should().Be(
             "its /Index is the reference 5 0 R, which no section read before it places where it can be read");
@@ -1603,7 +1603,7 @@ public class HostileInputTests
             .WithObject(2, "<< /Type /Pages /Kids [2 0 R] /Count 1 >>")
             .BuildClassic(rootNumber: 1);
 
-        using var document = Measure(() => PdfDocument.Open(bytes));
+        using var document = Measure(() => new PdfReader().Open(bytes));
         var report = Measure(() => new PdfValidator().Validate(document));
 
         document.Catalog.GetDictionary(PdfName.Pages).Required();
@@ -1627,7 +1627,7 @@ public class HostileInputTests
         {
             try
             {
-                return PdfDocument.Open(bytes);
+                return new PdfReader().Open(bytes);
             }
             catch (PdfFormatException)
             {
@@ -1647,7 +1647,7 @@ public class HostileInputTests
             .WithObject(2, $"<< /Type /Pages /Kids [] /Count 0 /Deep {deep} >>")
             .BuildClassic(rootNumber: 1);
 
-        using var document = Measure(() => PdfDocument.Open(bytes));
+        using var document = Measure(() => new PdfReader().Open(bytes));
 
         document.GetObject(new PdfObjectId(2)).Required();
         document.Diagnostics.Contains(PdfDiagnosticCodes.LimitNestingDepth).Should().BeTrue();
@@ -1662,7 +1662,7 @@ public class HostileInputTests
             .WithObject(2, $"<< /Type /Pages /Kids [] /Count 0 /Deep {deep} >>")
             .BuildClassic(rootNumber: 1);
 
-        using var document = Measure(() => PdfDocument.Open(bytes));
+        using var document = Measure(() => new PdfReader().Open(bytes));
 
         document.GetObject(new PdfObjectId(2)).Required();
         document.Diagnostics.Contains(PdfDiagnosticCodes.LimitNestingDepth).Should().BeTrue();
@@ -1698,7 +1698,7 @@ public class HostileInputTests
 
         text.Append(CultureInfo.InvariantCulture, $"trailer\n<< /Size {Chain + 3} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n");
 
-        using var document = PdfDocument.Open(Encoding.ASCII.GetBytes(text.ToString()));
+        using var document = new PdfReader().Open(Encoding.ASCII.GetBytes(text.ToString()));
         var first = Measure(() => document.GetObject(new PdfObjectId(3)));
 
         first.AsStream().Required().GetRawBytes().Length.Should().Be(1);
@@ -1787,7 +1787,7 @@ public class HostileInputTests
             .WithObject(6, references.Append(']').ToString())
             .BuildClassic(rootNumber: 1);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var before = GC.GetAllocatedBytesForCurrentThread();
 
         var first = document.GetObject(new PdfObjectId(5));
@@ -1855,7 +1855,7 @@ public class HostileInputTests
                 break;
         }
 
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var first = otherFirst ? asked.Other : asked.Own;
         var second = otherFirst ? asked.Own : asked.Other;
         var reads = new[] { document.GetObject(first), document.GetObject(second), document.GetObject(asked.Other) };
@@ -1883,7 +1883,7 @@ public class HostileInputTests
             [8] = file.Object(8, "(eight)"),
         };
         file.Table(9, rows, "/Size 9 /Root 1 0 R");
-        using var document = PdfDocument.Open(WithRowGeneration(file.Bytes, 8, 10000));
+        using var document = new PdfReader().Open(WithRowGeneration(file.Bytes, 8, 10000));
 
         document.Catalog!.GetRaw(PdfName.Get("Extra")).Should().BeOfType<PdfReference>().Which.Resolve().AsText().Should().Be("eight");
         document.GetObject(new PdfObjectId(8, 10000)).Should().BeSameAs(PdfNull.Instance);
@@ -1910,7 +1910,7 @@ public class HostileInputTests
             .WithObject(5, "(five)")
             .WithObject(6, references.Append(']').ToString())
             .BuildClassic(rootNumber: 1);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var all = document.GetObject(6).AsArray().Required();
 
         for (var pass = 0; pass < 2; pass++)
@@ -1950,7 +1950,7 @@ public class HostileInputTests
         rows[7] = row == "2 KB away" ? padding + 2_000 : rows[7];
         file.Table(9, rows, "/Size 9 /Root 1 0 R");
         var limits = row.EndsWith("guard", StringComparison.Ordinal) ? PdfReaderLimits.Default with { MaxObjectLength = 128 } : PdfReaderLimits.Default;
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file.Bytes);
 
         var stream = document.GetObject(3).AsStream().Required();
         stream.Data.Length.Should().Be(5);
@@ -1987,7 +1987,7 @@ public class HostileInputTests
             builder.WithObject(10 + link, string.Create(CultureInfo.InvariantCulture, $"{next} 0 R"));
         }
 
-        using var document = PdfDocument.Open(builder.WithObject(10 + links, "(value)").BuildClassic(rootNumber: 1));
+        using var document = new PdfReader().Open(builder.WithObject(10 + links, "(value)").BuildClassic(rootNumber: 1));
         var holder = document.GetObject(6).AsDictionary().Required();
 
         for (var pass = 0; pass < 2; pass++)
@@ -2036,7 +2036,7 @@ public class HostileInputTests
             builder.WithObject(number, string.Create(CultureInfo.InvariantCulture, $"{number} 0 R"));
         }
 
-        using var document = PdfDocument.Open(builder.WithObject(6, references.Append(']').ToString()).BuildClassic(rootNumber: 1));
+        using var document = new PdfReader().Open(builder.WithObject(6, references.Append(']').ToString()).BuildClassic(rootNumber: 1));
         var all = document.GetObject(6).AsArray().Required();
 
         for (var pass = 0; pass < 2; pass++)
@@ -2086,7 +2086,7 @@ public class HostileInputTests
             Limits = guarded ? PdfReaderLimits.Default with { MaxObjectLength = 1_024 } : PdfReaderLimits.Default,
             ThrowOnLimit = throwing,
         };
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
 
         var stream = document.GetObject(4).AsStream().Required();
         stream.Decode().ToArray().Should().Equal("q Q"u8.ToArray());
@@ -2122,7 +2122,7 @@ public class HostileInputTests
         rows[7] = file.Object(7, "7 0 R");
         rows[7] = row == "2 KB away" ? padding + 2_000 : rows[7];
         file.Table(9, rows, "/Size 9 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.GetObject(3).AsStream().Required().Data.Length.Should().Be(5);
 
@@ -2156,7 +2156,7 @@ public class HostileInputTests
         var limits = guarded ? PdfReaderLimits.Default with { MaxObjectLength = 128 } : PdfReaderLimits.Default;
         var encrypted = five == "6 0 R";
 
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { ThrowOnEncrypted = false, Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnEncrypted = false, Limits = limits }).Open(file.Bytes);
         document.IsEncrypted.Should().Be(encrypted);
         document.Diagnostics.Any(diagnostic => diagnostic.Code == PdfDiagnosticCodes.TrailerEncryptInvalid).Should().Be(!encrypted);
         document.Diagnostics.Any(diagnostic => diagnostic.Code == PdfDiagnosticCodes.ObjectReferenceChainCut).Should().Be(!encrypted);
@@ -2185,7 +2185,7 @@ public class HostileInputTests
 
         rows[catalog] = file.Object(catalog, "<< /Type /Catalog /Pages 2 0 R >>");
         file.Table(catalog + 1, rows, string.Create(CultureInfo.InvariantCulture, $"/Size {catalog + 1} /Root 90 0 R"));
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.Catalog.Should().NotBeNull();
         document.Trailer.GetRaw(PdfName.Root).Should().BeOfType<PdfReference>().Which.Id.Should().Be(new PdfObjectId(catalog));
@@ -2209,7 +2209,7 @@ public class HostileInputTests
         const int Streams = 40;
         var file = ObjectStreams(Streams, decodedLength: 2 * 1024 * 1024, objectsPerStream: 1, everyIndexWrong: false);
 
-        using var document = PdfDocument.Open(file, PdfReaderOptions.Default with { ObjectCacheCapacity = 64 });
+        using var document = new PdfReader(PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }).Open(file);
 
         for (var k = 0; k < Streams; k++)
         {
@@ -2236,7 +2236,7 @@ public class HostileInputTests
         var file = AlternatingObjectStreams(100_000, 20 * 1024 * 1024);
         using var source = new StrictCountingSource(file);
 
-        using var document = Measure(() => PdfDocument.Open(source, PdfReaderOptions.Default, ownsSource: false));
+        using var document = Measure(() => new PdfReader().Open(source, ownsSource: false));
 
         source.BytesRead.Should().BeLessThan(16L * file.Length, "each stream is decoded again a few times, not once for each number");
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCodes.LimitObjectStreamDecodes, PdfDiagnosticCodes.XRefRebuilt);
@@ -2266,7 +2266,7 @@ public class HostileInputTests
 
         try
         {
-            var opening = () => document = Measure(() => PdfDocument.Open(source, options, ownsSource: false));
+            var opening = () => document = Measure(() => new PdfReader(options).Open(source, ownsSource: false));
 
             if (throwOnLimit)
             {
@@ -2302,7 +2302,7 @@ public class HostileInputTests
             ? AlternatingPages(60, 17 * 1024 * 1024, "<< /Type /Page /Parent 2 0 R >>")
             : TypesInAnotherStream(60, 17 * 1024 * 1024);
         using var source = new StrictCountingSource(file);
-        using var document = PdfDocument.Open(source, PdfReaderOptions.Default, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         var opened = source.BytesRead;
 
         var report = Measure(() => new PdfValidator().Validate(document));
@@ -2325,7 +2325,7 @@ public class HostileInputTests
         // objects of each stream together, and reports every page in number order all the same.
         var file = UnlistedPages(200, 17 * 1024 * 1024);
         using var source = new StrictCountingSource(file);
-        using var document = PdfDocument.Open(source, PdfReaderOptions.Default, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         var opened = source.BytesRead;
 
         var report = Measure(() => new PdfValidator().Validate(document));
@@ -2345,7 +2345,7 @@ public class HostileInputTests
         // what the validation may decode again (#181).
         var file = UnlistedPages(200, 17 * 1024 * 1024, "<< /Type /Thing >>");
         using var source = new StrictCountingSource(file);
-        using var document = PdfDocument.Open(source, PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }, ownsSource: false);
+        using var document = new PdfReader(PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }).Open(source, ownsSource: false);
         var opened = source.BytesRead;
 
         var report = Measure(() => new PdfValidator().Validate(document));
@@ -2382,7 +2382,7 @@ public class HostileInputTests
         var options = new PdfReaderOptions { Limits = limits, ThrowOnLimit = true };
         var allocated = GC.GetAllocatedBytesForCurrentThread();
 
-        var opening = () => Measure(() => PdfDocument.Open(file, options));
+        var opening = () => Measure(() => new PdfReader(options).Open(file));
 
         opening.Should().Throw<PdfLimitExceededException>().Which.Code.Should().Be(code);
         allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
@@ -2397,7 +2397,7 @@ public class HostileInputTests
         // Object 3, in the first of 64 object streams each taking its /Filter from the next, is read past the reader's nesting,
         // which cuts the last; object 5, in the one before the last, reads the same before or after (#163).
         var file = ObjectStreamsTakingTheirFilterFromTheNext(64);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         if (cutFirst)
         {
@@ -2420,7 +2420,7 @@ public class HostileInputTests
             .WithObject(2, "<< /Type /Pages /Kids [] /Count 0 >>");
         AddLengthChain(builder, 100, 70, "1");
         using var source = new OffsetCountingSource(builder.BuildClassic(rootNumber: 1));
-        using var document = PdfDocument.Open(source, PdfReaderOptions.Default, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
 
         document.GetObject(new PdfObjectId(100)).Should().BeOfType<PdfStream>();
         var read = source.BytesRead;
@@ -2442,7 +2442,7 @@ public class HostileInputTests
         var file = ObjectStreamsAskingTheNextFromTwoDepths(80);
         using var source = new OffsetCountingSource(file);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxNestedLoads = 16 }, ThrowOnLimit = throwOnLimit };
-        using var document = PdfDocument.Open(source, options, ownsSource: false);
+        using var document = new PdfReader(options).Open(source, ownsSource: false);
 
         var reading = () => document.GetObject(new PdfObjectId(3));
 
@@ -2476,8 +2476,8 @@ public class HostileInputTests
             rows[4] = (2, 19, 0);
         });
         var asked = what == "its own" ? 3 : 4;
-        using var document = PdfDocument.Open(file);
-        using var lifted = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxNestedLoads = 1000 } });
+        using var document = new PdfReader().Open(file);
+        using var lifted = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxNestedLoads = 1000 } }).Open(file);
 
         document.GetObject(new PdfObjectId(asked));
 
@@ -2495,7 +2495,7 @@ public class HostileInputTests
         // from as deep, has 100's decoding throw again, kept for that depth, with nothing read again (#163, #397).
         var file = ObjectStreamsTakingTheirFilterFromTheNext(70);
         using var source = new OffsetCountingSource(file);
-        using var document = PdfDocument.Open(source, new PdfReaderOptions { ThrowOnLimit = true }, ownsSource: false);
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnLimit = true }).Open(source, ownsSource: false);
 
         var three = () => document.GetObject(new PdfObjectId(3));
         three.Should().Throw<PdfLimitExceededException>().Which.Code.Should().Be(PdfDiagnosticCodes.LimitNestedLoads);
@@ -2516,7 +2516,7 @@ public class HostileInputTests
         var file = ObjectStreamsDecodingThroughTheNextFromTwoDepths(20, 8 * 1024 * 1024);
         using var source = new OffsetCountingSource(file);
         var options = new PdfReaderOptions { ObjectCacheCapacity = 64, Limits = PdfReaderLimits.Default with { MaxNestedLoads = 12 } };
-        using var document = PdfDocument.Open(source, options, ownsSource: false);
+        using var document = new PdfReader(options).Open(source, ownsSource: false);
 
         document.GetObject(new PdfObjectId(3)).ToString().Should().Be("\"three\"");
         source.Reads.Values.Max().Should().BeLessThanOrEqualTo(24, "a stream is read about once for each depth it is asked from, not once for each path");
@@ -2532,7 +2532,7 @@ public class HostileInputTests
         var file = ObjectStreamsDecodingThroughTheNextFromTwoDepths(20, 8 * 1024 * 1024);
         using var source = new OffsetCountingSource(file);
         var options = new PdfReaderOptions { ObjectCacheCapacity = 64, Limits = PdfReaderLimits.Default with { MaxNestedLoads = 12 } };
-        using var document = PdfDocument.Open(source, options, ownsSource: false);
+        using var document = new PdfReader(options).Open(source, ownsSource: false);
 
         document.GetObject(new PdfObjectId(3)).ToString().Should().Be("\"three\"");
         Enumerable.Range(3000, 19).Where(number => document.Reader.GetPresence(number) == ObjectPresence.Unproduced).Should().BeEmpty();
@@ -2554,7 +2554,7 @@ public class HostileInputTests
 
         var codes = Stacks.Run(Stacks.Large, () =>
         {
-            using var document = PdfDocument.Open(file, options);
+            using var document = new PdfReader(options).Open(file);
             document.GetObject(new PdfObjectId(1001));
             return document.Diagnostics.Select(entry => entry.Code).ToList();
         });
@@ -2590,7 +2590,7 @@ public class HostileInputTests
         file.Table(59, rows, "/Size 59 /Root 1 0 R");
         using var source = new OffsetCountingSource(file.Bytes);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxNestedLoads = 10 } };
-        using var document = PdfDocument.Open(source, options, ownsSource: false);
+        using var document = new PdfReader(options).Open(source, ownsSource: false);
 
         document.GetObject(new PdfObjectId(50));
         document.Diagnostics.Should().Contain(entry => entry.Code == PdfDiagnosticCodes.XRefRebuilt);
@@ -2624,7 +2624,7 @@ public class HostileInputTests
         file.ObjectStream(20, [(5, "1")]);
         file.Raw("trailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n");
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxNestedLoads = 3 } };
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
 
         document.GetObject(new PdfObjectId(11)).ToString().Should().Be("\"eleven\"");
     }
@@ -2667,7 +2667,7 @@ public class HostileInputTests
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxNestedLoads = 4 } };
 
         using (var source = new OffsetCountingSource(file.Bytes))
-        using (var document = PdfDocument.Open(source, options, ownsSource: false))
+        using (var document = new PdfReader(options).Open(source, ownsSource: false))
         {
             foreach (var number in (int[])[23, 30, 20])
             {
@@ -2679,7 +2679,7 @@ public class HostileInputTests
         }
 
         using (var source = new OffsetCountingSource(file.Bytes))
-        using (var document = PdfDocument.Open(source, options, ownsSource: false))
+        using (var document = new PdfReader(options).Open(source, ownsSource: false))
         {
             document.GetObject(new PdfObjectId(41));
 
@@ -2728,7 +2728,7 @@ public class HostileInputTests
         var row = PdfTemplate.OffsetOf(file, "200 0 obj");
         using var source = new OffsetCountingSource(file);
         var options = new PdfReaderOptions { ObjectCacheCapacity = 64, Limits = PdfReaderLimits.Default with { MaxNestedLoads = 3 } };
-        using var document = PdfDocument.Open(source, options, ownsSource: false);
+        using var document = new PdfReader(options).Open(source, ownsSource: false);
 
         for (var number = 200; number < 205; number++)
         {
@@ -2773,7 +2773,7 @@ public class HostileInputTests
             rows[800] = (1, file.Object(800, string.Create(CultureInfo.InvariantCulture, $"<< /Type /ObjStm /N 1 /First 6 /Filter 200 0 R /DecodeParms 3 0 R /Length {data.Length} >>\nstream\n{Encoding.Latin1.GetString(data)}\nendstream")), 0);
             rows[801] = (2, 800, 0);
         });
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.GetObject(new PdfObjectId(801));
 
@@ -2794,7 +2794,7 @@ public class HostileInputTests
             rows[700] = (1, file.Object(700, "<< /Length 200 0 R >>\nstream\nx\nendstream"), 0);
             rows[701] = (1, file.Object(701, "<< /Length 3 0 R >>\nstream\nx\nendstream"), 0);
         });
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { ThrowOnLimit = true });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnLimit = true }).Open(file);
 
         var first = () => document.GetObject(new PdfObjectId(700));
         var second = () => document.GetObject(new PdfObjectId(701));
@@ -2822,7 +2822,7 @@ public class HostileInputTests
         });
         using var source = new OffsetCountingSource(file);
         var options = new PdfReaderOptions { ThrowOnLimit = true, ObjectCacheCapacity = 64, Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } };
-        using var document = PdfDocument.Open(source, options, ownsSource: false);
+        using var document = new PdfReader(options).Open(source, ownsSource: false);
 
         var three = () => document.GetObject(new PdfObjectId(3));
         three.Should().Throw<PdfLimitExceededException>().Which.Code.Should().Be(PdfDiagnosticCodes.LimitNestedLoads);
@@ -2850,7 +2850,7 @@ public class HostileInputTests
     {
         // Read through the chain, object stream 20 loads 64 levels deep, where it reads its parameters as null; read from the
         // top, it reads them: what it gave there serves no read from a shallower place, whatever was read before (#396).
-        using var document = PdfDocument.Open(MemberAChainReachesPastTheNesting());
+        using var document = new PdfReader().Open(MemberAChainReachesPastTheNesting());
 
         foreach (var number in before)
         {
@@ -2871,7 +2871,7 @@ public class HostileInputTests
         using var source = new StrictCountingSource(file);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 1024 * 1024 }, ThrowOnLimit = true };
 
-        var opening = () => PdfDocument.Open(source, options, ownsSource: false);
+        var opening = () => new PdfReader(options).Open(source, ownsSource: false);
 
         opening.Should().Throw<PdfLimitExceededException>().Which.Code.Should().Be(PdfDiagnosticCodes.LimitDecodedStream);
         source.BytesRead.Should().BeLessThan(3L * file.Length, "stream 61 is read once, not once for each candidate");
@@ -2895,7 +2895,7 @@ public class HostileInputTests
         var dataStart = header + file.AsSpan(header).IndexOf("stream\n"u8) + "stream\n".Length;
         var report = $"Repair filter.failed at {dataStart}: An ASCIIHex stream ends without its > end marker; it decoded to the end of its data.";
 
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 64 * 1024 * 1024 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 64 * 1024 * 1024 } }).Open(file);
         Title(document.GetObject(new PdfObjectId(6))).Should().Be("six");
         document.GetObject(new PdfObjectId(9)).Should().BeOfType<PdfDictionary>();
         Title(document.GetObject(new PdfObjectId(10))).Should().Be("ten");
@@ -2926,7 +2926,7 @@ public class HostileInputTests
             .Stream(5, "/Filter [/ASCIIHexDecode /ASCIIHexDecode]", Convert.ToHexString(Encoding.ASCII.GetBytes(inner)))
             .BuildClassic(rootNumber: 1);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         foreach (var number in (int[])[3, 4, 5, 3, 4, 5])
         {
@@ -2951,7 +2951,7 @@ public class HostileInputTests
             .BuildClassic(rootNumber: 1);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 16 }, ThrowOnLimit = true };
 
-        using var document = PdfDocument.Open(file, options);
+        using var document = new PdfReader(options).Open(file);
         var stream = document.GetObject(new PdfObjectId(3)).AsStream().Required();
 
         FluentActions.Invoking(() => stream.Decode()).Should().Throw<PdfLimitExceededException>();
@@ -2972,7 +2972,7 @@ public class HostileInputTests
             .Stream(3, "/Filter /ASCIIHexDecode", "4G8656C6C6F")
             .BuildClassic(rootNumber: 1);
 
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { DiagnosticCapacity = 1 });
+        using var document = new PdfReader(new PdfReaderOptions { DiagnosticCapacity = 1 }).Open(file);
         document.GetObject(new PdfObjectId(3)).AsStream().Required().Decode();
 
         document.Diagnostics.Select(d => d.Message).Should().Equal(
@@ -2992,7 +2992,7 @@ public class HostileInputTests
             .Stream(4, "/Filter /ASCIIHexDecode", "4G8656C6C6F>")
             .BuildClassic(rootNumber: 1);
 
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { DiagnosticCapacity = 1 });
+        using var document = new PdfReader(new PdfReaderOptions { DiagnosticCapacity = 1 }).Open(file);
         document.GetObject(new PdfObjectId(3)).AsStream().Required().Decode();
         var stream = document.GetObject(new PdfObjectId(4)).AsStream().Required();
         var counts = new List<int>();
@@ -3018,7 +3018,7 @@ public class HostileInputTests
             .Stream(3, "/Filter /ASCIIHexDecode", "48656C6C6F")
             .BuildClassic(rootNumber: 1);
 
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { DiagnosticCapacity = 1 });
+        using var document = new PdfReader(new PdfReaderOptions { DiagnosticCapacity = 1 }).Open(file);
         var stream = document.GetObject(new PdfObjectId(3)).AsStream().Required();
         stream.Decode();
         stream.Decode();
@@ -3036,7 +3036,7 @@ public class HostileInputTests
         var file = PackedFile([new PackedStream(7, string.Empty, [(6, "<< /Title (six) >>")], PackedData.Flate, Padding: 4096)]);
         var limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 1024 };
 
-        using (var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits }))
+        using (var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file))
         {
             Title(document.GetObject(new PdfObjectId(6))).Should().Be("six");
             new PdfValidator().Validate(document);
@@ -3050,7 +3050,7 @@ public class HostileInputTests
             own.Select(d => d.Code).Should().Equal(PdfDiagnosticCodes.LimitDecodedStream);
         }
 
-        using var strict = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits, ThrowOnLimit = true });
+        using var strict = new PdfReader(new PdfReaderOptions { Limits = limits, ThrowOnLimit = true }).Open(file);
         var data = strict.GetObject(new PdfObjectId(7)).AsStream().Required();
 
         FluentActions.Invoking(() => data.Decode()).Should().Throw<PdfLimitExceededException>();
@@ -3070,10 +3070,10 @@ public class HostileInputTests
                 new PackedStream(8, string.Empty, [(9, "<< /K (large) >>")], PackedData.Flate, Padding: 33 * 1024 * 1024),
             ]);
 
-        using var fresh = PdfDocument.Open(file);
+        using var fresh = new PdfReader().Open(file);
         var expected = fresh.GetObject(new PdfObjectId(6));
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         document.GetObject(new PdfObjectId(5)).Should().Be(PdfName.Get("ASCIIHexDecode"));
         document.GetObject(new PdfObjectId(9)).Should().BeOfType<PdfDictionary>();
         var six = document.GetObject(new PdfObjectId(6));
@@ -3104,10 +3104,10 @@ public class HostileInputTests
         chars.AsSpan(rows + (5 * 7) + 1, 4).Clear();
         var file = Encoding.Latin1.GetBytes(chars);
 
-        using var expected = PdfDocument.Open(sound);
+        using var expected = new PdfReader().Open(sound);
         Title(expected.GetObject(new PdfObjectId(6))).Should().Be("six");
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var six = document.GetObject(new PdfObjectId(6));
 
         Title(six).Should().Be("six");
@@ -3166,7 +3166,7 @@ public class HostileInputTests
         var bytes = output.ToArray();
         var dataStart = offsets[7] + bytes.AsSpan((int)offsets[7]).IndexOf("stream\n"u8) + "stream\n".Length;
         using var source = new OffsetCountingSource(bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         var six = document.GetObject(new PdfObjectId(6));
 
         six.Should().BeOfType<PdfNull>();
@@ -3192,11 +3192,11 @@ public class HostileInputTests
                 new PackedStream(12, string.Empty, [(9, "<< /K (large) >>")], PackedData.Flate, Padding: 33 * 1024 * 1024),
             ]);
 
-        using var fresh = PdfDocument.Open(file);
+        using var fresh = new PdfReader().Open(file);
         fresh.GetObject(new PdfObjectId(20)).Should().BeOfType<PdfDictionary>();
         var expected = fresh.GetObject(new PdfObjectId(22));
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         document.GetObject(new PdfObjectId(20)).Should().BeOfType<PdfDictionary>();
         document.GetObject(new PdfObjectId(23)).Should().Be(PdfName.Get("ASCIIHexDecode"));
         document.GetObject(new PdfObjectId(9)).Should().BeOfType<PdfDictionary>();
@@ -3223,7 +3223,7 @@ public class HostileInputTests
             [new PackedStream(7, string.Empty, [(5, "1"), (6, "<< /Title (six) >>")], PackedData.Plain)],
             direct);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         document.GetObject(new PdfObjectId(100));
 
         document.Diagnostics.Contains(PdfDiagnosticCodes.LimitNestedLoads).Should().BeTrue();
@@ -3241,8 +3241,8 @@ public class HostileInputTests
         var (underALoad, first) = (ObjectsAndAMember(brokenRow: 7), ObjectsAndAMember(brokenRow: 8));
         using var inFlightSource = new StrictCountingSource(underALoad);
         using var firstSource = new StrictCountingSource(first);
-        using var inFlight = PdfDocument.Open(inFlightSource, options: null, ownsSource: false);
-        using var settled = PdfDocument.Open(firstSource, options: null, ownsSource: false);
+        using var inFlight = new PdfReader().Open(inFlightSource, ownsSource: false);
+        using var settled = new PdfReader().Open(firstSource, ownsSource: false);
         var (inFlightOpened, firstOpened) = (inFlightSource.BytesRead, firstSource.BytesRead);
 
         inFlight.GetObject(new PdfObjectId(6)).Should().BeOfType<PdfString>();
@@ -3260,7 +3260,7 @@ public class HostileInputTests
         // Object 3's row lies 700 bytes before its header, inside object 4's string, so that reading 3 rebuilds the index
         // while the loop enumerates it. The enumeration threw at its next step; it gives the numbers the index held when it
         // began, and the next one those of the rebuilt index, which holds no free entry (#167).
-        using var document = PdfDocument.Open(RebuiltOnReadingThree());
+        using var document = new PdfReader().Open(RebuiltOnReadingThree());
         var visited = new List<int>();
 
         foreach (var number in document.ObjectNumbers)
@@ -3280,7 +3280,7 @@ public class HostileInputTests
     {
         // The same file, validated at each step: the first validation rebuilds the index before its first rule (ADR 50),
         // while the loop enumerates it, which threw after one validation (#167).
-        using var document = PdfDocument.Open(RebuiltOnReadingThree());
+        using var document = new PdfReader().Open(RebuiltOnReadingThree());
         var visited = new List<int>();
 
         foreach (var number in document.ObjectNumbers)
@@ -3303,7 +3303,7 @@ public class HostileInputTests
         // #237's shape: the newest trailer names /Bar 4 0 R and a /Prev nothing is at, and an older one gives /Foo and /Info.
         // Resolving /Bar rebuilds the index, and so does validating, which merges the older trailer: into the very dictionary
         // the loop enumerated, which threw at its next step. It merges into a new one, which the next call gives (#167).
-        using var document = PdfDocument.Open(PdfTemplate.Build(ConvergenceShapes.TrailerPrevLastTemplate));
+        using var document = new PdfReader().Open(PdfTemplate.Build(ConvergenceShapes.TrailerPrevLastTemplate));
         var taken = document.Trailer;
 
         switch (loop)
@@ -3367,8 +3367,8 @@ public class HostileInputTests
         var text = Encoding.Latin1.GetString(file.Bytes);
         var bytes = Encoding.Latin1.GetBytes(text[..text.LastIndexOf("startxref", StringComparison.Ordinal)] + "startxref\n9\n%%EOF\n");
 
-        FluentActions.Invoking(() => PdfDocument.Open(bytes)).Should().Throw<PdfEncryptedException>();
-        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { ThrowOnEncrypted = false });
+        FluentActions.Invoking(() => new PdfReader().Open(bytes)).Should().Throw<PdfEncryptedException>();
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnEncrypted = false }).Open(bytes);
         document.WasRepaired.Should().BeTrue();
         document.IsEncrypted.Should().BeTrue();
         document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.TrailerEncryptLate);
@@ -3400,7 +3400,7 @@ public class HostileInputTests
         var bytes = Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(builder.BuildClassic(rootNumber: 1))
             .Replace("/Root 1 0 R >>", "/Root 1 0 R /Encrypt " + value + " >>", StringComparison.Ordinal));
 
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         document.IsEncrypted.Should().BeFalse();
         document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.TrailerEncryptInvalid)
@@ -3428,8 +3428,8 @@ public class HostileInputTests
         };
         var encrypt = named == "an encryption dictionary" ? " /Encrypt 9 1 R /ID [<01> <02>]" : string.Empty;
         file.CrossReferenceStream(20, 21, rows, "/Root 1 0 R" + encrypt);
-        using var document = PdfDocument.Open(
-            file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 1024 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 1024 } }).Open(
+            file.Bytes);
 
         if (named == "an encryption dictionary")
         {
@@ -3457,7 +3457,7 @@ public class HostileInputTests
             [9] = file.Object(9, new string(' ', 300) + "<< /Filter /Standard /V 1 /R 2 /O <00> /U <00> /P -4 >>"),
         };
         file.Table(10, rows, "/Size 10 /Root 1 0 R /Encrypt 9 1 R /ID [<01> <02>]");
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 128 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 128 } }).Open(file.Bytes);
 
         document.IsEncrypted.Should().BeFalse();
         document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.TrailerEncryptInvalid)
@@ -3485,7 +3485,7 @@ public class HostileInputTests
         };
         file.Table(9, rows, "/Size 9 /Root 1 0 R");
         var limits = cut ? PdfReaderLimits.Default with { MaxObjectLength = 128 } : PdfReaderLimits.Default;
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file.Bytes);
 
         var stream = document.GetObject(3).AsStream().Required();
         stream.Data.Length.Should().Be(5);
@@ -3510,7 +3510,7 @@ public class HostileInputTests
             .Replace("/Root 1 0 R >>", "/Root 1 0 R /Encrypt 9 0 R >>", StringComparison.Ordinal));
         var options = new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } };
 
-        FluentActions.Invoking(() => PdfDocument.Open(bytes, options)).Should().Throw<PdfLimitExceededException>();
+        FluentActions.Invoking(() => new PdfReader(options).Open(bytes)).Should().Throw<PdfLimitExceededException>();
     }
 
     [Fact]
@@ -3527,7 +3527,7 @@ public class HostileInputTests
         var padding = file.Padding(3, 40_000);
         file.Table(10, new() { [1] = catalog, [2] = pages, [3] = padding, [9] = padding + 20_000 }, "/Size 10 /Root 1 0 R /Encrypt 9 0 R /ID [<01> <02>]");
 
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { ThrowOnEncrypted = false });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnEncrypted = false }).Open(file.Bytes);
 
         document.WasRepaired.Should().BeTrue();
         document.IsEncrypted.Should().BeTrue();
@@ -3543,7 +3543,7 @@ public class HostileInputTests
         // the document is encrypted was decided as it opened, and stays so, the rebuild saying what it merged (#154).
         var template = ConvergenceShapes.TrailerPrevLastTemplate.Replace(
             "/Info << /Title 5 >>", "/Encrypt << /Filter /Standard /V 1 /R 2 /O <00> /U <00> /P -4 >>", StringComparison.Ordinal);
-        using var document = PdfDocument.Open(PdfTemplate.Build(template));
+        using var document = new PdfReader().Open(PdfTemplate.Build(template));
         var taken = document.Trailer;
         document.IsEncrypted.Should().BeFalse();
 
@@ -3595,7 +3595,7 @@ public class HostileInputTests
         var limits = cut ? PdfReaderLimits.Default with { MaxObjectLength = 128 } : PdfReaderLimits.Default;
         var options = new PdfReaderOptions { Limits = limits, ThrowOnLimit = guard == "cut, throwing" };
 
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
         document.IsEncrypted.Should().BeFalse();
         document.Reader.EncryptFoundAfterOpening.Should().BeFalse();
 
@@ -3658,7 +3658,7 @@ public class HostileInputTests
         rows[5] = (1, rows[2].Field2 + 2, 0);
         file.CrossReferenceStream(7, 10, rows, "/Root 1 0 R /Encrypt 9 0 R /ID [<01> <02>]");
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxNestingDepth = 4 }, ThrowOnLimit = true };
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
         document.IsEncrypted.Should().BeFalse();
 
         FluentActions.Invoking(() => document.GetObject(new PdfObjectId(5))).Should().Throw<PdfLimitExceededException>()
@@ -3688,7 +3688,7 @@ public class HostileInputTests
         };
         rows[5] = (1, rows[2].Field2 + 2, 0);
         file.CrossReferenceStream(7, 10, rows, "/Root 1 0 R /Encrypt 9 0 R /ID [<01> <02>]");
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { ThrowOnEncrypted = false });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnEncrypted = false }).Open(file.Bytes);
         document.IsEncrypted.Should().BeTrue();
 
         if (rebuiltBy == "a read")
@@ -3725,8 +3725,8 @@ public class HostileInputTests
         };
         file.Table(10, rows, "/Size 10 /Root 1 0 R /Encrypt 9 0 R /ID [<01> <02>]");
 
-        using var document = PdfDocument.Open(
-            file.Bytes, new PdfReaderOptions { ThrowOnEncrypted = false, Limits = PdfReaderLimits.Default with { MaxObjectLength = 128 } });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnEncrypted = false, Limits = PdfReaderLimits.Default with { MaxObjectLength = 128 } }).Open(
+            file.Bytes);
 
         document.IsEncrypted.Should().Be(encrypted);
         document.Diagnostics.Any(diagnostic => diagnostic.Code == PdfDiagnosticCodes.TrailerEncryptInvalid).Should().Be(!encrypted);
@@ -3767,8 +3767,8 @@ public class HostileInputTests
             ? Encoding.Latin1.GetBytes(text[..text.LastIndexOf("startxref", StringComparison.Ordinal)] + "startxref\n999999999\n%%EOF\n")
             : file.Bytes;
 
-        using var document = PdfDocument.Open(
-            bytes, new PdfReaderOptions { ThrowOnEncrypted = false, Limits = PdfReaderLimits.Default with { MaxObjectLength = 128 } });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnEncrypted = false, Limits = PdfReaderLimits.Default with { MaxObjectLength = 128 } }).Open(
+            bytes);
 
         document.WasRepaired.Should().Be(rebuilt);
         document.IsEncrypted.Should().Be(encrypted);
@@ -3809,7 +3809,7 @@ public class HostileInputTests
         var text = Encoding.Latin1.GetString(file.Bytes);
         var bytes = Encoding.Latin1.GetBytes(text[..text.LastIndexOf("startxref", StringComparison.Ordinal)] + "startxref\n999999999\n%%EOF\n");
 
-        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { ThrowOnEncrypted = false });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnEncrypted = false }).Open(bytes);
 
         document.WasRepaired.Should().BeTrue();
         document.IsEncrypted.Should().BeFalse();
@@ -3895,7 +3895,7 @@ public class HostileInputTests
             : -1;
         using var source = new ShortCountSource(bytes, (offset, held) => offset == given && held == bytes.Length - given ? 0 : held);
 
-        using var document = PdfDocument.Open(source, new PdfReaderOptions { ThrowOnEncrypted = false }, ownsSource: false);
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnEncrypted = false }).Open(source, ownsSource: false);
 
         document.WasRepaired.Should().BeTrue();
         document.IsEncrypted.Should().Be(encrypted);
@@ -3962,9 +3962,9 @@ public class HostileInputTests
             "inside the endstream after it, which white space puts as far past the data as a load looks" => data.Length + PdfObjectParser.EndObjLookahead,
             _ => data.Length,
         };
-        using var sound = PdfDocument.Open(file.Bytes);
+        using var sound = new PdfReader().Open(file.Bytes);
 
-        using var document = PdfDocument.Open(file.Bytes.AsMemory(0, end), new PdfReaderOptions { ThrowOnEncrypted = false });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnEncrypted = false }).Open(file.Bytes.AsMemory(0, end));
 
         document.WasRepaired.Should().BeTrue();
         document.IsEncrypted.Should().BeFalse();
@@ -4001,7 +4001,7 @@ public class HostileInputTests
         var bytes = file.Bytes;
         using var source = new ShortCountSource(bytes, (offset, held) => givenShort && offset == dataEnd ? 0 : held);
 
-        using var document = PdfDocument.Open(source, null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
 
         document.WasRepaired.Should().BeTrue();
         int[] expected = givenShort ? [1, 2, 3, 4] : [1, 2, 3];
@@ -4035,7 +4035,7 @@ public class HostileInputTests
         file.Raw("8 0 obj\n" + Dictionary + Encoding.Latin1.GetString(attached.Bytes));
         using var source = new ShortCountSource(file.Bytes, (offset, held) => givenShort && offset == dataStart ? held / 2 : held);
 
-        using var document = PdfDocument.Open(source, null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
 
         int[] own = [1, 2, 8];
         document.WasRepaired.Should().BeTrue();
@@ -4072,7 +4072,7 @@ public class HostileInputTests
         file.Raw(data + "\nendstream\nendobj\n" + new string(' ', 100) + "\n");
         using var source = new ShortCountSource(file.Bytes, (offset, held) => givenShort && offset == dataEnd ? 0 : held);
 
-        using var document = PdfDocument.Open(source, null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
 
         document.WasRepaired.Should().BeTrue();
         dataEnd.Should().Be((1024 * 1024) - 30);
@@ -4135,9 +4135,9 @@ public class HostileInputTests
         var end = cut == "past the data" ? file.Position : dataStart + data.IndexOf("xref", StringComparison.Ordinal);
         rows[18] = file.Object(18, "(outer 18)");
         file.Table(30, rows, "/Size 30 /Root 1 0 R");
-        using var sound = PdfDocument.Open(file.Bytes);
+        using var sound = new PdfReader().Open(file.Bytes);
 
-        using var document = PdfDocument.Open(file.Bytes.AsMemory(0, (int)end));
+        using var document = new PdfReader().Open(file.Bytes.AsMemory(0, (int)end));
 
         int[] filled = [1, 2, 8, 9, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29];
         int[] expected = cut == "past the data" ? [.. filled, 14, 15, 16, 17] : filled;
@@ -4223,7 +4223,7 @@ public class HostileInputTests
             file.Raw("trailer\n<< /Size 9 /Root 1 0 R >>\n");
         }
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         var catalog = document.GetObject(1).Should().BeOfType<PdfDictionary>().Subject;
         document.WasRepaired.Should().BeTrue();
@@ -4308,7 +4308,7 @@ public class HostileInputTests
             _ => data.IndexOf("13 0 obj", ends[9], StringComparison.Ordinal),
         };
 
-        using var document = PdfDocument.Open(file.Bytes.AsMemory(0, end));
+        using var document = new PdfReader().Open(file.Bytes.AsMemory(0, end));
 
         document.WasRepaired.Should().BeTrue();
         int[] expected = linearized ? [1, 2, 3, 8] : [1, 2, 8];
@@ -4405,7 +4405,7 @@ public class HostileInputTests
         var dataStart = (int)file.Position + "8 0 obj\n".Length + Dictionary.Length;
         file.Object(8, Dictionary + data + "endstream");
 
-        using var document = PdfDocument.Open(file.Bytes.AsMemory(0, dataStart + data.IndexOf("xref", StringComparison.Ordinal)));
+        using var document = new PdfReader().Open(file.Bytes.AsMemory(0, dataStart + data.IndexOf("xref", StringComparison.Ordinal)));
 
         document.WasRepaired.Should().BeTrue();
         document.ObjectNumbers.Should().BeEquivalentTo([1, 2, 8]);
@@ -4436,7 +4436,7 @@ public class HostileInputTests
         file.Object(9, data.Length.ToString(CultureInfo.InvariantCulture));
         file.Raw("trailer\n<< /Size 10 /Root 1 0 R >>\nstartxref\n999999\n%%EOF\n");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         int[] own = [1, 2, 8, 9];
         document.WasRepaired.Should().BeTrue();
@@ -4468,7 +4468,7 @@ public class HostileInputTests
         var givenShort = shape.EndsWith("short", StringComparison.Ordinal);
         using var source = new ShortCountSource(file, (offset, held) => givenShort && offset == tail && held == PdfFileReader.TailSearchLength ? 0 : held);
 
-        using var document = PdfDocument.Open(source, null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
 
         var catalog = document.GetObject(1).Should().BeOfType<PdfDictionary>().Subject;
         catalog.GetRaw(PdfName.Get("Outer")).Should().Be(PdfBoolean.True);
@@ -4578,7 +4578,7 @@ public class HostileInputTests
                 return held;
             });
 
-            using var document = PdfDocument.Open(source, null, ownsSource: false);
+            using var document = new PdfReader().Open(source, ownsSource: false);
 
             document.WasRepaired.Should().BeTrue();
             document.ObjectNumbers.Should().Contain([.. Enumerable.Range(20, attached), 1000]);
@@ -4618,7 +4618,7 @@ public class HostileInputTests
         file.Append("1000 0 obj\n<< /Type /Catalog /Outer true >>\nendobj\n%").Append('p', 2000).Append('\n')
             .Append("trailer\n<< /Root 1000 0 R >>\nstartxref\n999999\n%%EOF\n");
 
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(file.ToString()));
+        using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(file.ToString()));
 
         int[] held = [.. Enumerable.Range(100, count), 1000];
         int[] expected = unended == 0 ? held : [.. Enumerable.Range(90, unended), 50, 1, 2, .. held];
@@ -4664,7 +4664,7 @@ public class HostileInputTests
             : dataStarts - (read.Contains("short", StringComparison.Ordinal) ? 1 : 0) - file.Length - Trailer.Length;
         file.Append('p', padding).Append(Trailer);
 
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(file.ToString()));
+        using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(file.ToString()));
 
         int[] own = [.. Enumerable.Range(90, unended), 50, 100, 1000];
         document.WasRepaired.Should().BeTrue();
@@ -4695,7 +4695,7 @@ public class HostileInputTests
         var file = "%PDF-1.7\n100 0 obj\n<< /Type /EmbeddedFile >>\nstream\n" + middle + "\nendstream\nendobj\n" +
             "1000 0 obj\n<< /Type /Catalog /Outer true >>\nendobj\ntrailer\n<< /Root 1000 0 R >>\nstartxref\n999999\n%%EOF\n";
 
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(file));
+        using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(file));
 
         document.WasRepaired.Should().BeTrue();
         document.ObjectNumbers.Should().BeEquivalentTo([100, 1000]);
@@ -4740,7 +4740,7 @@ public class HostileInputTests
         var file = "%PDF-1.7\n100 0 obj\n<< /Type /EmbeddedFile >>\nstream\n" + middle + "\nendstream\nendobj\n" +
             "1000 0 obj\n<< /Type /Catalog /Outer true >>\nendobj\ntrailer\n<< /Root 1000 0 R >>\nstartxref\n999999\n%%EOF\n";
 
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(file));
+        using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(file));
 
         int[] own = [100, 1000];
         int[] read = keyword == "a stream keyword" ? [.. own, 1, 2, 3, 4] : [.. own, 4];
@@ -4768,7 +4768,7 @@ public class HostileInputTests
         var file = "%PDF-1.7\n100 0 obj\n<< /Type /EmbeddedFile >>\nstream\n" + middle + "\nendstream\nendobj\n" +
             "1000 0 obj\n<< /Type /Catalog /Outer true >>\nendobj\ntrailer\n<< /Root 1000 0 R >>\nstartxref\n999999\n%%EOF\n";
 
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(file));
+        using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(file));
 
         document.WasRepaired.Should().BeTrue();
         document.ObjectNumbers.Should().BeEquivalentTo([100, 1000]);
@@ -4808,7 +4808,7 @@ public class HostileInputTests
         var file = "%PDF-1.7\n100 0 obj\n<< /Type /EmbeddedFile >>\nstream\n" + middle + "\nendstream\nendobj\n" +
             "1000 0 obj\n<< /Type /Catalog /Outer true >>\nendobj\ntrailer\n<< /Root 1000 0 R >>\nstartxref\n999999\n%%EOF\n";
 
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(file));
+        using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(file));
 
         int[] own = [100, 1000];
         document.WasRepaired.Should().BeTrue();
@@ -4852,7 +4852,7 @@ public class HostileInputTests
         var file = "%PDF-1.7\n100 0 obj\n<< /Type /EmbeddedFile >>\nstream\n" + middle + "\nendstream\nendobj\n" +
             "1000 0 obj\n<< /Type /Catalog /Outer true >>\nendobj\ntrailer\n<< /Root 1000 0 R >>\nstartxref\n999999\n%%EOF\n";
 
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(file));
+        using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(file));
 
         int[] own = [100, 1000];
         document.WasRepaired.Should().BeTrue();
@@ -4886,7 +4886,7 @@ public class HostileInputTests
         var file = "%PDF-1.7\n100 0 obj\n<< /Type /EmbeddedFile >>\nstream\n" + Encoding.Latin1.GetString(middle.Bytes) + "\nendstream\nendobj\n" +
             "1000 0 obj\n<< /Type /Catalog /Outer true >>\nendobj\ntrailer\n<< /Root 1000 0 R >>\nstartxref\n999999\n%%EOF\n";
 
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(file));
+        using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(file));
 
         document.WasRepaired.Should().BeTrue();
         document.ObjectNumbers.Should().BeEquivalentTo([100, 1000]);
@@ -4920,7 +4920,7 @@ public class HostileInputTests
             return held;
         });
 
-        using var document = PdfDocument.Open(source, null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
 
         document.WasRepaired.Should().BeTrue();
         reads.Should().Contain((dataStart, PdfFileReader.XRefWindow)).And.Contain((dataStart + PdfFileReader.XRefWindow - Repeated, 2 * PdfFileReader.XRefWindow))
@@ -4948,7 +4948,7 @@ public class HostileInputTests
             "1000 0 obj\n<< /Type /Catalog /Outer true >>\nendobj\ntrailer\n<< /Root 1000 0 R >>\nstartxref\n999999\n%%EOF\n");
         using var source = new ShortCountSource(bytes, (offset, held) => givenShort && offset == Piece - PdfObjectParser.EndObjLookahead ? held / 2 : held);
 
-        using var document = PdfDocument.Open(source, null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
 
         Encoding.Latin1.GetString(bytes, Piece - 5, 5).Should().Be("%%EOF");
         document.WasRepaired.Should().BeTrue();
@@ -4989,7 +4989,7 @@ public class HostileInputTests
         using var source = new ShortCountSource(file.Bytes, (offset, held) =>
             givenShort && (offset == end - PdfObjectParser.EndObjLookahead || offset == markerEnd - PdfObjectParser.EndObjLookahead) ? held / 2 : held);
 
-        using var document = PdfDocument.Open(source, null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
 
         int[] own = [1, 2, 8];
         (dataStart + table).Should().Be(Piece - 10);
@@ -5069,7 +5069,7 @@ public class HostileInputTests
         file.Object(8, Dictionary + data + "endstream");
         file.Raw("trailer\n<< /Size 9 /Root 1 0 R >>\nstartxref\n999999\n%%EOF\n");
 
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         int[] own = [1, 2, 8];
         document.WasRepaired.Should().BeTrue();
@@ -5093,7 +5093,7 @@ public class HostileInputTests
         var text = Encoding.Latin1.GetString(file.Bytes);
         var bytes = Encoding.Latin1.GetBytes(text[..text.LastIndexOf("startxref", StringComparison.Ordinal)] + "startxref\n999999999\n%%EOF\n");
 
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         document.WasRepaired.Should().BeTrue();
         document.Trailer.Keys.Select(key => key.Value).Should().BeEquivalentTo("Size", "Root", "ID");
@@ -5121,7 +5121,7 @@ public class HostileInputTests
         builder.Append("trailer\n<< /Size 4010 /Root 1 0 R >>\n%%EOF\n");
         var bytes = Encoding.Latin1.GetBytes(builder.ToString());
 
-        using var document = Measure(() => PdfDocument.Open(bytes));
+        using var document = Measure(() => new PdfReader().Open(bytes));
 
         document.WasRepaired.Should().BeTrue();
         document.Trailer.GetRaw(PdfName.Root).Should().BeOfType<PdfReference>().Which.Id.Should().Be(new PdfObjectId(1));
@@ -5170,7 +5170,7 @@ public class HostileInputTests
 
         using var source = new WindowLoggingSource(bytes);
 
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
 
         var windows = new List<(long Offset, int Length)>();
         var at = parted ? firstEnd : (long)Megabyte - ("endstream".Length - 1);
@@ -5216,7 +5216,7 @@ public class HostileInputTests
         using var source = new WindowLoggingSource(
             Encoding.Latin1.GetBytes(text[..text.LastIndexOf("startxref", StringComparison.Ordinal)] + "startxref\n999999999\n%%EOF\n"));
 
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
 
         document.WasRepaired.Should().BeTrue();
         source.Windows.Should().ContainSingle(window => window.Offset == shared && window.Length == source.Length - shared);
@@ -5228,7 +5228,7 @@ public class HostileInputTests
         // #237's shape opens with one entry, for the section /Prev names, which is missing; reading object 4 rebuilds the
         // index, which records what it did while the loop enumerates the first entry. The enumeration threw at its next
         // step; it gives the entry it began with, and the record holds both (#167).
-        using var document = PdfDocument.Open(PdfTemplate.Build(ConvergenceShapes.TrailerPrevLastTemplate));
+        using var document = new PdfReader().Open(PdfTemplate.Build(ConvergenceShapes.TrailerPrevLastTemplate));
         var enumerated = new List<PdfDiagnostic>();
 
         foreach (var diagnostic in document.Diagnostics)
@@ -5262,7 +5262,7 @@ public class HostileInputTests
 
         var file = PackedFile(streams, [(3, "<< /Pad [" + new StringBuilder().Insert(0, "0 ", 50_000) + "] >>")]);
         using var source = new StrictCountingSource(file);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         var opened = source.BytesRead;
 
         ObjectStreamDependencies.Run(document).Circular.Should().BeEmpty();
@@ -5290,9 +5290,9 @@ public class HostileInputTests
         const int Many = 160;
         var options = new PdfReaderOptions { ObjectCacheCapacity = 64 };
 
-        var none = Allocations.Least(() => PdfDocument.Open(UncachedNests(shape, Few / 2), options), document => ObjectStreamDependencies.Run(document), out var noneDocument, out _);
-        var fewAllocated = Allocations.Least(() => PdfDocument.Open(UncachedNests(shape, Few), options), document => ObjectStreamDependencies.Run(document), out var fewDocument, out var fewResult);
-        var manyAllocated = Allocations.Least(() => PdfDocument.Open(UncachedNests(shape, Many), options), document => ObjectStreamDependencies.Run(document), out var manyDocument, out var manyResult);
+        var none = Allocations.Least(() => new PdfReader(options).Open(UncachedNests(shape, Few / 2)), document => ObjectStreamDependencies.Run(document), out var noneDocument, out _);
+        var fewAllocated = Allocations.Least(() => new PdfReader(options).Open(UncachedNests(shape, Few)), document => ObjectStreamDependencies.Run(document), out var fewDocument, out var fewResult);
+        var manyAllocated = Allocations.Least(() => new PdfReader(options).Open(UncachedNests(shape, Many)), document => ObjectStreamDependencies.Run(document), out var manyDocument, out var manyResult);
 
         using (noneDocument)
         using (fewDocument)
@@ -5326,8 +5326,8 @@ public class HostileInputTests
         const int Many = 11;
         const int Links = 10;
 
-        var fewAllocated = Allocations.Least(() => PdfDocument.Open(HoldersHiddenBehindTheLength(Few, Links, steps)), document => ObjectStreamDependencies.Run(document), out var fewDocument, out var fewResult);
-        var manyAllocated = Allocations.Least(() => PdfDocument.Open(HoldersHiddenBehindTheLength(Many, Links, steps)), document => ObjectStreamDependencies.Run(document), out var manyDocument, out var manyResult);
+        var fewAllocated = Allocations.Least(() => new PdfReader().Open(HoldersHiddenBehindTheLength(Few, Links, steps)), document => ObjectStreamDependencies.Run(document), out var fewDocument, out var fewResult);
+        var manyAllocated = Allocations.Least(() => new PdfReader().Open(HoldersHiddenBehindTheLength(Many, Links, steps)), document => ObjectStreamDependencies.Run(document), out var manyDocument, out var manyResult);
 
         using (fewDocument)
         using (manyDocument)
@@ -5369,7 +5369,7 @@ public class HostileInputTests
             }
 
             var file = PackedFile(packed, [(9, "10001 0 << >>\n".Length.ToString(CultureInfo.InvariantCulture))]);
-            var allocated = Allocations.Least(() => PdfDocument.Open(file), document => ObjectStreamDependencies.Run(document), out var document, out var result);
+            var allocated = Allocations.Least(() => new PdfReader().Open(file), document => ObjectStreamDependencies.Run(document), out var document, out var result);
 
             using (document)
             {
@@ -5400,8 +5400,8 @@ public class HostileInputTests
         var few = SharedByObjectStreams(shared, Few);
         var many = SharedByObjectStreams(shared, Many);
 
-        var fewAllocated = Allocations.Least(() => PdfDocument.Open(few), document => ObjectStreamDependencies.Run(document), out var fewDocument, out var fewResult);
-        var manyAllocated = Allocations.Least(() => PdfDocument.Open(many), document => ObjectStreamDependencies.Run(document), out var manyDocument, out var manyResult);
+        var fewAllocated = Allocations.Least(() => new PdfReader().Open(few), document => ObjectStreamDependencies.Run(document), out var fewDocument, out var fewResult);
+        var manyAllocated = Allocations.Least(() => new PdfReader().Open(many), document => ObjectStreamDependencies.Run(document), out var manyDocument, out var manyResult);
 
         using (fewDocument)
         using (manyDocument)
@@ -5429,8 +5429,8 @@ public class HostileInputTests
         var few = MemberChains(Few, holdersShare);
         var many = MemberChains(Many, holdersShare);
 
-        var fewAllocated = Allocations.Least(() => PdfDocument.Open(few), document => ObjectStreamDependencies.Run(document), out var fewDocument, out var fewResult);
-        var manyAllocated = Allocations.Least(() => PdfDocument.Open(many), document => ObjectStreamDependencies.Run(document), out var manyDocument, out var manyResult);
+        var fewAllocated = Allocations.Least(() => new PdfReader().Open(few), document => ObjectStreamDependencies.Run(document), out var fewDocument, out var fewResult);
+        var manyAllocated = Allocations.Least(() => new PdfReader().Open(many), document => ObjectStreamDependencies.Run(document), out var manyDocument, out var manyResult);
 
         using (fewDocument)
         using (manyDocument)
@@ -5460,8 +5460,8 @@ public class HostileInputTests
         var few = ChainedObjectStreams(shape, Few);
         var many = ChainedObjectStreams(shape, Many);
 
-        var fewAllocated = Allocations.Least(() => PdfDocument.Open(few, options), document => ObjectStreamDependencies.Run(document), out var fewDocument, out var fewResult);
-        var manyAllocated = Allocations.Least(() => PdfDocument.Open(many, options), document => ObjectStreamDependencies.Run(document), out var manyDocument, out var manyResult);
+        var fewAllocated = Allocations.Least(() => new PdfReader(options).Open(few), document => ObjectStreamDependencies.Run(document), out var fewDocument, out var fewResult);
+        var manyAllocated = Allocations.Least(() => new PdfReader(options).Open(many), document => ObjectStreamDependencies.Run(document), out var manyDocument, out var manyResult);
 
         using (fewDocument)
         using (manyDocument)
@@ -5485,8 +5485,8 @@ public class HostileInputTests
         const int Many = 64;
         const int Links = 30;
 
-        var fewAllocated = Allocations.Least(() => PdfDocument.Open(HiddenHolders(Few, Links, 64 * 1024)), document => ObjectStreamDependencies.Run(document), out var fewDocument, out var fewResult);
-        var manyAllocated = Allocations.Least(() => PdfDocument.Open(HiddenHolders(Many, Links, 64 * 1024)), document => ObjectStreamDependencies.Run(document), out var manyDocument, out var manyResult);
+        var fewAllocated = Allocations.Least(() => new PdfReader().Open(HiddenHolders(Few, Links, 64 * 1024)), document => ObjectStreamDependencies.Run(document), out var fewDocument, out var fewResult);
+        var manyAllocated = Allocations.Least(() => new PdfReader().Open(HiddenHolders(Many, Links, 64 * 1024)), document => ObjectStreamDependencies.Run(document), out var manyDocument, out var manyResult);
 
         using (fewDocument)
         using (manyDocument)
@@ -5508,8 +5508,8 @@ public class HostileInputTests
         // that writes no /DecodeParms. Kept again at each walk, they cost 1,921 dictionaries, 938 KB more (#312).
         const string Parameters = "<< /Predictor 1 /Colors 1 /BitsPerComponent 8 /Columns 1 /EarlyChange 1 >>";
 
-        var without = Allocations.Least(() => PdfDocument.Open(HiddenHolders(64, 30, 0)), document => ObjectStreamDependencies.Run(document), out var withoutDocument, out var withoutResult);
-        var with = Allocations.Least(() => PdfDocument.Open(HiddenHolders(64, 30, 0, Parameters)), document => ObjectStreamDependencies.Run(document), out var withDocument, out var withResult);
+        var without = Allocations.Least(() => new PdfReader().Open(HiddenHolders(64, 30, 0)), document => ObjectStreamDependencies.Run(document), out var withoutDocument, out var withoutResult);
+        var with = Allocations.Least(() => new PdfReader().Open(HiddenHolders(64, 30, 0, Parameters)), document => ObjectStreamDependencies.Run(document), out var withDocument, out var withResult);
 
         using (withoutDocument)
         using (withDocument)
@@ -5537,7 +5537,7 @@ public class HostileInputTests
             PackedData.Flate))]);
         var text = Encoding.Latin1.GetString(file);
         using var source = new WindowLoggingSource(file);
-        using var document = PdfDocument.Open(source, PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }, ownsSource: false);
+        using var document = new PdfReader(PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }).Open(source, ownsSource: false);
         document.Reader.SettleIndex();
         source.Windows.Clear();
 
@@ -5564,7 +5564,7 @@ public class HostileInputTests
         // last time, so that it holds no more than twice the most streams waiting at once, or 1,024 entries, whichever is
         // more, besides one walk's 193 (#312): 4,488 entries for 2,000, 16,423 for 8,000.
         var count = larger ? 8000 : 2000;
-        using var document = PdfDocument.Open(PendingFanout(count));
+        using var document = new PdfReader().Open(PendingFanout(count));
 
         var result = ObjectStreamDependencies.Run(document);
 
@@ -5577,7 +5577,7 @@ public class HostileInputTests
     {
         // Object stream 3 takes its parameters from the object X1 holds; X1 takes an empty chain of filters, and its walk
         // meets no object stream: its standing is worked out at its first walk, the stack holding X1 alone (#312).
-        using var document = PdfDocument.Open(PendingFanout(1, steps: 0));
+        using var document = new PdfReader().Open(PendingFanout(1, steps: 0));
 
         var result = ObjectStreamDependencies.Run(document);
 
@@ -5598,7 +5598,7 @@ public class HostileInputTests
             new PackedStream(10, "/Filter /FlateDecode /DecodeParms << /Predictor 12 /Colors 21 0 R /BitsPerComponent 22 0 R /Columns 23 0 R >>", [(11, "5")], PackedData.Plain),
             new PackedStream(3, "/DecodeParms 11 0 R", [(4, "<< >>")], PackedData.Flate),
         ]);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         var result = ObjectStreamDependencies.Run(document);
 
@@ -5615,7 +5615,7 @@ public class HostileInputTests
         // read as null, and waits on every holder it met at once: the stack holds X1 and the 192 holders, each holder is
         // walked, and X1 once more. A walk ended at the first holder not known would wait on one holder at a time, walking X1
         // again for each, 193 walks where two do: the stack would never hold more than X1 and one holder (#312).
-        using var document = PdfDocument.Open(PendingFanout(1));
+        using var document = new PdfReader().Open(PendingFanout(1));
 
         var result = ObjectStreamDependencies.Run(document);
 
@@ -5632,7 +5632,7 @@ public class HostileInputTests
         // known, the holders would be met again by X1's next walk, pushed again past 1,024 and dropped again, and the walks
         // would never end (#312).
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxFilterChainLength = 400 } };
-        using var document = PdfDocument.Open(PendingFanout(1, steps: 400), options);
+        using var document = new PdfReader(options).Open(PendingFanout(1, steps: 400));
 
         var result = await Task.Run(() => ObjectStreamDependencies.Run(document), TestContext.Current.CancellationToken);
 
@@ -5652,7 +5652,7 @@ public class HostileInputTests
         // 1 + 33 x 31 = 1,024 entries, and keeps them all, stale ones included; X34's walk takes it to 1,054 or 1,055, past
         // 1,024, where it is rid of the stale ones, keeping one entry of each stream: X35's walk then pushes 30 more onto the
         // 65 left (#312).
-        using var document = PdfDocument.Open(PendingFanout(count, steps: 10));
+        using var document = new PdfReader().Open(PendingFanout(count, steps: 10));
 
         var result = ObjectStreamDependencies.Run(document);
 
@@ -5667,7 +5667,7 @@ public class HostileInputTests
         // entries, the last X the holders alone. After X64's walk the stack holds 1 + 64 x 16 = 1,025 entries, one past
         // 1,024, and is rid of its stale ones there, keeping one entry of each stream, 80: X65's walk then pushes its 15 onto
         // them. Kept until it held more than 1,025, the stack would have taken those 15 as well, 1,040 entries (#312).
-        using var document = PdfDocument.Open(PendingFanout(65, steps: 5));
+        using var document = new PdfReader().Open(PendingFanout(65, steps: 5));
 
         var result = ObjectStreamDependencies.Run(document);
 
@@ -5683,7 +5683,7 @@ public class HostileInputTests
         // holder, all waiting; once it kept more than 512, it is rid of them again only once it holds more than twice as
         // many: it holds 1,281 entries at most. Rid of them whenever it held more than 1,024, it would never have held more
         // than 1,031, and been swept the more often the more it kept, for each X's walk once it kept more than 1,017 (#312).
-        using var document = PdfDocument.Open(PendingFanout(800, steps: 2));
+        using var document = new PdfReader().Open(PendingFanout(800, steps: 2));
 
         var result = ObjectStreamDependencies.Run(document);
 
@@ -5700,7 +5700,7 @@ public class HostileInputTests
         // 1 + 19 x 52 + 51 = 1,040, and is rid of its stale ones. X1, not known yet, keeps its entry: once the others are
         // known it is walked again, decodes alike, and 3's decoding reads its object, which leads back to 3. Left out, X1
         // would stay a stream being worked out, its object read as null by 3, which would need nothing it holds (#312).
-        using var document = PdfDocument.Open(PendingFanout(20, steps: 17, first: "4 0 R"));
+        using var document = new PdfReader().Open(PendingFanout(20, steps: 17, first: "4 0 R"));
 
         var result = ObjectStreamDependencies.Run(document);
 
@@ -5723,7 +5723,7 @@ public class HostileInputTests
         // besides one walk's 65: it is rid of every entry of a known stream, rather than keeping entries that grow with every
         // stream it ever held, 1,236 for 20 levels, of 1,383 streams it held, and 5,008 for 80, of 5,343 (#312).
         const int Steps = 64;
-        using var document = PdfDocument.Open(LayeredWaits(levels, Steps));
+        using var document = new PdfReader().Open(LayeredWaits(levels, Steps));
 
         var result = ObjectStreamDependencies.Run(document);
 
@@ -5744,8 +5744,8 @@ public class HostileInputTests
         const int Few = 1;
         const int Many = 5;
 
-        var fewAllocated = Allocations.Least(() => PdfDocument.Open(PendingFanout(Few)), document => ObjectStreamDependencies.Run(document), out var fewDocument, out var fewResult);
-        var manyAllocated = Allocations.Least(() => PdfDocument.Open(PendingFanout(Many)), document => ObjectStreamDependencies.Run(document), out var manyDocument, out var manyResult);
+        var fewAllocated = Allocations.Least(() => new PdfReader().Open(PendingFanout(Few)), document => ObjectStreamDependencies.Run(document), out var fewDocument, out var fewResult);
+        var manyAllocated = Allocations.Least(() => new PdfReader().Open(PendingFanout(Many)), document => ObjectStreamDependencies.Run(document), out var manyDocument, out var manyResult);
 
         using (fewDocument)
         using (manyDocument)
@@ -5768,8 +5768,8 @@ public class HostileInputTests
         const int Few = 1;
         const int Many = 5;
 
-        var fewAllocated = Allocations.Least(() => PdfDocument.Open(PendingFanout(Few, selfLengthHolders: true)), document => ObjectStreamDependencies.Run(document), out var fewDocument, out var fewResult);
-        var manyAllocated = Allocations.Least(() => PdfDocument.Open(PendingFanout(Many, selfLengthHolders: true)), document => ObjectStreamDependencies.Run(document), out var manyDocument, out var manyResult);
+        var fewAllocated = Allocations.Least(() => new PdfReader().Open(PendingFanout(Few, selfLengthHolders: true)), document => ObjectStreamDependencies.Run(document), out var fewDocument, out var fewResult);
+        var manyAllocated = Allocations.Least(() => new PdfReader().Open(PendingFanout(Many, selfLengthHolders: true)), document => ObjectStreamDependencies.Run(document), out var manyDocument, out var manyResult);
 
         using (fewDocument)
         using (manyDocument)
@@ -5794,8 +5794,8 @@ public class HostileInputTests
         // agree with, the nest was parsed again, its streams, 1 KB each, read from the file once more: 100 KB (#312).
         var options = new PdfReaderOptions { ObjectCacheCapacity = 64 };
 
-        var inPlaceAllocated = Allocations.Least(() => PdfDocument.Open(NestReadAgain(false), options), document => ObjectStreamDependencies.Run(document), out var inPlaceDocument, out var inPlaceResult);
-        var nestAllocated = Allocations.Least(() => PdfDocument.Open(NestReadAgain(true), options), document => ObjectStreamDependencies.Run(document), out var nestDocument, out var nestResult);
+        var inPlaceAllocated = Allocations.Least(() => new PdfReader(options).Open(NestReadAgain(false)), document => ObjectStreamDependencies.Run(document), out var inPlaceDocument, out var inPlaceResult);
+        var nestAllocated = Allocations.Least(() => new PdfReader(options).Open(NestReadAgain(true)), document => ObjectStreamDependencies.Run(document), out var nestDocument, out var nestResult);
 
         using (inPlaceDocument)
         using (nestDocument)
@@ -5846,8 +5846,8 @@ public class HostileInputTests
         const int Padding = 16 * 1024;
         var options = new PdfReaderOptions { ObjectCacheCapacity = 64 };
 
-        var nearAllocated = Allocations.Least(() => PdfDocument.Open(NamingAgain(162), options), document => ObjectStreamDependencies.Run(document), out var nearDocument, out var nearResult);
-        var farAllocated = Allocations.Least(() => PdfDocument.Open(NamingAgain(100), options), document => ObjectStreamDependencies.Run(document), out var farDocument, out var farResult);
+        var nearAllocated = Allocations.Least(() => new PdfReader(options).Open(NamingAgain(162)), document => ObjectStreamDependencies.Run(document), out var nearDocument, out var nearResult);
+        var farAllocated = Allocations.Least(() => new PdfReader(options).Open(NamingAgain(100)), document => ObjectStreamDependencies.Run(document), out var farDocument, out var farResult);
 
         using (nearDocument)
         using (farDocument)
@@ -5895,8 +5895,8 @@ public class HostileInputTests
         const int Many = 40;
         var options = new PdfReaderOptions { ObjectCacheCapacity = 64 };
 
-        var fewAllocated = Allocations.Least(() => PdfDocument.Open(HoldersUnlikeAtTheirLength(Few, 1024), options), document => ObjectStreamDependencies.Run(document), out var fewDocument, out var fewResult);
-        var manyAllocated = Allocations.Least(() => PdfDocument.Open(HoldersUnlikeAtTheirLength(Many, 1024), options), document => ObjectStreamDependencies.Run(document), out var manyDocument, out var manyResult);
+        var fewAllocated = Allocations.Least(() => new PdfReader(options).Open(HoldersUnlikeAtTheirLength(Few, 1024)), document => ObjectStreamDependencies.Run(document), out var fewDocument, out var fewResult);
+        var manyAllocated = Allocations.Least(() => new PdfReader(options).Open(HoldersUnlikeAtTheirLength(Many, 1024)), document => ObjectStreamDependencies.Run(document), out var manyDocument, out var manyResult);
 
         using (fewDocument)
         using (manyDocument)
@@ -5921,8 +5921,8 @@ public class HostileInputTests
         const int Holders = 64;
         var options = new PdfReaderOptions { ObjectCacheCapacity = 64 };
 
-        var inPlaceAllocated = Allocations.Least(() => PdfDocument.Open(AfterValues(false), options), document => ObjectStreamDependencies.Run(document), out var inPlaceDocument, out var inPlaceResult);
-        var nestAllocated = Allocations.Least(() => PdfDocument.Open(AfterValues(true), options), document => ObjectStreamDependencies.Run(document), out var nestDocument, out var nestResult);
+        var inPlaceAllocated = Allocations.Least(() => new PdfReader(options).Open(AfterValues(false)), document => ObjectStreamDependencies.Run(document), out var inPlaceDocument, out var inPlaceResult);
+        var nestAllocated = Allocations.Least(() => new PdfReader(options).Open(AfterValues(true)), document => ObjectStreamDependencies.Run(document), out var nestDocument, out var nestResult);
 
         using (inPlaceDocument)
         using (nestDocument)
@@ -5981,8 +5981,8 @@ public class HostileInputTests
         // the same one each time; 20 takes its /Length from the first of them, and does not decode alike. Each stream needs
         // 20 once, and keeps the first of its needs of 20: the distinct objects cost the walk 7.6 KB more, what it notes of
         // the values it read. Kept whole, each stream's 64 needs of 20 cost 2 KB more a stream (#277).
-        var distinctAllocated = Allocations.Least(() => PdfDocument.Open(Holding(distinct: true)), document => ObjectStreamDependencies.Run(document), out var distinctDocument, out var distinctResult);
-        var sameAllocated = Allocations.Least(() => PdfDocument.Open(Holding(distinct: false)), document => ObjectStreamDependencies.Run(document), out var sameDocument, out var sameResult);
+        var distinctAllocated = Allocations.Least(() => new PdfReader().Open(Holding(distinct: true)), document => ObjectStreamDependencies.Run(document), out var distinctDocument, out var distinctResult);
+        var sameAllocated = Allocations.Least(() => new PdfReader().Open(Holding(distinct: false)), document => ObjectStreamDependencies.Run(document), out var sameDocument, out var sameResult);
 
         using (distinctDocument)
         using (sameDocument)
@@ -6039,7 +6039,7 @@ public class HostileInputTests
 
         static PdfDocument Settled(byte[] file)
         {
-            var document = PdfDocument.Open(file, new PdfReaderOptions { ObjectCacheCapacity = 64 });
+            var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(file);
             document.Reader.SettleIndex();
             return document;
         }
@@ -6100,7 +6100,7 @@ public class HostileInputTests
 
         static PdfDocument Settled(byte[] file)
         {
-            var document = PdfDocument.Open(file);
+            var document = new PdfReader().Open(file);
             document.Reader.SettleIndex();
             return document;
         }
@@ -6129,7 +6129,7 @@ public class HostileInputTests
             ? builder.BuildWithXRefStream(rootNumber: 1, compressedObjects: [3])
             : builder.BuildClassic(rootNumber: 1);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         document.GetObject(new PdfObjectId(4)).AsStream().Required();
 
         document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.LimitNestedLoads)
@@ -6147,7 +6147,7 @@ public class HostileInputTests
         AddLengthChain(builder, first: 3, streams: 65, end: "1");
         byte[] file = [.. "junk before the header\n"u8, .. builder.BuildClassic(rootNumber: 1)];
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         document.GetObject(new PdfObjectId(3)).AsStream().Required();
 
         var stoppedAt = Encoding.Latin1.GetString(file).IndexOf("\n67 0 obj", StringComparison.Ordinal) + 1;
@@ -6166,7 +6166,7 @@ public class HostileInputTests
         AddLengthChain(builder, first: 3, streams: 70, end: "1");
         AddLengthChain(builder, first: 100, streams: 70, end: "1");
 
-        using var document = PdfDocument.Open(builder.BuildClassic(rootNumber: 1));
+        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
         document.GetObject(new PdfObjectId(3)).AsStream().Required();
         document.GetObject(new PdfObjectId(100)).AsStream().Required();
 
@@ -6187,7 +6187,7 @@ public class HostileInputTests
         var text = Encoding.Latin1.GetString(written);
         var bytes = Encoding.Latin1.GetBytes(text.Replace("\nxref\n0 3", "\n" + new string(' ', PdfFileReader.XRefProbeLength - "xref".Length) + "xrefs\n0 3", StringComparison.Ordinal));
 
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         document.WasRepaired.Should().BeTrue();
         document.Reader.Structure.Sections[0].State.Should().Be(XRefSectionState.NotFound);
@@ -6218,7 +6218,7 @@ public class HostileInputTests
 
         file.Table(Count + 3, rows, string.Create(CultureInfo.InvariantCulture, $"/Size {Count + 3} /Root 1 0 R"));
         using var source = new StrictCountingSource(file.Bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         var opened = source.BytesRead;
 
         document.Reader.SettleIndex();
@@ -6246,7 +6246,7 @@ public class HostileInputTests
         var body = padding + near + "\n(" + near[..1] + ")\nendobj\n" + padding;
         var (file, _) = NearbyFiles.FourNear(body, near, 5);
         using var source = new StrictCountingSource(file);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         document.Reader.ChainIndex!.TryGet(4, out var entry).Should().BeTrue();
         var before = source.BytesRead;
 
@@ -6276,7 +6276,7 @@ public class HostileInputTests
         const int Radius = PdfFileReader.NearbySearchRadius;
         var row = At + 300;
         using var source = new WindowLoggingSource(NearbyFiles.HeaderNear(4, At, row));
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
 
         document.GetObject(new PdfObjectId(4)).AsText().Should().Be("near");
         source.Windows.Should().Contain((row - Radius - "%%EOF".Length, (2 * Radius) + "%%EOF".Length + 1));
@@ -6297,7 +6297,7 @@ public class HostileInputTests
             var file = NearbyFiles.PageNamedAt(row, 200);
             file.Should().HaveCount(length);
             using var source = new WindowLoggingSource(file);
-            using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+            using var document = new PdfReader().Open(source, ownsSource: false);
             document.GetObject(new PdfObjectId(3)).AsDictionary().IsOfType(PdfName.Page).Should().BeTrue();
             document.WasRepaired.Should().BeTrue();
             return source.Windows;
@@ -6331,7 +6331,7 @@ public class HostileInputTests
 
         file.Table(Count + 3, rows, string.Create(CultureInfo.InvariantCulture, $"/Size {Count + 3} /Root 1 0 R"));
         using var source = new StrictCountingSource(file.Bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         var opened = source.BytesRead;
 
         document.Reader.SettleIndex();
@@ -6370,7 +6370,7 @@ public class HostileInputTests
         for (var number = 3; number < Count + 3; number++)
         {
             using var alone = new StrictCountingSource(bytes);
-            using var opened = PdfDocument.Open(alone, options: null, ownsSource: false);
+            using var opened = new PdfReader().Open(alone, ownsSource: false);
             var before = alone.BytesRead;
             opened.GetObject(new PdfObjectId(number));
             loads += alone.BytesRead - before;
@@ -6378,7 +6378,7 @@ public class HostileInputTests
         }
 
         using var source = new StrictCountingSource(bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         var read = source.BytesRead;
 
         document.Reader.SettleIndex();
@@ -6428,7 +6428,7 @@ public class HostileInputTests
         for (var number = 3; number < Count + 3; number++)
         {
             using var alone = new StrictCountingSource(bytes);
-            using var opened = PdfDocument.Open(alone, options: null, ownsSource: false);
+            using var opened = new PdfReader().Open(alone, ownsSource: false);
             var before = alone.BytesRead;
             opened.GetObject(new PdfObjectId(number)).Should().Be(PdfNull.Instance);
             loads += alone.BytesRead - before;
@@ -6436,7 +6436,7 @@ public class HostileInputTests
         }
 
         using var source = new StrictCountingSource(bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         var read = source.BytesRead;
 
         document.Reader.SettleIndex();
@@ -6475,14 +6475,14 @@ public class HostileInputTests
         foreach (var number in new[] { 3, 4 })
         {
             using var alone = new StrictCountingSource(bytes);
-            using var opened = PdfDocument.Open(alone, options: null, ownsSource: false);
+            using var opened = new PdfReader().Open(alone, ownsSource: false);
             var before = alone.BytesRead;
             opened.GetObject(new PdfObjectId(number)).Should().BeOfType<PdfString>();
             loads += alone.BytesRead - before;
         }
 
         using var source = new StrictCountingSource(bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         var read = source.BytesRead;
 
         document.Reader.SettleIndex();
@@ -6514,7 +6514,7 @@ public class HostileInputTests
         rows[4] = lead;
         rows[5] = lead + inside;
         file.Table(6, rows, "/Size 6 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var reading = new HeaderReading(long.MaxValue);
         document.Reader.ChainIndex!.TryGet(5, out var insideEntry).Should().BeTrue();
         document.Reader.ChainIndex.TryGet(4, out var commented).Should().BeTrue();
@@ -6547,7 +6547,7 @@ public class HostileInputTests
         rows[3] = lead;
         rows[7] = lead + 105;
         file.Table(8, rows, "/Size 8 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var reading = new HeaderReading(1_000);
         document.Reader.ChainIndex!.TryGet(3, out var three).Should().BeTrue();
         document.Reader.ChainIndex.TryGet(7, out var seven).Should().BeTrue();
@@ -6582,7 +6582,7 @@ public class HostileInputTests
         file.Object(3, "null");
         rows[3] = lead;
         file.Table(4, rows, "/Size 4 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         document.Reader.ChainIndex!.TryGet(3, out var entry).Should().BeTrue();
         var reading = new HeaderReading(100);
 
@@ -6615,7 +6615,7 @@ public class HostileInputTests
         file.Raw("3 0 (" + new string('a', 600_000) + ")\n");
         file.Table(4, rows, "/Size 4 /Root 1 0 R");
         using var source = new StrictCountingSource(file.Bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         document.Reader.ChainIndex!.TryGet(3, out var entry).Should().BeTrue();
         var before = source.BytesRead;
 
@@ -6646,7 +6646,7 @@ public class HostileInputTests
         rows[3] = lead + closed.Length;
         rows[7] = lead;
         file.Table(8, rows, "/Size 8 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         document.Reader.ChainIndex!.TryGet(3, out var three).Should().BeTrue();
         document.Reader.ChainIndex.TryGet(7, out var seven).Should().BeTrue();
         var load = document.Reader.PlaceHeader(7, seven, new HeaderReading(long.MaxValue));
@@ -6679,7 +6679,7 @@ public class HostileInputTests
         rows[6] = at;
         file.Table(7, rows, "/Size 7 /Root 1 0 R");
         using var source = new StrictCountingSource(file.Bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         document.Reader.ChainIndex!.TryGet(5, out var five).Should().BeTrue();
         document.Reader.ChainIndex.TryGet(6, out var six).Should().BeTrue();
         var start = source.BytesRead;
@@ -6715,7 +6715,7 @@ public class HostileInputTests
         rows[6] = at;
         file.Table(7, rows, "/Size 7 /Root 1 0 R");
         using var source = new StrictCountingSource(file.Bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         document.Reader.ChainIndex!.TryGet(5, out var five).Should().BeTrue();
         document.Reader.ChainIndex.TryGet(6, out var six).Should().BeTrue();
         var start = source.BytesRead;
@@ -6753,7 +6753,7 @@ public class HostileInputTests
         rows[3] = lead;
         rows[4] = lead + blanks - (window - 1);
         file.Table(5, rows, "/Size 5 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var reading = new HeaderReading(long.MaxValue);
         document.Reader.ChainIndex!.TryGet(3, out var three).Should().BeTrue();
         document.Reader.ChainIndex.TryGet(4, out var four).Should().BeTrue();
@@ -6786,7 +6786,7 @@ public class HostileInputTests
         file.Raw("4" + new string(' ', blanks) + "0 obj\n(four)\nendobj\n");
         rows[4] = at;
         file.Table(5, rows, "/Size 5 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var reading = new HeaderReading(PdfFileReader.InitialObjectWindow - 64 + 100);
         document.Reader.ChainIndex!.TryGet(4, out var four).Should().BeTrue();
 
@@ -6820,7 +6820,7 @@ public class HostileInputTests
         rows[3] = lead + 64;
         rows[7] = lead;
         file.Table(8, rows, "/Size 8 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         var reading = new HeaderReading(1_000);
         document.Reader.ChainIndex!.TryGet(3, out var three).Should().BeTrue();
         document.Reader.ChainIndex.TryGet(7, out var seven).Should().BeTrue();
@@ -6859,7 +6859,7 @@ public class HostileInputTests
         rows[4] = lead + Guard;
         file.Table(5, rows, "/Size 5 /Root 1 0 R");
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = Guard } };
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
         var reading = new HeaderReading(long.MaxValue);
         document.Reader.ChainIndex!.TryGet(3, out var three).Should().BeTrue();
         document.Reader.ChainIndex.TryGet(4, out var four).Should().BeTrue();
@@ -6897,7 +6897,7 @@ public class HostileInputTests
         rows[5] = lead + 10;
         file.Table(6, rows, "/Size 6 /Root 1 0 R");
         var limits = maxObjectLength is { } bound ? PdfReaderLimits.Default with { MaxObjectLength = bound } : PdfReaderLimits.Default;
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file.Bytes);
         var reading = new HeaderReading(long.MaxValue);
         document.Reader.ChainIndex!.TryGet(5, out var inside).Should().BeTrue();
         document.Reader.ChainIndex.TryGet(4, out var stringed).Should().BeTrue();
@@ -6934,7 +6934,7 @@ public class HostileInputTests
         file.Table(Rows + 3, rows, string.Create(CultureInfo.InvariantCulture, $"/Size {Rows + 3} /Root 1 0 R"));
         var bytes = file.Bytes;
         using var source = new StrictCountingSource(bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         document.Reader.SettleIndex();
         var settled = source.BytesRead;
 
@@ -6967,14 +6967,14 @@ public class HostileInputTests
         var bytes = file.Bytes;
 
         using var aloneSource = new StrictCountingSource(bytes);
-        using var aloneDocument = PdfDocument.Open(aloneSource, options: null, ownsSource: false);
+        using var aloneDocument = new PdfReader().Open(aloneSource, ownsSource: false);
         aloneDocument.Reader.ChainIndex!.TryGet(4, out var four).Should().BeTrue();
         var before = aloneSource.BytesRead;
         aloneDocument.Reader.PlaceHeader(4, four, new HeaderReading(long.MaxValue)).Place.Should().Be(HeaderPlace.NotFound);
         var alone = aloneSource.BytesRead - before;
 
         using var source = new StrictCountingSource(bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         var reading = new HeaderReading(long.MaxValue);
         document.Reader.ChainIndex!.TryGet(3, out var three).Should().BeTrue();
         document.Reader.PlaceHeader(3, three, reading);
@@ -7009,7 +7009,7 @@ public class HostileInputTests
         file.Table(Rows + 3, rows, string.Create(CultureInfo.InvariantCulture, $"/Size {Rows + 3} /Root 1 0 R"));
         var bytes = file.Bytes;
         using var source = new StrictCountingSource(bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         document.Reader.SettleIndex();
         var settled = source.BytesRead;
 
@@ -7038,14 +7038,14 @@ public class HostileInputTests
         var bytes = file.Bytes;
 
         using var aloneSource = new StrictCountingSource(bytes);
-        using var aloneDocument = PdfDocument.Open(aloneSource, options: null, ownsSource: false);
+        using var aloneDocument = new PdfReader().Open(aloneSource, ownsSource: false);
         aloneDocument.Reader.ChainIndex!.TryGet(6, out var six).Should().BeTrue();
         var before = aloneSource.BytesRead;
         aloneDocument.Reader.PlaceHeader(6, six, new HeaderReading(long.MaxValue)).Place.Should().Be(HeaderPlace.NotFound);
         var alone = aloneSource.BytesRead - before;
 
         using var source = new StrictCountingSource(bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         var reading = new HeaderReading(long.MaxValue);
         document.Reader.ChainIndex!.TryGet(5, out var five).Should().BeTrue();
         document.Reader.PlaceHeader(5, five, reading);
@@ -7076,7 +7076,7 @@ public class HostileInputTests
         rows[8] = at;
         file.Table(9, rows, "/Size 9 /Root 1 0 R");
         using var source = new StrictCountingSource(file.Bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         document.Reader.ChainIndex!.TryGet(8, out var entry).Should().BeTrue();
         var before = source.BytesRead;
 
@@ -7107,7 +7107,7 @@ public class HostileInputTests
         file.Raw("6 0" + new string(' ', edge - 6) + "obj" + after + "\n(six)\nendobj\n");
         rows[6] = at;
         file.Table(7, rows, "/Size 7 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
         document.Reader.ChainIndex!.TryGet(6, out var entry).Should().BeTrue();
 
         var placement = document.Reader.PlaceHeader(6, entry, new HeaderReading(long.MaxValue));
@@ -7137,7 +7137,7 @@ public class HostileInputTests
         rows[8] = at;
         file.Table(9, rows, "/Size 9 /Root 1 0 R");
         using var source = new StrictCountingSource(file.Bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         document.Reader.ChainIndex!.TryGet(8, out var entry).Should().BeTrue();
         var before = source.BytesRead;
 
@@ -7173,7 +7173,7 @@ public class HostileInputTests
         file.Raw(new string(' ', lead) + new string('0', 1000) + "3 0 obj null endobj\n%" + new string('c', 10_000) + "\n");
         file.Table(4, rows, "/Size 4 /Root 1 0 R");
         using var source = new WindowLoggingSource(file.Bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         document.Reader.ChainIndex!.TryGet(3, out var entry).Should().BeTrue();
         source.Windows.Clear();
 
@@ -7215,14 +7215,14 @@ public class HostileInputTests
         var bytes = file.Bytes;
 
         using var aloneSource = new StrictCountingSource(bytes);
-        using var aloneDocument = PdfDocument.Open(aloneSource, options: null, ownsSource: false);
+        using var aloneDocument = new PdfReader().Open(aloneSource, ownsSource: false);
         var before = aloneSource.BytesRead;
         aloneDocument.GetObject(new PdfObjectId(4)).Should().BeOfType<PdfString>();
         var load = aloneSource.BytesRead - before;
         aloneDocument.WasRepaired.Should().BeFalse();
 
         using var source = new StrictCountingSource(bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         document.Reader.ChainIndex!.TryGet(4, out var four).Should().BeTrue();
         before = source.BytesRead;
 
@@ -7249,7 +7249,7 @@ public class HostileInputTests
         rows[3] = file.Object(3, "(three)");
         file.Table(4, rows, "/Size 4 /Root 1 0 R");
         var source = new CutShortSource(file.Bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: true);
+        using var document = new PdfReader().Open(source, ownsSource: true);
         source.CutAt((int)cut);
 
         var report = new PdfValidator().Validate(document);
@@ -7286,7 +7286,7 @@ public class HostileInputTests
         file.Table(Rows + 3, rows, string.Create(CultureInfo.InvariantCulture, $"/Size {Rows + 3} /Root 1 0 R"));
         var bytes = file.Bytes;
         using var source = new StrictCountingSource(bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         document.Reader.SettleIndex();
         var settled = source.BytesRead;
 
@@ -7324,7 +7324,7 @@ public class HostileInputTests
         file.Table(Rows + 3, rows, string.Create(CultureInfo.InvariantCulture, $"/Size {Rows + 3} /Root 1 0 R"));
         var bytes = file.Bytes;
         using var source = new StrictCountingSource(bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         document.Reader.SettleIndex();
         var settled = source.BytesRead;
 
@@ -7362,7 +7362,7 @@ public class HostileInputTests
         file.Table(Rows + 3, rows, string.Create(CultureInfo.InvariantCulture, $"/Size {Rows + 3} /Root 1 0 R"));
         var bytes = file.Bytes;
         using var source = new StrictCountingSource(bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         document.Reader.SettleIndex();
         var settled = source.BytesRead;
 
@@ -7400,7 +7400,7 @@ public class HostileInputTests
         var bytes = file.Bytes;
         using var source = new StrictCountingSource(bytes);
         var options = new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxObjectLength = Guard } };
-        using var document = PdfDocument.Open(source, options, ownsSource: false);
+        using var document = new PdfReader(options).Open(source, ownsSource: false);
         var opened = source.BytesRead;
 
         var report = new PdfValidator().Validate(document);
@@ -7439,7 +7439,7 @@ public class HostileInputTests
         file.Table(number, rows, string.Create(CultureInfo.InvariantCulture, $"/Size {number} /Root 1 0 R"));
         var bytes = file.Bytes;
         using var source = new StrictCountingSource(bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         document.Reader.SettleIndex();
         var settled = source.BytesRead;
 
@@ -7477,7 +7477,7 @@ public class HostileInputTests
         var bytes = file.Bytes;
         using var source = new StrictCountingSource(bytes);
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 200_000 } };
-        using var document = PdfDocument.Open(source, options, ownsSource: false);
+        using var document = new PdfReader(options).Open(source, ownsSource: false);
         document.Reader.SettleIndex();
         var settled = source.BytesRead;
 
@@ -7525,7 +7525,7 @@ public class HostileInputTests
         file.Table(number, rows, string.Create(CultureInfo.InvariantCulture, $"/Size {number} /Root 1 0 R"));
         var bytes = file.Bytes;
         using var source = new StrictCountingSource(bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         var opened = source.BytesRead;
 
         document.Reader.SettleIndex();
@@ -7556,7 +7556,7 @@ public class HostileInputTests
             }
 
             file.Table(padding + 3, rows, string.Create(CultureInfo.InvariantCulture, $"/Size {padding + 3} /Root 1 0 R"));
-            using var document = PdfDocument.Open(file.Bytes);
+            using var document = new PdfReader().Open(file.Bytes);
             document.Reader.SettleIndex();
             return Allocations.Least(() => CrossReferenceProbe.Run(document).Broken.Total, out _);
         }
@@ -7589,7 +7589,7 @@ public class HostileInputTests
 
         (long Allocated, CrossReferenceProbe Probe) Probing(int entries)
         {
-            using var document = PdfDocument.Open(shape == "outside the file" ? EntriesOutsideTheFile(entries) : EntriesAtObjectOne(entries));
+            using var document = new PdfReader().Open(shape == "outside the file" ? EntriesOutsideTheFile(entries) : EntriesAtObjectOne(entries));
             document.Reader.SettleIndex();
             var allocated = Allocations.Least(() => CrossReferenceProbe.Run(document, Room), out var probe);
             return (allocated, probe);
@@ -7614,7 +7614,7 @@ public class HostileInputTests
 
         static (long Allocated, CrossReferenceProbe Probe) Probing(int entries)
         {
-            using var document = PdfDocument.Open(MembersTheHeaderDoesNotList(entries));
+            using var document = new PdfReader().Open(MembersTheHeaderDoesNotList(entries));
             document.Reader.SettleIndex();
             var allocated = Allocations.Least(() => CrossReferenceProbe.Run(document, Room), out var probe);
             return (allocated, probe);
@@ -7641,7 +7641,7 @@ public class HostileInputTests
 
         static (long Allocated, PageTreeWalk Walk) Walking(int kids)
         {
-            using var document = PdfDocument.Open(Kids(kids));
+            using var document = new PdfReader().Open(Kids(kids));
             document.GetObject(new PdfObjectId(2));
             var allocated = Allocations.Least(() => PageTreeWalk.Run(document, Room), out var walk);
             return (allocated, walk);
@@ -7669,7 +7669,7 @@ public class HostileInputTests
 
         static (long Allocated, PageTreeWalk Walk) Walking(int kids)
         {
-            using var document = PdfDocument.Open(KidsWrittenInTheArray(kids));
+            using var document = new PdfReader().Open(KidsWrittenInTheArray(kids));
             document.GetObject(new PdfObjectId(2));
             var allocated = Allocations.Least(() => PageTreeWalk.Run(document, Room), out var walk);
             return (allocated, walk);
@@ -7696,7 +7696,7 @@ public class HostileInputTests
 
         static (long Allocated, ObjectGraph Graph) Walking(int objects)
         {
-            using var document = PdfDocument.Open(ObjectsHolding(objects));
+            using var document = new PdfReader().Open(ObjectsHolding(objects));
             var pages = PageTreeWalk.Run(document);
             var allocated = Allocations.Least(() => ObjectGraph.Run(document, pages, Room), out var graph);
             return (allocated, graph);
@@ -7716,7 +7716,7 @@ public class HostileInputTests
         // report keeps and counts, and what the thread allocates — does not change with what runs beside it.
         var file = OneByteRows(256 * 1024 * 1024, out _);
         file.Length.Should().BeLessThan(1024);
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         document.Reader.SettleIndex();
 
         var allocated = GC.GetAllocatedBytesForCurrentThread();
@@ -7747,7 +7747,7 @@ public class HostileInputTests
 
         static (long Allocated, PdfValidationReport Report) Judging(int sections)
         {
-            using var document = PdfDocument.Open(SectionsGivingAWrongSize(sections).File);
+            using var document = new PdfReader().Open(SectionsGivingAWrongSize(sections).File);
             var rule = new SizeWrongRule();
 
             // A context of no room each measure, the probe the rule reads made outside it.
@@ -7787,7 +7787,7 @@ public class HostileInputTests
 
         (long Allocated, PdfValidationReport Report) Judging(int pairs)
         {
-            using var document = PdfDocument.Open(EmptySubsections(pairs, element));
+            using var document = new PdfReader().Open(EmptySubsections(pairs, element));
             var rule = new TrailerValueWrongRule();
             var allocated = Allocations.Least(
                 () => new ValidationContext(document, capacity: 0),
@@ -7828,7 +7828,7 @@ public class HostileInputTests
         file.Table(Rows + 5, rows, string.Create(CultureInfo.InvariantCulture, $"/Size {Rows + 5} /Root 1 0 R"));
         var bytes = file.Bytes;
         using var source = new StrictCountingSource(bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         document.Reader.SettleIndex();
         var settled = source.BytesRead;
 
@@ -7864,7 +7864,7 @@ public class HostileInputTests
         var bytes = file.Bytes;
         using var source = new StrictCountingSource(bytes);
         var options = new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxObjectLength = Guard } };
-        using var document = PdfDocument.Open(source, options, ownsSource: false);
+        using var document = new PdfReader(options).Open(source, ownsSource: false);
         var opened = source.BytesRead;
 
         document.Reader.SettleIndex();
@@ -7898,7 +7898,7 @@ public class HostileInputTests
         file.Table(Count + 3, rows, string.Create(CultureInfo.InvariantCulture, $"/Size {Count + 3} /Root 1 0 R"));
         var bytes = file.Bytes;
         using var source = new StrictCountingSource(bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         var opened = source.BytesRead;
 
         var report = new PdfValidator().Validate(document);
@@ -8010,7 +8010,7 @@ public class HostileInputTests
             }
 
             using var source = new StrictCountingSource(file.Bytes);
-            using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+            using var document = new PdfReader().Open(source, ownsSource: false);
 
             if (shape is CommentHeadersPlacedBy.Table or CommentHeadersPlacedBy.TableByteEarly)
             {
@@ -8069,7 +8069,7 @@ public class HostileInputTests
             rows[1] = (1, rows[10 + (lines / 2)].Field2, 0);
             file.CrossReferenceStream(10 + (2 * lines), 10 + (2 * lines) + 1, rows, "/Root 1 0 R");
             using var source = new StrictCountingSource(file.Bytes);
-            using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+            using var document = new PdfReader().Open(source, ownsSource: false);
             _ = new PdfValidator().Validate(document);
 
             document.WasRepaired.Should().BeTrue();
@@ -8117,7 +8117,7 @@ public class HostileInputTests
             file.Raw((shape == "one comment line" ? "\n" : string.Empty) + (shape.EndsWith("then 0 obj", StringComparison.Ordinal) ? "0 obj" : "obj") + " << >>\nendobj\n");
             file.Table(10 + headers, rows, string.Create(CultureInfo.InvariantCulture, $"/Size {10 + headers} /Root 1 0 R"));
             using var source = new StrictCountingSource(file.Bytes);
-            using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+            using var document = new PdfReader().Open(source, ownsSource: false);
 
             for (var k = 0; k < headers; k++)
             {
@@ -8202,7 +8202,7 @@ public class HostileInputTests
                 ? new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 32 * 1024 } }
                 : null;
             using var source = new StrictCountingSource(file.Bytes);
-            using var document = PdfDocument.Open(source, options, ownsSource: false);
+            using var document = new PdfReader(options).Open(source, ownsSource: false);
 
             if (validate)
             {
@@ -8259,7 +8259,7 @@ public class HostileInputTests
 
         List<string> Read(int[] order)
         {
-            using var document = PdfDocument.Open(file.Bytes, options);
+            using var document = new PdfReader(options).Open(file.Bytes);
             var seen = new List<string>();
 
             foreach (var number in order)
@@ -8318,7 +8318,7 @@ public class HostileInputTests
             ? new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 32 * 1024 } }
             : null;
         using var source = new StrictCountingSource(file.Bytes);
-        using var document = PdfDocument.Open(source, options, ownsSource: false);
+        using var document = new PdfReader(options).Open(source, ownsSource: false);
         var opened = source.BytesRead;
 
         for (var k = 1; k < Objects; k++)
@@ -8375,7 +8375,7 @@ public class HostileInputTests
             .Append(CultureInfo.InvariantCulture, $"5 0 obj\n<< /Type /ObjStm /N {Listings} /First {header.Length} /Length {data.Length} >>\nstream\n{data}\nendstream\nendobj\n")
             .Append("3 0 obj (direct) endobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n").ToString());
         using var source = new StrictCountingSource(bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
 
         document.GetObject(new PdfObjectId(3)).AsText().Should().Be("direct");
         document.WasRepaired.Should().BeTrue();
@@ -8403,7 +8403,7 @@ public class HostileInputTests
             File.WriteAllBytes(path, file);
             var started = ThreadCpuTime.Used;
 
-            using (var document = PdfDocument.Open(path))
+            using (var document = new PdfReader().Open(path))
             {
                 document.Reader.Structure.Sections.Should().HaveCount(tables + 2);
                 (ThreadCpuTime.Used - started).Should().BeLessThan(TimeSpan.FromSeconds(2));
@@ -8415,12 +8415,12 @@ public class HostileInputTests
         }
 
         using var whole = new StrictCountingSource(sound);
-        using (PdfDocument.Open(whole, options: null, ownsSource: false))
+        using (new PdfReader().Open(whole, ownsSource: false))
         {
         }
 
         using var source = new StrictCountingSource(file);
-        using var counted = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var counted = new PdfReader().Open(source, ownsSource: false);
 
         counted.Reader.Structure.Sections.Should().HaveCount(tables + 2);
         source.BytesRead.Should().BeLessThan(whole.BytesRead + (tables * 16L * 1024));
@@ -8435,7 +8435,7 @@ public class HostileInputTests
         var (file, _, middle, _) = FaultedTableFiles.Revisions("row", gap: 150_000, tail: 2 * 1024 * 1024);
         using var source = new WindowLoggingSource(file);
 
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
 
         document.Reader.Structure.Sections.Should().HaveCount(3);
         source.Windows.Where(window => window.Offset > middle).Select(window => window.Length).Should().Contain([64 * 1024, 512 * 1024])
@@ -8474,7 +8474,7 @@ public class HostileInputTests
         var bytes = Encoding.ASCII.GetBytes(text.ToString());
 
         using var source = new StrictCountingSource(bytes);
-        using var document = Measure(() => PdfDocument.Open(source, options: null, ownsSource: false));
+        using var document = Measure(() => new PdfReader().Open(source, ownsSource: false));
 
         document.Catalog.Required().IsOfType(PdfName.Catalog).Should().BeTrue();
         document.Reader.Structure.Sections.Should().ContainSingle().Which.TrailerCutByLimit.Should().BeTrue();
@@ -8520,7 +8520,7 @@ public class HostileInputTests
         var bytes = Encoding.ASCII.GetBytes(text.ToString());
 
         using var source = new StrictCountingSource(bytes);
-        using var document = Measure(() => PdfDocument.Open(source, options: null, ownsSource: false));
+        using var document = Measure(() => new PdfReader().Open(source, ownsSource: false));
 
         document.Catalog.Required().IsOfType(PdfName.Catalog).Should().BeTrue();
         document.Reader.Structure.Sections.Should().HaveCount(2).And.Subject.Last().CutByLimit.Should().BeTrue();
@@ -8558,14 +8558,14 @@ public class HostileInputTests
         static (long Read, IReadOnlyList<XRefSectionRecord> Sections) Read(byte[] file)
         {
             using var source = new StrictCountingSource(file);
-            using var document = Measure(() => PdfDocument.Open(source, options: null, ownsSource: false));
+            using var document = Measure(() => new PdfReader().Open(source, ownsSource: false));
             document.Diagnostics.Should().BeEmpty();
             return (source.BytesRead, document.Reader.Structure.Sections);
         }
 
         static int Open(byte[] file)
         {
-            using var document = PdfDocument.Open(file);
+            using var document = new PdfReader().Open(file);
             return document.Reader.Structure.Sections.Count;
         }
     }
@@ -8607,14 +8607,14 @@ public class HostileInputTests
         static (long Read, IReadOnlyList<XRefSectionRecord> Sections) Read(byte[] file)
         {
             using var source = new StrictCountingSource(file);
-            using var document = Measure(() => PdfDocument.Open(source, options: null, ownsSource: false));
+            using var document = Measure(() => new PdfReader().Open(source, ownsSource: false));
             document.Diagnostics.Should().BeEmpty();
             return (source.BytesRead, document.Reader.Structure.Sections);
         }
 
         static int Open(byte[] file)
         {
-            using var document = PdfDocument.Open(file);
+            using var document = new PdfReader().Open(file);
             return document.Reader.Structure.Sections.Count;
         }
     }
@@ -8698,7 +8698,7 @@ public class HostileInputTests
         long Read(byte[] file)
         {
             using var source = new StrictCountingSource(file);
-            using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+            using var document = new PdfReader().Open(source, ownsSource: false);
             // Each table is read where it is named; a stream named short of it is found by as many searches as a document
             // allows, the others missing, which the file reads the same whichever way its tables are named.
             var sections = document.Reader.Structure.Sections;
@@ -8744,7 +8744,7 @@ public class HostileInputTests
             atKeyword += offset == table ? held : 0;
             return held;
         });
-        using var document = PdfDocument.Open(source, options: null, ownsSource: true);
+        using var document = new PdfReader().Open(source, ownsSource: true);
 
         document.Diagnostics.Should().BeEmpty();
         document.Reader.Structure.Sections.Should().ContainSingle().Which.Padding.Should().Be(run);
@@ -8792,7 +8792,7 @@ public class HostileInputTests
         long Read(byte[] file)
         {
             using var source = new StrictCountingSource(file);
-            using var document = PdfDocument.Open(source, new PdfReaderOptions { Limits = limits }, ownsSource: false);
+            using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(source, ownsSource: false);
             return source.BytesRead;
         }
     }
@@ -8817,7 +8817,7 @@ public class HostileInputTests
         long Read(PdfReaderLimits limits)
         {
             using var source = new StrictCountingSource(file);
-            using var document = PdfDocument.Open(source, new PdfReaderOptions { Limits = limits }, ownsSource: false);
+            using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(source, ownsSource: false);
             return source.BytesRead;
         }
     }
@@ -8834,7 +8834,7 @@ public class HostileInputTests
         var five = Encoding.Latin1.GetString(file).IndexOf("5 0 obj", (int)stream, StringComparison.Ordinal);
         using var source = new WindowLoggingSource(file);
 
-        using (var document = PdfDocument.Open(source, options: null, ownsSource: false))
+        using (var document = new PdfReader().Open(source, ownsSource: false))
         {
             document.Reader.Structure.Sections[^1].Should().Match<XRefSectionRecord>(
                 section => section.NamedBy == "/Prev" && section.State == XRefSectionState.Relocated && section.Offset == own);
@@ -8855,7 +8855,7 @@ public class HostileInputTests
         var (file, stream, newest) = HybridFiles.NamingAStreamOneByteIntoItsNumber();
         using var source = new WindowLoggingSource(file);
 
-        using (var document = PdfDocument.Open(source, options: null, ownsSource: false))
+        using (var document = new PdfReader().Open(source, ownsSource: false))
         {
             document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
                 ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -8894,7 +8894,7 @@ public class HostileInputTests
             : [("startxref", XRefSectionState.Read), ("/XRefStm", XRefSectionState.NamedAgain), ("/Prev", XRefSectionState.Malformed)];
         using var source = new WindowLoggingSource(file);
 
-        using (var document = PdfDocument.Open(source, options, ownsSource: false))
+        using (var document = new PdfReader(options).Open(source, ownsSource: false))
         {
             document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State)).Should().Equal(sections);
             document.Reader.Structure.Sections[^1].CutByLimit.Should().Be(cut is not null);
@@ -8918,7 +8918,7 @@ public class HostileInputTests
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 1024 * 1024 } };
         using var source = new WindowLoggingSource(file);
 
-        using (var document = PdfDocument.Open(source, options, ownsSource: false))
+        using (var document = new PdfReader(options).Open(source, ownsSource: false))
         {
             document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Offset)).Skip(1).Should().Equal(
                 ("/XRefStm", XRefSectionState.Relocated, stream),
@@ -8948,7 +8948,7 @@ public class HostileInputTests
         static long Read(byte[] file)
         {
             using var source = new StrictCountingSource(file);
-            using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+            using var document = new PdfReader().Open(source, ownsSource: false);
             document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefChainCycle);
             return source.BytesRead;
         }
@@ -8974,7 +8974,7 @@ public class HostileInputTests
         static long Read(byte[] file)
         {
             using var source = new StrictCountingSource(file);
-            using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+            using var document = new PdfReader().Open(source, ownsSource: false);
             document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCodes.XRefOffsetAdjusted, PdfDiagnosticCodes.XRefChainCycle);
             return source.BytesRead;
         }
@@ -9000,7 +9000,7 @@ public class HostileInputTests
         var bytes = file.Bytes;
         var position = bytes.Length - 10;
         using var source = new WindowLoggingSource(bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
 
         document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCodes.XRefSectionMissing);
         source.Windows.Count(window => window.Offset == position).Should().BeLessThanOrEqualTo(3, "each look reads the ten bytes once");
@@ -9035,7 +9035,7 @@ public class HostileInputTests
 
         int Open(byte[] file)
         {
-            using var document = PdfDocument.Open(file, options);
+            using var document = new PdfReader(options).Open(file);
             document.Reader.ChainIndex!.TryGet(3, out _).Should().BeTrue("no stream declares object 3");
             return document.Reader.Structure.Sections.Count;
         }
@@ -9067,7 +9067,7 @@ public class HostileInputTests
 
         static int Open(byte[] file)
         {
-            using var document = PdfDocument.Open(file);
+            using var document = new PdfReader().Open(file);
             return document.Reader.Structure.Sections.Count;
         }
     }
@@ -9123,7 +9123,7 @@ public class HostileInputTests
 
         static int Open(byte[] file)
         {
-            using var document = PdfDocument.Open(file);
+            using var document = new PdfReader().Open(file);
             return document.Reader.Structure.Sections.Count;
         }
     }
@@ -9141,7 +9141,7 @@ public class HostileInputTests
             .BuildClassic(rootNumber: 1);
 
         using var source = new StrictCountingSource(bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         var cancellation = TestContext.Current.CancellationToken;
         var load = Task.Run(() => document.GetObject(new PdfObjectId(5)), cancellation);
 
@@ -9201,7 +9201,7 @@ public class HostileInputTests
             .Stream(3, $"/Filter [/ASCIIHexDecode /FlateDecode] /DecodeParms [null << {parameters} >>]", hex)
             .BuildClassic(rootNumber: 1);
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var decoded = document.GetObject(new PdfObjectId(3)).AsStream().Required().Decode(document.Diagnostics);
 
         Convert.ToHexString(decoded.Span).Should().Be(output);
@@ -9252,10 +9252,10 @@ public class HostileInputTests
                 string.Concat(Enumerable.Repeat("/RunLengthDecode ", filters)) +
                 "] >>\nstream\n\u0081\u0081\nendstream\nendobj\nstartxref\n9\n%%EOF\n");
             var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = Bound } };
-            PdfDocument.Open(file, options).Dispose();
+            new PdfReader(options).Open(file).Dispose();
             var before = GC.GetAllocatedBytesForCurrentThread();
 
-            using var document = Measure(() => PdfDocument.Open(file, options));
+            using var document = Measure(() => new PdfReader(options).Open(file));
 
             var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
             reports = [.. document.Diagnostics.Select(d => d.Code)];
@@ -11639,7 +11639,7 @@ public class HostileInputTests
     /// <summary>Opens <paramref name="file"/> and reads its objects 3 to 20,002, and gives what reading them allocated.</summary>
     private static long AllocatedReadingEveryObject(byte[] file)
     {
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         var allocated = GC.GetAllocatedBytesForCurrentThread();
 
         for (var number = 3; number < 20_003; number++)
@@ -11665,7 +11665,7 @@ public class HostileInputTests
         var allocated = Allocations.Least(
             () =>
             {
-                using var document = Measure(() => PdfDocument.Open(bytes, options));
+                using var document = Measure(() => new PdfReader(options).Open(bytes));
                 return document.Diagnostics;
             },
             out diagnostics);
@@ -11721,7 +11721,7 @@ public class HostileInputTests
             Stacks.Small,
             () =>
             {
-                using var document = PdfDocument.Open(file);
+                using var document = new PdfReader().Open(file);
                 return (document.GetObject(new PdfObjectId(3)), document.Diagnostics);
             });
 
@@ -11776,7 +11776,7 @@ public class HostileInputTests
             .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> /Annots [" + annots + "] >>")
             .WithObject(5, "<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] " + keys + " >>")
             .BuildClassic(rootNumber: 1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         var walk = Validation.ArlingtonWalk.Run(document, Validation.PageTreeWalk.Run(document));
 

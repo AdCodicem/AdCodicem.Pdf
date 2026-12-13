@@ -15,7 +15,7 @@ explains what a revision is and how the library finds where each one ends.
 ```csharp
 using AdCodicem.Pdf.Documents;
 
-using var document = PdfDocument.Open("signed-contract.pdf");
+using var document = new PdfReader().Open("signed-contract.pdf");
 var history = document.GetRevisions();
 
 foreach (var revision in history.Revisions)

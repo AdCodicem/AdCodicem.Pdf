@@ -3,7 +3,7 @@ using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Validation;
 
 // Opened lazily: an object is read when it is first asked for.
-using var document = PdfDocument.Open(args[0]);
+using var document = new PdfReader().Open(args[0]);
 
 // What the reader worked around to open the file.
 foreach (var entry in document.Diagnostics)

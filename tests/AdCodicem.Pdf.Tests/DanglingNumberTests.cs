@@ -42,7 +42,7 @@ public sealed class DanglingNumberTests
     [Fact]
     public void An_added_object_takes_no_number_a_dangling_reference_names()
     {
-        using var document = PdfDocument.Open(KodakTwin());
+        using var document = new PdfReader().Open(KodakTwin());
 
         var added = document.AddObject(PdfString.FromText("note"));
 
@@ -53,7 +53,7 @@ public sealed class DanglingNumberTests
     [Fact]
     public void An_update_of_the_kodak_shape_leaves_the_dangling_reference_reading_null()
     {
-        using var document = PdfDocument.Open(KodakTwin());
+        using var document = new PdfReader().Open(KodakTwin());
         var added = document.AddObject(PdfString.FromText("note"));
         var catalog = ((PdfDictionary)document.GetObject(1)).Clone();
         catalog.Set(PdfName.Get("Note"), added);
@@ -62,7 +62,7 @@ public sealed class DanglingNumberTests
         var output = new MemoryStream();
         document.Save(output, Incremental);
 
-        using var updated = PdfDocument.Open(output.ToArray());
+        using var updated = new PdfReader().Open(output.ToArray());
         updated.WasRepaired.Should().BeFalse();
         updated.GetObject(4).Should().BeOfType<PdfDictionary>().Which.Get(First).Should().BeOfType<PdfNull>();
         updated.GetObject(11).Should().BeOfType<PdfString>().Which.ToText().Should().Be("note");
@@ -73,7 +73,7 @@ public sealed class DanglingNumberTests
     [Fact]
     public void A_full_rewrite_of_the_kodak_shape_leaves_the_dangling_reference_out()
     {
-        using var document = PdfDocument.Open(KodakTwin());
+        using var document = new PdfReader().Open(KodakTwin());
         var catalog = ((PdfDictionary)document.GetObject(1)).Clone();
         catalog.Set(PdfName.Get("Note"), document.AddObject(PdfString.FromText("note")));
         document.SetObject(new PdfObjectId(1), catalog);
@@ -82,7 +82,7 @@ public sealed class DanglingNumberTests
         var result = document.Save(output);
 
         result.Diagnostics.Contains(PdfDiagnosticCodes.WriteDanglingReference).Should().BeTrue();
-        using var rewritten = PdfDocument.Open(output.ToArray());
+        using var rewritten = new PdfReader().Open(output.ToArray());
         var outlines = rewritten.Catalog!.GetDictionary(PdfName.Get("Outlines"))!;
         outlines.ContainsKey(First).Should().BeFalse("the reference the file held to nothing is left out, not given the caller's object");
         rewritten.Catalog.Get(PdfName.Get("Note")).Should().BeOfType<PdfString>().Which.ToText().Should().Be("note");
@@ -93,7 +93,7 @@ public sealed class DanglingNumberTests
     {
         const string File = "remote/ocrmypdf/kodak-capture-scan-broken-outline.pdf";
         Assert.SkipUnless(Corpus.Paths.Contains(File), $"{File} is a remote document this machine did not fetch");
-        using var document = PdfDocument.Open(Corpus.Read(File));
+        using var document = new PdfReader().Open(Corpus.Read(File));
         var outlines = (PdfReference)document.Catalog![PdfName.Get("Outlines")]!;
         var first = ((PdfReference)((PdfDictionary)outlines.Resolve())[First]!).Id.Number;
         document.ObjectNumbers.Should().NotContain(first, "the outline's /First dangles");
@@ -106,7 +106,7 @@ public sealed class DanglingNumberTests
         document.Save(output, Incremental);
 
         added.Id.Number.Should().BeGreaterThan(first);
-        using var updated = PdfDocument.Open(output.ToArray());
+        using var updated = new PdfReader().Open(output.ToArray());
         ((PdfDictionary)updated.GetObject(outlines.Id)).Get(First).Should().BeOfType<PdfNull>();
         updated.Catalog!.Get(PdfName.Get("Note")).Should().BeOfType<PdfString>();
     }
@@ -115,7 +115,7 @@ public sealed class DanglingNumberTests
     public void An_update_numbers_its_own_objects_above_a_dangling_reference_and_keeps_its_size_to_the_numbers_defined()
     {
         // No number given before the save: the update scans, and numbers the stream a value of the caller's holds above 10.
-        using var document = PdfDocument.Open(KodakTwin());
+        using var document = new PdfReader().Open(KodakTwin());
         var catalog = ((PdfDictionary)document.GetObject(1)).Clone();
         catalog.Set(PdfName.Get("Extra"), new PdfStream(new PdfDictionary(), PdfStreamData.FromMemory("abc"u8.ToArray())));
         document.SetObject(new PdfObjectId(1), catalog);
@@ -123,7 +123,7 @@ public sealed class DanglingNumberTests
         var output = new MemoryStream();
         document.Save(output, Incremental);
 
-        using var updated = PdfDocument.Open(output.ToArray());
+        using var updated = new PdfReader().Open(output.ToArray());
         updated.Catalog!.Get(PdfName.Get("Extra")).Should().BeOfType<PdfStream>();
         ((PdfReference)updated.Catalog![PdfName.Get("Extra")]!).Id.Should().Be(new PdfObjectId(11));
         updated.GetObject(4).Should().BeOfType<PdfDictionary>().Which.Get(First).Should().BeOfType<PdfNull>();
@@ -133,13 +133,13 @@ public sealed class DanglingNumberTests
     [Fact]
     public void An_update_that_writes_no_object_of_its_own_keeps_the_size_of_the_numbers_defined()
     {
-        using var document = PdfDocument.Open(KodakTwin());
+        using var document = new PdfReader().Open(KodakTwin());
         document.SetObject(new PdfObjectId(5), new PdfDictionary());
 
         var output = new MemoryStream();
         document.Save(output, Incremental);
 
-        using var updated = PdfDocument.Open(output.ToArray());
+        using var updated = new PdfReader().Open(output.ToArray());
         updated.Reader.Structure.Sections[0].Trailer.GetInteger(PdfName.Size).Should().Be(10, "the dangling 10 is named, not defined");
     }
 
@@ -151,13 +151,13 @@ public sealed class DanglingNumberTests
             .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
             .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>")
             .BuildWithXRefStream(1, compressedObjects: [2, 3]);
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         document.SetObject(new PdfObjectId(3), new PdfDictionary());
 
         var output = new MemoryStream();
         document.Save(output, Incremental);
 
-        using var updated = PdfDocument.Open(output.ToArray());
+        using var updated = new PdfReader().Open(output.ToArray());
         updated.Reader.Structure.Sections[0].Offset.Should().Be(Text(output.ToArray()).LastIndexOf("31 0 obj", StringComparison.Ordinal));
         updated.Catalog!.Get(PdfName.Get("Outlines")).Should().BeOfType<PdfNull>();
         updated.Reader.Structure.Sections[0].Trailer.GetInteger(PdfName.Size).Should().Be(32);
@@ -171,13 +171,13 @@ public sealed class DanglingNumberTests
             .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
             .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>")
             .BuildWithXRefStream(1, compressedObjects: [2, 3]);
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
 
         var output = new MemoryStream();
         document.Save(output, Incremental with { Version = PdfOutputVersion.Pdf20 });
 
         output.Length.Should().BeGreaterThan(input.Length, "the version is raised through the catalog");
-        using var updated = PdfDocument.Open(output.ToArray());
+        using var updated = new PdfReader().Open(output.ToArray());
         updated.Reader.Structure.Sections[0].Offset.Should().Be(Text(output.ToArray()).LastIndexOf("31 0 obj", StringComparison.Ordinal));
         updated.Catalog!.Get(PdfName.Get("Outlines")).Should().BeOfType<PdfNull>();
     }
@@ -192,7 +192,7 @@ public sealed class DanglingNumberTests
             .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>")
             .WithObject(4, "<< /Producer (hand) >>")
             .BuildClassic(5);
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         var info = new PdfDictionary();
         info.Set(Title, PdfString.FromText("Updated"));
 
@@ -201,7 +201,7 @@ public sealed class DanglingNumberTests
         ((PdfReference)document.Trailer[PdfName.Info]!).Id.Number.Should().Be(6);
         var output = new MemoryStream();
         document.Save(output, Incremental);
-        using var updated = PdfDocument.Open(output.ToArray());
+        using var updated = new PdfReader().Open(output.ToArray());
         updated.Info.GetText(Title).Should().Be("Updated");
         updated.Catalog.Should().NotBeSameAs(updated.Info);
         updated.Catalog?.GetText(Title).Should().BeNull("the catalog is not the information dictionary");
@@ -219,7 +219,7 @@ public sealed class DanglingNumberTests
             .WithObject(2, "<< /Type /Pages /Kids [] /Count 0 >>")
             .WithObject(3, body)
             .BuildClassic(1);
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
 
         document.AddObject(PdfNull.Instance).Id.Number.Should().Be(21);
     }
@@ -232,7 +232,7 @@ public sealed class DanglingNumberTests
             .WithObject(2, "<< /Type /Pages /Kids [] /Count 0 >>")
             .Stream(3, "/Resources << /Font 20 0 R >>", "BT ET")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
 
         document.AddObject(PdfNull.Instance).Id.Number.Should().Be(21);
     }
@@ -253,7 +253,7 @@ public sealed class DanglingNumberTests
             .WithObject(2, "<< /Type /Pages /Kids [] /Count 0 >>")
             .WithObject(3, arrays.Append(']').ToString())
             .BuildClassic(1);
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
 
         document.AddObject(PdfNull.Instance).Id.Number.Should().Be(21);
     }
@@ -266,7 +266,7 @@ public sealed class DanglingNumberTests
             .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
             .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Annots [40 0 R] >>")
             .BuildWithXRefStream(1, compressedObjects: [2, 3]);
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
 
         document.AddObject(PdfNull.Instance).Id.Number.Should().Be(41);
     }
@@ -300,7 +300,7 @@ public sealed class DanglingNumberTests
         Write($"3 0 obj\n<< /Type /XRef /Size 5 /W [1 4 2] /Root 1 0 R /Length {rows.Length} >>\nstream\n");
         file.Write(rows.ToArray());
         Write($"\nendstream\nendobj\nstartxref\n{offsets[3]}\n%%EOF\n");
-        using var document = PdfDocument.Open(file.ToArray());
+        using var document = new PdfReader().Open(file.ToArray());
         document.ObjectNumbers.Should().NotContain(9);
 
         document.AddObject(PdfNull.Instance).Id.Number.Should().Be(10);
@@ -310,7 +310,7 @@ public sealed class DanglingNumberTests
     public void An_objects_size_entry_claims_no_number()
     {
         // A /Size an object holds — a function's, or a writer's own key — is no trailer's.
-        using var document = PdfDocument.Open(Small(trailer: null, extra: "<< /Size 50 >>"));
+        using var document = new PdfReader().Open(Small(trailer: null, extra: "<< /Size 50 >>"));
 
         document.AddObject(PdfNull.Instance).Id.Number.Should().Be(6);
     }
@@ -318,7 +318,7 @@ public sealed class DanglingNumberTests
     [Fact]
     public void A_reference_in_the_trailer_is_named()
     {
-        using var document = PdfDocument.Open(Small(trailer: "/Info 20 0 R"));
+        using var document = new PdfReader().Open(Small(trailer: "/Info 20 0 R"));
 
         document.AddObject(PdfNull.Instance).Id.Number.Should().Be(21);
     }
@@ -330,7 +330,7 @@ public sealed class DanglingNumberTests
     {
         // An offset written as a reference, as a linearized tiff2pdf scan's first trailer holds /Prev 297298 0 R: its number
         // is a byte offset, not an object's.
-        using var document = PdfDocument.Open(Small(trailer: entry + " /Info 4 0 R"));
+        using var document = new PdfReader().Open(Small(trailer: entry + " /Info 4 0 R"));
 
         document.AddObject(PdfNull.Instance).Id.Number.Should().Be(5);
     }
@@ -354,7 +354,7 @@ public sealed class DanglingNumberTests
         file.Write(rows);
         Write($"\nendstream\nendobj\nstartxref\n{three}\n%%EOF\n");
         three.Should().BeLessThan(256, "each offset fits the row's byte");
-        using var document = PdfDocument.Open(file.ToArray());
+        using var document = new PdfReader().Open(file.ToArray());
 
         document.AddObject(PdfNull.Instance).Id.Number.Should().Be(4);
     }
@@ -365,7 +365,7 @@ public sealed class DanglingNumberTests
     public void A_prev_in_a_stream_that_is_no_cross_reference_stream_is_named(string dictionary)
     {
         // Only a cross-reference stream's dictionary is a section's trailer.
-        using var document = PdfDocument.Open(new TestPdfBuilder()
+        using var document = new PdfReader().Open(new TestPdfBuilder()
             .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
             .WithObject(2, "<< /Type /Pages /Kids [] /Count 0 >>")
             .Stream(3, dictionary, "data")
@@ -378,7 +378,7 @@ public sealed class DanglingNumberTests
     public void An_outline_items_prev_is_named_as_any_reference_inside_an_object()
     {
         // Only a trailer's /Prev is an offset: an outline item's names its previous sibling, an object.
-        using var document = PdfDocument.Open(Small(extra: "<< /Title (Item) /Prev 20 0 R >>"));
+        using var document = new PdfReader().Open(Small(extra: "<< /Title (Item) /Prev 20 0 R >>"));
 
         document.AddObject(PdfNull.Instance).Id.Number.Should().Be(21);
     }
@@ -390,7 +390,7 @@ public sealed class DanglingNumberTests
         var updated = TestPdfBuilder.AppendIncrementalUpdate(Small(trailer: "/Info 30 0 R"), 1, [(4, "<< /Title (Second) >>")]);
         var text = Text(updated);
         var at = text.LastIndexOf("/Prev", StringComparison.Ordinal);
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text[..at] + "/Info 4 0 R " + text[at..]));
+        using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(text[..at] + "/Info 4 0 R " + text[at..]));
         ((PdfReference)document.Trailer[PdfName.Info]!).Id.Number.Should().Be(4);
 
         document.AddObject(PdfNull.Instance).Id.Number.Should().Be(31);
@@ -401,7 +401,7 @@ public sealed class DanglingNumberTests
     {
         var text = Text(Small(trailer: "/Info 20 0 R"));
         var at = text.LastIndexOf("startxref", StringComparison.Ordinal);
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text[..at] + "%%EOF\n"));
+        using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(text[..at] + "%%EOF\n"));
         document.WasRepaired.Should().BeTrue();
 
         document.AddObject(PdfNull.Instance).Id.Number.Should().Be(21);
@@ -415,7 +415,7 @@ public sealed class DanglingNumberTests
     public void A_trailers_size_claims_the_numbers_below_it(string size, int expected)
     {
         var text = Text(Small()).Replace("/Size 5", $"/Size {size}", StringComparison.Ordinal);
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text));
+        using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(text));
 
         document.AddObject(PdfNull.Instance).Id.Number.Should().Be(expected);
     }
@@ -424,7 +424,7 @@ public sealed class DanglingNumberTests
     public void A_change_at_the_last_object_number_leaves_none_to_give()
     {
         // A huge number the file names is left out (#662): only the caller's own can take the last number.
-        using var document = PdfDocument.Open(Small());
+        using var document = new PdfReader().Open(Small());
         document.SetObject(new PdfObjectId(int.MaxValue), PdfNull.Instance);
         var value = new PdfDictionary();
         value.Set(PdfName.Get("Extra"), new PdfStream(new PdfDictionary(), PdfStreamData.FromMemory("abc"u8.ToArray())));
@@ -437,7 +437,7 @@ public sealed class DanglingNumberTests
     [Fact]
     public void A_reference_inside_a_value_of_the_callers_is_the_callers()
     {
-        using var document = PdfDocument.Open(Small());
+        using var document = new PdfReader().Open(Small());
         var value = new PdfDictionary();
         value.Set(PdfName.Get("Next"), new PdfReference(new PdfObjectId(50), document.ObjectSource));
         document.SetObject(new PdfObjectId(4), value);
@@ -453,7 +453,7 @@ public sealed class DanglingNumberTests
             .WithObject(2, "<< /Type /Pages /Kids [] /Count 0 >>")
             .WithObject(3, "[[[[[[20 0 R]]]]]]")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(input, new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxNestingDepth = 4 } });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxNestingDepth = 4 } }).Open(input);
 
         FluentActions.Invoking(() => document.AddObject(PdfNull.Instance)).Should().Throw<PdfLimitExceededException>();
         FluentActions.Invoking(() => document.AddObject(PdfNull.Instance)).Should().Throw<PdfLimitExceededException>("the scan kept nothing, and runs again");
@@ -464,7 +464,7 @@ public sealed class DanglingNumberTests
     public void A_canceled_save_stops_the_scan_and_the_next_save_scans_again()
     {
         using var source = new CallbackSource(KodakTwin(padding: 512 * 1024));
-        using var document = PdfDocument.Open(source, null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         document.SetObject(new PdfObjectId(5), new PdfDictionary { });
         var catalog = ((PdfDictionary)document.GetObject(1)).Clone();
         catalog.Set(PdfName.Get("Extra"), new PdfStream(new PdfDictionary(), PdfStreamData.FromMemory("abc"u8.ToArray())));
@@ -490,7 +490,7 @@ public sealed class DanglingNumberTests
 
         var output = new MemoryStream();
         document.Save(output, Incremental);
-        using var updated = PdfDocument.Open(output.ToArray());
+        using var updated = new PdfReader().Open(output.ToArray());
         ((PdfReference)updated.Catalog![PdfName.Get("Extra")]!).Id.Should().Be(new PdfObjectId(11));
     }
 
@@ -510,7 +510,7 @@ public sealed class DanglingNumberTests
     private static int ReadsOfAScan()
     {
         using var source = new CallbackSource(KodakTwin(padding: 512 * 1024));
-        using var document = PdfDocument.Open(source, null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         document.SetObject(new PdfObjectId(5), new PdfDictionary());
         _ = ((PdfDictionary)document.GetObject(1)).Clone();
         var reads = 0;

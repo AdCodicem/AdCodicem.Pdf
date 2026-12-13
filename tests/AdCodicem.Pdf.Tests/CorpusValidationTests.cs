@@ -140,7 +140,7 @@ public class CorpusValidationTests
         // document where one was reached is left out, the report not telling which set the rebuild off.
         var entry = Corpus.Get(file);
         var options = CorpusReadingTests.OptionsFor(entry) with { ThrowOnEncrypted = false };
-        using var document = PdfDocument.Open(Corpus.PathOf(entry.File), options);
+        using var document = new PdfReader(options).Open(Corpus.PathOf(entry.File));
 
         if (!document.WasRepaired || document.Diagnostics.Any(diagnostic => diagnostic.Code.StartsWith("limit.", StringComparison.Ordinal)))
         {
@@ -224,7 +224,7 @@ public class CorpusValidationTests
 
         // Warmed once, as the reading budget beside it is (#193): the reader's statics and the names it interns are paid by
         // whichever test runs first, not by this one. Per-thread, as the reading budget measures it: the suite runs in parallel.
-        using (var warm = PdfDocument.Open(bytes, CorpusReadingTests.OptionsFor(entry)))
+        using (var warm = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(bytes))
         {
             new PdfValidator().Validate(warm);
         }
@@ -232,7 +232,7 @@ public class CorpusValidationTests
         var before = GC.GetAllocatedBytesForCurrentThread();
         PdfValidationReport report;
 
-        using (var document = PdfDocument.Open(bytes, CorpusReadingTests.OptionsFor(entry)))
+        using (var document = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(bytes))
         {
             report = new PdfValidator().Validate(document);
         }
@@ -298,7 +298,7 @@ public class CorpusValidationTests
         // a later read would rebuild, so these hold it against a regression; eight of the remote corpus do, three of them
         // Quartz files whose damage no rule reaches, and the nightly run holds it on them.
         var entry = Corpus.Get(file);
-        using var document = PdfDocument.Open(Corpus.PathOf(entry.File), CorpusReadingTests.OptionsFor(entry) with { ThrowOnEncrypted = false });
+        using var document = new PdfReader(CorpusReadingTests.OptionsFor(entry) with { ThrowOnEncrypted = false }).Open(Corpus.PathOf(entry.File));
         new PdfValidator().Validate(document);
         var repaired = document.WasRepaired;
 
@@ -328,7 +328,7 @@ public class CorpusValidationTests
         // objects: the sections and entries past the loss, the rows written before the loss, are shifted (#372).
         var entry = Corpus.Get(file);
         var options = CorpusReadingTests.OptionsFor(entry) with { ThrowOnEncrypted = false };
-        using var document = PdfDocument.Open(Lose(Corpus.Read(file), lost), options);
+        using var document = new PdfReader(options).Open(Lose(Corpus.Read(file), lost));
 
         var report = new PdfValidator().Validate(document);
 
@@ -417,7 +417,7 @@ public class CorpusValidationTests
     private static PdfValidationReport Validate(CorpusDocument entry, int? capacity = null)
     {
         var options = CorpusReadingTests.OptionsFor(entry) with { ThrowOnEncrypted = false };
-        using var document = PdfDocument.Open(Corpus.PathOf(entry.File), options);
+        using var document = new PdfReader(options).Open(Corpus.PathOf(entry.File));
         return new PdfValidator(capacity is { } findings ? new PdfValidatorOptions { FindingCapacity = findings } : null).Validate(document);
     }
 

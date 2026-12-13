@@ -264,7 +264,7 @@ public class FlateChecksumRepairTests
     {
         // GovDocs1's DEA extract: object 29's data ends two bytes into its checksum, 8C 30, and the 84 bytes it decodes to
         // have the checksum 8C300F1A (#143).
-        using var document = PdfDocument.Open(Corpus.Read("vendor/opf-format-corpus/distiller3-dea-cfr-damaged.pdf"));
+        using var document = new PdfReader().Open(Corpus.Read("vendor/opf-format-corpus/distiller3-dea-cfr-damaged.pdf"));
         var stream = document.GetObject(new PdfObjectId(29)).AsStream().Required();
         var diagnostics = new PdfDiagnostics();
 
@@ -305,7 +305,7 @@ public class FlateChecksumRepairTests
     [MemberData(nameof(CommittedRepairs))]
     public void A_committed_stream_whose_line_endings_were_converted_is_repaired(string file, int number, int at, int encoded, int decoded)
     {
-        using var document = PdfDocument.Open(Corpus.Read(file));
+        using var document = new PdfReader().Open(Corpus.Read(file));
         var stream = document.GetObject(new PdfObjectId(number)).AsStream().Required();
         var diagnostics = new PdfDiagnostics();
 
@@ -332,7 +332,7 @@ public class FlateChecksumRepairTests
 
             try
             {
-                document = PdfDocument.Open(Corpus.Read(file));
+                document = new PdfReader().Open(Corpus.Read(file));
             }
             catch (PdfEncryptedException)
             {
@@ -404,7 +404,7 @@ public class FlateChecksumRepairTests
         // typeset.sh's ToUnicode CMap verifies once a line feed is read as a carriage return, two decoded bytes reading UCS
         // again; the Quartz ICC profile once the carriage return of a CR LF is dropped, at the size its header gives; and
         // XyVision's object 66 keeps three bytes of its checksum, its fourth merged into the end-of-line before endstream.
-        using var document = PdfDocument.Open(Corpus.Read(file));
+        using var document = new PdfReader().Open(Corpus.Read(file));
         var diagnostics = new PdfDiagnostics();
 
         var data = document.GetObject(new PdfObjectId(number)).AsStream().Required().Decode(diagnostics);

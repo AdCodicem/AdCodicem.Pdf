@@ -45,7 +45,7 @@ public class ClassificationRefereeTests(PythonRefereeContainer referee)
         Assert.SkipWhen(levels is null && expected.All(signature => signature.ModificationLevel is null), $"pyHanko cannot read the signatures of {file}");
         levels.Should().NotBeNull($"pyHanko reads {file}");
 
-        using var document = PdfDocument.Open(Corpus.PathOf(file), new PdfReaderOptions { ThrowOnEncrypted = false }, cancellationToken: token);
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnEncrypted = false }).Open(Corpus.PathOf(file), cancellationToken: token);
         var last = document.GetRevisions(cancellationToken: token).Revisions.Count - 1;
         var signatures = document.GetSignatures(cancellationToken: token);
 

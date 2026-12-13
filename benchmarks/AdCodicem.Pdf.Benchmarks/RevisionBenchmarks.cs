@@ -30,6 +30,8 @@ namespace AdCodicem.Pdf.Benchmarks;
 [MemoryDiagnoser]
 public class RevisionBenchmarks
 {
+    private static readonly PdfReader Reader = new();
+
     private const string EuDssSheet = "remote/eu-dss/excel365-nowina-25-signatures-dss-vri.pdf";
     private const string UnitedStatesCode = "remote/govinfo/us-code-2023-title42.pdf";
     private const string UpdatedJournal = "documents/stress/reportlab-journal-1000-pages.pdf";
@@ -113,12 +115,12 @@ public class RevisionBenchmarks
     }
 
     private PdfDocument OpenDocument() =>
-        _updated is { } bytes ? PdfDocument.Open(bytes) : PdfDocument.Open(Path.Combine(Corpus.Root, Document));
+        _updated is { } bytes ? Reader.Open(bytes) : Reader.Open(Path.Combine(Corpus.Root, Document));
 
     /// <summary>Gives the document at <paramref name="path"/> after an incremental update that sets its information dictionary.</summary>
     private static byte[] Update(string path)
     {
-        using var document = PdfDocument.Open(path);
+        using var document = Reader.Open(path);
         var info = new PdfDictionary();
         info.Set(PdfName.Get("Title"), new PdfString("Updated"u8.ToArray()));
         document.SetInfo(info);

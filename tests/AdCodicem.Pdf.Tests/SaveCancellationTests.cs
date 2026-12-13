@@ -75,7 +75,7 @@ public sealed class SaveCancellationTests
         // A stream copied in three pieces, and a thousand pages whose table is given to the stream a buffer at a time.
         foreach (var bytes in (byte[][])[Pieces(), Corpus.Read("documents/stress/reportlab-journal-1000-pages.pdf")])
         {
-            using var document = PdfDocument.Open(bytes);
+            using var document = new PdfReader().Open(bytes);
             var synchronous = new MemoryStream();
             var expected = document.Save(synchronous);
             using var output = new AsyncOnlyWriteStream(yields: true);
@@ -99,7 +99,7 @@ public sealed class SaveCancellationTests
     public async Task A_save_refuses_its_arguments_at_the_call_and_a_token_canceled_before_it_starts()
     {
         var bytes = CancellationTests.File("sound");
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         using var cancellation = new CancellationTokenSource();
         await cancellation.CancelAsync();
         var token = cancellation.Token;
@@ -132,7 +132,7 @@ public sealed class SaveCancellationTests
         {
             var target = Path.Combine(directory.FullName, "out.pdf");
             await File.WriteAllBytesAsync(target, "before"u8.ToArray(), TestContext.Current.CancellationToken);
-            using var document = PdfDocument.Open(Pieces());
+            using var document = new PdfReader().Open(Pieces());
             using var cancellation = new CancellationTokenSource();
 
             // Canceled as the copy of the stream's data reports its first piece: the temporary file holds part of the file.
@@ -181,13 +181,13 @@ public sealed class SaveCancellationTests
         {
             var expected = new MemoryStream();
 
-            using (var held = PdfDocument.Open(bytes))
+            using (var held = new PdfReader().Open(bytes))
             {
                 held.Save(expected, cancellationToken: TestContext.Current.CancellationToken);
             }
 
             // Read from the file, a stream's pieces are read from it rather than lent from memory.
-            using var document = PdfDocument.Open(path);
+            using var document = new PdfReader().Open(path);
             var reports = new ProgressRecorder();
             (await Save(document, new OperationMonitor(reports, default), async)).Should().Equal(expected.ToArray());
             reports.Reports.Where(report => report.Stage == PdfProgressStage.Copying).Should().HaveCount(4);
@@ -206,7 +206,7 @@ public sealed class SaveCancellationTests
 
         try
         {
-            using var document = PdfDocument.Open(path);
+            using var document = new PdfReader().Open(path);
             FluentActions.Invoking(() => document.SaveAsync(path)).Should().Throw<ArgumentException>().WithParameterName("path");
         }
         finally
@@ -221,7 +221,7 @@ public sealed class SaveCancellationTests
         var reports = new ProgressRecorder();
         int objects;
 
-        using (var document = PdfDocument.Open(CancellationTests.File("sound")))
+        using (var document = new PdfReader().Open(CancellationTests.File("sound")))
         {
             objects = document.Save(new MemoryStream(), progress: reports, cancellationToken: TestContext.Current.CancellationToken).ObjectsWritten;
         }
@@ -233,7 +233,7 @@ public sealed class SaveCancellationTests
         var pieces = new ProgressRecorder();
         PdfSaveResult result;
 
-        using (var document = PdfDocument.Open(bytes))
+        using (var document = new PdfReader().Open(bytes))
         {
             result = document.Save(new MemoryStream(), progress: pieces, cancellationToken: TestContext.Current.CancellationToken);
         }
@@ -255,7 +255,7 @@ public sealed class SaveCancellationTests
         var bytes = CancellationTests.File("misplaced");
         var reports = new ProgressRecorder();
 
-        using (var document = PdfDocument.Open(bytes))
+        using (var document = new PdfReader().Open(bytes))
         {
             document.Save(new MemoryStream(), progress: reports, cancellationToken: TestContext.Current.CancellationToken);
         }
@@ -271,7 +271,7 @@ public sealed class SaveCancellationTests
         var reports = new ProgressRecorder();
         PdfSaveResult result;
 
-        using (var document = PdfDocument.Open(Corpus.Read("documents/stress/reportlab-journal-1000-pages.pdf")))
+        using (var document = new PdfReader().Open(Corpus.Read("documents/stress/reportlab-journal-1000-pages.pdf")))
         {
             result = document.Save(new MemoryStream(), progress: reports, cancellationToken: TestContext.Current.CancellationToken);
         }
@@ -289,7 +289,7 @@ public sealed class SaveCancellationTests
     {
         using var cancellation = new CancellationTokenSource();
         var reports = new ProgressRecorder();
-        using var document = PdfDocument.Open(CancellationTests.File("updated"));
+        using var document = new PdfReader().Open(CancellationTests.File("updated"));
         document.Save(new MemoryStream(), progress: reports, cancellationToken: cancellation.Token);
         var count = reports.Count;
         cancellation.Cancel();
@@ -355,7 +355,7 @@ public sealed class SaveCancellationTests
     [Fact]
     public void Data_of_the_callers_is_asked_for_its_bytes_once_however_many_pieces_it_is_copied_in()
     {
-        using var document = PdfDocument.Open(CancellationTests.File("sound"));
+        using var document = new PdfReader().Open(CancellationTests.File("sound"));
         var data = new MadeEachTime(LongStreamLength);
         var catalog = document.Catalog!.Clone();
         catalog.Set(PdfName.Get("Extra"), document.AddObject(new PdfStream(new PdfDictionary(), data)));
@@ -368,7 +368,7 @@ public sealed class SaveCancellationTests
         data.Calls.Should().Be(1);
         reports.Reports.Where(report => report.Stage == PdfProgressStage.Copying).Select(report => report.Completed).Should().Equal(
             0, DocumentRewriter.CopyBufferLength, 2L * DocumentRewriter.CopyBufferLength, LongStreamLength);
-        using var saved = PdfDocument.Open(output.ToArray());
+        using var saved = new PdfReader().Open(output.ToArray());
         saved.Catalog!.GetStream(PdfName.Get("Extra"))!.GetRawBytes().Length.Should().Be(LongStreamLength);
     }
 
@@ -406,7 +406,7 @@ public sealed class SaveCancellationTests
             .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>")
             .WithObject(4, "<< /FT /Sig /V << /ByteRange [0 1 2 3] >> >>")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
 
@@ -421,7 +421,7 @@ public sealed class SaveCancellationTests
     public void A_save_counts_its_checks_once_it_ends()
     {
         // At least one as it starts, one as it starts writing, one for each of the three objects; the opening's count replaced.
-        using var document = PdfDocument.Open(CancellationTests.File("sound"));
+        using var document = new PdfReader().Open(CancellationTests.File("sound"));
         var opening = document.Reader.LastOperationChecks;
         document.Save(new MemoryStream(), cancellationToken: TestContext.Current.CancellationToken);
         document.Reader.LastOperationChecks.Should().BeGreaterThanOrEqualTo(5).And.NotBe(opening);
@@ -441,7 +441,7 @@ public sealed class SaveCancellationTests
         {
             var path = Path.Combine(directory.FullName, "doc.pdf");
             File.WriteAllBytes(path, CancellationTests.File("sound"));
-            using var document = PdfDocument.Open(path);
+            using var document = new PdfReader().Open(path);
 
             document.Save(Path.Combine(directory.FullName, "DOC.pdf"), cancellationToken: TestContext.Current.CancellationToken).ObjectsWritten.Should().Be(3);
             File.Exists(Path.Combine(directory.FullName, "DOC.pdf")).Should().BeTrue();
@@ -473,7 +473,7 @@ public sealed class SaveCancellationTests
             File.WriteAllBytes(path, CancellationTests.File("sound"));
             File.WriteAllBytes(other, "before"u8.ToArray());
             File.WriteAllBytes(sibling, "before"u8.ToArray());
-            using var document = PdfDocument.Open(path);
+            using var document = new PdfReader().Open(path);
 
             document.Save(other, cancellationToken: TestContext.Current.CancellationToken).ObjectsWritten.Should().Be(3);
             document.Save(sibling, cancellationToken: TestContext.Current.CancellationToken).ObjectsWritten.Should().Be(3);
@@ -589,7 +589,7 @@ public sealed class SaveCancellationTests
         try
         {
             var target = Path.Combine(directory.FullName, "out.pdf");
-            using var document = PdfDocument.Open(Pieces());
+            using var document = new PdfReader().Open(Pieces());
             using var cancellation = new CancellationTokenSource();
 
             // As the copy reports its first piece, the temporary file is unlinked under the open stream and a directory takes
@@ -642,7 +642,7 @@ public sealed class SaveCancellationTests
 
         try
         {
-            using var document = PdfDocument.Open(Pieces());
+            using var document = new PdfReader().Open(Pieces());
             using var cancellation = new CancellationTokenSource();
 
             // The directory moves away under the open temporary file and a file takes its name: deleting the temporary file
@@ -671,7 +671,7 @@ public sealed class SaveCancellationTests
 
     private static PdfDocument WithStream(PdfStreamData data)
     {
-        var document = PdfDocument.Open(CancellationTests.File("sound"));
+        var document = new PdfReader().Open(CancellationTests.File("sound"));
         var catalog = document.Catalog!.Clone();
         catalog.Set(PdfName.Get("Extra"), document.AddObject(new PdfStream(new PdfDictionary(), data)));
         document.SetObject(((PdfReference)document.Trailer.GetRaw(PdfName.Root)!).Id, catalog);
@@ -681,7 +681,7 @@ public sealed class SaveCancellationTests
     [Fact]
     public void A_save_canceled_as_a_long_stream_starts_copying_copies_its_first_piece_before_it_stops()
     {
-        using var document = PdfDocument.Open(Pieces());
+        using var document = new PdfReader().Open(Pieces());
         using var cancellation = new CancellationTokenSource();
         var canceling = new ProgressRecorder(cancellation: cancellation, cancelWhen: (_, report) => report.Stage == PdfProgressStage.Copying);
         var output = new MemoryStream();
@@ -727,7 +727,7 @@ public sealed class SaveCancellationTests
             document.Save(output, cancellationToken: TestContext.Current.CancellationToken);
         }
 
-        using (var saved = PdfDocument.Open(output.ToArray()))
+        using (var saved = new PdfReader().Open(output.ToArray()))
         {
             saved.Catalog!.GetStream(PdfName.Get("Extra"))!.GetRawBytes().Length.Should().Be(2_000_000);
         }
@@ -742,7 +742,7 @@ public sealed class SaveCancellationTests
     [Fact]
     public void A_disposed_document_refuses_a_path_after_the_path_s_own_refusals()
     {
-        var document = PdfDocument.Open(CancellationTests.File("sound"));
+        var document = new PdfReader().Open(CancellationTests.File("sound"));
         document.Dispose();
 
         FluentActions.Invoking(() => document.Save((string)null!)).Should().Throw<ArgumentNullException>();
@@ -808,26 +808,26 @@ public sealed class SaveCancellationTests
     {
         if (name == "pieces")
         {
-            return PdfDocument.Open(Pieces());
+            return new PdfReader().Open(Pieces());
         }
 
         if (name == "objstm")
         {
             // Read with a cross-reference stream: saved with one, and object streams (slice 4).
-            return PdfDocument.Open(Corpus.Read("documents/report/qpdf-objstm-report.pdf"));
+            return new PdfReader().Open(Corpus.Read("documents/report/qpdf-objstm-report.pdf"));
         }
 
         if (name == "journal")
         {
-            return PdfDocument.Open(Corpus.Read("documents/stress/reportlab-journal-1000-pages.pdf"));
+            return new PdfReader().Open(Corpus.Read("documents/stress/reportlab-journal-1000-pages.pdf"));
         }
 
         if (name != "edited")
         {
-            return PdfDocument.Open(CancellationTests.File(name));
+            return new PdfReader().Open(CancellationTests.File(name));
         }
 
-        var document = PdfDocument.Open(CancellationTests.File("updated"));
+        var document = new PdfReader().Open(CancellationTests.File("updated"));
         var info = new PdfDictionary();
         info.Set(PdfName.Get("Title"), PdfString.FromText("Edited"));
         document.SetInfo(info);

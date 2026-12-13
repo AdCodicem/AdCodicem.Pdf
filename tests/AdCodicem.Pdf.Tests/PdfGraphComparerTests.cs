@@ -126,6 +126,6 @@ public sealed class PdfGraphComparerTests
             builder.WithObject(number, body);
         }
 
-        return PdfDocument.Open(builder.BuildClassic(1, trailerEntries: trailerEntries));
+        return new PdfReader().Open(builder.BuildClassic(1, trailerEntries: trailerEntries));
     }
 }

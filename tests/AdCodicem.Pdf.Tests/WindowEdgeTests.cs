@@ -128,7 +128,7 @@ public class WindowEdgeTests
                 .BuildClassic(rootNumber: 1);
 
             using var source = new StrictCountingSource(bytes);
-            using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+            using var document = new PdfReader().Open(source, ownsSource: false);
             var beforeLoading = source.BytesRead;
 
             var stream = document.GetObject(new PdfObjectId(ObjectNumber)).AsStream().Required();
@@ -173,10 +173,9 @@ public class WindowEdgeTests
         var keywordEnd = PdfTemplate.OffsetOf(bytes, "stream" + endOfLine) + "stream".Length;
         var window = (int)(keywordEnd - header) + (endOfLine == "\r\n" ? 1 : 0);
 
-        using var whole = PdfDocument.Open(bytes);
-        using var guarded = PdfDocument.Open(
-            bytes,
-            PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxObjectLength = window } });
+        using var whole = new PdfReader().Open(bytes);
+        using var guarded = new PdfReader(PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxObjectLength = window } }).Open(
+            bytes);
 
         var expected = whole.GetObject(new PdfObjectId(4)).AsStream().Required().GetRawBytes().ToArray();
         guarded.GetObject(new PdfObjectId(4)).AsStream().Required().GetRawBytes().ToArray().Should().Equal(expected);
@@ -207,7 +206,7 @@ public class WindowEdgeTests
                 [6] = file.Object(6, "(six)"),
             };
             file.Table(7, rows, "/Size 7 /Root 1 0 R");
-            using var document = PdfDocument.Open(file.Bytes);
+            using var document = new PdfReader().Open(file.Bytes);
 
             var value = document.GetObject(new PdfObjectId(4));
 
@@ -248,7 +247,7 @@ public class WindowEdgeTests
                 [6] = file.Object(6, "(six)"),
             };
             file.Table(7, rows, "/Size 7 /Root 1 0 R");
-            using var document = PdfDocument.Open(file.Bytes);
+            using var document = new PdfReader().Open(file.Bytes);
 
             document.GetObject(new PdfObjectId(4));
 
@@ -282,9 +281,9 @@ public class WindowEdgeTests
         file.Table(8, rows, "/Size 8 /Root 1 0 R");
         var bytes = file.Bytes;
 
-        using var whole = PdfDocument.Open(bytes);
+        using var whole = new PdfReader().Open(bytes);
         using var source = new CutShortSource(bytes);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         source.CutAt((int)rows[6] + Window);
 
         whole.GetObject(new PdfObjectId(6));
@@ -305,7 +304,7 @@ public class WindowEdgeTests
             .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
             .WithObject(2, "<< /Type /Pages /Kids [] /Count 0 >>")
             .BuildClassic(rootNumber: 1);
-        using var document = PdfDocument.Open(new StrictCountingSource(bytes), options: null, ownsSource: true);
+        using var document = new PdfReader().Open(new StrictCountingSource(bytes), ownsSource: true);
         var provider = (IPdfStreamDataProvider)document.Reader;
 
         provider.TokenEndsAt(-1).Should().BeTrue();
@@ -328,9 +327,8 @@ public class WindowEdgeTests
         var header = Encoding.Latin1.GetString(bytes).LastIndexOf(" 0 obj", (int)dictionary, StringComparison.Ordinal) - 1;
         var keywordEnd = Encoding.Latin1.GetString(bytes).IndexOf("stream", (int)dictionary, StringComparison.Ordinal) + "stream".Length;
 
-        using var document = PdfDocument.Open(
-            bytes,
-            PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxTrailerLength = keywordEnd - header } });
+        using var document = new PdfReader(PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxTrailerLength = keywordEnd - header } }).Open(
+            bytes);
 
         document.Diagnostics.Should().BeEmpty();
         document.WasRepaired.Should().BeFalse();
@@ -359,9 +357,8 @@ public class WindowEdgeTests
         var bytes = file.Bytes;
         var keywordEnd = PdfTemplate.OffsetOf(bytes, "streamX") + "stream".Length;
 
-        using var document = PdfDocument.Open(
-            bytes,
-            PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxObjectLength = (int)(keywordEnd - rows[4]) + shift } });
+        using var document = new PdfReader(PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxObjectLength = (int)(keywordEnd - rows[4]) + shift } }).Open(
+            bytes);
 
         document.GetObject(new PdfObjectId(4)).Should().BeOfType<PdfDictionary>();
         document.Reader.IsCutAtLimit(4).Should().BeTrue();
@@ -388,10 +385,9 @@ public class WindowEdgeTests
         var header = Encoding.Latin1.GetString(built).LastIndexOf(" 0 obj", dictionary, StringComparison.Ordinal) - 1;
         byte[] bytes = [.. built[..keywordEnd], (byte)'X', .. built[keywordEnd..]];
 
-        using var whole = PdfDocument.Open(bytes);
-        using var document = PdfDocument.Open(
-            bytes,
-            PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxTrailerLength = keywordEnd - header + shift } });
+        using var whole = new PdfReader().Open(bytes);
+        using var document = new PdfReader(PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxTrailerLength = keywordEnd - header + shift } }).Open(
+            bytes);
 
         var section = document.Reader.Structure.Sections.Should().ContainSingle().Which;
         section.State.Should().Be(IO.XRef.XRefSectionState.Malformed);
@@ -425,7 +421,7 @@ public class WindowEdgeTests
         var trailerEnd = PdfTemplate.OffsetOf(bytes, "trailer\n") + "trailer".Length;
         var bound = shift > 1 ? shift : (int)(keywordEnd - trailerEnd) + shift;
 
-        using var document = PdfDocument.Open(bytes, PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxTrailerLength = bound } });
+        using var document = new PdfReader(PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxTrailerLength = bound } }).Open(bytes);
 
         document.Trailer.GetRaw(PdfName.Root).Should().BeOfType<PdfReference>().Which.Id.Should().Be(new PdfObjectId(1));
         document.Diagnostics.Should().BeEmpty();
@@ -440,7 +436,7 @@ public class WindowEdgeTests
         // once from the window that was too small and once from the one that was large enough.
         var body = "<< 12 /A 1 /Pad (" + new string('x', 2 * Window) + ") >>";
 
-        using var document = PdfDocument.Open(Document(body));
+        using var document = new PdfReader().Open(Document(body));
         var value = document.GetObject(new PdfObjectId(ObjectNumber)).AsDictionary().Required();
 
         value[PdfName.Get("Pad")].Should().BeOfType<PdfString>().Which.Length.Should().Be(2 * Window);
@@ -458,7 +454,7 @@ public class WindowEdgeTests
         var complete = Document("<< /Pad (" + new string('x', 3 * Window) + ") " + marker);
         var end = Encoding.Latin1.GetString(complete).IndexOf(marker, StringComparison.Ordinal) + "/Cut ".Length;
 
-        using var document = PdfDocument.Open(complete.AsMemory(0, end));
+        using var document = new PdfReader().Open(complete.AsMemory(0, end));
         var value = document.GetObject(new PdfObjectId(ObjectNumber)).AsDictionary().Required();
 
         value[PdfName.Get("Pad")].Should().BeOfType<PdfString>().Which.Length.Should().Be(3 * Window);
@@ -490,7 +486,7 @@ public class WindowEdgeTests
             .WithObject(6, Data.Length.ToString(CultureInfo.InvariantCulture))
             .BuildClassic(rootNumber: 1, offsetError: 3);
 
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var stream = document.GetObject(new PdfObjectId(ObjectNumber)).AsStream().Required();
 
         Encoding.ASCII.GetString(stream.GetRawBytes().Span).Should().Be(Data);
@@ -524,7 +520,7 @@ public class WindowEdgeTests
             }
 
             edges.Add(cut);
-            using var document = PdfDocument.Open(file.Bytes);
+            using var document = new PdfReader().Open(file.Bytes);
 
             if (document.WasRepaired || string.Join(";", document.Diagnostics.Select(d => d.Code)) != expected ||
                 document.Trailer.GetInteger(PdfName.Size) != file.Size ||
@@ -573,7 +569,7 @@ public class WindowEdgeTests
             .Append(Encoding.Latin1.GetString(rows.ToArray()))
             .Append(CultureInfo.InvariantCulture, $"\nendstream\nendobj\nstartxref\n{xref}\n%%EOF\n");
 
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text.ToString()));
+        using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(text.ToString()));
 
         document.WasRepaired.Should().BeFalse();
         document.Catalog.Required().IsOfType(PdfName.Catalog).Should().BeTrue();
@@ -596,7 +592,7 @@ public class WindowEdgeTests
             .Append(Encoding.Latin1.GetString(rows))
             .Append(CultureInfo.InvariantCulture, $"\nendstream\nendobj\nstartxref\n{xref}\n%%EOF\n");
 
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text.ToString()));
+        using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(text.ToString()));
 
         document.WasRepaired.Should().BeFalse();
         document.Trailer.GetInteger(PdfName.Size).Should().Be(4);
@@ -616,7 +612,7 @@ public class WindowEdgeTests
         for (var shortOfEdge = -2; shortOfEdge <= 10; shortOfEdge++)
         {
             var filler = Window - header.Length - Before.Length - ") 1 2 3\n".Length - shortOfEdge;
-            using var document = PdfDocument.Open(Document(Before + new string('x', filler) + After));
+            using var document = new PdfReader().Open(Document(Before + new string('x', filler) + After));
 
             var read = document.GetObject(new PdfObjectId(ObjectNumber));
             var reports = string.Join(" | ", document.Diagnostics.Select(entry => entry.Message));
@@ -671,8 +667,8 @@ public class WindowEdgeTests
         file.Raw(header + "\n%" + new string('c', Window) + "\nstream\nabc\nendstream\nendobj\n");
         file.Table(7, rows, "/Size 7 /Root 1 0 R");
         var limits = PdfReaderLimits.Default;
-        using var document = PdfDocument.Open(
-            file.Bytes, new PdfReaderOptions { Limits = guard > 0 ? limits with { MaxObjectLength = guard } : limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = guard > 0 ? limits with { MaxObjectLength = guard } : limits }).Open(
+            file.Bytes);
 
         // A row's lexing may meet a comment that runs on to the window's edge: it must end there, within a time.
         var read = await Task.Run(() => document.GetObject(new PdfObjectId(ObjectNumber)), TestContext.Current.CancellationToken);
@@ -701,7 +697,7 @@ public class WindowEdgeTests
         rows[ObjectNumber] = file.Position;
         file.Raw("9 0 obj << >>\n%" + new string('c', Window) + "\nstream\nabc\nendstream\nendobj\n");
         file.Table(10, rows, "/Size 10 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.GetObject(new PdfObjectId(ObjectNumber)).Should().BeOfType<PdfStream>();
     }
@@ -745,8 +741,8 @@ public class WindowEdgeTests
         file.Raw((opening switch { "(" => ")", "[" => "]", _ => "\nstream\nabc\nendstream" }) + "\nendobj\n");
         file.Table(100 + lines, rows, string.Create(CultureInfo.InvariantCulture, $"/Size {100 + lines} /Root 1 0 R"));
         var limits = PdfReaderLimits.Default;
-        using var document = PdfDocument.Open(
-            file.Bytes, new PdfReaderOptions { Limits = guard > 0 ? limits with { MaxObjectLength = guard } : limits });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = guard > 0 ? limits with { MaxObjectLength = guard } : limits }).Open(
+            file.Bytes);
 
         var read = document.GetObject(new PdfObjectId(ObjectNumber));
         var reports = document.Diagnostics.Select(entry => entry.Code + ": " + entry.Message).ToList();
@@ -807,7 +803,7 @@ public class WindowEdgeTests
         }
 
         file.Table(201, rows, "/Size 201 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         if (rebuildFirst)
         {
@@ -854,7 +850,7 @@ public class WindowEdgeTests
 
         file.Raw(new string('x', 4096) + ")\nendobj\n");
         file.Table(100 + lines, rows, string.Create(CultureInfo.InvariantCulture, $"/Size {100 + lines} /Root 1 0 R"));
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         var read = document.GetObject(new PdfObjectId(ObjectNumber)).Should().BeOfType<PdfString>().Subject;
 
@@ -888,8 +884,8 @@ public class WindowEdgeTests
 
         file.Raw("\nobj (five)\nendobj\n");
         file.Table(100 + lines, rows, string.Create(CultureInfo.InvariantCulture, $"/Size {100 + lines} /Root 1 0 R"));
-        using var settled = PdfDocument.Open(file.Bytes);
-        using var loaded = PdfDocument.Open(file.Bytes);
+        using var settled = new PdfReader().Open(file.Bytes);
+        using var loaded = new PdfReader().Open(file.Bytes);
 
         settled.Reader.SettleIndex();
         settled.WasRepaired.Should().Be(rebuilds);
@@ -975,8 +971,8 @@ public class WindowEdgeTests
 
         file.Table(300, rows, "/Size 300 /Root 1 0 R");
         var guard = shape == "obj ending the largest window" ? (int)(objEnd - place) : PdfReaderLimits.Default.MaxObjectLength;
-        using var document = PdfDocument.Open(
-            file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = guard } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = guard } }).Open(
+            file.Bytes);
         document.Reader.ChainIndex!.TryGet(ObjectNumber, out var entry).Should().BeTrue();
 
         document.Reader.PlaceHeader(ObjectNumber, entry, new HeaderReading(document.Reader.HeaderReadingAllowance)).Place.Should().Be(
@@ -1015,7 +1011,7 @@ public class WindowEdgeTests
         rows[99] = file.Position - 1;
         file.Raw(" (five)\nendobj\n");
         file.Table(200, rows, "/Size 200 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.GetObject(new PdfObjectId(ObjectNumber)).AsText().Should().Be("five");
         document.WasRepaired.Should().BeFalse();
@@ -1051,8 +1047,8 @@ public class WindowEdgeTests
 
         file.Raw("\nobj (five)\nendobj\n");
         file.Table(190, rows, "/Size 190 /Root 1 0 R");
-        using var document = PdfDocument.Open(
-            file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 12_000 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 12_000 } }).Open(
+            file.Bytes);
 
         document.GetObject(new PdfObjectId(ObjectNumber)).AsText().Should().Be("near");
         document.Reader.ChainIndex!.TryGet(ObjectNumber, out var entry).Should().BeTrue();
@@ -1085,8 +1081,8 @@ public class WindowEdgeTests
 
         file.Raw("3 0 obj (three)\nendobj\n");
         file.Table(5, rows, "/Size 5 /Root 1 0 R");
-        using var document = PdfDocument.Open(
-            file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } }).Open(
+            file.Bytes);
 
         document.GetObject(new PdfObjectId(3));
         var reported = document.Diagnostics.Select(entry => entry.Code).ToList();
@@ -1116,9 +1112,8 @@ public class WindowEdgeTests
         rows[4] = (1, place, 0);
         var header = new string('0', Guard - 1) + "9 0\n%" + new string('z', 70_000) + "\nobj";
         file.CrossReferenceStream(9, 10, rows, "/Root 1 0 R", header: header);
-        using var document = PdfDocument.Open(
-            file.Bytes,
-            new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = Guard, MaxTrailerLength = 1024 * 1024 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = Guard, MaxTrailerLength = 1024 * 1024 } }).Open(
+            file.Bytes);
         document.Reader.ChainIndex!.TryGet(4, out var entry).Should().BeTrue();
 
         var placement = document.Reader.PlaceHeader(4, entry, new HeaderReading(document.Reader.HeaderReadingAllowance));
@@ -1138,8 +1133,8 @@ public class WindowEdgeTests
         const int Signs = 70_000;
         var (file, oldest, stream, newest) = HybridFiles.NamingTheUpdatesStreamAtOrInsideItsNumber(
             0, "the oldest table", catalogInStream: true, new string('+', Signs) + "13 0 obj", prevFrom: Signs + 511);
-        using var document = PdfDocument.Open(
-            file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 1024 * 1024 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 1024 * 1024 } }).Open(
+            file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
@@ -1176,8 +1171,8 @@ public class WindowEdgeTests
 
         file.Raw("3 0 obj (three)\nendobj\n");
         file.Table(9, rows, "/Size 9 /Root 1 0 R");
-        using var document = PdfDocument.Open(
-            file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } }).Open(
+            file.Bytes);
 
         document.GetObject(new PdfObjectId(first));
         document.GetObject(new PdfObjectId(second));
@@ -1221,7 +1216,7 @@ public class WindowEdgeTests
 
         file.Raw("\nobj (five)\nendobj\n");
         file.Table(100 + lines, rows, string.Create(CultureInfo.InvariantCulture, $"/Size {100 + lines} /Root 1 0 R"));
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.GetObject(new PdfObjectId(ObjectNumber)).AsText().Should().Be(read);
     }
@@ -1243,8 +1238,8 @@ public class WindowEdgeTests
         rows[4] = file.Position;
         file.Raw("9 0" + string.Concat(Enumerable.Repeat("\n%" + new string('y', 250), 160)) + "\nobj (nine)\nendobj\n");
         file.Table(10, rows, "/Size 10 /Root 1 0 R");
-        using var document = PdfDocument.Open(
-            file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 32 * 1024 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 32 * 1024 } }).Open(
+            file.Bytes);
 
         document.GetObject(new PdfObjectId(4)).AsText().Should().Be("four");
         document.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCodes.LimitObject);
@@ -1270,8 +1265,8 @@ public class WindowEdgeTests
         file.Raw(string.Concat(Enumerable.Repeat("\n%" + new string('y', 250), 80)) + "\n9 0 obj (nine)\nendobj\n");
         file.Padding(8, 40_000);
         file.Table(10, rows, "/Size 10 /Root 1 0 R");
-        using var document = PdfDocument.Open(
-            file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 32 * 1024 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 32 * 1024 } }).Open(
+            file.Bytes);
 
         document.GetObject(new PdfObjectId(4)).AsText().Should().Be("four");
         document.GetObject(new PdfObjectId(9)).AsText().Should().Be("nine");
@@ -1304,8 +1299,8 @@ public class WindowEdgeTests
         file.Raw(run + "\nobj (nine)\nendobj\n");
         rows[9] = at;
         file.Table(140, rows, string.Create(CultureInfo.InvariantCulture, $"/Size 140 /Root 1 0 R {link} {at}"));
-        using var document = PdfDocument.Open(
-            file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 4096 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 4096 } }).Open(
+            file.Bytes);
 
         document.GetObject(new PdfObjectId(9)).AsText().Should().Be("nine");
     }
@@ -1347,8 +1342,8 @@ public class WindowEdgeTests
         rows[4] = at;
         rows[5] = at;
         file.Table(20 + PdfFileReader.MaxPlacedHeadersInValue + 1, rows, string.Create(CultureInfo.InvariantCulture, $"/Size {20 + PdfFileReader.MaxPlacedHeadersInValue + 1} /Root 1 0 R"));
-        using var document = PdfDocument.Open(
-            file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = guard }, ThrowOnLimit = true });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = guard }, ThrowOnLimit = true }).Open(
+            file.Bytes);
 
         foreach (var number in new[] { 5, 4, 5 })
         {
@@ -1388,7 +1383,7 @@ public class WindowEdgeTests
 
         file.Raw(string.Concat(Enumerable.Repeat("\n%" + new string('z', 250), 320)) + "\nobj (five)\nendobj\n");
         file.Table(300, rows, "/Size 300 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes, PdfReaderOptions.Default with { ObjectCacheCapacity = 64 });
+        using var document = new PdfReader(PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }).Open(file.Bytes);
 
         document.GetObject(new PdfObjectId(ObjectNumber)).AsText().Should().Be("five");
 
@@ -1433,7 +1428,7 @@ public class WindowEdgeTests
         file.Raw(text.ToString());
         file.Padding(8, 20_000);
         file.Table(301, rows, "/Size 301 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         Wide.Length.Should().Be(63);
         (rows[300] - objectAt).Should().Be(PdfFileReader.InitialObjectWindow - 63);
@@ -1477,7 +1472,7 @@ public class WindowEdgeTests
         file.Raw(text.ToString());
         file.Padding(8, 20_000);
         file.Table(301, rows, "/Size 301 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.GetObject(new PdfObjectId(ObjectNumber)).AsArray().Required().Count.Should().Be(3 + PdfFileReader.MaxPlacedHeadersInValue);
         document.WasRepaired.Should().BeTrue();
@@ -1515,7 +1510,7 @@ public class WindowEdgeTests
         text.Append("\n5 0 obj\n<< /Rebuilt true >>\nendobj\n").Append('y', 2 * PdfFileReader.InitialObjectWindow).Append('\n');
         file.Raw(text.ToString());
         file.Table(200, rows, "/Size 200 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.GetObject(new PdfObjectId(3)).Should().BeSameAs(PdfNull.Instance);
         document.WasRepaired.Should().BeTrue();
@@ -1554,7 +1549,7 @@ public class WindowEdgeTests
         file.Raw("garbage garbage\n");
         file.Padding(8, 20_000);
         file.Table(200, rows, "/Size 200 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.GetObject(new PdfObjectId(3)).Should().BeSameAs(PdfNull.Instance);
         document.WasRepaired.Should().BeTrue();
@@ -1594,7 +1589,7 @@ public class WindowEdgeTests
 
         file.Table(11 + past, rows, string.Create(CultureInfo.InvariantCulture, $"/Size {11 + past} /Root 1 0 R /Prev {sectionAt}"));
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 1024 * 1024 } };
-        using var document = PdfDocument.Open(file.Bytes, options);
+        using var document = new PdfReader(options).Open(file.Bytes);
 
         string.Join(";", document.Diagnostics.Select(d => d.Code)).Should().Be(reported);
     }
@@ -1659,7 +1654,7 @@ public class WindowEdgeTests
         var firstRow = rows[100];
         using var source = new ShortCountSource(
             bytes, (offset, held) => shape.StartsWith("a read", StringComparison.Ordinal) && offset == objectAt && held == firstRow - objectAt ? held - 5 : held);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
 
         var read = document.GetObject(new PdfObjectId(ObjectNumber));
         var truncated = document.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCodes.SyntaxTruncatedObject).Select(entry => entry.Message).ToList();
@@ -1724,7 +1719,7 @@ public class WindowEdgeTests
 
         file.Raw(new string('x', 2 * Window) + "\nendobj\n");
         file.Table(140, rows, "/Size 140 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         // Each row's lexing meets a comment past the last one the lexing before it met: it must go on past it, within a time.
         var read = await Task.Run(() => document.GetObject(new PdfObjectId(ObjectNumber)), TestContext.Current.CancellationToken);
@@ -1791,7 +1786,7 @@ public class WindowEdgeTests
         var inString = line.StartsWith('(');
         file.Raw((inString ? "" : "\n") + word + new string('x', 2 * Window) + (inString ? ")" : "") + "\nendobj\n");
         file.Table(110, rows, "/Size 110 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         var read = document.GetObject(new PdfObjectId(ObjectNumber));
 
@@ -1826,7 +1821,7 @@ public class WindowEdgeTests
         var thirdAt = file.Position;
         file.Raw(third + new string('x', 2 * Window) + ")\nendobj\n");
         file.Table(110, rows, "/Size 110 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         var read = document.GetObject(new PdfObjectId(ObjectNumber));
 
@@ -1857,7 +1852,7 @@ public class WindowEdgeTests
         rows[6] = file.Position + 2;
         file.Raw("6 0 obj << >>\n%" + new string('c', Window) + "\nstream\nabc\nendstream\nendobj\n");
         file.Table(7, rows, "/Size 7 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         var six = document.GetObject(new PdfObjectId(6));
         var read = document.GetObject(new PdfObjectId(ObjectNumber));
@@ -1891,7 +1886,7 @@ public class WindowEdgeTests
         rows[8] = file.Position + (Window / 2);
         file.Raw(new string('c', Window) + "\nstream\nabc\nendstream\nendobj\n");
         file.Table(10, rows, "/Size 10 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.GetObject(new PdfObjectId(8)).Should().BeSameAs(PdfNull.Instance);
         var read = document.GetObject(new PdfObjectId(ObjectNumber));
@@ -1955,7 +1950,7 @@ public class WindowEdgeTests
         Write(string.Create(CultureInfo.InvariantCulture, $"10 0 obj\n<< /Type /XRef /Size 11 /W [1 4 2] /Root 1 0 R /Length {rows.Length} >>\nstream\n"));
         output.Write(rows);
         Write(string.Create(CultureInfo.InvariantCulture, $"\nendstream\nendobj\nstartxref\n{xref}\n%%EOF\n"));
-        using var document = PdfDocument.Open(output.ToArray());
+        using var document = new PdfReader().Open(output.ToArray());
 
         document.GetObject(new PdfObjectId(9)).Should().BeSameAs(PdfNull.Instance);
         document.Reader.ChainIndex!.TryGet(6, out var chained).Should().BeTrue();
@@ -1992,8 +1987,8 @@ public class WindowEdgeTests
         var newest = text.Length;
         text.Append(CultureInfo.InvariantCulture, $"xref\n0 1\n0000000000 65535 f \n6 1\n{six:D10} 00000 n \n")
             .Append(CultureInfo.InvariantCulture, $"trailer\n<< /Size 7 /Root 1 0 R /Prev {middle} >>\nstartxref\n{newest}\n%%EOF\n");
-        using var document = PdfDocument.Open(
-            Encoding.Latin1.GetBytes(text.ToString()), new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 1024 * 1024 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 1024 * 1024 } }).Open(
+            Encoding.Latin1.GetBytes(text.ToString()));
 
         document.WasRepaired.Should().BeFalse();
         document.Diagnostics.Should().BeEmpty();
@@ -2013,7 +2008,7 @@ public class WindowEdgeTests
         var read = await Task.Run(
             () =>
             {
-                using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text));
+                using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(text));
                 return (document.WasRepaired, document.GetObject(new PdfObjectId(ObjectNumber)) is PdfStream);
             },
             TestContext.Current.CancellationToken);
@@ -2060,7 +2055,7 @@ public class WindowEdgeTests
 
         var size = chain == "does not number it" ? ObjectNumber : 7;
         file.Table(size, rows, string.Create(CultureInfo.InvariantCulture, $"/Size {size} /Root 1 0 R"));
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.GetObject(new PdfObjectId(4)).Should().BeSameAs(PdfNull.Instance);
         var read = document.GetObject(new PdfObjectId(ObjectNumber));
@@ -2109,7 +2104,7 @@ public class WindowEdgeTests
 
         rows[3] = file.Object(3, "(three)");
         file.Table(1000, rows, "/Size 1000 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         foreach (var number in rowsInHeaderGap ? [10, 11, 40] : new[] { 10 })
         {
@@ -2147,7 +2142,7 @@ public class WindowEdgeTests
             new string('a', length) + After + "7777777777\n");
         rows[6] = file.Object(6, "(six)");
         file.Table(7, rows, "/Size 7 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.GetObject(new PdfObjectId(4)).AsStream().Required().RawLength.Should().Be(length);
         document.Reader.IsEndObjMissing(4, out _).Should().BeTrue();
@@ -2187,7 +2182,7 @@ public class WindowEdgeTests
         file.Raw(Before + new string('a', length) + "\nendobj\n% c\n7 0 obj\n(stray)\nendobj\n");
         rows[6] = file.Object(6, "(six)");
         file.Table(7, rows, "/Size 7 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.GetObject(new PdfObjectId(4)).AsStream().Required().RawLength.Should().Be(length);
         document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.StreamTruncated)
@@ -2215,7 +2210,7 @@ public class WindowEdgeTests
         file.Raw(Before + new string('a', length) + "endobj\n% c\n7 0 obj\n(stray)\nendobj\n");
         rows[6] = file.Object(6, "(six)");
         file.Table(7, rows, "/Size 7 /Root 1 0 R");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = new PdfReader().Open(file.Bytes);
 
         document.GetObject(new PdfObjectId(4)).AsStream().Required().RawLength.Should().Be(3);
         document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.StreamLengthInvalid)
@@ -2530,7 +2525,7 @@ public class WindowEdgeTests
             .Append(CultureInfo.InvariantCulture, $"{catalog:D10} 00000 n\r\n{pages:D10} 00000 n\r\n{padded:D10} 00000 n\r\n")
             .Append(CultureInfo.InvariantCulture, $"trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n");
 
-        using var document = PdfDocument.Open(Encoding.ASCII.GetBytes(text.ToString()));
+        using var document = new PdfReader().Open(Encoding.ASCII.GetBytes(text.ToString()));
 
         document.GetObject(new PdfObjectId(3)).Should().BeOfType<PdfString>();
         document.WasRepaired.Should().BeFalse();
@@ -2550,7 +2545,7 @@ public class WindowEdgeTests
             "3 0 obj << /Length 20000 >>\nstream\n" + new string('d', 20000) + "\nendstream\nendobj\n");
         var dataStart = Encoding.ASCII.GetString(complete).IndexOf("stream\n", StringComparison.Ordinal) + "stream\n".Length;
 
-        using var document = PdfDocument.Open(complete.AsMemory(0, dataStart + kept));
+        using var document = new PdfReader().Open(complete.AsMemory(0, dataStart + kept));
         var stream = document.GetObject(new PdfObjectId(3)).AsStream().Required();
 
         stream.GetRawBytes().Length.Should().Be(kept);
@@ -2569,7 +2564,7 @@ public class WindowEdgeTests
             .WithObject(6, "(" + new string('p', 3 * Window) + ")")
             .BuildClassic(rootNumber: 1);
 
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var stream = document.GetObject(new PdfObjectId(ObjectNumber)).AsStream().Required();
 
         Encoding.ASCII.GetString(stream.GetRawBytes().Span).Should().Be("short");
@@ -2587,7 +2582,7 @@ public class WindowEdgeTests
             "2 0 obj << /Type /Pages /Kids [] /Count 0 >> endobj\n" +
             "3 0 obj << /Length 5 >> stream\nhello\nendst");
 
-        using var document = PdfDocument.Open(new StrictCountingSource(bytes), options: null, ownsSource: true);
+        using var document = new PdfReader().Open(new StrictCountingSource(bytes), ownsSource: true);
         var stream = document.GetObject(new PdfObjectId(3)).AsStream().Required();
 
         Encoding.ASCII.GetString(stream.GetRawBytes().Span).Should().Be("hello");
@@ -2606,7 +2601,7 @@ public class WindowEdgeTests
         var expected = Canonical(new PdfObjectParser(Encoding.Latin1.GetBytes(body), diagnostics: whole).ParseObject());
 
         // Through a source that refuses any read past its end, which is all the reader may ever ask for.
-        using var document = PdfDocument.Open(new StrictCountingSource(Document(body)), options: null, ownsSource: true);
+        using var document = new PdfReader().Open(new StrictCountingSource(Document(body)), ownsSource: true);
         var actual = Canonical(document.GetObject(new PdfObjectId(ObjectNumber)));
 
         if (actual != expected)
@@ -2648,7 +2643,7 @@ public class WindowEdgeTests
     private static (int Length, string Diagnostic, bool EndObjMissing, bool RuleFires) HeaderEnding(
         PdfFileSource source, PdfReaderOptions options, bool placed = false)
     {
-        using var document = PdfDocument.Open(source, options, ownsSource: true);
+        using var document = new PdfReader(options).Open(source, ownsSource: true);
 
         var length = document.GetObject(new PdfObjectId(ObjectNumber)).AsStream().Required().RawLength;
         var reported = document.Diagnostics.Single(d => d.Code is PdfDiagnosticCodes.StreamTruncated or PdfDiagnosticCodes.StreamLengthInvalid);
@@ -2871,7 +2866,7 @@ public class WindowEdgeTests
         for (var start = (1024 * 1024) - 80 - header.Length; start < 1024 * 1024; start += 3)
         {
             var file = Build(header, text, start - offset + 2);
-            using var document = PdfDocument.Open(file);
+            using var document = new PdfReader().Open(file);
 
             document.WasRepaired.Should().BeTrue();
             document.GetObject(new PdfObjectId(4)).AsText().Should().Be("real four", $"the header starts at {start}");
@@ -2919,7 +2914,7 @@ public class WindowEdgeTests
 
         static string Read(byte[] file)
         {
-            using var document = PdfDocument.Open(file);
+            using var document = new PdfReader().Open(file);
             document.WasRepaired.Should().BeTrue();
             return $"{document.GetObject(new PdfObjectId(4))} {document.GetObject(new PdfObjectId(5))}";
         }
@@ -2950,7 +2945,7 @@ public class WindowEdgeTests
         for (var start = (1024 * 1024) - 160; start < (1024 * 1024) - 40; start++)
         {
             var file = Build(line, start - offset + 2);
-            using var document = PdfDocument.Open(file);
+            using var document = new PdfReader().Open(file);
 
             document.WasRepaired.Should().BeTrue();
             document.GetObject(new PdfObjectId(4)).AsText().Should().Be(text, $"the line starts at {start}");
@@ -2996,7 +2991,7 @@ public class WindowEdgeTests
         text.Append('\n').Append(' ', 4_000_000 - text.Length - Tail.Length - 1).Append(Tail);
         var file = Encoding.Latin1.GetBytes(text.ToString());
 
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         (file.AsSpan().IndexOf("6 0 obj 2"u8) < 1024 * 1024).Should().Be(padding == 784_056, "object 6 lies in the first piece at the shorter padding");
         document.WasRepaired.Should().BeTrue();
@@ -3028,7 +3023,7 @@ public class WindowEdgeTests
         for (var start = (1024 * 1024) - 80 - header.Length; start < 1024 * 1024; start += 3)
         {
             var file = Build(header, start - offset + 2);
-            using var document = PdfDocument.Open(file);
+            using var document = new PdfReader().Open(file);
 
             document.WasRepaired.Should().BeTrue();
             document.GetObject(new PdfObjectId(3)).AsText().Should().Be(three, $"the header starts at {start}");
@@ -3065,7 +3060,7 @@ public class WindowEdgeTests
         file.Raw(new string(' ', 5000) + "5\n0 obj\n(five)\nendobj\ntrailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n");
         var bytes = file.Bytes;
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 4096 } };
-        using var document = PdfDocument.Open(bytes, options);
+        using var document = new PdfReader(options).Open(bytes);
 
         (bytes.AsSpan().IndexOf("5\n0 obj"u8) > 1024 * 1024).Should().Be(acrossThePieceStart, "the header lies past the first piece only then");
         document.WasRepaired.Should().BeTrue();
@@ -3093,7 +3088,7 @@ public class WindowEdgeTests
         var at = file.AsSpan().IndexOf(Encoding.Latin1.GetBytes(Header));
         using var source = new ShortCountSource(
             file, (read, held) => shortRead && read == at - PdfFileReader.EndStreamSearchChunk - 1 ? held / 2 : held);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
 
         (source.ShortReads > 0).Should().Be(shortRead);
         document.WasRepaired.Should().BeTrue();
@@ -3115,7 +3110,7 @@ public class WindowEdgeTests
         var file = Encoding.Latin1.GetBytes(
             "\n3 % trailer\n0 obj\n(three)\nendobj\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
             + "2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\ntrailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n");
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
 
         document.WasRepaired.Should().BeTrue();
         document.GetObject(new PdfObjectId(3)).AsText().Should().Be("three");
@@ -3133,7 +3128,7 @@ public class WindowEdgeTests
             + "2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\ntrailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n");
         var at = file.AsSpan().IndexOf("3 % trailer"u8);
         using var source = new ShortCountSource(file, (read, held) => read == 0 && held == at ? held / 2 : held);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
 
         at.Should().Be(PdfFileReader.EndStreamSearchChunk + 1);
         document.WasRepaired.Should().BeTrue();
@@ -3161,7 +3156,7 @@ public class WindowEdgeTests
         rows[3] = at;
         file.Table(4, rows, "/Size 4 /Root 1 0 R");
         using var source = new FailingAtSource(file.Bytes);
-        using var document = PdfDocument.Open(source, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 65536 } }, ownsSource: false);
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 65536 } }).Open(source, ownsSource: false);
         document.GetObject(new PdfObjectId(3)).Should().BeOfType<PdfString>().Which.ToText().Should().Be("three");
         document.Reader.ChainIndex!.TryGet(3, out var entry).Should().BeTrue();
 

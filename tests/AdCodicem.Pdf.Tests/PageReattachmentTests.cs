@@ -25,7 +25,7 @@ public sealed class PageReattachmentTests
     [Fact]
     public void The_document_reads_the_pages_attached_and_their_root_as_the_save_writes_them()
     {
-        using var document = PdfDocument.Open(Orphans());
+        using var document = new PdfReader().Open(Orphans());
 
         Attach(document);
 
@@ -65,7 +65,7 @@ public sealed class PageReattachmentTests
     public void The_document_reads_an_array_of_content_streams_a_page_attached_names_as_the_save_writes_it()
     {
         // Orphan 5 names array 10, an object of its own, which lists object 11, which the file lacks, then stream 9 (#859).
-        using var document = PdfDocument.Open(new TestPdfBuilder()
+        using var document = new PdfReader().Open(new TestPdfBuilder()
             .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
             .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 7 /MediaBox [0 0 200 200] >>")
             .WithObject(3, "<< /Type /Page /Parent 2 0 R /Resources << >> >>")
@@ -92,13 +92,13 @@ public sealed class PageReattachmentTests
     [MemberData(nameof(SaveModes))]
     public void Each_save_writes_the_pages_attached_under_the_root_with_what_they_inherited(PdfSaveMode mode)
     {
-        using var document = PdfDocument.Open(Orphans());
+        using var document = new PdfReader().Open(Orphans());
         Attach(document);
         var output = new MemoryStream();
 
         _ = document.Save(output, new PdfSaveOptions { Mode = mode }, cancellationToken: Token);
 
-        using var saved = PdfDocument.Open(output.ToArray());
+        using var saved = new PdfReader().Open(output.ToArray());
         var walk = PageTreeWalk.Run(saved);
         walk.PageCount.Should().Be(4);
         var pages = Enumerable.Range(1, 3).Select(index => saved.GetObject(walk.PageIndexes.Single(entry => entry.Value == index).Key).AsDictionary()!).ToList();
@@ -110,7 +110,7 @@ public sealed class PageReattachmentTests
     [MemberData(nameof(SaveModes))]
     public void An_edit_recorded_over_a_page_attached_is_what_the_save_writes(PdfSaveMode mode)
     {
-        using var document = PdfDocument.Open(Orphans());
+        using var document = new PdfReader().Open(Orphans());
         Attach(document);
         var edited = document.GetObject(new PdfObjectId(5, 0)).AsDictionary()!;
         edited.Set(PdfName.Get("Edited"), PdfBoolean.True);
@@ -120,7 +120,7 @@ public sealed class PageReattachmentTests
         document.GetObject(5).Should().BeSameAs(edited);
         _ = document.Save(output, new PdfSaveOptions { Mode = mode }, cancellationToken: Token);
 
-        using var saved = PdfDocument.Open(output.ToArray());
+        using var saved = new PdfReader().Open(output.ToArray());
         var walk = PageTreeWalk.Run(saved);
         walk.PageCount.Should().Be(4);
         saved.GetObject(walk.PageIndexes.Single(entry => entry.Value == 1).Key).AsDictionary()!.GetBoolean(PdfName.Get("Edited"), defaultValue: false).Should().BeTrue();
@@ -130,7 +130,7 @@ public sealed class PageReattachmentTests
     [MemberData(nameof(SaveModes))]
     public void An_edit_that_takes_from_a_page_attached_what_the_repair_gave_it_is_written_as_recorded(PdfSaveMode mode)
     {
-        using var document = PdfDocument.Open(Orphans());
+        using var document = new PdfReader().Open(Orphans());
         Attach(document);
         var edited = document.GetObject(new PdfObjectId(5, 0)).AsDictionary()!;
         _ = edited.Remove(PdfName.Parent);
@@ -139,7 +139,7 @@ public sealed class PageReattachmentTests
 
         _ = document.Save(output, new PdfSaveOptions { Mode = mode }, cancellationToken: Token);
 
-        using var saved = PdfDocument.Open(output.ToArray());
+        using var saved = new PdfReader().Open(output.ToArray());
         var root = saved.GetObject(((PdfReference)saved.Catalog!.GetRaw(PdfName.Pages)!).Id).AsDictionary()!;
         var page = saved.GetObject(((PdfReference)root.GetArray(PdfName.Kids)![1]).Id).AsDictionary()!;
         page.ContainsKey(PdfName.Parent).Should().BeFalse("the save writes the edit, not the page as the repair attached it");
@@ -158,13 +158,13 @@ public sealed class PageReattachmentTests
             .WithObject(4, "<< /Type /Pages /Kids [] /Count 0 /Rotate 90 >>")
             .WithObject(5, "<< /Type /Page /Parent 4 0 R /Resources << >> >>")
             .BuildClassic(1, offsetError: 7, trailerEntries: Id);
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         var repairer = new PdfRepairer();
         var output = new MemoryStream();
 
         _ = repairer.Apply(repairer.Analyze(document, cancellationToken: Token), output, cancellationToken: Token);
 
-        using var saved = PdfDocument.Open(output.ToArray());
+        using var saved = new PdfReader().Open(output.ToArray());
         var walk = PageTreeWalk.Run(saved);
         walk.PageCount.Should().Be(2);
         saved.GetObject(walk.PageIndexes.Single(entry => entry.Value == 1).Key).AsDictionary()!.GetInteger(PdfName.Rotate).Should().Be(90);
@@ -181,7 +181,7 @@ public sealed class PageReattachmentTests
             .WithObject(22, "<< /Type /Page /MediaBox [0 0 200 200] /Resources << >> /Title <EFBBBF42> >>")
             .WithObject(30, "<< /Type /Page /MediaBox [0 0 200 200] /Resources << >> /Title <EFBBBF43> >>")
             .BuildClassic(1, trailerEntries: Id);
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         var repairer = new PdfRepairer(new PdfRepairOptions { Mode = PdfRepairMode.Rebuild });
         var plan = repairer.Analyze(document, cancellationToken: Token);
         var output = new MemoryStream();
@@ -191,7 +191,7 @@ public sealed class PageReattachmentTests
         plan.Remedies.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree);
         report.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteVersionRaised)
             .Which.Message.Should().Contain("the UTF-8 text string in object 21 0,");
-        using var saved = PdfDocument.Open(output.ToArray());
+        using var saved = new PdfReader().Open(output.ToArray());
         PageTreeWalk.Run(saved).PageCount.Should().Be(3);
     }
 
@@ -207,13 +207,13 @@ public sealed class PageReattachmentTests
             .WithObject(4, "<< /Type /Pages /Kids [] /Count 0 /Rotate 90 >>")
             .WithObject(5, "<< /Type /Page /Parent 4 0 R /Resources << >> /Title (T) >>")
             .BuildClassic(1, trailerEntries: $"/Info 5 0 R {Id}");
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         var repairer = new PdfRepairer();
         var output = new MemoryStream();
 
         _ = repairer.Apply(repairer.Analyze(document, cancellationToken: Token), output, cancellationToken: Token);
 
-        using var saved = PdfDocument.Open(output.ToArray());
+        using var saved = new PdfReader().Open(output.ToArray());
         saved.Catalog!.ContainsKey(PdfName.Metadata).Should().BeTrue("the title the information gives is written in the metadata too");
         PageTreeWalk.Run(saved).PageCount.Should().Be(2);
     }
@@ -230,14 +230,14 @@ public sealed class PageReattachmentTests
             .WithObject(4, "<< /Type /Pages /Kids [] /Count 0 /Rotate 90 >>")
             .WithObject(5, "<< /Type /Page /Parent 4 0 R /MediaBox [0 0 200 200] /Resources << /Font << /F1 99 0 R >> >> >>")
             .BuildClassic(1, trailerEntries: Id);
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         var repairer = new PdfRepairer();
         var output = new MemoryStream();
 
         var report = repairer.Apply(repairer.Analyze(document, cancellationToken: Token), output, cancellationToken: Token);
 
         report.Applied.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.NullReference);
-        using var saved = PdfDocument.Open(output.ToArray());
+        using var saved = new PdfReader().Open(output.ToArray());
         var walk = PageTreeWalk.Run(saved);
         walk.PageCount.Should().Be(2);
         var page = saved.GetObject(walk.PageIndexes.Single(entry => entry.Value == 1).Key).AsDictionary()!;
@@ -271,7 +271,7 @@ public sealed class PageReattachmentTests
             builder.WithObject(changed, $"<< /Type /Page /Parent 4 0 R {title}/Resources << /Font << /F1 99 0 R >> >> >>");
         }
 
-        using var document = PdfDocument.Open(builder.BuildClassic(1, trailerEntries: Id));
+        using var document = new PdfReader().Open(builder.BuildClassic(1, trailerEntries: Id));
         var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
         var output = new MemoryStream();
 
@@ -280,7 +280,7 @@ public sealed class PageReattachmentTests
         report.Applied.Any(remedy => remedy.Kind == PdfRepairRemedyKind.NullReference).Should().Be(changed != 0);
         report.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteVersionRaised)
             .Which.Message.Should().Contain($"the UTF-8 text string in object {first},");
-        using var saved = PdfDocument.Open(output.ToArray());
+        using var saved = new PdfReader().Open(output.ToArray());
         PageTreeWalk.Run(saved).PageCount.Should().Be(changed == 0 ? 5 : 6);
     }
 
@@ -294,7 +294,7 @@ public sealed class PageReattachmentTests
             .WithObject(4, "<< /Type /Pages /Kids [] /Count 0 /Resources << /Note <EFBBBF41> >> >>")
             .WithObject(5, "<< /Type /Page /Parent 4 0 R /MediaBox [0 0 200 200] >>")
             .BuildClassic(1, trailerEntries: Id);
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         var repairer = new PdfRepairer();
 
         var report = repairer.Apply(repairer.Analyze(document, cancellationToken: Token), new MemoryStream(), cancellationToken: Token);
@@ -323,13 +323,13 @@ public sealed class PageReattachmentTests
 
         foreach (var mode in new[] { PdfRepairMode.Conservative, PdfRepairMode.Rebuild })
         {
-            using var document = PdfDocument.Open(input);
+            using var document = new PdfReader().Open(input);
             var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
             var output = new MemoryStream();
 
             _ = repairer.Apply(repairer.Analyze(document, cancellationToken: Token), output, cancellationToken: Token);
 
-            using var saved = PdfDocument.Open(output.ToArray());
+            using var saved = new PdfReader().Open(output.ToArray());
             var walk = PageTreeWalk.Run(saved);
             walk.PageCount.Should().Be(3);
             var rotations = Enumerable.Range(1, 2)
@@ -356,13 +356,13 @@ public sealed class PageReattachmentTests
             .WithObject(8, "<< /Type /Pages /Parent 4 3 R /Kids [] /Count 0 >>")
             .WithObject(7, "<< /Type /Page /Parent 8 0 R /Resources << >> >>")
             .BuildClassic(1, trailerEntries: Id);
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
         var output = new MemoryStream();
 
         _ = repairer.Apply(repairer.Analyze(document, cancellationToken: Token), output, cancellationToken: Token);
 
-        using var saved = PdfDocument.Open(output.ToArray());
+        using var saved = new PdfReader().Open(output.ToArray());
         var walk = PageTreeWalk.Run(saved);
         walk.PageCount.Should().Be(3);
         Enumerable.Range(1, 2)
@@ -381,7 +381,7 @@ public sealed class PageReattachmentTests
             .WithObject(4, "<< /Type /Pages /Kids [] /Count 0 /Rotate 90 >>")
             .WithObject(5, "<< /Type /Page /Parent 4 0 R /Resources << >> >>")
             .BuildClassic(1, trailerEntries: Id);
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         var repairer = new PdfRepairer(new PdfRepairOptions { Mode = PdfRepairMode.Rebuild });
         var plan = repairer.Analyze(document, cancellationToken: Token);
         Assert.SkipWhen(!plan.Remedies.Any(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree), "the analysis does not gather the pages of this shape");
@@ -389,7 +389,7 @@ public sealed class PageReattachmentTests
 
         _ = repairer.Apply(plan, output, cancellationToken: Token);
 
-        using var saved = PdfDocument.Open(output.ToArray());
+        using var saved = new PdfReader().Open(output.ToArray());
         var again = repairer.Analyze(saved, cancellationToken: Token);
         again.Remedies.Should().NotContain(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree, "the catalog gathered as a page names the new root as its parent");
         var catalog = saved.Catalog!;
@@ -409,7 +409,7 @@ public sealed class PageReattachmentTests
             .WithObject(4, "<< /Type /Pages /Kids [] /Count 0 /Rotate 90 >>")
             .WithObject(5, another ? "<< /Type /Page /Parent 4 0 R /Resources << >> /Title <EFBBBF42> >>" : "<< /Type /Page /Parent 4 0 R /Resources << >> >>")
             .BuildClassic(1, trailerEntries: Id);
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         var repairer = new PdfRepairer(new PdfRepairOptions { Mode = PdfRepairMode.Rebuild });
         var plan = repairer.Analyze(document, cancellationToken: Token);
         var output = new MemoryStream();
@@ -419,7 +419,7 @@ public sealed class PageReattachmentTests
         plan.Remedies.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree);
         report.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteVersionRaised)
             .Which.Message.Should().Contain("the UTF-8 text string in object 1 0,");
-        using var saved = PdfDocument.Open(output.ToArray());
+        using var saved = new PdfReader().Open(output.ToArray());
         repairer.Analyze(saved, cancellationToken: Token).Remedies.Should().NotContain(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree);
     }
 
@@ -432,7 +432,7 @@ public sealed class PageReattachmentTests
     [InlineData(PdfRepairMode.Rebuild, "CF6D0FD90BDD87AB42727E9B07A46B08B9E1F3B4E85C5B122297786EE1229571")]
     public void Holding_the_pages_by_number_writes_the_bytes_their_copies_wrote(PdfRepairMode mode, string sha256)
     {
-        using var document = PdfDocument.Open(Orphans());
+        using var document = new PdfReader().Open(Orphans());
         var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
         var output = new MemoryStream();
 
@@ -457,7 +457,7 @@ public sealed class PageReattachmentTests
             .WithObject(6, "<< /Type /Page /Parent 4 0 R /MediaBox [0 0 200 200] >>")
             .WithObject(7, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
             .BuildClassic(1, trailerEntries: Id);
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
 
         Attach(document);
 
@@ -472,7 +472,7 @@ public sealed class PageReattachmentTests
         var result = document.Save(output, new PdfSaveOptions { Mode = mode }, cancellationToken: Token);
 
         result.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteVersionRaised, "the value the node gives holds a UTF-8 text string");
-        using var saved = PdfDocument.Open(output.ToArray());
+        using var saved = new PdfReader().Open(output.ToArray());
         var walk = PageTreeWalk.Run(saved);
         saved.GetObject(walk.PageIndexes.Single(entry => entry.Value == 2).Key).AsDictionary()!.GetDictionary(PdfName.Resources)!
             .GetDictionary(PdfName.Font)!.Count.Should().Be(40);
@@ -490,7 +490,7 @@ public sealed class PageReattachmentTests
             .Stream(4, string.Empty, "BT ET")
             .WithObject(5, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> /Contents [11 0 R 4 0 R] >>")
             .BuildClassic(1, trailerEntries: Id);
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         var plan = new PdfRepairer().Analyze(document, cancellationToken: Token);
         var page = new PdfObjectId(5, 0);
         document.SetObject(page, document.GetObject(page).AsDictionary()!.Clone());
@@ -516,7 +516,7 @@ public sealed class PageReattachmentTests
             .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 7 >>")
             .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
             .BuildClassic(1, trailerEntries: Id);
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         var plan = new PdfRepairer().Analyze(document, cancellationToken: Token);
         var nulled = 0;
         var monitor = default(OperationMonitor);

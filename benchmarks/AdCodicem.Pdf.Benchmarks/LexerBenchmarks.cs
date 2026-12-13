@@ -20,6 +20,8 @@ namespace AdCodicem.Pdf.Benchmarks;
 [MemoryDiagnoser]
 public class LexerBenchmarks
 {
+    private static readonly PdfReader Reader = new();
+
     private byte[] _content = [];
     private (int Start, int Length)[] _numbers = [];
 
@@ -91,7 +93,7 @@ public class LexerBenchmarks
 
     private static byte[] FirstPageContent(string path)
     {
-        using var document = PdfDocument.Open(File.ReadAllBytes(Path.Combine(Corpus.Root, path)));
+        using var document = Reader.Open(File.ReadAllBytes(Path.Combine(Corpus.Root, path)));
         var node = document.Catalog.GetDictionary(PdfName.Pages);
         while (node?.GetArray(PdfName.Kids) is { Count: > 0 } kids)
         {

@@ -23,7 +23,7 @@ public sealed class SaveTests
     [Fact]
     public void The_result_says_what_was_written()
     {
-        using var document = PdfDocument.Open(Minimal().BuildClassic(1));
+        using var document = new PdfReader().Open(Minimal().BuildClassic(1));
         var output = new MemoryStream();
 
         var result = document.Save(output);
@@ -44,7 +44,7 @@ public sealed class SaveTests
         // objects after it would carry what it wrote past the output's buffer.
         var text = new string('x', 50_000);
         var file = Alternating([.. Enumerable.Range(20, 8).Select(number => (number, $"({text})"))], Catalog("/X [20 0 R 21 0 R 22 0 R 23 0 R 24 0 R 25 0 R 26 0 R 27 0 R]"), "/Root 1 0 R");
-        using var document = PdfDocument.Open(file, OnePass());
+        using var document = new PdfReader(OnePass()).Open(file);
         var output = new MemoryStream();
 
         FluentActions.Invoking(() => document.Save(output)).Should().Throw<PdfLimitExceededException>();
@@ -61,13 +61,13 @@ public sealed class SaveTests
         (int, string)[] members = [(20, "(a)"), (21, "(b)"), (22, "(c)"), (23, "(d)"), (28, "[<0102> <0304>]")];
         var file = Alternating(members, Catalog("/X [20 0 R 21 0 R 22 0 R 23 0 R]"), "/Root 1 0 R /ID 28 0 R");
 
-        using (var document = PdfDocument.Open(file, OnePass()))
+        using (var document = new PdfReader(OnePass()).Open(file))
         {
             FluentActions.Invoking(() => document.Save(new MemoryStream())).Should().Throw<PdfLimitExceededException>()
                 .Which.Code.Should().Be(PdfDiagnosticCodes.LimitObjectStreamDecodes);
         }
 
-        using var whole = PdfDocument.Open(file);
+        using var whole = new PdfReader().Open(file);
         Text(Save(whole)).Should().Contain("/ID [<0102> <");
     }
 
@@ -80,7 +80,7 @@ public sealed class SaveTests
         // save reads nothing more — not the trailer's /ID, whose reference names object 100 under another generation.
         (int, string)[] members = [(20, "<< /Type /Catalog /Pages 2 0 R /X [21 0 R 22 0 R 23 0 R 24 0 R] >>"), (21, "(b)"), (22, "(c)"), (23, "(d)"), (24, "(e)"), (45, "3")];
         var file = Alternating(members, "<< /Length 45 0 R >>\nstream\nabc\nendstream", "/Root 20 0 R /ID [100 1 R <0304>]", regular: 1);
-        using var document = PdfDocument.Open(file, OnePass());
+        using var document = new PdfReader(OnePass()).Open(file);
 
         FluentActions.Invoking(() => document.Save(new MemoryStream())).Should().Throw<PdfLimitExceededException>()
             .Which.Code.Should().Be(PdfDiagnosticCodes.LimitObjectStreamDecodes);
@@ -96,7 +96,7 @@ public sealed class SaveTests
         // is not what the file holds.
         (int, string)[] members = [(20, "<< /FT /Sig /V << /ByteRange [0 1 2 3] >> >>"), (21, "<< /T (b) >>"), (22, "<< /T (c) >>"), (23, "<< /T (d) >>"), (24, "<< /T (e) >>")];
         var file = Alternating(members, Catalog("/AcroForm << /Fields [20 0 R 21 0 R 22 0 R 23 0 R 24 0 R] >>"), "/Root 1 0 R");
-        using var document = PdfDocument.Open(file, OnePass());
+        using var document = new PdfReader(OnePass()).Open(file);
 
         FluentActions.Invoking(() => document.Save(new MemoryStream())).Should().Throw<PdfLimitExceededException>()
             .Which.Code.Should().Be(PdfDiagnosticCodes.LimitObjectStreamDecodes);
@@ -110,7 +110,7 @@ public sealed class SaveTests
         // objects read after it let it go from a cache of sixty-four.
         var members = Enumerable.Range(20, 8).Select(number => (number, number < 27 ? $"{number + 1} 0 R" : "<< /Type /Catalog /Pages 2 0 R >>")).ToArray();
         var file = Alternating(members, "<< >>", "/Root 20 0 R", regular: 70);
-        using var document = PdfDocument.Open(file, OnePass() with { ObjectCacheCapacity = 64 });
+        using var document = new PdfReader(OnePass() with { ObjectCacheCapacity = 64 }).Open(file);
         document.Catalog.Should().NotBeNull();
 
         for (var number = 100; number < 170; number++)
@@ -129,7 +129,7 @@ public sealed class SaveTests
             .WithObject(4, "<< /FT /Sig /T (Signature1) /V 5 0 R >>")
             .WithObject(5, "<< /Type /Sig /ByteRange [0 10 20 30] /Contents <00> >>")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var output = new MemoryStream();
 
         FluentActions.Invoking(() => document.Save(output)).Should().Throw<PdfSignatureInvalidationException>()
@@ -151,7 +151,7 @@ public sealed class SaveTests
             .WithObject(4, "<< /FT /Sig /T (Signature1) /V 5 0 R >>")
             .WithObject(5, "<< /Type /Sig /ByteRange [0 10 20 30 60 5] /Contents <00> >>")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var output = new MemoryStream();
 
         FluentActions.Invoking(() => document.Save(output)).Should().Throw<PdfSignatureInvalidationException>()
@@ -167,7 +167,7 @@ public sealed class SaveTests
             .WithObject(5, "<< /Type /Sig /ByteRange [0 1 2 3] >>")
             .WithObject(6, "<< /Type /Sig /ByteRange [0 1 2 3] >>")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         SignatureFinder.Find(document.Catalog).Should().Equal("a signature field written direct", "the signature field 4 0 R", "/Perms /UR3");
         FluentActions.Invoking(() => document.Save(new MemoryStream())).Should().Throw<PdfSignatureInvalidationException>()
@@ -201,7 +201,7 @@ public sealed class SaveTests
     public void A_signature_is_a_signed_field_of_type_sig_its_own_or_inherited_counted_once(string field, string other, int signatures)
     {
         var bytes = Minimal("/AcroForm << /Fields [4 0 R] >>").WithObject(4, field).WithObject(5, other).BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         SignatureFinder.Find(document.Catalog).Count.Should().Be(signatures);
     }
@@ -220,7 +220,7 @@ public sealed class SaveTests
             .WithObject(5, "<< /Type /Sig /ByteRange [0 1 2 3] >>")
             .WithObject(6, "<< /Type /Sig /ByteRange [0 1 2 3] >>")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         SignatureFinder.Find(document.Catalog).Count.Should().Be(signatures);
     }
@@ -234,7 +234,7 @@ public sealed class SaveTests
             .WithObject(5, "<< /Parent 4 0 R /FT /Sig >>")
             .WithObject(6, "<< /Type /Sig /ByteRange [0 1 2 3] >>")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         SignatureFinder.Find(document.Catalog).Should().Equal("the signature field 5 0 R");
         FluentActions.Invoking(() => document.Save(new MemoryStream())).Should().Throw<PdfSignatureInvalidationException>()
@@ -250,7 +250,7 @@ public sealed class SaveTests
             .WithObject(6, "<< /Parent 5 0 R /V 7 0 R >>")
             .WithObject(7, "<< /Type /Sig /ByteRange [0 1 2 3] >>")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         SignatureFinder.Find(document.Catalog).Should().Equal("the signature field 6 0 R");
     }
@@ -266,7 +266,7 @@ public sealed class SaveTests
             .WithObject(7, "[8 0 R]")
             .WithObject(8, "<< /V << /ByteRange [0 1 2 3] >> >>")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         SignatureFinder.Find(document.Catalog).Should().Equal("the signature field 8 0 R");
     }
@@ -279,7 +279,7 @@ public sealed class SaveTests
             .WithObject(5, "<< /FT /Sig /Kids [8 0 R] >>")
             .WithObject(8, "<< /V << /ByteRange [0 1 2 3] >> >>")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         SignatureFinder.Find(document.Catalog).Should().Equal("the signature field 8 0 R");
     }
@@ -316,7 +316,7 @@ public sealed class SaveTests
             builder.WithObject(number, kids ? $"<< /Junk {junk} >>" : junk);
         }
 
-        using var document = PdfDocument.Open(builder.BuildClassic(1), new PdfReaderOptions { ObjectCacheCapacity = 64 });
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(builder.BuildClassic(1));
         var before = GC.GetAllocatedBytesForCurrentThread();
 
         SignatureFinder.Find(document.Catalog).Should().BeEmpty();
@@ -347,7 +347,7 @@ public sealed class SaveTests
                 builder.WithObject(number, $"<< /FT /Tx /Junk {junk} >>");
             }
 
-            using var document = PdfDocument.Open(builder.BuildClassic(1), new PdfReaderOptions { ObjectCacheCapacity = 64 });
+            using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(builder.BuildClassic(1));
             var catalog = document.Catalog;
             var before = GC.GetAllocatedBytesForCurrentThread();
 
@@ -360,12 +360,12 @@ public sealed class SaveTests
     [Fact]
     public void A_field_tree_that_holds_itself_through_an_array_of_kids_is_walked_to_its_end()
     {
-        using var unsigned = PdfDocument.Open(Minimal("/AcroForm << /Fields 5 0 R >>").WithObject(5, "[<< /T (a) /Kids 5 0 R >>]").BuildClassic(1));
+        using var unsigned = new PdfReader().Open(Minimal("/AcroForm << /Fields 5 0 R >>").WithObject(5, "[<< /T (a) /Kids 5 0 R >>]").BuildClassic(1));
         SignatureFinder.Find(unsigned.Catalog).Should().BeEmpty();
         unsigned.Save(new MemoryStream()).ObjectsWritten.Should().Be(4);
 
         var signedBytes = Minimal("/AcroForm << /Fields 5 0 R >>").WithObject(5, "[<< /FT /Sig /V << /ByteRange [0 1 2 3] >> /Kids 5 0 R >>]").BuildClassic(1);
-        using var signed = PdfDocument.Open(signedBytes);
+        using var signed = new PdfReader().Open(signedBytes);
         SignatureFinder.Find(signed.Catalog).Should().Equal("a signature field written direct");
     }
 
@@ -381,7 +381,7 @@ public sealed class SaveTests
         }
 
         builder.WithObject(40, "[<< /FT /Sig /V << /ByteRange [0 1 2 3] >> >>]");
-        using var document = PdfDocument.Open(builder.BuildClassic(1));
+        using var document = new PdfReader().Open(builder.BuildClassic(1));
 
         SignatureFinder.Find(document.Catalog).Should().Equal("a signature field written direct");
     }
@@ -398,7 +398,7 @@ public sealed class SaveTests
             builder.WithObject(number, "<< /T (f) /FT /Sig /Kids 4 0 R >>");
         }
 
-        using var document = PdfDocument.Open(builder.BuildClassic(1));
+        using var document = new PdfReader().Open(builder.BuildClassic(1));
         _ = SignatureFinder.Find(document.Catalog);
         var before = GC.GetAllocatedBytesForCurrentThread();
 
@@ -415,7 +415,7 @@ public sealed class SaveTests
             .WithObject(10, "<< /Kids [11 0 R << /Kids [<< /FT /Sig /V << /ByteRange [0 1 2 3] >> >>] >>] >>")
             .WithObject(11, "<< /FT /Sig /Kids [10 0 R] >>")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         SignatureFinder.Find(document.Catalog).Should().Equal("a signature field written direct");
     }
@@ -435,7 +435,7 @@ public sealed class SaveTests
             builder.WithObject(number, $"<< /T (f) /Junk {junk} >>");
         }
 
-        using var document = PdfDocument.Open(builder.BuildClassic(1), new PdfReaderOptions { ObjectCacheCapacity = 64 });
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(builder.BuildClassic(1));
         var before = GC.GetAllocatedBytesForCurrentThread();
 
         SignatureFinder.Find(document.Catalog).Should().BeEmpty();
@@ -457,7 +457,7 @@ public sealed class SaveTests
             builder.WithObject(number, $"<< /T (f) /Junk {junk} >>");
         }
 
-        using var document = PdfDocument.Open(builder.BuildClassic(1), new PdfReaderOptions { ObjectCacheCapacity = 64 });
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(builder.BuildClassic(1));
         var before = GC.GetAllocatedBytesForCurrentThread();
 
         var result = document.Save(Stream.Null);
@@ -491,7 +491,7 @@ public sealed class SaveTests
             builder.WithObject(100 + k, $"<< /T (f) {string.Format(CultureInfo.InvariantCulture, entries, $"{10 + (k % 65)} 0 R")} >>");
         }
 
-        using var document = PdfDocument.Open(builder.BuildClassic(1), new PdfReaderOptions { ObjectCacheCapacity = 64 });
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(builder.BuildClassic(1));
         var before = GC.GetAllocatedBytesForCurrentThread();
 
         SignatureFinder.Find(document.Catalog).Should().BeEmpty();
@@ -507,7 +507,7 @@ public sealed class SaveTests
             .WithObject(5, "<< /Type /Sig /ByteRange [0 1 2 3] >>")
             .WithObject(6, "<< /FT /Sig /V 5 0 R >>")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         SignatureFinder.Find(document.Catalog).Should().Equal("the signature field 4 0 R");
     }
@@ -526,7 +526,7 @@ public sealed class SaveTests
             .WithObject(10, "<< /ByteRange [8 0 R 8 0 R 8 0 R 8 0 R] >>")
             .WithObject(11, "<< /FT 6 0 R /V 5 0 R >>")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         SignatureFinder.Find(document.Catalog).Should().Equal("the signature field 4 0 R", "the signature field 9 0 R");
     }
@@ -543,7 +543,7 @@ public sealed class SaveTests
         var file = HostileInputTests.AlternatingPages(8, 17 * 1024 * 1024, "<< /Type /Page /Parent 2 0 R >>");
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 }, ThrowOnLimit = throwOnLimit };
 
-        using (var document = PdfDocument.Open(file, options))
+        using (var document = new PdfReader(options).Open(file))
         {
             var output = new MemoryStream();
             var refusal = FluentActions.Invoking(() => document.Save(output)).Should().Throw<PdfLimitExceededException>().Which;
@@ -560,12 +560,12 @@ public sealed class SaveTests
             }
         }
 
-        using (var document = PdfDocument.Open(file))
+        using (var document = new PdfReader().Open(file))
         {
             var output = new MemoryStream();
             document.Save(output).ObjectsWritten.Should().Be(12, "ten objects, the object stream Auto gathers them in after a cross-reference stream, and that stream");
 
-            using var saved = PdfDocument.Open(output.ToArray());
+            using var saved = new PdfReader().Open(output.ToArray());
             PageTreeWalk.Run(saved).PageCount.Should().Be(8);
         }
     }
@@ -576,7 +576,7 @@ public sealed class SaveTests
         // Object 4 holds a stream as a direct value, which only an invalid file writes, and the caller places it twice. A
         // direct value has no identity: the rewrite writes it as an object of its own in each place, keeping nothing of it.
         var bytes = Minimal("/S 4 0 R").WithObject(4, "<< /Direct <</Length 3>>stream\nabc\nendstream >>").BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var direct = document.GetObject(new PdfObjectId(4, 0)).AsDictionary()!.GetRaw(PdfName.Get("Direct"))!;
         var catalog = document.Catalog!.Clone();
         catalog.Set(PdfName.Get("Twice"), new PdfArray([direct, direct]));
@@ -598,13 +598,13 @@ public sealed class SaveTests
         // Only an invalid file writes a stream in its trailer; the rewrite writes it as it writes a direct dictionary there.
         var text = Encoding.Latin1.GetString(Minimal().BuildClassic(1));
         text = key == "/Root" ? text.Replace("/Root 1 0 R", $"/Root {stream}", StringComparison.Ordinal) : text.Replace("/Root 1 0 R", $"/Root 1 0 R /Info {stream}", StringComparison.Ordinal);
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text));
+        using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(text));
         document.Trailer.GetRaw(PdfName.Get(key[1..])).Should().BeOfType<PdfStream>();
         var output = new MemoryStream();
 
         _ = document.Save(output);
 
-        using var saved = PdfDocument.Open(output.ToArray());
+        using var saved = new PdfReader().Open(output.ToArray());
         saved.Trailer.GetRaw(PdfName.Get(key[1..])).Should().BeOfType<PdfReference>()
             .Which.Resolve().Should().BeOfType<PdfStream>();
         saved.Catalog!.GetName(PdfName.Type).Should().Be(PdfName.Get("Catalog"));
@@ -615,8 +615,8 @@ public sealed class SaveTests
     {
         // The trailer's /Root names a string, which the reader opens all the same, as a file cut before its catalog; and a
         // sound document whose catalog the caller removed.
-        using var stringRoot = PdfDocument.Open(new TestPdfBuilder().WithObject(1, "(no catalog)").BuildClassic(1));
-        using var removed = PdfDocument.Open(Minimal().BuildClassic(1));
+        using var stringRoot = new PdfReader().Open(new TestPdfBuilder().WithObject(1, "(no catalog)").BuildClassic(1));
+        using var removed = new PdfReader().Open(Minimal().BuildClassic(1));
         removed.RemoveObject(new PdfObjectId(1, 0));
 
         foreach (var document in (PdfDocument[])[stringRoot, removed])
@@ -635,7 +635,7 @@ public sealed class SaveTests
             .WithObject(4, "<< /FT /Sig /T (Signature1) /V 5 0 R >>")
             .WithObject(5, "<< /Type /Sig /ByteRange [0 10 20 30] /Contents <00> >>")
             .BuildClassic(1);
-        using var signed = PdfDocument.Open(bytes);
+        using var signed = new PdfReader().Open(bytes);
         var catalog = signed.Catalog!.Clone();
         _ = catalog.Remove(PdfName.Get("AcroForm"));
         signed.SetObject(new PdfObjectId(1, 0), catalog);
@@ -643,7 +643,7 @@ public sealed class SaveTests
         FluentActions.Invoking(() => signed.Save(new MemoryStream())).Should().Throw<PdfSignatureInvalidationException>(
             "the file is signed, whatever an edit took out of its form");
 
-        using var unsigned = PdfDocument.Open(Minimal().BuildClassic(1));
+        using var unsigned = new PdfReader().Open(Minimal().BuildClassic(1));
         var form = new PdfDictionary();
         var field = new PdfDictionary();
         var value = new PdfDictionary();
@@ -662,8 +662,8 @@ public sealed class SaveTests
     [Fact]
     public void A_reference_from_another_document_is_refused_and_one_with_no_source_names_nothing()
     {
-        using var document = PdfDocument.Open(Minimal("/Mine 5 0 R").WithObject(5, "(from A)").BuildClassic(1));
-        using var other = PdfDocument.Open(Minimal("/Mine 5 0 R").WithObject(5, "(from B)").BuildClassic(1));
+        using var document = new PdfReader().Open(Minimal("/Mine 5 0 R").WithObject(5, "(from A)").BuildClassic(1));
+        using var other = new PdfReader().Open(Minimal("/Mine 5 0 R").WithObject(5, "(from B)").BuildClassic(1));
         var copied = new PdfDictionary();
         copied.Set(PdfName.Get("Text"), other.Catalog!.GetRaw(PdfName.Get("Mine"))!);
         var catalog = document.Catalog!.Clone();
@@ -677,7 +677,7 @@ public sealed class SaveTests
         var output = new MemoryStream();
         var result = document.Save(output);
 
-        using var saved = PdfDocument.Open(output.ToArray());
+        using var saved = new PdfReader().Open(output.ToArray());
         saved.Catalog!.GetDictionary(PdfName.Get("Copied"))!.ContainsKey(PdfName.Get("Text")).Should().BeFalse("a reference with no source reads as null");
         result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteDanglingReference)
             .Which.Message.Should().Contain("the first 5 0 R");
@@ -686,7 +686,7 @@ public sealed class SaveTests
     [Fact]
     public void A_stream_of_the_callers_that_holds_itself_is_written_once_and_refers_to_itself()
     {
-        using var document = PdfDocument.Open(Minimal().BuildClassic(1));
+        using var document = new PdfReader().Open(Minimal().BuildClassic(1));
         var dictionary = new PdfDictionary();
         var stream = new PdfStream(dictionary, PdfStreamData.FromMemory(new byte[] { 1, 2, 3 }));
         dictionary.Set(Next, stream);
@@ -705,7 +705,7 @@ public sealed class SaveTests
     [Fact]
     public void An_object_of_the_callers_that_held_a_streams_length_is_not_counted_dropped()
     {
-        using var document = PdfDocument.Open(Minimal().BuildClassic(1));
+        using var document = new PdfReader().Open(Minimal().BuildClassic(1));
         var dictionary = new PdfDictionary();
         dictionary.Set(PdfName.Length, document.AddObject(PdfInteger.Create(3)));
         var catalog = document.Catalog!.Clone();
@@ -725,7 +725,7 @@ public sealed class SaveTests
             .WithObject(7, "<< /FT /Sig /Kids [8 0 R] >>")
             .WithObject(8, "<< /V << /ByteRange [0 1 2 3] >> >>")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         SignatureFinder.Find(document.Catalog).Should().Equal("the signature field 8 0 R");
     }
@@ -733,7 +733,7 @@ public sealed class SaveTests
     [Fact]
     public void A_signing_tools_placeholder_signs_nothing_and_its_document_saves()
     {
-        using var document = PdfDocument.Open(Corpus.PathOf("vendor/node-signpdf/pdfkit-node-signpdf-unsigned-placeholder.pdf"));
+        using var document = new PdfReader().Open(Corpus.PathOf("vendor/node-signpdf/pdfkit-node-signpdf-unsigned-placeholder.pdf"));
 
         SignatureFinder.Find(document.Catalog).Count.Should().Be(0);
         document.Save(new MemoryStream()).Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteSignatureInvalidated);
@@ -742,7 +742,7 @@ public sealed class SaveTests
     [Fact]
     public void An_unsigned_document_and_no_catalog_hold_no_signature()
     {
-        using var document = PdfDocument.Open(Minimal("/AcroForm << /Fields 7 >>").BuildClassic(1));
+        using var document = new PdfReader().Open(Minimal("/AcroForm << /Fields 7 >>").BuildClassic(1));
 
         SignatureFinder.Find(document.Catalog).Count.Should().Be(0);
         SignatureFinder.Find(null).Count.Should().Be(0);
@@ -751,7 +751,7 @@ public sealed class SaveTests
     [Fact]
     public void An_encrypted_document_is_refused()
     {
-        using var document = PdfDocument.Open(Corpus.PathOf("documents/secured/qpdf-invoice-aes256.pdf"), new PdfReaderOptions { ThrowOnEncrypted = false });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnEncrypted = false }).Open(Corpus.PathOf("documents/secured/qpdf-invoice-aes256.pdf"));
         document.IsEncrypted.Should().BeTrue();
 
         FluentActions.Invoking(() => document.Save(new MemoryStream())).Should().Throw<PdfEncryptedException>();
@@ -763,7 +763,7 @@ public sealed class SaveTests
         var bytes = Minimal("/Missing 9 0 R /Listed [9 0 R 3 0 R] /Value 4 0 R")
             .WithObject(4, "9 0 R")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var output = new MemoryStream();
 
         var result = document.Save(output);
@@ -780,7 +780,7 @@ public sealed class SaveTests
         dangling.Severity.Should().Be(PdfDiagnosticSeverity.Warning);
         dangling.Message.Should().StartWith("3 references name an object the document does not hold").And.Contain("the first 9 0 R");
 
-        using var rewritten = PdfDocument.Open(output.ToArray());
+        using var rewritten = new PdfReader().Open(output.ToArray());
         rewritten.Diagnostics.Should().BeEmpty();
         PdfGraphComparer.Compare(document, rewritten).Should().BeNull();
     }
@@ -788,7 +788,7 @@ public sealed class SaveTests
     [Fact]
     public void One_reference_to_nothing_is_reported_in_the_singular()
     {
-        using var document = PdfDocument.Open(Minimal("/Missing 9 0 R").BuildClassic(1));
+        using var document = new PdfReader().Open(Minimal("/Missing 9 0 R").BuildClassic(1));
 
         document.Save(new MemoryStream()).Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteDanglingReference)
             .Which.Message.Should().StartWith("1 reference names an object");
@@ -799,8 +799,8 @@ public sealed class SaveTests
     {
         // 4 1 R names a generation object 4, read, does not carry: only reading it tells the reader so.
         var bytes = Minimal("/A 4 1 R /B 4 0 R /C [4 1 R]").WithObject(4, "(four)").BuildClassic(1);
-        using var first = PdfDocument.Open(bytes);
-        using var read = PdfDocument.Open(bytes);
+        using var first = new PdfReader().Open(bytes);
+        using var read = new PdfReader().Open(bytes);
 
         foreach (var number in read.ObjectNumbers)
         {
@@ -821,7 +821,7 @@ public sealed class SaveTests
     public void Objects_nothing_refers_to_are_left_out_and_reported()
     {
         var bytes = Minimal().WithObject(4, "<< /Orphan true >>").WithObject(5, "(orphan)").BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         var result = document.Save(new MemoryStream());
 
@@ -829,7 +829,7 @@ public sealed class SaveTests
         result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteUnreferencedDropped)
             .Which.Message.Should().StartWith("2 objects, which nothing written refers to, were left out.");
 
-        using var single = PdfDocument.Open(Minimal().WithObject(4, "1").BuildClassic(1));
+        using var single = new PdfReader().Open(Minimal().WithObject(4, "1").BuildClassic(1));
         single.Save(new MemoryStream()).Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteUnreferencedDropped)
             .Which.Message.Should().StartWith("1 object, which nothing written refers to, was left out.");
     }
@@ -838,13 +838,13 @@ public sealed class SaveTests
     public void Objects_in_a_cross_reference_stream_and_object_streams_are_counted_dropped_without_those_streams()
     {
         var bytes = Minimal().WithObject(4, "(orphan)").BuildWithXRefStream(1, compressedObjects: [2, 3, 4]);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         document.Save(new MemoryStream()).Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteUnreferencedDropped)
             .Which.Message.Should().StartWith("1 object,", "the object stream and the cross-reference stream are rebuilt, not dropped");
 
         var broken = Encoding.Latin1.GetBytes(Regex.Replace(Encoding.Latin1.GetString(bytes), @"startxref\s+\d+", "startxref\n1"));
-        using var rebuilt = PdfDocument.Open(broken);
+        using var rebuilt = new PdfReader().Open(broken);
         rebuilt.WasRepaired.Should().BeTrue("the index is rebuilt from a scan, which finds the cross-reference stream");
         rebuilt.Save(new MemoryStream()).Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteUnreferencedDropped)
             .Which.Message.Should().StartWith("1 object,");
@@ -861,7 +861,7 @@ public sealed class SaveTests
             .WithObject(9, "<< /Type /Catalog /Pages 7 0 R /Extra 8 0 R >>")
             .WithObject(10, "(author)")
             .BuildClassic(9, trailerEntries: "/Info 5 0 R");
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var output = new MemoryStream();
 
         document.Save(output);
@@ -872,7 +872,7 @@ public sealed class SaveTests
         text.Should().MatchRegex(@"2 0 obj\s*<< ?/Title \(T\) /Author 5 0 R ?>>", "then the information dictionary");
         text.Should().MatchRegex(@"3 0 obj\s*<< ?/Type /Pages /Kids \[6 0 R\] /Count 1 ?>>");
         text.Should().MatchRegex(@"4 0 obj\s*\(extra\)").And.MatchRegex(@"5 0 obj\s*\(author\)").And.MatchRegex(@"6 0 obj\s*<< ?/Type /Page /Parent 3 0 R");
-        using var rewritten = PdfDocument.Open(output.ToArray());
+        using var rewritten = new PdfReader().Open(output.ToArray());
         PdfGraphComparer.Compare(document, rewritten).Should().BeNull();
     }
 
@@ -880,13 +880,13 @@ public sealed class SaveTests
     public void An_object_that_held_a_streams_length_is_written_direct_and_not_counted_dropped()
     {
         var bytes = Minimal("/Extra 4 0 R").WithObject(4, "<< /Length 5 0 R >>\nstream\nabc\nendstream").WithObject(5, "3").BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var output = new MemoryStream();
 
         document.Save(output).Diagnostics.Contains(PdfDiagnosticCodes.WriteUnreferencedDropped).Should().BeFalse("the length is written, direct");
 
         Text(output).Should().Contain("/Length 3");
-        using var orphan = PdfDocument.Open(Minimal("/Extra 4 0 R").WithObject(4, "<< /Length 5 0 R >>\nstream\nabc\nendstream").WithObject(5, "3").WithObject(6, "(orphan)").BuildClassic(1));
+        using var orphan = new PdfReader().Open(Minimal("/Extra 4 0 R").WithObject(4, "<< /Length 5 0 R >>\nstream\nabc\nendstream").WithObject(5, "3").WithObject(6, "(orphan)").BuildClassic(1));
         orphan.Save(new MemoryStream()).Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteUnreferencedDropped)
             .Which.Message.Should().StartWith("1 object,");
     }
@@ -894,7 +894,7 @@ public sealed class SaveTests
     [Fact]
     public void A_nesting_bound_of_one_still_writes_the_trailers_identifier()
     {
-        using var document = PdfDocument.Open(Minimal().BuildClassic(1), new PdfReaderOptions { Limits = new PdfReaderLimits { MaxNestingDepth = 1 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxNestingDepth = 1 } }).Open(Minimal().BuildClassic(1));
         var output = new MemoryStream();
 
         document.Save(output);
@@ -906,7 +906,7 @@ public sealed class SaveTests
     public void A_save_writes_containers_as_deep_as_the_readers_bound_and_refuses_one_deeper()
     {
         var limits = new PdfReaderOptions { Limits = new PdfReaderLimits { MaxNestingDepth = 3 } };
-        using var document = PdfDocument.Open(Minimal("/Deep 4 0 R").WithObject(4, "1").BuildClassic(1), limits);
+        using var document = new PdfReader(limits).Open(Minimal("/Deep 4 0 R").WithObject(4, "1").BuildClassic(1));
 
         document.SetObject(new PdfObjectId(4, 0), Nested(3));
         Text(Save(document)).Should().Contain("[[[]]]", "an array inside two others is within a bound of three");
@@ -948,12 +948,12 @@ public sealed class SaveTests
         rows[6] = rows[3];
         rows[7] = null!;
         text = text[..table] + string.Join('\n', rows.Where(row => row is not null)).Replace("/Size 6", "/Size 5", StringComparison.Ordinal);
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text));
+        using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(text));
         document.WasRepaired.Should().BeFalse("nothing read yet has asked the index for object 4");
 
         var output = Save(document);
 
-        using var saved = PdfDocument.Open(output.ToArray());
+        using var saved = new PdfReader().Open(output.ToArray());
         TextOf(saved.Catalog!.Get(PdfName.Get("A"))).Should().Be("five");
         TextOf(saved.Catalog.Get(PdfName.Get("N"))).Should().Be("four");
     }
@@ -967,7 +967,7 @@ public sealed class SaveTests
             .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
             .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var output = new MemoryStream();
 
         var result = document.Save(output);
@@ -983,7 +983,7 @@ public sealed class SaveTests
             .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
             .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>")
             .BuildClassic(1);
-        using var plain = PdfDocument.Open(plainBytes);
+        using var plain = new PdfReader().Open(plainBytes);
         plain.Save(new MemoryStream()).Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteLinearizationDropped);
     }
 
@@ -998,7 +998,7 @@ public sealed class SaveTests
     [InlineData("1_4", "1.7", false)]
     public void A_catalog_version_lower_than_the_header_written_is_removed_and_reported(string catalogVersion, string header, bool dropped)
     {
-        using var document = PdfDocument.Open(Minimal($"/Version /{catalogVersion}").BuildClassic(1));
+        using var document = new PdfReader().Open(Minimal($"/Version /{catalogVersion}").BuildClassic(1));
         var output = new MemoryStream();
 
         var result = document.Save(output);
@@ -1008,7 +1008,7 @@ public sealed class SaveTests
         Text(output).Contains($"/Version /{catalogVersion}", StringComparison.Ordinal).Should().Be(!dropped);
         result.Diagnostics.Contains(PdfDiagnosticCodes.WriteCatalogVersionDropped).Should().Be(dropped);
 
-        using var rewritten = PdfDocument.Open(output.ToArray());
+        using var rewritten = new PdfReader().Open(output.ToArray());
         rewritten.Version.Should().Be(header);
     }
 
@@ -1016,12 +1016,12 @@ public sealed class SaveTests
     public void The_catalog_version_is_removed_from_the_catalog_and_not_from_the_information_dictionary()
     {
         var bytes = Minimal("/Version /1.4").WithObject(4, "<< /Title (T) /Version /1.4 >>").BuildClassic(1, trailerEntries: "/Info 4 0 R");
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var output = new MemoryStream();
 
         document.Save(output).Diagnostics.Contains(PdfDiagnosticCodes.WriteCatalogVersionDropped).Should().BeTrue();
 
-        using var rewritten = PdfDocument.Open(output.ToArray());
+        using var rewritten = new PdfReader().Open(output.ToArray());
         rewritten.Catalog!.ContainsKey(PdfName.Get("Version")).Should().BeFalse();
         rewritten.Trailer.GetDictionary(PdfName.Info)!.ContainsKey(PdfName.Get("Version")).Should().BeTrue("only the catalog's /Version names a version");
         PdfGraphComparer.Compare(document, rewritten, catalogVersionDropped: true).Should().BeNull();
@@ -1031,13 +1031,13 @@ public sealed class SaveTests
     public void A_stream_whose_length_lies_is_written_with_the_data_the_reader_recovered_and_its_true_length()
     {
         var bytes = Minimal("/Extra 4 0 R").WithObject(4, "<< /Length 3 >>\nstream\nabcdefgh\nendstream").BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var output = new MemoryStream();
 
         document.Save(output);
 
         document.Diagnostics.Contains(PdfDiagnosticCodes.StreamLengthInvalid).Should().BeTrue();
-        using var rewritten = PdfDocument.Open(output.ToArray());
+        using var rewritten = new PdfReader().Open(output.ToArray());
         var stream = rewritten.Catalog.Get(PdfName.Get("Extra")).Should().BeOfType<PdfStream>().Subject;
         stream.GetRawBytes().ToArray().Should().Equal("abcdefgh"u8.ToArray());
         rewritten.Diagnostics.Contains(PdfDiagnosticCodes.StreamLengthInvalid).Should().BeFalse("the length written is the data's");
@@ -1049,12 +1049,12 @@ public sealed class SaveTests
     {
         var data = new string('x', 5000);
         var bytes = Minimal("/Extra 4 0 R").Stream(4, "", data).BuildClassic(1);
-        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = new PdfReaderLimits { MaxStreamLength = 100 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxStreamLength = 100 } }).Open(bytes);
         var output = new MemoryStream();
 
         document.Save(output);
 
-        using var rewritten = PdfDocument.Open(output.ToArray());
+        using var rewritten = new PdfReader().Open(output.ToArray());
         rewritten.Catalog.Get(PdfName.Get("Extra")).Should().BeOfType<PdfStream>().Which.GetRawBytes().Length.Should().Be(5000, "the bound holds what a read keeps in memory, and a copy keeps one buffer");
 
         // Data of the caller's gives its bytes a piece at a time too, and nothing past its end.
@@ -1069,7 +1069,7 @@ public sealed class SaveTests
     [Fact]
     public void A_document_whose_header_names_no_version_is_written_as_1_7()
     {
-        using var document = PdfDocument.Open(Minimal().BuildClassic(1, version: "x"));
+        using var document = new PdfReader().Open(Minimal().BuildClassic(1, version: "x"));
         document.Version.Should().BeNull();
 
         document.Save(new MemoryStream()).Version.Should().Be("1.7");
@@ -1081,12 +1081,12 @@ public sealed class SaveTests
         var bytes = Minimal("/Extra 4 0 R")
             .WithObject(4, "[1 << /Length 3 >>\nstream\nabc\nendstream 2]")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var output = new MemoryStream();
 
         document.Save(output);
 
-        using var rewritten = PdfDocument.Open(output.ToArray());
+        using var rewritten = new PdfReader().Open(output.ToArray());
         var extra = rewritten.Catalog!.GetArray(PdfName.Get("Extra"))!;
         extra.Count.Should().Be(3);
         extra[1].Should().BeOfType<PdfReference>("the stream is an object of its own, referred to where it stood");
@@ -1097,12 +1097,12 @@ public sealed class SaveTests
     [Fact]
     public void A_direct_dictionary_in_the_trailer_is_written_as_an_object_of_its_own()
     {
-        using var document = PdfDocument.Open(Minimal().BuildClassic(1, trailerEntries: "/Info << /Title (Direct) >>"));
+        using var document = new PdfReader().Open(Minimal().BuildClassic(1, trailerEntries: "/Info << /Title (Direct) >>"));
         var output = new MemoryStream();
 
         document.Save(output);
 
-        using var rewritten = PdfDocument.Open(output.ToArray());
+        using var rewritten = new PdfReader().Open(output.ToArray());
         rewritten.Trailer.GetRaw(PdfName.Info).Should().BeOfType<PdfReference>();
         rewritten.Trailer.GetDictionary(PdfName.Info)!.Get(Title).Should().BeOfType<PdfString>().Which.Bytes.ToArray().Should().Equal("Direct"u8.ToArray());
     }
@@ -1117,12 +1117,12 @@ public sealed class SaveTests
 
         // The trailer follows the table, so writing the catalog in it in place of its reference moves no object.
         var bytes = Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(built).Replace("/Root 2 0 R", "/Root << /Type /Catalog /Pages 2 0 R /Version /1.4 >>", StringComparison.Ordinal));
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var output = new MemoryStream();
 
         document.Save(output).Diagnostics.Contains(PdfDiagnosticCodes.WriteCatalogVersionDropped).Should().BeTrue();
 
-        using var rewritten = PdfDocument.Open(output.ToArray());
+        using var rewritten = new PdfReader().Open(output.ToArray());
         rewritten.Trailer.GetRaw(PdfName.Root).Should().BeOfType<PdfReference>();
         rewritten.Catalog!.ContainsKey(PdfName.Version).Should().BeFalse();
         PdfGraphComparer.Compare(document, rewritten, catalogVersionDropped: true).Should().BeNull();
@@ -1140,13 +1140,13 @@ public sealed class SaveTests
             builder.WithObject(number, i == Length - 1 ? "<< /End true >>" : string.Create(CultureInfo.InvariantCulture, $"<< /Next {number + 1} 0 R >>"));
         }
 
-        using var document = PdfDocument.Open(builder.BuildClassic(1));
+        using var document = new PdfReader().Open(builder.BuildClassic(1));
         var output = new MemoryStream();
 
         var result = document.Save(output);
 
         result.ObjectsWritten.Should().Be(Length + 3);
-        using var rewritten = PdfDocument.Open(output.ToArray());
+        using var rewritten = new PdfReader().Open(output.ToArray());
         var links = 0;
         var link = rewritten.Catalog!.GetDictionary(PdfName.Get("Chain"));
 
@@ -1179,7 +1179,7 @@ public sealed class SaveTests
             keys.Append(CultureInfo.InvariantCulture, $"/K{i} {i % 10} ");
         }
 
-        using var document = PdfDocument.Open(Minimal(built ? string.Empty : "/Big 4 0 R").WithObject(4, keys.Append(">>").ToString()).BuildClassic(1));
+        using var document = new PdfReader().Open(Minimal(built ? string.Empty : "/Big 4 0 R").WithObject(4, keys.Append(">>").ToString()).BuildClassic(1));
 
         if (built)
         {
@@ -1205,7 +1205,7 @@ public sealed class SaveTests
         var result = document.Save(output, new PdfSaveOptions { Mode = mode });
 
         result.Mode.Should().Be(mode);
-        using var reopened = PdfDocument.Open(output.ToArray());
+        using var reopened = new PdfReader().Open(output.ToArray());
         reopened.WasRepaired.Should().BeFalse();
         var read = reopened.Catalog!.GetDictionary(big)!;
         read.Count.Should().Be(Entries + (mode == PdfSaveMode.Incremental && !built ? 1 : 0));
@@ -1215,25 +1215,25 @@ public sealed class SaveTests
     [Fact]
     public void The_identifier_keeps_the_permanent_element_and_takes_a_new_changing_one()
     {
-        using var identified = PdfDocument.Open(Minimal().BuildClassic(1, trailerEntries: "/ID [<0102> <0304>]"));
+        using var identified = new PdfReader().Open(Minimal().BuildClassic(1, trailerEntries: "/ID [<0102> <0304>]"));
         Text(Save(identified)).Should().MatchRegex(@"/ID \[<0102> <[0-9A-F]{32}>\]");
 
-        using var bare = PdfDocument.Open(Minimal().BuildClassic(1));
+        using var bare = new PdfReader().Open(Minimal().BuildClassic(1));
         var match = System.Text.RegularExpressions.Regex.Match(Text(Save(bare)), @"/ID \[<([0-9A-F]{32})> <([0-9A-F]{32})>\]");
         match.Success.Should().BeTrue();
         match.Groups[1].Value.Should().Be(match.Groups[2].Value, "a file with no identifier is given the hash for both");
 
-        using var single = PdfDocument.Open(Minimal().BuildClassic(1, trailerEntries: "/ID [<0102>]"));
+        using var single = new PdfReader().Open(Minimal().BuildClassic(1, trailerEntries: "/ID [<0102>]"));
         Text(Save(single)).Should().MatchRegex(@"/ID \[<0102> <[0-9A-F]{32}>\]", "an identifier of one element still names the permanent one");
 
-        using var empty = PdfDocument.Open(Minimal().BuildClassic(1, trailerEntries: "/ID [<> <0304>]"));
+        using var empty = new PdfReader().Open(Minimal().BuildClassic(1, trailerEntries: "/ID [<> <0304>]"));
         Text(Save(empty)).Should().MatchRegex(@"/ID \[<([0-9A-F]{32})> <\1>\]", "an empty first element is no permanent identifier");
 
         var longFirst = new string('A', 2 * (PdfDocumentId.MaxLength + 1));
-        using var longer = PdfDocument.Open(Minimal().BuildClassic(1, trailerEntries: $"/ID [<{longFirst}> <0304>]"));
+        using var longer = new PdfReader().Open(Minimal().BuildClassic(1, trailerEntries: $"/ID [<{longFirst}> <0304>]"));
         Text(Save(longer)).Should().Contain($"/ID [<{longFirst}> <", "a first element past the 255 bytes a caller may give is kept as the file wrote it");
 
-        using var given = PdfDocument.Open(Minimal().BuildClassic(1, trailerEntries: "/ID [<0102> <0304>]"));
+        using var given = new PdfReader().Open(Minimal().BuildClassic(1, trailerEntries: "/ID [<0102> <0304>]"));
         var output = new MemoryStream();
         given.Save(output, new PdfSaveOptions { DocumentId = new PdfDocumentId([0xAA], [0xBB, 0xCC]) });
         Text(output).Should().Contain("/ID [<AA> <BBCC>]");
@@ -1286,7 +1286,7 @@ public sealed class SaveTests
         {
             var target = Path.Combine(directory.FullName, "out.pdf");
             File.WriteAllText(target, "an older file");
-            using var document = PdfDocument.Open(Minimal().BuildClassic(1));
+            using var document = new PdfReader().Open(Minimal().BuildClassic(1));
 
             var result = document.Save(target);
 
@@ -1311,7 +1311,7 @@ public sealed class SaveTests
             var target = Path.Combine(directory.FullName, "out.pdf");
             File.WriteAllText(target, "an older file");
             var bytes = Minimal("/AcroForm << /Fields [4 0 R] >>").WithObject(4, "<< /FT /Sig /V << /Type /Sig /ByteRange [0 1 2 3] >> >>").BuildClassic(1);
-            using var document = PdfDocument.Open(bytes);
+            using var document = new PdfReader().Open(bytes);
 
             FluentActions.Invoking(() => document.Save(target)).Should().Throw<PdfSignatureInvalidationException>();
 
@@ -1333,7 +1333,7 @@ public sealed class SaveTests
         {
             var source = Path.Combine(directory.FullName, "in.pdf");
             File.WriteAllBytes(source, Minimal().BuildClassic(1));
-            using var document = PdfDocument.Open(source);
+            using var document = new PdfReader().Open(source);
 
             FluentActions.Invoking(() => document.Save(source)).Should().Throw<ArgumentException>()
                 .WithMessage("The path names the file the document reads*").And.ParamName.Should().Be("path");
@@ -1354,7 +1354,7 @@ public sealed class SaveTests
         var data = new string('x', 200_000);
         var bytes = Minimal("/Extra 4 0 R").Stream(4, "", data).BuildClassic(1);
         var source = new CuttableSource(bytes);
-        using var document = PdfDocument.Open(source, null, ownsSource: true);
+        using var document = new PdfReader().Open(source, ownsSource: true);
         var stream = document.GetObject(new PdfObjectId(4)).Should().BeOfType<PdfStream>().Subject;
         source.Cut = stream.Data.Position + kept;
 
@@ -1377,7 +1377,7 @@ public sealed class SaveTests
 
         var bytes = builder.BuildClassic(1);
         var source = new CuttableSource(bytes);
-        using var document = PdfDocument.Open(source, new PdfReaderOptions { ObjectCacheCapacity = 64 }, ownsSource: true);
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(source, ownsSource: true);
         var catalog = document.Catalog!.Clone();
         catalog.Set(PdfName.Get("S"), new PdfStream(new PdfDictionary(), new ChangingData(() =>
         {
@@ -1391,17 +1391,17 @@ public sealed class SaveTests
 
         result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteDanglingReference)
             .Which.Message.Should().Contain("4 0 R");
-        using var saved = PdfDocument.Open(output.ToArray());
+        using var saved = new PdfReader().Open(output.ToArray());
         saved.Catalog!.Get(PdfName.Get("N")).Should().BeOfType<PdfNull>("its number was written in the catalog before the file changed");
     }
 
     [Fact]
     public void A_stream_read_from_a_document_disposed_since_fails_the_save_of_another()
     {
-        var other = PdfDocument.Open(Minimal("/S 4 0 R").Stream(4, "", "abc").BuildClassic(1));
+        var other = new PdfReader().Open(Minimal("/S 4 0 R").Stream(4, "", "abc").BuildClassic(1));
         var stream = other.GetObject(new PdfObjectId(4)).Should().BeOfType<PdfStream>().Subject;
         other.Dispose();
-        using var document = PdfDocument.Open(Minimal("/S 4 0 R").WithObject(4, "1").BuildClassic(1));
+        using var document = new PdfReader().Open(Minimal("/S 4 0 R").WithObject(4, "1").BuildClassic(1));
         document.SetObject(new PdfObjectId(4, 0), stream);
 
         FluentActions.Invoking(() => document.Save(new MemoryStream())).Should().Throw<ObjectDisposedException>();
@@ -1415,7 +1415,7 @@ public sealed class SaveTests
             .WithObject(5, "(kept)")
             .WithObject(6, "<< /Title (Before) >>")
             .BuildClassic(1, trailerEntries: "/Info 6 0 R");
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         var added = document.AddObject(PdfString.FromText("added"));
         var catalog = document.Catalog!.Clone();
         catalog.Set(PdfName.Get("Added"), added);
@@ -1430,7 +1430,7 @@ public sealed class SaveTests
 
         var result = document.Save(output);
 
-        using var saved = PdfDocument.Open(output.ToArray());
+        using var saved = new PdfReader().Open(output.ToArray());
         saved.Diagnostics.Should().BeEmpty();
         PdfGraphComparer.Compare(document, saved).Should().BeNull();
         var savedCatalog = saved.Catalog!;
@@ -1447,13 +1447,13 @@ public sealed class SaveTests
     public void An_object_set_under_another_generation_is_what_references_to_that_generation_lead_to()
     {
         var bytes = Minimal("/Old 4 0 R /New 4 1 R").WithObject(4, "(old)").BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         document.SetObject(new PdfObjectId(4, 1), PdfString.FromText("new"));
         var output = new MemoryStream();
 
         var result = document.Save(output);
 
-        using var saved = PdfDocument.Open(output.ToArray());
+        using var saved = new PdfReader().Open(output.ToArray());
         var savedCatalog = saved.Catalog!;
         savedCatalog.ContainsKey(PdfName.Get("Old")).Should().BeFalse();
         TextOf(savedCatalog.Get(PdfName.Get("New"))).Should().Be("new");
@@ -1464,7 +1464,7 @@ public sealed class SaveTests
     [Fact]
     public void An_object_added_null_is_written_and_one_added_that_nothing_refers_to_is_counted_dropped()
     {
-        using var document = PdfDocument.Open(Minimal().BuildClassic(1));
+        using var document = new PdfReader().Open(Minimal().BuildClassic(1));
         var nothing = document.AddObject(PdfNull.Instance);
         _ = document.AddObject(PdfString.FromText("orphan"));
         var catalog = document.Catalog!.Clone();
@@ -1484,7 +1484,7 @@ public sealed class SaveTests
     [Fact]
     public void Data_of_the_callers_own_whose_bytes_and_length_disagree_fails_the_save()
     {
-        using var document = PdfDocument.Open(Minimal().BuildClassic(1));
+        using var document = new PdfReader().Open(Minimal().BuildClassic(1));
         var stream = document.AddObject(new PdfStream(new PdfDictionary(), new LyingData()));
         var catalog = document.Catalog!.Clone();
         catalog.Set(PdfName.Get("Data"), stream);
@@ -1497,7 +1497,7 @@ public sealed class SaveTests
     [Fact]
     public void Arguments_and_a_disposed_document_are_refused()
     {
-        var document = PdfDocument.Open(Minimal().BuildClassic(1));
+        var document = new PdfReader().Open(Minimal().BuildClassic(1));
         FluentActions.Invoking(() => document.Save((Stream)null!)).Should().Throw<ArgumentNullException>();
         FluentActions.Invoking(() => document.Save((string)null!)).Should().Throw<ArgumentNullException>();
         FluentActions.Invoking(() => document.Save(string.Empty)).Should().Throw<ArgumentException>();

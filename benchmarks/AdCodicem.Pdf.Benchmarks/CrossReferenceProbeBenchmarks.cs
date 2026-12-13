@@ -19,6 +19,8 @@ namespace AdCodicem.Pdf.Benchmarks;
 [MemoryDiagnoser]
 public class CrossReferenceProbeBenchmarks
 {
+    private static readonly PdfReader Reader = new();
+
     private PdfDocument? _sound;
     private PdfDocument? _blanks;
 
@@ -28,9 +30,9 @@ public class CrossReferenceProbeBenchmarks
     [GlobalSetup]
     public void Setup()
     {
-        _sound = PdfDocument.Open(SyntheticDocument.Create(Rows, contentBytes: 4096));
+        _sound = Reader.Open(SyntheticDocument.Create(Rows, contentBytes: 4096));
         _sound.Reader.SettleIndex();
-        _blanks = PdfDocument.Open(RowsIntoBlanks(Rows, 2 * 1024 * 1024));
+        _blanks = Reader.Open(RowsIntoBlanks(Rows, 2 * 1024 * 1024));
         _blanks.Reader.SettleIndex();
     }
 

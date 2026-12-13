@@ -20,6 +20,8 @@ namespace AdCodicem.Pdf.Benchmarks;
 [MemoryDiagnoser]
 public class StreamLengthBenchmarks
 {
+    private static readonly PdfReader Reader = new();
+
     private byte[] _document = [];
     private string? _path;
 
@@ -57,7 +59,7 @@ public class StreamLengthBenchmarks
     [Benchmark(Description = "Index, then parse every page's content stream")]
     public long ParseEveryContentStream()
     {
-        using var document = _path is null ? PdfDocument.Open(_document) : PdfDocument.Open(_path);
+        using var document = _path is null ? Reader.Open(_document) : Reader.Open(_path);
         var kids = document.Catalog.GetDictionary(PdfName.Pages).GetArray(PdfName.Kids);
         long total = 0;
 

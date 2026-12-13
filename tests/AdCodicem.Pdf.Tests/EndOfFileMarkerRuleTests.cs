@@ -102,7 +102,7 @@ public class EndOfFileMarkerRuleTests
     {
         var file = ValidatorTests.SoundFile().Concat(new byte[5000].Select(_ => (byte)'\n')).ToArray();
         var source = new StrictCountingSource(file);
-        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        using var document = new PdfReader().Open(source, ownsSource: false);
         var before = source.BytesRead;
 
         new PdfValidator().Validate(document);
@@ -120,7 +120,7 @@ public class EndOfFileMarkerRuleTests
             .WithObject(2, "<< /Type /Pages /Kids [] /Count 0 >>")
             .BuildClassic(rootNumber: 1);
         var cut = file.AsSpan(0, Text(file).IndexOf("xref", StringComparison.Ordinal)).ToArray();
-        using var document = PdfDocument.Open(cut);
+        using var document = new PdfReader().Open(cut);
 
         document.WasRepaired.Should().BeTrue();
         new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.FileEofMissing).Should().BeTrue();
@@ -128,7 +128,7 @@ public class EndOfFileMarkerRuleTests
 
     private static PdfValidationReport Validate(byte[] file)
     {
-        using var document = PdfDocument.Open(file);
+        using var document = new PdfReader().Open(file);
         return new PdfValidator().Validate(document);
     }
 

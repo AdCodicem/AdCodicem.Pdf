@@ -14,7 +14,7 @@ public sealed class SignaturePermissionTests
     [Fact]
     public void The_gpo_certification_allows_no_change_and_locks_its_own_field()
     {
-        using var document = PdfDocument.Open(Corpus.PathOf("vendor/us-federal/itext-govinfo-us-code-certified.pdf"));
+        using var document = new PdfReader().Open(Corpus.PathOf("vendor/us-federal/itext-govinfo-us-code-certified.pdf"));
 
         var permissions = document.GetSignatures().Should().ContainSingle().Subject.Permissions;
 
@@ -30,7 +30,7 @@ public sealed class SignaturePermissionTests
     [Fact]
     public void Docusigns_seal_locks_every_field_and_records_its_legacy_digest_unverified()
     {
-        using var document = PdfDocument.Open(Corpus.PathOf("vendor/us-federal/docusign-pdfkit-gsa-sf30-contract-modification.pdf"));
+        using var document = new PdfReader().Open(Corpus.PathOf("vendor/us-federal/docusign-pdfkit-gsa-sf30-contract-modification.pdf"));
 
         var permissions = document.GetSignatures().Should().ContainSingle().Subject.Permissions;
 
@@ -43,7 +43,7 @@ public sealed class SignaturePermissionTests
     [Fact]
     public void Usage_rights_keep_their_transform_parameters()
     {
-        using var document = PdfDocument.Open(Corpus.PathOf("vendor/us-federal/livecycle-irs-1040-2022-xfa-ur3.pdf"));
+        using var document = new PdfReader().Open(Corpus.PathOf("vendor/us-federal/livecycle-irs-1040-2022-xfa-ur3.pdf"));
 
         var signature = document.GetSignatures().Should().ContainSingle().Subject;
 
@@ -234,7 +234,7 @@ public sealed class SignaturePermissionTests
                 .WithObject(number + 10, "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <3082> >>");
         }
 
-        using var document = PdfDocument.Open(builder.BuildClassic(1));
+        using var document = new PdfReader().Open(builder.BuildClassic(1));
         var locks = document.GetSignatures().Select(signature => signature.Permissions.Lock).ToList();
 
         locks.Should().HaveCount(4).And.AllSatisfy(read => read.Should().BeSameAs(locks[0]));
@@ -255,7 +255,7 @@ public sealed class SignaturePermissionTests
                 .WithObject(30 + i, "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <3082> >>");
         }
 
-        using var document = PdfDocument.Open(builder.BuildClassic(1));
+        using var document = new PdfReader().Open(builder.BuildClassic(1));
         var read = document.GetSignatures().Select(signature => signature.Permissions.Lock!).ToList();
 
         read.Select(item => (item.Action, item.Permission)).Should().Equal(
@@ -276,7 +276,7 @@ public sealed class SignaturePermissionTests
                 .WithObject(30 + i, "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <3082> /Reference 12 0 R >>");
         }
 
-        using var document = PdfDocument.Open(builder.BuildClassic(1));
+        using var document = new PdfReader().Open(builder.BuildClassic(1));
         var permissions = document.GetSignatures().Select(signature => signature.Permissions).ToList();
 
         permissions[1].ReferenceLock.Should().BeSameAs(permissions[0].ReferenceLock);
@@ -292,7 +292,7 @@ public sealed class SignaturePermissionTests
             .WithObject(5, "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <3082> >>")
             .WithObject(6, "<< /Filter /Standard /V 1 /R 2 /O <00> /U <00> /P -4 >>")
             .BuildClassic(1, trailerEntries: "/Encrypt 6 0 R /ID [<00> <00>]");
-        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { ThrowOnEncrypted = false });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnEncrypted = false }).Open(bytes);
 
         var fieldLock = document.GetSignatures().Should().ContainSingle().Subject.Permissions.Lock!;
 
@@ -307,7 +307,7 @@ public sealed class SignaturePermissionTests
             .WithObject(5, "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <3082> >>")
             .WithObject(6, "<< /Filter /Standard /V 1 /R 2 /O <00> /U <00> /P -4 >>")
             .BuildClassic(1, trailerEntries: "/Encrypt 6 0 R /ID [<00> <00>]");
-        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { ThrowOnEncrypted = false });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnEncrypted = false }).Open(bytes);
 
         var fieldLock = document.GetSignatures().Should().ContainSingle().Subject.Permissions.Lock!;
 
@@ -357,7 +357,7 @@ public sealed class SignaturePermissionTests
                 .WithObject(30 + i, "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <3082> /Reference [12 0 R] >>");
         }
 
-        using var document = PdfDocument.Open(builder.BuildClassic(1));
+        using var document = new PdfReader().Open(builder.BuildClassic(1));
         var permissions = document.GetSignatures().Select(signature => signature.Permissions).ToList();
 
         permissions[1].ReferenceLock.Should().BeSameAs(permissions[0].ReferenceLock);
@@ -372,7 +372,7 @@ public sealed class SignaturePermissionTests
     public void What_the_unions_of_a_listing_read_is_bounded_by_what_one_object_may_hold(int signatures, bool reached)
     {
         // Five unions of 400 names, 8 bytes a name, reach a bound of 16,000 bytes that every object of the file keeps within.
-        using var document = PdfDocument.Open(Unions(signatures), new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 16_000 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 16_000 } }).Open(Unions(signatures));
         var last = document.GetSignatures()[^1].Permissions;
 
         if (reached)
@@ -424,7 +424,7 @@ public sealed class SignaturePermissionTests
             .WithObject(5, "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <3082> >>")
             .WithObject(6, "<< /Parent 4 0 R /T (K) /Lock << /Action /Include /Fields [(a)] >> >>")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         var permissions = document.GetSignatures().Should().ContainSingle().Subject.Permissions;
 
@@ -441,7 +441,7 @@ public sealed class SignaturePermissionTests
             .WithObject(6, "<< /FT /Sig /T (Two) /V 7 0 R /Lock << /Action /Include /Fields [(a)] >> >>")
             .WithObject(7, "5 0 R")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         document.GetSignatures().Should().ContainSingle().Subject.Permissions.Lock!.Fields.Should().Equal("a");
     }
@@ -457,7 +457,7 @@ public sealed class SignaturePermissionTests
             .WithObject(23, "<< /FT /Sig /T (f3) /V 5 0 R /Lock null >>")
             .WithObject(30, "<< /Action /Include /Fields [(c) (b)] >>")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         var permissions = document.GetSignatures().Should().ContainSingle().Subject.Permissions;
 
@@ -489,7 +489,7 @@ public sealed class SignaturePermissionTests
             builder.WithObject(number, $"<< /Parent 4 0 R /T (k{number}) /Lock 30 0 R >>");
         }
 
-        using var document = PdfDocument.Open(builder.BuildClassic(1), new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 1_000 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 1_000 } }).Open(builder.BuildClassic(1));
         var permissions = document.GetSignatures().Should().ContainSingle().Subject.Permissions;
 
         (shape == "kids" ? permissions.Lock : permissions.ReferenceLock)!.Fields.Should().HaveCount(10);
@@ -513,7 +513,7 @@ public sealed class SignaturePermissionTests
                 .WithObject(number + 20, $"<< /Action /Include /Fields 29 0 R{permission} >>");
         }
 
-        using var document = PdfDocument.Open(builder.BuildClassic(1), new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 1_000 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 1_000 } }).Open(builder.BuildClassic(1));
         var permissions = document.GetSignatures().Should().ContainSingle().Subject.Permissions;
 
         permissions.Lock!.Fields.Should().HaveCount(10);
@@ -530,7 +530,7 @@ public sealed class SignaturePermissionTests
             .WithObject(20, "<< /FT /Sig /T (f0) /V 5 0 R /Lock << /Action /Include /Fields [(a)] >> >>")
             .WithObject(21, "<< /FT /Sig /T (f1) /V 5 0 R /Lock << /Action /Include /Fields [(b)] >> >>")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         document.GetSignatures().Should().ContainSingle().Which.Permissions.LockDisagrees.Should().BeFalse();
     }
@@ -544,7 +544,7 @@ public sealed class SignaturePermissionTests
             .WithObject(20, $"<< /FT /Sig /T (f0) /V 5 0 R /Lock << /Action /Include /Fields [(a) {names}] >> >>")
             .WithObject(21, $"<< /FT /Sig /T (f1) /V 5 0 R /Lock << /Action /Include /Fields [(b) {names}] >> >>")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 900 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 900 } }).Open(bytes);
 
         var permissions = document.GetSignatures().Should().ContainSingle().Subject.Permissions;
 
@@ -561,7 +561,7 @@ public sealed class SignaturePermissionTests
             .WithObject(6, "<< /Parent 4 0 R /T (K) /Lock 30 0 R >>")
             .WithObject(30, "<< /Action /Include /Fields [(a)] >>")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         document.GetSignatures().Should().ContainSingle().Which.Permissions.Lock!.Fields.Should().Equal("a");
     }
@@ -575,7 +575,7 @@ public sealed class SignaturePermissionTests
             .WithObject(21, "<< /FT /Sig /T (f1) /V 5 0 R /Lock 30 0 R >>")
             .WithObject(30, "null")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         var permissions = document.GetSignatures().Should().ContainSingle().Subject.Permissions;
 
@@ -593,7 +593,7 @@ public sealed class SignaturePermissionTests
             .WithObject(5, "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <3082> /Reference [<< /TransformMethod /FieldMDP /TransformParams << /Action /Exclude /Fields 29 0 R >> >>] >>")
             .WithObject(29, names)
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         var permissions = document.GetSignatures().Should().ContainSingle().Subject.Permissions;
 
@@ -612,7 +612,7 @@ public sealed class SignaturePermissionTests
             .WithObject(21, "<< /FT /Sig /T (f1) /V 5 0 R /Lock << /Action /Include /Fields 29 0 R /P 1 >> >>")
             .WithObject(29, "[]")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         var permissions = document.GetSignatures().Should().ContainSingle().Subject.Permissions;
 
@@ -628,7 +628,7 @@ public sealed class SignaturePermissionTests
             .WithObject(20, "<< /FT /Sig /T (f0) /V 5 0 R /Lock << /Action /Include /Fields [(a)] /P 1 >> >>")
             .WithObject(21, "<< /FT /Sig /T (f1) /V 5 0 R /Lock << /Action /Include /Fields [(a) (b)] /P 3 >> >>")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         var permissions = document.GetSignatures().Should().ContainSingle().Subject.Permissions;
 
@@ -665,7 +665,7 @@ public sealed class SignaturePermissionTests
             builder.WithObject(number, $"<< /FT /Sig /T (f{number}) /V 5 0 R /Lock 61 0 R >>");
         }
 
-        using var document = PdfDocument.Open(builder.BuildClassic(1), new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 1_000 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 1_000 } }).Open(builder.BuildClassic(1));
         var permissions = document.GetSignatures().Should().ContainSingle().Subject.Permissions;
 
         document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == Diagnostics.PdfDiagnosticCodes.LimitObject);
@@ -691,7 +691,7 @@ public sealed class SignaturePermissionTests
             .WithObject(32, $"<< /Action /Include /Fields [{Names(30)}] >>")
             .WithObject(33, $"<< /Action /Include /Fields [{Names(60)}] >>")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 1_500 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 1_500 } }).Open(bytes);
 
         var signatures = document.GetSignatures();
 
@@ -713,7 +713,7 @@ public sealed class SignaturePermissionTests
                 .WithObject(30 + i, "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <3082> /Reference [13 0 R 12 0 R 13 0 R (x)] >>");
         }
 
-        using var document = PdfDocument.Open(builder.BuildClassic(1));
+        using var document = new PdfReader().Open(builder.BuildClassic(1));
         var permissions = document.GetSignatures().Select(signature => signature.Permissions).ToList();
 
         permissions[0].DocMdp.Should().Be(3);
@@ -724,8 +724,8 @@ public sealed class SignaturePermissionTests
     [Fact]
     public void The_bound_on_what_unions_read_throws_when_the_caller_asked_for_it()
     {
-        using var document = PdfDocument.Open(
-            Unions(6), new PdfReaderOptions { ThrowOnLimit = true, Limits = new PdfReaderLimits { MaxObjectLength = 16_000 } });
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnLimit = true, Limits = new PdfReaderLimits { MaxObjectLength = 16_000 } }).Open(
+            Unions(6));
 
         var listing = () => document.GetSignatures();
 
@@ -834,7 +834,7 @@ public sealed class SignaturePermissionTests
                 .WithObject(30 + i, "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <3082> /Reference [<< /TransformMethod /FieldMDP /TransformParams 11 0 R >>] >>");
         }
 
-        using var document = PdfDocument.Open(builder.BuildClassic(1));
+        using var document = new PdfReader().Open(builder.BuildClassic(1));
         var permissions = document.GetSignatures().Select(signature => signature.Permissions).ToList();
 
         permissions.Should().HaveCount(2).And.AllSatisfy(item =>
@@ -848,7 +848,7 @@ public sealed class SignaturePermissionTests
     public void The_unions_bound_is_reached_by_the_first_name_past_it()
     {
         // Five unions of 400 names weigh 16,000 bytes, one past a bound of 15,999.
-        using var document = PdfDocument.Open(Unions(5), new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 15_999 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 15_999 } }).Open(Unions(5));
 
         document.GetSignatures()[^1].Permissions.FieldLock!.Action.Should().Be(PdfFieldLockAction.All);
         document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == Diagnostics.PdfDiagnosticCodes.LimitObject);
@@ -859,9 +859,8 @@ public sealed class SignaturePermissionTests
     {
         // Six unions of 400 names pass a bound of 16,800 bytes, 2,100 names, with 100 names left; then a union of no name, and
         // one of a single name.
-        using var document = PdfDocument.Open(
-            Unions(6, ("/Action /All", "/Action /All"), ("/Action /Include /Fields [(z)]", "/Action /Include /Fields []")),
-            new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 16_800 } });
+        using var document = new PdfReader(new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 16_800 } }).Open(
+            Unions(6, ("/Action /All", "/Action /All"), ("/Action /Include /Fields [(z)]", "/Action /Include /Fields []")));
         var permissions = document.GetSignatures().Select(signature => signature.Permissions).ToList();
 
         permissions[6].FieldLock!.Action.Should().Be(PdfFieldLockAction.All);
@@ -924,9 +923,8 @@ public sealed class SignaturePermissionTests
                 break;
         }
 
-        using var document = PdfDocument.Open(
-            Interleaved(catalog, [.. members]),
-            new PdfReaderOptions { ObjectCacheCapacity = 0, Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } });
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 0, Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } }).Open(
+            Interleaved(catalog, [.. members]));
 
         var permissions = document.GetSignatures().Select(signature => signature.Permissions).ToList();
 
@@ -977,7 +975,7 @@ public sealed class SignaturePermissionTests
             .WithObject(10, "(y)")
             .WithObject(objects?.Number ?? 13, objects?.Body ?? "null")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
         return document.GetSignatures().Should().ContainSingle().Subject.Permissions;
     }
 }

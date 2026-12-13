@@ -122,14 +122,14 @@ public sealed class DeveloperExtensionsTests
             .WithObject(5, "<< /BaseVersion /1.7 /ExtensionLevel 5 >>")
             .WithObject(6, "<< /BaseVersion /2.0 /ExtensionLevel 32001 >>")
             .BuildClassic(1);
-        using var document = PdfDocument.Open(bytes);
+        using var document = new PdfReader().Open(bytes);
 
         Describe(PdfDeveloperExtensions.Read(document.Catalog.GetDictionary(PdfName.Get("Extensions")))).Should().Equal("ADBE 1.7 5 dictionary", "ISO_ 2.0 32001 array");
     }
 
     private static PdfDeveloperExtensions Read(string extensions)
     {
-        using var document = PdfDocument.Open(OutputVersionTests.Minimal($"/Extensions {extensions}").WithObject(4, "<< /BaseVersion /1.7 >>").BuildClassic(1));
+        using var document = new PdfReader().Open(OutputVersionTests.Minimal($"/Extensions {extensions}").WithObject(4, "<< /BaseVersion /1.7 >>").BuildClassic(1));
         return PdfDeveloperExtensions.Read(document.Catalog.GetDictionary(PdfName.Get("Extensions")));
     }
 

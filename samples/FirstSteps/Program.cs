@@ -35,7 +35,8 @@ var text = """
 
 byte[] sound = Encoding.ASCII.GetBytes(text);
 
-using var document = PdfDocument.Open(sound);
+var reader = new PdfReader();
+using var document = reader.Open(sound);
 
 var pages = document.Catalog.GetDictionary(PdfName.Pages);
 Console.WriteLine($"Version:     {document.Version}");
@@ -45,7 +46,7 @@ Console.WriteLine($"Diagnostics: {document.Diagnostics.Count}");
 
 byte[] cutShort = Encoding.ASCII.GetBytes(text[..text.IndexOf("xref", StringComparison.Ordinal)]);
 
-using var damaged = PdfDocument.Open(cutShort);
+using var damaged = reader.Open(cutShort);
 
 Console.WriteLine();
 Console.WriteLine($"Repaired:    {damaged.WasRepaired}");

@@ -44,7 +44,7 @@ public class PageTreeRefereeTests(PythonRefereeContainer referee)
     {
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
         var (exitCode, stdout, stderr) = await referee.RunScriptAsync("pikepdf_referee.py", ["pages", referee.Map(file)]);
-        using var document = PdfDocument.Open(Corpus.PathOf(file), CorpusOptions.For(Corpus.Get(file)), cancellationToken: TestContext.Current.CancellationToken);
+        using var document = new PdfReader(CorpusOptions.For(Corpus.Get(file))).Open(Corpus.PathOf(file), cancellationToken: TestContext.Current.CancellationToken);
 
         if (QpdfListsOtherwise.TryGetValue(file, out var reason))
         {

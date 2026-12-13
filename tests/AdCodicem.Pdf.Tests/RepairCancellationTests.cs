@@ -41,7 +41,7 @@ public sealed class RepairCancellationTests
         long analysisChecks;
         long applyChecks;
 
-        using (var document = PdfDocument.Open(input))
+        using (var document = new PdfReader().Open(input))
         {
             var plan = PdfRepairer.AnalyzeUnder(document, default);
             analysisChecks = document.Reader.LastOperationChecks;
@@ -57,7 +57,7 @@ public sealed class RepairCancellationTests
         // at it, and the document analyzed and repaired again writes what an uninterrupted repair wrote.
         for (var cancelAt = 1L; cancelAt <= analysisChecks; cancelAt++)
         {
-            using var document = PdfDocument.Open(input);
+            using var document = new PdfReader().Open(input);
             FluentActions.Invoking(() => PdfRepairer.AnalyzeUnder(document, new OperationMonitor(null, default, cancelAt)))
                 .Should().Throw<OperationCanceledException>($"the analysis was canceled at its check {cancelAt}");
 
@@ -68,7 +68,7 @@ public sealed class RepairCancellationTests
         // Every check of the application — a remedy's, the write guard's, the save's —, the plan applied again after it.
         for (var cancelAt = 1L; cancelAt <= applyChecks; cancelAt++)
         {
-            using var document = PdfDocument.Open(input);
+            using var document = new PdfReader().Open(input);
             var plan = repairer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken);
             FluentActions.Invoking(() => Applied(repairer, plan, new OperationMonitor(null, default, cancelAt)))
                 .Should().Throw<OperationCanceledException>($"the repair was canceled at its check {cancelAt}");
@@ -85,7 +85,7 @@ public sealed class RepairCancellationTests
         const int Orphans = 2000;
         var input = WithOrphans(Orphans);
         var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
-        using var document = PdfDocument.Open(input);
+        using var document = new PdfReader().Open(input);
         var plan = repairer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken);
         var reattached = plan.Remedies.Count(remedy => remedy.Kind == PdfRepairRemedyKind.ReattachPage);
         reattached.Should().BeGreaterThan(Orphans / 4, "the validation reports the orphans up to its cap of findings");
@@ -141,7 +141,7 @@ public sealed class RepairCancellationTests
     public void Each_loop_of_the_page_tree_repair_over_objects_checks_the_token(string name, PdfRepairMode mode, string[] loops)
     {
         var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
-        using var document = PdfDocument.Open(Input(name));
+        using var document = new PdfReader().Open(Input(name));
         var plan = repairer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken);
         _ = Applied(repairer, plan, default);
         var checks = document.Reader.LastOperationChecks;
@@ -180,7 +180,7 @@ public sealed class RepairCancellationTests
     public void A_rebuild_checks_the_token_while_it_leaves_references_to_nothing_out_of_content_arrays()
     {
         var repairer = new PdfRepairer(new PdfRepairOptions { Mode = PdfRepairMode.Rebuild });
-        using var document = PdfDocument.Open(Input("dangling"));
+        using var document = new PdfReader().Open(Input("dangling"));
         var plan = repairer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken);
         _ = Applied(repairer, plan, default);
         var checks = document.Reader.LastOperationChecks;
@@ -208,7 +208,7 @@ public sealed class RepairCancellationTests
     public void The_loops_over_the_pages_whose_content_arrays_fall_past_the_cap_check_the_token(PdfRepairMode mode)
     {
         var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
-        using var document = PdfDocument.Open(Input("past-the-cap"));
+        using var document = new PdfReader().Open(Input("past-the-cap"));
         var plan = repairer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken);
         plan.Validation.SuppressedCount.Should().BePositive();
         _ = Applied(repairer, plan, default);
@@ -252,7 +252,7 @@ public sealed class RepairCancellationTests
         foreach (var broken in new[] { true, false })
         {
             var repairer = new PdfRepairer(new PdfRepairOptions { Mode = PdfRepairMode.Conservative });
-            using var document = PdfDocument.Open(OrphanArrays(broken));
+            using var document = new PdfReader().Open(OrphanArrays(broken));
             var plan = repairer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken);
             plan.Validation.SuppressedCount.Should().BePositive();
             _ = Applied(repairer, plan, default);
@@ -305,7 +305,7 @@ public sealed class RepairCancellationTests
         var bytes = builder.BuildClassic(1, trailerEntries: Id);
         using var cancellation = new CancellationTokenSource();
         using var source = new TripwireSource(bytes, System.Text.Encoding.Latin1.GetString(bytes).IndexOf("\n1500 0 obj", StringComparison.Ordinal) + 3, cancellation);
-        using var document = PdfDocument.Open(source, new PdfReaderOptions { ObjectCacheCapacity = 0 }, ownsSource: false);
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 0 }).Open(source, ownsSource: false);
         var repairer = new PdfRepairer(new PdfRepairOptions { Mode = PdfRepairMode.Conservative });
         var plan = repairer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken);
         plan.Validation.SuppressedCount.Should().BePositive();
