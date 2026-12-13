@@ -28,7 +28,8 @@ need: a fully managed engine whose memory use follows the complexity of a page, 
 
 ## Design goals
 
-- **Managed all the way down.** The core package has no dependencies at all — Native AOT and trimming friendly.
+- **Managed all the way down.** The core has no native dependency and one managed one, the 95 KB of contracts its value
+  objects call — Native AOT and trimming friendly.
 - **Streaming by default.** Documents are read lazily and written forward-only; a 10 000-page report costs
   what a 10-page one costs.
 - **Business documents, not the web.** Full CSS box model, tables, paged media, flexbox and simple grid,
@@ -52,7 +53,7 @@ need: a fully managed engine whose memory use follows the complexity of a page, 
 | Tagged, accessible PDF: PDF/UA-1 | 📅 Planned — M13 |
 | PDF/A-3 and Factur-X / ZUGFeRD: profile-aware embedding, EN 16931 and French rules, a typed invoice model | 📅 Planned — M14 |
 | True redaction, search-and-redact for personal data, and sanitization of hidden content | 📅 Planned — M19 |
-| A core with no dependency at all, NuGet or native, and a satellite package for everything that needs one | ✅ Available |
+| A core with no native dependency, one managed package of 95 KB, and a satellite package for everything that needs more | ✅ Available |
 | MIT license, no revenue threshold, no per-developer fee | ✅ Available |
 
 Every feature, planned ones included, and how the library compares with other PDF libraries: [Features and comparison](https://adcodicem.github.io/AdCodicem.Pdf/docs/features), as of 2026-12-12.

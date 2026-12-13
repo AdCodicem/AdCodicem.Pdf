@@ -321,7 +321,7 @@ public sealed class RepairBoundaryTests
         using (var document = new PdfReader().Open(looping))
         {
             var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), new MemoryStream(), cancellationToken: Token);
-            report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.Reference).Which.PageIndex.Should().Be(0);
+            report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.Reference).Which.PageIndex.Should().Be((PdfPageIndex)0);
         }
 
         // A trailer with no /Root: the finding names no object, and no page.

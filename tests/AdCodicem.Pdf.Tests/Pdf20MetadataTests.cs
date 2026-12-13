@@ -426,7 +426,7 @@ public sealed class Pdf20MetadataTests
 
         var result = document.Save(output);
 
-        result.Version.Should().Be("1.7");
+        result.Version.Should().Be(PdfVersion.Pdf17);
         result.Diagnostics.Should().BeEmpty();
         using var rewritten = new PdfReader().Open(output.ToArray());
         rewritten.Info.GetText(PdfName.Get("Producer")).Should().Be("Info");

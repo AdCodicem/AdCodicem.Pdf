@@ -816,8 +816,8 @@ internal sealed class PageReferenceCleaner
     }
 
     private void Report(string code, string message, int? page, PdfObject? owner) =>
-        _document.Report(new PdfOperationEntry(code, message, page, (owner as PdfReference)?.Id));
+        _document.Report(new PdfOperationEntry(code, message, PdfPageIndex.From(page), (owner as PdfReference)?.Id));
 
     private void Report(string code, string message, int? page, PdfObjectId? owner) =>
-        _document.Report(new PdfOperationEntry(code, message, page, owner));
+        _document.Report(new PdfOperationEntry(code, message, PdfPageIndex.From(page), owner));
 }

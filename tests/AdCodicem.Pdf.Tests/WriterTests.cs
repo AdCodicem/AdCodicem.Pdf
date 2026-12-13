@@ -33,7 +33,7 @@ public sealed class WriterTests
 
         using var document = new PdfReader().Open(bytes);
         document.Diagnostics.Should().BeEmpty();
-        document.Version.Should().Be("1.7");
+        document.Version.Should().Be(PdfVersion.Pdf17);
         document.Catalog![Type].Should().Be(PdfName.Catalog);
 
         var page = document.Catalog[Pages].Resolved().Should().BeOfType<PdfDictionary>().Subject[Kids].Should().BeOfType<PdfArray>().Subject.Resolved(0).Should().BeOfType<PdfDictionary>().Subject;

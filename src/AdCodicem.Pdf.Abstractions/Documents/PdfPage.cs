@@ -35,7 +35,7 @@ public sealed class PdfPage
 
     internal PdfPage(int index, PdfObjectId? id, PdfDictionary dictionary, Inherited inherited)
     {
-        Index = index;
+        Index = PdfPageIndex.Create(index);
         Id = id;
         Dictionary = dictionary;
         IsStandIn = id is null && ReferenceEquals(dictionary, NoEntries);
@@ -62,8 +62,8 @@ public sealed class PdfPage
         PdfObject? Own(PdfName key) => Present(dictionary.GetRaw(key));
     }
 
-    /// <summary>Gets the page's index in the document, from 0.</summary>
-    public int Index { get; }
+    /// <summary>Gets the page's index in the document.</summary>
+    public PdfPageIndex Index { get; }
 
     /// <summary>
     /// Gets the page's object, or null when the page is written in its node's array rather than referred to, or stands for a
@@ -95,8 +95,8 @@ public sealed class PdfPage
     /// <summary>Gets the art box: the page's <c>/ArtBox</c> within the crop box, or the crop box.</summary>
     public PdfRectangle ArtBox { get; }
 
-    /// <summary>Gets the clockwise rotation the page is shown with: 0, 90, 180 or 270.</summary>
-    public int Rotate { get; }
+    /// <summary>Gets the clockwise rotation the page is shown with.</summary>
+    public PdfPageRotation Rotate { get; }
 
     /// <summary>Gets the size of a default user space unit, in multiples of 1/72 inch: the page's <c>/UserUnit</c>, or 1.</summary>
     public double UserUnit { get; }
@@ -147,8 +147,10 @@ public sealed class PdfPage
     private static PdfRectangle Within(PdfRectangle? box, PdfRectangle bounds) =>
         box?.IntersectionWith(bounds) ?? bounds;
 
-    private static int Rotation(PdfObject? value) =>
-        value?.Resolve() is PdfInteger { Value: var degrees } && degrees % 90 == 0 ? (int)(((degrees % 360) + 360) % 360) : 0;
+    private static PdfPageRotation Rotation(PdfObject? value) =>
+        value?.Resolve() is PdfInteger { Value: var degrees } && degrees % 90 == 0
+            ? PdfPageRotation.Create((int)(degrees % 360))
+            : PdfPageRotation.None;
 
     /// <summary>The values a page has for the four inheritable keys, its own or its nearest ancestor's, unresolved.</summary>
     internal readonly record struct Inherited(PdfObject? MediaBox, PdfObject? CropBox, PdfObject? Rotate, PdfObject? Resources);

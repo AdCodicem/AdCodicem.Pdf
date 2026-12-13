@@ -6,10 +6,17 @@
     <IsAotCompatible>true</IsAotCompatible>
     <IsTrimmable>true</IsTrimmable>
     <PackageId>AdCodicem.Pdf.Abstractions</PackageId>
-    <Description>The abstractions of AdCodicem.Pdf, with no dependencies: the service interfaces (IPdfReader, IPdfValidator, IPdfRepairer), IPdfDocument, the PDF object model, the options, reports and diagnostics. Reference it to depend on the services without their implementation, and AdCodicem.Pdf to use them. Previews carry no compatibility guarantee.</Description>
+    <Description>The abstractions of AdCodicem.Pdf, depending on AdCodicem.ValueObjects.Abstractions alone: the service interfaces (IPdfReader, IPdfValidator, IPdfRepairer), IPdfDocument, the PDF object model, the options, reports and diagnostics. Reference it to depend on the services without their implementation, and AdCodicem.Pdf to use them. Previews carry no compatibility guarantee.</Description>
     <PackageTags>pdf;pdf-reader;pdf-validation;abstractions;aot;trimming</PackageTags>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- ADR 65: the generator writes the value objects when the abstractions build, and ships in no package; the contracts
+         its code calls at run time are the package's one dependency. -->
+    <PackageReference Include="AdCodicem.ValueObjects" PrivateAssets="all" />
+    <PackageReference Include="AdCodicem.ValueObjects.Abstractions" />
+  </ItemGroup>
 
   <ItemGroup>
     <!-- ADR 64: the implementation adds to a document's diagnostics and guards a stream through members a caller never

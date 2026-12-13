@@ -79,7 +79,7 @@ internal static class PdfVersionRequirements
     public static int Resolve(PdfDocument document, PdfOutputVersion? choice, bool crossReferenceStreams, PdfDiagnostics diagnostics, out int declared)
     {
         var catalog = document.Catalog;
-        var floor = Declared(document.Version, catalog, diagnostics);
+        var floor = Declared(document.Version?.Value, catalog, diagnostics);
         declared = floor;
         var minimum = floor;
         var cause = $"the version the document declares, {Format(floor)},";

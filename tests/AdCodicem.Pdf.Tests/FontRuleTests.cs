@@ -264,7 +264,7 @@ public class FontRuleTests
 
         var finding = Single(Validate(file.Bytes), PdfValidationRuleIds.FontSubtypeInvalid);
         finding.Location.Object.Should().Be(new PdfObjectId(3));
-        finding.Location.PageIndex.Should().Be(0);
+        finding.Location.PageIndex.Should().Be((PdfPageIndex)0);
         finding.Message.Should().StartWith("The font /F0 written in object 3 0 has /Subtype /Type7");
     }
 

@@ -18,7 +18,7 @@ public class ServiceResultTests
     private static readonly PdfValidationFinding Warning = new(
         PdfValidationRuleIds.ObjectReferenceMissing,
         PdfValidationSeverity.Warning,
-        PdfValidationLocation.OnPage(0, new PdfObjectId(3)),
+        PdfValidationLocation.OnPage((PdfPageIndex)0, new PdfObjectId(3)),
         "A reference to nothing.",
         "Remove the reference.");
 
@@ -104,12 +104,11 @@ public class ServiceResultTests
         PdfValidationLocation.AtPosition(0).ToString().Should().Be("offset 0");
         PdfValidationLocation.OfObject(new PdfObjectId(7, 1)).ToString().Should().Be("object 7 1");
         PdfValidationLocation.OfObject(new PdfObjectId(7), 42).ToString().Should().Be("object 7 0, at offset 42");
-        PdfValidationLocation.OnPage(2, new PdfObjectId(5), 9).ToString().Should().Be("page 3, object 5 0, at offset 9");
+        PdfValidationLocation.OnPage((PdfPageIndex)2, new PdfObjectId(5), 9).ToString().Should().Be("page 3, object 5 0, at offset 9");
 
         FluentActions.Invoking(() => PdfValidationLocation.AtPosition(-1)).Should().Throw<ArgumentOutOfRangeException>();
         FluentActions.Invoking(() => PdfValidationLocation.OfObject(new PdfObjectId(1), -1)).Should().Throw<ArgumentOutOfRangeException>();
-        FluentActions.Invoking(() => PdfValidationLocation.OnPage(-1, new PdfObjectId(1))).Should().Throw<ArgumentOutOfRangeException>();
-        FluentActions.Invoking(() => PdfValidationLocation.OnPage(0, new PdfObjectId(1), -1)).Should().Throw<ArgumentOutOfRangeException>();
+        FluentActions.Invoking(() => PdfValidationLocation.OnPage((PdfPageIndex)0, new PdfObjectId(1), -1)).Should().Throw<ArgumentOutOfRangeException>();
     }
 
     [Fact]
@@ -134,7 +133,7 @@ public class ServiceResultTests
         var remedy = new PdfRepairRemedy(PdfRepairRemedyKind.NullReference, Warning, "Writes null.", "The reference.", revision: 0);
         var header = new PdfRepairRemedy(PdfRepairRemedyKind.RewriteHeader, Information, "Writes the header.");
         var applied = new List<PdfRepairRemedy> { remedy };
-        var loss = new PdfRepairLoss(PdfRepairLossKind.Reference, "One reference.", position: 10, pageIndex: 0);
+        var loss = new PdfRepairLoss(PdfRepairLossKind.Reference, "One reference.", position: 10, pageIndex: (PdfPageIndex)0);
 
         var report = new PdfRepairReport(
             PdfRepairMode.Conservative,
@@ -185,7 +184,6 @@ public class ServiceResultTests
         FluentActions.Invoking(() => new PdfRepairLoss((PdfRepairLossKind)7, "d")).Should().Throw<ArgumentOutOfRangeException>();
         FluentActions.Invoking(() => new PdfRepairLoss((PdfRepairLossKind)(-1), "d")).Should().Throw<ArgumentOutOfRangeException>();
         FluentActions.Invoking(() => new PdfRepairLoss(PdfRepairLossKind.Page, "d", position: -1)).Should().Throw<ArgumentOutOfRangeException>();
-        FluentActions.Invoking(() => new PdfRepairLoss(PdfRepairLossKind.Page, "d", pageIndex: -1)).Should().Throw<ArgumentOutOfRangeException>();
 
         FluentActions.Invoking(() => new PdfRepairReport(PdfRepairMode.Conservative, null!, [], [])).Should().Throw<ArgumentNullException>();
         FluentActions.Invoking(() => new PdfRepairReport(PdfRepairMode.Conservative, [null!], [], [])).Should().Throw<ArgumentNullException>();

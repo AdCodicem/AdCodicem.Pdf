@@ -20,17 +20,16 @@ public sealed class PdfPageCollection : IPdfPageCollection
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     public int Count => List().Count;
 
-    /// <summary>Gets the page at <paramref name="index"/>, from 0.</summary>
+    /// <summary>Gets the page at <paramref name="index"/>.</summary>
     /// <param name="index">The page's index.</param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is negative, or not less than <see cref="Count"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is not less than <see cref="Count"/>.</exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
-    public PdfPage this[int index]
+    public PdfPage this[PdfPageIndex index]
     {
         get
         {
             var list = List();
-            ArgumentOutOfRangeException.ThrowIfNegative(index);
-            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, list.Count);
+            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((int)index, list.Count, nameof(index));
             return Make(list, index);
         }
     }
@@ -63,13 +62,8 @@ public sealed class PdfPageCollection : IPdfPageCollection
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
     /// <inheritdoc/>
-    public void Rotate(int index, int degrees)
+    public void Rotate(PdfPageIndex index, PdfPageRotation turn)
     {
-        if (degrees % 90 != 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(degrees), degrees, "A page turns by a multiple of 90 degrees.");
-        }
-
         var page = this[index];
 
         if (page.Id is not { } id || _document.GetObject(id) is not PdfDictionary dictionary)
@@ -80,21 +74,26 @@ public sealed class PdfPageCollection : IPdfPageCollection
         }
 
         var turned = dictionary.Clone();
-        turned.Set(PdfName.Rotate, PdfInteger.Create((((page.Rotate + (degrees % 360)) % 360) + 360) % 360));
+        turned.Set(PdfName.Rotate, PdfInteger.Create(page.Rotate.Then(turn).Value));
         _document.SetObject(id, turned);
         Settle();
     }
 
     /// <inheritdoc/>
-    public void RemoveAt(params ReadOnlySpan<int> indexes)
+    public void RemoveAt(params ReadOnlySpan<PdfPageIndex> indexes)
     {
         var list = Editable();
-        var order = indexes.ToArray();
+        var order = new int[indexes.Length];
+
+        for (var at = 0; at < order.Length; at++)
+        {
+            order[at] = indexes[at];
+        }
+
         Array.Sort(order);
 
         for (var at = 0; at < order.Length; at++)
         {
-            ArgumentOutOfRangeException.ThrowIfNegative(order[at], nameof(indexes));
             ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(order[at], list.Count, nameof(indexes));
 
             if (at > 0 && order[at] == order[at - 1])
@@ -136,13 +135,11 @@ public sealed class PdfPageCollection : IPdfPageCollection
     }
 
     /// <inheritdoc/>
-    public void Move(int from, int to)
+    public void Move(PdfPageIndex from, PdfPageIndex to)
     {
         var list = Editable();
-        ArgumentOutOfRangeException.ThrowIfNegative(from);
-        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(from, list.Count);
-        ArgumentOutOfRangeException.ThrowIfNegative(to);
-        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(to, list.Count);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((int)from, list.Count, nameof(from));
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((int)to, list.Count, nameof(to));
 
         if (from == to)
         {
@@ -173,11 +170,10 @@ public sealed class PdfPageCollection : IPdfPageCollection
     }
 
     /// <inheritdoc/>
-    public void InsertBlank(int index, PdfRectangle size)
+    public void InsertBlank(PdfPageIndex index, PdfRectangle size)
     {
         var list = Editable();
-        ArgumentOutOfRangeException.ThrowIfNegative(index);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(index, list.Count);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan((int)index, list.Count, nameof(index));
 
         var editor = new PageTreeEditor(_document, list);
 
@@ -216,7 +212,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
     }
 
     /// <inheritdoc/>
-    public void AddBlank(PdfRectangle size) => InsertBlank(Count, size);
+    public void AddBlank(PdfRectangle size) => InsertBlank(PdfPageIndex.Create(Count), size);
 
     /// <summary>Gives the list of pages, refusing a tree an edit cannot change in place.</summary>
     private PageList Editable()

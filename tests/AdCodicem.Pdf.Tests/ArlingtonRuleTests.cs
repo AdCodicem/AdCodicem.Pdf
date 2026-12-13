@@ -127,7 +127,7 @@ public class ArlingtonRuleTests
         var report = Validate(Pdf(Catalog, Root, Page.Replace("/Type /Page ", "/Type /Font ", StringComparison.Ordinal)));
 
         var finding = Single(report, PdfValidationRuleIds.ObjectTypeValueWrong);
-        finding.Location.PageIndex.Should().Be(0, "the object is the first page");
+        finding.Location.PageIndex.Should().Be((PdfPageIndex)0, "the object is the first page");
         finding.Message.Should().Be("Object 3 0, a PageObject in the Arlington model, has /Type /Font, where the model wants /Page or /Template.");
     }
 
@@ -288,7 +288,7 @@ public class ArlingtonRuleTests
 
         var finding = Single(report, PdfValidationRuleIds.ObjectValueTypeWrong);
         finding.Location.Object.Should().Be(new PdfObjectId(3));
-        finding.Location.PageIndex.Should().Be(0);
+        finding.Location.PageIndex.Should().Be((PdfPageIndex)0);
         finding.Message.Should().Be(
             "The dictionary under /Resources of object 3 0, a Resource in the Arlington model, has /Font as a string, where the model wants a dictionary.");
     }

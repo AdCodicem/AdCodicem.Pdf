@@ -18,7 +18,7 @@ public class DocumentReaderTests
     {
         using var document = new PdfReader().Open(SampleDocument().BuildClassic(rootNumber: 1));
 
-        document.Version.Should().Be("1.7");
+        document.Version.Should().Be(PdfVersion.Pdf17);
         document.WasRepaired.Should().BeFalse();
         document.Catalog.Required().IsOfType(PdfName.Catalog).Should().BeTrue();
         PageContent(document).Should().Be("BT (Bonjour) Tj ET");
@@ -48,7 +48,7 @@ public class DocumentReaderTests
     {
         using var document = new PdfReader().Open(PdfTemplate.SoundWith("%PDF-1.7", header));
 
-        document.Version.Should().Be(version);
+        (document.Version?.Value).Should().Be(version);
         document.Catalog.Should().NotBeNull("the header names a version or not; the file reads all the same");
     }
 
@@ -74,7 +74,7 @@ public class DocumentReaderTests
 
         using var document = new PdfReader().Open(file);
 
-        document.Version.Should().Be("1.7");
+        document.Version.Should().Be(PdfVersion.Pdf17);
         document.Reader.Structure.HeaderVersionCut.Should().BeFalse();
     }
 
@@ -88,7 +88,7 @@ public class DocumentReaderTests
 
         using var document = new PdfReader().Open(file);
 
-        document.Version.Should().Be("1.7");
+        document.Version.Should().Be(PdfVersion.Pdf17);
     }
 
     [Theory]
@@ -107,7 +107,7 @@ public class DocumentReaderTests
 
         using var document = new PdfReader().Open(file);
 
-        document.Version.Should().Be(version);
+        (document.Version?.Value).Should().Be(version);
     }
 
     [Fact]
@@ -122,7 +122,7 @@ public class DocumentReaderTests
         using var document = new PdfReader().Open(file);
 
         document.Catalog.Should().BeNull("no object is the catalog /Root names");
-        document.Version.Should().Be("1.4");
+        document.Version.Should().Be(PdfVersion.Pdf14);
     }
 
     [Theory]
@@ -147,7 +147,7 @@ public class DocumentReaderTests
 
         using var document = new PdfReader().Open(file);
 
-        document.Version.Should().Be(version);
+        (document.Version?.Value).Should().Be(version);
     }
 
     [Fact]

@@ -443,7 +443,7 @@
             "source": "https://playwright.dev/dotnet/docs/browsers"
           }
         },
-        "oursNote": "The core has no dependency at all. The HTML engine (M12) will use SkiaSharp and HarfBuzzSharp, native libraries, for images and text shaping, and the rasterizer (M25) Skia (ADR 43)."
+        "oursNote": "The core has no native dependency, and one managed package of 95 KB, the contracts of its value objects. The HTML engine (M12) will use SkiaSharp and HarfBuzzSharp, native libraries, for images and text shaping, and the rasterizer (M25) Skia (ADR 43)."
       },
       {
         "id": "aot",

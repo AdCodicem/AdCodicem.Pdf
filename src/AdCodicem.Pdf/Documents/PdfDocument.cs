@@ -121,12 +121,12 @@ public sealed partial class PdfDocument : IPdfDocument
     public PdfDictionary? Info => Trailer.GetDictionary(PdfName.Info);
 
     /// <inheritdoc/>
-    public string? Version
+    public PdfVersion? Version
     {
         get
         {
             ThrowIfDisposed();
-            return _reader.Version;
+            return _reader.Version is { } declared ? PdfVersion.Create(declared) : null;
         }
     }
 

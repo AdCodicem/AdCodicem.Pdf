@@ -34,7 +34,7 @@ public class OutputVersionRefereeTests(PythonRefereeContainer referee, RefereeOu
             result = document.Save(written, new PdfSaveOptions { Version = choice, AllowInvalidatingSignatures = true }, cancellationToken: TestContext.Current.CancellationToken);
         }
 
-        result.Version.Should().Be(version);
+        result.Version.Should().Be(PdfVersion.Create(version));
         var description = await _pikepdf.DescribeAsync(written);
         description.Version.Should().Be(version, $"pikepdf reads the version {file} rewritten names");
         description.ExtensionLevel.Should().Be(extensionLevel, $"pikepdf reads the extension level {file} declared");
@@ -54,7 +54,7 @@ public class OutputVersionRefereeTests(PythonRefereeContainer referee, RefereeOu
 
         using (var document = new PdfReader().Open(bytes, cancellationToken: TestContext.Current.CancellationToken))
         {
-            document.Save(written, new PdfSaveOptions { Version = PdfOutputVersion.Pdf17 }, cancellationToken: TestContext.Current.CancellationToken).Version.Should().Be("2.0");
+            document.Save(written, new PdfSaveOptions { Version = PdfOutputVersion.Pdf17 }, cancellationToken: TestContext.Current.CancellationToken).Version.Should().Be(PdfVersion.Pdf20);
         }
 
         var description = await _pikepdf.DescribeAsync(written);

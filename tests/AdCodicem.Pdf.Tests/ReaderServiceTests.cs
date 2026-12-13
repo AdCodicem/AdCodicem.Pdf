@@ -18,7 +18,7 @@ public class ReaderServiceTests
 
         reader.Options.Should().BeSameAs(PdfReaderOptions.Default);
         using var document = reader.Open(Sound());
-        document.Version.Should().Be("1.7");
+        document.Version.Should().Be(PdfVersion.Pdf17);
         FluentThrow<PdfEncryptedException>(() => reader.Open(Encrypted()));
     }
 
@@ -81,7 +81,7 @@ public class ReaderServiceTests
         using var document = reader.Open(Sound(), reports);
 
         reader.Options.Should().BeSameAs(options);
-        document.Version.Should().Be("1.7");
+        document.Version.Should().Be(PdfVersion.Pdf17);
         reports.Reports[^1].Stage.Should().Be(PdfProgressStage.Indexing);
     }
 

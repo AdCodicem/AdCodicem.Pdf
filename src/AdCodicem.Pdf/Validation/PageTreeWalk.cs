@@ -272,7 +272,7 @@ internal sealed class PageTreeWalk
     /// <summary>Gives the location of object <paramref name="id"/>, with its page when it is one of the tree's.</summary>
     public PdfValidationLocation Locate(PdfObjectId id, long? position = null) =>
         PageIndexes.TryGetValue(id.Number, out var page)
-            ? PdfValidationLocation.OnPage(page, id, position)
+            ? PdfValidationLocation.OnPage(PdfPageIndex.Create(page), id, position)
             : PdfValidationLocation.OfObject(id, position);
 
     private void Walk(PdfObject rootValue, Place catalog)
@@ -1086,7 +1086,7 @@ internal sealed class PageTreeWalk
     private PdfValidationLocation PageLocation(long index, Place place) =>
         (index <= int.MaxValue, place.Holder.Number > 0) switch
         {
-            (true, true) => PdfValidationLocation.OnPage((int)index, place.Holder),
+            (true, true) => PdfValidationLocation.OnPage(PdfPageIndex.Create((int)index), place.Holder),
             (false, true) => PdfValidationLocation.OfObject(place.Holder),
             _ => TrailerLocation(),
         };

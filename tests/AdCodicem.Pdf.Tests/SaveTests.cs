@@ -29,7 +29,7 @@ public sealed class SaveTests
         var result = document.Save(output);
 
         result.BytesWritten.Should().Be(output.Length);
-        result.Version.Should().Be("1.7");
+        result.Version.Should().Be(PdfVersion.Pdf17);
         result.Mode.Should().Be(PdfSaveMode.FullRewrite);
         result.ObjectsWritten.Should().Be(3);
         result.Diagnostics.Should().BeEmpty();
@@ -1003,13 +1003,13 @@ public sealed class SaveTests
 
         var result = document.Save(output);
 
-        result.Version.Should().Be(header);
+        result.Version.Should().Be(PdfVersion.Create(header));
         Text(output).Should().StartWith($"%PDF-{header}\n");
         Text(output).Contains($"/Version /{catalogVersion}", StringComparison.Ordinal).Should().Be(!dropped);
         result.Diagnostics.Contains(PdfDiagnosticCodes.WriteCatalogVersionDropped).Should().Be(dropped);
 
         using var rewritten = new PdfReader().Open(output.ToArray());
-        rewritten.Version.Should().Be(header);
+        (rewritten.Version?.Value).Should().Be(header);
     }
 
     [Fact]
@@ -1072,7 +1072,7 @@ public sealed class SaveTests
         using var document = new PdfReader().Open(Minimal().BuildClassic(1, version: "x"));
         document.Version.Should().BeNull();
 
-        document.Save(new MemoryStream()).Version.Should().Be("1.7");
+        document.Save(new MemoryStream()).Version.Should().Be(PdfVersion.Pdf17);
     }
 
     [Fact]

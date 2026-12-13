@@ -112,10 +112,10 @@ public sealed class UpdateMetadataTests
 
         var (result, output) = Save(document, Pdf20);
 
-        result.Version.Should().Be("2.0");
+        result.Version.Should().Be(PdfVersion.Pdf20);
         result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataMovedToXmp).Should().BeTrue();
         using var updated = new PdfReader().Open(output);
-        updated.Version.Should().Be("2.0");
+        updated.Version.Should().Be(PdfVersion.Pdf20);
         updated.Info!.ContainsKey(Title).Should().BeFalse();
         updated.Info.ContainsKey(PdfName.Get("CreationDate")).Should().BeTrue();
         var packet = PacketOf(updated);
@@ -147,7 +147,7 @@ public sealed class UpdateMetadataTests
 
         var (result, output) = Save(document, Incremental);
 
-        result.Version.Should().Be("2.0");
+        result.Version.Should().Be(PdfVersion.Pdf20);
         using var updated = new PdfReader().Open(output);
         updated.Info?.ContainsKey(Title).Should().NotBe(true);
         PacketOf(updated).ValueOf(XmpProperty.Title).Should().Be("a");

@@ -161,7 +161,7 @@ namespace AdCodicem.Pdf.Documents
         System.Collections.Generic.IEnumerable<int> ObjectNumbers { get; }
         AdCodicem.Pdf.Documents.IPdfPageCollection Pages { get; }
         AdCodicem.Pdf.Objects.PdfDictionary Trailer { get; }
-        string? Version { get; }
+        AdCodicem.Pdf.Documents.PdfVersion? Version { get; }
         bool WasRepaired { get; }
         AdCodicem.Pdf.Objects.PdfReference AddObject(AdCodicem.Pdf.Objects.PdfObject value);
         AdCodicem.Pdf.Documents.PdfSignatureChanges ClassifyChanges(AdCodicem.Pdf.Documents.PdfSignatureInfo signature, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default);
@@ -177,13 +177,14 @@ namespace AdCodicem.Pdf.Documents
         void SetInfo(AdCodicem.Pdf.Objects.PdfDictionary? info);
         void SetObject(AdCodicem.Pdf.Objects.PdfObjectId id, AdCodicem.Pdf.Objects.PdfObject value);
     }
-    public interface IPdfPageCollection : System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Documents.PdfPage>, System.Collections.Generic.IReadOnlyCollection<AdCodicem.Pdf.Documents.PdfPage>, System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Documents.PdfPage>, System.Collections.IEnumerable
+    public interface IPdfPageCollection : System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Documents.PdfPage>, System.Collections.Generic.IReadOnlyCollection<AdCodicem.Pdf.Documents.PdfPage>, System.Collections.IEnumerable
     {
+        AdCodicem.Pdf.Documents.PdfPage this[AdCodicem.Pdf.Documents.PdfPageIndex index] { get; }
         void AddBlank(AdCodicem.Pdf.Documents.PdfRectangle size);
-        void InsertBlank(int index, AdCodicem.Pdf.Documents.PdfRectangle size);
-        void Move(int from, int to);
-        void RemoveAt([System.Runtime.CompilerServices.ParamCollection] [System.Runtime.CompilerServices.ScopedRef] System.ReadOnlySpan<int> indexes);
-        void Rotate(int index, int degrees);
+        void InsertBlank(AdCodicem.Pdf.Documents.PdfPageIndex index, AdCodicem.Pdf.Documents.PdfRectangle size);
+        void Move(AdCodicem.Pdf.Documents.PdfPageIndex from, AdCodicem.Pdf.Documents.PdfPageIndex to);
+        void RemoveAt([System.Runtime.CompilerServices.ParamCollection] [System.Runtime.CompilerServices.ScopedRef] System.ReadOnlySpan<AdCodicem.Pdf.Documents.PdfPageIndex> indexes);
+        void Rotate(AdCodicem.Pdf.Documents.PdfPageIndex index, AdCodicem.Pdf.Documents.PdfPageRotation turn);
     }
     public interface IPdfReader
     {
@@ -309,11 +310,11 @@ namespace AdCodicem.Pdf.Documents
     }
     public sealed record PdfOperationEntry : System.IEquatable<AdCodicem.Pdf.Documents.PdfOperationEntry>
     {
-        public PdfOperationEntry(string Code, string Message, int? PageIndex = default, AdCodicem.Pdf.Objects.PdfObjectId? ObjectId = default, int? Part = default) { }
+        public PdfOperationEntry(string Code, string Message, AdCodicem.Pdf.Documents.PdfPageIndex? PageIndex = default, AdCodicem.Pdf.Objects.PdfObjectId? ObjectId = default, int? Part = default) { }
         public string Code { get; init; }
         public string Message { get; init; }
         public AdCodicem.Pdf.Objects.PdfObjectId? ObjectId { get; init; }
-        public int? PageIndex { get; init; }
+        public AdCodicem.Pdf.Documents.PdfPageIndex? PageIndex { get; init; }
         public int? Part { get; init; }
     }
     public sealed class PdfOperationReport
@@ -337,13 +338,129 @@ namespace AdCodicem.Pdf.Documents
         public AdCodicem.Pdf.Documents.PdfRectangle CropBox { get; }
         public AdCodicem.Pdf.Objects.PdfDictionary Dictionary { get; }
         public AdCodicem.Pdf.Objects.PdfObjectId? Id { get; }
-        public int Index { get; }
+        public AdCodicem.Pdf.Documents.PdfPageIndex Index { get; }
         public bool IsStandIn { get; }
         public AdCodicem.Pdf.Documents.PdfRectangle MediaBox { get; }
         public AdCodicem.Pdf.Objects.PdfDictionary? Resources { get; }
-        public int Rotate { get; }
+        public AdCodicem.Pdf.Documents.PdfPageRotation Rotate { get; }
         public AdCodicem.Pdf.Documents.PdfRectangle TrimBox { get; }
         public double UserUnit { get; }
+    }
+    [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<int>(AllowDefault=true, Description="A page\'s index in its document, counted from 0.", ExplicitConversionFromValue=true, ImplicitConversionToValue=true)]
+    [System.ComponentModel.TypeConverter(typeof(AdCodicem.Pdf.Documents.PdfPageIndex.ValueTypeConverter))]
+    [System.Text.Json.Serialization.JsonConverter(typeof(AdCodicem.Pdf.Documents.PdfPageIndex.ValueJsonConverter))]
+    public readonly struct PdfPageIndex : AdCodicem.ValueObjects.IValueObject, AdCodicem.ValueObjects.IValueObjectMinimum<int>, AdCodicem.ValueObjects.IValueObject<int>, AdCodicem.ValueObjects.IValueObject<AdCodicem.Pdf.Documents.PdfPageIndex, int>, System.IComparable, System.IComparable<AdCodicem.Pdf.Documents.PdfPageIndex>, System.IEquatable<AdCodicem.Pdf.Documents.PdfPageIndex>, System.IFormattable, System.IParsable<AdCodicem.Pdf.Documents.PdfPageIndex>, System.ISpanFormattable, System.ISpanParsable<AdCodicem.Pdf.Documents.PdfPageIndex>
+    {
+        public int Value { get; }
+        public static int Minimum { get; }
+        public static AdCodicem.ValueObjects.Metadata.ValueObjectSchema Schema { get; }
+        public int CompareTo(AdCodicem.Pdf.Documents.PdfPageIndex other) { }
+        public bool Equals(AdCodicem.Pdf.Documents.PdfPageIndex other) { }
+        public override bool Equals(object? obj) { }
+        public override int GetHashCode() { }
+        public override string ToString() { }
+        public string ToString(string? format, System.IFormatProvider? formatProvider) { }
+        public bool TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Documents.PdfPageIndex Create(int value) { }
+        public static AdCodicem.Pdf.Documents.PdfPageIndex CreateUnchecked(int value) { }
+        public static int Normalize(int value) { }
+        public static AdCodicem.Pdf.Documents.PdfPageIndex Parse(string s) { }
+        public static AdCodicem.Pdf.Documents.PdfPageIndex Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Documents.PdfPageIndex Parse(string s, System.IFormatProvider? provider) { }
+        public static bool TryCreate(int value, out AdCodicem.Pdf.Documents.PdfPageIndex result) { }
+        public static bool TryCreate(int value, out AdCodicem.Pdf.Documents.PdfPageIndex result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, out AdCodicem.Pdf.Documents.PdfPageIndex result) { }
+        public static bool TryParse(string? s, out AdCodicem.Pdf.Documents.PdfPageIndex result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Documents.PdfPageIndex result) { }
+        public static bool TryParse(string? s, System.IFormatProvider? provider, out AdCodicem.Pdf.Documents.PdfPageIndex result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Documents.PdfPageIndex result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static AdCodicem.ValueObjects.ValidationResult Validate(in int value) { }
+        public static AdCodicem.Pdf.Documents.PdfPageIndex op_Explicit(int value) { }
+        public static int op_Implicit(AdCodicem.Pdf.Documents.PdfPageIndex valueObject) { }
+        public static bool operator !=(AdCodicem.Pdf.Documents.PdfPageIndex left, AdCodicem.Pdf.Documents.PdfPageIndex right) { }
+        public static bool operator <(AdCodicem.Pdf.Documents.PdfPageIndex left, AdCodicem.Pdf.Documents.PdfPageIndex right) { }
+        public static bool operator <=(AdCodicem.Pdf.Documents.PdfPageIndex left, AdCodicem.Pdf.Documents.PdfPageIndex right) { }
+        public static bool operator ==(AdCodicem.Pdf.Documents.PdfPageIndex left, AdCodicem.Pdf.Documents.PdfPageIndex right) { }
+        public static bool operator >(AdCodicem.Pdf.Documents.PdfPageIndex left, AdCodicem.Pdf.Documents.PdfPageIndex right) { }
+        public static bool operator >=(AdCodicem.Pdf.Documents.PdfPageIndex left, AdCodicem.Pdf.Documents.PdfPageIndex right) { }
+        public sealed class ValueJsonConverter : System.Text.Json.Serialization.JsonConverter<AdCodicem.Pdf.Documents.PdfPageIndex>
+        {
+            public ValueJsonConverter() { }
+            public override AdCodicem.Pdf.Documents.PdfPageIndex Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override AdCodicem.Pdf.Documents.PdfPageIndex ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override void Write(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Documents.PdfPageIndex value, System.Text.Json.JsonSerializerOptions options) { }
+            public override void WriteAsPropertyName(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Documents.PdfPageIndex value, System.Text.Json.JsonSerializerOptions options) { }
+        }
+        public sealed class ValueTypeConverter : System.ComponentModel.TypeConverter
+        {
+            public ValueTypeConverter() { }
+            public override bool CanConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Type sourceType) { }
+            public override bool CanConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Type? destinationType) { }
+            public override object? ConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object value) { }
+            public override object? ConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object? value, System.Type destinationType) { }
+        }
+    }
+    [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<int>(AllowDefault=true, Description="A page\'s clockwise rotation, in degrees: 0, 90, 180 or 270.")]
+    [System.ComponentModel.TypeConverter(typeof(AdCodicem.Pdf.Documents.PdfPageRotation.ValueTypeConverter))]
+    [System.Text.Json.Serialization.JsonConverter(typeof(AdCodicem.Pdf.Documents.PdfPageRotation.ValueJsonConverter))]
+    public readonly struct PdfPageRotation : AdCodicem.ValueObjects.IValueObject, AdCodicem.ValueObjects.IValueObjectNormalizer<int>, AdCodicem.ValueObjects.IValueObjectValidator<int>, AdCodicem.ValueObjects.IValueObject<int>, AdCodicem.ValueObjects.IValueObject<AdCodicem.Pdf.Documents.PdfPageRotation, int>, System.IComparable, System.IComparable<AdCodicem.Pdf.Documents.PdfPageRotation>, System.IEquatable<AdCodicem.Pdf.Documents.PdfPageRotation>, System.IFormattable, System.IParsable<AdCodicem.Pdf.Documents.PdfPageRotation>, System.ISpanFormattable, System.ISpanParsable<AdCodicem.Pdf.Documents.PdfPageRotation>
+    {
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfPageRotation Clockwise180;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfPageRotation Clockwise270;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfPageRotation Clockwise90;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfPageRotation None;
+        public int Value { get; }
+        public static System.Collections.Immutable.ImmutableArray<AdCodicem.Pdf.Documents.PdfPageRotation> KnownValues { get; }
+        public static AdCodicem.ValueObjects.Metadata.ValueObjectSchema Schema { get; }
+        public int CompareTo(AdCodicem.Pdf.Documents.PdfPageRotation other) { }
+        public bool Equals(AdCodicem.Pdf.Documents.PdfPageRotation other) { }
+        public override bool Equals(object? obj) { }
+        public override int GetHashCode() { }
+        public override string ToString() { }
+        public string ToString(string? format, System.IFormatProvider? formatProvider) { }
+        public bool TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Documents.PdfPageRotation Create(int value) { }
+        public static AdCodicem.Pdf.Documents.PdfPageRotation CreateUnchecked(int value) { }
+        public static int Normalize(int value) { }
+        public static int NormalizeValue(int value) { }
+        public static AdCodicem.Pdf.Documents.PdfPageRotation Parse(string s) { }
+        public static AdCodicem.Pdf.Documents.PdfPageRotation Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Documents.PdfPageRotation Parse(string s, System.IFormatProvider? provider) { }
+        public static bool TryCreate(int value, out AdCodicem.Pdf.Documents.PdfPageRotation result) { }
+        public static bool TryCreate(int value, out AdCodicem.Pdf.Documents.PdfPageRotation result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, out AdCodicem.Pdf.Documents.PdfPageRotation result) { }
+        public static bool TryParse(string? s, out AdCodicem.Pdf.Documents.PdfPageRotation result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Documents.PdfPageRotation result) { }
+        public static bool TryParse(string? s, System.IFormatProvider? provider, out AdCodicem.Pdf.Documents.PdfPageRotation result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Documents.PdfPageRotation result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static AdCodicem.ValueObjects.ValidationResult Validate(in int value) { }
+        public static AdCodicem.ValueObjects.ValidationResult ValidateValue(in int value) { }
+        public static bool operator !=(AdCodicem.Pdf.Documents.PdfPageRotation left, AdCodicem.Pdf.Documents.PdfPageRotation right) { }
+        public static bool operator <(AdCodicem.Pdf.Documents.PdfPageRotation left, AdCodicem.Pdf.Documents.PdfPageRotation right) { }
+        public static bool operator <=(AdCodicem.Pdf.Documents.PdfPageRotation left, AdCodicem.Pdf.Documents.PdfPageRotation right) { }
+        public static bool operator ==(AdCodicem.Pdf.Documents.PdfPageRotation left, AdCodicem.Pdf.Documents.PdfPageRotation right) { }
+        public static bool operator >(AdCodicem.Pdf.Documents.PdfPageRotation left, AdCodicem.Pdf.Documents.PdfPageRotation right) { }
+        public static bool operator >=(AdCodicem.Pdf.Documents.PdfPageRotation left, AdCodicem.Pdf.Documents.PdfPageRotation right) { }
+        public sealed class ValueJsonConverter : System.Text.Json.Serialization.JsonConverter<AdCodicem.Pdf.Documents.PdfPageRotation>
+        {
+            public ValueJsonConverter() { }
+            public override AdCodicem.Pdf.Documents.PdfPageRotation Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override AdCodicem.Pdf.Documents.PdfPageRotation ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override void Write(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Documents.PdfPageRotation value, System.Text.Json.JsonSerializerOptions options) { }
+            public override void WriteAsPropertyName(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Documents.PdfPageRotation value, System.Text.Json.JsonSerializerOptions options) { }
+        }
+        public sealed class ValueTypeConverter : System.ComponentModel.TypeConverter
+        {
+            public ValueTypeConverter() { }
+            public override bool CanConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Type sourceType) { }
+            public override bool CanConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Type? destinationType) { }
+            public override object? ConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object value) { }
+            public override object? ConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object? value, System.Type destinationType) { }
+        }
     }
     public readonly struct PdfProgress : System.IEquatable<AdCodicem.Pdf.Documents.PdfProgress>
     {
@@ -443,7 +560,7 @@ namespace AdCodicem.Pdf.Documents
         public AdCodicem.Pdf.Documents.PdfSaveMode Mode { get; }
         public int ObjectsWritten { get; }
         public AdCodicem.Pdf.Documents.PdfOperationReport Report { get; }
-        public string Version { get; }
+        public AdCodicem.Pdf.Documents.PdfVersion Version { get; }
     }
     public sealed class PdfSignatureChanges
     {
@@ -497,6 +614,77 @@ namespace AdCodicem.Pdf.Documents
         public bool LockDisagrees { get; }
         public AdCodicem.Pdf.Documents.PdfFieldLock? ReferenceLock { get; }
         public AdCodicem.Pdf.Objects.PdfDictionary? UsageRights { get; }
+    }
+    [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<string>(Description="A version of PDF: a digit, a period and a digit.", MaxLength=3, MinLength=3, Unicode=false)]
+    [System.ComponentModel.TypeConverter(typeof(AdCodicem.Pdf.Documents.PdfVersion.ValueTypeConverter))]
+    [System.Text.Json.Serialization.JsonConverter(typeof(AdCodicem.Pdf.Documents.PdfVersion.ValueJsonConverter))]
+    public readonly struct PdfVersion : AdCodicem.ValueObjects.IValueObject, AdCodicem.ValueObjects.IValueObjectValidator<string>, AdCodicem.ValueObjects.IValueObject<string>, AdCodicem.ValueObjects.IValueObject<AdCodicem.Pdf.Documents.PdfVersion, string>, System.IComparable, System.IComparable<AdCodicem.Pdf.Documents.PdfVersion>, System.IEquatable<AdCodicem.Pdf.Documents.PdfVersion>, System.IFormattable, System.IParsable<AdCodicem.Pdf.Documents.PdfVersion>, System.ISpanFormattable, System.ISpanParsable<AdCodicem.Pdf.Documents.PdfVersion>
+    {
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfVersion Pdf10;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfVersion Pdf11;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfVersion Pdf12;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfVersion Pdf13;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfVersion Pdf14;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfVersion Pdf15;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfVersion Pdf16;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfVersion Pdf17;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfVersion Pdf20;
+        public string Value { get; }
+        public static System.Collections.Immutable.ImmutableArray<AdCodicem.Pdf.Documents.PdfVersion> KnownValues { get; }
+        public static AdCodicem.ValueObjects.Metadata.ValueObjectSchema Schema { get; }
+        public int CompareTo(AdCodicem.Pdf.Documents.PdfVersion other) { }
+        public bool Equals(AdCodicem.Pdf.Documents.PdfVersion other) { }
+        public override bool Equals(object? obj) { }
+        public override int GetHashCode() { }
+        public override string ToString() { }
+        public string ToString(string? format, System.IFormatProvider? formatProvider) { }
+        public bool TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Documents.PdfVersion Create(string value) { }
+        public static AdCodicem.Pdf.Documents.PdfVersion CreateUnchecked(string value) { }
+        public static string Normalize(string value) { }
+        public static AdCodicem.Pdf.Documents.PdfVersion Parse(string s) { }
+        public static AdCodicem.Pdf.Documents.PdfVersion Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Documents.PdfVersion Parse(string s, System.IFormatProvider? provider) { }
+        public static bool TryCreate(string value, out AdCodicem.Pdf.Documents.PdfVersion result) { }
+        public static bool TryCreate(string value, out AdCodicem.Pdf.Documents.PdfVersion result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, out AdCodicem.Pdf.Documents.PdfVersion result) { }
+        public static bool TryParse(string? s, out AdCodicem.Pdf.Documents.PdfVersion result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Documents.PdfVersion result) { }
+        public static bool TryParse(string? s, System.IFormatProvider? provider, out AdCodicem.Pdf.Documents.PdfVersion result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Documents.PdfVersion result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static AdCodicem.ValueObjects.ValidationResult Validate(in string value) { }
+        public static AdCodicem.ValueObjects.ValidationResult ValidateValue(in string value) { }
+        public static bool operator !=(AdCodicem.Pdf.Documents.PdfVersion left, AdCodicem.Pdf.Documents.PdfVersion right) { }
+        public static bool operator <(AdCodicem.Pdf.Documents.PdfVersion left, AdCodicem.Pdf.Documents.PdfVersion right) { }
+        public static bool operator <=(AdCodicem.Pdf.Documents.PdfVersion left, AdCodicem.Pdf.Documents.PdfVersion right) { }
+        public static bool operator ==(AdCodicem.Pdf.Documents.PdfVersion left, AdCodicem.Pdf.Documents.PdfVersion right) { }
+        public static bool operator >(AdCodicem.Pdf.Documents.PdfVersion left, AdCodicem.Pdf.Documents.PdfVersion right) { }
+        public static bool operator >=(AdCodicem.Pdf.Documents.PdfVersion left, AdCodicem.Pdf.Documents.PdfVersion right) { }
+        public sealed class ValueJsonConverter : System.Text.Json.Serialization.JsonConverter<AdCodicem.Pdf.Documents.PdfVersion>
+        {
+            public ValueJsonConverter() { }
+            public override AdCodicem.Pdf.Documents.PdfVersion Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override AdCodicem.Pdf.Documents.PdfVersion ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override void Write(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Documents.PdfVersion value, System.Text.Json.JsonSerializerOptions options) { }
+            public override void WriteAsPropertyName(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Documents.PdfVersion value, System.Text.Json.JsonSerializerOptions options) { }
+        }
+        public sealed class ValueTypeConverter : System.ComponentModel.TypeConverter
+        {
+            public ValueTypeConverter() { }
+            public override bool CanConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Type sourceType) { }
+            public override bool CanConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Type? destinationType) { }
+            public override object? ConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object value) { }
+            public override object? ConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object? value, System.Type destinationType) { }
+        }
     }
     public readonly struct PdfXRefSection : System.IEquatable<AdCodicem.Pdf.Documents.PdfXRefSection>
     {
@@ -790,10 +978,10 @@ namespace AdCodicem.Pdf.Repair
     }
     public sealed class PdfRepairLoss
     {
-        public PdfRepairLoss(AdCodicem.Pdf.Repair.PdfRepairLossKind kind, string description, long? position = default, int? pageIndex = default) { }
+        public PdfRepairLoss(AdCodicem.Pdf.Repair.PdfRepairLossKind kind, string description, long? position = default, AdCodicem.Pdf.Documents.PdfPageIndex? pageIndex = default) { }
         public string Description { get; }
         public AdCodicem.Pdf.Repair.PdfRepairLossKind Kind { get; }
-        public int? PageIndex { get; }
+        public AdCodicem.Pdf.Documents.PdfPageIndex? PageIndex { get; }
         public long? Position { get; }
         public override string ToString() { }
     }
@@ -881,12 +1069,12 @@ namespace AdCodicem.Pdf.Validation
     {
         public bool IsDocument { get; }
         public AdCodicem.Pdf.Objects.PdfObjectId? Object { get; }
-        public int? PageIndex { get; }
+        public AdCodicem.Pdf.Documents.PdfPageIndex? PageIndex { get; }
         public long? Position { get; }
         public override string ToString() { }
         public static AdCodicem.Pdf.Validation.PdfValidationLocation AtPosition(long position) { }
         public static AdCodicem.Pdf.Validation.PdfValidationLocation OfObject(AdCodicem.Pdf.Objects.PdfObjectId id, long? position = default) { }
-        public static AdCodicem.Pdf.Validation.PdfValidationLocation OnPage(int pageIndex, AdCodicem.Pdf.Objects.PdfObjectId id, long? position = default) { }
+        public static AdCodicem.Pdf.Validation.PdfValidationLocation OnPage(AdCodicem.Pdf.Documents.PdfPageIndex pageIndex, AdCodicem.Pdf.Objects.PdfObjectId id, long? position = default) { }
     }
     public sealed class PdfValidationReport
     {
@@ -1031,7 +1219,7 @@ namespace AdCodicem.Pdf.Validation
 // AdCodicem.Pdf.Documents.PdfFileRange.ToString() : System.String
 // AdCodicem.Pdf.Documents.PdfFileRange.op_Equality(AdCodicem.Pdf.Documents.PdfFileRange left, AdCodicem.Pdf.Documents.PdfFileRange right) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfFileRange.op_Inequality(AdCodicem.Pdf.Documents.PdfFileRange left, AdCodicem.Pdf.Documents.PdfFileRange right) : System.Boolean
-// AdCodicem.Pdf.Documents.PdfOperationEntry.Deconstruct(out System.String Code, out System.String Message, out System.Nullable<System.Int32> PageIndex, out System.Nullable<AdCodicem.Pdf.Objects.PdfObjectId> ObjectId, out System.Nullable<System.Int32> Part) : System.Void
+// AdCodicem.Pdf.Documents.PdfOperationEntry.Deconstruct(out System.String Code, out System.String Message, out System.Nullable<AdCodicem.Pdf.Documents.PdfPageIndex> PageIndex, out System.Nullable<AdCodicem.Pdf.Objects.PdfObjectId> ObjectId, out System.Nullable<System.Int32> Part) : System.Void
 // AdCodicem.Pdf.Documents.PdfOperationEntry.Equals(AdCodicem.Pdf.Documents.PdfOperationEntry other) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfOperationEntry.Equals(System.Object obj) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfOperationEntry.GetHashCode() : System.Int32

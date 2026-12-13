@@ -37,7 +37,7 @@ public sealed class CorpusVersionTests
                 .BuildClassic(1, version: string.Empty);
             using var document = new PdfReader().Open(bytes);
             document.Version.Should().BeNull();
-            document.Save(Stream.Null).Version.Should().Be(Expected(document));
+            document.Save(Stream.Null).Version.Should().Be(PdfVersion.Create(Expected(document)));
         }
     }
 
@@ -63,9 +63,9 @@ public sealed class CorpusVersionTests
                 PdfOutputVersion.Pdf20 => 20,
                 _ => Declared(original),
             };
-            PdfVersionRequirements.Format(Math.Max(asked, needed)).Should().Be(result.Version, $"{entry.Name} is written in the later of {PdfVersionRequirements.Format(asked)} and the {PdfVersionRequirements.Format(needed)} it needs");
+            PdfVersionRequirements.Format(Math.Max(asked, needed)).Should().Be(result.Version.Value, $"{entry.Name} is written in the later of {PdfVersionRequirements.Format(asked)} and the {PdfVersionRequirements.Format(needed)} it needs");
             result.Diagnostics.Contains(PdfDiagnosticCodes.WriteVersionRaised).Should().Be(needed > asked, $"a raise of {entry.Name} is reported exactly when there is one");
-            result.Diagnostics.Contains(PdfDiagnosticCodes.WriteVersionUnknown).Should().Be(!Defined(original.Version), $"{entry.Name} declares {original.Version ?? "no version"}");
+            result.Diagnostics.Contains(PdfDiagnosticCodes.WriteVersionUnknown).Should().Be(!Defined(original.Version?.Value), $"{entry.Name} declares {original.Version?.Value ?? "no version"}");
 
             using var rewritten = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(output.ToArray());
             rewritten.Version.Should().Be(result.Version, $"{entry.Name} rewritten declares the version written");
@@ -87,7 +87,7 @@ public sealed class CorpusVersionTests
 
         var result = original.Save(output, new PdfSaveOptions { AllowInvalidatingSignatures = true });
 
-        result.Version.Should().Be(version);
+        result.Version.Should().Be(PdfVersion.Create(version));
         result.Diagnostics.Where(diagnostic => diagnostic.Code.StartsWith("write.version-", StringComparison.Ordinal)).Select(diagnostic => diagnostic.Code)
             .Should().Equal(reported is null ? [] : [reported]);
         using var rewritten = new PdfReader().Open(output.ToArray());
@@ -106,10 +106,10 @@ public sealed class CorpusVersionTests
 
         var result = original.Save(output, new PdfSaveOptions { Version = PdfOutputVersion.Pdf20, AllowInvalidatingSignatures = true });
 
-        result.Version.Should().Be("2.0");
+        result.Version.Should().Be(PdfVersion.Pdf20);
         using var rewritten = new PdfReader(options).Open(output.ToArray());
         rewritten.WasRepaired.Should().BeFalse($"{entry.Name} rewritten in 2.0 needs no repair");
-        rewritten.Version.Should().Be("2.0");
+        rewritten.Version.Should().Be(PdfVersion.Pdf20);
 
         CarriesMetadataInXmp(entry.Name, original, result, rewritten);
 
@@ -175,7 +175,7 @@ public sealed class CorpusVersionTests
     /// The version a document declares, read as ISO 32000 defines one — 1.8 as 1.7, none as 1.7 —: its header's, or its
     /// catalog's <c>/Version</c> when that is later, and the catalog's alone when the header names none (ADR 40).
     /// </summary>
-    internal static int Declared(PdfDocument document) => Declared(document.Version, document.Catalog.GetName(PdfName.Version)?.Value);
+    internal static int Declared(PdfDocument document) => Declared(document.Version?.Value, document.Catalog.GetName(PdfName.Version)?.Value);
 
     /// <summary>
     /// The version a header that says <paramref name="header"/> — null for none — and a catalog whose <c>/Version</c> says

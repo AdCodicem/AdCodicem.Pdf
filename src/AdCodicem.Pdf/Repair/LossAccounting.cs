@@ -92,8 +92,8 @@ internal sealed class LossAccounting
                 var location = exclusion.Finding.Location;
                 // The data a stream lost, or a chain of references that never reaches a value, which reads as null.
                 var kind = exclusion.Finding.RuleId == PdfValidationRuleIds.StreamDataLost ? PdfRepairLossKind.StreamData : PdfRepairLossKind.Reference;
-                var page = location.PageIndex ?? (location.Object is { } id ? accounting.Contents(document, ref monitor).PageOf(id.Number) : null);
-                accounting._losses.Add(new PdfRepairLoss(kind, exclusion.Finding.Message, location.Position, page));
+                var page = (int?)location.PageIndex ?? (location.Object is { } id ? accounting.Contents(document, ref monitor).PageOf(id.Number) : null);
+                accounting._losses.Add(new PdfRepairLoss(kind, exclusion.Finding.Message, location.Position, PdfPageIndex.From(page)));
             }
         }
 
@@ -383,7 +383,7 @@ internal sealed class LossAccounting
     /// the one that draws with the array of content streams it names.
     /// </summary>
     private int? PageOf(PdfRepairRemedy remedy) =>
-        remedy.Finding.Location.PageIndex ??
+        (int?)remedy.Finding.Location.PageIndex ??
         (remedy.Object is { } holder && _contentArrays is not null && _contentArrays.TryGetValue(holder.Number, out var page) ? page : null);
 
     /// <summary>The loss of what page <paramref name="page"/> drew with a reference to nothing, said once a page.</summary>
@@ -391,7 +391,7 @@ internal sealed class LossAccounting
         PdfRepairLossKind.Reference,
         string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Page {page + 1} named an object the file lacks or could not read — its content, or a resource it draws with —: the reference was left out or written null, and what it named is not on the page."),
         null,
-        page);
+        PdfPageIndex.Create(page));
 
     /// <summary>
     /// Adds a loss for each report of the document's diagnostics from <paramref name="from"/> on that tells of content lost,
@@ -421,7 +421,7 @@ internal sealed class LossAccounting
                 var position = report.Position < 0 ? (long?)null : report.Position;
                 // Only a loss with a place in the file is placed on a page: one without, a redefinition among them, walks nothing.
                 var page = position is { } at ? (placing ? Contents(document, ref monitor) : _contents)?.PageAt(at) : null;
-                _losses.Add(new PdfRepairLoss(lost, report.Message, position, page));
+                _losses.Add(new PdfRepairLoss(lost, report.Message, position, PdfPageIndex.From(page)));
             }
         }
 

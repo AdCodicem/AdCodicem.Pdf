@@ -501,7 +501,7 @@ public sealed class PageReattachmentTests
         PageTreeRepair.Apply(document, plan.Remedies, [], everyOrphan: false, losses, ref nulled, ref monitor).Should().BeTrue();
 
         nulled.Should().Be(1);
-        losses.Select(loss => loss.PageIndex).Should().Equal([1], "the page draws with what it lost, at the index it gets");
+        losses.Select(loss => (int?)loss.PageIndex).Should().Equal([1], "the page draws with what it lost, at the index it gets");
         document.Changes!.Reattachment!.Rewrites(5).Should().BeFalse("the edit is attached, not the page as the file holds it");
         document.GetObject(page).AsDictionary()!.GetArray(PdfName.Contents)!.Should().ContainSingle()
             .Which.Should().BeOfType<PdfReference>().Which.Id.Number.Should().Be(4);

@@ -14,4 +14,4 @@ namespace AdCodicem.Pdf.Documents;
 /// </param>
 /// <param name="ObjectId">The object the entry concerns, as numbered in the document it was read from, or null.</param>
 /// <param name="Part">The part of an assembly the entry concerns, by its index in the plan, or null outside an assembly.</param>
-public sealed record PdfOperationEntry(string Code, string Message, int? PageIndex = null, PdfObjectId? ObjectId = null, int? Part = null);
+public sealed record PdfOperationEntry(string Code, string Message, PdfPageIndex? PageIndex = null, PdfObjectId? ObjectId = null, int? Part = null);

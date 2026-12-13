@@ -42,7 +42,7 @@ damaged file it can point at a node that does not list the page, or at nothing.
 | `MediaBox` | The page's own or inherited `/MediaBox`; US Letter (612 × 792) when it is missing or is no rectangle |
 | `CropBox` | The page's own or inherited `/CropBox`, cut to the media box; the media box when it is missing, no rectangle, or outside it |
 | `BleedBox`, `TrimBox`, `ArtBox` | The page's own value, cut to the crop box; the crop box otherwise. These are not inherited |
-| `Rotate` | 0, 90, 180 or 270: the page's own or inherited `/Rotate`, normalized; a value that is not a whole quarter turn reads as 0 |
+| `Rotate` | A `PdfPageRotation`, 0, 90, 180 or 270: the page's own or inherited `/Rotate`, normalized; a value that is not a whole quarter turn reads as 0 |
 | `UserUnit` | The page's own positive `/UserUnit`; 1 otherwise |
 | `Resources` | The page's own or inherited resource dictionary, or null |
 

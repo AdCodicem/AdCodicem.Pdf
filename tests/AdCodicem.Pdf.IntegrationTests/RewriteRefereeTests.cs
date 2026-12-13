@@ -62,7 +62,7 @@ public partial class RewriteRefereeTests(RefereeContainer referee, RefereeOutput
 
         if (info == 0)
         {
-            VersionLine().Match(infoOut).Groups[1].Value.Should().Be(result.Version, $"poppler reads the version {file} rewritten names");
+            VersionLine().Match(infoOut).Groups[1].Value.Should().Be(result.Version.Value, $"poppler reads the version {file} rewritten names");
         }
     }
 
@@ -84,8 +84,8 @@ public partial class RewriteRefereeTests(RefereeContainer referee, RefereeOutput
         var mutoolVersion = await mutool.VersionAsync(written);
         var popplerVersion = await poppler.VersionAsync(written);
 
-        mutoolVersion.Value.Should().Be(result.Version, $"MuPDF reads the version {file} rewritten names");
-        popplerVersion.Value.Should().Be(result.Version, $"poppler reads the version {file} rewritten names");
+        mutoolVersion.Value.Should().Be(result.Version.Value, $"MuPDF reads the version {file} rewritten names");
+        popplerVersion.Value.Should().Be(result.Version.Value, $"poppler reads the version {file} rewritten names");
         RepairsNoMoreThan(mutoolVersion, await mutool.VersionAsync(file), referee.Map(written), $"mutool reads {file} rewritten");
         RepairsNoMoreThan(popplerVersion, await poppler.VersionAsync(file), referee.Map(written), $"pdfinfo reads {file} rewritten");
     }

@@ -684,7 +684,7 @@ public sealed class RepairTests
 
             PagesAfter(Kids(kids), mode).Should().Be(pages, $"the kids that name a page the tree lists once are kept ({mode})");
             var loss = report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.Page, $"one run of kids is left out ({mode})").Which;
-            loss.PageIndex.Should().Be(pageIndex);
+            loss.PageIndex.Should().Be((PdfPageIndex)pageIndex);
             loss.Description.Should().Contain(span);
         }
     }
@@ -696,7 +696,7 @@ public sealed class RepairTests
         var report = RepairsExactly(Kids("[3 0 R 9 0 R 2 0 R 10 0 R 3 0 R]"), PdfRepairRemedyKind.RederivePageTree, PdfRepairMode.Conservative);
 
         var dropped = report.Losses.Where(loss => loss.Kind == PdfRepairLossKind.Page).ToList();
-        dropped.Select(loss => loss.PageIndex).Should().Equal(1, 3);
+        dropped.Select(loss => loss.PageIndex).Should().Equal((PdfPageIndex)1, (PdfPageIndex)3);
         dropped[0].Description.Should().Contain("lists 2 kids, the first under /Kids[1], that name no page", "the kids that name nothing are counted together");
         dropped[1].Description.Should().Contain("/Kids[4] a page or a node the tree lists already, whose pages readers count again, counted as page 4 ");
     }
@@ -719,7 +719,7 @@ public sealed class RepairTests
         using var repaired = Repaired(builder.BuildClassic(1, trailerEntries: Id), PdfRepairMode.Conservative, out var report);
 
         report.Losses.Should().ContainSingle(loss => loss.Description.Contains("/Kids[31]", StringComparison.Ordinal))
-            .Which.PageIndex.Should().Be(int.MaxValue);
+            .Which.PageIndex.Should().Be((PdfPageIndex)int.MaxValue);
     }
 
     [Fact]
@@ -793,7 +793,7 @@ public sealed class RepairTests
         var report = RepairsExactly(input, PdfRepairRemedyKind.RederivePageTree, PdfRepairMode.Conservative);
 
         PagesAfter(input, PdfRepairMode.Conservative).Should().Be(1);
-        report.Losses.Where(loss => loss.Kind == PdfRepairLossKind.Page).Select(loss => loss.PageIndex)
+        report.Losses.Where(loss => loss.Kind == PdfRepairLossKind.Page).Select(loss => (int?)loss.PageIndex)
             .Should().Equal([1, 3, 2], "node 8's array at page 2, object 9 at page 4, node 8 listed again at page 3");
     }
 
@@ -898,7 +898,7 @@ public sealed class RepairTests
         var report = RepairsExactly(input, PdfRepairRemedyKind.RederivePageTree, mode);
 
         PagesAfter(input, mode).Should().Be(2, "the page readers show is kept");
-        report.Losses.Where(loss => loss.Kind == PdfRepairLossKind.StreamData).Select(loss => loss.PageIndex).Should().Equal(1, null);
+        report.Losses.Where(loss => loss.Kind == PdfRepairLossKind.StreamData).Select(loss => loss.PageIndex).Should().Equal((PdfPageIndex)1, null);
     }
 
     [Theory]
@@ -1067,7 +1067,7 @@ public sealed class RepairTests
         var derived = report.Applied.Should().ContainSingle(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree).Which;
         derived.RequiresRebuild.Should().BeFalse("the root holds");
         derived.Object.Should().Be(new PdfObjectId(5));
-        report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.Page).Which.PageIndex.Should().Be(1);
+        report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.Page).Which.PageIndex.Should().Be((PdfPageIndex)1);
         var walk = PageTreeWalk.Run(repaired);
         walk.PageCount.Should().Be(3);
 
@@ -2293,7 +2293,7 @@ public sealed class RepairTests
 
         var report = repairer.Apply(repairer.Analyze(document, cancellationToken: Token), new MemoryStream(), cancellationToken: Token);
 
-        report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.StreamData).Which.PageIndex.Should().Be(1, "the second page is the first that draws with the array");
+        report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.StreamData).Which.PageIndex.Should().Be((PdfPageIndex)1, "the second page is the first that draws with the array");
     }
 
     [Theory]
@@ -2312,7 +2312,7 @@ public sealed class RepairTests
 
         var report = repairer.Apply(repairer.Analyze(document, cancellationToken: Token), new MemoryStream(), cancellationToken: Token);
 
-        report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.StreamData).Which.PageIndex.Should().Be(0, "the file's first object is the page's content");
+        report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.StreamData).Which.PageIndex.Should().Be((PdfPageIndex)0, "the file's first object is the page's content");
     }
 
     [Theory]
@@ -2334,7 +2334,7 @@ public sealed class RepairTests
 
         var report = repairer.Apply(repairer.Analyze(document, cancellationToken: Token), new MemoryStream(), cancellationToken: Token);
 
-        report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.StreamData).Which.PageIndex.Should().Be(1);
+        report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.StreamData).Which.PageIndex.Should().Be((PdfPageIndex)1);
     }
 
     [Fact]
@@ -2347,7 +2347,7 @@ public sealed class RepairTests
 
         var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), new MemoryStream(), cancellationToken: Token);
 
-        report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.StreamData).Which.PageIndex.Should().Be(0);
+        report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.StreamData).Which.PageIndex.Should().Be((PdfPageIndex)0);
     }
 
     [Theory]
@@ -2360,7 +2360,7 @@ public sealed class RepairTests
 
         var report = repairer.Apply(repairer.Analyze(document, cancellationToken: Token), new MemoryStream(), cancellationToken: Token);
 
-        report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.StreamData).Which.PageIndex.Should().Be(1);
+        report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.StreamData).Which.PageIndex.Should().Be((PdfPageIndex)1);
     }
 
     [Theory]
@@ -2623,7 +2623,7 @@ public sealed class RepairTests
         var report = Rebuild.Apply(Rebuild.Analyze(document, cancellationToken: Token), new MemoryStream(), cancellationToken: Token);
 
         report.Applied.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree);
-        report.Losses.Where(loss => loss.PageIndex != null).Select(loss => loss.PageIndex).Should().Equal(
+        report.Losses.Where(loss => loss.PageIndex != null).Select(loss => (int?)loss.PageIndex).Should().Equal(
             page is null ? [] : [page], "a page written with what it drew lost is named, also once the tree is derived again (#841)");
     }
 
@@ -2675,7 +2675,7 @@ public sealed class RepairTests
 
         report.Applied.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree);
         report.Applied.Should().NotContain(remedy => remedy.Kind == PdfRepairRemedyKind.NullReference, "the analysis reached neither page");
-        report.Losses.Where(loss => loss.PageIndex != null).Select(loss => loss.PageIndex).Should().Equal([1, 2], "each page is named once, at the index it gets");
+        report.Losses.Where(loss => loss.PageIndex != null).Select(loss => (int?)loss.PageIndex).Should().Equal([1, 2], "each page is named once, at the index it gets");
         report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.Reference && loss.PageIndex == null)
             .Which.Description.Should().StartWith(lostRoot ? "3 references " : "2 references ", "each reference is left out once, beside the catalog's to the lost root");
         var walk = PageTreeWalk.Run(repaired);
@@ -2714,7 +2714,7 @@ public sealed class RepairTests
 
         using var repaired = Repaired(input, mode, out var report);
 
-        report.Losses.Where(loss => loss.PageIndex != null).Select(loss => loss.PageIndex).Should().Equal([1, 2], "each page is named once, at the index it gets");
+        report.Losses.Where(loss => loss.PageIndex != null).Select(loss => (int?)loss.PageIndex).Should().Equal([1, 2], "each page is named once, at the index it gets");
         report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.Reference && loss.PageIndex == null)
             .Which.Description.Should().StartWith(lostRoot ? "2 references " : "1 reference ", "the array's reference is left out once, beside the catalog's to the lost root");
 
@@ -2776,7 +2776,7 @@ public sealed class RepairTests
         report.Applied.Should().Contain(remedy => pageEdited
             ? remedy.Kind == PdfRepairRemedyKind.NullReference && remedy.Object!.Value.Number == 5
             : remedy.Kind == PdfRepairRemedyKind.ReconstructObject && remedy.Object!.Value.Number == 8);
-        report.Losses.Where(loss => loss.PageIndex != null).Select(loss => loss.PageIndex).Should().Equal([1]);
+        report.Losses.Where(loss => loss.PageIndex != null).Select(loss => (int?)loss.PageIndex).Should().Equal([1]);
         report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.Reference && loss.Description.StartsWith(pageEdited ? "2 references to " : "1 reference to ", StringComparison.Ordinal));
         using var repaired = new PdfReader().Open(output.ToArray());
         var walk = PageTreeWalk.Run(repaired);
@@ -2816,7 +2816,7 @@ public sealed class RepairTests
         orphan.GetRaw(PdfName.Contents).Should().BeOfType<PdfReference>($"the orphan still names its array ({mode})").Which
             .Resolve().Should().BeOfType<PdfArray>().Which.Should().ContainSingle($"the array of content streams an orphan names lists streams only (#870, {mode})")
             .Which.Should().BeOfType<PdfReference>().Which.Resolved().Should().BeOfType<PdfStream>();
-        report.Losses.Where(loss => loss.PageIndex != null).Select(loss => loss.PageIndex).Should().Equal(broken ? [1] : [], "the orphan has a page only once attached");
+        report.Losses.Where(loss => loss.PageIndex != null).Select(loss => (int?)loss.PageIndex).Should().Equal(broken ? [1] : [], "the orphan has a page only once attached");
         report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.Reference && loss.PageIndex == null)
             .Which.Description.Should().StartWith("2 references to ", "each reference is counted once");
         PageTreeWalk.Run(repaired).PageCount.Should().Be(broken ? 2 : 1);
@@ -2875,7 +2875,7 @@ public sealed class RepairTests
 
         written.Should().ContainSingle($"the array of content streams an orphan names lists streams only (#870, {mode})")
             .Which.Should().BeOfType<PdfReference>().Which.Resolved().Should().BeOfType<PdfStream>();
-        report.Losses.Where(loss => loss.PageIndex != null).Select(loss => loss.PageIndex).Should().Equal([1], "the orphan, which the file writes first, is attached first");
+        report.Losses.Where(loss => loss.PageIndex != null).Select(loss => (int?)loss.PageIndex).Should().Equal([1], "the orphan, which the file writes first, is attached first");
         report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.Reference && loss.PageIndex == null)
             .Which.Description.Should().StartWith("1 reference to ");
     }
@@ -3219,7 +3219,7 @@ public sealed class RepairTests
         using var repaired = Repaired(input, mode, out var report);
 
         report.Applied.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree);
-        report.Losses.Where(loss => loss.PageIndex != null).Select(loss => loss.PageIndex).Should().Equal([1], "the page draws with the font node 4 gave it, which names nothing");
+        report.Losses.Where(loss => loss.PageIndex != null).Select(loss => (int?)loss.PageIndex).Should().Equal([1], "the page draws with the font node 4 gave it, which names nothing");
     }
 
     public static TheoryData<bool, PdfRepairMode, bool> PagesNamingPages => new()
@@ -3280,7 +3280,7 @@ public sealed class RepairTests
         using var repaired = Repaired(input, mode, out var report);
 
         report.Applied.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree);
-        report.Losses.Where(loss => loss.PageIndex != null).Select(loss => loss.PageIndex).Should().Equal([1], "the page draws with what it lost, named once");
+        report.Losses.Where(loss => loss.PageIndex != null).Select(loss => (int?)loss.PageIndex).Should().Equal([1], "the page draws with what it lost, named once");
         var walk = PageTreeWalk.Run(repaired);
         repaired.GetObject(walk.PageIndexes.Single(entry => entry.Value == 1).Key).AsDictionary()!.GetArray(PdfName.Contents)!
             .Should().ContainSingle().Which.Should().BeOfType<PdfReference>().Which.Resolved().Should().BeOfType<PdfStream>();
@@ -3312,7 +3312,7 @@ public sealed class RepairTests
         var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), new MemoryStream(), cancellationToken: Token);
 
         report.Applied.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree);
-        report.Losses.Where(loss => loss.PageIndex != null).Select(loss => loss.PageIndex).Should().Equal([1], "the page draws with the font node 4000 gave it, which names nothing");
+        report.Losses.Where(loss => loss.PageIndex != null).Select(loss => (int?)loss.PageIndex).Should().Equal([1], "the page draws with the font node 4000 gave it, which names nothing");
     }
 
     public static TheoryData<PdfRepairMode, string, bool> RewrittenPastTheCap => new()
@@ -3341,7 +3341,7 @@ public sealed class RepairTests
 
         report.Applied.Should().NotContain(remedy => remedy.Kind == PdfRepairRemedyKind.NullReference && remedy.Object!.Value.Number >= 7003, "the page's finding falls past the cap");
         report.Applied.Should().Contain(remedy => damage == "parent" ? remedy.Kind == PdfRepairRemedyKind.RederivePageTree : remedy.Kind == PdfRepairRemedyKind.RebuildIndex && remedy.Object!.Value.Number == rewritten);
-        report.Losses.Where(loss => loss.PageIndex != null).Select(loss => loss.PageIndex).Should().Equal([0], "the page lost what it drew with, named once");
+        report.Losses.Where(loss => loss.PageIndex != null).Select(loss => (int?)loss.PageIndex).Should().Equal([0], "the page lost what it drew with, named once");
         report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.Reference &&
             loss.Description.StartsWith(mode == PdfRepairMode.Rebuild ? "1 reference to " : "1001 references to ", StringComparison.Ordinal));
         ContentsOfFirstPage(repaired).Should().ContainSingle("the reference to nothing is left out, neither null nor a reference to a null object")
@@ -3369,7 +3369,7 @@ public sealed class RepairTests
 
         using var repaired = Repaired(input, PdfRepairMode.Rebuild, out var report);
 
-        report.Losses.Where(loss => loss.PageIndex != null).Select(loss => loss.PageIndex).Should().Equal(shared ? [0, 1] : [0]);
+        report.Losses.Where(loss => loss.PageIndex != null).Select(loss => (int?)loss.PageIndex).Should().Equal(shared ? [0, 1] : [0]);
         report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.Reference && loss.Description.StartsWith("1 reference to ", StringComparison.Ordinal),
             "the reference is left out once, the others the full rewrite writes as references to a null object");
         ContentsOfFirstPage(repaired).Should().ContainSingle().Which.Should().BeOfType<PdfReference>().Which.Resolved().Should().BeOfType<PdfStream>();
@@ -3427,7 +3427,7 @@ public sealed class RepairTests
         using var repaired = Repaired(input, PdfRepairMode.Conservative, out var report);
 
         report.Applied.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.NullReference && remedy.Object!.Value.Number == 3);
-        report.Losses.Where(loss => loss.PageIndex != null).Select(loss => loss.PageIndex).Should().Equal([1], "page 7003 is written as the file holds it");
+        report.Losses.Where(loss => loss.PageIndex != null).Select(loss => (int?)loss.PageIndex).Should().Equal([1], "page 7003 is written as the file holds it");
         ContentsOfFirstPage(repaired).Should().HaveCount(2);
     }
 
@@ -3464,7 +3464,7 @@ public sealed class RepairTests
         var report = Conservative.Apply(plan, output, cancellationToken: Token);
 
         report.Applied.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.ReconstructObject && remedy.Object!.Value.Number == 8);
-        report.Losses.Where(loss => loss.PageIndex != null).Select(loss => loss.PageIndex).Should().Equal([0], "the page is named once");
+        report.Losses.Where(loss => loss.PageIndex != null).Select(loss => (int?)loss.PageIndex).Should().Equal([0], "the page is named once");
         using var repaired = new PdfReader().Open(output.ToArray());
         ContentsOfFirstPage(repaired).Should().HaveCount(2, "the caller took the array's remedy out");
     }
@@ -3481,7 +3481,7 @@ public sealed class RepairTests
 
         using var repaired = Repaired(input, mode, out var report);
 
-        report.Losses.Where(loss => loss.PageIndex != null).Select(loss => loss.PageIndex).Should().Equal([0, 1]);
+        report.Losses.Where(loss => loss.PageIndex != null).Select(loss => (int?)loss.PageIndex).Should().Equal([0, 1]);
         // The update counts the references its remedies wrote null with it, the 1,000 the validation kept findings of.
         report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.Reference &&
             loss.Description.StartsWith(mode == PdfRepairMode.Rebuild ? "1 reference to " : "1001 references to ", StringComparison.Ordinal));
@@ -3497,7 +3497,7 @@ public sealed class RepairTests
 
         using var repaired = Repaired(input, PdfRepairMode.Rebuild, out var report);
 
-        report.Losses.Where(loss => loss.PageIndex != null).Select(loss => loss.PageIndex).Should().Equal([0]);
+        report.Losses.Where(loss => loss.PageIndex != null).Select(loss => (int?)loss.PageIndex).Should().Equal([0]);
         ContentsOfFirstPage(repaired).Should().ContainSingle();
     }
 
@@ -3510,7 +3510,7 @@ public sealed class RepairTests
 
         using var repaired = Repaired(input, PdfRepairMode.Rebuild, out var report);
 
-        report.Losses.Where(loss => loss.PageIndex != null).Select(loss => loss.PageIndex).Should().Equal([1]);
+        report.Losses.Where(loss => loss.PageIndex != null).Select(loss => (int?)loss.PageIndex).Should().Equal([1]);
     }
 
     [Theory]
@@ -3548,7 +3548,7 @@ public sealed class RepairTests
 
         var report = Rebuild.Apply(plan, output, cancellationToken: Token);
 
-        report.Losses.Where(loss => loss.PageIndex != null).Select(loss => loss.PageIndex).Should().Equal([0]);
+        report.Losses.Where(loss => loss.PageIndex != null).Select(loss => (int?)loss.PageIndex).Should().Equal([0]);
         using var repaired = new PdfReader().Open(output.ToArray());
         ContentsOfFirstPage(repaired).Should().ContainSingle().Which.Should().BeOfType<PdfReference>().Which.Resolved().Should().BeOfType<PdfStream>();
     }
@@ -3588,7 +3588,7 @@ public sealed class RepairTests
 
         var report = Conservative.Apply(plan, output, cancellationToken: Token);
 
-        report.Losses.Select(loss => loss.PageIndex).Should().Contain(0);
+        report.Losses.Select(loss => loss.PageIndex).Should().Contain((PdfPageIndex)0);
         using var repaired = new PdfReader().Open(output.ToArray());
         repaired.GetObject(new PdfObjectId(7)).Should().BeOfType<PdfArray>().Which.Should().NotContain(item => item is PdfReference && ((PdfReference)item).Id.Number == 99);
     }
@@ -3773,7 +3773,7 @@ public sealed class RepairTests
 
         var report = repairer.Apply(repairer.Analyze(document, cancellationToken: Token), new MemoryStream(), cancellationToken: Token);
 
-        report.Losses.Where(loss => loss.PageIndex != null).Select(loss => loss.PageIndex).Should().Equal([1, 2], "each page draws with the font it lost");
+        report.Losses.Where(loss => loss.PageIndex != null).Select(loss => (int?)loss.PageIndex).Should().Equal([1, 2], "each page draws with the font it lost");
     }
 
     [Theory]

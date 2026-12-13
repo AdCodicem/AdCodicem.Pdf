@@ -9,7 +9,7 @@ public sealed class PdfSaveResult
     {
         CrossReference = crossReference;
         BytesWritten = bytesWritten;
-        Version = version;
+        Version = PdfVersion.Create(version);
         Mode = mode;
         ObjectsWritten = objectsWritten;
         Diagnostics = diagnostics;
@@ -23,7 +23,7 @@ public sealed class PdfSaveResult
     /// incremental update, the version the file read declared, as ISO 32000 defines one, or the catalog's <c>/Version</c> the
     /// update raised it to.
     /// </summary>
-    public string Version { get; }
+    public PdfVersion Version { get; }
 
     /// <summary>Gets how the document was written.</summary>
     public PdfSaveMode Mode { get; }

@@ -10,17 +10,21 @@ next save, as a full rewrite or an incremental update; nothing in the file chang
 explains what a page inherits and why some trees cannot be edited in place; [Assembly report codes](../reference/assembly-report-codes.md)
 lists what a save reports of the edits.
 
+A page is named by its index, a `PdfPageIndex` counted from 0: a cast makes one from an `int`, `(PdfPageIndex)3`, and refuses
+a negative number; `page.Index` gives a page's, and converts to an `int` where one is expected.
+
 ## Turn a page
 
-`Rotate` turns a page by a multiple of 90 degrees, clockwise, or counterclockwise with a negative value. The page gets a
-`/Rotate` of its own, so that a rotation it inherited is never changed for its siblings:
+`Rotate` turns a page by a `PdfPageRotation`: a quarter turn clockwise, `Clockwise90`, a half turn, three quarters, or any
+multiple of 90 degrees through `PdfPageRotation.Create`, counterclockwise when negative. The page gets a `/Rotate` of its
+own, so that a rotation it inherited is never changed for its siblings:
 
 ```csharp
 using AdCodicem.Pdf.Documents;
 
 using var document = new PdfReader().Open("scan.pdf");
-document.Pages.Rotate(0, 90);
-document.Pages.Rotate(3, -90);
+document.Pages.Rotate((PdfPageIndex)0, PdfPageRotation.Clockwise90);
+document.Pages.Rotate((PdfPageIndex)3, PdfPageRotation.Create(-90));
 document.Save("scan-turned.pdf");
 ```
 
@@ -29,7 +33,7 @@ document.Save("scan-turned.pdf");
 `RemoveAt` takes the indexes of the pages to remove, each counted before any is removed:
 
 ```csharp
-document.Pages.RemoveAt(0, 4, 5);
+document.Pages.RemoveAt((PdfPageIndex)0, (PdfPageIndex)4, (PdfPageIndex)5);
 ```
 
 Every reference to a page removed is dropped by its owner: a link on a page that stays, an outline item's destination
@@ -50,7 +54,7 @@ foreach (var entry in result.Report.Entries)
 `Move` takes a page's index and the index it has once moved:
 
 ```csharp
-document.Pages.Move(document.Pages.Count - 1, 0);   // the last page first
+document.Pages.Move((PdfPageIndex)(document.Pages.Count - 1), (PdfPageIndex)0);   // the last page first
 ```
 
 A page that lands under another node of the tree takes what it inherited as entries of its own, so that it keeps its
@@ -61,7 +65,7 @@ boxes, its rotation and its resources.
 `InsertBlank` puts a page with no content at an index, from 0 to `Count`; `AddBlank` puts it last:
 
 ```csharp
-document.Pages.InsertBlank(1, PdfRectangle.Letter);
+document.Pages.InsertBlank((PdfPageIndex)1, PdfRectangle.Letter);
 document.Pages.AddBlank(new PdfRectangle(0, 0, 595.28, 841.89));   // A4
 ```
 

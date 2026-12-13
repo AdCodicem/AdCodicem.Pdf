@@ -46,10 +46,10 @@ public class PageEditRefereeTests(PythonRefereeContainer referee, RefereeOutput 
 
             try
             {
-                pages.Rotate(0, 90);
-                pages.Move(pages.Count - 1, 0);
-                pages.RemoveAt(1);
-                pages.InsertBlank(1, PdfRectangle.Letter);
+                pages.Rotate((PdfPageIndex)0, PdfPageRotation.Clockwise90);
+                pages.Move((PdfPageIndex)(pages.Count - 1), (PdfPageIndex)0);
+                pages.RemoveAt((PdfPageIndex)1);
+                pages.InsertBlank((PdfPageIndex)1, PdfRectangle.Letter);
             }
             catch (InvalidOperationException exception)
             {

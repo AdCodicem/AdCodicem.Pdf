@@ -36,7 +36,7 @@ public sealed class UpdateTests
         result.Mode.Should().Be(PdfSaveMode.Incremental);
         result.BytesWritten.Should().Be(input.Length);
         result.ObjectsWritten.Should().Be(0);
-        result.Version.Should().Be("1.7");
+        result.Version.Should().Be(PdfVersion.Pdf17);
         result.Diagnostics.Should().BeEmpty();
         result.CrossReference.Should().Be(default(CrossReferencePlan));
     }
@@ -50,14 +50,14 @@ public sealed class UpdateTests
 
         var result = document.Save(output, Incremental with { Version = PdfOutputVersion.Pdf17 });
 
-        result.Version.Should().Be("1.7");
+        result.Version.Should().Be(PdfVersion.Pdf17);
         output.Length.Should().BeGreaterThan(input.Length, "1.7 is later than the 1.4 the file declares, which the catalog's /Version raises");
 
         using var same = new PdfReader().Open(Classic(version: "2.0"));
         var unchanged = new MemoryStream();
         var lower = same.Save(unchanged, Incremental with { Version = PdfOutputVersion.Pdf17 });
         unchanged.ToArray().Should().Equal(Classic(version: "2.0"), "a file is never written below the version it declares");
-        lower.Version.Should().Be("2.0");
+        lower.Version.Should().Be(PdfVersion.Pdf20);
         lower.Diagnostics.Contains(PdfDiagnosticCodes.WriteVersionRaised).Should().BeTrue();
     }
 
@@ -494,7 +494,7 @@ public sealed class UpdateTests
         }
         else
         {
-            save().Version.Should().Be("2.0", "row 0 heads the free list, which the section lists itself");
+            save().Version.Should().Be(PdfVersion.Pdf20, "row 0 heads the free list, which the section lists itself");
         }
     }
 
@@ -521,14 +521,14 @@ public sealed class UpdateTests
 
         var result = document.Save(output, Incremental with { Version = PdfOutputVersion.Pdf20 });
 
-        result.Version.Should().Be("2.0");
+        result.Version.Should().Be(PdfVersion.Pdf20);
         // The catalog, the packet /Title is carried into, and /Info left empty (#647).
         result.ObjectsWritten.Should().Be(3);
         result.Diagnostics.Contains(PdfDiagnosticCodes.WriteVersionRaised).Should().BeTrue();
         Text(output)[input.Length..].Should().StartWith("1 0 obj\n").And.Contain("/Version /2.0 /Metadata 5 0 R>>");
         using (var updated = new PdfReader().Open(output.ToArray()))
         {
-            updated.Version.Should().Be("2.0");
+            updated.Version.Should().Be(PdfVersion.Pdf20);
         }
 
         var catalog = document.Catalog!.Clone();
@@ -538,7 +538,7 @@ public sealed class UpdateTests
         _ = document.Save(edited, Incremental with { Version = PdfOutputVersion.Pdf20 });
 
         using var reopened = new PdfReader().Open(edited.ToArray());
-        reopened.Version.Should().Be("2.0");
+        reopened.Version.Should().Be(PdfVersion.Pdf20);
         reopened.Catalog.GetText(PdfName.Get("Lang")).Should().Be("fr");
         Text(edited)[input.Length..].Should().Contain("1 0 obj").And.NotContain("2 0 obj");
     }
@@ -552,10 +552,10 @@ public sealed class UpdateTests
         document.SetInfo(info);
         var output = new MemoryStream();
 
-        document.Save(output, Incremental).Version.Should().Be("2.0");
+        document.Save(output, Incremental).Version.Should().Be(PdfVersion.Pdf20);
 
         using var updated = new PdfReader().Open(output.ToArray());
-        updated.Version.Should().Be("2.0");
+        updated.Version.Should().Be(PdfVersion.Pdf20);
     }
 
     [Fact]
@@ -568,10 +568,10 @@ public sealed class UpdateTests
         document.SetObject(new PdfObjectId(1), catalog);
         var output = new MemoryStream();
 
-        document.Save(output, Incremental).Version.Should().Be("1.7");
+        document.Save(output, Incremental).Version.Should().Be(PdfVersion.Pdf17);
 
         using var updated = new PdfReader().Open(output.ToArray());
-        updated.Version.Should().Be("1.7", "the file declared 1.7, and is never written below it");
+        updated.Version.Should().Be(PdfVersion.Pdf17, "the file declared 1.7, and is never written below it");
     }
 
     [Fact]

@@ -29,7 +29,7 @@ public class ObjectRuleTests
         finding.RuleId.Should().Be(PdfValidationRuleIds.ObjectReferenceMissing);
         finding.Severity.Should().Be(PdfValidationSeverity.Warning, "the reference reads as null, as the specification says (ADR 45)");
         finding.Location.Object.Should().Be(new PdfObjectId(3));
-        finding.Location.PageIndex.Should().Be(0, "the object holding it is the first page");
+        finding.Location.PageIndex.Should().Be((PdfPageIndex)0, "the object holding it is the first page");
         finding.Message.Should().Be(
             "Object 3 refers to object 9 0 under /Resources/XObject/Im0, which the file lacks: the reference reads as null.");
         finding.Remedy.Should().NotBeNullOrWhiteSpace();

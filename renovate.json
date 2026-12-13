@@ -27,6 +27,20 @@
       "semanticCommitType": "build"
     },
     {
+      "description": "AdCodicem.ValueObjects' contracts ship with the core's packages (ADR 65): fix(deps), which releases a patch. The generator and its contracts move as one, the code the one writes calling the other.",
+      "matchManagers": ["nuget"],
+      "matchPackageNames": ["AdCodicem.ValueObjects", "AdCodicem.ValueObjects.Abstractions"],
+      "groupName": "AdCodicem.ValueObjects",
+      "semanticCommitType": "fix"
+    },
+    {
+      "description": "A minor of AdCodicem.ValueObjects' 0.x line may change the code its generator writes into the core's public API, as a major would: never merged unattended (ADR 65).",
+      "matchManagers": ["nuget"],
+      "matchPackageNames": ["AdCodicem.ValueObjects", "AdCodicem.ValueObjects.Abstractions"],
+      "matchUpdateTypes": ["major", "minor"],
+      "automerge": false
+    },
+    {
       "description": "A new major of the .NET SDK goes with a framework upgrade: never merged unattended.",
       "matchManagers": ["nuget"],
       "matchDepTypes": ["dotnet-sdk"],
