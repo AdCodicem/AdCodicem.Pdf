@@ -1,18 +1,18 @@
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.XRefEntryUnconfirmed"/>: each in-use entry leads to a header of its object the reader can
+/// <see cref="PdfValidationRuleId.XRefEntryUnconfirmed"/>: each in-use entry leads to a header of its object the reader can
 /// vouch for.
 /// </summary>
 /// <remarks>
-/// The cases are <see cref="PdfValidationRuleIds.XRefEntryUnconfirmed"/>'s. The reader serves the object from the header it
-/// takes all the same, as it does under <see cref="PdfValidationRuleIds.XRefEntryShifted"/>, but the choice is the reader's,
+/// The cases are <see cref="PdfValidationRuleId.XRefEntryUnconfirmed"/>'s. The reader serves the object from the header it
+/// takes all the same, as it does under <see cref="PdfValidationRuleId.XRefEntryShifted"/>, but the choice is the reader's,
 /// not the file's: it cannot vouch that it reads the object as it was written, an error (ADR 45).
 /// </remarks>
 internal sealed class EntryUnconfirmedRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.XRefEntryUnconfirmed;
+    public PdfValidationRuleId Id => PdfValidationRuleId.XRefEntryUnconfirmed;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Error;

@@ -1,7 +1,7 @@
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.XRefEntryShifted"/>: each in-use entry places its object exactly — its offset at
+/// <see cref="PdfValidationRuleId.XRefEntryShifted"/>: each in-use entry places its object exactly — its offset at
 /// the object's first byte, its index at the object's place in its object stream.
 /// </summary>
 /// <remarks>
@@ -11,13 +11,13 @@ namespace AdCodicem.Pdf.Validation.Rules;
 /// wrong all the same. A header found near the offset is the file's only where the reader vouches for it: one its scan for
 /// objects counts as found between objects, and the only such definition of the object there or the one the entries next
 /// to it are shifted alike to. Any other it takes — a supported one the scan does not count so among them — is
-/// <see cref="PdfValidationRuleIds.XRefEntryUnconfirmed"/>'s, and white space between the offset and the object's header
-/// <see cref="PdfValidationRuleIds.XRefOffsetImprecise"/>'s.
+/// <see cref="PdfValidationRuleId.XRefEntryUnconfirmed"/>'s, and white space between the offset and the object's header
+/// <see cref="PdfValidationRuleId.XRefOffsetImprecise"/>'s.
 /// </remarks>
 internal sealed class EntryShiftedRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.XRefEntryShifted;
+    public PdfValidationRuleId Id => PdfValidationRuleId.XRefEntryShifted;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Warning;

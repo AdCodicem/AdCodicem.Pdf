@@ -1700,7 +1700,7 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// An entry gives the generation of the row that placed it, or, for one a rebuild made or a relocation moved, the
     /// generation the header found there gives, whatever the row gave (#118). A row whose header, at the offset the row
     /// gives, contradicts its generation keeps its own, as the chain's index does:
-    /// <see cref="Validation.PdfValidationRuleIds.XRefGenerationMismatch"/> reports it.
+    /// <see cref="Validation.PdfValidationRuleId.XRefGenerationMismatch"/> reports it.
     /// </remarks>
     public PdfXRefTable Index => _xref;
 

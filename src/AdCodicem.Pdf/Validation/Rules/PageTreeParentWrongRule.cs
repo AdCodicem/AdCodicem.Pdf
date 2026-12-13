@@ -1,7 +1,7 @@
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.PageTreeParentWrong"/>: each node and page below the root names, as <c>/Parent</c>, the node that lists it, and the root names none.
+/// <see cref="PdfValidationRuleId.PageTreeParentWrong"/>: each node and page below the root names, as <c>/Parent</c>, the node that lists it, and the root names none.
 /// </summary>
 /// <remarks>
 /// ISO 32000-1 (Tables 29 and 30) requires <c>/Parent</c> of every node and page but the root, and forbids it in the
@@ -12,7 +12,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 internal sealed class PageTreeParentWrongRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.PageTreeParentWrong;
+    public PdfValidationRuleId Id => PdfValidationRuleId.PageTreeParentWrong;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Warning;

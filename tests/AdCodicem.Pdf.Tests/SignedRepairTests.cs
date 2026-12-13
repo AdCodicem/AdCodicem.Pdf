@@ -158,8 +158,8 @@ public sealed class SignedRepairTests
 
         using var document = new PdfReader().Open(input.ToArray());
         var plan = Conservative.Analyze(document, cancellationToken: Token);
-        plan.Validation.Contains(Validation.PdfValidationRuleIds.XRefObjectPastSize).Should().BeTrue();
-        plan.Validation.Findings.Should().NotContain(finding => finding.RuleId == Validation.PdfValidationRuleIds.XRefObjectPastSize);
+        plan.Validation.Contains(Validation.PdfValidationRuleId.XRefObjectPastSize).Should().BeTrue();
+        plan.Validation.Findings.Should().NotContain(finding => finding.RuleId.Value == Validation.PdfValidationRuleIds.XRefObjectPastSize);
 
         var report = Conservative.Apply(plan, new MemoryStream(), cancellationToken: Token);
 
@@ -189,7 +189,7 @@ public sealed class SignedRepairTests
         var input = SignedHistory.Update(SignedHistory.Signed(), objects.ToString());
         using var document = new PdfReader().Open(input);
         var plan = Conservative.Analyze(document, cancellationToken: Token);
-        plan.Validation.Findings.Should().NotContain(finding => finding.RuleId.StartsWith("page-tree.", StringComparison.Ordinal));
+        plan.Validation.Findings.Should().NotContain(finding => finding.RuleId.Value.StartsWith("page-tree.", StringComparison.Ordinal));
 
         var output = new MemoryStream();
 
@@ -592,8 +592,8 @@ public sealed class SignedRepairTests
 
         var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), output, cancellationToken: Token);
 
-        report.Applied.Should().NotContain(remedy => remedy.Finding.RuleId == Validation.PdfValidationRuleIds.XRefObjectStreamBroken);
-        report.LeftAlone.Should().ContainSingle(exclusion => exclusion.Finding.RuleId == Validation.PdfValidationRuleIds.XRefObjectStreamBroken)
+        report.Applied.Should().NotContain(remedy => remedy.Finding.RuleId.Value == Validation.PdfValidationRuleIds.XRefObjectStreamBroken);
+        report.LeftAlone.Should().ContainSingle(exclusion => exclusion.Finding.RuleId.Value == Validation.PdfValidationRuleIds.XRefObjectStreamBroken)
             .Which.Reason.Should().Be(PdfRepairExclusionReason.NeedsRebuild, "the signed revision's rows go on naming the broken stream");
         report.LeavesFaults.Should().BeTrue();
         report.Losses.Should().NotContain(loss => loss.Kind == PdfRepairLossKind.ObjectContent && loss.Description.Contains("dropped", StringComparison.Ordinal));
@@ -604,7 +604,7 @@ public sealed class SignedRepairTests
         using var repaired = new PdfReader().Open(output.ToArray());
         CoversItsRevision(repaired, 0);
         Conservative.Analyze(repaired, cancellationToken: Token).Remedies
-            .Should().Contain(remedy => remedy.Finding.RuleId == Validation.PdfValidationRuleIds.XRefObjectStreamBroken, "what the report leaves is still there");
+            .Should().Contain(remedy => remedy.Finding.RuleId.Value == Validation.PdfValidationRuleIds.XRefObjectStreamBroken, "what the report leaves is still there");
     }
 
     [Fact]
@@ -622,9 +622,9 @@ public sealed class SignedRepairTests
 
         var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), output, cancellationToken: Token);
 
-        report.Applied.Should().ContainSingle(remedy => remedy.Finding.RuleId == Validation.PdfValidationRuleIds.XRefObjectStreamBroken)
+        report.Applied.Should().ContainSingle(remedy => remedy.Finding.RuleId.Value == Validation.PdfValidationRuleIds.XRefObjectStreamBroken)
             .Which.Object!.Value.Number.Should().Be(30, "no row of the signed revision names stream 30");
-        report.LeftAlone.Should().ContainSingle(exclusion => exclusion.Finding.RuleId == Validation.PdfValidationRuleIds.XRefObjectStreamBroken)
+        report.LeftAlone.Should().ContainSingle(exclusion => exclusion.Finding.RuleId.Value == Validation.PdfValidationRuleIds.XRefObjectStreamBroken)
             .Which.Remedy!.Object!.Value.Number.Should().Be(holder);
         var appended = Encoding.Latin1.GetString(output.ToArray(), input.Length, (int)output.Length - input.Length);
         System.Text.RegularExpressions.Regex.IsMatch(appended, "(?m)^20 0 obj").Should().BeTrue("the member of stream 30 is written again");
@@ -645,9 +645,9 @@ public sealed class SignedRepairTests
 
         var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), new MemoryStream(), cancellationToken: Token);
 
-        report.Applied.Should().ContainSingle(remedy => remedy.Finding.RuleId == Validation.PdfValidationRuleIds.XRefEntryUnconfirmed)
+        report.Applied.Should().ContainSingle(remedy => remedy.Finding.RuleId.Value == Validation.PdfValidationRuleIds.XRefEntryUnconfirmed)
             .Which.Object!.Value.Number.Should().Be(holder);
-        report.LeftAlone.Should().ContainSingle(exclusion => exclusion.Finding.RuleId == Validation.PdfValidationRuleIds.XRefObjectStreamBroken);
+        report.LeftAlone.Should().ContainSingle(exclusion => exclusion.Finding.RuleId.Value == Validation.PdfValidationRuleIds.XRefObjectStreamBroken);
     }
 
     [Theory]
@@ -668,7 +668,7 @@ public sealed class SignedRepairTests
 
         var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), output, cancellationToken: Token);
 
-        report.LeftAlone.Should().ContainSingle(exclusion => exclusion.Finding.RuleId == Validation.PdfValidationRuleIds.XRefObjectStreamBroken);
+        report.LeftAlone.Should().ContainSingle(exclusion => exclusion.Finding.RuleId.Value == Validation.PdfValidationRuleIds.XRefObjectStreamBroken);
         report.Applied.Should().BeEmpty();
         report.Revision.Should().BeNull();
         report.Losses.Should().NotContain(loss => loss.Description.Contains("dropped", StringComparison.Ordinal), "what the signed revision's stream holds is left to it");

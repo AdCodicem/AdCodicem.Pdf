@@ -69,7 +69,7 @@ public class StreamRuleTests
         finding.Severity.Should().Be(PdfValidationSeverity.Warning);
         finding.Message.Should().Be(
             "The stream in object 4 0 declares a /Length of 5, which its object's endobj follows, but no endstream; the reader took the declared length.");
-        report.Contains(PdfValidationRuleIds.StreamEndUnconfirmed).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.StreamEndUnconfirmed).Should().BeFalse();
     }
 
     [Fact]
@@ -118,7 +118,7 @@ public class StreamRuleTests
         using var document = new PdfReader().Open(WithContent(start + Content + "\nendstream"));
         var report = new PdfValidator().Validate(document);
 
-        report.Contains(PdfValidationRuleIds.StreamKeywordEolWrong).Should().BeFalse(Describe(report));
+        report.Contains(PdfValidationRuleId.StreamKeywordEolWrong).Should().BeFalse(Describe(report));
         document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCode.StreamKeywordWhiteSpace);
 
         if (ruleId is null)
@@ -143,7 +143,7 @@ public class StreamRuleTests
 
         var report = new PdfValidator().Validate(document);
 
-        report.Contains(PdfValidationRuleIds.StreamKeywordEolWrong).Should().BeFalse(Describe(report));
+        report.Contains(PdfValidationRuleId.StreamKeywordEolWrong).Should().BeFalse(Describe(report));
         document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCode.StreamKeywordWhiteSpace);
     }
 
@@ -162,7 +162,7 @@ public class StreamRuleTests
         // says nothing of the stream the object is.
         var report = Validate(WithContent("<< /Length 5 " + nested + " >>\nstream\n" + Content + "\nendstream"));
 
-        report.Contains(PdfValidationRuleIds.StreamKeywordEolWrong).Should().BeFalse(Describe(report));
+        report.Contains(PdfValidationRuleId.StreamKeywordEolWrong).Should().BeFalse(Describe(report));
     }
 
     [Fact]
@@ -192,7 +192,7 @@ public class StreamRuleTests
             }
         }
 
-        new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.StreamKeywordEolWrong).Should().BeTrue();
+        new PdfValidator().Validate(document).Contains(PdfValidationRuleId.StreamKeywordEolWrong).Should().BeTrue();
         document.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCode.StreamKeywordWhiteSpace).Should().ContainSingle();
     }
 
@@ -213,9 +213,9 @@ public class StreamRuleTests
         var report = new PdfValidator().Validate(document);
         var wholeReport = new PdfValidator().Validate(whole);
 
-        wholeReport.Contains(PdfValidationRuleIds.StreamKeywordEolWrong).Should().BeTrue(Describe(wholeReport));
+        wholeReport.Contains(PdfValidationRuleId.StreamKeywordEolWrong).Should().BeTrue(Describe(wholeReport));
         document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCode.StreamKeywordWhiteSpace);
-        report.Contains(PdfValidationRuleIds.StreamKeywordEolWrong).Should().BeTrue(Describe(report));
+        report.Contains(PdfValidationRuleId.StreamKeywordEolWrong).Should().BeTrue(Describe(report));
     }
 
     [Fact]
@@ -334,7 +334,7 @@ public class StreamRuleTests
         document.WasRepaired.Should().BeTrue();
         var finding = Single(report, afterKeyword.Length > 0 ? PdfValidationRuleIds.StreamKeywordEolWrong : PdfValidationRuleIds.StreamLengthWrong);
         finding.Location.Object.Should().Be(new PdfObjectId(4));
-        report.Findings.Where(each => each.RuleId.StartsWith("stream.", StringComparison.Ordinal)).Should().ContainSingle(Describe(report));
+        report.Findings.Where(each => each.RuleId.Value.StartsWith("stream.", StringComparison.Ordinal)).Should().ContainSingle(Describe(report));
     }
 
     [Fact]
@@ -468,7 +468,7 @@ public class StreamRuleTests
         var data = entries.Contains("[/ASCIIHexDecode /ASCIIHexDecode]", StringComparison.Ordinal) ? "3230>" : "20>";
         var report = Validate(WithContent("<< " + entries + " /Length " + data.Length + " >>\nstream\n" + data + "\nendstream"));
 
-        report.Contains(PdfValidationRuleIds.StreamDecodeParmsMismatch).Should().BeFalse(Describe(report));
+        report.Contains(PdfValidationRuleId.StreamDecodeParmsMismatch).Should().BeFalse(Describe(report));
     }
 
     [Theory]
@@ -501,7 +501,7 @@ public class StreamRuleTests
     {
         // A mask needs no color space nor depth, JPX data supplies both, and a depth of the wrong kind is the object-shape
         // rules' to judge.
-        Validate(WithImage(entries)).Contains(PdfValidationRuleIds.StreamImageEntryWrong).Should().BeFalse();
+        Validate(WithImage(entries)).Contains(PdfValidationRuleId.StreamImageEntryWrong).Should().BeFalse();
     }
 
     [Fact]
@@ -535,7 +535,7 @@ public class StreamRuleTests
         var finding = Single(report, PdfValidationRuleIds.StreamDataMalformed);
         finding.Severity.Should().Be(PdfValidationSeverity.Warning);
         finding.Message.Should().Be(message);
-        report.Contains(PdfValidationRuleIds.StreamDataLost).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.StreamDataLost).Should().BeFalse();
     }
 
     [Fact]
@@ -612,7 +612,7 @@ public class StreamRuleTests
         using var document = new PdfReader(options).Open(file.Bytes);
         var report = new PdfValidator().Validate(document);
 
-        report.Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleIds.StreamCheckedInPart && finding.Message.Contains("from object 5 0 on", StringComparison.Ordinal), Describe(report));
+        report.Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleId.StreamCheckedInPart && finding.Message.Contains("from object 5 0 on", StringComparison.Ordinal), Describe(report));
         document.Diagnostics.Contains(PdfDiagnosticCode.LimitContentCheck).Should().BeTrue();
     }
 
@@ -639,7 +639,7 @@ public class StreamRuleTests
         using var document = new PdfReader(options).Open(file.Bytes);
         var report = new PdfValidator().Validate(document);
 
-        var notChecked = report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.StreamCheckedInPart && finding.Message.StartsWith("The content rules", StringComparison.Ordinal)).ToList();
+        var notChecked = report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.StreamCheckedInPart && finding.Message.StartsWith("The content rules", StringComparison.Ordinal)).ToList();
         notChecked.Should().HaveCount(left == 0 ? 0 : 1, Describe(report));
 
         if (left > 0)
@@ -772,12 +772,12 @@ public class StreamRuleTests
 
         report.Findings.Should().BeEmpty();
         report.SkippedRuleIds.Should().Equal(
-            PdfValidationRuleIds.StreamDataLost,
-            PdfValidationRuleIds.StreamDataMalformed,
-            PdfValidationRuleIds.StreamCheckedInPart,
-            PdfValidationRuleIds.SignatureForbiddenChange,
-            PdfValidationRuleIds.SignatureUnexplainedChange,
-            PdfValidationRuleIds.SignatureCheckedInPart);
+            PdfValidationRuleId.StreamDataLost,
+            PdfValidationRuleId.StreamDataMalformed,
+            PdfValidationRuleId.StreamCheckedInPart,
+            PdfValidationRuleId.SignatureForbiddenChange,
+            PdfValidationRuleId.SignatureUnexplainedChange,
+            PdfValidationRuleId.SignatureCheckedInPart);
         document.Diagnostics.Contains(PdfDiagnosticCode.FilterChecksumMismatch).Should().BeFalse("no stream was decoded");
         ValidationProfile.Structural.ContentRuleIds.Should().Equal(report.SkippedRuleIds);
         PdfValidatorOptions.Default.IncludeContentRules.Should().BeTrue();
@@ -798,9 +798,9 @@ public class StreamRuleTests
         using var document = new PdfReader(new PdfReaderOptions { ThrowOnEncrypted = false }).Open(file.Bytes);
         var report = new PdfValidator().Validate(document);
 
-        report.Contains(PdfValidationRuleIds.StreamDataMalformed).Should().BeFalse(Describe(report));
-        report.Contains(PdfValidationRuleIds.StreamDataLost).Should().BeFalse(Describe(report));
-        var left = report.Findings.Should().ContainSingle(finding => finding.RuleId == PdfValidationRuleIds.StreamCheckedInPart).Subject;
+        report.Contains(PdfValidationRuleId.StreamDataMalformed).Should().BeFalse(Describe(report));
+        report.Contains(PdfValidationRuleId.StreamDataLost).Should().BeFalse(Describe(report));
+        var left = report.Findings.Should().ContainSingle(finding => finding.RuleId == PdfValidationRuleId.StreamCheckedInPart).Subject;
         left.Message.Should().Be("The document is encrypted, and the content rules do not decrypt: the data of 1 stream, the first in object 4 0, was not checked.");
         left.Location.Object.Should().Be(new PdfObjectId(4, 0));
         left.Location.Position.Should().BePositive();
@@ -904,8 +904,8 @@ public class StreamRuleTests
 
     private static PdfValidationFinding Single(PdfValidationReport report, string ruleId)
     {
-        report.Findings.Where(finding => finding.RuleId == ruleId).Should().ContainSingle(Describe(report));
-        return report.Findings.Single(finding => finding.RuleId == ruleId);
+        report.Findings.Where(finding => finding.RuleId.Value == ruleId).Should().ContainSingle(Describe(report));
+        return report.Findings.Single(finding => finding.RuleId.Value == ruleId);
     }
 
     private static string Describe(PdfValidationReport report) => string.Join("; ", report.Findings);

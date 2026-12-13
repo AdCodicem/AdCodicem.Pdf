@@ -292,7 +292,7 @@ public class CorpusReadingTests
             document.GetObject(number).ToString().Should().Be(sound.GetObject(number).ToString(), $"object {number}");
         }
 
-        new PdfValidator().Validate(document).Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.ObjectValueTypeWrong);
+        new PdfValidator().Validate(document).Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleId.ObjectValueTypeWrong);
     }
 
     [Theory]

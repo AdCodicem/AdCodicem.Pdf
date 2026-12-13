@@ -26,7 +26,7 @@ public class ObjectRuleTests
         var report = Validate(PdfTemplate.SoundWith("/Resources << >>", "/Resources << /XObject << /Im0 9 0 R >> >>"));
 
         var finding = report.Findings.Should().ContainSingle().Which;
-        finding.RuleId.Should().Be(PdfValidationRuleIds.ObjectReferenceMissing);
+        finding.RuleId.Should().Be(PdfValidationRuleId.ObjectReferenceMissing);
         finding.Severity.Should().Be(PdfValidationSeverity.Warning, "the reference reads as null, as the specification says (ADR 45)");
         finding.Location.Object.Should().Be(new PdfObjectId(3));
         finding.Location.PageIndex.Should().Be((PdfPageIndex)0, "the object holding it is the first page");
@@ -51,8 +51,8 @@ public class ObjectRuleTests
         // /Info and the catalog's /PageLabels may name two of them, and are left unjudged, xref.checked-in-part saying so.
         var report = SecurityRuleTests.Validate(Unrebuildable(encrypted: true, decodable: false));
 
-        report.Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.ObjectReferenceMissing);
-        var finding = report.Findings.Should().ContainSingle(finding => finding.RuleId == PdfValidationRuleIds.XRefCheckedInPart).Which;
+        report.Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleId.ObjectReferenceMissing);
+        var finding = report.Findings.Should().ContainSingle(finding => finding.RuleId == PdfValidationRuleId.XRefCheckedInPart).Which;
         finding.Severity.Should().Be(PdfValidationSeverity.Information);
         finding.Location.IsDocument.Should().BeTrue();
         finding.Message.Should().Be(
@@ -88,8 +88,8 @@ public class ObjectRuleTests
 
         var report = SecurityRuleTests.Validate(Encoding.Latin1.GetBytes(text));
 
-        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.ObjectReferenceMissing).Should().HaveCount(2);
-        report.Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.XRefCheckedInPart);
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.ObjectReferenceMissing).Should().HaveCount(2);
+        report.Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleId.XRefCheckedInPart);
     }
 
     [Theory]
@@ -118,7 +118,7 @@ public class ObjectRuleTests
         var report = new PdfValidator().Validate(document);
 
         document.Reader.EncryptFoundAfterOpening.Should().BeTrue();
-        report.Findings.Any(finding => finding.RuleId == PdfValidationRuleIds.ObjectReferenceMissing).Should().Be(judged);
+        report.Findings.Any(finding => finding.RuleId == PdfValidationRuleId.ObjectReferenceMissing).Should().Be(judged);
     }
 
     [Fact]
@@ -138,7 +138,7 @@ public class ObjectRuleTests
 
         var report = SecurityRuleTests.Validate(file.Bytes);
 
-        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.ObjectReferenceMissing).Should().HaveCount(2);
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.ObjectReferenceMissing).Should().HaveCount(2);
         report.Findings.Should().NotContain(finding => finding.Message.Contains("were not judged", StringComparison.Ordinal));
     }
 
@@ -151,7 +151,7 @@ public class ObjectRuleTests
         // rebuild decoded gave every member it holds.
         var report = SecurityRuleTests.Validate(Unrebuildable(encrypted, decodable));
 
-        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.ObjectReferenceMissing).Should().HaveCount(2);
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.ObjectReferenceMissing).Should().HaveCount(2);
         report.Findings.Should().NotContain(finding => finding.Message.Contains("were not judged", StringComparison.Ordinal));
     }
 
@@ -225,7 +225,7 @@ public class ObjectRuleTests
         var report = Validate(file.Bytes);
 
         var finding = report.Findings.Should().ContainSingle().Which;
-        finding.RuleId.Should().Be(PdfValidationRuleIds.ObjectReferenceChainUnresolved);
+        finding.RuleId.Should().Be(PdfValidationRuleId.ObjectReferenceChainUnresolved);
         finding.Severity.Should().Be(PdfValidationSeverity.Error, "the value the reference was to give is lost (ADR 45)");
         finding.Location.Object.Should().Be(new PdfObjectId(1));
         finding.Message.Should().Be(message);
@@ -252,7 +252,7 @@ public class ObjectRuleTests
 
         var findings = Validate(file.Bytes).Findings;
 
-        findings.Should().OnlyContain(finding => finding.RuleId == PdfValidationRuleIds.ObjectReferenceChainUnresolved);
+        findings.Should().OnlyContain(finding => finding.RuleId == PdfValidationRuleId.ObjectReferenceChainUnresolved);
         findings.Select(finding => finding.Location.Object).Should().BeEquivalentTo([new PdfObjectId(1), new PdfObjectId(6)]);
         findings.Single(finding => finding.Location.Object == new PdfObjectId(1)).Message.Should().StartWith(
             entries.EndsWith("/C 5 0 R", StringComparison.Ordinal) ? "Object 1 holds 2 references" : "Object 1 refers to object 5 0 under /A");
@@ -303,9 +303,9 @@ public class ObjectRuleTests
 
         var findings = Validate(file.Bytes).Findings;
 
-        findings.Where(finding => finding.RuleId == PdfValidationRuleIds.ObjectReferenceChainUnresolved).Select(finding => finding.Location.Object)
+        findings.Where(finding => finding.RuleId == PdfValidationRuleId.ObjectReferenceChainUnresolved).Select(finding => finding.Location.Object)
             .Should().Equal(new PdfObjectId(1));
-        findings.Where(finding => finding.RuleId == PdfValidationRuleIds.ObjectReferenceMissing).Select(finding => finding.Location.Object)
+        findings.Where(finding => finding.RuleId == PdfValidationRuleId.ObjectReferenceMissing).Select(finding => finding.Location.Object)
             .Should().BeEquivalentTo([new PdfObjectId(1), new PdfObjectId(3)]);
     }
 
@@ -372,7 +372,7 @@ public class ObjectRuleTests
 
         var report = Validate(file.Bytes);
 
-        report.Findings.Select(finding => finding.RuleId).Should().Equal(rule is null ? [] : [rule], string.Join("; ", report.Findings));
+        report.Findings.Select(finding => finding.RuleId).Should().Equal(rule is null ? [] : [PdfValidationRuleId.Create(rule)], string.Join("; ", report.Findings));
     }
 
     [Fact]
@@ -408,7 +408,7 @@ public class ObjectRuleTests
 
         var report = Validate(file.Bytes);
 
-        report.Contains(PdfValidationRuleIds.ObjectKeyMissing).Should().BeFalse(string.Join("; ", report.Findings));
+        report.Contains(PdfValidationRuleId.ObjectKeyMissing).Should().BeFalse(string.Join("; ", report.Findings));
         Single(report, PdfValidationRuleIds.ObjectReferenceChainUnresolved).Message.Should().Be(
             "Object 1 refers to object 5 0 under /Pages, whose chain of references loops back to object 5 0: the reference reads as null.");
     }
@@ -429,7 +429,7 @@ public class ObjectRuleTests
 
         var report = Validate(file.Bytes);
 
-        report.Contains(PdfValidationRuleIds.ObjectReferenceChainUnresolved).Should().BeFalse(string.Join("; ", report.Findings));
+        report.Contains(PdfValidationRuleId.ObjectReferenceChainUnresolved).Should().BeFalse(string.Join("; ", report.Findings));
         Single(report, PdfValidationRuleIds.FileRootInvalid).Message.Should().StartWith(
             "The trailer's /Root names object 1 0, which read as null: its chain of references loops back to object 1 0.");
     }
@@ -458,10 +458,10 @@ public class ObjectRuleTests
         file.Table(7, rows, "/Size 7 /Root 1 0 R");
         var report = Validate(file.Bytes);
 
-        var missing = report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.ObjectReferenceMissing).ToList();
+        var missing = report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.ObjectReferenceMissing).ToList();
         missing.Should().Contain(finding => finding.Location.Object == new PdfObjectId(1)).Which.Message.Should().Be(message);
         missing.Any(finding => finding.Location.Object == new PdfObjectId(5)).Should().Be(walked);
-        report.Findings.Any(finding => finding.RuleId == PdfValidationRuleIds.ObjectEndObjMissing).Should().Be(walked);
+        report.Findings.Any(finding => finding.RuleId == PdfValidationRuleId.ObjectEndObjMissing).Should().Be(walked);
     }
 
     [Fact]
@@ -504,7 +504,7 @@ public class ObjectRuleTests
         var report = new PdfValidator().Validate(document);
 
         document.Diagnostics.SuppressedCount.Should().Be(2);
-        report.Findings.Single(finding => finding.RuleId == PdfValidationRuleIds.ObjectReferenceMissing).Message.Should().StartWith("Object 1 holds 2 references");
+        report.Findings.Single(finding => finding.RuleId == PdfValidationRuleId.ObjectReferenceMissing).Message.Should().StartWith("Object 1 holds 2 references");
     }
 
     [Fact]
@@ -645,7 +645,7 @@ public class ObjectRuleTests
         document.GetObject(new PdfObjectId(6));
         document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().NotContain(PdfDiagnosticCode.StreamSelfReference);
 
-        new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().BeFalse();
+        new PdfValidator().Validate(document).Contains(PdfValidationRuleId.XRefObjectStreamCircular).Should().BeFalse();
     }
 
     [Fact]
@@ -679,8 +679,8 @@ public class ObjectRuleTests
     {
         var report = Validate(PdfTemplate.SoundWith("/Root 1 0 R", "/Root 9 0 R"));
 
-        report.Contains(PdfValidationRuleIds.FileRootInvalid).Should().BeTrue();
-        report.Contains(PdfValidationRuleIds.ObjectReferenceMissing).Should().BeFalse("/Root is file.root-invalid's");
+        report.Contains(PdfValidationRuleId.FileRootInvalid).Should().BeTrue();
+        report.Contains(PdfValidationRuleId.ObjectReferenceMissing).Should().BeFalse("/Root is file.root-invalid's");
     }
 
     [Fact]
@@ -692,8 +692,8 @@ public class ObjectRuleTests
             .Replace("/Root 1 0 R", "/Root 9 0 R", StringComparison.Ordinal)
             .Replace("/Type /Catalog", "/Type /Outlines", StringComparison.Ordinal)));
 
-        report.Contains(PdfValidationRuleIds.FileRootInvalid).Should().BeTrue();
-        report.Contains(PdfValidationRuleIds.ObjectReferenceMissing).Should().BeFalse("/Root is file.root-invalid's");
+        report.Contains(PdfValidationRuleId.FileRootInvalid).Should().BeTrue();
+        report.Contains(PdfValidationRuleId.ObjectReferenceMissing).Should().BeFalse("/Root is file.root-invalid's");
     }
 
     [Fact]
@@ -732,7 +732,7 @@ public class ObjectRuleTests
             .Replace("/Type /Catalog /Pages 2 0 R", "/Type /Catalog /Pages 2 0 R /Outlines 9 0 R", StringComparison.Ordinal)
             .Replace("/Resources << >> >>", "/Resources << >> /Annots [9 0 R 9 0 R] /Thumb 9 0 R >>", StringComparison.Ordinal)));
 
-        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.ObjectReferenceMissing).Select(finding => finding.Message).Should().Equal(
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.ObjectReferenceMissing).Select(finding => finding.Message).Should().Equal(
             "Object 1 refers to object 9 0 under /Outlines, which the file lacks: the reference reads as null.",
             "Object 3 holds 3 references to objects the file lacks, which read as null; the first refers to object 9 0 under /Annots[0].");
     }
@@ -825,8 +825,8 @@ public class ObjectRuleTests
 
         var report = Validate(file);
 
-        report.Contains(PdfValidationRuleIds.XRefEntryBroken).Should().BeTrue();
-        report.Contains(PdfValidationRuleIds.ObjectReferenceMissing).Should().BeFalse("the index holds the object; its entry is the fault");
+        report.Contains(PdfValidationRuleId.XRefEntryBroken).Should().BeTrue();
+        report.Contains(PdfValidationRuleId.ObjectReferenceMissing).Should().BeFalse("the index holds the object; its entry is the fault");
     }
 
     [Fact]
@@ -836,7 +836,7 @@ public class ObjectRuleTests
 
         var finding = Validate(file).Findings.Should().ContainSingle().Which;
 
-        finding.RuleId.Should().Be(PdfValidationRuleIds.ObjectEndObjMissing);
+        finding.RuleId.Should().Be(PdfValidationRuleId.ObjectEndObjMissing);
         finding.Severity.Should().Be(PdfValidationSeverity.Warning, "the reader reads the value as far as it goes (ADR 45)");
         finding.Location.Object.Should().Be(new PdfObjectId(2));
         finding.Location.Position.Should().Be(PdfTemplate.OffsetOf(file, "2 0 obj"));
@@ -854,7 +854,7 @@ public class ObjectRuleTests
 
         var finding = Validate(PdfTemplate.Build(template)).Findings.Should().ContainSingle().Which;
 
-        finding.RuleId.Should().Be(PdfValidationRuleIds.ObjectEndObjMissing);
+        finding.RuleId.Should().Be(PdfValidationRuleId.ObjectEndObjMissing);
         finding.Location.Object.Should().Be(new PdfObjectId(4));
     }
 
@@ -869,7 +869,7 @@ public class ObjectRuleTests
             .Replace("{row:3}\n", "{row:3}\n{row:4}\n", StringComparison.Ordinal)
             .Replace("/Size 4", "/Size 5", StringComparison.Ordinal);
 
-        Validate(PdfTemplate.Build(template)).Contains(PdfValidationRuleIds.ObjectEndObjMissing).Should().BeFalse();
+        Validate(PdfTemplate.Build(template)).Contains(PdfValidationRuleId.ObjectEndObjMissing).Should().BeFalse();
     }
 
     [Fact]
@@ -895,7 +895,7 @@ public class ObjectRuleTests
             .Replace("{row:3}\n", "{row:3}\n{row:4}\n", StringComparison.Ordinal)
             .Replace("/Size 4", "/Size 5", StringComparison.Ordinal);
 
-        Validate(PdfTemplate.Build(template)).Contains(PdfValidationRuleIds.ObjectEndObjMissing).Should().BeFalse();
+        Validate(PdfTemplate.Build(template)).Contains(PdfValidationRuleId.ObjectEndObjMissing).Should().BeFalse();
     }
 
     [Fact]
@@ -920,7 +920,7 @@ public class ObjectRuleTests
     {
         var finding = Validate(PdfTemplate.SoundWith("/Type /Catalog", "/Type /Catalog " + entry)).Findings.Should().ContainSingle().Which;
 
-        finding.RuleId.Should().Be(PdfValidationRuleIds.ObjectNameNullCharacter);
+        finding.RuleId.Should().Be(PdfValidationRuleId.ObjectNameNullCharacter);
         finding.Severity.Should().Be(PdfValidationSeverity.Warning, "the reader keeps the name as written (ADR 45)");
         finding.Location.Object.Should().Be(new PdfObjectId(1));
         finding.Message.Should().Be(message);
@@ -1032,7 +1032,7 @@ public class ObjectRuleTests
         var report = new PdfValidator().Validate(document);
 
         var finding = report.Findings.Should().ContainSingle().Which;
-        finding.RuleId.Should().Be(PdfValidationRuleIds.XRefObjectStreamCircular);
+        finding.RuleId.Should().Be(PdfValidationRuleId.XRefObjectStreamCircular);
         finding.Severity.Should().Be(PdfValidationSeverity.Error, "the stream is read without a value it needs (ADR 45)");
         finding.Location.Object.Should().Be(new PdfObjectId(7));
         finding.Location.Position.Should().Be(PdfTemplate.OffsetOf(file, "7 0 obj"));
@@ -1136,7 +1136,7 @@ public class ObjectRuleTests
         rows[6] = (2, 7, 1);
         written.CrossReferenceStream(12, 100 + links, rows, "/Root 1 0 R");
 
-        Validate(written.Bytes).Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().Be(circular);
+        Validate(written.Bytes).Contains(PdfValidationRuleId.XRefObjectStreamCircular).Should().Be(circular);
 
         using var document = new PdfReader().Open(written.Bytes);
         document.GetObject(new PdfObjectId(6));
@@ -1171,7 +1171,7 @@ public class ObjectRuleTests
 
         Single(report, PdfValidationRuleIds.XRefObjectStreamCircular).Message.Should().Be(
             "Object stream 7 needs object 5, which it holds, to be read: its /N names it, and the object cannot be read before the stream is.");
-        report.Contains(PdfValidationRuleIds.XRefObjectStreamBroken).Should().BeFalse("the loop is the fault, reported once");
+        report.Contains(PdfValidationRuleId.XRefObjectStreamBroken).Should().BeFalse("the loop is the fault, reported once");
     }
 
     [Theory]
@@ -1189,7 +1189,7 @@ public class ObjectRuleTests
 
         Single(report, PdfValidationRuleIds.XRefObjectStreamCircular).Message.Should().Be(
             "Object stream 7 needs object 5, which it holds, to be read: its /Type names it, and the object cannot be read before the stream is.");
-        report.Contains(PdfValidationRuleIds.XRefObjectStreamBroken).Should().BeFalse("the loop is the fault, reported once");
+        report.Contains(PdfValidationRuleId.XRefObjectStreamBroken).Should().BeFalse("the loop is the fault, reported once");
     }
 
     [Theory]
@@ -1206,7 +1206,7 @@ public class ObjectRuleTests
         var report = Validate(file);
 
         Single(report, PdfValidationRuleIds.XRefObjectStreamBroken).Message.Should().EndWith("is a stream that is not of /Type /ObjStm.");
-        report.Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.XRefObjectStreamCircular).Should().BeFalse();
     }
 
     [Fact]
@@ -1217,7 +1217,7 @@ public class ObjectRuleTests
         var report = Validate(ObjectStream("/N [5 0 R]", "2", compress: false));
 
         Single(report, PdfValidationRuleIds.XRefObjectStreamBroken).Message.Should().EndWith("cannot be read: it has no /N that gives a count of objects.");
-        report.Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.XRefObjectStreamCircular).Should().BeFalse();
     }
 
     [Fact]
@@ -1242,7 +1242,7 @@ public class ObjectRuleTests
         var report = Validate(file);
 
         Single(report, PdfValidationRuleIds.XRefObjectStreamBroken).Message.Should().EndWith("is a stream that is not of /Type /ObjStm.");
-        report.Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.XRefObjectStreamCircular).Should().BeFalse();
 
         using var document = new PdfReader().Open(file);
         document.GetObject(new PdfObjectId(6)).Should().BeSameAs(PdfNull.Instance);
@@ -1388,7 +1388,7 @@ public class ObjectRuleTests
 
         using var document = new PdfReader().Open(file.Bytes);
         ObjectStreamDependencies.Run(document).CircularStreams.Should().BeEmpty();
-        Validate(file.Bytes).Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().BeFalse();
+        Validate(file.Bytes).Contains(PdfValidationRuleId.XRefObjectStreamCircular).Should().BeFalse();
         ReaderNeeds(file.Bytes).Should().BeNull();
     }
 
@@ -1405,7 +1405,7 @@ public class ObjectRuleTests
     {
         var report = Validate(TwoObjectStreams("/DecodeParms 6 0 R", "/DecodeParms 5 0 R"));
 
-        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefObjectStreamCircular)
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.XRefObjectStreamCircular)
             .Select(finding => finding.Message).Should().Equal(
                 "Object stream 10 needs object 6, which object stream 11 holds, to be read: its /DecodeParms names it, and reading object stream 11 needs object stream 10 in turn.",
                 "Object stream 11 needs object 5, which object stream 10 holds, to be read: its /DecodeParms names it, and reading object stream 10 needs object stream 11 in turn.");
@@ -1423,8 +1423,8 @@ public class ObjectRuleTests
         // Stream 11 needs object 7, which the index places in an object stream the file lacks: the chain ends there.
         var report = Validate(TwoObjectStreams("/DecodeParms 6 0 R", "/DecodeParms 7 0 R", elsewhere: true));
 
-        report.Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().BeFalse();
-        report.Contains(PdfValidationRuleIds.XRefObjectStreamBroken).Should().BeTrue("object 7's stream is not in the file");
+        report.Contains(PdfValidationRuleId.XRefObjectStreamCircular).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.XRefObjectStreamBroken).Should().BeTrue("object 7's stream is not in the file");
     }
 
     [Fact]
@@ -1434,7 +1434,7 @@ public class ObjectRuleTests
         // to one another, and each names its need on the next: 20 not its first, on 50, which leads nowhere. 10 leads into
         // the loop, which does not lead back to it.
         var circular = Validate(NeedingStreams([1, 1, 1, 1, 1], [[21], [51, 31], [41], [21], []]))
-            .Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefObjectStreamCircular)
+            .Findings.Where(finding => finding.RuleId == PdfValidationRuleId.XRefObjectStreamCircular)
             .Select(finding => (finding.Location.Object, finding.Message));
 
         circular.Should().Equal(
@@ -1496,7 +1496,7 @@ public class ObjectRuleTests
         // else. The walk followed both keys whole, and found a loop through what the reader never reads.
         var file = DecodingShapes[shape].Build();
 
-        Validate(file).Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().BeFalse();
+        Validate(file).Contains(PdfValidationRuleId.XRefObjectStreamCircular).Should().BeFalse();
         ReaderNeeds(file).Should().BeNull();
     }
 
@@ -1512,7 +1512,7 @@ public class ObjectRuleTests
         var report = Validate(file);
 
         Single(report, PdfValidationRuleIds.XRefObjectStreamCircular).Message.Should().Be(HoldsFive(key));
-        report.Contains(PdfValidationRuleIds.XRefObjectStreamBroken).Should().BeFalse("the loop is the fault, reported once");
+        report.Contains(PdfValidationRuleId.XRefObjectStreamBroken).Should().BeFalse("the loop is the fault, reported once");
         ReaderNeeds(file).Should().Be(5);
     }
 
@@ -1541,7 +1541,7 @@ public class ObjectRuleTests
         var report = new PdfValidator(new PdfValidatorOptions { FindingCapacity = capacity }).Validate(document);
 
         report.ErrorCount.Should().Be(6, "three streams circular and three broken");
-        report.Contains(PdfValidationRuleIds.XRefObjectStreamBroken).Should().BeTrue();
+        report.Contains(PdfValidationRuleId.XRefObjectStreamBroken).Should().BeTrue();
         report.Findings.Select(finding => finding.Location.Object?.Number).Should().Equal(new int?[] { 10, 20, 30, 71 }.Take(capacity));
     }
 
@@ -3048,7 +3048,7 @@ public class ObjectRuleTests
         var report = Validate(file);
 
         Single(report, PdfValidationRuleIds.XRefObjectStreamCircular).Message.Should().Be(HoldsFive(key));
-        report.Contains(PdfValidationRuleIds.XRefObjectStreamBroken).Should().BeFalse("the loop is the fault, reported once");
+        report.Contains(PdfValidationRuleId.XRefObjectStreamBroken).Should().BeFalse("the loop is the fault, reported once");
         ReaderNeeds(file).Should().Be(5);
     }
 
@@ -3067,8 +3067,8 @@ public class ObjectRuleTests
 
         var report = Validate(file);
 
-        report.Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().Be(circular);
-        report.Contains(PdfValidationRuleIds.XRefObjectStreamBroken).Should().Be(broken);
+        report.Contains(PdfValidationRuleId.XRefObjectStreamCircular).Should().Be(circular);
+        report.Contains(PdfValidationRuleId.XRefObjectStreamBroken).Should().Be(broken);
         ReaderNeeds(file).Should().Be(circular ? 5 : null);
     }
 
@@ -3087,7 +3087,7 @@ public class ObjectRuleTests
             Written = ReferenceChain(100, links, "2"),
         }.Build();
 
-        Validate(file).Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().Be(circular);
+        Validate(file).Contains(PdfValidationRuleId.XRefObjectStreamCircular).Should().Be(circular);
         ReaderNeeds(file).Should().Be(circular ? 5 : null);
     }
 
@@ -3136,7 +3136,7 @@ public class ObjectRuleTests
         };
         var file = shape.Build();
 
-        Validate(file).Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().Be(circular);
+        Validate(file).Contains(PdfValidationRuleId.XRefObjectStreamCircular).Should().Be(circular);
         ReaderNeeds(file).Should().Be(circular ? 5 : null);
     }
 
@@ -3183,7 +3183,7 @@ public class ObjectRuleTests
             InNine = nine,
         }.Build();
 
-        Validate(file).Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().Be(circular);
+        Validate(file).Contains(PdfValidationRuleId.XRefObjectStreamCircular).Should().Be(circular);
         ReaderNeeds(file).Should().Be(circular ? 5 : null);
     }
 
@@ -3208,7 +3208,7 @@ public class ObjectRuleTests
         var options = guarded ? new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 128 } } : null;
 
         using var document = new PdfReader(options).Open(file);
-        new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().Be(!guarded);
+        new PdfValidator().Validate(document).Contains(PdfValidationRuleId.XRefObjectStreamCircular).Should().Be(!guarded);
         ReaderNeeds(file, options).Should().Be(guarded ? null : 5);
     }
 
@@ -3248,7 +3248,7 @@ public class ObjectRuleTests
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 128 } };
 
         using var document = new PdfReader(options).Open(file);
-        new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().BeFalse();
+        new PdfValidator().Validate(document).Contains(PdfValidationRuleId.XRefObjectStreamCircular).Should().BeFalse();
         ReaderNeeds(file, options).Should().BeNull();
     }
 
@@ -3291,7 +3291,7 @@ public class ObjectRuleTests
 
         using var document = new PdfReader().Open(file.Bytes);
         ObjectStreamDependencies.Run(document).CircularStreams.Should().BeEmpty();
-        Validate(file.Bytes).Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().BeFalse();
+        Validate(file.Bytes).Contains(PdfValidationRuleId.XRefObjectStreamCircular).Should().BeFalse();
         ReaderNeeds(file.Bytes).Should().BeNull();
     }
 
@@ -3398,7 +3398,7 @@ public class ObjectRuleTests
             NineEntries = nineFiltered ? "/Filter /FlateDecode /DecodeParms 6 0 R" : "/DecodeParms 6 0 R",
         }.Build();
 
-        var circular = Validate(file).Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefObjectStreamCircular).Select(finding => finding.Message);
+        var circular = Validate(file).Findings.Where(finding => finding.RuleId == PdfValidationRuleId.XRefObjectStreamCircular).Select(finding => finding.Message);
 
         circular.Should().Equal(
             nineFiltered
@@ -3422,7 +3422,7 @@ public class ObjectRuleTests
             : new StreamSeven(string.Empty) { Data = SevenData.Plain, Count = "100 0 R", Written = StreamChain(100, 1, "100 0 R") };
         var file = shape.Build();
 
-        Validate(file).Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().BeFalse();
+        Validate(file).Contains(PdfValidationRuleId.XRefObjectStreamCircular).Should().BeFalse();
         ReaderNeeds(file).Should().BeNull();
     }
 
@@ -3442,7 +3442,7 @@ public class ObjectRuleTests
             NineLength = "170 0 R",
         }.Build();
 
-        Validate(file).Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefObjectStreamCircular)
+        Validate(file).Findings.Where(finding => finding.RuleId == PdfValidationRuleId.XRefObjectStreamCircular)
             .Select(finding => finding.Message).Should().Equal(
                 "Object stream 9 needs object 170, which it holds, to be read: its /Length names it, and the object cannot be read before the stream is.");
         ReaderNeeds(file).Should().BeNull();
@@ -3498,7 +3498,7 @@ public class ObjectRuleTests
         var report = Validate(file);
 
         Single(report, PdfValidationRuleIds.XRefObjectStreamCircular).Message.Should().Be(HoldsFive("/DecodeParms"));
-        report.Contains(PdfValidationRuleIds.XRefObjectStreamBroken).Should().BeFalse("the loop is the fault, reported once");
+        report.Contains(PdfValidationRuleId.XRefObjectStreamBroken).Should().BeFalse("the loop is the fault, reported once");
         ReaderNeeds(file).Should().Be(5);
 
         using var document = new PdfReader().Open(file);
@@ -3537,7 +3537,7 @@ public class ObjectRuleTests
             }
         }
 
-        new PdfValidator().Validate(document).Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefObjectStreamCircular)
+        new PdfValidator().Validate(document).Findings.Where(finding => finding.RuleId == PdfValidationRuleId.XRefObjectStreamCircular)
             .Select(finding => finding.Message).Should().Equal(
                 "Object stream 10 needs object 6, which object stream 11 holds, to be read: its /DecodeParms names it, and reading object stream 11 needs object stream 10 in turn.",
                 "Object stream 11 needs object 5, which object stream 10 holds, to be read: its /DecodeParms names it, and reading object stream 10 needs object stream 11 in turn.");
@@ -3695,7 +3695,7 @@ public class ObjectRuleTests
         var crafted = ConvergenceShapes.All[shape];
         using var document = new PdfReader().Open(crafted.File);
 
-        var findings = new PdfValidator().Validate(document).Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefObjectStreamCircular);
+        var findings = new PdfValidator().Validate(document).Findings.Where(finding => finding.RuleId == PdfValidationRuleId.XRefObjectStreamCircular);
 
         if (circular)
         {
@@ -3740,7 +3740,7 @@ public class ObjectRuleTests
         using var document = new PdfReader().Open(file);
 
         var circularStreams = new PdfValidator().Validate(document).Findings
-            .Where(finding => finding.RuleId == PdfValidationRuleIds.XRefObjectStreamCircular).Select(finding => finding.Location.Object?.Number);
+            .Where(finding => finding.RuleId == PdfValidationRuleId.XRefObjectStreamCircular).Select(finding => finding.Location.Object?.Number);
 
         document.WasRepaired.Should().BeTrue();
         circularStreams.Should().Equal(circular ? [7] : []);
@@ -3770,7 +3770,7 @@ public class ObjectRuleTests
             document.GetObject(new PdfObjectId(30));
         }
 
-        var circular = new PdfValidator().Validate(document).Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefObjectStreamCircular)
+        var circular = new PdfValidator().Validate(document).Findings.Where(finding => finding.RuleId == PdfValidationRuleId.XRefObjectStreamCircular)
             .Select(finding => finding.Message);
 
         circular.Should().Equal(
@@ -3827,8 +3827,8 @@ public class ObjectRuleTests
         // shorter, 9's decoding stays within the reader's nesting, and 170 leads 7 to 5 (#163 keeps the decoding the cut made).
         var file = ConvergenceShapes.Edge(streams, indirectLength, endstreamInside);
 
-        Validate(file).Findings.Where(finding => finding.RuleId.StartsWith("xref.object-stream-", StringComparison.Ordinal))
-            .Select(finding => finding.RuleId).Should().Equal(rule);
+        Validate(file).Findings.Where(finding => finding.RuleId.Value.StartsWith("xref.object-stream-", StringComparison.Ordinal))
+            .Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleId.Create(rule));
     }
 
     [Theory]
@@ -3843,8 +3843,8 @@ public class ObjectRuleTests
         // stream shorter, the run is loaded at the 64th, and 170 leads 7 to 5 (#312).
         var file = ConvergenceShapes.Edge(streams, indirectLength: true, endstreamInside: false, loopingLength: true);
 
-        Validate(file).Findings.Where(finding => finding.RuleId.StartsWith("xref.object-stream-", StringComparison.Ordinal))
-            .Select(finding => finding.RuleId).Should().Equal(rule);
+        Validate(file).Findings.Where(finding => finding.RuleId.Value.StartsWith("xref.object-stream-", StringComparison.Ordinal))
+            .Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleId.Create(rule));
     }
 
     [Theory]
@@ -3861,8 +3861,8 @@ public class ObjectRuleTests
         // alike there, and 170 reads as null: 7's /N is not one the reader can read. A stream shorter, 11 is decoded at the
         // 64th, and 170 leads 7 to 5. Where 70 is the predictor itself, read through the one 11 takes from 72, which 13 holds,
         // 13 is decoded a level below 11: at the 65th with 60 streams.
-        Validate(ConvergenceShapes.ThroughARun(streams, third)).Findings.Where(finding => finding.RuleId.StartsWith("xref.object-stream-", StringComparison.Ordinal))
-            .Select(finding => finding.RuleId).Should().Equal(rule);
+        Validate(ConvergenceShapes.ThroughARun(streams, third)).Findings.Where(finding => finding.RuleId.Value.StartsWith("xref.object-stream-", StringComparison.Ordinal))
+            .Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleId.Create(rule));
     }
 
     [Theory]
@@ -3887,7 +3887,7 @@ public class ObjectRuleTests
         // /Length, its walk parses 100 again from there, taking the links its first parse kept, and keeps the nest of 100
         // flattened, 9 the last: 9's decoding, meeting 100 through 190's /Length, takes that nest whole, and cuts it at 181 as
         // the links do.
-        Validate(ConvergenceShapes.NestBackToAHolder(deeper, entering, flattened)).Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefObjectStreamCircular)
+        Validate(ConvergenceShapes.NestBackToAHolder(deeper, entering, flattened)).Findings.Where(finding => finding.RuleId == PdfValidationRuleId.XRefObjectStreamCircular)
             .Select(finding => finding.Location.Object?.Number).Should().Equal([.. circular.Select(number => (int?)number)]);
     }
 
@@ -3911,7 +3911,7 @@ public class ObjectRuleTests
         // a third time, which takes how deep its /Length reaches from the second, its holders known by then (#315). When 101
         // is a predictor of 12 whose /Colors is 16, which object stream 15 holds, needing nothing, 9's second walk meets 16
         // once its holders are known, and its third takes what the second followed of 101, and how deep it reached.
-        Validate(ConvergenceShapes.HolderChain(holders, throughLength, colorsHeldApart)).Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefObjectStreamCircular)
+        Validate(ConvergenceShapes.HolderChain(holders, throughLength, colorsHeldApart)).Findings.Where(finding => finding.RuleId == PdfValidationRuleId.XRefObjectStreamCircular)
             .Select(finding => finding.Location.Object?.Number).Should().Equal(circular ? [7] : []);
     }
 
@@ -3926,7 +3926,7 @@ public class ObjectRuleTests
         // With 62, 50 is met at the 64th load, and 9 would be decoded past the reader's nesting: 50 reads as null before 9 is
         // decoded, at a first read of 7 as inside 11's or 9's decoding, a /Length that places a stream's data. 7 needs nothing
         // of 9, and decodes alike: 6 leads 11 to 8.
-        Validate(ConvergenceShapes.NeedAtTheCut(streams)).Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefObjectStreamCircular)
+        Validate(ConvergenceShapes.NeedAtTheCut(streams)).Findings.Where(finding => finding.RuleId == PdfValidationRuleId.XRefObjectStreamCircular)
             .Select(finding => finding.Location.Object?.Number).Should().Equal([.. circular.Select(number => (int?)number)]);
     }
 
@@ -4077,9 +4077,9 @@ public class ObjectRuleTests
         string.Create(CultureInfo.InvariantCulture, $"{document.GetObject(new PdfObjectId(21))}").Should().Be("\"twenty-one\"");
 
         var report = new PdfValidator().Validate(document);
-        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefObjectStreamBroken).Select(finding => finding.Message).Should().Equal(
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.XRefObjectStreamBroken).Select(finding => finding.Message).Should().Equal(
             readAsNull ? ["Object stream 20, where the index places 2 objects, cannot be read: it has no /N that gives a count of objects."] : []);
-        report.Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.XRefObjectStreamCircular).Should().BeFalse();
     }
 
     [Theory]
@@ -4103,12 +4103,12 @@ public class ObjectRuleTests
         var report = new PdfValidator().Validate(document);
 
         document.WasRepaired.Should().BeTrue();
-        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefObjectStreamBroken).Select(finding => finding.Message).Should().Equal(
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.XRefObjectStreamBroken).Select(finding => finding.Message).Should().Equal(
             [
                 .. listed ? Array.Empty<string>() : ["The index places 1 object in object stream 5, which it does not hold as an object."],
                 .. looping ? ["Object stream 19, where the index places 2 objects, cannot be read: it has no /N that gives a count of objects."] : Array.Empty<string>(),
             ]);
-        report.Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.XRefObjectStreamCircular).Should().BeFalse();
         string.Create(CultureInfo.InvariantCulture, $"{document.GetObject(new PdfObjectId(10))}").Should().Be("\"ten\"");
     }
 
@@ -4143,8 +4143,8 @@ public class ObjectRuleTests
         document.WasRepaired.Should().BeTrue();
 
         var report = new PdfValidator().Validate(document);
-        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefObjectStreamCircular).Select(finding => finding.Location.Object?.Number).Should().Equal(30);
-        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefObjectStreamBroken).Select(finding => finding.Message).Should().Equal(
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.XRefObjectStreamCircular).Select(finding => finding.Location.Object?.Number).Should().Equal(30);
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.XRefObjectStreamBroken).Select(finding => finding.Message).Should().Equal(
             "Object stream 20, where the index places 2 objects, cannot be read: it has no /N that gives a count of objects.");
     }
 
@@ -4198,7 +4198,7 @@ public class ObjectRuleTests
         var file = ConvergenceShapes.StreamsAndMembers(objects, members);
         using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxNestedLoads = 8 } }).Open(file);
 
-        new PdfValidator().Validate(document).Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefObjectStreamCircular)
+        new PdfValidator().Validate(document).Findings.Where(finding => finding.RuleId == PdfValidationRuleId.XRefObjectStreamCircular)
             .Select(finding => finding.Location.Object?.Number).Should().Equal(30);
     }
 
@@ -4284,7 +4284,7 @@ public class ObjectRuleTests
             document.GetObject(new PdfObjectId(number));
         }
 
-        new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().BeTrue();
+        new PdfValidator().Validate(document).Contains(PdfValidationRuleId.XRefObjectStreamCircular).Should().BeTrue();
     }
 
     [Theory]
@@ -4305,7 +4305,7 @@ public class ObjectRuleTests
             document.GetObject(new PdfObjectId(number));
         }
 
-        new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().BeTrue();
+        new PdfValidator().Validate(document).Contains(PdfValidationRuleId.XRefObjectStreamCircular).Should().BeTrue();
     }
 
     [Fact]
@@ -4394,7 +4394,7 @@ public class ObjectRuleTests
         });
 
         Single(room, PdfValidationRuleIds.XRefObjectStreamCircular).Message.Should().Be(HoldsFive("/DecodeParms"));
-        cut.Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().BeFalse();
+        cut.Contains(PdfValidationRuleId.XRefObjectStreamCircular).Should().BeFalse();
         cuts.Should().Equal(new PdfDiagnostic(PdfDiagnosticSeverity.Warning, PdfDiagnosticCode.LimitNestedLoads, ReadAsNull(50)));
     }
 
@@ -4418,7 +4418,7 @@ public class ObjectRuleTests
         });
 
         Single(room, PdfValidationRuleIds.XRefObjectStreamCircular).Message.Should().Be(HoldsFive("/DecodeParms"));
-        cut.Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().BeFalse();
+        cut.Contains(PdfValidationRuleId.XRefObjectStreamCircular).Should().BeFalse();
         Enumerable.Range(300, 60)
             .Select(stream => new PdfDiagnostic(PdfDiagnosticSeverity.Warning, PdfDiagnosticCode.LimitNestedLoads, ReadAsNull(stream, unlike: 9), ObjectAt(file, stream)))
             .Should().Contain(cuts.Should().ContainSingle().Subject);
@@ -4589,7 +4589,7 @@ public class ObjectRuleTests
             document.GetObject(new PdfObjectId(30));
         }
 
-        new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().BeFalse();
+        new PdfValidator().Validate(document).Contains(PdfValidationRuleId.XRefObjectStreamCircular).Should().BeFalse();
         document.WasRepaired.Should().BeTrue();
         document.GetObject(new PdfObjectId(100)).Should().BeOfType<PdfReference>("the rebuilt index places 100 in 9, which the reader decodes");
     }
@@ -4614,7 +4614,7 @@ public class ObjectRuleTests
 
         var report = await Task.Run(() => Validate(file), TestContext.Current.CancellationToken);
 
-        report.Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.XRefObjectStreamCircular).Should().BeFalse();
         Single(report, PdfValidationRuleIds.XRefObjectStreamBroken).Message.Should().Be("Object 9, where the index places 1 object, is not a stream.");
     }
 
@@ -4639,7 +4639,7 @@ public class ObjectRuleTests
         };
         file.CrossReferenceStream(200, 201, rows, "/Root 1 0 R");
 
-        Validate(file.Bytes).Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().BeFalse();
+        Validate(file.Bytes).Contains(PdfValidationRuleId.XRefObjectStreamCircular).Should().BeFalse();
         ReaderNeeds(file.Bytes).Should().BeNull();
     }
 
@@ -4691,7 +4691,7 @@ public class ObjectRuleTests
 
         var report = Validate(file.Bytes);
 
-        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefObjectStreamCircular).Select(finding => finding.Message).Should().Equal(
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.XRefObjectStreamCircular).Select(finding => finding.Message).Should().Equal(
             "Object stream 7 needs object 100, which object stream 9 holds, to be read: its /DecodeParms names it, and reading object stream 9 needs object stream 7 in turn.",
             "Object stream 11 needs object 5, which object stream 7 holds, to be read: its /DecodeParms names it, and reading object stream 7 needs object stream 11 in turn.");
         Single(report, PdfValidationRuleIds.XRefObjectStreamBroken).Location.Object.Should().Be(new PdfObjectId(9));
@@ -4726,7 +4726,7 @@ public class ObjectRuleTests
             ThreeEntries = "/Type 171 0 R /Filter /FlateDecode /DecodeParms 180 0 R",
         }.Build();
 
-        Validate(file).Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefObjectStreamCircular).Select(finding => finding.Message)
+        Validate(file).Findings.Where(finding => finding.RuleId == PdfValidationRuleId.XRefObjectStreamCircular).Select(finding => finding.Message)
             .Should().Equal(circular ? [HoldsFive("/N")] : []);
         ReaderNeeds(file).Should().Be(circular ? 5 : null);
     }
@@ -5071,7 +5071,7 @@ public class ObjectRuleTests
             .Replace("/Size 4", "/Size 6", StringComparison.Ordinal);
 
         Validate(PdfTemplate.Build(template)).Findings
-            .Where(finding => finding.RuleId == PdfValidationRuleIds.ObjectNameNullCharacter)
+            .Where(finding => finding.RuleId == PdfValidationRuleId.ObjectNameNullCharacter)
             .Select(finding => finding.Message).Should().Equal(
                 "Object 4 holds the name /Fil#00ter, as a key of its dictionary, and a name cannot contain a null character.",
                 "Object 5 holds the name /Na#00me, as its value, and a name cannot contain a null character.");
@@ -6087,9 +6087,9 @@ public class ObjectRuleTests
 
     private static PdfValidationFinding Single(PdfValidationReport report, string ruleId)
     {
-        report.Findings.Where(finding => finding.RuleId == ruleId).Should().ContainSingle(
+        report.Findings.Where(finding => finding.RuleId.Value == ruleId).Should().ContainSingle(
             $"one finding of {ruleId}, among: {string.Join("; ", report.Findings)}");
-        return report.Findings.First(finding => finding.RuleId == ruleId);
+        return report.Findings.First(finding => finding.RuleId.Value == ruleId);
     }
 
     private static PdfValidationReport Validate(byte[] file)

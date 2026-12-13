@@ -1,7 +1,7 @@
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.FontSubtypeInvalid"/>: every font's <c>/Subtype</c> names a font a resource dictionary may name.
+/// <see cref="PdfValidationRuleId.FontSubtypeInvalid"/>: every font's <c>/Subtype</c> names a font a resource dictionary may name.
 /// </summary>
 /// <remarks>
 /// A font without <c>/Subtype</c>, or whose subtype is none of <c>/Type0</c>, <c>/Type1</c>, <c>/MMType1</c>, <c>/Type3</c> and <c>/TrueType</c> — a CIDFont named directly included —: the subtype tells a font's kinds apart, and readers draw its text as they guess (iPRES <c>t02-04-01-005</c>, <c>-006</c>). Such a font is judged by this rule alone. A warning (ADR 45). The fonts judged are those a <c>/Font</c> resource dictionary names wherever the document draws
@@ -11,7 +11,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 internal sealed class FontSubtypeInvalidRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.FontSubtypeInvalid;
+    public PdfValidationRuleId Id => PdfValidationRuleId.FontSubtypeInvalid;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Warning;

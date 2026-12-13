@@ -80,7 +80,7 @@ internal sealed class LossAccounting
 
         accounting.FindContentArrays(document, plan, ref monitor);
 
-        if (plan.Validation.SuppressedCount > 0 && plan.Validation.Contains(PdfValidationRuleIds.ObjectReferenceMissing))
+        if (plan.Validation.SuppressedCount > 0 && plan.Validation.Contains(PdfValidationRuleId.ObjectReferenceMissing))
         {
             accounting.FindContentsPastTheCap(document, plan, ref monitor);
         }
@@ -91,7 +91,7 @@ internal sealed class LossAccounting
             {
                 var location = exclusion.Finding.Location;
                 // The data a stream lost, or a chain of references that never reaches a value, which reads as null.
-                var kind = exclusion.Finding.RuleId == PdfValidationRuleIds.StreamDataLost ? PdfRepairLossKind.StreamData : PdfRepairLossKind.Reference;
+                var kind = exclusion.Finding.RuleId == PdfValidationRuleId.StreamDataLost ? PdfRepairLossKind.StreamData : PdfRepairLossKind.Reference;
                 var page = (int?)location.PageIndex ?? (location.Object is { } id ? accounting.Contents(document, ref monitor).PageOf(id.Number) : null);
                 accounting._losses.Add(new PdfRepairLoss(kind, exclusion.Finding.Message, location.Position, PdfPageIndex.From(page)));
             }
@@ -158,7 +158,7 @@ internal sealed class LossAccounting
     {
         foreach (var remedy in plan.Remedies)
         {
-            if (remedy.Finding.RuleId == PdfValidationRuleIds.PageTreePageOrphaned && remedy.Object is { } orphan)
+            if (remedy.Finding.RuleId == PdfValidationRuleId.PageTreePageOrphaned && remedy.Object is { } orphan)
             {
                 monitor.Check();
                 NoteOrphan(document, orphan, unplaced);
@@ -167,14 +167,14 @@ internal sealed class LossAccounting
 
         foreach (var exclusion in plan.LeftAlone)
         {
-            if (exclusion.Finding is { RuleId: PdfValidationRuleIds.PageTreePageOrphaned, Location.Object: { } orphan })
+            if (exclusion.Finding is { RuleId.Value: PdfValidationRuleIds.PageTreePageOrphaned, Location.Object: { } orphan })
             {
                 monitor.Check();
                 NoteOrphan(document, orphan, unplaced);
             }
         }
 
-        if (plan.Validation.SuppressedCount == 0 || !plan.Validation.Contains(PdfValidationRuleIds.PageTreePageOrphaned))
+        if (plan.Validation.SuppressedCount == 0 || !plan.Validation.Contains(PdfValidationRuleId.PageTreePageOrphaned))
         {
             return;
         }
@@ -249,7 +249,7 @@ internal sealed class LossAccounting
 
         foreach (var finding in plan.Validation.Findings)
         {
-            if (finding.RuleId == PdfValidationRuleIds.ObjectReferenceMissing && finding.Location.Object is { } holder)
+            if (finding.RuleId == PdfValidationRuleId.ObjectReferenceMissing && finding.Location.Object is { } holder)
             {
                 _ = (kept ??= new(SeededComparer.Instance)).Add(holder.Number);
             }

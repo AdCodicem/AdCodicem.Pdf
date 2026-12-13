@@ -3,7 +3,7 @@ using AdCodicem.Pdf.Documents;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.SignaturePermissionsMalformed"/>: what the signatures declare may change after them is
+/// <see cref="PdfValidationRuleId.SignaturePermissionsMalformed"/>: what the signatures declare may change after them is
 /// written as ISO 32000-2 requires.
 /// </summary>
 /// <remarks>
@@ -25,7 +25,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 internal sealed class SignaturePermissionsMalformedRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.SignaturePermissionsMalformed;
+    public PdfValidationRuleId Id => PdfValidationRuleId.SignaturePermissionsMalformed;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Warning;

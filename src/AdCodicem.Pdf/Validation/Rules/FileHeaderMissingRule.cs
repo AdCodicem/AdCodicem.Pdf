@@ -3,7 +3,7 @@ using System.Globalization;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.FileHeaderMissing"/>: a file starts with its header, <c>%PDF-</c> and a version,
+/// <see cref="PdfValidationRuleId.FileHeaderMissing"/>: a file starts with its header, <c>%PDF-</c> and a version,
 /// where readers look for it.
 /// </summary>
 /// <remarks>
@@ -20,7 +20,7 @@ internal sealed class FileHeaderMissingRule : IValidationRule
     internal const int SearchLength = 1024;
 
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.FileHeaderMissing;
+    public PdfValidationRuleId Id => PdfValidationRuleId.FileHeaderMissing;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Warning;

@@ -3,7 +3,7 @@ using AdCodicem.Pdf.Documents;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.SignatureUnsignedPlaceholder"/>: a signature — a field's value, or one <c>/Perms</c>
+/// <see cref="PdfValidationRuleId.SignatureUnsignedPlaceholder"/>: a signature — a field's value, or one <c>/Perms</c>
 /// names — is a signature, not a placeholder.
 /// </summary>
 /// <remarks>
@@ -19,7 +19,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 internal sealed class SignatureUnsignedPlaceholderRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.SignatureUnsignedPlaceholder;
+    public PdfValidationRuleId Id => PdfValidationRuleId.SignatureUnsignedPlaceholder;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Information;

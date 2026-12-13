@@ -1,7 +1,7 @@
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.ObjectEndObjMissing"/>: every object reachable from the trailer ends with
+/// <see cref="PdfValidationRuleId.ObjectEndObjMissing"/>: every object reachable from the trailer ends with
 /// <c>endobj</c>.
 /// </summary>
 /// <remarks>
@@ -21,7 +21,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 internal sealed class EndObjMissingRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.ObjectEndObjMissing;
+    public PdfValidationRuleId Id => PdfValidationRuleId.ObjectEndObjMissing;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Warning;

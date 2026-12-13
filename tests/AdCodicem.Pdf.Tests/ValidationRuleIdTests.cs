@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Text.RegularExpressions;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Validation;
@@ -12,7 +11,7 @@ namespace AdCodicem.Pdf.Tests;
 /// </summary>
 public partial class ValidationRuleIdTests
 {
-    public static TheoryData<string> RuleIds => [.. Constants(typeof(PdfValidationRuleIds))];
+    public static TheoryData<string> RuleIds => [.. PdfValidationRuleId.KnownValues.Select(id => id.Value)];
 
     [Theory]
     [MemberData(nameof(RuleIds))]
@@ -31,16 +30,14 @@ public partial class ValidationRuleIdTests
     [Fact]
     public void Rule_identifiers_are_distinct()
     {
-        var ruleIds = Constants(typeof(PdfValidationRuleIds));
-
-        ruleIds.Should().OnlyHaveUniqueItems();
+        PdfValidationRuleId.KnownValues.Select(id => id.Value).Should().OnlyHaveUniqueItems();
     }
 
     [Fact]
     public void Every_rule_identifier_is_run_by_a_profile_and_every_rule_has_a_public_identifier()
     {
         // Until M20 brings the conformance profiles, the structural profile is the only one.
-        ValidationProfile.Structural.RuleIds.Should().BeEquivalentTo(Constants(typeof(PdfValidationRuleIds)));
+        ValidationProfile.Structural.RuleIds.Should().BeEquivalentTo<PdfValidationRuleId>(PdfValidationRuleId.KnownValues);
     }
 
     [Fact]
@@ -50,11 +47,11 @@ public partial class ValidationRuleIdTests
 
         foreach (var rule in ValidationProfile.Structural.Rules)
         {
-            documented.Should().ContainKey(rule.Id, $"the rules table must list '{rule.Id}'");
-            documented[rule.Id].Should().Be(rule.Severity.ToString(), $"'{rule.Id}' reports at {rule.Severity}");
+            documented.Should().ContainKey(rule.Id.Value, $"the rules table must list '{rule.Id}'");
+            documented[rule.Id.Value].Should().Be(rule.Severity.ToString(), $"'{rule.Id}' reports at {rule.Severity}");
         }
 
-        documented.Keys.Should().BeEquivalentTo(Constants(typeof(PdfValidationRuleIds)), "the table lists the rules that exist, and only those");
+        documented.Keys.Should().BeEquivalentTo(PdfValidationRuleId.KnownValues.Select(id => id.Value), "the table lists the rules that exist, and only those");
     }
 
     /// <summary>The identifier and severity of each row of the rules table: <c>| `file.eof-missing` | Warning | …</c>.</summary>
@@ -74,11 +71,6 @@ public partial class ValidationRuleIdTests
 
         return rules;
     }
-
-    private static List<string> Constants(Type type) =>
-        [.. type.GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)
-            .Where(field => field.IsLiteral && field.FieldType == typeof(string))
-            .Select(field => (string)field.GetRawConstantValue()!)];
 
     [GeneratedRegex(@"\A[a-z][a-z0-9]*(-[a-z0-9]+)*\.[a-z][a-z0-9]*(-[a-z0-9]+)*\z")]
     private static partial Regex Grammar();

@@ -71,17 +71,17 @@ The format is described by a JSON schema, `validation-report-1.json`, published 
 ## Filter by rule
 
 Filter on the rule identifier, never on the message: identifiers are public API, and stay the same from one release
-to the next. `PdfValidationRuleIds` holds each as a constant.
+to the next. Each is a named value of `PdfValidationRuleId`.
 
 ```csharp
-if (report.Contains(PdfValidationRuleIds.FileEofMissing))
+if (report.Contains(PdfValidationRuleId.FileEofMissing))
 {
     // The file may have been cut short in transit.
 }
 
 foreach (var finding in report.Findings)
 {
-    if (finding.RuleId.StartsWith("page-tree.", StringComparison.Ordinal))
+    if (finding.RuleId.Value.StartsWith("page-tree.", StringComparison.Ordinal))
     {
         Console.WriteLine(finding);
     }

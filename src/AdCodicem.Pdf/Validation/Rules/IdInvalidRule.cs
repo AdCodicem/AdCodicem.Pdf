@@ -4,7 +4,7 @@ using AdCodicem.Pdf.Objects;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.MetadataIdInvalid"/>: the trailer's <c>/ID</c> is an array of two byte strings (ISO
+/// <see cref="PdfValidationRuleId.MetadataIdInvalid"/>: the trailer's <c>/ID</c> is an array of two byte strings (ISO
 /// 32000-1, Table 15, 14.4), written directly in an encrypted document.
 /// </summary>
 /// <remarks>
@@ -26,7 +26,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 internal sealed class IdInvalidRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.MetadataIdInvalid;
+    public PdfValidationRuleId Id => PdfValidationRuleId.MetadataIdInvalid;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Warning;

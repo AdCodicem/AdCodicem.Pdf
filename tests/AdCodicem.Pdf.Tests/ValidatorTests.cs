@@ -65,91 +65,91 @@ public class ValidatorTests
     public void The_structural_profile_names_the_rules_it_runs_in_order()
     {
         ValidationProfile.Structural.RuleIds.Should().Equal(
-            PdfValidationRuleIds.FileHeaderMissing,
-            PdfValidationRuleIds.FileHeaderOffset,
-            PdfValidationRuleIds.FileHeaderVersionInvalid,
-            PdfValidationRuleIds.FileEofMissing,
-            PdfValidationRuleIds.FileStartXRefMissing,
-            PdfValidationRuleIds.FileStartXRefWrong,
-            PdfValidationRuleIds.FileTrailerMissing,
-            PdfValidationRuleIds.FileTrailerMalformed,
-            PdfValidationRuleIds.FileRootInvalid,
-            PdfValidationRuleIds.FileRootDirect,
-            PdfValidationRuleIds.FileSizeWrong,
-            PdfValidationRuleIds.FileTrailerValueWrong,
-            PdfValidationRuleIds.XRefSectionMalformed,
-            PdfValidationRuleIds.XRefEntryTypeReserved,
-            PdfValidationRuleIds.XRefSectionNotFound,
-            PdfValidationRuleIds.XRefSectionShifted,
-            PdfValidationRuleIds.XRefSectionUnconfirmed,
-            PdfValidationRuleIds.XRefSubsectionMissing,
-            PdfValidationRuleIds.XRefEntryWidthWrong,
-            PdfValidationRuleIds.XRefChainLoop,
-            PdfValidationRuleIds.XRefChainEmpty,
-            PdfValidationRuleIds.XRefHybridStreamWrong,
-            PdfValidationRuleIds.XRefHybridStreamStale,
-            PdfValidationRuleIds.XRefEntryBroken,
-            PdfValidationRuleIds.XRefEntryShifted,
-            PdfValidationRuleIds.XRefEntryUnconfirmed,
-            PdfValidationRuleIds.XRefGenerationMismatch,
-            PdfValidationRuleIds.XRefObjectStreamCircular,
-            PdfValidationRuleIds.XRefObjectStreamBroken,
-            PdfValidationRuleIds.XRefObjectStreamValueWrong,
-            PdfValidationRuleIds.XRefOffsetImprecise,
-            PdfValidationRuleIds.XRefObjectPastSize,
-            PdfValidationRuleIds.XRefCheckedInPart,
-            PdfValidationRuleIds.ObjectReferenceMissing,
-            PdfValidationRuleIds.ObjectReferenceChainUnresolved,
-            PdfValidationRuleIds.ObjectEndObjMissing,
-            PdfValidationRuleIds.ObjectNameNullCharacter,
-            PdfValidationRuleIds.ObjectKeyMissing,
-            PdfValidationRuleIds.ObjectValueTypeWrong,
-            PdfValidationRuleIds.ObjectTypeValueWrong,
-            PdfValidationRuleIds.ObjectKeyDeprecated,
-            PdfValidationRuleIds.PageTreeCycle,
-            PdfValidationRuleIds.PageTreeNodeRepeated,
-            PdfValidationRuleIds.PageTreeKidsMissing,
-            PdfValidationRuleIds.PageTreeKidInvalid,
-            PdfValidationRuleIds.PageTreeCountMismatch,
-            PdfValidationRuleIds.PageTreeParentWrong,
-            PdfValidationRuleIds.PageTreeMediaBoxInvalid,
-            PdfValidationRuleIds.PageTreeResourcesMissing,
-            PdfValidationRuleIds.PageTreePageOrphaned,
-            PdfValidationRuleIds.StreamLengthWrong,
-            PdfValidationRuleIds.StreamEndStreamMissing,
-            PdfValidationRuleIds.StreamEndUnconfirmed,
-            PdfValidationRuleIds.StreamKeywordEolWrong,
-            PdfValidationRuleIds.StreamDecodeParmsMismatch,
-            PdfValidationRuleIds.StreamImageEntryWrong,
-            PdfValidationRuleIds.StreamDataLost,
-            PdfValidationRuleIds.StreamDataMalformed,
-            PdfValidationRuleIds.StreamCheckedInPart,
-            PdfValidationRuleIds.AnnotationWidgetFieldMissing,
-            PdfValidationRuleIds.DestinationTargetInvalid,
-            PdfValidationRuleIds.DestinationNameUnresolved,
-            PdfValidationRuleIds.MetadataIdMissing,
-            PdfValidationRuleIds.MetadataIdInvalid,
-            PdfValidationRuleIds.MetadataDateMalformed,
-            PdfValidationRuleIds.SecurityEncryptionInvalid,
-            PdfValidationRuleIds.SecurityEncryptionIncoherent,
-            PdfValidationRuleIds.SecurityPermissionsInvalid,
-            PdfValidationRuleIds.SecurityHandlerUnknown,
-            PdfValidationRuleIds.FontSubtypeInvalid,
-            PdfValidationRuleIds.FontMetricsMissing,
-            PdfValidationRuleIds.FontWidthsMismatch,
-            PdfValidationRuleIds.FontDescriptorMismatch,
-            PdfValidationRuleIds.FontEncodingInvalid,
-            PdfValidationRuleIds.FontNotEmbedded,
-            PdfValidationRuleIds.FontUnicodeUnmapped,
-            PdfValidationRuleIds.SignatureByteRangeMalformed,
-            PdfValidationRuleIds.SignatureGapNotContents,
-            PdfValidationRuleIds.SignatureRevisionPartiallyCovered,
-            PdfValidationRuleIds.SignatureDictionaryInObjectStream,
-            PdfValidationRuleIds.SignatureUnsignedPlaceholder,
-            PdfValidationRuleIds.SignaturePermissionsMalformed,
-            PdfValidationRuleIds.SignatureForbiddenChange,
-            PdfValidationRuleIds.SignatureUnexplainedChange,
-            PdfValidationRuleIds.SignatureCheckedInPart);
+            PdfValidationRuleId.FileHeaderMissing,
+            PdfValidationRuleId.FileHeaderOffset,
+            PdfValidationRuleId.FileHeaderVersionInvalid,
+            PdfValidationRuleId.FileEofMissing,
+            PdfValidationRuleId.FileStartXRefMissing,
+            PdfValidationRuleId.FileStartXRefWrong,
+            PdfValidationRuleId.FileTrailerMissing,
+            PdfValidationRuleId.FileTrailerMalformed,
+            PdfValidationRuleId.FileRootInvalid,
+            PdfValidationRuleId.FileRootDirect,
+            PdfValidationRuleId.FileSizeWrong,
+            PdfValidationRuleId.FileTrailerValueWrong,
+            PdfValidationRuleId.XRefSectionMalformed,
+            PdfValidationRuleId.XRefEntryTypeReserved,
+            PdfValidationRuleId.XRefSectionNotFound,
+            PdfValidationRuleId.XRefSectionShifted,
+            PdfValidationRuleId.XRefSectionUnconfirmed,
+            PdfValidationRuleId.XRefSubsectionMissing,
+            PdfValidationRuleId.XRefEntryWidthWrong,
+            PdfValidationRuleId.XRefChainLoop,
+            PdfValidationRuleId.XRefChainEmpty,
+            PdfValidationRuleId.XRefHybridStreamWrong,
+            PdfValidationRuleId.XRefHybridStreamStale,
+            PdfValidationRuleId.XRefEntryBroken,
+            PdfValidationRuleId.XRefEntryShifted,
+            PdfValidationRuleId.XRefEntryUnconfirmed,
+            PdfValidationRuleId.XRefGenerationMismatch,
+            PdfValidationRuleId.XRefObjectStreamCircular,
+            PdfValidationRuleId.XRefObjectStreamBroken,
+            PdfValidationRuleId.XRefObjectStreamValueWrong,
+            PdfValidationRuleId.XRefOffsetImprecise,
+            PdfValidationRuleId.XRefObjectPastSize,
+            PdfValidationRuleId.XRefCheckedInPart,
+            PdfValidationRuleId.ObjectReferenceMissing,
+            PdfValidationRuleId.ObjectReferenceChainUnresolved,
+            PdfValidationRuleId.ObjectEndObjMissing,
+            PdfValidationRuleId.ObjectNameNullCharacter,
+            PdfValidationRuleId.ObjectKeyMissing,
+            PdfValidationRuleId.ObjectValueTypeWrong,
+            PdfValidationRuleId.ObjectTypeValueWrong,
+            PdfValidationRuleId.ObjectKeyDeprecated,
+            PdfValidationRuleId.PageTreeCycle,
+            PdfValidationRuleId.PageTreeNodeRepeated,
+            PdfValidationRuleId.PageTreeKidsMissing,
+            PdfValidationRuleId.PageTreeKidInvalid,
+            PdfValidationRuleId.PageTreeCountMismatch,
+            PdfValidationRuleId.PageTreeParentWrong,
+            PdfValidationRuleId.PageTreeMediaBoxInvalid,
+            PdfValidationRuleId.PageTreeResourcesMissing,
+            PdfValidationRuleId.PageTreePageOrphaned,
+            PdfValidationRuleId.StreamLengthWrong,
+            PdfValidationRuleId.StreamEndStreamMissing,
+            PdfValidationRuleId.StreamEndUnconfirmed,
+            PdfValidationRuleId.StreamKeywordEolWrong,
+            PdfValidationRuleId.StreamDecodeParmsMismatch,
+            PdfValidationRuleId.StreamImageEntryWrong,
+            PdfValidationRuleId.StreamDataLost,
+            PdfValidationRuleId.StreamDataMalformed,
+            PdfValidationRuleId.StreamCheckedInPart,
+            PdfValidationRuleId.AnnotationWidgetFieldMissing,
+            PdfValidationRuleId.DestinationTargetInvalid,
+            PdfValidationRuleId.DestinationNameUnresolved,
+            PdfValidationRuleId.MetadataIdMissing,
+            PdfValidationRuleId.MetadataIdInvalid,
+            PdfValidationRuleId.MetadataDateMalformed,
+            PdfValidationRuleId.SecurityEncryptionInvalid,
+            PdfValidationRuleId.SecurityEncryptionIncoherent,
+            PdfValidationRuleId.SecurityPermissionsInvalid,
+            PdfValidationRuleId.SecurityHandlerUnknown,
+            PdfValidationRuleId.FontSubtypeInvalid,
+            PdfValidationRuleId.FontMetricsMissing,
+            PdfValidationRuleId.FontWidthsMismatch,
+            PdfValidationRuleId.FontDescriptorMismatch,
+            PdfValidationRuleId.FontEncodingInvalid,
+            PdfValidationRuleId.FontNotEmbedded,
+            PdfValidationRuleId.FontUnicodeUnmapped,
+            PdfValidationRuleId.SignatureByteRangeMalformed,
+            PdfValidationRuleId.SignatureGapNotContents,
+            PdfValidationRuleId.SignatureRevisionPartiallyCovered,
+            PdfValidationRuleId.SignatureDictionaryInObjectStream,
+            PdfValidationRuleId.SignatureUnsignedPlaceholder,
+            PdfValidationRuleId.SignaturePermissionsMalformed,
+            PdfValidationRuleId.SignatureForbiddenChange,
+            PdfValidationRuleId.SignatureUnexplainedChange,
+            PdfValidationRuleId.SignatureCheckedInPart);
         ValidationProfile.Structural.ToString().Should().Be("structural 1");
     }
 
@@ -168,11 +168,11 @@ public class ValidatorTests
 
         var report = new PdfValidator(new PdfValidatorOptions { Profile = profile }).Validate(document);
 
-        profile.RuleIds.Should().Equal("test.first", "test.second", "test.third");
+        profile.RuleIds.Should().Equal(PdfValidationRuleId.Create("test.first"), PdfValidationRuleId.Create("test.second"), PdfValidationRuleId.Create("test.third"));
         report.ProfileName.Should().Be("ordered");
         report.ProfileVersion.Should().Be(2);
         report.ToString().Should().Be("ordered 2: errors 1, warnings 2, information 2");
-        report.Findings.Select(finding => (finding.RuleId, finding.Message)).Should().Equal(
+        report.Findings.Select(finding => (finding.RuleId.Value, finding.Message)).Should().Equal(
             ("test.first", "Finding 1 of test.first."),
             ("test.first", "Finding 2 of test.first."),
             ("test.second", "Finding 1 of test.second."),
@@ -208,12 +208,10 @@ public class ValidatorTests
         report.SuppressedCount.Should().Be(4);
 
         // A rule whose every finding was dropped still reported: the report says so.
-        report.Contains("test.late").Should().BeTrue();
+        report.Contains(PdfValidationRuleId.Create("test.late")).Should().BeTrue();
         report.HasErrors.Should().BeTrue();
-        report.Contains("test.absent").Should().BeFalse();
+        report.Contains(PdfValidationRuleId.Create("test.absent")).Should().BeFalse();
 
-        var askingForNothing = () => report.Contains(null!);
-        askingForNothing.Should().Throw<ArgumentNullException>();
     }
 
     [Fact]
@@ -227,7 +225,7 @@ public class ValidatorTests
         report.Findings.Should().BeEmpty();
         report.InformationCount.Should().Be(3);
         report.SuppressedCount.Should().Be(3);
-        report.Contains("test.many").Should().BeTrue();
+        report.Contains(PdfValidationRuleId.Create("test.many")).Should().BeTrue();
     }
 
     [Fact]
@@ -295,7 +293,7 @@ public class ValidatorTests
         report.ErrorCount.Should().Be(3);
         report.WarningCount.Should().Be(2);
         report.SuppressedCount.Should().Be(2);
-        report.Contains("test.asking").Should().BeTrue();
+        report.Contains(PdfValidationRuleId.Create("test.asking")).Should().BeTrue();
     }
 
     [Fact]
@@ -315,10 +313,10 @@ public class ValidatorTests
         report.WarningCount.Should().Be(3);
         report.InformationCount.Should().Be(4);
         report.SuppressedCount.Should().Be(9);
-        report.Contains("test.none").Should().BeFalse("counting no finding is no finding");
-        report.Contains("test.errors").Should().BeTrue();
-        report.Contains("test.warnings").Should().BeTrue();
-        report.Contains("test.information").Should().BeTrue();
+        report.Contains(PdfValidationRuleId.Create("test.none")).Should().BeFalse("counting no finding is no finding");
+        report.Contains(PdfValidationRuleId.Create("test.errors")).Should().BeTrue();
+        report.Contains(PdfValidationRuleId.Create("test.warnings")).Should().BeTrue();
+        report.Contains(PdfValidationRuleId.Create("test.information")).Should().BeTrue();
     }
 
     [Fact]
@@ -447,7 +445,7 @@ public class ValidatorTests
         // report has no room for without writing its message: once the report is full, judging the file costs no message.
         var (bytes, limits) = Faulty.Value[file];
         using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(bytes);
-        var rule = ValidationProfile.Structural.Rules.Single(each => each.Id == ruleId);
+        var rule = ValidationProfile.Structural.Rules.Single(each => each.Id.Value == ruleId);
 
         var allocated = Allocations.Least(
             () =>
@@ -600,9 +598,9 @@ public class ValidatorTests
     public void A_finding_and_its_location_read_as_one_line()
     {
         var atOffset = new PdfValidationFinding(
-            "file.eof-missing", PdfValidationSeverity.Warning, PdfValidationLocation.AtPosition(1234), "Missing.", "Append it.");
+            PdfValidationRuleId.Create("file.eof-missing"), PdfValidationSeverity.Warning, PdfValidationLocation.AtPosition(1234), "Missing.", "Append it.");
         var atObject = new PdfValidationFinding(
-            "object.test", PdfValidationSeverity.Error, PdfValidationLocation.OfObject(new PdfObjectId(12, 1)), "Broken.", null);
+            PdfValidationRuleId.Create("object.test"), PdfValidationSeverity.Error, PdfValidationLocation.OfObject(new PdfObjectId(12, 1)), "Broken.", null);
 
         atOffset.ToString().Should().Be("Warning file.eof-missing at offset 1234: Missing.");
         atObject.ToString().Should().Be("Error object.test at object 12 1: Broken.");
@@ -1211,7 +1209,7 @@ public class ValidatorTests
     /// <summary>Reports a fixed number of findings, numbered, at the document's start.</summary>
     private sealed class ReportingRule(string id, PdfValidationSeverity severity, int count) : IValidationRule
     {
-        public string Id => id;
+        public PdfValidationRuleId Id => PdfValidationRuleId.Create(id);
 
         public PdfValidationSeverity Severity => severity;
 
@@ -1230,7 +1228,7 @@ public class ValidatorTests
     /// </summary>
     private sealed class AskingRule(string id, PdfValidationSeverity severity, int count) : IValidationRule
     {
-        public string Id => id;
+        public PdfValidationRuleId Id => PdfValidationRuleId.Create(id);
 
         public PdfValidationSeverity Severity => severity;
 
@@ -1259,7 +1257,7 @@ public class ValidatorTests
     /// </summary>
     private sealed class AnalyzingRule(string id, PdfValidationSeverity severity, long count) : IValidationRule
     {
-        public string Id => id;
+        public PdfValidationRuleId Id => PdfValidationRuleId.Create(id);
 
         public PdfValidationSeverity Severity => severity;
 
@@ -1279,7 +1277,7 @@ public class ValidatorTests
     /// <summary>Counts, as many times as asked, findings its analysis did not write.</summary>
     private sealed class CountingRule(string id, PdfValidationSeverity severity, int count, int times = 1) : IValidationRule
     {
-        public string Id => id;
+        public PdfValidationRuleId Id => PdfValidationRuleId.Create(id);
 
         public PdfValidationSeverity Severity => severity;
 
@@ -1295,7 +1293,7 @@ public class ValidatorTests
     /// <summary>Resolves one object and reports nothing: what reading it costs is the reader's.</summary>
     private sealed class ResolvingRule(PdfObjectId target) : IValidationRule
     {
-        public string Id => "test.resolving";
+        public PdfValidationRuleId Id => PdfValidationRuleId.Create("test.resolving");
 
         public PdfValidationSeverity Severity => PdfValidationSeverity.Information;
 

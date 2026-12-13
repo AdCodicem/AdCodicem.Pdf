@@ -1239,11 +1239,11 @@ namespace AdCodicem.Pdf.Validation
     }
     public sealed record PdfValidationFinding : System.IEquatable<AdCodicem.Pdf.Validation.PdfValidationFinding>
     {
-        public PdfValidationFinding(string ruleId, AdCodicem.Pdf.Validation.PdfValidationSeverity severity, AdCodicem.Pdf.Validation.PdfValidationLocation location, string message, string? remedy = null) { }
+        public PdfValidationFinding(AdCodicem.Pdf.Validation.PdfValidationRuleId ruleId, AdCodicem.Pdf.Validation.PdfValidationSeverity severity, AdCodicem.Pdf.Validation.PdfValidationLocation location, string message, string? remedy = null) { }
         public AdCodicem.Pdf.Validation.PdfValidationLocation Location { get; }
         public string Message { get; }
         public string? Remedy { get; }
-        public string RuleId { get; }
+        public AdCodicem.Pdf.Validation.PdfValidationRuleId RuleId { get; }
         public AdCodicem.Pdf.Validation.PdfValidationSeverity Severity { get; }
         public override string ToString() { }
     }
@@ -1260,7 +1260,7 @@ namespace AdCodicem.Pdf.Validation
     }
     public sealed class PdfValidationReport
     {
-        public PdfValidationReport(AdCodicem.Pdf.Validation.ValidationProfile profile, System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Validation.PdfValidationFinding> findings, System.Collections.Generic.IEnumerable<string>? skippedRuleIds = null) { }
+        public PdfValidationReport(AdCodicem.Pdf.Validation.ValidationProfile profile, System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Validation.PdfValidationFinding> findings, System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Validation.PdfValidationRuleId>? skippedRuleIds = null) { }
         public int ErrorCount { get; }
         public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Validation.PdfValidationFinding> Findings { get; }
         public bool HasErrors { get; }
@@ -1268,101 +1268,236 @@ namespace AdCodicem.Pdf.Validation
         public int InformationCount { get; }
         public string ProfileName { get; }
         public int ProfileVersion { get; }
-        public System.Collections.Generic.IReadOnlyList<string> SkippedRuleIds { get; }
+        public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Validation.PdfValidationRuleId> SkippedRuleIds { get; }
         public int SuppressedCount { get; }
         public int WarningCount { get; }
-        public bool Contains(string ruleId) { }
+        public bool Contains(AdCodicem.Pdf.Validation.PdfValidationRuleId ruleId) { }
         public override string ToString() { }
         public void WriteJson(System.IO.Stream stream) { }
         public void WriteJson(System.Text.Json.Utf8JsonWriter writer) { }
     }
-    public static class PdfValidationRuleIds
+    [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<string>(Description="A validation rule\'s identifier, such as xref.entry-shifted.", MaxLength=64, Unicode=false)]
+    [System.ComponentModel.TypeConverter(typeof(AdCodicem.Pdf.Validation.PdfValidationRuleId.ValueTypeConverter))]
+    [System.Text.Json.Serialization.JsonConverter(typeof(AdCodicem.Pdf.Validation.PdfValidationRuleId.ValueJsonConverter))]
+    public readonly struct PdfValidationRuleId : AdCodicem.ValueObjects.IValueObject, AdCodicem.ValueObjects.IValueObjectValidator<string>, AdCodicem.ValueObjects.IValueObject<string>, AdCodicem.ValueObjects.IValueObject<AdCodicem.Pdf.Validation.PdfValidationRuleId, string>, System.IComparable, System.IComparable<AdCodicem.Pdf.Validation.PdfValidationRuleId>, System.IEquatable<AdCodicem.Pdf.Validation.PdfValidationRuleId>, System.IFormattable, System.IParsable<AdCodicem.Pdf.Validation.PdfValidationRuleId>, System.ISpanFormattable, System.ISpanParsable<AdCodicem.Pdf.Validation.PdfValidationRuleId>
     {
-        public const string AnnotationWidgetFieldMissing = "annotation.widget-field-missing";
-        public const string DestinationNameUnresolved = "destination.name-unresolved";
-        public const string DestinationTargetInvalid = "destination.target-invalid";
-        public const string FileEofMissing = "file.eof-missing";
-        public const string FileHeaderMissing = "file.header-missing";
-        public const string FileHeaderOffset = "file.header-offset";
-        public const string FileHeaderVersionInvalid = "file.header-version-invalid";
-        public const string FileRootDirect = "file.root-direct";
-        public const string FileRootInvalid = "file.root-invalid";
-        public const string FileSizeWrong = "file.size-wrong";
-        public const string FileStartXRefMissing = "file.startxref-missing";
-        public const string FileStartXRefWrong = "file.startxref-wrong";
-        public const string FileTrailerMalformed = "file.trailer-malformed";
-        public const string FileTrailerMissing = "file.trailer-missing";
-        public const string FileTrailerValueWrong = "file.trailer-value-wrong";
-        public const string FontDescriptorMismatch = "font.descriptor-mismatch";
-        public const string FontEncodingInvalid = "font.encoding-invalid";
-        public const string FontMetricsMissing = "font.metrics-missing";
-        public const string FontNotEmbedded = "font.not-embedded";
-        public const string FontSubtypeInvalid = "font.subtype-invalid";
-        public const string FontUnicodeUnmapped = "font.unicode-unmapped";
-        public const string FontWidthsMismatch = "font.widths-mismatch";
-        public const string MetadataDateMalformed = "metadata.date-malformed";
-        public const string MetadataIdInvalid = "metadata.id-invalid";
-        public const string MetadataIdMissing = "metadata.id-missing";
-        public const string ObjectEndObjMissing = "object.endobj-missing";
-        public const string ObjectKeyDeprecated = "object.key-deprecated";
-        public const string ObjectKeyMissing = "object.key-missing";
-        public const string ObjectNameNullCharacter = "object.name-null-character";
-        public const string ObjectReferenceChainUnresolved = "object.reference-chain-unresolved";
-        public const string ObjectReferenceMissing = "object.reference-missing";
-        public const string ObjectTypeValueWrong = "object.type-value-wrong";
-        public const string ObjectValueTypeWrong = "object.value-type-wrong";
-        public const string PageTreeCountMismatch = "page-tree.count-mismatch";
-        public const string PageTreeCycle = "page-tree.cycle";
-        public const string PageTreeKidInvalid = "page-tree.kid-invalid";
-        public const string PageTreeKidsMissing = "page-tree.kids-missing";
-        public const string PageTreeMediaBoxInvalid = "page-tree.mediabox-invalid";
-        public const string PageTreeNodeRepeated = "page-tree.node-repeated";
-        public const string PageTreePageOrphaned = "page-tree.page-orphaned";
-        public const string PageTreeParentWrong = "page-tree.parent-wrong";
-        public const string PageTreeResourcesMissing = "page-tree.resources-missing";
-        public const string SecurityEncryptionIncoherent = "security.encryption-incoherent";
-        public const string SecurityEncryptionInvalid = "security.encryption-invalid";
-        public const string SecurityHandlerUnknown = "security.handler-unknown";
-        public const string SecurityPermissionsInvalid = "security.permissions-invalid";
-        public const string SignatureByteRangeMalformed = "signature.byte-range-malformed";
-        public const string SignatureCheckedInPart = "signature.checked-in-part";
-        public const string SignatureDictionaryInObjectStream = "signature.dictionary-in-object-stream";
-        public const string SignatureForbiddenChange = "signature.forbidden-change";
-        public const string SignatureGapNotContents = "signature.gap-not-contents";
-        public const string SignaturePermissionsMalformed = "signature.permissions-malformed";
-        public const string SignatureRevisionPartiallyCovered = "signature.revision-partially-covered";
-        public const string SignatureUnexplainedChange = "signature.unexplained-change";
-        public const string SignatureUnsignedPlaceholder = "signature.unsigned-placeholder";
-        public const string StreamCheckedInPart = "stream.checked-in-part";
-        public const string StreamDataLost = "stream.data-lost";
-        public const string StreamDataMalformed = "stream.data-malformed";
-        public const string StreamDecodeParmsMismatch = "stream.decode-parms-mismatch";
-        public const string StreamEndStreamMissing = "stream.endstream-missing";
-        public const string StreamEndUnconfirmed = "stream.end-unconfirmed";
-        public const string StreamImageEntryWrong = "stream.image-entry-wrong";
-        public const string StreamKeywordEolWrong = "stream.keyword-eol-wrong";
-        public const string StreamLengthWrong = "stream.length-wrong";
-        public const string XRefChainEmpty = "xref.chain-empty";
-        public const string XRefChainLoop = "xref.chain-loop";
-        public const string XRefCheckedInPart = "xref.checked-in-part";
-        public const string XRefEntryBroken = "xref.entry-broken";
-        public const string XRefEntryShifted = "xref.entry-shifted";
-        public const string XRefEntryTypeReserved = "xref.entry-type-reserved";
-        public const string XRefEntryUnconfirmed = "xref.entry-unconfirmed";
-        public const string XRefEntryWidthWrong = "xref.entry-width-wrong";
-        public const string XRefGenerationMismatch = "xref.generation-mismatch";
-        public const string XRefHybridStreamStale = "xref.hybrid-stream-stale";
-        public const string XRefHybridStreamWrong = "xref.hybrid-stream-wrong";
-        public const string XRefObjectPastSize = "xref.object-past-size";
-        public const string XRefObjectStreamBroken = "xref.object-stream-broken";
-        public const string XRefObjectStreamCircular = "xref.object-stream-circular";
-        public const string XRefObjectStreamValueWrong = "xref.object-stream-value-wrong";
-        public const string XRefOffsetImprecise = "xref.offset-imprecise";
-        public const string XRefSectionMalformed = "xref.section-malformed";
-        public const string XRefSectionNotFound = "xref.section-not-found";
-        public const string XRefSectionShifted = "xref.section-shifted";
-        public const string XRefSectionUnconfirmed = "xref.section-unconfirmed";
-        public const string XRefSubsectionMissing = "xref.subsection-missing";
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId AnnotationWidgetFieldMissing;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId DestinationNameUnresolved;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId DestinationTargetInvalid;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId FileEofMissing;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId FileHeaderMissing;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId FileHeaderOffset;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId FileHeaderVersionInvalid;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId FileRootDirect;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId FileRootInvalid;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId FileSizeWrong;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId FileStartXRefMissing;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId FileStartXRefWrong;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId FileTrailerMalformed;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId FileTrailerMissing;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId FileTrailerValueWrong;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId FontDescriptorMismatch;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId FontEncodingInvalid;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId FontMetricsMissing;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId FontNotEmbedded;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId FontSubtypeInvalid;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId FontUnicodeUnmapped;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId FontWidthsMismatch;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId MetadataDateMalformed;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId MetadataIdInvalid;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId MetadataIdMissing;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId ObjectEndObjMissing;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId ObjectKeyDeprecated;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId ObjectKeyMissing;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId ObjectNameNullCharacter;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId ObjectReferenceChainUnresolved;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId ObjectReferenceMissing;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId ObjectTypeValueWrong;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId ObjectValueTypeWrong;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId PageTreeCountMismatch;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId PageTreeCycle;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId PageTreeKidInvalid;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId PageTreeKidsMissing;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId PageTreeMediaBoxInvalid;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId PageTreeNodeRepeated;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId PageTreePageOrphaned;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId PageTreeParentWrong;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId PageTreeResourcesMissing;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId SecurityEncryptionIncoherent;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId SecurityEncryptionInvalid;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId SecurityHandlerUnknown;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId SecurityPermissionsInvalid;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId SignatureByteRangeMalformed;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId SignatureCheckedInPart;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId SignatureDictionaryInObjectStream;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId SignatureForbiddenChange;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId SignatureGapNotContents;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId SignaturePermissionsMalformed;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId SignatureRevisionPartiallyCovered;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId SignatureUnexplainedChange;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId SignatureUnsignedPlaceholder;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId StreamCheckedInPart;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId StreamDataLost;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId StreamDataMalformed;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId StreamDecodeParmsMismatch;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId StreamEndStreamMissing;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId StreamEndUnconfirmed;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId StreamImageEntryWrong;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId StreamKeywordEolWrong;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId StreamLengthWrong;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId XRefChainEmpty;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId XRefChainLoop;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId XRefCheckedInPart;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId XRefEntryBroken;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId XRefEntryShifted;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId XRefEntryTypeReserved;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId XRefEntryUnconfirmed;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId XRefEntryWidthWrong;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId XRefGenerationMismatch;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId XRefHybridStreamStale;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId XRefHybridStreamWrong;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId XRefObjectPastSize;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId XRefObjectStreamBroken;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId XRefObjectStreamCircular;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId XRefObjectStreamValueWrong;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId XRefOffsetImprecise;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId XRefSectionMalformed;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId XRefSectionNotFound;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId XRefSectionShifted;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId XRefSectionUnconfirmed;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Validation.PdfValidationRuleId XRefSubsectionMissing;
+        public string Value { get; }
+        public static System.Collections.Immutable.ImmutableArray<AdCodicem.Pdf.Validation.PdfValidationRuleId> KnownValues { get; }
+        public static AdCodicem.ValueObjects.Metadata.ValueObjectSchema Schema { get; }
+        public int CompareTo(AdCodicem.Pdf.Validation.PdfValidationRuleId other) { }
+        public bool Equals(AdCodicem.Pdf.Validation.PdfValidationRuleId other) { }
+        public override bool Equals(object? obj) { }
+        public override int GetHashCode() { }
+        public override string ToString() { }
+        public string ToString(string? format, System.IFormatProvider? formatProvider) { }
+        public bool TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Validation.PdfValidationRuleId Create(string value) { }
+        public static AdCodicem.Pdf.Validation.PdfValidationRuleId CreateUnchecked(string value) { }
+        public static string Normalize(string value) { }
+        public static AdCodicem.Pdf.Validation.PdfValidationRuleId Parse(string s) { }
+        public static AdCodicem.Pdf.Validation.PdfValidationRuleId Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Validation.PdfValidationRuleId Parse(string s, System.IFormatProvider? provider) { }
+        public static bool TryCreate(string value, out AdCodicem.Pdf.Validation.PdfValidationRuleId result) { }
+        public static bool TryCreate(string value, out AdCodicem.Pdf.Validation.PdfValidationRuleId result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, out AdCodicem.Pdf.Validation.PdfValidationRuleId result) { }
+        public static bool TryParse(string? s, out AdCodicem.Pdf.Validation.PdfValidationRuleId result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Validation.PdfValidationRuleId result) { }
+        public static bool TryParse(string? s, System.IFormatProvider? provider, out AdCodicem.Pdf.Validation.PdfValidationRuleId result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Validation.PdfValidationRuleId result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static AdCodicem.ValueObjects.ValidationResult Validate(in string value) { }
+        public static AdCodicem.ValueObjects.ValidationResult ValidateValue(in string value) { }
+        public static bool operator !=(AdCodicem.Pdf.Validation.PdfValidationRuleId left, AdCodicem.Pdf.Validation.PdfValidationRuleId right) { }
+        public static bool operator <(AdCodicem.Pdf.Validation.PdfValidationRuleId left, AdCodicem.Pdf.Validation.PdfValidationRuleId right) { }
+        public static bool operator <=(AdCodicem.Pdf.Validation.PdfValidationRuleId left, AdCodicem.Pdf.Validation.PdfValidationRuleId right) { }
+        public static bool operator ==(AdCodicem.Pdf.Validation.PdfValidationRuleId left, AdCodicem.Pdf.Validation.PdfValidationRuleId right) { }
+        public static bool operator >(AdCodicem.Pdf.Validation.PdfValidationRuleId left, AdCodicem.Pdf.Validation.PdfValidationRuleId right) { }
+        public static bool operator >=(AdCodicem.Pdf.Validation.PdfValidationRuleId left, AdCodicem.Pdf.Validation.PdfValidationRuleId right) { }
+        public sealed class ValueJsonConverter : System.Text.Json.Serialization.JsonConverter<AdCodicem.Pdf.Validation.PdfValidationRuleId>
+        {
+            public ValueJsonConverter() { }
+            public override AdCodicem.Pdf.Validation.PdfValidationRuleId Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override AdCodicem.Pdf.Validation.PdfValidationRuleId ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override void Write(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Validation.PdfValidationRuleId value, System.Text.Json.JsonSerializerOptions options) { }
+            public override void WriteAsPropertyName(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Validation.PdfValidationRuleId value, System.Text.Json.JsonSerializerOptions options) { }
+        }
+        public sealed class ValueTypeConverter : System.ComponentModel.TypeConverter
+        {
+            public ValueTypeConverter() { }
+            public override bool CanConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Type sourceType) { }
+            public override bool CanConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Type? destinationType) { }
+            public override object? ConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object value) { }
+            public override object? ConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object? value, System.Type destinationType) { }
+        }
     }
     public enum PdfValidationSeverity
     {
@@ -1380,9 +1515,9 @@ namespace AdCodicem.Pdf.Validation
     }
     public sealed class ValidationProfile
     {
-        public System.Collections.Generic.IReadOnlyList<string> ContentRuleIds { get; }
+        public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Validation.PdfValidationRuleId> ContentRuleIds { get; }
         public string Name { get; }
-        public System.Collections.Generic.IReadOnlyList<string> RuleIds { get; }
+        public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Validation.PdfValidationRuleId> RuleIds { get; }
         public int Version { get; }
         public static AdCodicem.Pdf.Validation.ValidationProfile Structural { get; }
         public override string ToString() { }

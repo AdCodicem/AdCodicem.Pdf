@@ -5,12 +5,12 @@ using AdCodicem.Pdf.IO;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.SignatureCheckedInPart"/>: the change rules judged every signature.
+/// <see cref="PdfValidationRuleId.SignatureCheckedInPart"/>: the change rules judged every signature.
 /// </summary>
 /// <remarks>
 /// <para>
-/// The change rules (<see cref="PdfValidationRuleIds.SignatureForbiddenChange"/>,
-/// <see cref="PdfValidationRuleIds.SignatureUnexplainedChange"/>) classify the changes after the oldest signed revisions
+/// The change rules (<see cref="PdfValidationRuleId.SignatureForbiddenChange"/>,
+/// <see cref="PdfValidationRuleId.SignatureUnexplainedChange"/>) classify the changes after the oldest signed revisions
 /// first, as many as <see cref="PdfReaderLimits.MaxSignatureClassifications"/> lets them: the signatures closing later ones
 /// are not judged, nor those whose classification would have decoded a stream past
 /// <see cref="PdfReaderLimits.MaxContentCheckLength"/>, which the stream rules spend first (#740): one finding says how many,
@@ -24,7 +24,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 internal sealed class SignatureCheckedInPartRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.SignatureCheckedInPart;
+    public PdfValidationRuleId Id => PdfValidationRuleId.SignatureCheckedInPart;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Information;

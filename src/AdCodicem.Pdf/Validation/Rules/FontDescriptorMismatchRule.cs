@@ -1,7 +1,7 @@
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.FontDescriptorMismatch"/>: every font's descriptor names it as its <c>/BaseFont</c> does.
+/// <see cref="PdfValidationRuleId.FontDescriptorMismatch"/>: every font's descriptor names it as its <c>/BaseFont</c> does.
 /// </summary>
 /// <remarks>
 /// The descriptor's <c>/FontName</c> is not the font's <c>/BaseFont</c>, the subset tag — <c>ABCDEF+</c> — compared with the rest (ISO 32000-1, Table 122): a reader that looks the font up by one name finds another. A Type 3 font, whose descriptor is optional and whose name is its own, is not judged. A warning (ADR 45). The fonts judged are those a <c>/Font</c> resource dictionary names wherever the document draws
@@ -11,7 +11,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 internal sealed class FontDescriptorMismatchRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.FontDescriptorMismatch;
+    public PdfValidationRuleId Id => PdfValidationRuleId.FontDescriptorMismatch;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Warning;

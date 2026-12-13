@@ -47,7 +47,7 @@ substitute return it — here with NSubstitute:
 
 ```csharp
 var finding = new PdfValidationFinding(
-    PdfValidationRuleIds.FileEofMissing,
+    PdfValidationRuleId.FileEofMissing,
     PdfValidationSeverity.Error,
     PdfValidationLocation.AtPosition(1024),
     "The file does not end with %%EOF.");

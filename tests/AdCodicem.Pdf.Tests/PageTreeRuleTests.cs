@@ -72,8 +72,8 @@ public class PageTreeRuleTests
     {
         var report = Validate(PdfTemplate.SoundWith("/Kids [3 0 R] /Count 1", "/Kids [] /Count 0"));
 
-        report.Contains(PdfValidationRuleIds.PageTreeKidsMissing).Should().BeFalse("an empty /Kids is a /Kids");
-        report.Contains(PdfValidationRuleIds.PageTreeCountMismatch).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.PageTreeKidsMissing).Should().BeFalse("an empty /Kids is a /Kids");
+        report.Contains(PdfValidationRuleId.PageTreeCountMismatch).Should().BeFalse();
     }
 
     [Fact]
@@ -88,7 +88,7 @@ public class PageTreeRuleTests
         finding.Location.Object.Should().Be(new PdfObjectId(2));
         finding.Message.Should().Be(
             "The kid at index 0 of page tree node 2 names object 2, which is that node itself: the tree loops back on itself there, and what it should have listed is unknown.");
-        report.Contains(PdfValidationRuleIds.PageTreeCountMismatch).Should().BeFalse("a count above a loop cannot be judged");
+        report.Contains(PdfValidationRuleId.PageTreeCountMismatch).Should().BeFalse("a count above a loop cannot be judged");
     }
 
     [Fact]
@@ -101,8 +101,8 @@ public class PageTreeRuleTests
 
         Single(report, PdfValidationRuleIds.PageTreeCycle).Message.Should().Be(
             "The kid at index 1 of page tree node 4 names object 2, a node above it: the tree loops back on itself there, and what it should have listed is unknown.");
-        report.Contains(PdfValidationRuleIds.PageTreeCountMismatch).Should().BeFalse();
-        report.Contains(PdfValidationRuleIds.PageTreeNodeRepeated).Should().BeFalse("a loop is not a repetition");
+        report.Contains(PdfValidationRuleId.PageTreeCountMismatch).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.PageTreeNodeRepeated).Should().BeFalse("a loop is not a repetition");
         PageTreeWalk.Run(document).PageCount.Should().Be(3, "a kid that loops back counts nothing");
     }
 
@@ -128,7 +128,7 @@ public class PageTreeRuleTests
         finding.Severity.Should().Be(PdfValidationSeverity.Warning, "the page is shown twice, as the file evidently means (ADR 45)");
         finding.Message.Should().Be(
             "The kid at index 2 of page tree node 2 names object 3, which the tree already lists: its page is counted again.");
-        report.Contains(PdfValidationRuleIds.PageTreeCountMismatch).Should().BeFalse("the /Count counts the page twice, as the tree lists it");
+        report.Contains(PdfValidationRuleId.PageTreeCountMismatch).Should().BeFalse("the /Count counts the page twice, as the tree lists it");
         PageTreeWalk.Run(document).PageCount.Should().Be(4);
     }
 
@@ -142,7 +142,7 @@ public class PageTreeRuleTests
 
         Single(report, PdfValidationRuleIds.PageTreeNodeRepeated).Message.Should().Be(
             "The kid at index 2 of page tree node 2 names object 4, which the tree already lists: its 2 pages are counted again.");
-        report.Contains(PdfValidationRuleIds.PageTreeCountMismatch).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.PageTreeCountMismatch).Should().BeFalse();
         PageTreeWalk.Run(document).PageCount.Should().Be(5);
     }
 
@@ -168,8 +168,8 @@ public class PageTreeRuleTests
             using var document = new PdfReader().Open(file);
             var report = new PdfValidator(new PdfValidatorOptions { FindingCapacity = capacity }).Validate(document);
 
-            report.Contains(PdfValidationRuleIds.PageTreeNodeRepeated).Should().BeTrue();
-            report.Contains(PdfValidationRuleIds.PageTreeCountMismatch).Should().BeFalse(
+            report.Contains(PdfValidationRuleId.PageTreeNodeRepeated).Should().BeTrue();
+            report.Contains(PdfValidationRuleId.PageTreeCountMismatch).Should().BeFalse(
                 $"the pages listed again are counted again at a capacity of {capacity}");
         }
     }
@@ -199,11 +199,11 @@ public class PageTreeRuleTests
 
         brokenRepaired.Should().BeFalse();
         soundRepaired.Should().BeFalse();
-        withSound.Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeTrue("the index is sound, and the page left out");
+        withSound.Contains(PdfValidationRuleId.PageTreePageOrphaned).Should().BeTrue("the index is sound, and the page left out");
         withSound.InformationCount.Should().Be(1);
-        withBroken.Contains(PdfValidationRuleIds.XRefEntryBroken).Should().BeTrue();
+        withBroken.Contains(PdfValidationRuleId.XRefEntryBroken).Should().BeTrue();
         withBroken.ErrorCount.Should().Be(1);
-        withBroken.Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeTrue("the page is left out, an entry broken or not");
+        withBroken.Contains(PdfValidationRuleId.PageTreePageOrphaned).Should().BeTrue("the page is left out, an entry broken or not");
         withBroken.InformationCount.Should().Be(1);
 
         static PdfValidationReport Validate(byte[] file, int capacity, out bool repaired)
@@ -225,8 +225,8 @@ public class PageTreeRuleTests
 
         var report = new PdfValidator().Validate(document);
 
-        report.Contains(PdfValidationRuleIds.XRefObjectStreamBroken).Should().BeTrue();
-        report.Contains(PdfValidationRuleIds.XRefEntryBroken).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.XRefObjectStreamBroken).Should().BeTrue();
+        report.Contains(PdfValidationRuleId.XRefEntryBroken).Should().BeFalse();
         Single(report, PdfValidationRuleIds.PageTreePageOrphaned).Location.Object.Should().Be(new PdfObjectId(5));
     }
 
@@ -252,8 +252,8 @@ public class PageTreeRuleTests
         finding.Severity.Should().Be(PdfValidationSeverity.Warning);
         finding.Location.Object.Should().Be(new PdfObjectId(4));
         finding.Message.Should().Be(message);
-        report.Contains(PdfValidationRuleIds.PageTreeCountMismatch).Should().BeFalse("the counts above it cannot be judged");
-        report.Findings.Where(found => found.RuleId == PdfValidationRuleIds.PageTreePageOrphaned)
+        report.Contains(PdfValidationRuleId.PageTreeCountMismatch).Should().BeFalse("the counts above it cannot be judged");
+        report.Findings.Where(found => found.RuleId == PdfValidationRuleId.PageTreePageOrphaned)
             .Select(found => found.Location.Object).Should().Equal(new PdfObjectId(5), new PdfObjectId(6));
         PageTreeWalk.Run(document).PageCount.Should().Be(1);
     }
@@ -269,7 +269,7 @@ public class PageTreeRuleTests
         var finding = Single(report, PdfValidationRuleIds.PageTreeKidsMissing);
         finding.Location.Object.Should().Be(new PdfObjectId(4));
         finding.Message.Should().Be(message);
-        report.Contains(PdfValidationRuleIds.ObjectReferenceMissing).Should().BeFalse("object 7 is there");
+        report.Contains(PdfValidationRuleId.ObjectReferenceMissing).Should().BeFalse("object 7 is there");
     }
 
     [Fact]
@@ -277,7 +277,7 @@ public class PageTreeRuleTests
     {
         var report = Validate(TreeWith("/Kids [5 0 R 6 0 R] /Count 2", "/Kids 9 0 R /Count 2"));
 
-        report.Contains(PdfValidationRuleIds.PageTreeKidsMissing).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.PageTreeKidsMissing).Should().BeFalse();
         Single(report, PdfValidationRuleIds.ObjectReferenceMissing).Location.Object.Should().Be(new PdfObjectId(4));
     }
 
@@ -299,8 +299,8 @@ public class PageTreeRuleTests
         finding.Location.Object.Should().Be(new PdfObjectId(2));
         finding.Location.PageIndex.Should().Be((PdfPageIndex)1);
         finding.Message.Should().Be(message);
-        report.Contains(PdfValidationRuleIds.ObjectReferenceMissing).Should().BeFalse("a kid that names nothing is this rule's");
-        report.Contains(PdfValidationRuleIds.PageTreeCountMismatch).Should().BeFalse("the /Count counts the blank page");
+        report.Contains(PdfValidationRuleId.ObjectReferenceMissing).Should().BeFalse("a kid that names nothing is this rule's");
+        report.Contains(PdfValidationRuleId.PageTreeCountMismatch).Should().BeFalse("the /Count counts the blank page");
         PageTreeWalk.Run(document).PageCount.Should().Be(4);
     }
 
@@ -324,11 +324,11 @@ public class PageTreeRuleTests
         var report = new PdfValidator().Validate(document);
 
         // The object a chain leads through is the one that names the object the file lacks, as ObjectGraph reports it.
-        report.Findings.Where(entry => entry.RuleId == PdfValidationRuleIds.ObjectReferenceMissing).Select(entry => entry.Location.Object)
+        report.Findings.Where(entry => entry.RuleId == PdfValidationRuleId.ObjectReferenceMissing).Select(entry => entry.Location.Object)
             .Should().Equal(seventh is null ? [] : [new PdfObjectId(7)]);
-        var finding = report.Findings.Where(entry => entry.RuleId != PdfValidationRuleIds.ObjectReferenceMissing).Should()
+        var finding = report.Findings.Where(entry => entry.RuleId != PdfValidationRuleId.ObjectReferenceMissing).Should()
             .ContainSingle($"the kid alone is at fault, among: {string.Join("; ", report.Findings)}").Which;
-        finding.RuleId.Should().Be(PdfValidationRuleIds.PageTreeKidInvalid);
+        finding.RuleId.Should().Be(PdfValidationRuleId.PageTreeKidInvalid);
         finding.Location.Object.Should().Be(new PdfObjectId(2));
         finding.Location.PageIndex.Should().Be((PdfPageIndex)page);
         finding.Message.Should().Be(message);
@@ -394,7 +394,7 @@ public class PageTreeRuleTests
         var report = new PdfValidator().Validate(document);
 
         var finding = report.Findings.Should().ContainSingle().Which;
-        finding.RuleId.Should().Be(PdfValidationRuleIds.PageTreeKidInvalid);
+        finding.RuleId.Should().Be(PdfValidationRuleId.PageTreeKidInvalid);
         finding.Location.Object.Should().Be(new PdfObjectId(3));
         finding.Message.Should().Be(
             "The kid at index 0 of page tree node 2 names object 3, a stream rather than a dictionary: the reader reads the stream's dictionary in its place.");
@@ -410,7 +410,7 @@ public class PageTreeRuleTests
         var report = new PdfValidator().Validate(document);
 
         PageTreeWalk.Run(document).PageCount.Should().Be(3);
-        report.Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse("the root's kids are walked: " + string.Join("; ", report.Findings));
+        report.Contains(PdfValidationRuleId.PageTreePageOrphaned).Should().BeFalse("the root's kids are walked: " + string.Join("; ", report.Findings));
     }
 
     [Fact]
@@ -437,7 +437,7 @@ public class PageTreeRuleTests
 
         Single(report, PdfValidationRuleIds.PageTreeKidInvalid).Message.Should().Be(
             "The kid at index 1 of page tree node 4 is a dictionary written in the array, where the tree wants an indirect reference to one.");
-        report.Contains(PdfValidationRuleIds.PageTreeParentWrong).Should().BeFalse("a kid with no number cannot be named by /Parent");
+        report.Contains(PdfValidationRuleId.PageTreeParentWrong).Should().BeFalse("a kid with no number cannot be named by /Parent");
     }
 
     [Fact]
@@ -502,16 +502,16 @@ public class PageTreeRuleTests
         Single(report, PdfValidationRuleIds.PageTreeCountMismatch).Should().Match<PdfValidationFinding>(finding =>
             finding.Message == "The page tree node under /Kids[2] of page tree node 4 gives /Count 3, and 2 pages lie below it." &&
             finding.Location == node);
-        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.PageTreeMediaBoxInvalid).Select(finding => (finding.Location, finding.Message))
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.PageTreeMediaBoxInvalid).Select(finding => (finding.Location, finding.Message))
             .Should().Equal(
                 (node, "The /MediaBox of the page tree node under /Kids[2] of page tree node 4 is an array of 3 values, not a rectangle."),
                 (PdfValidationLocation.OnPage((PdfPageIndex)4, new PdfObjectId(4)), "The /MediaBox of the page object under /Kids[2]/Kids[1] of page tree node 4 is a number, not a rectangle."));
-        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.PageTreeKidInvalid).Select(finding => (finding.Location, finding.Message))
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.PageTreeKidInvalid).Select(finding => (finding.Location, finding.Message))
             .Should().Equal(
                 (node, "The kid at index 2 of page tree node 4 is a dictionary written in the array, where the tree wants an indirect reference to one."),
                 (PdfValidationLocation.OnPage((PdfPageIndex)3, new PdfObjectId(4)), "The kid at index 0 of the page tree node under /Kids[2] of page tree node 4 is null: it counts as a page with nothing on it."),
                 (node, "The kid at index 1 of the page tree node under /Kids[2] of page tree node 4 is a dictionary written in the array, where the tree wants an indirect reference to one."));
-        report.Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.PageTreePageOrphaned).Should().BeFalse();
         PageTreeWalk.Run(document).PageCount.Should().Be(5);
     }
 
@@ -559,7 +559,7 @@ public class PageTreeRuleTests
 
         var report = Validate(file);
 
-        report.Findings.Where(finding => finding.RuleId.StartsWith("page-tree.", StringComparison.Ordinal) && finding.RuleId != PdfValidationRuleIds.PageTreePageOrphaned)
+        report.Findings.Where(finding => finding.RuleId.Value.StartsWith("page-tree.", StringComparison.Ordinal) && finding.RuleId != PdfValidationRuleId.PageTreePageOrphaned)
             .Select(finding => (finding.Location, finding.Message))
             .Should().Equal(
                 (PdfValidationLocation.OnPage((PdfPageIndex)0, new PdfObjectId(1)), "The /MediaBox of the page object under /Pages of object 1, [0 0 0 0], encloses no area."),
@@ -605,7 +605,7 @@ public class PageTreeRuleTests
         finding.Message.Should().Be(
             "The kid at index 1 of the page tree node under /Root/Pages of the trailer names object 99, which the file lacks: it counts as a page with nothing on it.");
         finding.Location.IsDocument.Should().BeTrue();
-        report.Contains(PdfValidationRuleIds.ObjectReferenceMissing).Should().BeFalse("a kid that names nothing is the tree's");
+        report.Contains(PdfValidationRuleId.ObjectReferenceMissing).Should().BeFalse("a kid that names nothing is the tree's");
     }
 
     [Fact]
@@ -710,10 +710,10 @@ public class PageTreeRuleTests
         using var document = new PdfReader().Open(file);
         var report = new PdfValidator().Validate(document);
 
-        report.Contains(PdfValidationRuleIds.XRefEntryBroken).Should().BeTrue();
-        report.Contains(PdfValidationRuleIds.PageTreeKidInvalid).Should().BeFalse("the entry is the fault, which the cross-reference rules report");
-        report.Contains(PdfValidationRuleIds.PageTreeCountMismatch).Should().BeFalse("what the kid was cannot be known");
-        report.Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse("the index is not sound enough to say a page is left out");
+        report.Contains(PdfValidationRuleId.XRefEntryBroken).Should().BeTrue();
+        report.Contains(PdfValidationRuleId.PageTreeKidInvalid).Should().BeFalse("the entry is the fault, which the cross-reference rules report");
+        report.Contains(PdfValidationRuleId.PageTreeCountMismatch).Should().BeFalse("what the kid was cannot be known");
+        report.Contains(PdfValidationRuleId.PageTreePageOrphaned).Should().BeFalse("the index is not sound enough to say a page is left out");
         PageTreeWalk.Run(document).PageCount.Should().Be(3);
     }
 
@@ -736,9 +736,9 @@ public class PageTreeRuleTests
         using var document = new PdfReader(options).Open(file);
         var report = new PdfValidator().Validate(document);
 
-        report.Contains(PdfValidationRuleIds.XRefCheckedInPart).Should().BeTrue();
-        report.Contains(PdfValidationRuleIds.PageTreeKidInvalid).Should().BeFalse("whether the file holds the kid is unknown");
-        report.Contains(PdfValidationRuleIds.ObjectReferenceMissing).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.XRefCheckedInPart).Should().BeTrue();
+        report.Contains(PdfValidationRuleId.PageTreeKidInvalid).Should().BeFalse("whether the file holds the kid is unknown");
+        report.Contains(PdfValidationRuleId.ObjectReferenceMissing).Should().BeFalse();
         PageTreeWalk.Run(document).PageCount.Should().Be(1);
     }
 
@@ -751,7 +751,7 @@ public class PageTreeRuleTests
         var report = Validate(TreeWith(text, replacement));
 
         var finding = report.Findings.Should().ContainSingle().Which;
-        finding.RuleId.Should().Be(PdfValidationRuleIds.PageTreeCountMismatch);
+        finding.RuleId.Should().Be(PdfValidationRuleId.PageTreeCountMismatch);
         finding.Severity.Should().Be(PdfValidationSeverity.Warning, "the reader counts the pages the tree lists (ADR 45)");
         finding.Location.Object.Should().Be(new PdfObjectId(node));
         finding.Message.Should().Be(message);
@@ -765,7 +765,7 @@ public class PageTreeRuleTests
         var report = Validate(TreeWith("/Kids [5 0 R 6 0 R] /Count 2", replacement, "null"));
 
         var finding = report.Findings.Should().ContainSingle().Which;
-        finding.RuleId.Should().Be(PdfValidationRuleIds.PageTreeCountMismatch);
+        finding.RuleId.Should().Be(PdfValidationRuleId.PageTreeCountMismatch);
         finding.Message.Should().Be("Page tree node 4 has no /Count; 2 pages lie below it.", "null in a dictionary is absence (ISO 32000-1, 7.3.7)");
     }
 
@@ -784,7 +784,7 @@ public class PageTreeRuleTests
 
         var report = new PdfValidator().Validate(document);
 
-        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.PageTreeCountMismatch).Select(finding => finding.Message)
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.PageTreeCountMismatch).Select(finding => finding.Message)
             .Should().Equal(message is null ? [] : [message]);
         PageTreeWalk.Run(document).PageCount.Should().Be(3, "a /Count read through a reference changes nothing of what the tree lists");
     }
@@ -803,7 +803,7 @@ public class PageTreeRuleTests
     {
         var report = Validate(TreeWith("/Kids [5 0 R 6 0 R] /Count 2", "/Kids [5 0 R 2 0 R 6 0 R]"));
 
-        report.Contains(PdfValidationRuleIds.PageTreeCycle).Should().BeTrue();
+        report.Contains(PdfValidationRuleId.PageTreeCycle).Should().BeTrue();
         Single(report, PdfValidationRuleIds.PageTreeCountMismatch).Message.Should().Be(
             "Page tree node 4 has no /Count, and how many pages lie below it is unknown.");
     }
@@ -818,7 +818,7 @@ public class PageTreeRuleTests
     [Fact]
     public void A_count_that_is_no_integer_is_not_this_rule_s()
     {
-        Validate(TreeWith("/Count 3 /MediaBox", "/Count 3.0 /MediaBox")).Contains(PdfValidationRuleIds.PageTreeCountMismatch).Should().BeFalse();
+        Validate(TreeWith("/Count 3 /MediaBox", "/Count 3.0 /MediaBox")).Contains(PdfValidationRuleId.PageTreeCountMismatch).Should().BeFalse();
     }
 
     [Theory]
@@ -830,7 +830,7 @@ public class PageTreeRuleTests
         var report = Validate(TreeWith(text, replacement));
 
         var finding = report.Findings.Should().ContainSingle().Which;
-        finding.RuleId.Should().Be(PdfValidationRuleIds.PageTreeParentWrong);
+        finding.RuleId.Should().Be(PdfValidationRuleId.PageTreeParentWrong);
         finding.Severity.Should().Be(PdfValidationSeverity.Warning, "the reader walks the tree through /Kids (ADR 45)");
         finding.Location.Object.Should().Be(new PdfObjectId(5));
         finding.Location.PageIndex.Should().Be((PdfPageIndex)1);
@@ -859,8 +859,8 @@ public class PageTreeRuleTests
 
         Single(rooted, PdfValidationRuleIds.PageTreeParentWrong).Message.Should().Be(
             "The root of the page tree, object 2, has a /Parent, which only the nodes below it may have.");
-        boxed.Contains(PdfValidationRuleIds.PageTreeMediaBoxInvalid).Should().BeFalse("the node gives a /MediaBox, to an object the file lacks");
-        boxed.Contains(PdfValidationRuleIds.ObjectReferenceMissing).Should().BeTrue();
+        boxed.Contains(PdfValidationRuleId.PageTreeMediaBoxInvalid).Should().BeFalse("the node gives a /MediaBox, to an object the file lacks");
+        boxed.Contains(PdfValidationRuleId.ObjectReferenceMissing).Should().BeTrue();
     }
 
     [Fact]
@@ -868,7 +868,7 @@ public class PageTreeRuleTests
     {
         var report = Validate(TreeWith(" /MediaBox [0 0 595 842]", string.Empty));
 
-        var findings = report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.PageTreeMediaBoxInvalid).ToList();
+        var findings = report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.PageTreeMediaBoxInvalid).ToList();
         findings.Select(finding => finding.Location.PageIndex).Should().Equal((PdfPageIndex)0, (PdfPageIndex)1);
         findings[0].Severity.Should().Be(PdfValidationSeverity.Warning, "the reader has chosen no size for the page (ADR 45)");
         findings[0].Location.Object.Should().Be(new PdfObjectId(3));
@@ -884,7 +884,7 @@ public class PageTreeRuleTests
     {
         var report = Validate(TreeWith(" /MediaBox [0 0 595 842]", replacement, "null"));
 
-        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.PageTreeMediaBoxInvalid)
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.PageTreeMediaBoxInvalid)
             .Select(finding => finding.Location.PageIndex).Should().Equal((PdfPageIndex)0, (PdfPageIndex)1);
         report.Findings.Should().HaveCount(2, "the null the root gives is absence, and page 6 has a box of its own");
     }
@@ -935,7 +935,7 @@ public class PageTreeRuleTests
     {
         var report = Validate(TreeWith("/MediaBox [0 0 612 792]", "/MediaBox 9 0 R"));
 
-        report.Contains(PdfValidationRuleIds.PageTreeMediaBoxInvalid).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.PageTreeMediaBoxInvalid).Should().BeFalse();
         Single(report, PdfValidationRuleIds.ObjectReferenceMissing).Location.PageIndex.Should().Be((PdfPageIndex)2);
     }
 
@@ -944,7 +944,7 @@ public class PageTreeRuleTests
     {
         var report = Validate(TreeWith(" /Resources << >>", string.Empty));
 
-        var findings = report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.PageTreeResourcesMissing).ToList();
+        var findings = report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.PageTreeResourcesMissing).ToList();
         findings.Select(finding => finding.Location.Object).Should().Equal(new PdfObjectId(3), new PdfObjectId(5), new PdfObjectId(6));
         findings[0].Severity.Should().Be(PdfValidationSeverity.Warning);
         findings[0].Message.Should().Be("Page object 3 has no /Resources, and no page tree node above it gives any.");
@@ -958,7 +958,7 @@ public class PageTreeRuleTests
     {
         var report = Validate(TreeWith(" /Resources << >>", replacement, "null"));
 
-        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.PageTreeResourcesMissing)
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.PageTreeResourcesMissing)
             .Select(finding => finding.Location.Object).Should().Equal(new PdfObjectId(3), new PdfObjectId(5), new PdfObjectId(6));
         report.Findings.Should().HaveCount(3);
     }
@@ -983,7 +983,7 @@ public class PageTreeRuleTests
         var report = Validate(WithObject(7, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> >>"));
 
         var finding = report.Findings.Should().ContainSingle().Which;
-        finding.RuleId.Should().Be(PdfValidationRuleIds.PageTreePageOrphaned);
+        finding.RuleId.Should().Be(PdfValidationRuleId.PageTreePageOrphaned);
         finding.Severity.Should().Be(PdfValidationSeverity.Information, "nothing forbids a page left out (ADR 45)");
         finding.Location.Object.Should().Be(new PdfObjectId(7));
         finding.Remedy.Should().BeNull();
@@ -1036,7 +1036,7 @@ public class PageTreeRuleTests
 
         Single(new PdfValidator().Validate(whole), PdfValidationRuleIds.PageTreePageOrphaned).Location.Object.Should().Be(new PdfObjectId(7));
         cut.Reader.Structure.Sections[0].CutByLimit.Should().BeTrue();
-        new PdfValidator().Validate(cut).Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse();
+        new PdfValidator().Validate(cut).Contains(PdfValidationRuleId.PageTreePageOrphaned).Should().BeFalse();
     }
 
     [Theory]
@@ -1084,8 +1084,8 @@ public class PageTreeRuleTests
         walk.Partial.Should().BeTrue();
         walk.CutByGuard.Should().BeFalse();
         OrphanNumbers(report).Should().Equal(orphans);
-        report.Contains(PdfValidationRuleIds.XRefEntryBroken).Should().BeTrue();
-        report.Contains(PdfValidationRuleIds.PageTreeCountMismatch).Should().BeFalse("the counts above what the index lost are not judged");
+        report.Contains(PdfValidationRuleId.XRefEntryBroken).Should().BeTrue();
+        report.Contains(PdfValidationRuleId.PageTreeCountMismatch).Should().BeFalse("the counts above what the index lost are not judged");
     }
 
     [Fact]
@@ -1196,11 +1196,11 @@ public class PageTreeRuleTests
         using var document = new PdfReader().Open(DeletingUpdate(page, 7));
         var report = new PdfValidator().Validate(document);
 
-        Validate(page).Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeTrue("the page is orphaned before the update");
+        Validate(page).Contains(PdfValidationRuleId.PageTreePageOrphaned).Should().BeTrue("the page is orphaned before the update");
         document.WasRepaired.Should().BeTrue();
         document.Reader.Index.TryGet(7, out var entry).Should().BeTrue();
         entry.Kind.Should().Be(XRefEntryKind.Free, "the rebuilt index frees what the update freed");
-        report.Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse("the update deleted the page");
+        report.Contains(PdfValidationRuleId.PageTreePageOrphaned).Should().BeFalse("the update deleted the page");
     }
 
     [Fact]
@@ -1214,12 +1214,12 @@ public class PageTreeRuleTests
         using var whole = new PdfReader().Open(file);
         using var cut = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 1 } }).Open(file);
 
-        new PdfValidator().Validate(whole).Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse("the update deleted the page");
+        new PdfValidator().Validate(whole).Contains(PdfValidationRuleId.PageTreePageOrphaned).Should().BeFalse("the update deleted the page");
         var report = new PdfValidator().Validate(cut);
         cut.WasRepaired.Should().BeTrue();
         cut.Reader.Index.TryGet(7, out var entry).Should().BeTrue();
         entry.Kind.Should().Be(XRefEntryKind.Regular, "the guard hid the section that frees it");
-        report.Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse("what the guard hid may delete the page");
+        report.Contains(PdfValidationRuleId.PageTreePageOrphaned).Should().BeFalse("what the guard hid may delete the page");
     }
 
     [Fact]
@@ -1241,14 +1241,14 @@ public class PageTreeRuleTests
         using var cut = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 1 } }).Open(file.Bytes);
 
         whole.WasRepaired.Should().BeTrue();
-        new PdfValidator().Validate(whole).Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse("the update deleted the page");
+        new PdfValidator().Validate(whole).Contains(PdfValidationRuleId.PageTreePageOrphaned).Should().BeFalse("the update deleted the page");
         var report = new PdfValidator().Validate(cut);
         cut.Reader.Index.TryGet(4, out var entry).Should().BeTrue();
         entry.Kind.Should().Be(XRefEntryKind.Regular, "the guard left out the stream that frees it");
         cut.Reader.FreeingIncomplete.Should().BeTrue();
         cut.Reader.ChainStoppedByGuard.Should().BeFalse();
         cut.Reader.ObjectsLeftOutByGuard.Should().BeFalse();
-        report.Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse("what the guard left out deletes the page");
+        report.Contains(PdfValidationRuleId.PageTreePageOrphaned).Should().BeFalse("what the guard left out deletes the page");
     }
 
     [Fact]
@@ -1272,7 +1272,7 @@ public class PageTreeRuleTests
         document.Reader.Index.TryGet(4, out var entry).Should().BeTrue();
         entry.Kind.Should().Be(XRefEntryKind.Regular, "a stream that does not read whole frees nothing");
         document.Reader.FreeingIncomplete.Should().BeTrue();
-        report.Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse("what the stream deletes is not known");
+        report.Contains(PdfValidationRuleId.PageTreePageOrphaned).Should().BeFalse("what the stream deletes is not known");
     }
 
     [Fact]
@@ -1303,9 +1303,9 @@ public class PageTreeRuleTests
         rebuilt.Reader.ScannedTrailerKeywords.Should().HaveCount(2);
         rebuilt.Reader.Index.TryGet(4, out var entry).Should().BeTrue();
         entry.Kind.Should().Be(XRefEntryKind.Regular, "the scan records no start for a table, which frees nothing");
-        new PdfValidator().Validate(rebuilt).Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse("what the table deletes is not known");
+        new PdfValidator().Validate(rebuilt).Contains(PdfValidationRuleId.PageTreePageOrphaned).Should().BeFalse("what the table deletes is not known");
         chained.Reader.ChainIndex.Should().NotBeNull();
-        new PdfValidator().Validate(chained).Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse("the table frees the page");
+        new PdfValidator().Validate(chained).Contains(PdfValidationRuleId.PageTreePageOrphaned).Should().BeFalse("the table frees the page");
     }
 
     [Fact]
@@ -1324,8 +1324,8 @@ public class PageTreeRuleTests
         var report = new PdfValidator().Validate(document);
 
         document.Reader.Structure.Sections.Should().Contain(section => section.CutByLimit);
-        report.Contains(PdfValidationRuleIds.XRefCheckedInPart).Should().BeTrue();
-        report.Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.XRefCheckedInPart).Should().BeTrue();
+        report.Contains(PdfValidationRuleId.PageTreePageOrphaned).Should().BeFalse();
     }
 
     [Fact]
@@ -1365,7 +1365,7 @@ public class PageTreeRuleTests
     }
 
     private static IEnumerable<int> OrphanNumbers(PdfValidationReport report) =>
-        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.PageTreePageOrphaned).Select(finding => finding.Location.Object!.Value.Number);
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.PageTreePageOrphaned).Select(finding => finding.Location.Object!.Value.Number);
 
     [Fact]
     public void A_dictionary_typed_page_with_neither_parent_nor_contents_is_no_orphaned_page()
@@ -1394,7 +1394,7 @@ public class PageTreeRuleTests
 
         Single(report, PdfValidationRuleIds.ObjectReferenceMissing).Message.Should().Be(
             "Object 1 refers to object 9 0 under /Pages, which the file lacks: the reference reads as null.");
-        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.PageTreePageOrphaned)
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.PageTreePageOrphaned)
             .Select(finding => finding.Location.Object).Should().Equal(new PdfObjectId(3), new PdfObjectId(5), new PdfObjectId(6));
         report.HasErrors.Should().BeFalse();
     }
@@ -1411,7 +1411,7 @@ public class PageTreeRuleTests
 
         walk.Partial.Should().BeFalse("a null in place of the tree is no object the reader failed to produce");
         walk.PageCount.Should().Be(0);
-        new PdfValidator().Validate(document).Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.PageTreePageOrphaned)
+        new PdfValidator().Validate(document).Findings.Where(finding => finding.RuleId == PdfValidationRuleId.PageTreePageOrphaned)
             .Select(finding => finding.Location.Object).Should().Equal(new PdfObjectId(3), new PdfObjectId(5), new PdfObjectId(6));
     }
 
@@ -1511,8 +1511,8 @@ public class PageTreeRuleTests
         var report = new PdfValidator().Validate(document);
 
         report.Findings.Select(finding => (finding.RuleId, finding.Message)).Should().Equal(
-            (PdfValidationRuleIds.PageTreeParentWrong, "Page object 3 gives /Parent 3 0 R, and page tree node 2 lists it."),
-            (PdfValidationRuleIds.PageTreeMediaBoxInvalid, "The /MediaBox of object 3, [0 0 0 842], encloses no area."));
+            (PdfValidationRuleId.PageTreeParentWrong, "Page object 3 gives /Parent 3 0 R, and page tree node 2 lists it."),
+            (PdfValidationRuleId.PageTreeMediaBoxInvalid, "The /MediaBox of object 3, [0 0 0 842], encloses no area."));
     }
 
     [Fact]
@@ -1604,8 +1604,8 @@ public class PageTreeRuleTests
 
         using var document = new PdfReader(CutAt(128)).Open(file);
 
-        new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse();
-        Validate(file).Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeTrue("read whole, page 3 lists no kid");
+        new PdfValidator().Validate(document).Contains(PdfValidationRuleId.PageTreePageOrphaned).Should().BeFalse();
+        Validate(file).Contains(PdfValidationRuleId.PageTreePageOrphaned).Should().BeTrue("read whole, page 3 lists no kid");
     }
 
     [Fact]
@@ -1627,7 +1627,7 @@ public class PageTreeRuleTests
         cycle.Message.Should().Be(
             "The page tree node at [1] in object 7 gives /Kids 7 0 R, an array of kids above it: the tree loops back on itself there, and what it should have listed is unknown.");
         cycle.Location.Should().Be(PdfValidationLocation.OfObject(new PdfObjectId(7)));
-        report.Contains(PdfValidationRuleIds.PageTreeCountMismatch).Should().BeFalse("the count above a loop is not judged");
+        report.Contains(PdfValidationRuleId.PageTreeCountMismatch).Should().BeFalse("the count above a loop is not judged");
         PageTreeWalk.Run(document).PageCount.Should().Be(1);
     }
 
@@ -1660,8 +1660,8 @@ public class PageTreeRuleTests
         var report = new PdfValidator().Validate(document);
 
         (ThreadCpuTime.Used - started).Should().BeLessThan(TimeSpan.FromSeconds(5));
-        report.Findings.Count(finding => finding.RuleId == PdfValidationRuleIds.PageTreeNodeRepeated).Should().Be(Arrays - 1);
-        report.Contains(PdfValidationRuleIds.PageTreeCycle).Should().BeFalse("no array lies on its own path");
+        report.Findings.Count(finding => finding.RuleId == PdfValidationRuleId.PageTreeNodeRepeated).Should().Be(Arrays - 1);
+        report.Contains(PdfValidationRuleId.PageTreeCycle).Should().BeFalse("no array lies on its own path");
     }
 
     [Fact]
@@ -1718,8 +1718,8 @@ public class PageTreeRuleTests
 
         Single(report, PdfValidationRuleIds.ObjectReferenceMissing).Message.Should().Be(
             "Object 2 refers to object 9 0 under /Kids[1], which the file lacks: the reference reads as null.");
-        report.Contains(PdfValidationRuleIds.PageTreeKidInvalid).Should().BeFalse();
-        Validate(file).Contains(PdfValidationRuleIds.ObjectReferenceMissing).Should().BeFalse("read whole, it is the walk's");
+        report.Contains(PdfValidationRuleId.PageTreeKidInvalid).Should().BeFalse();
+        Validate(file).Contains(PdfValidationRuleId.ObjectReferenceMissing).Should().BeFalse("read whole, it is the walk's");
     }
 
     [Fact]
@@ -1739,7 +1739,7 @@ public class PageTreeRuleTests
 
         Single(report, PdfValidationRuleIds.PageTreeNodeRepeated).Message.Should().Be(
             "The kid at index 0 of page tree node 7 names object 4, which the tree already lists: what lies below it is counted again, how many pages that is being unknown.");
-        report.Contains(PdfValidationRuleIds.PageTreeCountMismatch).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.PageTreeCountMismatch).Should().BeFalse();
     }
 
     [Fact]
@@ -1758,7 +1758,7 @@ public class PageTreeRuleTests
         var report = new PdfValidator().Validate(document);
 
         Single(report, PdfValidationRuleIds.PageTreeMediaBoxInvalid).Location.Should().Be(PdfValidationLocation.OnPage((PdfPageIndex)2, new PdfObjectId(5)));
-        report.Contains(PdfValidationRuleIds.PageTreeKidInvalid).Should().BeFalse("what a cut array holds is not judged");
+        report.Contains(PdfValidationRuleId.PageTreeKidInvalid).Should().BeFalse("what a cut array holds is not judged");
         PageTreeWalk.Run(document).PageCount.Should().Be(3);
     }
 
@@ -1775,7 +1775,7 @@ public class PageTreeRuleTests
         var report = new PdfValidator().Validate(document);
 
         document.GetObject(new PdfObjectId(7)).AsDictionary().Required().GetRaw(PdfName.Type).Should().BeNull("the cut parted /Pages");
-        report.Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.PageTreePageOrphaned).Should().BeFalse();
     }
 
     [Fact]
@@ -1795,8 +1795,8 @@ public class PageTreeRuleTests
 
         new PdfValidator().Validate(pageDocument).Findings.Should().BeEmpty();
         new PdfValidator().Validate(nodeDocument).Findings.Should().BeEmpty();
-        Validate(page).Contains(PdfValidationRuleIds.PageTreeMediaBoxInvalid).Should().BeTrue("read whole, the box is judged");
-        Validate(node).Contains(PdfValidationRuleIds.PageTreeCountMismatch).Should().BeTrue("read whole, the count is judged");
+        Validate(page).Contains(PdfValidationRuleId.PageTreeMediaBoxInvalid).Should().BeTrue("read whole, the box is judged");
+        Validate(node).Contains(PdfValidationRuleId.PageTreeCountMismatch).Should().BeTrue("read whole, the count is judged");
     }
 
     [Theory]
@@ -1817,12 +1817,12 @@ public class PageTreeRuleTests
             .Replace("/Size 4", "/Size 7", StringComparison.Ordinal));
 
         using var document = new PdfReader(CutAt(128)).Open(file);
-        var findings = new PdfValidator().Validate(document).Findings.Where(finding => finding.RuleId.StartsWith("page-tree.", StringComparison.Ordinal));
+        var findings = new PdfValidator().Validate(document).Findings.Where(finding => finding.RuleId.Value.StartsWith("page-tree.", StringComparison.Ordinal));
 
         findings.Select(finding => finding.Message).Should().BeSubsetOf(
             ["The kid at index 1 of page tree node 2 names object 5, a stream rather than a dictionary: the reader reads the stream's dictionary in its place."],
             "a kid's own finding is located at the kid, and only the slot's are the cut array's");
-        Validate(file).Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleIds.PageTreeCycle || finding.RuleId == PdfValidationRuleIds.PageTreeKidInvalid);
+        Validate(file).Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleId.PageTreeCycle || finding.RuleId == PdfValidationRuleId.PageTreeKidInvalid);
     }
 
     [Fact]
@@ -1857,7 +1857,7 @@ public class PageTreeRuleTests
 
         document.GetObject(new PdfObjectId(2)).AsDictionary().Required().GetRaw(PdfName.Count).Should().BeOfType<PdfInteger>().Which.Value.Should().Be(5);
         new PdfValidator().Validate(document).Findings.Should().BeEmpty("the node is cut, and what it lacks may lie past the cut");
-        Validate(file).Contains(PdfValidationRuleIds.PageTreeCountMismatch).Should().BeTrue("read whole, the count is judged against the one page below the node");
+        Validate(file).Contains(PdfValidationRuleId.PageTreeCountMismatch).Should().BeTrue("read whole, the count is judged against the one page below the node");
     }
 
     [Fact]
@@ -1870,7 +1870,7 @@ public class PageTreeRuleTests
         var report = new PdfValidator().Validate(document);
 
         PageTreeWalk.Run(document).Partial.Should().BeTrue();
-        report.Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.PageTreePageOrphaned).Should().BeFalse();
     }
 
     [Fact]
@@ -1891,9 +1891,9 @@ public class PageTreeRuleTests
 
         after.Findings.Should().Equal(before.Findings);
         before.Findings.Select(finding => finding.RuleId).Should().Equal(
-            PdfValidationRuleIds.PageTreeNodeRepeated,
-            PdfValidationRuleIds.PageTreeKidInvalid,
-            PdfValidationRuleIds.PageTreeCountMismatch);
+            PdfValidationRuleId.PageTreeNodeRepeated,
+            PdfValidationRuleId.PageTreeKidInvalid,
+            PdfValidationRuleId.PageTreeCountMismatch);
     }
 
     [Fact]
@@ -2067,7 +2067,7 @@ public class PageTreeRuleTests
         var used = ThreadCpuTime.Used - started;
 
         used.Should().BeLessThan(TimeSpan.FromSeconds(5));
-        report.Findings.Count(finding => finding.RuleId == PdfValidationRuleIds.PageTreeNodeRepeated).Should().Be(levels);
+        report.Findings.Count(finding => finding.RuleId == PdfValidationRuleId.PageTreeNodeRepeated).Should().Be(levels);
         PageTreeWalk.Run(document).PageCount.Should().Be(int.MaxValue, "the count saturates rather than overflowing");
     }
 
@@ -2089,7 +2089,7 @@ public class PageTreeRuleTests
 
         var report = new PdfValidator().Validate(document);
 
-        report.Findings.Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleIds.PageTreeKidInvalid);
+        report.Findings.Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleId.PageTreeKidInvalid);
         report.Findings[0].Message.Should().Be(string.Create(
             CultureInfo.InvariantCulture,
             $"The kid at index {index} of page tree node 2 names object 7, which is an array, neither a page nor a node: it counts as a page with nothing on it."));
@@ -2108,7 +2108,7 @@ public class PageTreeRuleTests
 
         var report = new PdfValidator().Validate(document);
 
-        report.Findings.Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleIds.PageTreeKidInvalid);
+        report.Findings.Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleId.PageTreeKidInvalid);
         report.Findings[0].Message.Should().Contain("names object 7, which is an array, neither a page nor a node");
         PageTreeWalk.Run(document).PageCount.Should().Be(2);
     }
@@ -2131,8 +2131,8 @@ public class PageTreeRuleTests
 
         report.Findings.Select(finding => (finding.RuleId, finding.Message)).Should().BeEquivalentTo(
         [
-            (PdfValidationRuleIds.PageTreeNodeRepeated, "Page tree node 4 gives /Kids 7 0 R, an array of kids the tree already lists: its 2 pages are counted again."),
-            (PdfValidationRuleIds.PageTreeNodeRepeated, "The kid at index 2 of page tree node 2 names object 4, which the tree already lists: its 2 pages are counted again."),
+            (PdfValidationRuleId.PageTreeNodeRepeated, "Page tree node 4 gives /Kids 7 0 R, an array of kids the tree already lists: its 2 pages are counted again."),
+            (PdfValidationRuleId.PageTreeNodeRepeated, "The kid at index 2 of page tree node 2 names object 4, which the tree already lists: its 2 pages are counted again."),
         ]);
         PageTreeWalk.Run(document).PageCount.Should().Be(6);
     }
@@ -2152,7 +2152,7 @@ public class PageTreeRuleTests
 
         var report = new PdfValidator().Validate(document);
 
-        report.Contains(PdfValidationRuleIds.PageTreeCountMismatch).Should().BeFalse(string.Join("; ", report.Findings));
+        report.Contains(PdfValidationRuleId.PageTreeCountMismatch).Should().BeFalse(string.Join("; ", report.Findings));
         Single(report, PdfValidationRuleIds.PageTreeCycle).Message.Should().Be(
             "Page tree node 3 gives /Kids 7 0 R, an array of kids above it: the tree loops back on itself there, and what it should have listed is unknown.");
         Single(report, PdfValidationRuleIds.PageTreeNodeRepeated).Message.Should().Be(
@@ -2180,12 +2180,12 @@ public class PageTreeRuleTests
                 (7, "[5 0 R]"));
 
         using var whole = new PdfReader().Open(file);
-        new PdfValidator().Validate(whole).Contains(rule).Should().BeTrue("read whole, the node gives the array again");
+        new PdfValidator().Validate(whole).Contains(PdfValidationRuleId.Create(rule)).Should().BeTrue("read whole, the node gives the array again");
 
         using var document = new PdfReader(CutAt(128)).Open(file);
 
         var report = new PdfValidator().Validate(document);
-        report.Contains(rule).Should().BeFalse(string.Join("; ", report.Findings));
+        report.Contains(PdfValidationRuleId.Create(rule)).Should().BeFalse(string.Join("; ", report.Findings));
     }
 
     [Theory]
@@ -2210,7 +2210,7 @@ public class PageTreeRuleTests
 
         var report = Validate(file);
 
-        report.Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleIds.PageTreeCountMismatch && finding.Message == message);
+        report.Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleId.PageTreeCountMismatch && finding.Message == message);
     }
 
     [Fact]
@@ -2229,7 +2229,7 @@ public class PageTreeRuleTests
 
         var report = new PdfValidator().Validate(document);
 
-        report.Contains(PdfValidationRuleIds.PageTreeCountMismatch).Should().BeFalse(string.Join("; ", report.Findings));
+        report.Contains(PdfValidationRuleId.PageTreeCountMismatch).Should().BeFalse(string.Join("; ", report.Findings));
         Single(report, PdfValidationRuleIds.PageTreeNodeRepeated).Message.Should().Be(
             "The kid at index 0 of page tree node 5 names object 3, which the tree already lists: what lies below it is counted again, how many pages that is being unknown.");
     }
@@ -2278,7 +2278,7 @@ public class PageTreeRuleTests
         var report = new PdfValidator().Validate(document);
 
         report.Findings.Select(finding => (finding.RuleId, finding.Message)).Should().Equal((
-            PdfValidationRuleIds.PageTreeKidInvalid,
+            PdfValidationRuleId.PageTreeKidInvalid,
             "The kid at index 0 of page tree node 2 names object 10, whose chain of references leads from reference to reference past the 32 a resolution follows, which reads as null: it counts as a page with nothing on it."));
         PageTreeWalk.Run(document).PageIndexes.Should().ContainKey(3).WhoseValue.Should().Be(1);
     }
@@ -2295,8 +2295,8 @@ public class PageTreeRuleTests
             (3, "<< /Type /Page /Parent 2 0 R >>"),
             (8, array)));
 
-        report.Contains(PdfValidationRuleIds.ObjectReferenceMissing).Should().BeFalse(string.Join("; ", report.Findings));
-        report.Findings.Should().ContainSingle(finding => finding.RuleId == PdfValidationRuleIds.PageTreeKidInvalid && finding.Message.Contains("which the file lacks", StringComparison.Ordinal));
+        report.Contains(PdfValidationRuleId.ObjectReferenceMissing).Should().BeFalse(string.Join("; ", report.Findings));
+        report.Findings.Should().ContainSingle(finding => finding.RuleId == PdfValidationRuleId.PageTreeKidInvalid && finding.Message.Contains("which the file lacks", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -2327,7 +2327,7 @@ public class PageTreeRuleTests
             (8, "7 0 R")));
 
         report.Findings.Select(finding => (finding.RuleId, finding.Message)).Should().Equal((
-            PdfValidationRuleIds.PageTreeNodeRepeated,
+            PdfValidationRuleId.PageTreeNodeRepeated,
             "Page tree node 5 gives /Kids 7 0 R, an array of kids the tree already lists: its page is counted again."));
     }
 
@@ -2383,7 +2383,7 @@ public class PageTreeRuleTests
         var report = new PdfValidator().Validate(document);
         var walk = PageTreeWalk.Run(document);
 
-        report.Findings.Should().OnlyContain(finding => finding.RuleId == PdfValidationRuleIds.PageTreeNodeRepeated);
+        report.Findings.Should().OnlyContain(finding => finding.RuleId == PdfValidationRuleId.PageTreeNodeRepeated);
         report.Findings.Should().HaveCount(1 + 62 + 31 + 1, "the root's second kid, a node of each tower naming the next again, and node 131 naming page 4 again");
         walk.PageCount.Should().Be(int.MaxValue);
         walk.PageIndexes.Should().NotContainKey(3, "page 3 lies past every page index");
@@ -2421,10 +2421,10 @@ public class PageTreeRuleTests
         using var document = new PdfReader().Open(Objects([.. objects]));
         var report = new PdfValidator().Validate(document);
 
-        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.PageTreeNodeRepeated).Should().HaveCount(
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.PageTreeNodeRepeated).Should().HaveCount(
             1 + 62 + 31 + 1, "the root's second kid, a node of each tower naming the next again, and node 131 naming page 4 again");
-        var invalid = report.Findings.Where(finding => finding.RuleId != PdfValidationRuleIds.PageTreeNodeRepeated).Should().ContainSingle().Which;
-        invalid.RuleId.Should().Be(PdfValidationRuleIds.PageTreeKidInvalid);
+        var invalid = report.Findings.Where(finding => finding.RuleId != PdfValidationRuleId.PageTreeNodeRepeated).Should().ContainSingle().Which;
+        invalid.RuleId.Should().Be(PdfValidationRuleId.PageTreeKidInvalid);
         invalid.Location.Should().Be(PdfValidationLocation.OfObject(new PdfObjectId(2)));
         invalid.Message.Should().Be($"The kid at index 3 of page tree node 2 {what}: it counts as a page with nothing on it.");
         PageTreeWalk.Run(document).PageCount.Should().Be(int.MaxValue);
@@ -2521,7 +2521,7 @@ public class PageTreeRuleTests
 
         var report = Validate(Objects([.. objects]));
 
-        report.Findings.Where(finding => finding.RuleId.StartsWith("page-tree.", StringComparison.Ordinal)).Select(finding => finding.Message).Should().Equal(
+        report.Findings.Where(finding => finding.RuleId.Value.StartsWith("page-tree.", StringComparison.Ordinal)).Select(finding => finding.Message).Should().Equal(
             "The kid at index 0 of page tree node 2 names object 5, whose chain of references leads from reference to reference past the 32 a resolution follows, which reads as null: it counts as a page with nothing on it.",
             "The kid at index 1 of page tree node 2 names object 5, whose chain of references leads from reference to reference past the 32 a resolution follows, which reads as null: it counts as a page with nothing on it.");
     }
@@ -2550,7 +2550,7 @@ public class PageTreeRuleTests
         var report = new PdfValidator().Validate(document);
 
         document.Reader.IsCutAtLimit(6).Should().BeTrue();
-        report.Findings.Should().NotContain(finding => finding.RuleId.StartsWith("page-tree.", StringComparison.Ordinal), string.Join("; ", report.Findings));
+        report.Findings.Should().NotContain(finding => finding.RuleId.Value.StartsWith("page-tree.", StringComparison.Ordinal), string.Join("; ", report.Findings));
         PageTreeWalk.Run(document).Partial.Should().BeTrue();
     }
 
@@ -2581,7 +2581,7 @@ public class PageTreeRuleTests
 
         document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitObject);
         report.Findings.Should().NotContain(
-            finding => finding.RuleId.StartsWith("page-tree.", StringComparison.Ordinal) || finding.RuleId == PdfValidationRuleIds.ObjectKeyMissing,
+            finding => finding.RuleId.Value.StartsWith("page-tree.", StringComparison.Ordinal) || finding.RuleId == PdfValidationRuleId.ObjectKeyMissing,
             string.Join("; ", report.Findings));
         Validate(file).Findings.Should().BeEmpty("read whole, the file is sound");
 
@@ -2626,8 +2626,8 @@ public class PageTreeRuleTests
 
         document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitObject);
         report.Findings.Should().NotContain(
-            finding => finding.RuleId.StartsWith("page-tree.", StringComparison.Ordinal) ||
-                finding.RuleId == PdfValidationRuleIds.ObjectKeyMissing || finding.RuleId == PdfValidationRuleIds.ObjectValueTypeWrong,
+            finding => finding.RuleId.Value.StartsWith("page-tree.", StringComparison.Ordinal) ||
+                finding.RuleId == PdfValidationRuleId.ObjectKeyMissing || finding.RuleId == PdfValidationRuleId.ObjectValueTypeWrong,
             string.Join("; ", report.Findings));
 
         if (shape is "untyped node" or "kids in a reference" or "pages in a reference" or "kid in a reference")
@@ -2662,7 +2662,7 @@ public class PageTreeRuleTests
         }
         else
         {
-            report.Findings.Should().NotContain(finding => finding.RuleId.StartsWith("page-tree.", StringComparison.Ordinal), string.Join("; ", report.Findings));
+            report.Findings.Should().NotContain(finding => finding.RuleId.Value.StartsWith("page-tree.", StringComparison.Ordinal), string.Join("; ", report.Findings));
         }
     }
 
@@ -2686,7 +2686,7 @@ public class PageTreeRuleTests
 
         if (message is null)
         {
-            report.Contains(PdfValidationRuleIds.PageTreeMediaBoxInvalid).Should().BeFalse(string.Join("; ", report.Findings));
+            report.Contains(PdfValidationRuleId.PageTreeMediaBoxInvalid).Should().BeFalse(string.Join("; ", report.Findings));
         }
         else
         {
@@ -2714,7 +2714,7 @@ public class PageTreeRuleTests
         var report = new PdfValidator().Validate(document);
 
         document.Reader.GetPresence(9).Should().Be(ObjectPresence.Unindexed);
-        report.Contains(PdfValidationRuleIds.PageTreeMediaBoxInvalid).Should().BeFalse(string.Join("; ", report.Findings));
+        report.Contains(PdfValidationRuleId.PageTreeMediaBoxInvalid).Should().BeFalse(string.Join("; ", report.Findings));
     }
 
     [Fact]
@@ -2799,7 +2799,7 @@ public class PageTreeRuleTests
         var report = new PdfValidator().Validate(document);
 
         document.Reader.IsCutAtLimit(3).Should().BeTrue();
-        report.Contains(PdfValidationRuleIds.PageTreeCountMismatch).Should().BeFalse(string.Join("; ", report.Findings));
+        report.Contains(PdfValidationRuleId.PageTreeCountMismatch).Should().BeFalse(string.Join("; ", report.Findings));
 
         if (kids == "[3 0 R 4 0 R]")
         {
@@ -2827,7 +2827,7 @@ public class PageTreeRuleTests
 
         var report = Validate(file.Bytes);
 
-        report.Contains(PdfValidationRuleIds.PageTreeCountMismatch).Should().BeFalse(string.Join("; ", report.Findings));
+        report.Contains(PdfValidationRuleId.PageTreeCountMismatch).Should().BeFalse(string.Join("; ", report.Findings));
         Single(report, PdfValidationRuleIds.PageTreeNodeRepeated).Message.Should().Be(
             "The kid at index 0 of page tree node 5 names object 9, which the tree already lists: what lies below it is counted again, how many pages that is being unknown.");
     }
@@ -2850,10 +2850,10 @@ public class PageTreeRuleTests
         var report = new PdfValidator().Validate(document);
 
         document.Reader.IsCutAtLimit(9).Should().BeTrue();
-        report.Contains(PdfValidationRuleIds.PageTreeCountMismatch).Should().BeFalse(string.Join("; ", report.Findings));
+        report.Contains(PdfValidationRuleId.PageTreeCountMismatch).Should().BeFalse(string.Join("; ", report.Findings));
         Single(report, PdfValidationRuleIds.PageTreeNodeRepeated).Message.Should().Be(
             "The kid at index 0 of page tree node 4 names object 5, which the tree already lists: what lies below it is counted again, how many pages that is being unknown.");
-        Validate(file).Contains(PdfValidationRuleIds.PageTreeCountMismatch).Should().BeFalse("read whole, node 5 lists 1 page");
+        Validate(file).Contains(PdfValidationRuleId.PageTreeCountMismatch).Should().BeFalse("read whole, node 5 lists 1 page");
     }
 
     [Fact]
@@ -2867,7 +2867,7 @@ public class PageTreeRuleTests
 
         Single(report, PdfValidationRuleIds.ObjectReferenceMissing).Message.Should().Be(
             "Object 8 refers to object 99 0 under [1]/Contents, which the file lacks: the reference reads as null.");
-        report.Findings.Should().ContainSingle(finding => finding.RuleId == PdfValidationRuleIds.PageTreeKidInvalid && finding.Message.Contains("names object 98", StringComparison.Ordinal));
+        report.Findings.Should().ContainSingle(finding => finding.RuleId == PdfValidationRuleId.PageTreeKidInvalid && finding.Message.Contains("names object 98", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -2918,7 +2918,7 @@ public class PageTreeRuleTests
         // node, and counted the kid naming nothing again.
         var report = Validate(PdfTemplate.SoundWith(text, replacement));
 
-        report.Contains(PdfValidationRuleIds.ObjectReferenceMissing).Should().BeFalse(string.Join("; ", report.Findings));
+        report.Contains(PdfValidationRuleId.ObjectReferenceMissing).Should().BeFalse(string.Join("; ", report.Findings));
         Single(report, PdfValidationRuleIds.PageTreeKidInvalid).Message.Should().Contain("names object 98, which the file lacks");
     }
 
@@ -2983,10 +2983,10 @@ public class PageTreeRuleTests
         document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitTrailer);
         // The catalog is written in the trailer, which file.root-direct says whatever the cut: the trailer's start shows it.
         report.Findings.Select(finding => finding.RuleId).Should().Equal(
-            [PdfValidationRuleIds.FileRootDirect, PdfValidationRuleIds.XRefCheckedInPart], string.Join("; ", report.Findings));
+            [PdfValidationRuleId.FileRootDirect, PdfValidationRuleId.XRefCheckedInPart], string.Join("; ", report.Findings));
         PageTreeWalk.Run(document).Partial.Should().BeTrue();
         Validate(file).Findings.Select(finding => finding.RuleId).Should().Equal(
-            [PdfValidationRuleIds.FileRootDirect], "read whole, the root gives what page 3 inherits, and its /Count");
+            [PdfValidationRuleId.FileRootDirect], "read whole, the root gives what page 3 inherits, and its /Count");
     }
 
     [Fact]
@@ -3003,7 +3003,7 @@ public class PageTreeRuleTests
         document.Reader.IsCutAtLimit(1).Should().BeTrue();
         Single(report, PdfValidationRuleIds.ObjectReferenceMissing).Message.Should().Be(
             "Object 1 refers to object 98 0 under /Pages/Kids[0], which the file lacks: the reference reads as null.");
-        report.Contains(PdfValidationRuleIds.PageTreeKidInvalid).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.PageTreeKidInvalid).Should().BeFalse();
     }
 
     /// <summary>
@@ -3087,9 +3087,9 @@ public class PageTreeRuleTests
 
     private static PdfValidationFinding Single(PdfValidationReport report, string ruleId)
     {
-        report.Findings.Where(finding => finding.RuleId == ruleId).Should().ContainSingle(
+        report.Findings.Where(finding => finding.RuleId.Value == ruleId).Should().ContainSingle(
             $"one finding of {ruleId}, among: {string.Join("; ", report.Findings)}");
-        return report.Findings.First(finding => finding.RuleId == ruleId);
+        return report.Findings.First(finding => finding.RuleId.Value == ruleId);
     }
 
     [Theory]
@@ -3108,7 +3108,7 @@ public class PageTreeRuleTests
 
         var finding = Validate(file).Findings.Should().ContainSingle().Which;
 
-        finding.RuleId.Should().Be(ruleId);
+        finding.RuleId.Should().Be(PdfValidationRuleId.Create(ruleId));
         finding.Severity.Should().Be(PdfValidationSeverity.Error);
     }
 

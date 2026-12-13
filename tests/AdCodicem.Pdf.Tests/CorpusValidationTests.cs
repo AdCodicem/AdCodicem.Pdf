@@ -126,7 +126,7 @@ public class CorpusValidationTests
         var report = Validate(entry);
 
         // Every rule that reported, kept or not: a document whose faults pass the report's capacity names them all.
-        ValidationProfile.Structural.RuleIds.Where(report.Contains).Should().BeEquivalentTo(
+        ValidationProfile.Structural.RuleIds.Where(report.Contains).Select(id => id.Value).Should().BeEquivalentTo(
             entry.Expect.Findings,
             $"{entry.Name} declares {Describe(entry.Expect.Findings)} and the validator reported {Describe(report)}");
     }
@@ -196,7 +196,7 @@ public class CorpusValidationTests
 
         foreach (var feature in entry.Features.Where(DiagnosedDamage.ContainsKey))
         {
-            report.Contains(DiagnosedDamage[feature]).Should().BeTrue(
+            report.Contains(PdfValidationRuleId.Create(DiagnosedDamage[feature])).Should().BeTrue(
                 $"{entry.Name} is tagged {feature}, which {DiagnosedDamage[feature]} names, and the validator reported {Describe(report)}");
         }
     }
@@ -332,9 +332,9 @@ public class CorpusValidationTests
 
         var report = new PdfValidator().Validate(document);
 
-        report.Findings.Should().Contain(finding => finding.RuleId == shifted, $"{entry.Name} lost {lost}, and the validator reported {Describe(report)}");
+        report.Findings.Should().Contain(finding => finding.RuleId.Value == shifted, $"{entry.Name} lost {lost}, and the validator reported {Describe(report)}");
         report.Findings.Should().NotContain(
-            finding => finding.RuleId == PdfValidationRuleIds.XRefSectionUnconfirmed || finding.RuleId == PdfValidationRuleIds.XRefEntryUnconfirmed,
+            finding => finding.RuleId == PdfValidationRuleId.XRefSectionUnconfirmed || finding.RuleId == PdfValidationRuleId.XRefEntryUnconfirmed,
             $"{entry.Name} lost {lost}, and the validator reported {Describe(report)}");
     }
 
@@ -385,10 +385,7 @@ public class CorpusValidationTests
     {
         // Over every entry, fetched or not: a finding the manifest expects under a misspelled identifier would
         // otherwise pass wherever the document is absent, and fail only on the nightly runner.
-        var known = typeof(PdfValidationRuleIds).GetFields()
-            .Where(field => field.IsLiteral)
-            .Select(field => (string)field.GetRawConstantValue()!)
-            .ToHashSet(StringComparer.Ordinal);
+        var known = PdfValidationRuleId.KnownValues.Select(id => id.Value).ToHashSet(StringComparer.Ordinal);
 
         foreach (var entry in ManifestEntries())
         {
@@ -451,5 +448,5 @@ public class CorpusValidationTests
     }
 
     private static bool DeclaresError(string ruleId) =>
-        ValidationProfile.Structural.Rules.Any(rule => rule.Id == ruleId && rule.Severity == PdfValidationSeverity.Error);
+        ValidationProfile.Structural.Rules.Any(rule => rule.Id.Value == ruleId && rule.Severity == PdfValidationSeverity.Error);
 }

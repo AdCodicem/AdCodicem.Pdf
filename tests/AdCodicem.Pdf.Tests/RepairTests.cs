@@ -308,7 +308,7 @@ public sealed class RepairTests
         var report = RepairsExactly(input, PdfRepairRemedyKind.RebuildIndex, PdfRepairMode.Conservative);
         using var repaired = Repaired(input, PdfRepairMode.Conservative, out _);
 
-        report.Applied.Should().Contain(remedy => remedy.Finding.RuleId == PdfValidationRuleIds.XRefObjectStreamBroken);
+        report.Applied.Should().Contain(remedy => remedy.Finding.RuleId == PdfValidationRuleId.XRefObjectStreamBroken);
         report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.ObjectContent).Which.Description.Should().Contain("Object 5 0");
 
         foreach (var number in new[] { 5, 7, 8 })
@@ -358,7 +358,7 @@ public sealed class RepairTests
 
         var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), output, cancellationToken: Token);
 
-        report.Applied.Should().Contain(remedy => remedy.Finding.RuleId == PdfValidationRuleIds.XRefObjectStreamBroken);
+        report.Applied.Should().Contain(remedy => remedy.Finding.RuleId == PdfValidationRuleId.XRefObjectStreamBroken);
         var appended = Encoding.Latin1.GetString(output.ToArray(), input.Length, (int)output.Length - input.Length);
         var written = System.Text.RegularExpressions.Regex.Matches(appended, @"(?m)^(\d+) 0 obj").Select(match => int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture)).ToList();
         written.Should().Contain([7, 8]).And.BeInAscendingOrder();
@@ -383,7 +383,7 @@ public sealed class RepairTests
 
         var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), output, cancellationToken: Token);
 
-        report.Applied.Should().Contain(remedy => remedy.Finding.RuleId == PdfValidationRuleIds.XRefObjectStreamBroken);
+        report.Applied.Should().Contain(remedy => remedy.Finding.RuleId == PdfValidationRuleId.XRefObjectStreamBroken);
         report.Losses.Should().NotContain(loss => loss.Kind == PdfRepairLossKind.ObjectContent);
         var appended = Encoding.Latin1.GetString(output.ToArray(), input.Length, (int)output.Length - input.Length);
         System.Text.RegularExpressions.Regex.IsMatch(appended, "(?m)^[78] 0 obj").Should().BeFalse("what the limit left out is not written");
@@ -402,7 +402,7 @@ public sealed class RepairTests
 
         var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), output, cancellationToken: Token);
 
-        report.Applied.Should().Contain(remedy => remedy.Finding.RuleId == PdfValidationRuleIds.XRefObjectStreamBroken);
+        report.Applied.Should().Contain(remedy => remedy.Finding.RuleId == PdfValidationRuleId.XRefObjectStreamBroken);
         var appended = Encoding.Latin1.GetString(output.ToArray(), input.Length, (int)output.Length - input.Length);
         System.Text.RegularExpressions.Regex.IsMatch(appended, "(?m)^7 0 obj").Should().BeFalse("what the guard cut is not written as the object");
         System.Text.RegularExpressions.Regex.IsMatch(appended, "(?m)^8 0 obj").Should().BeTrue("a member read whole is written again");
@@ -991,7 +991,7 @@ public sealed class RepairTests
 
         plan.IsEmpty.Should().BeTrue();
         plan.LeftAlone.Should().ContainSingle(exclusion =>
-            exclusion.Finding.RuleId == PdfValidationRuleIds.PageTreePageOrphaned && exclusion.Reason == PdfRepairExclusionReason.Informational);
+            exclusion.Finding.RuleId == PdfValidationRuleId.PageTreePageOrphaned && exclusion.Reason == PdfRepairExclusionReason.Informational);
     }
 
     [Theory]
@@ -1013,8 +1013,8 @@ public sealed class RepairTests
         var output = new MemoryStream();
         var report = repairer.Apply(plan, output, cancellationToken: Token);
 
-        plan.Validation.Contains(PdfValidationRuleIds.XRefObjectStreamBroken).Should().BeTrue();
-        var orphan = report.LeftAlone.Should().ContainSingle(exclusion => exclusion.Finding.RuleId == PdfValidationRuleIds.PageTreePageOrphaned).Which;
+        plan.Validation.Contains(PdfValidationRuleId.XRefObjectStreamBroken).Should().BeTrue();
+        var orphan = report.LeftAlone.Should().ContainSingle(exclusion => exclusion.Finding.RuleId == PdfValidationRuleId.PageTreePageOrphaned).Which;
         orphan.Finding.Location.Object.Should().Be(new PdfObjectId(7));
         orphan.Reason.Should().Be(PdfRepairExclusionReason.Informational);
         using var repaired = new PdfReader().Open(output.ToArray());
@@ -1035,7 +1035,7 @@ public sealed class RepairTests
 
         var derived = plan.Remedies.Should().ContainSingle(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree).Which;
         derived.RequiresRebuild.Should().BeTrue("the pages are gathered under a new root");
-        derived.Finding.RuleId.Should().Be(PdfValidationRuleIds.PageTreePageOrphaned);
+        derived.Finding.RuleId.Should().Be(PdfValidationRuleId.PageTreePageOrphaned);
         derived.Object.Should().Be(new PdfObjectId(3), "the first orphan's finding justifies it");
         derived.Description.Should().Contain("the index having lost the catalog's");
         plan.Remedies.Should().ContainSingle(remedy => remedy.Kind == PdfRepairRemedyKind.ReattachPage).Which.RequiresRebuild.Should().BeTrue();
@@ -1101,10 +1101,10 @@ public sealed class RepairTests
         using var document = new PdfReader().Open(input);
         var plan = new PdfRepairer(new PdfRepairOptions { Mode = mode }).Analyze(document, cancellationToken: Token);
 
-        plan.Validation.Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeTrue();
-        plan.Validation.Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.PageTreePageOrphaned);
+        plan.Validation.Contains(PdfValidationRuleId.PageTreePageOrphaned).Should().BeTrue();
+        plan.Validation.Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleId.PageTreePageOrphaned);
         var derived = plan.Remedies.Should().ContainSingle(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree).Subject;
-        derived.Finding.RuleId.Should().Be(PdfValidationRuleIds.PageTreePageOrphaned);
+        derived.Finding.RuleId.Should().Be(PdfValidationRuleId.PageTreePageOrphaned);
         derived.Finding.Location.IsDocument.Should().BeTrue("the count places no finding");
         derived.RequiresRebuild.Should().BeFalse("the root holds");
         plan.Remedies[^1].Should().BeSameAs(derived, "a remedy planned from a count lands after those the findings kept justify");
@@ -1142,7 +1142,7 @@ public sealed class RepairTests
 
         var plan = Rebuild.Analyze(document, cancellationToken: Token);
 
-        plan.Validation.Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse();
+        plan.Validation.Contains(PdfValidationRuleId.PageTreePageOrphaned).Should().BeFalse();
         plan.Remedies.Should().NotContain(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree);
     }
 
@@ -1159,7 +1159,7 @@ public sealed class RepairTests
         var plan = Rebuild.Analyze(document, cancellationToken: Token);
 
         plan.Remedies.Should().ContainSingle(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree)
-            .Which.Finding.RuleId.Should().Be(PdfValidationRuleIds.PageTreeParentWrong);
+            .Which.Finding.RuleId.Should().Be(PdfValidationRuleId.PageTreeParentWrong);
         plan.Remedies.Where(remedy => remedy.Kind == PdfRepairRemedyKind.ReattachPage).Select(remedy => remedy.Object!.Value.Number)
             .Should().Equal(5, 6);
     }
@@ -1181,7 +1181,7 @@ public sealed class RepairTests
         var options = new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 16 * 1024 } };
         using var document = new PdfReader(options).Open(input);
         var plan = Conservative.Analyze(document, cancellationToken: Token);
-        plan.Validation.Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse();
+        plan.Validation.Contains(PdfValidationRuleId.PageTreePageOrphaned).Should().BeFalse();
         plan.Remedies.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree);
         plan.Remedies.Should().Contain(remedy => remedy.Object == new PdfObjectId(5));
         var output = new MemoryStream();
@@ -1234,7 +1234,7 @@ public sealed class RepairTests
         using var repaired = Repaired(input, PdfRepairMode.Rebuild, out _);
 
         document.Reader.Index.TryGet(5, out _).Should().BeTrue("the rebuild's scan found page 5 again");
-        plan.Validation.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.PageTreePageOrphaned)
+        plan.Validation.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.PageTreePageOrphaned)
             .Select(finding => finding.Location.Object).Should().Equal(new PdfObjectId(3));
         PageTreeWalk.Run(repaired).PageCount.Should().Be(1, "the update deleted page 5");
     }
@@ -1357,10 +1357,10 @@ public sealed class RepairTests
         using var document = new PdfReader().Open(input);
         var plan = new PdfRepairer(new PdfRepairOptions { Mode = mode }).Analyze(document, cancellationToken: Token);
         plan.Validation.SuppressedCount.Should().BePositive("the references to nothing outnumber the room for findings");
-        plan.Validation.Contains(PdfValidationRuleIds.PageTreeCountMismatch).Should().BeTrue();
-        plan.Validation.Findings.Should().NotContain(finding => finding.RuleId.StartsWith("page-tree.", StringComparison.Ordinal));
+        plan.Validation.Contains(PdfValidationRuleId.PageTreeCountMismatch).Should().BeTrue();
+        plan.Validation.Findings.Should().NotContain(finding => finding.RuleId.Value.StartsWith("page-tree.", StringComparison.Ordinal));
         var derived = plan.Remedies.Should().ContainSingle(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree).Subject;
-        derived.Finding.RuleId.Should().Be(PdfValidationRuleIds.PageTreeCountMismatch);
+        derived.Finding.RuleId.Should().Be(PdfValidationRuleId.PageTreeCountMismatch);
         derived.Finding.Location.IsDocument.Should().BeTrue("the count places no finding");
         derived.IsInevitable.Should().BeFalse("only the page tree's remedies are the plan's to apply or not");
         plan.Remedies[^1].Should().BeSameAs(derived, "a remedy planned from a count lands after those the findings kept justify");
@@ -1373,7 +1373,7 @@ public sealed class RepairTests
         repaired.Trailer.GetDictionary(PdfName.Root).GetDictionary(PdfName.Pages).GetInteger(PdfName.Count)
             .Should().Be(2, "the tree's /Count is derived again");
         new PdfValidator(new PdfValidatorOptions { Profile = ValidationProfile.Structural }).Validate(repaired)
-            .Findings.Should().NotContain(finding => finding.RuleId.StartsWith("page-tree.", StringComparison.Ordinal));
+            .Findings.Should().NotContain(finding => finding.RuleId.Value.StartsWith("page-tree.", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -1400,17 +1400,17 @@ public sealed class RepairTests
         using var document = new PdfReader().Open(input.ToArray());
         var plan = new PdfRepairer(new PdfRepairOptions { Mode = mode }).Analyze(document, cancellationToken: Token);
         plan.Validation.SuppressedCount.Should().BePositive("the sizes too high outnumber the room for findings");
-        plan.Validation.Contains(PdfValidationRuleIds.XRefObjectPastSize).Should().BeTrue();
-        plan.Validation.Findings.Should().OnlyContain(finding => finding.RuleId == PdfValidationRuleIds.FileSizeWrong);
+        plan.Validation.Contains(PdfValidationRuleId.XRefObjectPastSize).Should().BeTrue();
+        plan.Validation.Findings.Should().OnlyContain(finding => finding.RuleId == PdfValidationRuleId.FileSizeWrong);
         var written = plan.Remedies.Should().ContainSingle(remedy => remedy.Kind == PdfRepairRemedyKind.RebuildIndex).Subject;
-        written.Finding.RuleId.Should().Be(PdfValidationRuleIds.XRefObjectPastSize);
+        written.Finding.RuleId.Should().Be(PdfValidationRuleId.XRefObjectPastSize);
         written.RequiresRebuild.Should().BeFalse("no signature covers a revision");
 
         using var repaired = Repaired(input.ToArray(), mode, out var report);
 
         report.Applied.Should().ContainSingle(remedy => remedy.Kind == PdfRepairRemedyKind.RebuildIndex);
         new PdfValidator(new PdfValidatorOptions { Profile = ValidationProfile.Structural }).Validate(repaired)
-            .Contains(PdfValidationRuleIds.XRefObjectPastSize).Should().BeFalse("the index is written again, under a /Size that counts every object");
+            .Contains(PdfValidationRuleId.XRefObjectPastSize).Should().BeFalse("the index is written again, under a /Size that counts every object");
     }
 
     private static long StartXRefOf(byte[] file)
@@ -1444,7 +1444,7 @@ public sealed class RepairTests
 
         using var repaired = new PdfReader().Open(output.ToArray());
         new PdfValidator(new PdfValidatorOptions { Profile = ValidationProfile.Structural }).Validate(repaired)
-            .Contains(PdfValidationRuleIds.PageTreeCountMismatch).Should().BeTrue("the caller took the tree's remedy out");
+            .Contains(PdfValidationRuleId.PageTreeCountMismatch).Should().BeTrue("the caller took the tree's remedy out");
     }
 
     [Fact]
@@ -1473,7 +1473,7 @@ public sealed class RepairTests
         using var document = new PdfReader(options).Open(input);
         var plan = Conservative.Analyze(document, cancellationToken: Token);
         plan.Validation.SuppressedCount.Should().BePositive();
-        plan.Validation.Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse();
+        plan.Validation.Contains(PdfValidationRuleId.PageTreePageOrphaned).Should().BeFalse();
         plan.Remedies.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree);
         var output = new MemoryStream();
 
@@ -1762,8 +1762,8 @@ public sealed class RepairTests
         var plan = Conservative.Analyze(document, cancellationToken: Token);
 
         plan.LeftAlone.Should().Contain(exclusion =>
-            exclusion.Finding.RuleId == PdfValidationRuleIds.ObjectReferenceChainUnresolved && exclusion.Reason == PdfRepairExclusionReason.NotRestorable);
-        plan.Remedies.Should().NotContain(remedy => remedy.Finding.RuleId == PdfValidationRuleIds.ObjectReferenceChainUnresolved);
+            exclusion.Finding.RuleId == PdfValidationRuleId.ObjectReferenceChainUnresolved && exclusion.Reason == PdfRepairExclusionReason.NotRestorable);
+        plan.Remedies.Should().NotContain(remedy => remedy.Finding.RuleId == PdfValidationRuleId.ObjectReferenceChainUnresolved);
         var report = Conservative.Apply(plan, new MemoryStream(), cancellationToken: Token);
         report.Losses.Should().Contain(loss => loss.Kind == PdfRepairLossKind.Reference, "a chain that never reaches a value reads as null");
     }
@@ -2391,7 +2391,7 @@ public sealed class RepairTests
             .BuildWithXRefStream(1, compressedObjects: [2, 3], objectStreamHeader: SwapFirstTwoNumbers);
 
         using var document = new PdfReader().Open(input);
-        Conservative.Analyze(document, cancellationToken: Token).Remedies.Should().Contain(remedy => remedy.Finding.RuleId == PdfValidationRuleIds.XRefEntryShifted);
+        Conservative.Analyze(document, cancellationToken: Token).Remedies.Should().Contain(remedy => remedy.Finding.RuleId == PdfValidationRuleId.XRefEntryShifted);
 
         RepairsExactly(input, PdfRepairRemedyKind.RebuildIndex, mode);
         using var repaired = Repaired(input, mode, out _);
@@ -2934,7 +2934,7 @@ public sealed class RepairTests
         var options = new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 16 * 1024 } };
         using var document = new PdfReader(options).Open(builder.BuildClassic(1, includeXRef: false, trailerEntries: Id));
         var plan = Conservative.Analyze(document, cancellationToken: Token);
-        plan.Validation.Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse("a guard hid the orphans");
+        plan.Validation.Contains(PdfValidationRuleId.PageTreePageOrphaned).Should().BeFalse("a guard hid the orphans");
         (plan.Validation.SuppressedCount > 0).Should().Be(pastTheCap);
         plan.Remedies.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.NullReference && remedy.Object == new PdfObjectId(6));
         var output = new MemoryStream();
@@ -2983,8 +2983,8 @@ public sealed class RepairTests
         using var document = new PdfReader(options).Open(builder.BuildClassic(1, trailerEntries: Id));
         var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
         var plan = repairer.Analyze(document, cancellationToken: Token);
-        plan.LeftAlone.Should().Contain(exclusion => exclusion.Finding.RuleId == PdfValidationRuleIds.PageTreePageOrphaned && exclusion.Finding.Location.Object == new PdfObjectId(7));
-        plan.LeftAlone.Should().NotContain(exclusion => exclusion.Finding.RuleId == PdfValidationRuleIds.PageTreePageOrphaned && exclusion.Finding.Location.Object == new PdfObjectId(5));
+        plan.LeftAlone.Should().Contain(exclusion => exclusion.Finding.RuleId == PdfValidationRuleId.PageTreePageOrphaned && exclusion.Finding.Location.Object == new PdfObjectId(7));
+        plan.LeftAlone.Should().NotContain(exclusion => exclusion.Finding.RuleId == PdfValidationRuleId.PageTreePageOrphaned && exclusion.Finding.Location.Object == new PdfObjectId(5));
         (plan.Validation.SuppressedCount > 0).Should().Be(pastTheCap);
         plan.Remedies.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.NullReference && remedy.Object == new PdfObjectId(6));
         var output = new MemoryStream();
@@ -3542,8 +3542,8 @@ public sealed class RepairTests
 
         using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(text));
         var plan = Rebuild.Analyze(document, cancellationToken: Token);
-        plan.Validation.Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.ObjectReferenceMissing);
-        plan.Validation.Contains(PdfValidationRuleIds.ObjectReferenceMissing).Should().BeTrue();
+        plan.Validation.Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleId.ObjectReferenceMissing);
+        plan.Validation.Contains(PdfValidationRuleId.ObjectReferenceMissing).Should().BeTrue();
         var output = new MemoryStream();
 
         var report = Rebuild.Apply(plan, output, cancellationToken: Token);

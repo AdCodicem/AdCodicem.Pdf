@@ -13,17 +13,17 @@ namespace AdCodicem.Pdf.Tests;
 public class ServiceResultTests
 {
     private static readonly PdfValidationFinding Error =
-        new(PdfValidationRuleIds.FileEofMissing, PdfValidationSeverity.Error, PdfValidationLocation.AtPosition(120), "No %%EOF.");
+        new(PdfValidationRuleId.FileEofMissing, PdfValidationSeverity.Error, PdfValidationLocation.AtPosition(120), "No %%EOF.");
 
     private static readonly PdfValidationFinding Warning = new(
-        PdfValidationRuleIds.ObjectReferenceMissing,
+        PdfValidationRuleId.ObjectReferenceMissing,
         PdfValidationSeverity.Warning,
         PdfValidationLocation.OnPage((PdfPageIndex)0, new PdfObjectId(3)),
         "A reference to nothing.",
         "Remove the reference.");
 
     private static readonly PdfValidationFinding Information =
-        new(PdfValidationRuleIds.FileHeaderOffset, PdfValidationSeverity.Information, default, "Bytes before the header.");
+        new(PdfValidationRuleId.FileHeaderOffset, PdfValidationSeverity.Information, default, "Bytes before the header.");
 
     [Fact]
     public void A_report_a_caller_builds_counts_its_findings_by_severity_and_keeps_them_all()
@@ -38,8 +38,8 @@ public class ServiceResultTests
         (report.ErrorCount, report.WarningCount, report.InformationCount, report.SuppressedCount).Should().Be((2, 1, 1, 0));
         report.HasErrors.Should().BeTrue();
         report.HasWarnings.Should().BeTrue();
-        report.Contains(PdfValidationRuleIds.ObjectReferenceMissing).Should().BeTrue();
-        report.Contains(PdfValidationRuleIds.FileHeaderMissing).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.ObjectReferenceMissing).Should().BeTrue();
+        report.Contains(PdfValidationRuleId.FileHeaderMissing).Should().BeFalse();
         report.SkippedRuleIds.Should().Equal(skipped);
 
         var empty = new PdfValidationReport(ValidationProfile.Structural, []);
@@ -67,7 +67,7 @@ public class ServiceResultTests
     public void A_report_refuses_a_finding_or_a_skipped_rule_its_profile_does_not_run()
     {
         var profile = ValidationProfile.Structural;
-        var foreign = new PdfValidationFinding("pdfa.font-not-embedded", PdfValidationSeverity.Error, default, "Not embedded.");
+        var foreign = new PdfValidationFinding(PdfValidationRuleId.Create("pdfa.font-not-embedded"), PdfValidationSeverity.Error, default, "Not embedded.");
         var skipped = profile.ContentRuleIds[0];
         var reported = new PdfValidationFinding(skipped, PdfValidationSeverity.Warning, default, "Found.");
 
@@ -76,8 +76,7 @@ public class ServiceResultTests
         FluentActions.Invoking(() => new PdfValidationReport(profile, [null!])).Should().Throw<ArgumentNullException>();
         FluentActions.Invoking(() => new PdfValidationReport(profile, [foreign])).Should().Throw<ArgumentException>()
             .WithParameterName("findings");
-        FluentActions.Invoking(() => new PdfValidationReport(profile, [], [null!])).Should().Throw<ArgumentNullException>();
-        FluentActions.Invoking(() => new PdfValidationReport(profile, [], ["pdfa.font-not-embedded"])).Should().Throw<ArgumentException>()
+        FluentActions.Invoking(() => new PdfValidationReport(profile, [], [PdfValidationRuleId.Create("pdfa.font-not-embedded")])).Should().Throw<ArgumentException>()
             .WithParameterName("skippedRuleIds");
         FluentActions.Invoking(() => new PdfValidationReport(profile, [reported], [skipped])).Should().Throw<ArgumentException>()
             .WithParameterName("skippedRuleIds");
@@ -91,11 +90,9 @@ public class ServiceResultTests
         Error.Remedy.Should().BeNull();
         Information.Location.IsDocument.Should().BeTrue();
 
-        FluentActions.Invoking(() => new PdfValidationFinding(null!, PdfValidationSeverity.Error, default, "m")).Should().Throw<ArgumentNullException>();
-        FluentActions.Invoking(() => new PdfValidationFinding(string.Empty, PdfValidationSeverity.Error, default, "m")).Should().Throw<ArgumentException>();
-        FluentActions.Invoking(() => new PdfValidationFinding("r", PdfValidationSeverity.Error, default, null!)).Should().Throw<ArgumentNullException>();
-        FluentActions.Invoking(() => new PdfValidationFinding("r", (PdfValidationSeverity)3, default, "m")).Should().Throw<ArgumentOutOfRangeException>();
-        FluentActions.Invoking(() => new PdfValidationFinding("r", (PdfValidationSeverity)(-1), default, "m")).Should().Throw<ArgumentOutOfRangeException>();
+        FluentActions.Invoking(() => new PdfValidationFinding(PdfValidationRuleId.Create("r"), PdfValidationSeverity.Error, default, null!)).Should().Throw<ArgumentNullException>();
+        FluentActions.Invoking(() => new PdfValidationFinding(PdfValidationRuleId.Create("r"), (PdfValidationSeverity)3, default, "m")).Should().Throw<ArgumentOutOfRangeException>();
+        FluentActions.Invoking(() => new PdfValidationFinding(PdfValidationRuleId.Create("r"), (PdfValidationSeverity)(-1), default, "m")).Should().Throw<ArgumentOutOfRangeException>();
     }
 
     [Fact]

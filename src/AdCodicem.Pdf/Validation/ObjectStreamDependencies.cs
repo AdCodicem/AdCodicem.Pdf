@@ -96,7 +96,7 @@ namespace AdCodicem.Pdf.Validation;
 /// <para>
 /// Of a stream that is not of <c>/Type /ObjStm</c>, only what its <c>/Type</c> needs judges it (#274): a loop through its
 /// <c>/Type</c> is why it is not taken for an object stream, and is the fault; a loop through its <c>/Length</c> alone
-/// leaves its objects lost to its type all the same, which <see cref="PdfValidationRuleIds.XRefObjectStreamBroken"/>
+/// leaves its objects lost to its type all the same, which <see cref="PdfValidationRuleId.XRefObjectStreamBroken"/>
 /// says. What its <c>/Length</c> needs still links it to the streams it needs: the reader parses it as it serves one of
 /// its objects, and a stream whose decoding reads that object goes through the parse, and is circular when the parse
 /// leads back to it.

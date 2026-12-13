@@ -4,7 +4,7 @@ using AdCodicem.Pdf.Objects;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.XRefObjectPastSize"/>: no in-use object is numbered above the trailer's
+/// <see cref="PdfValidationRuleId.XRefObjectPastSize"/>: no in-use object is numbered above the trailer's
 /// <c>/Size</c>.
 /// </summary>
 /// <remarks>
@@ -13,12 +13,12 @@ namespace AdCodicem.Pdf.Validation.Rules;
 /// references to them agree against <c>/Size</c>, and the reader reads those objects, as qpdf does while warning: a
 /// warning (ADR 45), which says a reader applying the sentence would lose them — in iPRES t04-016, the catalog.
 /// Reported once for the file, whose single <c>/Size</c> is the cause, with how many objects it leaves out and the
-/// first of them; <see cref="PdfValidationRuleIds.FileSizeWrong"/> then says nothing more of that <c>/Size</c>.
+/// first of them; <see cref="PdfValidationRuleId.FileSizeWrong"/> then says nothing more of that <c>/Size</c>.
 /// </remarks>
 internal sealed class ObjectPastSizeRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.XRefObjectPastSize;
+    public PdfValidationRuleId Id => PdfValidationRuleId.XRefObjectPastSize;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Warning;

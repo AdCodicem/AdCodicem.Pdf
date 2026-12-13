@@ -794,7 +794,7 @@ public class PropertyTests
         {
             byte[] file = [.. sound, .. bytes];
             using var document = new PdfReader().Open(file);
-            var reported = new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.FileEofMissing);
+            var reported = new PdfValidator().Validate(document).Contains(PdfValidationRuleId.FileEofMissing);
 
             var searched = Math.Min(1024, file.Length);
             var tail = Encoding.Latin1.GetString(file, file.Length - searched, searched);

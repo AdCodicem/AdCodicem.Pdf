@@ -15,7 +15,7 @@ public class NavigationGuardTests
     private static readonly PdfReaderLimits Cut = PdfReaderLimits.Default with { MaxObjectLength = 200 };
 
     private static List<string> Rules(byte[] file, PdfReaderLimits? limits = null) =>
-        SecurityRuleTests.Validate(file, limits).Findings.Select(finding => finding.RuleId).ToList();
+        SecurityRuleTests.Validate(file, limits).Findings.Select(finding => finding.RuleId.Value).ToList();
 
     [Fact]
     public void The_fields_of_a_form_a_limit_cut_are_not_walked()

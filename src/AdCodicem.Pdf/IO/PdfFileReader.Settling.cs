@@ -439,7 +439,7 @@ internal sealed partial class PdfFileReader
     /// Gives the offset, counted from the header, of the first byte of the header of object <paramref name="number"/>, which
     /// <paramref name="entry"/>, a row of the file, places at the white space or the comments before it: the offset a section
     /// that lists the object again names it at (ISO 32000-1, 7.5.4), so that the file written leaves no
-    /// <see cref="Validation.PdfValidationRuleIds.XRefOffsetImprecise"/> finding behind (#846). The entry's own offset
+    /// <see cref="Validation.PdfValidationRuleId.XRefOffsetImprecise"/> finding behind (#846). The entry's own offset
     /// otherwise: one the reader found, which names the header it found; or one where no header of the object starts as a
     /// load reads it, which the validator judges under another rule, or that <paramref name="reading"/> is too spent to
     /// decide. The header is read as <see cref="PlaceHeader"/> reads it at the offset, and nothing is looked for near it. An

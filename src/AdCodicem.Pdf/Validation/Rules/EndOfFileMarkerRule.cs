@@ -3,7 +3,7 @@ using System.Globalization;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.FileEofMissing"/>: a file ends with an end-of-file marker, <c>%%EOF</c>.
+/// <see cref="PdfValidationRuleId.FileEofMissing"/>: a file ends with an end-of-file marker, <c>%%EOF</c>.
 /// </summary>
 /// <remarks>
 /// ISO 32000 wants the marker alone on the file's last line. Readers are more forgiving and look for it in the
@@ -24,7 +24,7 @@ internal sealed class EndOfFileMarkerRule : IValidationRule
     private static ReadOnlySpan<byte> Marker => "%%EOF"u8;
 
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.FileEofMissing;
+    public PdfValidationRuleId Id => PdfValidationRuleId.FileEofMissing;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Warning;
