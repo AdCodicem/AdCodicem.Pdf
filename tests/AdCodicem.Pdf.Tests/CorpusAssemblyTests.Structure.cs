@@ -110,6 +110,32 @@ public partial class CorpusAssemblyTests
         WidgetsInForms(merged).Should().Be(2 * held, "each part's widgets keep their Form element");
     }
 
+    [Fact]
+    public void Elements_of_an_old_tree_an_earlier_save_left_behind_are_left_out()
+    {
+        using var form = new PdfReader().Open(Corpus.PathOf("vendor/us-federal/designer-distiller23-uscis-i9-javascript-form.pdf"));
+        var output = new MemoryStream();
+        var result = PageAssemblyWriter.Write([new(form, [.. Enumerable.Range(0, form.Pages.Count)])], output, null, default);
+        using var copy = new PdfReader().Open(output.ToArray());
+
+        var roots = 0;
+        var pageRoots = 0;
+        var size = copy.Trailer.GetInteger(PdfName.Size)!.Value;
+
+        for (var number = 1; number < size; number++)
+        {
+            if (copy.GetObject((int)number) is PdfDictionary dictionary)
+            {
+                roots += dictionary.GetName(PdfName.Type) == PdfName.StructTreeRoot ? 1 : 0;
+                pageRoots += dictionary.GetName(PdfName.Get("S"))?.Value == "PageRoot" ? 1 : 0;
+            }
+        }
+
+        roots.Should().Be(1, "the old tree's root is never copied");
+        pageRoots.Should().Be(0, "the old tree's elements, which its parent tree names under keys no page holds, are left out");
+        result.Report.Contains(PdfOperationCode.StructureRepaired).Should().BeFalse("no element of the old tree takes an identifier the tree holds");
+    }
+
     /// <summary>Counts the widgets whose <c>/StructParent</c> names, through the parent tree, a <c>Form</c> element.</summary>
     private static int WidgetsInForms(PdfDocument document)
     {

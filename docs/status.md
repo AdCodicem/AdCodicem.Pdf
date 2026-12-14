@@ -75,16 +75,18 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     by number, a key met again keeping its first value, what it left out counted) and `NameTreeWriter` (balanced, 32 pairs
     or kids a node, `/Limits` on every node but the root, keys sorted by bytes), shared with slice 4's named destinations.
   - **Slice 9** ([#888]) is done in its pull request: `StructureMerge` carries `/StructTreeRoot`, `/MarkInfo` and `/Lang`.
-    Several parts give one `Document` element over a `Part` for each tagged part (`PdfStructurePolicy.Nest`, with its language where it
-    differs from the first part's), or over their top-level elements (`Keep`); one part keeps its
+    Several parts give one `Document` element over a `Part` for each tagged part (`PdfStructurePolicy.Nest`, with its
+    language where it differs from the first part's), or over their top-level elements (`Keep`); one part keeps its
     tree's shape; `Drop` leaves it out. The parent tree's keys are given anew in the order the copy meets them, a form
     XObject copied for two parts keyed in each; role map, class map and identifiers renamed where they collide (a standard
-    type a part remaps too, in a volume), each reported; elements whose content lies only on pages left out pruned; an
-    untagged part reported. `StructurePart` walks each tree twice with explicit stacks, each element once. veraPDF's
-    PDF/UA-1 profile finds no structure rule failed on the volume of the three PDF/UA-1 documents; it fails 7.1-8 and
-    7.1-10 (`/Metadata`, `/ViewerPreferences`) until slice 7 carries them ([#921]). pikepdf reaches its 1,605
-    marked-content identifiers once each, but the one a source's orphan figure held (run locally; the Python container
-    cannot reach its package index here).
+    type a part remaps too, in a volume; a type mapped to itself kept), each reported; elements whose content lies only on
+    pages left out pruned; an untagged part reported. Elements the parent tree names that the tree does not reach, as
+    LiveCycle forms' `Form` elements, are written outside the tree; those of an old tree a save left behind are not.
+    `StructurePart` walks each tree twice with explicit stacks, each element once. veraPDF's PDF/UA-1 profile passes the
+    volume of the three PDF/UA-1 documents, slice 7's catalog included ([#921] closed), and fails on the IRS 1040 copied
+    no rule its source passes. pikepdf reaches the volume's 1,605 marked-content identifiers once each, but the one a
+    source's orphan figure held (run locally; the Python container cannot reach its package index here). Debt: [#939],
+    [#944] (a document given as many parts walks its tree once per part, for slice 11).
   - **Slice 11** ([#890]) begun, in its first pull request: `IPdfAssembler` and `PdfAssembler` — `Analyze` reads each
     part (a file, a stream a factory gives, or an open document; `PdfAssemblyPartOptions.Pages` takes `PdfPageRange`s) and
     returns an `IPdfAssemblyPlan`, `Write` writes it through `PageAssemblyWriter` and returns its `PdfOperationReport`;
@@ -2284,5 +2286,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#906]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/906
 [#888]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/888
 [#921]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/921
+[#939]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/939
+[#944]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/944
 [#914]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/914
 [#915]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/915

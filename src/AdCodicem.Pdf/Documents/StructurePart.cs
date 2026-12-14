@@ -313,8 +313,9 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
     /// Gives the topmost element above <paramref name="id"/>, through <c>/P</c>, that no walk entered: each element is climbed
     /// through once in the whole part, so that the climbs cost the elements, not the elements times their depth. Default
     /// where the climb ends at a structure root other than the part's, or at an element an earlier climb found ends there:
-    /// the element is of a tree the catalog no longer names, which an earlier save left behind, and no content of the
-    /// document is its. <paramref name="stale"/> keeps those elements, and the root, for the climbs after.
+    /// the element is taken for one of a tree the catalog no longer names, which an earlier save left behind — whose keys no
+    /// page holds, in the files that have one —, and left out; a key the copy keeps that names it holds null there.
+    /// <paramref name="stale"/> keeps those elements, and the root, for the climbs after.
     /// </summary>
     private PdfObjectId Topmost(PdfObjectId id, HashSet<PdfObjectId> visited, HashSet<PdfObjectId> climbed, HashSet<PdfObjectId> stale, List<PdfObjectId> chain)
     {
