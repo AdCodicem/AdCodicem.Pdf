@@ -40,6 +40,19 @@ public class CorpusToolTests
         var root = json.RootElement;
         root.GetProperty("encrypted").GetBoolean().Should().Be(entry.Expect.Encrypted, entry.Name);
 
+        if (entry.Expect.Pages is { } pages && !entry.Expect.Encrypted)
+        {
+            root.GetProperty("pages").GetInt32().Should().Be(pages, entry.Name);
+        }
+
+        if (entry.Expect.PageLabels is { Length: > 0 } && !entry.Expect.Encrypted)
+        {
+            root.GetProperty("pageLabels").GetArrayLength().Should().BePositive(entry.Name);
+        }
+
+        root.TryGetProperty("attachments", out _).Should().Be(!entry.Expect.Encrypted, entry.Name);
+        root.TryGetProperty("pages", out _).Should().Be(!entry.Expect.Encrypted, entry.Name);
+
         if (entry.Expect.ExpectedRevisions is { } revisions)
         {
             root.GetProperty("revisions").GetProperty("count").GetInt32().Should().Be(revisions, entry.Name);
