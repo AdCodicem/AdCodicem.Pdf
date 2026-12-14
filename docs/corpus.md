@@ -308,6 +308,16 @@ pikepdf still counts — left out where it counts none, the page tree's root los
 where they differ from the invoice's, and pyHanko's verdicts are recorded like any other entry's.
 `build_corpus.py --damaged` rebuilds them, from the committed originals alone, byte for byte.
 
+**Form fields and the fillings of one form (M06).** `formFields` is the fully qualified name of every field qpdf's form
+helper lists through pikepdf — each field that has a widget —, once each, in its order: `build_corpus.py` records it on
+every committed entry (`--committed-only`), every fetched remote one (`--remote`) and every document it builds, opened with
+the entry's password, and leaves it out where qpdf lists no field or cannot open the file. `CorpusFormTests` holds the names
+the merge of forms gives to it, an encrypted document's waiting for M16. The two fillings of ReportLab's subscription form,
+`pyhanko-subscription-form-filled-dupont.pdf` and `-martin.pdf`, are that form with different, fictitious values in every
+field, each written as a viewer fills it — the value, a new appearance, the check box's state — in one incremental save by
+pyHanko, whose clock and random draws are fixed; `build_corpus.py --forms` rebuilds them from the committed form, byte for
+byte, and records the fields of every committed document, hearing no other verdict again.
+
 `derivedFrom` names, for each variant `build_corpus.py` derives, the source document — an entry of the manifest — and
 the function of the script that makes it (`damage_truncate`, `derive_linearized`), where a producer string once said
 "derived from …"; `CorpusManifestSchemaTests` holds both to the manifest and to the script. The print driver's invoice,

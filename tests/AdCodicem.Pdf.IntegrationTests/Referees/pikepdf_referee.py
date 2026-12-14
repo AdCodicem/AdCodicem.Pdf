@@ -24,6 +24,8 @@ output, read by PikepdfReferee.cs. Nothing here is the library's code: it is qpd
                        the library lists them: the /EmbeddedFiles name tree's, the catalog's /AF not in it, then page by
                        page its /AF, its FileAttachment annotations and their /AF; each with its key, file name, MIME
                        type, relationship, whether it is associated, and the SHA-256 of the bytes qpdf decodes
+    fields PATH        each field qpdf lists, those with a widget, in its order: its fully qualified name, and its type
+                       and value as it inherits them, the value in qpdf's JSON (version 2)
 """
 
 import hashlib
@@ -289,6 +291,21 @@ def pages(path):
         return {"pages": listed, "warnings": said + pdf.get_warnings()}
 
 
+def fields(path):
+    """Each field qpdf's form helper lists — a field with a widget —, its name, type and value as it inherits them."""
+    pdf, said = open_saying(path)
+    with pdf:
+        listed = []
+        for field in pdf.acroform.fields:
+            value = field.value
+            listed.append({
+                "name": str(field.fully_qualified_name),
+                "type": str(field.field_type),
+                "value": None if is_null(value) else json.loads(value.to_json(dereference=True)),
+            })
+        return {"fields": listed, "warnings": said + pdf.get_warnings()}
+
+
 def _value(value):
     """An object's value in qpdf's JSON, references inside it as `n g R`; a scalar pikepdf hands back as Python, typed."""
     if isinstance(value, pikepdf.Object):
@@ -495,6 +512,8 @@ def main(arguments):
         answer = rewrite(arguments[1], arguments[2])
     elif command == "attachments":
         answer = attachments(arguments[1])
+    elif command == "fields":
+        answer = fields(arguments[1])
     else:
         raise SystemExit(f"unknown command {command}")
     json.dump(answer, sys.stdout)

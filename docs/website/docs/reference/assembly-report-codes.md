@@ -56,6 +56,23 @@ catalogs; an entry's `Part` is then the index of the document it concerns among 
 | `assembly.associated-files-combined` | More than one part has document-level associated files, which the output's catalog lists together ([`AssociatedFilesCombined`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_AssociatedFilesCombined)) |
 | `assembly.name-renamed` | A key of a part's `/Names` tree — `/AP`, `/Templates`, `/Pages`, `/Renditions`, `/AlternatePresentations` or `/JavaScript` — collided with one kept, and was renamed with the smallest free suffix `~2`, `~3`…; one entry per key ([`NameRenamed`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_NameRenamed)) |
 
+## Codes a merge of forms reports
+
+A copy of pages carries the interactive form of each document it copies from: the fields with a widget on a page copied and
+those with no widget at all, under the names they had. Where two documents' fields collide — one name equal to another, or one
+the other plus a period and more; a topmost field whose own name holds a period, which no valid file writes, collides with every
+name of the same first piece —, the later document's field is renamed. Each entry names the part the field came from.
+
+| Code | Raised when |
+|---|---|
+| `assembly.widget-removed` | A field's widget lay on a page of its document that the copy did not take ([`WidgetRemoved`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_WidgetRemoved)) |
+| `assembly.field-removed` | A field had no widget on a page copied, and went with its value ([`FieldRemoved`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_FieldRemoved)) |
+| `assembly.field-renamed` | A field's name collided with a field of an earlier document, and the field took the smallest suffix `_2`, `_3`… no document's field has ([`FieldRenamed`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_FieldRenamed)) |
+| `assembly.field-joined` | A field joined an earlier document's field of the same name, sharing its value ([`FieldJoined`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_FieldJoined)) |
+| `assembly.need-appearances-set` | A document asked viewers to regenerate its fields' appearances, which the output asks of every document's fields ([`NeedAppearancesSet`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_NeedAppearancesSet)) |
+| `assembly.xfa-removed` | A document's form held an XFA form, which went; its AcroForm fields stay ([`XfaRemoved`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_XfaRemoved)) |
+| `assembly.catalog-entry-dropped` | A key of a later document's form that the merge does not know, named `/AcroForm /Key`; or a document's `/AcroForm` that is no dictionary ([`CatalogEntryDropped`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_CatalogEntryDropped)) |
+
 ## Codes a copy of signed, certified or portfolio pages reports
 
 No signature survives into a document written from copied pages, which is new bytes, and none is claimed to. What a
