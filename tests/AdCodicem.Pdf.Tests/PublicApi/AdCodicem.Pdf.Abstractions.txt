@@ -740,6 +740,10 @@ namespace AdCodicem.Pdf.Documents
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode UntaggedPart;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode UriBaseChanged;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode UriBaseResolved;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode UsageRightsRemoved;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode WidgetRemoved;

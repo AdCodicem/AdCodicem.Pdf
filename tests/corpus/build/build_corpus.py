@@ -36,6 +36,9 @@ by git - and which the tests use when they are present.
     python3 build_corpus.py --forms            rebuild only the two fillings of the subscription form (M06), from
                                                the committed form, and record pikepdf's fields on every committed
                                                document: needs qpdf and requirements.txt
+    python3 build_corpus.py --links            rebuild only the exhibits list, whose links LibreOffice writes
+                                               relative, and its variant given a base URI (M06): needs LibreOffice,
+                                               qpdf and requirements.txt
 
 The referees are qpdf, whose `qpdf --check` is the verdict the integration tests hold every document to and whose
 `--json` gives each page's label (M06, record_page_labels), and, from
@@ -128,12 +131,16 @@ def build_with_chromium(source: Path, target: Path) -> None:
         ])
 
 
-def build_with_libreoffice(source: Path, target: Path, pdf_a: bool = False) -> None:
+def build_with_libreoffice(source: Path, target: Path, pdf_a: bool = False, relative_links: bool = False) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
-    convert_to = "pdf"
+    options = {}
     if pdf_a:
         # SelectPdfVersion 2 is PDF/A-2b in the LibreOffice export filter.
-        convert_to = 'pdf:writer_pdf_Export:{"SelectPdfVersion":{"type":"long","value":2}}'
+        options["SelectPdfVersion"] = {"type": "long", "value": 2}
+    if relative_links:
+        # Links are written as the source gives them, relative ones relative, rather than resolved against its place.
+        options["ExportLinksRelativeFsys"] = {"type": "boolean", "value": True}
+    convert_to = "pdf:writer_pdf_Export:" + json.dumps(options, separators=(",", ":")) if options else "pdf"
 
     with tempfile.TemporaryDirectory() as outdir:
         profile = Path(outdir) / "profile"
@@ -329,6 +336,17 @@ def derive_with_attachment(source: Path, target: Path, xml: bytes) -> None:
         pdf.attachments["factur-x.xml"] = pikepdf.AttachedFileSpec(
             pdf, xml, filename="factur-x.xml", mime_type="text/xml",
             description="Factur-X invoice data")
+        pdf.save(target)
+
+
+def derive_with_uri_base(source: Path, target: Path) -> None:
+    """Gives the document the base URI (`/URI /Base`) its relative URI actions are read against (ISO 32000-1, 12.6.4.7)."""
+    import pikepdf
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+
+    with pikepdf.open(source) as pdf:
+        pdf.Root.URI = pikepdf.Dictionary(Base=pikepdf.String(EXHIBITS_BASE))
         pdf.save(target)
 
 
@@ -1157,6 +1175,10 @@ def signed_then_update_size_wrong(source: Path, pki: dict) -> bytes:
 
 
 SIGNED_PREFIX = "documents/signed/"
+
+# Where the exhibits list's relative links lead once a base is given: a host reserved for examples (RFC 2606).
+EXHIBITS_BASE = "https://dossiers.example.org/2026-0417/bordereau/"
+EXHIBITS = ("documents/contract/libreoffice-exhibits-list-fr.pdf", "documents/contract/qpdf-exhibits-list-fr-uri-base.pdf")
 SIGNED = DOCUMENTS / "signed"
 TWIN = SIGNED / "pyhanko-contract-fr-signed.pdf"
 
@@ -2133,6 +2155,45 @@ def refresh_signed() -> int:
     return 0
 
 
+def build_link_documents(versions: dict[str, str]) -> list[dict]:
+    """
+    Writes the exhibits list, whose links LibreOffice writes relative, and its variant given a base URI, and returns
+    their manifest entries: M06's rule that resolves a part's relative links against its own base.
+    """
+    exhibits = ROOT / EXHIBITS[0]
+    build_with_libreoffice(SOURCES / "exhibits-fr.html", exhibits, relative_links=True)
+    based = ROOT / EXHIBITS[1]
+    derive_with_uri_base(exhibits, based)
+    text = ["Bordereau de communication", "Annexe financi\u00e8re"]
+    return [
+        make_entry(exhibits, title="Exhibits list whose links to the exhibits are relative URIs", useCase="contract",
+                   producer=versions.get("libreoffice", "libreoffice"), origin="generated",
+                   license="MIT (our own source)", table=True, features=["relative-uri-links"],
+                   expect={"pages": page_count(exhibits), "clean": True, "indexRebuilt": False,
+                           "requiredDiagnostics": [], "textContains": text}),
+        make_entry(based, title="The exhibits list given a base URI its relative links resolve against",
+                   useCase="contract", producer=versions["qpdf"], origin="derived",
+                   license="MIT (derived from our own document)",
+                   derivedFrom=derivation(exhibits, derive_with_uri_base), table=True,
+                   features=["relative-uri-links", "uri-base"],
+                   expect={"pages": page_count(based), "clean": True, "indexRebuilt": False,
+                           "requiredDiagnostics": [], "textContains": text}),
+    ]
+
+
+def refresh_links() -> int:
+    """
+    Rebuilds the exhibits list and its variant with a base URI alone (`--links`), and replaces their entries where the
+    manifest holds them: nothing else is rebuilt.
+    """
+    manifest = read_manifest()
+    versions = dict(manifest.get("producers", {}))
+    built = build_link_documents(versions)
+    write_manifest(versions, replace_entries(
+        manifest["documents"], built, lambda entry: is_ours(entry) and entry["file"] in EXHIBITS))
+    return 0
+
+
 def refresh_damaged() -> int:
     """
     Rebuilds the damaged copies of other producers' documents and the damaged signed twin alone (`--damaged`), from
@@ -2174,6 +2235,8 @@ def main() -> int:
         return refresh_remote()
     if "--forms" in sys.argv[1:]:
         return refresh_forms()
+    if "--links" in sys.argv[1:]:
+        return refresh_links()
 
     manifest = read_manifest()
     kept = [entry for entry in manifest["documents"] if not is_ours(entry)]
@@ -2330,6 +2393,7 @@ def main() -> int:
 
     entries.extend(build_signed_documents(contract, versions))
     entries.extend(build_damaged_documents(entries + kept, versions))
+    entries.extend(build_link_documents(versions))
 
     # Every other document comes last, untouched but for the referee's verdict: it cannot be regenerated,
     # only attributed.

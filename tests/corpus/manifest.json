@@ -1852,6 +1852,61 @@
       }
     },
     {
+      "file": "documents/contract/libreoffice-exhibits-list-fr.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "Exhibits list whose links to the exhibits are relative URIs",
+      "useCase": "contract",
+      "producer": "LibreOffice 24.2.7.2 420(Build:2)",
+      "origin": "generated",
+      "license": "MIT (our own source)",
+      "features": [
+        "xref-table",
+        "relative-uri-links"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "textContains": [
+          "Bordereau de communication",
+          "Annexe financière"
+        ],
+        "refereeCheckSucceeds": true,
+        "revisions": 1
+      }
+    },
+    {
+      "file": "documents/contract/qpdf-exhibits-list-fr-uri-base.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "The exhibits list given a base URI its relative links resolve against",
+      "useCase": "contract",
+      "producer": "qpdf 12.3.2 via pikepdf 10.13.0.post1",
+      "origin": "derived",
+      "license": "MIT (derived from our own document)",
+      "derivedFrom": {
+        "file": "documents/contract/libreoffice-exhibits-list-fr.pdf",
+        "transformation": "derive_with_uri_base"
+      },
+      "features": [
+        "xref-table",
+        "relative-uri-links",
+        "uri-base"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "textContains": [
+          "Bordereau de communication",
+          "Annexe financière"
+        ],
+        "refereeCheckSucceeds": true,
+        "revisions": 1
+      }
+    },
+    {
       "file": "vendor/verapdf/pdfa1b-annotations-pass.pdf",
       "title": "veraPDF test suite: 6.5.3 Annotation dictionaries, valid PDF/A-1b",
       "useCase": "archival",

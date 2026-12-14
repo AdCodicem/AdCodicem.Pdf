@@ -326,6 +326,12 @@ field, each written as a viewer fills it — the value, a new appearance, the ch
 pyHanko, whose clock and random draws are fixed; `build_corpus.py --forms` rebuilds them from the committed form, byte for
 byte, and records the fields of every committed document, hearing no other verdict again.
 
+**The exhibits list with relative links (M06)** is `documents/contract/libreoffice-exhibits-list-fr.pdf`: LibreOffice
+exports `sources/exhibits-fr.html` with its links to the exhibits written relative (`ExportLinksRelativeFsys`), and
+`qpdf-exhibits-list-fr-uri-base.pdf` is the same document given a base URI (`/URI /Base`) through pikepdf
+(`derive_with_uri_base`), so that the rule that resolves a part's relative links against its own base has a real case.
+`build_corpus.py --links` rebuilds the two alone.
+
 `derivedFrom` names, for each variant `build_corpus.py` derives, the source document — an entry of the manifest — and
 the function of the script that makes it (`damage_truncate`, `derive_linearized`), where a producer string once said
 "derived from …"; `CorpusManifestSchemaTests` holds both to the manifest and to the script. The print driver's invoice,

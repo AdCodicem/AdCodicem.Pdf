@@ -88,7 +88,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     both values. Debt: the `Join` path before slice 11 ([#929]), `/DR` nested direct to the parser's depth ([#930]);
     found beside it, a shared `/Annots` walked per page in page removal ([#936]), a large page tree node parsed again
     for each page that inherits from it ([#937]).
-  - **Slice 7, the rest of the catalog** ([#886]), in progress. Merged into the table: layers (groups unioned and never
+  - **Slice 7, the rest of the catalog** ([#886]), done. Merged into the table: layers (groups unioned and never
     shared, `/D`'s `ON`, `OFF` and `Locked` unioned with `/BaseState /OFF` turned into `OFF`, each part's `/Order` under
     its title, `/RBGroups`, `/AS` by event and category, `/Configs`), output intents (one per subtype, profiles compared
     on their decoded bytes, `assembly.output-intent-conflict`), `/Extensions` (highest level per prefix), `/Perms` (usage
@@ -106,7 +106,12 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     (`assembly.name-renamed`), scripts carried, never run, and reported (`assembly.active-content-carried`); `/IDS` and
     `/URLS` unioned. Then typed viewer preferences: `PdfViewerPreferences` and the open value objects `PdfPageMode`,
     `PdfPageLayout`, `PdfReadingDirection`, `PdfPrintScaling`, `PdfDuplex`, read through `IPdfDocument`, set over the
-    base's by `AssemblySettings`. Left for the slice: `/URI` (through slice 4's copy rewriters). Its debt:
+    base's by `AssemblySettings`. Last, `/URI`, through slice 4's copy rewriters: the base's kept; a later part's relative
+    URI actions made absolute against its own base (RFC 3986, `assembly.uri-base-resolved`), within `MaxObjectLength`
+    (`limit.object`), or, with no base of its own under the base's, reported (`assembly.uri-base-changed`); the exhibits
+    list LibreOffice writes with relative links, and its variant given a base, join the corpus. Every key the table names
+    now has its merge but `/Version`, which the writer sets, and `ContainerWalk` walks a copied value's containers once
+    each for both rewriters. Its debt:
     [#934] (a walk cut during a catalog merge's own reads), [#945] (a name tree's faults unreported).
   - **Slice 8** ([#887]) merged ([#943]): `IPdfDocument.Attachments` lists, reads, adds, replaces and removes
     the files a document carries at its three levels — the `/EmbeddedFiles` tree and catalog `/AF`, a page's `/AF` and
@@ -957,8 +962,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   passed whole at their first attempt, run 108 from the cache alone: 9,346 acceptance tests and 3,760 referee checks. On
   [#344]'s branch, run 109, on `9a21ac7`, whose library code the branch ends with, passed
   whole at its first attempt, from the cache alone: 11,155 acceptance tests and 3,760 referee checks.
-- **Corpus**: 194 committed documents, 26.1 MB — 10 generated here, 36 derived from others (damaged copies beside
-  their originals, signed variants), 148 contributed: three from Word and PDF24 on Windows, the rest third-party files
+- **Corpus**: 198 committed documents, 26.2 MB — 11 generated here, 39 derived from others (damaged copies beside
+  their originals, signed variants, a form's fillings, a base URI added), 148 contributed: three from Word and PDF24 on Windows, the rest third-party files
   under attribution-only licenses (`docs/corpus-sources.md`). Beside them, a **remote
   corpus** of 242 documents we may use but not redistribute, fetched at a pinned SHA-256 and size (ADR 32),
   88 of them out of their authors' archive (ADR 33), 5 out of web.archive.org, and tested every night by `Remote
