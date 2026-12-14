@@ -157,9 +157,14 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   - **Slice 11** ([#890]) begun, in its first pull request: `IPdfAssembler` and `PdfAssembler` — `Analyze` reads each
     part (a file, a stream a factory gives, or an open document; `PdfAssemblyPartOptions.Pages` takes `PdfPageRange`s) and
     returns an `IPdfAssemblyPlan`, `Write` writes it through `PageAssemblyWriter` and returns its `PdfOperationReport`;
-    progress under the new `PdfProgressStage.Analyzing`, then `Writing`. Still to come, once slices 4 to 10 merge: their
-    policies in `PdfAssemblyOptions`, one part open at a time while writing (every part is open for the whole write
-    yet), per-part reader diagnostics, `WriteAsync`, the report's JSON, `AssemblyBenchmarks` and the memory test.
+    progress under the new `PdfProgressStage.Analyzing`, then `Writing` ([#940]). Its second pull request makes the slices'
+    policies public options: `PdfAssemblyOptions` takes `PageLabels`, `FieldCollisions`, `Structure`, `SignedParts`,
+    `CertifiedParts`, `PageMode` (`UseOutlines` by default), `PageLayout` and `ViewerPreferences` (`DisplayDocTitle` by
+    default); `PdfAssemblyPartOptions` a part's `Title` (its bookmark, its `Part` element's `/T`, its layer group),
+    `Outline` (`PdfOutlinePlacement`, now public), `LabelPrefix` and `FieldGroupName`. A part's `/Version` is no longer
+    reported dropped ([#962]). Still to come: one part open at a time while writing (every part is open for the whole
+    write yet), per-part reader diagnostics, `WriteAsync`, the report's JSON, the per-document read caches ([#926],
+    [#944]), `AssemblyBenchmarks` and the memory test.
   - **Slice 12, the command-line tool** ([#891]), in progress. Merged ([#894]): `AdCodicem.Pdf.Tool` installs `adpdf`
     with `info`, `validate` and `repair`, `--json` against the published schemas `adpdf-info-1.json` and
     `adpdf-repair-1.json`, and the exit-code table, 7 added for an output not written. Its own argument parser, measured:
@@ -2375,3 +2380,6 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#951]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/951
 [#914]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/914
 [#915]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/915
+[#940]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/940
+[#962]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/962
+[#926]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/926

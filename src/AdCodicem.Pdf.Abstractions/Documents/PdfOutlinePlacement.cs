@@ -1,7 +1,7 @@
 namespace AdCodicem.Pdf.Documents;
 
-/// <summary>Where a part's outline goes in a document written from parts (M06, *Destinations and outlines*).</summary>
-internal enum OutlinePlacement
+/// <summary>Where a part's outline goes in a document made of parts (<see cref="PdfAssemblyPartOptions.Outline"/>).</summary>
+public enum PdfOutlinePlacement
 {
     /// <summary>The part's top-level items stay at the top level of the document's outline.</summary>
     Keep,

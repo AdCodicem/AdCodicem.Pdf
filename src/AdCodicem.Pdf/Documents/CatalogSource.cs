@@ -27,4 +27,4 @@ internal readonly record struct CatalogSource(
     int[] Pages,
     int FirstPage,
     string? Title = null,
-    OutlinePlacement Outline = OutlinePlacement.Keep);
+    PdfOutlinePlacement Outline = PdfOutlinePlacement.Keep);

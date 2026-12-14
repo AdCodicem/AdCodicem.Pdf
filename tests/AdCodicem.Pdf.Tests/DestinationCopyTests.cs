@@ -629,9 +629,9 @@ public class DestinationCopyTests
         using var third = Outlined("Third");
 
         var (merged, report) = Merge(
-            new(first, [0, 1], "Contrat", OutlinePlacement.Nest),
-            new(second, [0, 1], null, OutlinePlacement.Keep),
-            new(third, [0, 1], "Annexe", OutlinePlacement.Drop));
+            new(first, [0, 1], "Contrat", PdfOutlinePlacement.Nest),
+            new(second, [0, 1], null, PdfOutlinePlacement.Keep),
+            new(third, [0, 1], "Annexe", PdfOutlinePlacement.Drop));
 
         using (merged)
         {
@@ -656,7 +656,7 @@ public class DestinationCopyTests
             "<< /Type /Outlines /First 5 0 R /Last 5 0 R >>",
             "<< /Parent 4 0 R /Dest [3 0 R /Fit] >>");
 
-        var (merged, report) = Merge(new(empty, [], "Empty", OutlinePlacement.Nest), new(untitled, [0]));
+        var (merged, report) = Merge(new(empty, [], "Empty", PdfOutlinePlacement.Nest), new(untitled, [0]));
 
         using (merged)
         {
@@ -670,7 +670,7 @@ public class DestinationCopyTests
     {
         using var first = Outlined("x");
 
-        var (merged, _) = Merge(new PageAssemblyWriter.Part(first, [0, 1], null, OutlinePlacement.Nest));
+        var (merged, _) = Merge(new PageAssemblyWriter.Part(first, [0, 1], null, PdfOutlinePlacement.Nest));
 
         using (merged)
         {
@@ -701,7 +701,7 @@ public class DestinationCopyTests
     {
         using var first = Outlined("x");
 
-        var (merged, _) = Merge(new PageAssemblyWriter.Part(first, [0, 1], "Pièce n°1 — Contrat", OutlinePlacement.Nest));
+        var (merged, _) = Merge(new PageAssemblyWriter.Part(first, [0, 1], "Pièce n°1 — Contrat", PdfOutlinePlacement.Nest));
 
         using (merged)
         {
@@ -855,7 +855,7 @@ public class DestinationCopyTests
         {
             var output = new MemoryStream();
             _ = PageAssemblyWriter.Write(
-                [new(first, [0, 1], "First", OutlinePlacement.Nest), new(second, [1, 0]), new(third, [0])],
+                [new(first, [0, 1], "First", PdfOutlinePlacement.Nest), new(second, [1, 0]), new(third, [0])],
                 output,
                 null,
                 default);

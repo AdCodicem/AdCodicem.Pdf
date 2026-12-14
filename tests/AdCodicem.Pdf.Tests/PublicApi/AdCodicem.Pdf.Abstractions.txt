@@ -365,8 +365,16 @@ namespace AdCodicem.Pdf.Documents
     public sealed record PdfAssemblyOptions : System.IEquatable<AdCodicem.Pdf.Documents.PdfAssemblyOptions>
     {
         public PdfAssemblyOptions() { }
+        public AdCodicem.Pdf.Documents.PdfCertifiedPartPolicy CertifiedParts { get; init; }
+        public AdCodicem.Pdf.Documents.PdfFieldCollisionPolicy FieldCollisions { get; init; }
+        public AdCodicem.Pdf.Documents.PdfPageLabelPlan PageLabels { get; init; }
+        public AdCodicem.Pdf.Documents.PdfPageLayout? PageLayout { get; init; }
+        public AdCodicem.Pdf.Documents.PdfPageMode? PageMode { get; init; }
         public AdCodicem.Pdf.Documents.PdfReaderOptions ReaderOptions { get; init; }
         public AdCodicem.Pdf.Documents.PdfSaveOptions SaveOptions { get; init; }
+        public AdCodicem.Pdf.Documents.PdfSignedPartPolicy SignedParts { get; init; }
+        public AdCodicem.Pdf.Documents.PdfStructurePolicy Structure { get; init; }
+        public AdCodicem.Pdf.Documents.PdfViewerPreferences? ViewerPreferences { get; init; }
         public static AdCodicem.Pdf.Documents.PdfAssemblyOptions Default { get; }
     }
     public sealed class PdfAssemblyPart
@@ -383,7 +391,11 @@ namespace AdCodicem.Pdf.Documents
     public sealed record PdfAssemblyPartOptions : System.IEquatable<AdCodicem.Pdf.Documents.PdfAssemblyPartOptions>
     {
         public PdfAssemblyPartOptions() { }
+        public string? FieldGroupName { get; init; }
+        public string? LabelPrefix { get; init; }
+        public AdCodicem.Pdf.Documents.PdfOutlinePlacement Outline { get; init; }
         public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Documents.PdfPageRange>? Pages { get; init; }
+        public string? Title { get; init; }
         public static AdCodicem.Pdf.Documents.PdfAssemblyPartOptions Default { get; }
     }
     public sealed record PdfAssemblyPartPlan : System.IEquatable<AdCodicem.Pdf.Documents.PdfAssemblyPartPlan>
@@ -619,6 +631,13 @@ namespace AdCodicem.Pdf.Documents
             public override object? ConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object? value, System.Type destinationType) { }
         }
     }
+    public enum PdfFieldCollisionPolicy
+    {
+        Rename = 0,
+        Nest = 1,
+        Join = 2,
+        Refuse = 3,
+    }
     public sealed class PdfFieldLock
     {
         public AdCodicem.Pdf.Documents.PdfFieldLockAction Action { get; }
@@ -814,6 +833,12 @@ namespace AdCodicem.Pdf.Documents
         public bool IsEmpty { get; }
         public bool Contains(AdCodicem.Pdf.Documents.PdfOperationCode code) { }
         public int Count(AdCodicem.Pdf.Documents.PdfOperationCode code) { }
+    }
+    public enum PdfOutlinePlacement
+    {
+        Keep = 0,
+        Nest = 1,
+        Drop = 2,
     }
     public enum PdfOutputVersion
     {

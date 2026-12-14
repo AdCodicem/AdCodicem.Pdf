@@ -49,4 +49,103 @@ public sealed record PdfAssemblyOptions
             field = value;
         }
     } = PdfSaveOptions.Default;
+
+    /// <summary>Gets what becomes of a part that holds signatures; <see cref="PdfSignedPartPolicy.CarryUnsigned"/> by default.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="PdfSignedPartPolicy"/>'s.</exception>
+    public PdfSignedPartPolicy SignedParts
+    {
+        get;
+        init => field = Defined(value, nameof(SignedParts));
+    }
+
+    /// <summary>
+    /// Gets what becomes of a certified part; <see cref="PdfCertifiedPartPolicy.Refuse"/> by default. A
+    /// <see cref="SaveOptions"/> with <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> set copies a certified part as
+    /// <see cref="PdfCertifiedPartPolicy.Insist"/> does, as a page edit saved on it would be.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="PdfCertifiedPartPolicy"/>'s.</exception>
+    public PdfCertifiedPartPolicy CertifiedParts
+    {
+        get;
+        init => field = Defined(value, nameof(CertifiedParts));
+    }
+
+    /// <summary>
+    /// Gets what is done with form fields of two parts whose names collide; <see cref="PdfFieldCollisionPolicy.Rename"/> by
+    /// default.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="PdfFieldCollisionPolicy"/>'s.</exception>
+    public PdfFieldCollisionPolicy FieldCollisions
+    {
+        get;
+        init => field = Defined(value, nameof(FieldCollisions));
+    }
+
+    /// <summary>
+    /// Gets what becomes of the parts' logical structure; <see cref="PdfStructurePolicy.Nest"/> by default, each tagged part's
+    /// under a <c>Part</c> element.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="PdfStructurePolicy"/>'s.</exception>
+    public PdfStructurePolicy Structure
+    {
+        get;
+        init => field = Defined(value, nameof(Structure));
+    }
+
+    /// <summary>Gets how the document's pages are labeled; <see cref="PdfPageLabelPlan.Keep"/> by default, each page its own label.</summary>
+    /// <exception cref="ArgumentNullException">The value is null.</exception>
+    public PdfPageLabelPlan PageLabels
+    {
+        get;
+        init
+        {
+            ArgumentNullException.ThrowIfNull(value, nameof(PageLabels));
+            field = value;
+        }
+    } = PdfPageLabelPlan.Keep;
+
+    /// <summary>
+    /// Gets the viewer preferences set on the document over the first part's, each one given replacing its own, or null to keep
+    /// the first part's as they are. By default the window shows the document's title, as PDF/UA-1 requires.
+    /// </summary>
+    public PdfViewerPreferences? ViewerPreferences { get; init; } = new() { DisplayDocTitle = true };
+
+    /// <summary>
+    /// Gets the page mode the document opens in, or null to keep the first part's; <see cref="PdfPageMode.UseOutlines"/> by
+    /// default, as a case file opens on its bookmarks.
+    /// </summary>
+    /// <exception cref="ArgumentException">The value is the default of <see cref="PdfPageMode"/>, which names no mode.</exception>
+    public PdfPageMode? PageMode
+    {
+        get;
+        init
+        {
+            if (value is { Value.Length: 0 })
+            {
+                throw new ArgumentException("The page mode is the type's default, which names no mode: give one of PdfPageMode's, or null.", nameof(PageMode));
+            }
+
+            field = value;
+        }
+    } = PdfPageMode.UseOutlines;
+
+    /// <summary>Gets the page layout the document opens in, or null — the default — to keep the first part's.</summary>
+    /// <exception cref="ArgumentException">The value is the default of <see cref="PdfPageLayout"/>, which names no layout.</exception>
+    public PdfPageLayout? PageLayout
+    {
+        get;
+        init
+        {
+            if (value is { Value.Length: 0 })
+            {
+                throw new ArgumentException("The page layout is the type's default, which names no layout: give one of PdfPageLayout's, or null.", nameof(PageLayout));
+            }
+
+            field = value;
+        }
+    }
+
+    private static T Defined<T>(T value, string name)
+        where T : struct, Enum =>
+        Enum.IsDefined(value) ? value : throw new ArgumentOutOfRangeException(name, value, $"The value is not one of {typeof(T).Name}'s.");
 }

@@ -34,4 +34,44 @@ public sealed record PdfAssemblyPartOptions
             field = Array.AsReadOnly(ranges);
         }
     }
+
+    /// <summary>
+    /// Gets the part's title, or null — the default — for none: the text of the bookmark its outline goes under
+    /// (<see cref="PdfOutlinePlacement.Nest"/>), the <c>/T</c> of the <c>Part</c> element its structure goes under
+    /// (<see cref="PdfStructurePolicy.Nest"/>), and the name of the group its layers go under.
+    /// </summary>
+    public string? Title { get; init; }
+
+    /// <summary>
+    /// Gets where the part's outline goes; <see cref="PdfOutlinePlacement.Nest"/> by default, under a bookmark of the part's
+    /// <see cref="Title"/> leading to its first page, as a case file opens. A part with no title has no bookmark to go under:
+    /// its outline stays at the top level, as under <see cref="PdfOutlinePlacement.Keep"/>.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="PdfOutlinePlacement"/>'s.</exception>
+    public PdfOutlinePlacement Outline
+    {
+        get;
+        init
+        {
+            if (!Enum.IsDefined(value))
+            {
+                throw new ArgumentOutOfRangeException(nameof(Outline), value, "The value is not an outline placement.");
+            }
+
+            field = value;
+        }
+    } = PdfOutlinePlacement.Nest;
+
+    /// <summary>
+    /// Gets the prefix of the part's page labels under <see cref="PdfPageLabelPlan.PerPart"/>, or null — the default — for
+    /// none (<see cref="PdfAssemblyOptions.PageLabels"/>).
+    /// </summary>
+    public string? LabelPrefix { get; init; }
+
+    /// <summary>
+    /// Gets the name of the field the part's fields go under where <see cref="PdfAssemblyOptions.FieldCollisions"/> is
+    /// <see cref="PdfFieldCollisionPolicy.Nest"/>, or null — the default — for <c>part-1</c>, <c>part-2</c>… by the part's
+    /// place, counted from 1.
+    /// </summary>
+    public string? FieldGroupName { get; init; }
 }

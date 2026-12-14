@@ -52,7 +52,7 @@ internal sealed class OutlineAssembly
     {
         var start = _items.Count;
 
-        if (part.Outline == OutlinePlacement.Drop)
+        if (part.Outline == PdfOutlinePlacement.Drop)
         {
             _parts.Add((start, start));
             return;
@@ -60,7 +60,7 @@ internal sealed class OutlineAssembly
 
         var top = 0;
 
-        if (part.Outline == OutlinePlacement.Nest)
+        if (part.Outline == PdfOutlinePlacement.Nest)
         {
             top = Add(new Item(default, 0) { Title = part.Title ?? string.Empty, FirstPage = part.Pages.Length > 0 ? part.FirstPage : -1 });
         }

@@ -37,6 +37,35 @@ and closes it once done; a document you give is read where it stands and left op
 page. `Analyze` refuses a part that names a page its document lacks, or one page twice: give the document as two parts to
 repeat a page.
 
+## Title the parts and set their labels
+
+`PdfAssemblyPartOptions.Title` names a part: its outline goes under a bookmark of that title leading to its first page
+(`Outline`, `PdfOutlinePlacement.Nest` by default; `Keep` leaves it at the top level, `Drop` leaves it out), its structure
+under a `Part` element of that title, its layers under a group of that name. A part with no title keeps its outline at the
+top level. `LabelPrefix` prefixes the part's page labels under `PdfPageLabelPlan.PerPart`, and `FieldGroupName` names the
+field its form goes under when the fields of two parts collide under `PdfFieldCollisionPolicy.Nest`.
+
+```csharp
+PdfAssemblyPart.FromFile("contract.pdf", new PdfAssemblyPartOptions { Title = "Contract", LabelPrefix = "C-" });
+```
+
+## Choose the policies
+
+`PdfAssemblyOptions` holds what the assembly does with what the parts disagree on, each checked as it is set:
+
+| Option | Default | What it decides |
+|---|---|---|
+| `PageLabels` | `PdfPageLabelPlan.Keep` | The page labels: each part's kept, continuous, per part, or explicit ranges |
+| `FieldCollisions` | `Rename` | Two parts' form fields of one name: renamed, joined, nested under the part's group, or refused |
+| `Structure` | `Nest` | The tagged structure: each part's under a `Part` element, kept at the root, or dropped |
+| `SignedParts` | `CarryUnsigned` | A signed part: its signatures left out, its original attached as well, or refused |
+| `CertifiedParts` | `Refuse` | A certified part: refused before a byte is written, unless `Insist` (or `SaveOptions.AllowInvalidatingSignatures`) |
+| `PageMode`, `PageLayout` | `UseOutlines`, null | How the document opens; null keeps the first part's |
+| `ViewerPreferences` | `DisplayDocTitle` | The viewer preferences written; null keeps the first part's |
+
+A case file opens on its bookmarks and shows its title by default; set `PageMode` and `ViewerPreferences` to null to keep
+what the first part had.
+
 ## Read the plan, then write it
 
 `IPdfAssemblyPlan.Parts` says what the analysis found of each part — its document's page count, and how many pages it
@@ -57,5 +86,6 @@ certified part is refused — `Write` throws `PdfSignatureInvalidationException`
 catalog left out, each page the file lacked written blank, each link, outline item or named destination that led to a page
 not taken, each named destination renamed where two parts' collide, and the open action of a first page not taken; an
 entry about one part names it in `Part`, counted from 0. [Assembly report codes](../reference/assembly-report-codes.md)
-lists the codes. Each part's outline, named destinations and links come with its pages; the form and the structure are
-carried as the slices of M06 bring them, and until then left out and reported.
+lists the codes. Each part's outline, named destinations and links come with its pages, and its
+catalog's structures merge under the policies above. A part's `/Version` is honored, the output's version raised to it,
+not reported left out.
