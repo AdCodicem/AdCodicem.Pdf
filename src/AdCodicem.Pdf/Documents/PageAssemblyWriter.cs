@@ -198,7 +198,8 @@ internal static class PageAssemblyWriter
         var monitor = first.Reader;
         var diagnostics = new PdfDiagnostics();
         var plan = CrossReferencePlan.For(first, first.Catalog ?? new PdfDictionary(0), options, diagnostics);
-        var version = PdfVersionRequirements.Format(Version(parts, options, plan, diagnostics));
+        var number = Version(parts, options, plan, diagnostics);
+        var version = PdfVersionRequirements.Format(number);
         var entries = new List<PdfOperationEntry>();
         var several = parts.Count > 1;
 
@@ -210,7 +211,7 @@ internal static class PageAssemblyWriter
             objectStreams: plan.ObjectStreams);
         var catalogId = writer.Reserve();
         var tree = BalancedPageTree.Reserve(writer, total);
-        var built = new CatalogOutput(writer, plan.ObjectStreams, tree, entries, settings);
+        var built = new CatalogOutput(writer, plan.ObjectStreams, tree, entries, settings, number);
         built.Catalog.Set(PdfName.Type, PdfName.Catalog);
         built.Catalog.Set(PdfName.Pages, PdfObjectCopier.Own(tree.Root));
 

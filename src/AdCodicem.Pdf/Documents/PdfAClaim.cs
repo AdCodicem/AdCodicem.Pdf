@@ -41,7 +41,11 @@ internal static class PdfAClaim
     /// <remarks>An internal bound: producers write <c>pdfaid</c>, or a few letters; a longer prefix is read as no binding.</remarks>
     private const int MaxPrefixLength = 64;
 
-    private static ReadOnlySpan<byte> Namespace => "http://www.aiim.org/pdfa/ns/id/"u8;
+    /// <summary>Gets the PDF/A identification namespace.</summary>
+    internal static ReadOnlySpan<byte> PdfANamespace => "http://www.aiim.org/pdfa/ns/id/"u8;
+
+    /// <summary>Gets the PDF/UA identification namespace (ISO 14289-1, 5), whose <c>pdfuaid:part</c> reads alike.</summary>
+    internal static ReadOnlySpan<byte> PdfUANamespace => "http://www.aiim.org/pdfua/ns/id/"u8;
 
     private static ReadOnlySpan<byte> Xmlns => "xmlns:"u8;
 
@@ -71,7 +75,13 @@ internal static class PdfAClaim
     }
 
     /// <summary>Returns the part of PDF/A the XMP packet <paramref name="packet"/> claims, or 0 when it claims none.</summary>
-    internal static int Part(ReadOnlySpan<byte> packet)
+    internal static int Part(ReadOnlySpan<byte> packet) => Part(packet, PdfANamespace);
+
+    /// <summary>
+    /// Returns the part the XMP packet <paramref name="packet"/> claims under the identification schema
+    /// <paramref name="schema"/> — <see cref="PdfANamespace"/> or <see cref="PdfUANamespace"/> —, or 0 when it claims none.
+    /// </summary>
+    internal static int Part(ReadOnlySpan<byte> packet, ReadOnlySpan<byte> schema)
     {
         var bigEndian = packet is [0xFE, 0xFF, ..] or [0x00, (byte)'<', ..];
 
@@ -85,13 +95,13 @@ internal static class PdfAClaim
                 low[i] = packet[(2 * i) + (bigEndian ? 1 : 0)];
             }
 
-            return Scan(low);
+            return Scan(low, schema);
         }
 
-        return Scan(packet);
+        return Scan(packet, schema);
     }
 
-    private static int Scan(ReadOnlySpan<byte> packet)
+    private static int Scan(ReadOnlySpan<byte> packet, ReadOnlySpan<byte> schema)
     {
         // The prefixes, kept as places in the packet.
         Span<int> starts = stackalloc int[MaxBindings];
@@ -99,10 +109,10 @@ internal static class PdfAClaim
         var bindings = 0;
         var from = 0;
 
-        while (bindings < MaxBindings && packet[from..].IndexOf(Namespace) is var found and >= 0)
+        while (bindings < MaxBindings && packet[from..].IndexOf(schema) is var found and >= 0)
         {
             var at = from + found;
-            from = at + Namespace.Length;
+            from = at + schema.Length;
 
             // The namespace whole: the quote that opens it closes it right after.
             if (at == 0 || packet[at - 1] is not ((byte)'"' or (byte)'\'') || from >= packet.Length || packet[from] != packet[at - 1])
