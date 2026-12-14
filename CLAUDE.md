@@ -127,6 +127,8 @@ bash -s -- --channel 11.0.1xx --install-dir ~/.dotnet && ln -sf ~/.dotnet/dotnet
 dotnet build AdCodicem.Pdf.slnx -c Release
 dotnet test --solution AdCodicem.Pdf.slnx -c Release          # unit + integration (the latter skip without Docker)
 dotnet test --project tests/AdCodicem.Pdf.Tests/AdCodicem.Pdf.Tests.csproj -c Release
+dotnet test --project tests/AdCodicem.Pdf.Tests/AdCodicem.Pdf.Tests.csproj -c Release -- --filter-not-trait "Category=timing"  # all but the timing collection
+dotnet test --project tests/AdCodicem.Pdf.Tests/AdCodicem.Pdf.Tests.csproj -c Release -- --filter-trait "Category=timing" --pre-enumerate-theories off  # that collection alone, as CI's `timing` job
 dotnet run -c Release --project benchmarks/AdCodicem.Pdf.Benchmarks -- --filter '*'
 dotnet run -c Release --no-build --project tests/AdCodicem.Pdf.InliningCheck   # the rebuild's scan keeps the lexer inlined (#374)
 
