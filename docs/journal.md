@@ -14,7 +14,8 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Done.** `ci.yml`'s `integration` job is a matrix of two shards on two runners, each under the same bounds: `python`
   runs the classes of the Python referees' collection (pikepdf, pyHanko), named in `PYTHON_CLASSES`; `others` runs every
   other class (`--filter-not-class`), so that a class added runs in a shard whatever its collection. The two lists hold
-  2,518 and 7,356 test cases, together every one. `gate` needs the matrix as it needed the job.
+  2,518 and 7,356 test cases, together every one. `gate` needs the matrix as it needed the job;
+  `IntegrationShardTests` holds the list to `PythonRefereeCollection`'s classes. First run: 8 min 08 s and 6 min 14 s.
 
 ## 2026-12-14 — M06 slice 8: attachments and associated files ([#887])
 

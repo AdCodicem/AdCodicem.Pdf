@@ -227,11 +227,13 @@ jobs:
       matrix:
         shard: [python, others]
     env:
+      # Every class of PythonRefereeCollection, as IntegrationShardTests holds it.
       PYTHON_CLASSES: >-
-        *.ChangeSetRefereeTests *.ClassificationRefereeTests *.OutputVersionRefereeTests *.PageEditRefereeTests
-        *.PageTreeRefereeTests *.Pdf20MetadataRefereeTests *.PikepdfRefereeTests *.PikepdfRoundTripTests
-        *.PyHankoRefereeTests *.PyHankoRepairRefereeTests *.RevisionCopyRefereeTests *.RevisionDiffRefereeTests
-        *.RevisionRefereeTests *.WriteGuardRefereeTests
+        *.AttachmentRefereeTests *.ChangeSetRefereeTests *.ClassificationRefereeTests *.FormMergeRefereeTests
+        *.OutputVersionRefereeTests *.PageEditRefereeTests *.PageTreeRefereeTests *.Pdf20MetadataRefereeTests
+        *.PikepdfRefereeTests *.PikepdfRoundTripTests *.PyHankoRefereeTests *.PyHankoRepairRefereeTests
+        *.RevisionCopyRefereeTests *.RevisionDiffRefereeTests *.RevisionRefereeTests *.SignedPartRefereeTests
+        *.WriteGuardRefereeTests
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
