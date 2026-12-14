@@ -91,14 +91,15 @@ internal sealed class FormFieldTree
             _ = excluded.Add(list.NodeAt(i).Id);
         }
 
+        // By the object each names, as the pages are: a /Fields entry that names it is the catalog or the form.
         if (document.Trailer.GetRaw(PdfName.Root) is PdfReference root)
         {
-            _ = excluded.Add(root.Id);
+            _ = excluded.Add(root.Target());
         }
 
         if (raw is PdfReference formReference)
         {
-            _ = excluded.Add(formReference.Id);
+            _ = excluded.Add(formReference.Target());
         }
 
         return Read(document, form, excluded, document.Reader);
@@ -123,7 +124,8 @@ internal sealed class FormFieldTree
         }
 
         var visited = new HashSet<PdfObjectId>();
-        var arrays = new HashSet<PdfObjectId>();
+        var ends = new ChainEnds();
+        var arrays = new Dictionary<PdfObjectId, bool>();
         var strings = new Dictionary<PdfObjectId, (PdfString? Value, string? Text)>();
         var pending = new Stack<(PdfObjectId Id, int Parent)>();
         direct += Push(fields, -1, pending, visited, excluded);
@@ -138,9 +140,9 @@ internal sealed class FormFieldTree
             }
 
             var parent = item.Parent < 0 ? null : nodes[item.Parent];
-            var (partial, name) = Text(dictionary.GetRaw(T), strings, decode: true, out var nameId);
-            var (appearance, _) = Text(dictionary.GetRaw(DA), strings, decode: false, out var appearanceId);
-            var raw = dictionary.GetRaw(PdfName.Kids);
+            var (partial, name) = Text(dictionary.GetRaw(T), ends, strings, decode: true, out var nameId);
+            var (appearance, _) = Text(dictionary.GetRaw(DA), ends, strings, decode: false, out var appearanceId);
+            var kids = Kids(dictionary.GetRaw(PdfName.Kids), ends, arrays, out var hasKids);
             var node = new FormField(item.Id, item.Parent)
             {
                 Partial = partial,
@@ -154,7 +156,7 @@ internal sealed class FormFieldTree
                 AppearanceId = appearanceId,
                 HasAlignment = dictionary.ContainsKey(Q),
                 Page = dictionary.GetRaw(P) is PdfReference page ? page.Id : null,
-                HasKids = raw.AsArray() is { Count: > 0 },
+                HasKids = hasKids,
             };
             node.Named = node.Partial is not null || parent?.Named == true;
             var index = nodes.Count;
@@ -169,7 +171,7 @@ internal sealed class FormFieldTree
                 (parent.Kids ??= []).Add(index);
             }
 
-            if ((raw is not PdfReference array || arrays.Add(array.Target())) && raw.AsArray() is { } kids)
+            if (kids is not null)
             {
                 direct += Push(kids, index, pending, visited, excluded);
             }
@@ -220,12 +222,39 @@ internal sealed class FormFieldTree
     }
 
     /// <summary>
+    /// Gives a field's <c>/Kids</c> where the walk is to read it — a direct array, or an indirect one no field named before,
+    /// directly or through a chain of references —, null otherwise; <paramref name="hasKids"/> says whether it names an entry,
+    /// which <paramref name="arrays"/> keeps for each indirect array, read once.
+    /// </summary>
+    private static PdfArray? Kids(PdfObject? raw, ChainEnds ends, Dictionary<PdfObjectId, bool> arrays, out bool hasKids)
+    {
+        if (raw is not PdfReference reference)
+        {
+            var direct = raw.AsArray();
+            hasKids = direct is { Count: > 0 };
+            return direct;
+        }
+
+        var id = ends.Of(reference);
+
+        if (arrays.TryGetValue(id, out hasKids))
+        {
+            return null;
+        }
+
+        var kids = raw.AsArray();
+        hasKids = kids is { Count: > 0 };
+        arrays.Add(id, hasKids);
+        return kids;
+    }
+
+    /// <summary>
     /// Gives a string entry's value and, where <paramref name="decode"/> asks, its text: read and decoded once for each indirect
     /// string, which <paramref name="strings"/> keeps by the object that holds it — the last of a chain of references —, given
     /// in <paramref name="id"/>; default for a direct value.
     /// </summary>
     private static (PdfString? Value, string? Text) Text(
-        PdfObject? raw, Dictionary<PdfObjectId, (PdfString? Value, string? Text)> strings, bool decode, out PdfObjectId id)
+        PdfObject? raw, ChainEnds ends, Dictionary<PdfObjectId, (PdfString? Value, string? Text)> strings, bool decode, out PdfObjectId id)
     {
         if (raw is not PdfReference reference)
         {
@@ -234,7 +263,7 @@ internal sealed class FormFieldTree
             return (direct, decode ? direct?.ToText() : null);
         }
 
-        id = reference.Target();
+        id = ends.Of(reference);
 
         if (!strings.TryGetValue(id, out var known))
         {

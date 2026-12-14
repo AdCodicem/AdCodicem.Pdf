@@ -403,8 +403,11 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
 
         // An /Annots array is read once for each placement it gives, twice at most, whatever number of pages lead to it — pages
         // that share it, directly or through a chain of references, or one page the tree lists again —: by the object that
-        // holds it, the array's or the page's, or by the page's place among the pages the tree's nodes hold.
-        var scanned = new Dictionary<PdfObjectId, byte>();
+        // holds it, the array's or the page's, or by the page's place among the pages the tree's nodes hold. Arrays and pages
+        // are kept apart: a page's /Annots that names another page holds no array, and leaves that page to be read.
+        var ends = new ChainEnds();
+        var arrays = new Dictionary<PdfObjectId, byte>();
+        var objects = new Dictionary<PdfObjectId, byte>();
         var held = new Dictionary<int, byte>(SeededComparer.Instance);
         var monitor = document.Reader.Monitor;
 
@@ -420,8 +423,8 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
 
             var placement = copied[i] ? (byte)2 : (byte)1;
             var slot = list[i];
-            var first = raw is PdfReference array ? Scan(scanned, array.Target(), placement)
-                : slot.Id.Number > 0 ? Scan(scanned, slot.Id, placement)
+            var first = raw is PdfReference array ? Scan(arrays, ends.Of(array), placement)
+                : slot.Id.Number > 0 ? Scan(objects, slot.Id, placement)
                 : Scan(held, slot.Held, placement);
 
             if (!first || raw.AsArray() is not { } annotations)

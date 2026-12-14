@@ -62,8 +62,9 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// of the form, from its parent's <c>/Kids</c> or the interactive form's <c>/Fields</c>, and its value goes with it. The
     /// entry names the field, and the fields below it go with it unnamed. A field whose <c>/Kids</c> names entries none of
     /// which is a kid of its own — kids another field holds, objects the file lacks, values that are no field — goes so as
-    /// well, where an empty <c>/Kids</c> is a field with no widget, kept; the entries of a field tree that are direct values,
-    /// which no field can be, are named in one entry for each part, which counts them.
+    /// well, unless a page copied lists it as an annotation of its own, where an empty <c>/Kids</c> is a field with no
+    /// widget, kept; the entries of a field tree that are direct values, which no field can be, are named in one entry for
+    /// each part, which counts them.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode FieldRemoved = Known(PdfOperationCodes.FieldRemoved);

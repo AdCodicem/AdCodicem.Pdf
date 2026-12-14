@@ -24,6 +24,7 @@ public class DefaultAppearanceTests
     [InlineData("<48656C76> Tj /Helv 8 Tf", "<48656C76> Tj /Helv_2 8 Tf")]
     [InlineData("/Helv 8 Tf % a comment the string ends in", "/Helv_2 8 Tf % a comment the string ends in")]
     [InlineData("/Helv 8 Tf <", "/Helv_2 8 Tf <")]
+    [InlineData("/Helv 8 Tf >", "/Helv_2 8 Tf >")]
     [InlineData("/Helv 8 Tf (a\\", "/Helv_2 8 Tf (a\\")]
     public void Only_the_font_operand_of_Tf_changes(string written, string expected)
     {
