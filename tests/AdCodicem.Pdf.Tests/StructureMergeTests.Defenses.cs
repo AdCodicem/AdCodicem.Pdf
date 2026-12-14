@@ -336,6 +336,97 @@ public partial class StructureMergeTests
     }
 
     [Fact]
+    public void A_class_that_refers_to_an_object_the_file_lacks_is_renamed_though_written_alike()
+    {
+        // No key tells such a value apart from another, so the later part's class cannot be taken for the earlier one's.
+        using var first = Tagged("en", "/ClassMap << /Box << /O /Layout /Note 10 0 R >> >>", "/P", "/C /Box");
+        using var second = Tagged("en", "/ClassMap << /Box << /O /Layout /Note 10 0 R >> >>", "/P", "/C /Box");
+
+        var (result, merged) = Merge(PdfStructurePolicy.Nest, new(first, [0]), new(second, [0]));
+
+        using (merged)
+        {
+            Root(merged).GetDictionary(PdfName.Get("ClassMap"))!.Count.Should().Be(2);
+            Paragraph(merged, 1).GetName(C)!.Value.Should().Be("Box_2");
+        }
+
+        result.Report.Count(PdfOperationCode.StructureClassRenamed).Should().Be(1);
+    }
+
+    [Fact]
+    public void A_class_a_part_names_undefined_that_an_earlier_part_defines_is_renamed_in_its_elements()
+    {
+        using var first = Tagged("en", "/ClassMap << /Box << /O /Layout /Padding 2 >> >>", "/P", "/C /Box");
+        using var second = Tagged("en", null, "/P", "/C /Box");
+
+        var (result, merged) = Merge(PdfStructurePolicy.Nest, new(first, [0]), new(second, [0]));
+
+        using (merged)
+        {
+            Paragraph(merged, 0).GetName(C)!.Value.Should().Be("Box");
+            Paragraph(merged, 1).GetName(C)!.Value.Should().Be("Box_2", "the first part's definition is not the second's");
+            Root(merged).GetDictionary(PdfName.Get("ClassMap"))!.Count.Should().Be(1, "the second part defines nothing to carry");
+        }
+
+        result.Report.Count(PdfOperationCode.StructureClassRenamed).Should().Be(1);
+    }
+
+    [Fact]
+    public void A_class_an_earlier_part_names_undefined_is_renamed_where_a_later_part_defines_it()
+    {
+        using var first = Tagged("en", null, "/P", "/C /Box");
+        using var second = Tagged("en", "/ClassMap << /Box << /O /Layout /Padding 3 >> >>", "/P", "/C /Box");
+
+        var (result, merged) = Merge(PdfStructurePolicy.Nest, new(first, [0]), new(second, [0]));
+
+        using (merged)
+        {
+            Paragraph(merged, 0).GetName(C)!.Value.Should().Be("Box");
+            Paragraph(merged, 1).GetName(C)!.Value.Should().Be("Box_2");
+            var classMap = Root(merged).GetDictionary(PdfName.Get("ClassMap"))!;
+            classMap.ContainsKey(PdfName.Get("Box")).Should().BeFalse("defining it would give the first part's elements a class they lacked");
+            classMap.GetDictionary(PdfName.Get("Box_2"))!.GetInteger(PdfName.Get("Padding")).Should().Be(3);
+        }
+
+        result.Report.Count(PdfOperationCode.StructureClassRenamed).Should().Be(1);
+    }
+
+    [Fact]
+    public void Classes_written_as_neither_a_name_nor_an_array_are_carried_as_they_are()
+    {
+        using var first = Tagged("en", "/ClassMap << /Box << /O /Layout /Padding 2 >> >>", "/P", "/C /Box");
+        using var second = Tagged("en", "/ClassMap << /Box << /O /Layout /Padding 3 >> >>", "/P", "/C (Box)");
+
+        var (_, merged) = Merge(PdfStructurePolicy.Nest, new(first, [0]), new(second, [0]));
+
+        using (merged)
+        {
+            Paragraph(merged, 1).GetRaw(C).AsText().Should().Be("Box", "only a name names a class");
+        }
+    }
+
+    [Fact]
+    public void An_element_whose_page_is_no_page_is_written_without_one()
+    {
+        using var document = Open(
+            Catalog,
+            OnePage,
+            KeyedPage,
+            "",
+            "<< /Type /StructTreeRoot /K [6 0 R] /ParentTree << /Nums [0 [6 0 R]] >> >>",
+            "<< /Type /StructElem /S /P /P 5 0 R /Pg 7 0 R /K 0 >>",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
+
+        var output = new MemoryStream();
+        var result = document.Pages.Extract(output, [(PdfPageIndex)0]);
+        using var extracted = new PdfReader().Open(output.ToArray());
+
+        Top(extracted).ContainsKey(Pg).Should().BeFalse("only a page may stand there");
+        Top(extracted).GetRaw(K).Should().Be(PdfInteger.Create(0), "its content is not taken for content left out");
+        result.Report.Entries.Should().BeEmpty();
+    }
+
+    [Fact]
     public void An_identifier_object_many_elements_share_is_decoded_once()
     {
         const int Elements = 5_000;
