@@ -178,12 +178,33 @@ public class ToolMergeTests
     }
 
     [Fact]
+    public void A_certified_part_is_refused_unless_the_caller_allows_its_certification_voided()
+    {
+        using var directory = new TempDirectory();
+        var output = Path.Combine(directory.Path, "out.pdf");
+        var certified = Corpus.PathOf("documents/signed/pyhanko-contract-certified-p2-annotated.pdf");
+
+        var refused = ToolRun.Of("merge", "-o", output, certified);
+
+        refused.ExitCode.Should().Be(ToolExitCode.Refused);
+        refused.Error.Should().Contain("are certified").And.Contain("--allow-invalidating-signatures");
+        Directory.GetFiles(directory.Path).Should().BeEmpty("nothing is written");
+
+        var merged = ToolRun.Of("merge", "-o", output, certified, "--allow-invalidating-signatures", "--json");
+
+        merged.ExitCode.Should().Be(ToolExitCode.Success, merged.Error);
+        merged.Output.Should().Contain("assembly.certification-voided").And.Contain("assembly.signature-not-carried");
+        using var written = new PdfReader().Open(output);
+        written.GetSignatures().Should().BeEmpty("no signature survives a merge");
+    }
+
+    [Fact]
     public void A_write_that_fails_halfway_leaves_the_output_as_it_was()
     {
         using var directory = new TempDirectory();
         var (five, two, output) = Files(directory);
         File.WriteAllText(output, "before");
-        var application = new ToolApplication([new MergeCommand(new DocumentOpener(), new FailingAssembler())]);
+        var application = new ToolApplication([new MergeCommand(new DocumentOpener(), _ => new FailingAssembler())]);
 
         var run = ToolRun.Of(application, "merge", "-o", output, five, two);
 

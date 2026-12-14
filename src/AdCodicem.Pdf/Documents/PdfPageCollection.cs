@@ -75,7 +75,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
             output,
             options,
             new OperationMonitor(progress, cancellationToken),
-            AssemblySettings.ForExtraction(options));
+            AssemblySettings.For(options));
     }
 
     /// <summary>Gives the list of pages, walked again when the document changed since it was walked.</summary>

@@ -46,6 +46,7 @@ in UTF-8 with line feeds. A control character a file's text holds, such as an es
 | `repair` | `--mode MODE` | `conservative`, the default, an incremental update that leaves the original bytes as they are; or `rebuild`, a full rewrite. |
 | `repair` | `--allow-invalidating-signatures` | Writes a repair that voids a signature — a rebuild of a signed file, or a remedy a certification forbids —, which is otherwise refused with exit code 4. |
 | `merge` | `-o`, `--output OUT` | The file to write. Required. Always written beside its final place and moved into it once whole, so that a failure leaves it as it was. |
+| `merge` | `--allow-invalidating-signatures` | Merges a certified part, whose certification the copy of its pages voids, which is otherwise refused with exit code 4. A part's signatures are never carried, with the option or without: each is left out and reported. |
 | `pages` | `-o`, `--output OUT` | The file to write. Required. Written beside its final place and moved into it, as for `repair`. |
 | `pages` | `--degrees N` | `rotate` only: a multiple of 90, clockwise, or counterclockwise when negative. 90 by default. |
 | `pages` | `--to N` | `move` only, and required: the page number the pages are moved before, or the page count plus one to move them last. |
@@ -87,7 +88,7 @@ One table for every verb. A later verb uses it and never gives a code a second m
 | 1 | Findings at error severity: `validate` found one; `repair` left one it counts as a fault — one only a rebuild repairs, one that cannot be restored. |
 | 2 | Usage: an unknown verb or option, a missing argument, a value outside its set. |
 | 3 | The input could not be read: missing, not a PDF the reader can open, encrypted where the verb needs to decrypt it (`repair`, `pages` and `merge`, until M16), a page tree `pages` cannot edit in place, or a part `merge` finds no page in. |
-| 4 | Refused by policy: a repair or a page edit that would void a signature, without `--allow-invalidating-signatures`. |
+| 4 | Refused by policy: a repair or a page edit that would void a signature, or a merge of a certified part, without `--allow-invalidating-signatures`. |
 | 5 | Undecided: nothing failed, and a verdict waits for a person, for missing material or for a check that could not run. No verb answers it yet. |
 | 6 | Done at a lower level than asked, as the caller allowed. No verb answers it yet. |
 | 7 | The input was read, and the output could not be written. |
