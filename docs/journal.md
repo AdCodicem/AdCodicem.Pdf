@@ -32,6 +32,25 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Next in the slice**: the conformance-claim rule (veraPDF), `/URI`, `/Threads`, the remaining `/Names` trees, typed
   viewer preferences once their shape is decided.
 
+## 2026-12-14 — The timing collection in a job of its own ([#914])
+
+- **Asked.** The maintainer asked why unit tests took so long, and chose a job of their own for the budget tests first,
+  then the slowest of them made lighter where a measurement allows ([#915]).
+- **Measured.** On `main` at `9eb5875`, `Build and unit tests` took 25 minutes, 20 of them the unit tests: the 19,481
+  tests outside the timing collection in 5.5 minutes, in parallel, then the collection's 125 alone for some 15.
+- **Done.** `TimingCollection` carries the trait `Category=timing`, which xUnit hands down to every test of the
+  collection; `build` leaves those tests out, and a job of its own, `timing`, runs them beside it, under the same
+  coverage. Codecov merges the two reports and waits for both (`after_n_builds: 2`). The job is in the gate; its bound,
+  30 minutes, is below the 45 the collection ran under.
+- **Found on the way.** Run alone, the collection overran its 30 minutes: `RepairHostileTests`' page of a million
+  entries left its keys interned, three million objects every forced collection after it walked, so that a walk
+  sampling memory every sixteen reads took seven minutes instead of one. Inside the suite the class had run after the
+  memory walks. Its keys are taken out once the test is done (`ForgottenNames`, #691). The job also enumerates a
+  theory's rows as it runs (`--pre-enumerate-theories off`): enumerated at discovery, the whole suite's 19,600 test
+  cases stayed live, and a full collection cost 15 ms instead of 5.
+- **Result.** `build` 9 minutes, `timing` 9.5 (its tests 7), on the pull request's last run; the longest job is now
+  `Integration tests`, some 12.
+
 ## 2026-12-13 — M06: the catalog of a merge, assembled by merges ([#886])
 
 - **Done.** The structure slices 4 to 10 carry their catalog keys through, agreed with their threads before any of them
@@ -4956,3 +4975,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#897]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/897
 [#901]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/901
 [#904]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/904
+[#914]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/914
+[#915]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/915

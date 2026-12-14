@@ -88,7 +88,8 @@ npm run build`).
 On the maintainer's PC (16 cores, 32 GB) dotnet builds and tests run in parallel, never two in the same worktree.
 Benchmarks run alone, and so does the suite's timing collection: the xUnit collection `timing` (`TimingCollection`),
 whose classes `ReaderTimingTests` and `HostileInputMemoryTests` compare two times or sample live memory. The suite runs
-it last, by itself; where one of its tests fails while another heavy process loads the machine, that class is run again
-alone. The bounds on time outside it read the thread's processor time, and the allocation measures the test's own
+it last, by itself; CI in a job of its own, `timing`. Its tests carry the trait `Category=timing`, which
+`--filter-trait` selects and `--filter-not-trait` leaves out. Where one of its tests fails while another heavy process
+loads the machine, that class is run again alone. The bounds on time outside it read the thread's processor time, and the allocation measures the test's own
 thread: waiting for a core does not move them, though contention for caches and memory slows a thread by up to about a
 quarter. Kill a stuck process by PID, never with a pattern that appears on its own command line.
