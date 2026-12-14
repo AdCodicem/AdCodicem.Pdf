@@ -11,7 +11,7 @@ namespace AdCodicem.Pdf.Tests;
 public class ToolPagesTests
 {
     /// <summary>Five pages, page n (from 1) as wide as n hundred points, and a named destination on page 2.</summary>
-    private static readonly string[] FivePages =
+    internal static readonly string[] FivePages =
     [
         "<< /Type /Catalog /Pages 2 0 R /Dests << /chapter [4 0 R /Fit] >> >>",
         "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R 6 0 R 7 0 R] /Count 5 >>",
@@ -330,7 +330,7 @@ public class ToolPagesTests
     private static (string Input, string Output) Files(TempDirectory directory) =>
         (Write(directory, "input.pdf", FivePages), Path.Combine(directory.Path, "out.pdf"));
 
-    private static string Write(TempDirectory directory, string name, params string[] bodies)
+    internal static string Write(TempDirectory directory, string name, params string[] bodies)
     {
         var builder = new TestPdfBuilder();
 
@@ -342,7 +342,7 @@ public class ToolPagesTests
         return ToolRun.WriteFile(directory, builder.BuildClassic(rootNumber: 1), name);
     }
 
-    private static int[] Widths(string path)
+    internal static int[] Widths(string path)
     {
         using var document = new PdfReader().Open(path);
         return [.. document.Pages.Select(page => (int)page.MediaBox.Width)];

@@ -15,14 +15,16 @@ trap 'rm -rf "$work"' EXIT
 
 compared=0
 while IFS= read -r -d '' file; do
-  for verb in info validate repair pages; do
+  for verb in info validate repair pages merge; do
     extra=()
     [[ "$verb" == repair ]] && extra=(-o "$work/aot.pdf")
     [[ "$verb" == pages ]] && extra=(-o "$work/aot.pdf" select "z,1" --incremental)
+    [[ "$verb" == merge ]] && extra=(-o "$work/aot.pdf" "$file:1")
     set +e
     "$aot" "$verb" "$file" --json "${extra[@]}" >"$work/aot.out" 2>"$work/aot.err"; aot_code=$?
     [[ "$verb" == repair ]] && extra=(-o "$work/dll.pdf")
     [[ "$verb" == pages ]] && extra=(-o "$work/dll.pdf" select "z,1" --incremental)
+    [[ "$verb" == merge ]] && extra=(-o "$work/dll.pdf" "$file:1")
     dotnet "$dll" "$verb" "$file" --json "${extra[@]}" >"$work/dll.out" 2>"$work/dll.err"; dll_code=$?
     set -e
     if [[ "$aot_code" != "$dll_code" ]] || ! cmp -s "$work/aot.out" "$work/dll.out" || ! cmp -s "$work/aot.err" "$work/dll.err"; then
@@ -31,7 +33,7 @@ while IFS= read -r -d '' file; do
       diff "$work/dll.err" "$work/aot.err" | head -20 >&2 || true
       exit 1
     fi
-    if [[ "$verb" == repair || "$verb" == pages ]] && [[ "$aot_code" -le 1 ]] && ! cmp -s "$work/aot.pdf" "$work/dll.pdf"; then
+    if [[ "$verb" == repair || "$verb" == pages || "$verb" == merge ]] && [[ "$aot_code" -le 1 ]] && ! cmp -s "$work/aot.pdf" "$work/dll.pdf"; then
       echo "::error::adpdf $verb $file: the AOT binary and the dotnet tool wrote different files." >&2
       exit 1
     fi
