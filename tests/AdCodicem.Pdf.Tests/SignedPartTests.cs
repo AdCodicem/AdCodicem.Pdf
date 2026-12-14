@@ -147,9 +147,13 @@ public class SignedPartTests
         SignatureDictionaries(extracted).Should().Be(0);
         result.Report.Entries.Select(entry => (entry.Code, entry.Message)).Should().Equal(
             (PdfOperationCode.CertificationVoided, "The part was certified by the signature field 4 0 R: the certification does not survive the copy of its pages, as PdfCertifiedPartPolicy.Insist allowed."),
-            (PdfOperationCode.SignatureNotCarried, "The signature field 4 0 R (Signature1) held the certification, which the copy leaves out."),
-            (PdfOperationCode.CatalogEntryDropped, "The catalog's /AcroForm is not carried by a copy of pages: it was left out."));
+            (PdfOperationCode.SignatureNotCarried, "The signature field 4 0 R (Signature1) held the certification, which the copy leaves out."));
         result.Report.Entries[0].ObjectId.Should().Be(new PdfObjectId(4));
+        var form = extracted.Catalog!.GetDictionary(PdfName.Get("AcroForm"))!;
+        var field = (PdfDictionary)form.GetArray(PdfName.Get("Fields"))!.Resolved(0);
+        field.GetText(PdfName.Get("T")).Should().Be("Signature1");
+        field.ContainsKey(PdfName.Get("V")).Should().BeFalse("the form carries the field, its value left out");
+        form.GetInteger(PdfName.Get("SigFlags")).Should().Be(1, "AppendOnly would ask a reader to keep a signature the copy no longer holds");
     }
 
     [Fact]

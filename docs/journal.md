@@ -7,6 +7,41 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-14 — M06 slice 6: interactive forms merged ([#885])
+
+- **Done.** `AcroFormMerge`, the first `CatalogMerge` of the table, carries every part's `/AcroForm` into the output:
+  the fields with a widget on a page copied, under their fully qualified names compared as decoded text, the others
+  pruned and reported (`assembly.widget-removed`, `assembly.field-removed`). `PdfPageCollection.Extract` carries a form
+  now too.
+- **Collisions.** A name equal to an earlier part's, or one of them the other plus a period and more, collides. Four
+  policies, internal until the assembly's options (slice 11): rename (default) to the smallest `_2`, `_3`… that no part's
+  field takes, put on the name's first piece; nest each part under a field of its own; join equal names of one type, a
+  field merged with its widget parted into the two; refuse. `assembly.field-renamed`, `assembly.field-joined`.
+- **Defaults.** `/DR` is the union of the parts', an equal resource shared, a different one of the same name renamed and
+  every `/DA` naming it rewritten (`DefaultAppearance`, which rewrites the font operand of `Tf` alone); a later part's
+  form-level `/DA` and `/Q`, where they differ from the first's, go onto its top fields that lack them.
+  `/NeedAppearances` is set when a part asks it, reported where another does not; `/SigFlags` is 1 when a signature field
+  is carried, never AppendOnly; `/CO` is concatenated, fields left out dropped; `/XFA` is removed and reported.
+- **Copier.** `PdfObjectCopier` gains `Reserve` and `WriteReserved` (the merge numbers a field and writes it), `Replace`
+  (an entry written otherwise, `/Parent` given back where the merge gives it) and `Omit` (agreed with slice 10).
+- **Hostile trees.** `FormFieldTree` walks `/Fields` and `/Kids` over a stack, each object once and each `/Kids` array
+  read once, pages, page tree nodes, the catalog and the form never fields; direct entries are reported, a quoted name is
+  cut to 32 levels and 256 characters, its end kept; the numbers are reserved once the policy has run.
+- **Review (ADR 54).** Round 1 found a parted field losing its `/AA` triggers and `/DA`, `/Q` 0 not pushed down, and
+  work that followed fields rather than file bytes: a shared `/Kids`, `/Annots`, `/T` or `/DA`, a name of many periods,
+  a `/DR` of unknown categories. Each is now read and written once — names compared by first piece, a shared string
+  written as one object —, held by a test. Rounds 2 and 3 found the memos keyed by the first reference of a chain, and
+  the object a chain ends at read again whenever the reader's cache let it go: `ChainEnds` reads each link and each end
+  once. Left as debt: the `Join` path before slice 11 exposes it ([#929]), `/DR` values nested direct to the parser's
+  depth ([#930]), and two shapes outside the slice, a shared `/Annots` walked per page in page removal ([#936]) and a
+  large page tree node parsed again for each page that inherits from it ([#937]).
+- **Corpus.** `expect.formFields`, pikepdf's fields, on 43 committed documents (`build_corpus.py --forms`,
+  `record_form_fields`); `CorpusFormTests` holds the merge's names to it, the four encrypted forms waiting for M16. The two
+  fillings of the subscription form are derived by pyHanko, already pinned, rather than pypdf.
+- **Held.** The two Cerfa forms merge into 426 distinct names, the four colliding renamed `_3` (`_2` is taken), `/Helv`
+  shared; the two fillings keep both values (`CorpusAssemblyTests`). pikepdf lists every field of both forms with its
+  type and value (`FormMergeRefereeTests`, run locally with pikepdf 10.18.4 and qpdf 11.9).
+
 ## 2026-12-14 — M06 slice 7: typed viewer preferences ([#886])
 
 - **Done.** `PdfViewerPreferences`, an immutable record of the preferences ISO 32000 defines (`/HideToolbar` to
@@ -5142,6 +5177,11 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#897]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/897
 [#901]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/901
 [#904]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/904
+[#885]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/885
+[#929]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/929
+[#930]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/930
+[#936]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/936
+[#937]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/937
 [#914]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/914
 [#915]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/915
 [#889]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/889
