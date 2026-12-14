@@ -7,6 +7,18 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-14 — M06 slice 12 closed: `adpdf info` reads what M06 delivered ([#891])
+
+- **Done.** `info` gives the page count, the `/PageLabels` ranges (start, style, prefix, first number), the page mode
+  and layout as written, and the files carried with how many are associated; text and `adpdf-info-1.json`, members
+  added within version 1.
+- **Encrypted files.** None of these is given: a page tree in encrypted object streams reads as no page, and labels
+  and file names are encrypted strings. M16 brings them.
+- **Left as debt** ([#963]): the outline summary, the form fields and the conformance claims, which the library reads
+  only internally, and `merge --plan`, which waits for the policies in `PdfAssemblyOptions`. The tool reads through the
+  public API only.
+- Slice 12 closes with its six verbs merged.
+
 ## 2026-12-14 — M06 slice 12: `adpdf attachments` ([#891])
 
 - **Done.** `adpdf attachments FILE list|extract|add|remove` over slice 8's `PdfDocument.Attachments`: `list` numbers
@@ -22,7 +34,7 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   path, so that no output depends on where it ran. A threat-model row holds it.
 - **No guess.** The tool sets no media type nor date of its own: `--mime` gives the type, and the same inputs give the
   same bytes.
-- **Left for slice 12:** `info`'s M06 members (pages, labels, outline, fields, attachments, claims) and `merge --plan`,
+- **Left for slice 12:** `info`'s M06 members and `merge --plan`,
   which waits for `PdfAssemblyOptions` to carry the policies.
 
 ## 2026-12-14 — M06 slice 7, last: `/URI` through a merge ([#886])
@@ -5355,6 +5367,7 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#815]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/815
 [#880]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/880
 [#891]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/891
+[#963]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/963
 [#893]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/893
 [#940]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/940
 [#892]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/892

@@ -45,6 +45,11 @@ public class ToolCommandTests
                 "producer": "Hand",
                 "creationDate": "D:20261212"
               },
+              "pages": 1,
+              "attachments": {
+                "count": 0,
+                "associated": 0
+              },
               "revisions": {
                 "count": 1,
                 "reliable": true,
@@ -83,7 +88,63 @@ public class ToolCommandTests
         var run = ToolRun.Of("info", Encrypted);
 
         run.ExitCode.Should().Be(ToolExitCode.Success);
-        run.Output.Should().Contain("Encrypted:      yes\n");
+        run.Output.Should().Contain("Encrypted:      yes\n").And.NotContain("Pages:", "the page tree may be encrypted").And.NotContain("Attachments:", "the files' names are encrypted");
+    }
+
+    [Fact]
+    public void Info_gives_the_pages_their_labels_how_the_document_opens_and_its_files()
+    {
+        using var directory = new TempDirectory();
+        var input = ToolRun.WriteFile(directory, new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /PageMode /UseOutlines /PageLayout /TwoColumnLeft /AF [6 0 R] /PageLabels << /Nums [0 << /S /r >> 2 << /S /D /P (A-) /St 5 >>] >> /Names << /EmbeddedFiles << /Names [(a) 6 0 R (b) 7 0 R] >> >> >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>")
+            .WithObject(4, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>")
+            .WithObject(5, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>")
+            .WithObject(6, "<< /Type /Filespec /F (a.xml) /AFRelationship /Alternative >>")
+            .WithObject(7, "<< /Type /Filespec /F (b.txt) >>")
+            .BuildClassic(rootNumber: 1));
+
+        var text = ToolRun.Of("info", input);
+        var json = ToolRun.Of("info", input, "--json");
+
+        text.Output.Should().Contain("Pages:          3, labeled in 2 ranges\nPage mode:      UseOutlines\nPage layout:    TwoColumnLeft\nAttachments:    2, 1 associated\n");
+        json.Output.Should().Contain(
+            """
+              "pages": 3,
+              "pageLabels": [
+                {
+                  "startIndex": 0,
+                  "style": "lowerRoman",
+                  "firstNumber": 1
+                },
+                {
+                  "startIndex": 2,
+                  "style": "decimal",
+                  "prefix": "A-",
+                  "firstNumber": 5
+                }
+              ],
+              "pageMode": "UseOutlines",
+              "pageLayout": "TwoColumnLeft",
+              "attachments": {
+                "count": 2,
+                "associated": 1
+              },
+            """.Replace("\r\n", "\n", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Info_names_one_label_range_in_the_singular()
+    {
+        using var directory = new TempDirectory();
+        var input = ToolRun.WriteFile(directory, new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /PageLabels << /Nums [0 << /S /D >>] >> >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>")
+            .BuildClassic(rootNumber: 1));
+
+        ToolRun.Of("info", input).Output.Should().Contain("Pages:          1, labeled in 1 range\nAttachments:    0\n");
     }
 
     [Fact]

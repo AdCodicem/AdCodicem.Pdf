@@ -67,6 +67,76 @@
         }
       }
     },
+    "pages": {
+      "description": "The document's page count, as its page tree gives it; absent where the document is encrypted, whose page tree may sit in encrypted object streams.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "pageLabels": {
+      "description": "The ranges of the document's /PageLabels number tree, in their order; absent where it has none or is encrypted.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "startIndex",
+          "style",
+          "firstNumber"
+        ],
+        "properties": {
+          "startIndex": {
+            "description": "The range's first page, counted from 0.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "style": {
+            "description": "PdfPageLabelStyle.",
+            "enum": [
+              "none",
+              "decimal",
+              "upperRoman",
+              "lowerRoman",
+              "upperLetters",
+              "lowerLetters"
+            ]
+          },
+          "prefix": {
+            "type": "string"
+          },
+          "firstNumber": {
+            "description": "The number of the range's first page.",
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    },
+    "pageMode": {
+      "description": "The catalog's /PageMode, as written: UseNone, UseOutlines, UseThumbs, FullScreen, UseOC, UseAttachments or another name.",
+      "type": "string"
+    },
+    "pageLayout": {
+      "description": "The catalog's /PageLayout, as written: SinglePage, OneColumn, TwoColumnLeft and the others.",
+      "type": "string"
+    },
+    "attachments": {
+      "description": "The files the document carries at every level, as adpdf attachments list numbers them; absent where the document is encrypted.",
+      "type": "object",
+      "required": [
+        "count",
+        "associated"
+      ],
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "associated": {
+          "description": "How many of them an /AF array lists.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
     "revisions": {
       "description": "The file's revisions (PdfDocument.GetRevisions).",
       "type": "object",

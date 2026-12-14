@@ -25,6 +25,8 @@ Creator:        Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like 
 Producer:       Skia/PDF m141; pyHanko 0.38.2
 CreationDate:   D:20260913125214+00'00'
 ModDate:        D:20260302100000Z
+Pages:          2
+Attachments:    0
 Revisions:      2
 Signatures:     1
   approval 'Signature1': wholeFile, closes revision 1
