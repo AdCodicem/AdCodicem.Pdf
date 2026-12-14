@@ -39,6 +39,26 @@ public partial class StructureMergeTests
     }
 
     [Fact]
+    public void An_assembled_part_s_title_names_its_Part_element()
+    {
+        using var first = Tagged("en");
+        using var second = Tagged("en");
+        var assembler = new PdfAssembler();
+        var plan = assembler.Analyze(
+        [
+            PdfAssemblyPart.FromDocument(first, new PdfAssemblyPartOptions { Title = "Contract" }),
+            PdfAssemblyPart.FromDocument(second),
+        ]);
+        var output = new MemoryStream();
+        _ = assembler.Write(plan, output);
+
+        using var merged = new PdfReader().Open(output.ToArray());
+        var parts = Resolve(Root(merged).GetRaw(K)).GetArray(K)!;
+        ((PdfDictionary)parts.Resolved(0)).GetText(PdfName.Get("T")).Should().Be("Contract");
+        ((PdfDictionary)parts.Resolved(1)).ContainsKey(PdfName.Get("T")).Should().BeFalse();
+    }
+
+    [Fact]
     public void Each_tagged_part_goes_under_a_Part_element_of_one_Document_element()
     {
         using var first = Tagged("en");

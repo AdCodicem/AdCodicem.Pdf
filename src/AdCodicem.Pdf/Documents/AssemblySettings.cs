@@ -2,8 +2,7 @@ namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
 /// What a document made of parts is written under beyond the save's options (M06): the policies of the catalog's merges,
-/// which the assembly service fills from its options and its plan. Extraction, and the assembly service until its options
-/// carry the policies, write under <see cref="For"/>'s.
+/// which the assembly service fills from its options and its plan. Extraction writes under <see cref="For"/>'s.
 /// </summary>
 internal sealed record AssemblySettings
 {

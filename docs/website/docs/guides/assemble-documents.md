@@ -41,7 +41,7 @@ repeat a page.
 
 `PdfAssemblyPartOptions.Title` names a part: its outline goes under a bookmark of that title leading to its first page
 (`Outline`, `PdfOutlinePlacement.Nest` by default; `Keep` leaves it at the top level, `Drop` leaves it out), its structure
-under a `Part` element of that title, its layers under a group of that name. A part with no title keeps its outline at the
+under a `Part` element of that title and, where several parts order their layers, its own under a group of that name. A part with no title keeps its outline at the
 top level. `LabelPrefix` prefixes the part's page labels under `PdfPageLabelPlan.PerPart`, and `FieldGroupName` names the
 field its form goes under when the fields of two parts collide under `PdfFieldCollisionPolicy.Nest`.
 
@@ -64,7 +64,7 @@ PdfAssemblyPart.FromFile("contract.pdf", new PdfAssemblyPartOptions { Title = "C
 | `ViewerPreferences` | `DisplayDocTitle` | The viewer preferences written; null keeps the first part's |
 
 A case file opens on its bookmarks and shows its title by default; set `PageMode` and `ViewerPreferences` to null to keep
-what the first part had.
+what the first part had, or `PageMode` to `PdfPageMode.UseNone` where no part brings an outline nor a title.
 
 ## Read the plan, then write it
 
@@ -87,5 +87,5 @@ catalog left out, each page the file lacked written blank, each link, outline it
 not taken, each named destination renamed where two parts' collide, and the open action of a first page not taken; an
 entry about one part names it in `Part`, counted from 0. [Assembly report codes](../reference/assembly-report-codes.md)
 lists the codes. Each part's outline, named destinations and links come with its pages, and its
-catalog's structures merge under the policies above. A part's `/Version` is honored, the output's version raised to it,
-not reported left out.
+catalog's structures merge under the policies above. A part that needs a later version raises the output's, reported
+as `write.version-raised` with the part named.

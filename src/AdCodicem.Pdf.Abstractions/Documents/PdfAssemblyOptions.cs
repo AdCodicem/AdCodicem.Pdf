@@ -112,7 +112,8 @@ public sealed record PdfAssemblyOptions
 
     /// <summary>
     /// Gets the page mode the document opens in, or null to keep the first part's; <see cref="PdfPageMode.UseOutlines"/> by
-    /// default, as a case file opens on its bookmarks.
+    /// default, as a case file opens on its bookmarks — the bookmarks pane then shows empty where no part brings an outline
+    /// nor a title: give <see cref="PdfPageMode.UseNone"/> for such a document.
     /// </summary>
     /// <exception cref="ArgumentException">The value is the default of <see cref="PdfPageMode"/>, which names no mode.</exception>
     public PdfPageMode? PageMode

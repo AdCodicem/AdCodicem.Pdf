@@ -538,6 +538,35 @@ public class PdfAssemblerTests
     }
 
     [Fact]
+    public void A_part_s_label_prefix_labels_its_pages_under_the_per_part_plan()
+    {
+        var assembler = new PdfAssembler(new PdfAssemblyOptions { PageLabels = PdfPageLabelPlan.PerPart });
+        using var document = new PdfReader().Open(Bytes(2, 'a'));
+        var plan = assembler.Analyze(
+        [
+            PdfAssemblyPart.FromDocument(document, new PdfAssemblyPartOptions { LabelPrefix = "A-" }),
+            PdfAssemblyPart.FromDocument(document, new PdfAssemblyPartOptions { LabelPrefix = "B-" }),
+            PdfAssemblyPart.FromDocument(document),
+        ]);
+        var output = new MemoryStream();
+        _ = assembler.Write(plan, output);
+
+        using var written = new PdfReader().Open(output.ToArray());
+        PageLabelTests.Labels(written.Pages.Labels, 6).Should().Equal("A-1", "A-2", "B-1", "B-2", "1", "2");
+    }
+
+    [Fact]
+    public void A_field_group_name_is_a_partial_field_name()
+    {
+        new PdfAssemblyPartOptions { FieldGroupName = "Section 1" }.FieldGroupName.Should().Be("Section 1");
+        new PdfAssemblyPartOptions { FieldGroupName = null }.FieldGroupName.Should().BeNull();
+        var dotted = () => new PdfAssemblyPartOptions { FieldGroupName = "Section 1.2" };
+        dotted.Should().Throw<ArgumentException>().WithParameterName("FieldGroupName");
+        var empty = () => new PdfAssemblyPartOptions { FieldGroupName = string.Empty };
+        empty.Should().Throw<ArgumentException>().WithParameterName("FieldGroupName");
+    }
+
+    [Fact]
     public void A_part_nests_its_outline_only_under_a_title()
     {
         PdfAssembler.Placement(PdfAssemblyPartOptions.Default).Should().Be(PdfOutlinePlacement.Keep);

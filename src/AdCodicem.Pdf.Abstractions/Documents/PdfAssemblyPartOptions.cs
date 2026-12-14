@@ -38,7 +38,8 @@ public sealed record PdfAssemblyPartOptions
     /// <summary>
     /// Gets the part's title, or null — the default — for none: the text of the bookmark its outline goes under
     /// (<see cref="PdfOutlinePlacement.Nest"/>), the <c>/T</c> of the <c>Part</c> element its structure goes under
-    /// (<see cref="PdfStructurePolicy.Nest"/>), and the name of the group its layers go under.
+    /// (<see cref="PdfStructurePolicy.Nest"/>), and, where several parts order their layers, the name of the group its own go
+    /// under.
     /// </summary>
     public string? Title { get; init; }
 
@@ -73,5 +74,21 @@ public sealed record PdfAssemblyPartOptions
     /// <see cref="PdfFieldCollisionPolicy.Nest"/>, or null — the default — for <c>part-1</c>, <c>part-2</c>… by the part's
     /// place, counted from 1.
     /// </summary>
-    public string? FieldGroupName { get; init; }
+    /// <exception cref="ArgumentException">
+    /// The value is empty or holds a period, which a partial field name cannot (ISO 32000-2, 12.7.4.2): it would split the
+    /// group into several.
+    /// </exception>
+    public string? FieldGroupName
+    {
+        get;
+        init
+        {
+            if (value is not null && (value.Length == 0 || value.Contains('.', StringComparison.Ordinal)))
+            {
+                throw new ArgumentException("A field group's name is a partial field name: neither empty nor holding a period.", nameof(FieldGroupName));
+            }
+
+            field = value;
+        }
+    }
 }
