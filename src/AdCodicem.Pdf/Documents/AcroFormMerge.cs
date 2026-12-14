@@ -409,7 +409,7 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
         var arrays = new Dictionary<PdfObjectId, byte>();
         var objects = new Dictionary<PdfObjectId, byte>();
         var held = new Dictionary<int, byte>(SeededComparer.Instance);
-        var monitor = document.Reader.Monitor;
+        ref var monitor = ref document.Reader.Monitor;
 
         for (var i = 0; i < list.Count; i++)
         {

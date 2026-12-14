@@ -1250,6 +1250,42 @@ public class FormMergeTests
     }
 
     [Fact]
+    public void A_merge_canceled_while_it_reads_a_page_s_annotations_stops_before_the_next_page()
+    {
+        // The two pages left out each hold their /Annots as an object of its own, far from every other the merge reads before
+        // it and longer than the start of each object the reader reads when it settles its index: reading the first cancels
+        // the token, reading the second would fail. The merge stops at the page after the first, for the token.
+        var padding = $"({new string('x', 2_000_000)})";
+        var blank = new string(' ', 200);
+        var bytes = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm 5 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [6 0 R 3 0 R 4 0 R] /Count 3 /MediaBox [0 0 10 10] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /Annots 11 0 R >>")
+            .WithObject(4, "<< /Type /Page /Parent 2 0 R /Annots 13 0 R >>")
+            .WithObject(5, "<< /Fields [7 0 R 8 0 R 9 0 R] >>")
+            .WithObject(6, "<< /Type /Page /Parent 2 0 R /Annots [7 0 R] >>")
+            .WithObject(7, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (c) /V (0) /Rect [0 0 1 1] >>")
+            .WithObject(8, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (a) /V (1) /Rect [0 0 1 1] >>")
+            .WithObject(9, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (b) /V (2) /Rect [0 0 1 1] >>")
+            .WithObject(10, padding)
+            .WithObject(11, $"[8 0 R{blank}]")
+            .WithObject(12, padding)
+            .WithObject(13, $"[9 0 R{blank}]")
+            .WithObject(14, padding)
+            .BuildClassic(rootNumber: 1);
+        using var cancellation = new CancellationTokenSource();
+        var source = new CancelingSource(bytes, cancellation, cancelAt: 0) { CancelAtByte = At(bytes, 11) + 150, ThrowAtByte = At(bytes, 13) + 150 };
+        using var document = new PdfReader().Open(source, ownsSource: true);
+        cancellation.IsCancellationRequested.Should().BeFalse();
+
+        var merge = () => PageAssemblyWriter.Write([new PageAssemblyWriter.Part(document, [0])], new MemoryStream(), null, new OperationMonitor(null, cancellation.Token));
+
+        merge.Should().Throw<OperationCanceledException>().Which.CancellationToken.Should().Be(cancellation.Token);
+
+        static long At(byte[] file, int number) => file.AsSpan().IndexOf(Encoding.ASCII.GetBytes($"\n{number} 0 obj")) + 1;
+    }
+
+    [Fact]
     public void A_form_whose_field_walk_the_guard_cuts_is_refused_for_the_cut()
     {
         // Widgets 21 to 26, on the page left out, lie in turn in object streams 10 and 11 of 17 MB each, which the reader

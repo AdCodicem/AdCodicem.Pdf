@@ -37,6 +37,15 @@ internal sealed class CancelingSource : PdfFileSource
     /// </summary>
     public long ThrowAtRead { get; set; }
 
+    /// <summary>
+    /// Gets or sets a byte of the file whose read cancels the token, so that what the reader reads at one object
+    /// cancels it whatever reads came before; -1 for none.
+    /// </summary>
+    public long CancelAtByte { get; set; } = -1;
+
+    /// <summary>Gets or sets a byte of the file whose read throws as <see cref="ThrowAtRead"/> does; -1 for none.</summary>
+    public long ThrowAtByte { get; set; } = -1;
+
     public override long Length => _inner.Length;
 
     public override int Read(long offset, Span<byte> buffer)
@@ -44,18 +53,20 @@ internal sealed class CancelingSource : PdfFileSource
         ObjectDisposedException.ThrowIf(Disposed, this);
         Reads++;
 
-        if (Reads == ThrowAtRead)
+        if (Reads == ThrowAtRead || Covers(offset, buffer.Length, ThrowAtByte))
         {
             throw new OperationCanceledException("The source's own token was canceled.");
         }
 
-        if (Reads == _cancelAt || Reads == CancelAtRead)
+        if (Reads == _cancelAt || Reads == CancelAtRead || Covers(offset, buffer.Length, CancelAtByte))
         {
             _cancellation.Cancel();
         }
 
         return _inner.Read(offset, buffer);
     }
+
+    private static bool Covers(long offset, int length, long position) => position >= offset && position < offset + length;
 
     protected override void Dispose(bool disposing)
     {
