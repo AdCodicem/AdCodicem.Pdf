@@ -25,6 +25,45 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   a pin), [#957] (an attachment on a PDF/A-1 or PDF/A-2 document, unreported), [#958] (an incremental save writes a file
   added and removed), [#959] (a pin on a tagged document stays outside its structure).
 
+## 2026-12-14 — The integration tests in two shards
+
+- **Why.** The `Integration tests` step reached its 15-minute bound on `main` and on several M06 pull requests (4,841
+  tests in 14 min 11 s on #919; two timeouts on #943), every slice adding referee tests. The bound is kept.
+- **Done.** `ci.yml`'s `integration` job is a matrix of two shards on two runners, each under the same bounds: `python`
+  runs the classes of the Python referees' collection (pikepdf, pyHanko), named in `PYTHON_CLASSES`; `others` runs every
+  other class (`--filter-not-class`), so that a class added runs in a shard whatever its collection. The two lists hold
+  2,518 and 7,356 test cases, together every one. `gate` needs the matrix as it needed the job;
+  `IntegrationShardTests` holds the list to `PythonRefereeCollection`'s classes. First run: 8 min 08 s and 6 min 14 s.
+
+## 2026-12-14 — M06 slice 9: the logical structure of a merge ([#888])
+
+- **Done.** `StructureMerge`, a `CatalogMerge` owning `/StructTreeRoot`, `/MarkInfo` and `/Lang`, first in the catalog
+  table, and `StructurePart`, one per tagged part. `PdfStructurePolicy` (`Nest`, `Keep`, `Drop`) is public in the
+  abstractions, the shape the maintainer chose, set through the internal `AssemblySettings` until slice 11's options.
+- **Shape.** Several parts: a `Document` element over a `Part` per tagged part (its `/Lang` where it differs from the
+  first part's), or over their top-level elements under `Keep`. One part, as an extraction: its tree's shape. The
+  catalog's `/Lang` is the first part's; a part with no element written to carry its own is reported.
+- **Two walks.** Before the pages, which elements live, each given its number ahead so that `/StructParent` references
+  remap; after the pages, the writing. Explicit stacks and visited sets; a kid met again, a page, the root or a value that
+  is neither element nor content is left out and counted. Elements the parent tree names that the tree does not reach
+  (LiveCycle's `Form` elements over widgets) are walked from their topmost unreached ancestor and written outside the
+  tree; those whose `/P` chain ends at an old `/StructTreeRoot` an earlier save left behind (the I-9 form) are not.
+- **Keys and collisions.** The copier asks the part for each `/StructParents` and `/StructParent` it copies, keys given in
+  the order met; the structure is written in a new last phase of each part, `CatalogMerge.Complete`, so that a field's
+  widget the form's merge writes keeps its key. Role map, class map and identifiers renamed where they collide, each reported; a type mapped to itself
+  and a standard type whose mappings loop back mean themselves; classes compared as the part writes them.
+- **Measured.** veraPDF's PDF/UA-1 profile passes the volume of the three PDF/UA-1 documents, slice 7's catalog included
+  ([#921] closed); the IRS 1040 copied fails no rule its source passes. pikepdf reaches the volume's 1,605 marked-content
+  identifiers once each, but one a source's orphan figure held.
+- **Review** (ADR 54): seven rounds. Rounds 4 to 6 found the identity role maps of OpenOffice and Mustang files, classes
+  compared before their headers were renamed, the parent tree's detached elements, a shared array reread per key, and an
+  old tree's elements written; round 7 had no blocker and no major, its three minors filed as [#951].
+- **Mutation** (ADR 53): 103 mutants over the walks, the climbs, the finder, renames and the copier's keys. 61 killed
+  first; 23 tests then killed 39 more, cancellation checks counted per key, climb step, role-map entry and class. Three
+  equivalent, which a second agent agreed; it refuted a fourth (an object listed twice read again), which a test kills.
+- **Debt.** [#939] (keys of dictionaries nested direct in a copied value), [#944] (a document given as many parts walks
+  its tree once per part, for slice 11), [#951].
+
 ## 2026-12-14 — M06 slice 8: attachments and associated files ([#887])
 
 - **Done.** `PdfDocument.Attachments` (`IPdfAttachmentCollection`, in Abstractions) lists the files a document carries —
@@ -5224,6 +5263,11 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#897]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/897
 [#901]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/901
 [#904]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/904
+[#888]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/888
+[#921]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/921
+[#939]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/939
+[#944]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/944
+[#951]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/951
 [#885]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/885
 [#929]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/929
 [#930]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/930

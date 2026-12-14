@@ -9,11 +9,11 @@ namespace AdCodicem.Pdf.Documents;
 /// <remarks>
 /// <para>
 /// A merge is built for one write, so it may hold the options it was given and what it collects from each part. The
-/// assembly (<see cref="CatalogAssembly"/>) calls it in five phases: <see cref="Analyze"/> for every part before a page is
-/// copied; then, part by part, <see cref="Prepare"/> once the part's copier is built and before its pages are copied, and
-/// <see cref="Collect"/> once they are, its copier still open; <see cref="Write"/> once, after the last part, when it
-/// sets its keys on the output's catalog; and <see cref="Finish"/> once every merge has written, for a merge whose keys
-/// depend on what the others wrote.
+/// assembly (<see cref="CatalogAssembly"/>) calls it in six phases: <see cref="Analyze"/> for every part before a page is
+/// copied; then, part by part, <see cref="Prepare"/> once the part's copier is built and before its pages are copied,
+/// <see cref="Collect"/> once they are, its copier still open, and <see cref="Complete"/> once every merge collected the
+/// part; <see cref="Write"/> once, after the last part, when it sets its keys on the output's catalog; and
+/// <see cref="Finish"/> once every merge has written, for a merge whose keys depend on what the others wrote.
 /// </para>
 /// <para>
 /// Every key of a part's catalog — and of its <c>/Names</c> — that no merge owns is left out and reported by the assembly:
@@ -43,6 +43,14 @@ internal abstract class CatalogMerge
 
     /// <summary>Carries what the merge keeps of <paramref name="part"/>, its pages copied and its copier open.</summary>
     public virtual void Collect(in CatalogPart part, CatalogOutput output)
+    {
+    }
+
+    /// <summary>
+    /// Completes <paramref name="part"/> once every merge collected it, its copier still open: for what must follow every copy
+    /// the part's merges make — the logical structure, whose parent tree holds a key for each object copied that has one.
+    /// </summary>
+    public virtual void Complete(in CatalogPart part, CatalogOutput output)
     {
     }
 
