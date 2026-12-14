@@ -338,6 +338,17 @@ public class PageLabelTests
         (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(8L * 1024 * 1024);
     }
 
+    [Theory]
+    [InlineData("[0 << /S /D /P 5 0 R >> 1 5 0 R]", "1", "aaa7")]
+    [InlineData("[0 5 0 R 1 << /S /D /P 5 0 R >>]", "aaa7", "1")]
+    public void A_prefix_that_names_a_label_is_none_whichever_is_read_first(string nums, string first, string second)
+    {
+        // Object 5 is a label with a prefix of its own; named as a /P, it is no string, so no prefix.
+        using var document = Open(2, Catalog, $"<< /Nums {nums} >>", "<< /S /D /St 7 /P (aaa) >>");
+
+        Labels(document.Pages.Labels, 2).Should().Equal(first, second);
+    }
+
     [Fact]
     public void A_label_past_the_guard_throws_when_the_document_asks()
     {

@@ -92,7 +92,8 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// <param name="to">The index the page has once moved.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="from"/> or <paramref name="to"/> is past the last page.</exception>
     /// <exception cref="InvalidOperationException">
-    /// The page tree is not one an edit can change in place (<see cref="RemoveAt"/>), or the document cannot change.
+    /// The page tree is not one an edit can change in place, the catalog holds page labels the edit could not write back
+    /// (<see cref="RemoveAt"/>), or the document cannot change.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     [SuppressMessage("Naming", "CA1716:Identifiers should not match keywords", Justification = "from and to say which page goes where, as the page collection has named them since M06; a Visual Basic caller passes them by position.")]
@@ -106,7 +107,8 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// <param name="size">The page's media box.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is past <see cref="IReadOnlyCollection{T}.Count"/>.</exception>
     /// <exception cref="InvalidOperationException">
-    /// The document has no page tree, or one an edit cannot change in place (<see cref="RemoveAt"/>), or cannot change.
+    /// The document has no page tree, or one an edit cannot change in place, its catalog holds page labels the edit could not
+    /// write back (<see cref="RemoveAt"/>), or it cannot change.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     void InsertBlank(PdfPageIndex index, PdfRectangle size);
@@ -114,7 +116,8 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// <summary>Adds a blank page of <paramref name="size"/> after the last (<see cref="InsertBlank"/>).</summary>
     /// <param name="size">The page's media box.</param>
     /// <exception cref="InvalidOperationException">
-    /// The document has no page tree, or one an edit cannot change in place (<see cref="RemoveAt"/>), or cannot change.
+    /// The document has no page tree, or one an edit cannot change in place, its catalog holds page labels the edit could not
+    /// write back (<see cref="RemoveAt"/>), or it cannot change.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     void AddBlank(PdfRectangle size);

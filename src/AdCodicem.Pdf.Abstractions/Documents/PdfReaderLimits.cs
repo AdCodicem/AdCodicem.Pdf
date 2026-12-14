@@ -28,9 +28,9 @@ public sealed record PdfReaderLimits
 
     /// <summary>
     /// Every guard at the most the implementation can hold: <see cref="Array.MaxLength"/> for a length,
-    /// <see cref="int.MaxValue"/> for a count, for <see cref="MaxContentCheckLength"/>, a budget across a document rather than
-    /// the length of one read, and for <see cref="MaxPageLabelLength"/>, the length of a text the reader makes. For documents
-    /// the application trusts.
+    /// <see cref="int.MaxValue"/> for a count, and for <see cref="MaxContentCheckLength"/>, a budget across a document rather
+    /// than the length of one read; <see cref="MaxPageLabelLength"/>, the length of a text the reader makes, is the most
+    /// characters a string holds. For documents the application trusts.
     /// </summary>
     public static PdfReaderLimits Unbounded { get; } = new()
     {

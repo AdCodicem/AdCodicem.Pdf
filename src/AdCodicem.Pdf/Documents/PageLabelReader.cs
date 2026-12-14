@@ -45,7 +45,7 @@ internal static class PageLabelReader
         collector.Values.Keys.CopyTo(keys, 0);
         Array.Sort(keys);
         var ranges = new PdfPageLabelRange[keys.Length];
-        var prefixes = new Dictionary<int, string>(SeededComparer.Instance);
+        var prefixes = new Prefixes(new(SeededComparer.Instance), new(SeededComparer.Instance));
 
         for (var at = 0; at < keys.Length; at++)
         {
@@ -80,7 +80,7 @@ internal static class PageLabelReader
     /// <param name="start">The range's first page.</param>
     /// <param name="value">The tree's value, as the file writes it.</param>
     /// <param name="prefixes">The prefixes decoded so far, by the object each was read from.</param>
-    private static PdfPageLabelRange Range(int start, PdfObject value, Dictionary<int, string> prefixes)
+    private static PdfPageLabelRange Range(int start, PdfObject value, Prefixes prefixes)
     {
         if (value.AsDictionary() is not { } label)
         {
@@ -91,22 +91,24 @@ internal static class PageLabelReader
         var first = label.GetRaw(PageLabelBuilder.St).AsInteger() is { } number && number >= 1 ? number : 1;
         var raw = label.GetRaw(PageLabelBuilder.P);
 
-        // The object the prefix is read from: its own, or the label dictionary's where it is written in one.
-        var holder = raw is PdfReference own ? own.Target().Number : value is PdfReference shared ? shared.Target().Number : -1;
+        // The object the prefix is read from: its own, or the label dictionary's where it is written in one. The two are kept
+        // apart, since a /P can name a label dictionary, which is then no prefix, but has one.
+        var (holder, cache) = raw is PdfReference own ? (own.Target().Number, prefixes.Strings)
+            : value is PdfReference shared ? (shared.Target().Number, prefixes.Labels)
+            : (-1, null);
 
-        if (holder < 0 || !prefixes.TryGetValue(holder, out var prefix))
+        if (cache is null || !cache.TryGetValue(holder, out var prefix))
         {
             // Decoded text holds no lone surrogate (PdfString.ToText), as a range's prefix must not.
             prefix = raw.AsString()?.ToText() ?? string.Empty;
-
-            if (holder >= 0)
-            {
-                prefixes[holder] = prefix;
-            }
+            cache?[holder] = prefix;
         }
 
         return PdfPageLabelRange.Unchecked((PdfPageIndex)start, style, prefix, first);
     }
+
+    /// <summary>The prefixes decoded, by the string object each was read from, or by the label dictionary that writes it.</summary>
+    private readonly record struct Prefixes(Dictionary<int, string> Strings, Dictionary<int, string> Labels);
 
     /// <summary>Keeps the tree's values at keys within the pages, the last met for a key.</summary>
     private readonly struct Collector(Dictionary<int, PdfObject> values, int pages) : NumberTree.IVisitor
