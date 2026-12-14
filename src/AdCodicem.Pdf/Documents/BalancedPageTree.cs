@@ -76,6 +76,20 @@ internal sealed class BalancedPageTree
     /// <param name="compressed">Whether the nodes go into object streams.</param>
     public void WriteNodes(PdfWriter writer, bool compressed)
     {
+        foreach (var _ in Nodes(writer, compressed))
+        {
+        }
+    }
+
+    /// <summary>
+    /// Writes the nodes of the tree into <paramref name="writer"/> one at a time, as the enumeration reaches each, giving its
+    /// number once written: a save counts each, and gives the stream its bytes, between two.
+    /// </summary>
+    /// <param name="writer">The writer.</param>
+    /// <param name="compressed">Whether the nodes go into object streams.</param>
+    /// <returns>The number of each node written.</returns>
+    public IEnumerable<PdfObjectId> Nodes(PdfWriter writer, bool compressed)
+    {
         long span = 1;
 
         for (var level = 1; level < _levels.Length; level++)
@@ -106,6 +120,7 @@ internal sealed class BalancedPageTree
                 node.Set(PdfName.Kids, kids);
                 node.Set(PdfName.Count, PdfInteger.Create(Math.Min(_levels[0], (j + 1) * span) - j * span));
                 writer.WriteObject(nodes[j], node, OwnNumbers.Instance, compressed);
+                yield return nodes[j];
             }
         }
     }

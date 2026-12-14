@@ -69,6 +69,12 @@ document.Pages.InsertBlank((PdfPageIndex)1, PdfRectangle.Letter);
 document.Pages.AddBlank(new PdfRectangle(0, 0, 595.28, 841.89));   // A4
 ```
 
+## What a save writes of the tree
+
+A full rewrite after a page was moved, removed or added writes a fresh balanced page tree, each page carrying the boxes,
+rotation and resources it inherited; an incremental update writes only the nodes and pages the edits changed. A rotation
+alone leaves the tree as it is.
+
 ## Read the page labels
 
 A page's label is the number a viewer shows for it — `iv`, `A-3`, `Cover` — as the document's `/PageLabels` tree gives it.
@@ -88,8 +94,8 @@ empty label, as viewers show it.
 
 Every edit keeps each page's label with it: a page removed takes its label away, a page moved keeps its own, and a blank page
 inserted continues the label of the page before it, or has none when it comes first. The save writes the fewest ranges that
-give those labels. A document without labels is given none, and a tree that labels no page left is removed. What the reader does with a tree that is not what ISO 32000
-describes is in [the property's reference](../reference/api/AdCodicem.Pdf.Documents.IPdfPageCollection.md#AdCodicem_Pdf_Documents_IPdfPageCollection_Labels),
+give those labels. A document without labels is given none, and a tree that labels no page left is removed. What the
+reader does with a tree that is not what ISO 32000 describes is in [the property's reference](../reference/api/AdCodicem.Pdf.Documents.IPdfPageCollection.md#AdCodicem_Pdf_Documents_IPdfPageCollection_Labels),
 and the bound on a label's length is `MaxPageLabelLength` ([Reader limits](../reference/reader-limits.md)).
 
 ## Keep the file's signatures

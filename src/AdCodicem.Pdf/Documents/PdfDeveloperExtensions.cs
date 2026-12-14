@@ -31,9 +31,13 @@ internal sealed class PdfDeveloperExtensions
 
     /// <summary>
     /// Gets the extensions, in the order <c>/Extensions</c> names their prefixes and, within an array, in the array's order;
-    /// ordered by prefix and level once a <see cref="Union"/> made them.
+    /// ordered by prefix and level once <see cref="Combine"/> made them.
     /// </summary>
     public IReadOnlyList<PdfDeveloperExtension> Extensions { get; }
+
+    /// <summary>Gives the model of <paramref name="extensions"/>, in their order.</summary>
+    public static PdfDeveloperExtensions Of(List<PdfDeveloperExtension> extensions) =>
+        extensions.Count == 0 ? Empty : new PdfDeveloperExtensions(extensions);
 
     /// <summary>Reads the developer extensions <paramref name="extensions"/> names: a catalog's <c>/Extensions</c>, or null.</summary>
     public static PdfDeveloperExtensions Read(PdfDictionary? extensions)
@@ -78,7 +82,7 @@ internal sealed class PdfDeveloperExtensions
     /// the first's at equal levels —, or, where either names the prefix in the array form, each level once, the first met
     /// kept, in the order of the levels; the prefixes in the ordinal order of their bytes.
     /// </summary>
-    public static PdfDeveloperExtensions Union(PdfDeveloperExtensions first, PdfDeveloperExtensions second)
+    public static PdfDeveloperExtensions Combine(PdfDeveloperExtensions first, PdfDeveloperExtensions second)
     {
         ArgumentNullException.ThrowIfNull(first);
         ArgumentNullException.ThrowIfNull(second);
@@ -136,7 +140,7 @@ internal sealed class PdfDeveloperExtensions
     /// Builds the <c>/Extensions</c> dictionary that names these extensions: under each prefix, the dictionary of its
     /// extension, or an array of the dictionaries where the prefix was read in the array form.
     /// </summary>
-    public PdfDictionary ToDictionary()
+    public PdfDictionary ToCatalogEntry()
     {
         var dictionary = new PdfDictionary();
 

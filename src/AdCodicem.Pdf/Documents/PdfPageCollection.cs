@@ -207,7 +207,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
             PageLabelEditor.Write(_document, builder);
         }
 
-        Settle();
+        Moved();
     }
 
     /// <inheritdoc/>
@@ -258,7 +258,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
             PageLabelEditor.Write(_document, builder);
         }
 
-        Settle();
+        Moved();
     }
 
     /// <inheritdoc/>
@@ -319,7 +319,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
             PageLabelEditor.Write(_document, builder);
         }
 
-        Settle();
+        Moved();
     }
 
     /// <inheritdoc/>
@@ -364,6 +364,13 @@ public sealed class PdfPageCollection : IPdfPageCollection
 
     /// <summary>Keeps the list as the edit left it: the change it recorded is the list's own.</summary>
     private void Settle() => _version = _document.ChangeVersion;
+
+    /// <summary>Settles the list after an edit that moved, removed or added a page: a full rewrite writes a fresh tree.</summary>
+    private void Moved()
+    {
+        _document.Changes!.MovePages();
+        Settle();
+    }
 
     private static PdfObject Number(double value) =>
         value == Math.Floor(value) && Math.Abs(value) < 1e15 ? PdfInteger.Create((long)value) : new PdfReal(value);

@@ -28,8 +28,8 @@ namespace AdCodicem.Pdf.Documents;
 /// </remarks>
 internal static class PageAssemblyWriter
 {
-    /// <summary>The pages of one document to copy, in order, counted from 0.</summary>
-    internal readonly record struct Part(PdfDocument Document, int[] Pages);
+    /// <summary>The pages of one document to copy, in order, counted from 0, and the part's title, if it has one.</summary>
+    internal readonly record struct Part(PdfDocument Document, int[] Pages, string? Title = null);
 
     /// <summary>Writes the pages of <paramref name="parts"/>, in order, as a new document into <paramref name="output"/>.</summary>
     /// <exception cref="ArgumentException">
@@ -209,8 +209,8 @@ internal static class PageAssemblyWriter
 
         for (var p = 0; p < parts.Count; p++)
         {
-            var (document, pages) = parts[p];
-            sources[p] = new CatalogSource(p, several ? p : null, p == 0, document, document.Catalog ?? new PdfDictionary(0), pages, start);
+            var (document, pages, title) = parts[p];
+            sources[p] = new CatalogSource(p, several ? p : null, p == 0, document, document.Catalog ?? new PdfDictionary(0), pages, start, title);
             start += pages.Length;
             catalog.Analyze(sources[p]);
         }
@@ -226,7 +226,7 @@ internal static class PageAssemblyWriter
 
             for (var p = 0; p < parts.Count; p++)
             {
-                var (document, pages) = parts[p];
+                var (document, pages, _) = parts[p];
                 var list = document.Pages.Listed();
                 var map = new Dictionary<PdfObjectId, PdfObjectId>();
                 var all = new HashSet<PdfObjectId>();

@@ -22,7 +22,15 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
         ArgumentNullException.ThrowIfNull(settings);
         return
         [
+            new ExtensionsMerge(),
             new PageLabelsMerge(settings.PageLabels, settings.PageLabelPrefixes),
+            new OptionalContentMerge(),
+            new OutputIntentsMerge(),
+            new ViewerPreferencesMerge(),
+            new DocumentActionsMerge(),
+            new PermsMerge(),
+            new RequirementsMerge(),
+            new RemainingKeysMerge(),
         ];
     }
 
