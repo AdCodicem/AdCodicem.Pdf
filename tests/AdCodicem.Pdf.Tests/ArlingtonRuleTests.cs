@@ -23,12 +23,12 @@ public class ArlingtonRuleTests
     private const string Root = "<< /Type /Pages /Kids [3 0 R] /Count 1 >>";
     private const string Page = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> >>";
 
-    private static readonly string[] GeneratedRules =
+    private static readonly PdfValidationRuleId[] GeneratedRules =
     [
-        PdfValidationRuleIds.ObjectKeyMissing,
-        PdfValidationRuleIds.ObjectValueTypeWrong,
-        PdfValidationRuleIds.ObjectTypeValueWrong,
-        PdfValidationRuleIds.ObjectKeyDeprecated,
+        PdfValidationRuleId.ObjectKeyMissing,
+        PdfValidationRuleId.ObjectValueTypeWrong,
+        PdfValidationRuleId.ObjectTypeValueWrong,
+        PdfValidationRuleId.ObjectKeyDeprecated,
     ];
 
     [Fact]
@@ -43,7 +43,7 @@ public class ArlingtonRuleTests
         var report = Validate(Pdf("<< /Pages 2 0 R >>", Root, Page));
 
         var finding = report.Findings.Should().ContainSingle().Which;
-        finding.RuleId.Should().Be(PdfValidationRuleIds.ObjectKeyMissing);
+        finding.RuleId.Should().Be(PdfValidationRuleId.ObjectKeyMissing);
         finding.Severity.Should().Be(PdfValidationSeverity.Warning, "readers take a dictionary with /Pages for the catalog (ADR 45)");
         finding.Location.Object.Should().Be(new PdfObjectId(1));
         finding.Message.Should().Be("Object 1 0, a Catalog in the Arlington model, lacks /Type, which the model requires.");
@@ -66,7 +66,7 @@ public class ArlingtonRuleTests
         Single(report, PdfValidationRuleIds.ObjectKeyMissing).Message.Should().Be(
             "Object 1 0, a Catalog in the Arlington model, lacks /Pages, which the model requires.");
         report.Findings.Select(finding => finding.RuleId).Should().BeEquivalentTo(
-            [PdfValidationRuleIds.ObjectKeyMissing, PdfValidationRuleIds.PageTreePageOrphaned], "the page nothing lists is another fault");
+            [PdfValidationRuleId.ObjectKeyMissing, PdfValidationRuleId.PageTreePageOrphaned], "the page nothing lists is another fault");
     }
 
     [Theory]
@@ -78,8 +78,8 @@ public class ArlingtonRuleTests
         // given, and the reference is object.reference-missing's alone.
         var report = Validate(Pdf($"<< /Type /Catalog /Pages {pages} >>", Root, Page));
 
-        report.Contains(PdfValidationRuleIds.ObjectReferenceMissing).Should().BeTrue();
-        report.Contains(PdfValidationRuleIds.ObjectKeyMissing).Should().BeFalse("the catalog gives /Pages");
+        report.Contains(PdfValidationRuleId.ObjectReferenceMissing).Should().BeTrue();
+        report.Contains(PdfValidationRuleId.ObjectKeyMissing).Should().BeFalse("the catalog gives /Pages");
     }
 
     [Theory]
@@ -97,7 +97,7 @@ public class ArlingtonRuleTests
 
         Single(report, PdfValidationRuleIds.ObjectValueTypeWrong).Message.Should().Be(
             "Object 1 0, a Catalog in the Arlington model, has /Outlines as a stream, where the model wants a dictionary.");
-        report.Contains(PdfValidationRuleIds.ObjectReferenceMissing).Should().BeTrue();
+        report.Contains(PdfValidationRuleId.ObjectReferenceMissing).Should().BeTrue();
     }
 
     [Fact]
@@ -106,7 +106,7 @@ public class ArlingtonRuleTests
         var report = Validate(Pdf(Catalog, "<< /Type /Pagez /Kids [3 0 R] /Count 1 >>", Page));
 
         var finding = report.Findings.Should().ContainSingle().Which;
-        finding.RuleId.Should().Be(PdfValidationRuleIds.ObjectTypeValueWrong);
+        finding.RuleId.Should().Be(PdfValidationRuleId.ObjectTypeValueWrong);
         finding.Severity.Should().Be(PdfValidationSeverity.Warning);
         finding.Location.Object.Should().Be(new PdfObjectId(2));
         finding.Message.Should().Be("Object 2 0, a PageTreeNodeRoot in the Arlington model, has /Type /Pagez, where the model wants /Pages.");
@@ -151,7 +151,7 @@ public class ArlingtonRuleTests
         // The kid's fault is page-tree.kid-invalid's: ArrayOfPageTreeNodeKids/* is covered by it (overrides.tsv).
         var report = Validate(Pdf(Catalog, Root, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> /Length 0 >>\nstream\n\nendstream"));
 
-        report.Findings.Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleIds.PageTreeKidInvalid);
+        report.Findings.Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleId.PageTreeKidInvalid);
     }
 
     [Fact]
@@ -164,7 +164,7 @@ public class ArlingtonRuleTests
             "<< /Type /Wrong /Count 0 /Length 0 >>\nstream\n\nendstream"));
 
         var finding = report.Findings.Should().ContainSingle().Which;
-        finding.RuleId.Should().Be(PdfValidationRuleIds.ObjectValueTypeWrong);
+        finding.RuleId.Should().Be(PdfValidationRuleId.ObjectValueTypeWrong);
         finding.Location.Object.Should().Be(new PdfObjectId(1));
         finding.Message.Should().Be("Object 1 0, a Catalog in the Arlington model, has /Outlines as a stream, where the model wants a dictionary.");
     }
@@ -198,7 +198,7 @@ public class ArlingtonRuleTests
             $"<< {entries} /Length 0 >>\nstream\n\nendstream"));
 
         var wrong = report.Findings
-            .Where(finding => finding.RuleId == PdfValidationRuleIds.ObjectValueTypeWrong && finding.Message.Contains("DecodeParms", StringComparison.Ordinal))
+            .Where(finding => finding.RuleId == PdfValidationRuleId.ObjectValueTypeWrong && finding.Message.Contains("DecodeParms", StringComparison.Ordinal))
             .ToArray();
         wrong.Should().HaveCount(findings, string.Join("; ", report.Findings));
         wrong.Should().OnlyContain(finding => finding.Message.Contains($", a {type} in the Arlington model,", StringComparison.Ordinal));
@@ -358,7 +358,7 @@ public class ArlingtonRuleTests
         var file = Pdf(Catalog, Root, Page.Replace(">> >>", ">> /Annots [<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] /Dest [3 0 R /XYZ (left) 0 0] >>] >>", StringComparison.Ordinal));
 
         // A string as /XYZ's left is destination.target-invalid's, which this leaves aside.
-        Validate(file).Findings.Where(finding => !finding.RuleId.StartsWith("destination.", StringComparison.Ordinal))
+        Validate(file).Findings.Where(finding => !finding.RuleId.Value.StartsWith("destination.", StringComparison.Ordinal))
             .Should().BeEmpty("a value the walk cannot type is not judged");
         Walk(file).Ties.Should().Be(1);
     }
@@ -369,7 +369,7 @@ public class ArlingtonRuleTests
         var links = string.Concat(Enumerable.Repeat("<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] /Dest 4 0 R >> ", 500));
         var file = Pdf(Catalog, Root, Page.Replace(">> >>", $">> /Annots [{links}] >>", StringComparison.Ordinal), "[3 0 R /XYZ (left) 0 0]");
 
-        Validate(file).Findings.Where(finding => !finding.RuleId.StartsWith("destination.", StringComparison.Ordinal)).Should().BeEmpty();
+        Validate(file).Findings.Where(finding => !finding.RuleId.Value.StartsWith("destination.", StringComparison.Ordinal)).Should().BeEmpty();
         Walk(file).Ties.Should().Be(1, "the object ties on the same candidates in every context");
     }
 
@@ -424,7 +424,7 @@ public class ArlingtonRuleTests
 
         var report = Validate(file);
 
-        report.Contains(PdfValidationRuleIds.FileRootInvalid).Should().BeTrue();
+        report.Contains(PdfValidationRuleId.FileRootInvalid).Should().BeTrue();
         report.Findings.Select(finding => finding.RuleId).Should().NotContain(GeneratedRules);
     }
 
@@ -520,7 +520,7 @@ public class ArlingtonRuleTests
         // /Type names nothing: the key is there, its value unknown, and object.reference-missing reports the fault.
         var report = Validate(Pdf("<< /Type 9 0 R /Pages 2 0 R /Outlines 8 0 R >>", Root, Page));
 
-        report.Findings.Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleIds.ObjectReferenceMissing);
+        report.Findings.Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleId.ObjectReferenceMissing);
     }
 
     [Fact]
@@ -538,7 +538,7 @@ public class ArlingtonRuleTests
 
         var report = Validate(PdfTemplate.Build(template.Replace("6 0 obj\n", "6 0 obk\n", StringComparison.Ordinal)));
 
-        report.Contains(PdfValidationRuleIds.XRefEntryBroken).Should().BeTrue();
+        report.Contains(PdfValidationRuleId.XRefEntryBroken).Should().BeTrue();
         report.Findings.Select(finding => finding.RuleId).Should().NotContain(GeneratedRules);
     }
 
@@ -569,7 +569,7 @@ public class ArlingtonRuleTests
             Page.Replace("/Resources << >>", "/Resources << /XObject << /Fm0 4 0 R >> >>", StringComparison.Ordinal),
             "<< /Type /XObject /Subtype /Form /BBox [0 0 1 1] /Resources << >> /Length 0 >>\nstream\n\nendstream"));
 
-        var findings = report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.ObjectKeyMissing).ToList();
+        var findings = report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.ObjectKeyMissing).ToList();
         findings.Should().HaveCount(missing);
         findings.Should().OnlyContain(finding => finding.Message ==
             "Object 4 0, an XObjectFormType1 in the Arlington model, lacks /Name, which the model requires.");
@@ -590,7 +590,7 @@ public class ArlingtonRuleTests
             Page,
             "<< /Author (A. Writer) >>"));
 
-        var findings = report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.ObjectKeyDeprecated).ToList();
+        var findings = report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.ObjectKeyDeprecated).ToList();
 
         if (!reported)
         {
@@ -630,7 +630,7 @@ public class ArlingtonRuleTests
         var page = Page.Replace("/Resources << >>", "/Resources << /XObject << /Fm0 4 0 R >> >>", StringComparison.Ordinal);
 
         Validate(Declaring("1.7", string.Empty, Catalog, Root, page, form)).Findings.Should().BeEmpty();
-        Validate(Declaring("9.9", string.Empty, Catalog, Root, page, form)).Contains(PdfValidationRuleIds.ObjectKeyMissing).Should().BeFalse(
+        Validate(Declaring("9.9", string.Empty, Catalog, Root, page, form)).Contains(PdfValidationRuleId.ObjectKeyMissing).Should().BeFalse(
             "a file that declares no version of PDF is held to no key a version requires");
         Single(Validate(Declaring("2.0", string.Empty, Catalog, Root, page, form)), PdfValidationRuleIds.ObjectKeyMissing).Message.Should().Be(
             "Object 4 0, an XObjectFormType1 in the Arlington model, lacks /Resources, which the model requires.");
@@ -648,7 +648,7 @@ public class ArlingtonRuleTests
             Page,
             "<< /Type /Encoding /Differences [24 /breve] >>"));
 
-        report.Findings.Should().OnlyContain(finding => finding.RuleId == PdfValidationRuleIds.ObjectKeyDeprecated)
+        report.Findings.Should().OnlyContain(finding => finding.RuleId == PdfValidationRuleId.ObjectKeyDeprecated)
             .And.Contain(finding => finding.Message ==
                 "The dictionary under /AcroForm/DR of object 1 0, a Resource in the Arlington model, has /ProcSet, which the model says PDF 2.0 deprecates; the file declares PDF 2.0.")
             .And.NotContain(finding => finding.Message.Contains("/Encoding", StringComparison.Ordinal));
@@ -667,10 +667,10 @@ public class ArlingtonRuleTests
             "<< /Type /Font /Subtype /TrueType /BaseFont /Arial /FirstChar 32 /LastChar 32 /Widths [250] /FontDescriptor 5 0 R >>",
             $"<< /Type /FontDescriptor /FontName /Arial /Flags 32 /FontBBox [0 0 1 1] /ItalicAngle 0 /Ascent 1 /Descent 0 /CapHeight 1 /StemV 80 /FontWeight {weight} >>"));
 
-        report.Contains(PdfValidationRuleIds.ObjectValueTypeWrong).Should().Be(reported);
+        report.Contains(PdfValidationRuleId.ObjectValueTypeWrong).Should().Be(reported);
 
         // The font embeds no program, which the font rules say apart.
-        report.Findings.Where(finding => finding.RuleId is not (PdfValidationRuleIds.ObjectValueTypeWrong or PdfValidationRuleIds.FontNotEmbedded))
+        report.Findings.Where(finding => finding.RuleId.Value is not (PdfValidationRuleIds.ObjectValueTypeWrong or PdfValidationRuleIds.FontNotEmbedded))
             .Should().BeEmpty();
     }
 
@@ -687,9 +687,9 @@ public class ArlingtonRuleTests
             "<< /FT /Sig /T (Signature) /V 5 0 R >>",
             $"<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached /ByteRange [0 0 0 0] /Contents <00> /Prop_Build << /Filter << /Name /Adobe.PPKLite /V 2 >> /App << /Name /Acrobat {revision} /V 11 >> >> >>"));
 
-        report.Contains(PdfValidationRuleIds.ObjectKeyDeprecated).Should().BeFalse("ISO 32000-1 deprecates nothing in Prop_Build");
-        report.Contains(PdfValidationRuleIds.ObjectValueTypeWrong).Should().Be(reported);
-        report.Findings.Where(finding => finding.RuleId is not (PdfValidationRuleIds.ObjectValueTypeWrong or PdfValidationRuleIds.SignatureUnsignedPlaceholder))
+        report.Contains(PdfValidationRuleId.ObjectKeyDeprecated).Should().BeFalse("ISO 32000-1 deprecates nothing in Prop_Build");
+        report.Contains(PdfValidationRuleId.ObjectValueTypeWrong).Should().Be(reported);
+        report.Findings.Where(finding => finding.RuleId.Value is not (PdfValidationRuleIds.ObjectValueTypeWrong or PdfValidationRuleIds.SignatureUnsignedPlaceholder))
             .Should().BeEmpty("the range of zeros is a placeholder, which the signature family reports");
     }
 
@@ -705,8 +705,8 @@ public class ArlingtonRuleTests
             Page,
             "<< /Type /OCG /Name (Layer) >>"));
 
-        report.Contains(PdfValidationRuleIds.ObjectValueTypeWrong).Should().Be(reported, "ISO 32000-1 Table 101 does not describe a sub-array nested in a sub-array");
-        report.Contains(PdfValidationRuleIds.ObjectKeyMissing).Should().BeFalse("nothing requires a sub-array to hold an element");
+        report.Contains(PdfValidationRuleId.ObjectValueTypeWrong).Should().Be(reported, "ISO 32000-1 Table 101 does not describe a sub-array nested in a sub-array");
+        report.Contains(PdfValidationRuleId.ObjectKeyMissing).Should().BeFalse("nothing requires a sub-array to hold an element");
     }
 
     [Theory]
@@ -749,9 +749,9 @@ public class ArlingtonRuleTests
             $"<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1 1] /FontMatrix [0.001 0 0 0.001 0 0] /CharProcs << /A 5 0 R >> /Encoding {encoding} /FirstChar 65 /LastChar 65 /Widths [1000] /Resources << >> >>",
             "<< /Length 0 >>\nstream\n\nendstream"));
 
-        report.Contains(PdfValidationRuleIds.ObjectValueTypeWrong).Should().Be(
+        report.Contains(PdfValidationRuleId.ObjectValueTypeWrong).Should().Be(
             reported, "ISO 32000-1 Table 112 requires \"An encoding dictionary whose Differences array shall specify the complete character encoding\"");
-        report.Findings.Where(finding => finding.RuleId != PdfValidationRuleIds.ObjectValueTypeWrong).Should().BeEmpty();
+        report.Findings.Where(finding => finding.RuleId != PdfValidationRuleId.ObjectValueTypeWrong).Should().BeEmpty();
     }
 
     [Theory]
@@ -767,7 +767,7 @@ public class ArlingtonRuleTests
             Page,
             $"<< /Type /OCG /Name (Layer) /Usage << /CreatorInfo << {entries} >> >> >>"));
 
-        report.Findings.Select(finding => finding.RuleId).Should().BeEquivalentTo(ruleId is null ? [] : [ruleId]);
+        report.Findings.Select(finding => finding.RuleId).Should().BeEquivalentTo<PdfValidationRuleId>(ruleId is null ? [] : [PdfValidationRuleId.Create(ruleId)]);
     }
 
     [Theory]
@@ -779,7 +779,7 @@ public class ArlingtonRuleTests
     {
         var report = Validate(Pdf(Catalog, Root, $"<< {page} >>"));
 
-        report.Findings.Select(finding => finding.RuleId).Should().Equal(ruleId);
+        report.Findings.Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleId.Create(ruleId));
     }
 
     [Theory]
@@ -792,7 +792,7 @@ public class ArlingtonRuleTests
     {
         var report = Validate(Pdf(Catalog, $"<< {node} >>", Page));
 
-        report.Findings.Select(finding => finding.RuleId).Should().Contain(ruleId).And.NotContain(GeneratedRules);
+        report.Findings.Select(finding => finding.RuleId).Should().Contain(PdfValidationRuleId.Create(ruleId)).And.NotContain(GeneratedRules);
     }
 
     [Theory]
@@ -806,7 +806,7 @@ public class ArlingtonRuleTests
     {
         var report = Validate(Pdf(Catalog, $"<< {node} >>", Page, fourth));
 
-        report.Findings.Select(finding => finding.RuleId).Should().Contain(ruleId).And.NotContain(GeneratedRules);
+        report.Findings.Select(finding => finding.RuleId).Should().Contain(PdfValidationRuleId.Create(ruleId)).And.NotContain(GeneratedRules);
     }
 
     [Theory]
@@ -818,7 +818,7 @@ public class ArlingtonRuleTests
     {
         var report = Validate(Pdf(Catalog, Root, $"<< /Type /Page /Parent 2 0 R {entries} >>", "null"));
 
-        report.Findings.Select(finding => finding.RuleId).Should().Equal(ruleId);
+        report.Findings.Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleId.Create(ruleId));
     }
 
     [Fact]
@@ -826,7 +826,7 @@ public class ArlingtonRuleTests
     {
         var report = Validate(Pdf(Catalog, "<< /Type /Pages /Kids 4 0 R /Count 2 >>", Page, "[3 0 R (4 0 R)]"));
 
-        report.Findings.Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleIds.PageTreeKidInvalid);
+        report.Findings.Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleId.PageTreeKidInvalid);
     }
 
     [Fact]
@@ -841,11 +841,11 @@ public class ArlingtonRuleTests
             "<< /Length 0 >>\nstream\n\nendstream"));
 
         // The /OpenAction going to it is destination.target-invalid's, which this leaves aside.
-        report.Findings.Select(finding => finding.RuleId).Where(id => !id.StartsWith("destination.", StringComparison.Ordinal)).Should().Equal(
-            PdfValidationRuleIds.ObjectKeyMissing,
-            PdfValidationRuleIds.ObjectKeyMissing,
-            PdfValidationRuleIds.ObjectValueTypeWrong,
-            PdfValidationRuleIds.PageTreePageOrphaned);
+        report.Findings.Select(finding => finding.RuleId).Where(id => !id.Value.StartsWith("destination.", StringComparison.Ordinal)).Should().Equal(
+            PdfValidationRuleId.ObjectKeyMissing,
+            PdfValidationRuleId.ObjectKeyMissing,
+            PdfValidationRuleId.ObjectValueTypeWrong,
+            PdfValidationRuleId.PageTreePageOrphaned);
         report.Findings.Take(3).Select(finding => finding.Message).Should().Equal(
             "Object 4 0, a PageObject in the Arlington model, lacks /MediaBox, which the model requires.",
             "Object 4 0, a PageObject in the Arlington model, lacks /Resources, which the model requires.",
@@ -861,7 +861,7 @@ public class ArlingtonRuleTests
             "<< /Type /Pages /Kids [<< /Type /Pages /Parent 2 0 R /Kids [3 0 R] /Count 1 >>] /Count 1 >>",
             "<< /Type /Page /Parent (2 0 R) /MediaBox [0 0 595 842] /Resources << >> >>"));
 
-        report.Findings.Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleIds.ObjectValueTypeWrong, PdfValidationRuleIds.PageTreeKidInvalid);
+        report.Findings.Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleId.ObjectValueTypeWrong, PdfValidationRuleId.PageTreeKidInvalid);
     }
 
     [Fact]
@@ -873,7 +873,7 @@ public class ArlingtonRuleTests
             "<< /Type /Page /Parent 4 0 R /MediaBox [0 0 595 842] /Resources << >> >>",
             "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"));
 
-        report.Findings.Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleIds.PageTreeParentWrong);
+        report.Findings.Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleId.PageTreeParentWrong);
     }
 
     [Theory]
@@ -886,7 +886,7 @@ public class ArlingtonRuleTests
             ? Pdf(Catalog, $"<< /Type /Pages /Kids [3 0 R] {entry} >>", Page)
             : Pdf(Catalog, Root, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] {entry} >>");
 
-        Validate(file).Findings.Select(finding => finding.RuleId).Should().Equal(ruleId);
+        Validate(file).Findings.Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleId.Create(ruleId));
     }
 
     [Fact]
@@ -1003,7 +1003,7 @@ public class ArlingtonRuleTests
             "null",
             "<< /Type /Annot /Subtype /Link >>"));
 
-        report.Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleIds.ObjectKeyMissing && finding.Location.Object == new PdfObjectId(6));
+        report.Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleId.ObjectKeyMissing && finding.Location.Object == new PdfObjectId(6));
     }
 
     [Fact]
@@ -1019,7 +1019,7 @@ public class ArlingtonRuleTests
             "[6 0 R 42]",
             "<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] >>"));
 
-        report.Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleIds.ObjectValueTypeWrong && finding.Location.Object == new PdfObjectId(5));
+        report.Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleId.ObjectValueTypeWrong && finding.Location.Object == new PdfObjectId(5));
     }
 
     [Fact]
@@ -1217,7 +1217,7 @@ public class ArlingtonRuleTests
 
         var report = Validate(file);
 
-        report.Findings.Any(finding => finding.RuleId == PdfValidationRuleIds.ObjectValueTypeWrong && finding.Message.Contains("/S", StringComparison.Ordinal))
+        report.Findings.Any(finding => finding.RuleId == PdfValidationRuleId.ObjectValueTypeWrong && finding.Message.Contains("/S", StringComparison.Ordinal))
             .Should().Be(ten == "4 0 R", string.Join("; ", report.Findings));
     }
 
@@ -1247,7 +1247,7 @@ public class ArlingtonRuleTests
 
         var report = Validate(file);
 
-        report.Findings.Any(finding => finding.RuleId == PdfValidationRuleIds.ObjectValueTypeWrong && finding.Message.Contains("/S", StringComparison.Ordinal))
+        report.Findings.Any(finding => finding.RuleId == PdfValidationRuleId.ObjectValueTypeWrong && finding.Message.Contains("/S", StringComparison.Ordinal))
             .Should().BeTrue(string.Join("; ", report.Findings));
     }
 
@@ -1326,7 +1326,7 @@ public class ArlingtonRuleTests
 
         var report = new PdfValidator().Validate(document);
 
-        report.Contains(PdfValidationRuleIds.ObjectValueTypeWrong).Should().Be(!cut, string.Join("; ", report.Findings));
+        report.Contains(PdfValidationRuleId.ObjectValueTypeWrong).Should().Be(!cut, string.Join("; ", report.Findings));
     }
 
     [Fact]
@@ -1483,7 +1483,7 @@ public class ArlingtonRuleTests
 
         document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitTrailer);
         document.Trailer.GetRaw(PdfName.Info).Should().BeOfType<PdfReference>();
-        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.ObjectValueTypeWrong).Select(finding => finding.Message)
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.ObjectValueTypeWrong).Select(finding => finding.Message)
             .Should().BeEquivalentTo(
                 "Object 1 0, a Catalog in the Arlington model, has /PageMode as an integer, where the model wants a name.",
                 "Object 4 0, a DocInfo in the Arlington model, has /Author as an integer, where the model wants a string.");
@@ -1880,9 +1880,9 @@ public class ArlingtonRuleTests
 
     private static PdfValidationFinding Single(PdfValidationReport report, string ruleId)
     {
-        report.Findings.Where(finding => finding.RuleId == ruleId).Should().ContainSingle(
+        report.Findings.Where(finding => finding.RuleId.Value == ruleId).Should().ContainSingle(
             $"one finding of {ruleId}, among: {string.Join("; ", report.Findings)}");
-        return report.Findings.First(finding => finding.RuleId == ruleId);
+        return report.Findings.First(finding => finding.RuleId.Value == ruleId);
     }
 
     private static PdfValidationReport Validate(byte[] file)

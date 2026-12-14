@@ -4,20 +4,20 @@ using AdCodicem.Pdf.IO;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.XRefSectionShifted"/>: each cross-reference section a <c>/Prev</c> or an
+/// <see cref="PdfValidationRuleId.XRefSectionShifted"/>: each cross-reference section a <c>/Prev</c> or an
 /// <c>/XRefStm</c> names starts where it is named.
 /// </summary>
 /// <remarks>
 /// A writer's arithmetic a few bytes off — IBM's QMF manual names its main table 12 bytes past it — is found by
 /// readers that look nearby, as the reader does within 512 bytes, and by those that rebuild the index: they agree
 /// about the file, which is wrong all the same. Only white space between the offset and the section is
-/// <see cref="PdfValidationRuleIds.XRefOffsetImprecise"/>'s, and a section found where the file does not confirm it
-/// <see cref="PdfValidationRuleIds.XRefSectionUnconfirmed"/>'s.
+/// <see cref="PdfValidationRuleId.XRefOffsetImprecise"/>'s, and a section found where the file does not confirm it
+/// <see cref="PdfValidationRuleId.XRefSectionUnconfirmed"/>'s.
 /// </remarks>
 internal sealed class SectionShiftedRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.XRefSectionShifted;
+    public PdfValidationRuleId Id => PdfValidationRuleId.XRefSectionShifted;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Warning;

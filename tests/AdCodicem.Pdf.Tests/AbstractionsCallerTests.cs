@@ -142,7 +142,7 @@ public sealed class AbstractionsCallerTests
         narrowed.Remedies.Should().NotContain(remedy);
         report.Applied.Should().Contain(remedy);
         using var repaired = reader.Open(output.ToArray());
-        new PdfValidator().Validate(repaired).Contains(PdfValidationRuleIds.PageTreeCountMismatch).Should().BeFalse();
+        new PdfValidator().Validate(repaired).Contains(PdfValidationRuleId.PageTreeCountMismatch).Should().BeFalse();
     }
 
     [Fact]
@@ -183,8 +183,10 @@ public sealed class AbstractionsCallerTests
     [Fact]
     public void A_profile_with_no_rules_the_validator_knows_is_refused()
     {
-        var described = new ValidationProfile("described", 1, [PdfValidationRuleIds.FileHeaderMissing], []);
+        var described = new ValidationProfile("described", 1, [PdfValidationRuleId.FileHeaderMissing], []);
+        var foreign = new ValidationProfile("foreign", 1, [PdfValidationRuleId.FileHeaderMissing], [], ruleSet: new object());
 
         FluentActions.Invoking(() => described.Rules).Should().Throw<InvalidOperationException>().WithMessage("*'described'*");
+        FluentActions.Invoking(() => foreign.Rules).Should().Throw<InvalidOperationException>().WithMessage("*'foreign'*");
     }
 }

@@ -3,7 +3,7 @@ using System.Globalization;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.XRefCheckedInPart"/>: says what part of the file's index the cross-reference rules
+/// <see cref="PdfValidationRuleId.XRefCheckedInPart"/>: says what part of the file's index the cross-reference rules
 /// could not check, and why.
 /// </summary>
 /// <remarks>
@@ -17,7 +17,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 internal sealed class CheckedInPartRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.XRefCheckedInPart;
+    public PdfValidationRuleId Id => PdfValidationRuleId.XRefCheckedInPart;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Information;

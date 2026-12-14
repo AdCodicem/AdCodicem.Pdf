@@ -31,7 +31,7 @@ public class FileIdentifierRuleTests
         var report = SecurityRuleTests.Validate(SecurityRuleTests.Encrypted(SecurityRuleTests.Rc4, trailer: id));
 
         SecurityRuleTests.Single(report, PdfValidationRuleIds.MetadataIdMissing);
-        report.Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.MetadataIdInvalid);
+        report.Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleId.MetadataIdInvalid);
     }
 
     [Fact]
@@ -40,7 +40,7 @@ public class FileIdentifierRuleTests
         // Table 15 requires /ID "if an Encrypt entry is present", whatever the entry is.
         var report = SecurityRuleTests.Validate(SecurityRuleTests.Encrypted("42", encrypt: "/Standard", trailer: string.Empty));
 
-        report.Findings.Select(finding => finding.RuleId).Should().Contain(PdfValidationRuleIds.MetadataIdMissing);
+        report.Findings.Select(finding => finding.RuleId).Should().Contain(PdfValidationRuleId.MetadataIdMissing);
     }
 
     [Fact]
@@ -102,7 +102,7 @@ public class FileIdentifierRuleTests
         var newest = file.Position.ToString(System.Globalization.CultureInfo.InvariantCulture);
         file.Raw("xref\n0 0\ntrailer\n<< /Size 5 /Root 1 0 R /Encrypt 4 0 R /Prev 99999 >>\nstartxref\n" + newest + "\n%%EOF\n");
 
-        SecurityRuleTests.Validate(file.Bytes).Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.MetadataIdMissing);
+        SecurityRuleTests.Validate(file.Bytes).Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleId.MetadataIdMissing);
     }
 
     [Fact]
@@ -125,7 +125,7 @@ public class FileIdentifierRuleTests
             .Replace("/Root 1 0 R", "/Root 1 0 R " + SecurityRuleTests.IdEntry, StringComparison.Ordinal));
         var cut = whole.AsSpan(0, (int)PdfTemplate.OffsetOf(whole, "xref")).ToArray();
 
-        SecurityRuleTests.Validate(cut).Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.MetadataIdMissing);
+        SecurityRuleTests.Validate(cut).Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleId.MetadataIdMissing);
     }
 
     [Fact]
@@ -136,7 +136,7 @@ public class FileIdentifierRuleTests
 
         SecurityRuleTests.Single(SecurityRuleTests.Validate(file), PdfValidationRuleIds.MetadataIdMissing);
         SecurityRuleTests.Validate(file, PdfReaderLimits.Default with { MaxXRefSectionCount = 1 }).Findings
-            .Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.MetadataIdMissing);
+            .Should().NotContain(finding => finding.RuleId == PdfValidationRuleId.MetadataIdMissing);
     }
 
     [Theory]
@@ -166,7 +166,7 @@ public class FileIdentifierRuleTests
             .Replace("<< /Type /Page /Parent", "[<00> <01>] << /Type /Page /Parent", StringComparison.Ordinal));
 
         // Object 3 reads as the array, its dictionary a token past its value: object.endobj-missing's, not the identifier's.
-        SecurityRuleTests.Validate(file).Findings.Should().NotContain(finding => finding.RuleId.StartsWith("metadata.", StringComparison.Ordinal));
+        SecurityRuleTests.Validate(file).Findings.Should().NotContain(finding => finding.RuleId.Value.StartsWith("metadata.", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -178,7 +178,7 @@ public class FileIdentifierRuleTests
 
         SecurityRuleTests.Single(SecurityRuleTests.Validate(file), PdfValidationRuleIds.MetadataIdInvalid);
         SecurityRuleTests.Validate(file, PdfReaderLimits.Default with { MaxTrailerLength = 300, MaxXRefSectionLength = 160 }).Findings
-            .Should().NotContain(finding => finding.RuleId.StartsWith("metadata.", StringComparison.Ordinal));
+            .Should().NotContain(finding => finding.RuleId.Value.StartsWith("metadata.", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -194,8 +194,8 @@ public class FileIdentifierRuleTests
             "<< /Size 4 /Root 1 0 R >>", $"<< /Size 4 /Root 1 0 R {written}{new string('x', 400)}{after} >>", StringComparison.Ordinal));
         var limits = PdfReaderLimits.Default with { MaxTrailerLength = 300, MaxXRefSectionLength = 128 };
 
-        SecurityRuleTests.Validate(file).Findings.Select(finding => finding.RuleId).Should().Contain(judgedWhole);
-        SecurityRuleTests.Validate(file, limits).Findings.Select(finding => finding.RuleId).Should().NotContain(judgedWhole);
+        SecurityRuleTests.Validate(file).Findings.Select(finding => finding.RuleId).Should().Contain(PdfValidationRuleId.Create(judgedWhole));
+        SecurityRuleTests.Validate(file, limits).Findings.Select(finding => finding.RuleId).Should().NotContain(PdfValidationRuleId.Create(judgedWhole));
     }
 
     [Fact]
@@ -213,9 +213,9 @@ public class FileIdentifierRuleTests
         var named = file.Table(4, rows, "/Size 4 /Pad (" + new string('x', 400) + ")");
         file.Table(4, rows, "/Size 4 /Root 1 0 R /XRefStm " + named.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
-        SecurityRuleTests.Validate(file.Bytes).Findings.Select(finding => finding.RuleId).Should().Contain(PdfValidationRuleIds.MetadataIdMissing);
+        SecurityRuleTests.Validate(file.Bytes).Findings.Select(finding => finding.RuleId).Should().Contain(PdfValidationRuleId.MetadataIdMissing);
         SecurityRuleTests.Validate(file.Bytes, PdfReaderLimits.Default with { MaxTrailerLength = 300, MaxXRefSectionLength = 160 }).Findings
-            .Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.MetadataIdMissing);
+            .Should().NotContain(finding => finding.RuleId == PdfValidationRuleId.MetadataIdMissing);
     }
 
     [Fact]
@@ -230,7 +230,7 @@ public class FileIdentifierRuleTests
 
         SecurityRuleTests.Single(SecurityRuleTests.Validate(padded), PdfValidationRuleIds.MetadataIdInvalid);
         SecurityRuleTests.Validate(padded, PdfReaderLimits.Default with { MaxObjectLength = 128 }).Findings
-            .Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.MetadataIdInvalid);
+            .Should().NotContain(finding => finding.RuleId == PdfValidationRuleId.MetadataIdInvalid);
     }
 
     [Theory]
@@ -245,9 +245,9 @@ public class FileIdentifierRuleTests
             .Replace("{row:3}\n", "{row:3}\n{row:4}\n", StringComparison.Ordinal)
             .Replace("endobj\nxref\n", "endobj\n4 0 obj\n" + new string(' ', 2000) + value + "\nendobj\nxref\n", StringComparison.Ordinal));
 
-        SecurityRuleTests.Validate(file).Findings.Should().NotContain(finding => finding.RuleId.StartsWith("metadata.id-", StringComparison.Ordinal));
+        SecurityRuleTests.Validate(file).Findings.Should().NotContain(finding => finding.RuleId.Value.StartsWith("metadata.id-", StringComparison.Ordinal));
         SecurityRuleTests.Validate(file, PdfReaderLimits.Default with { MaxObjectLength = 1024 }).Findings
-            .Should().NotContain(finding => finding.RuleId.StartsWith("metadata.id-", StringComparison.Ordinal));
+            .Should().NotContain(finding => finding.RuleId.Value.StartsWith("metadata.id-", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -258,9 +258,9 @@ public class FileIdentifierRuleTests
         var file = PdfTemplate.Build(PdfTemplate.Sound.Replace("%PDF-1.7", "%PDF-2.0", StringComparison.Ordinal)
             .Replace("startxref\n{xref:1}", "startxref\n0", StringComparison.Ordinal));
 
-        SecurityRuleTests.Validate(file).Findings.Select(finding => finding.RuleId).Should().Contain(PdfValidationRuleIds.MetadataIdMissing);
+        SecurityRuleTests.Validate(file).Findings.Select(finding => finding.RuleId).Should().Contain(PdfValidationRuleId.MetadataIdMissing);
         SecurityRuleTests.Validate(file, PdfReaderLimits.Default with { MaxIndexEntries = 2 }).Findings
-            .Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.MetadataIdMissing);
+            .Should().NotContain(finding => finding.RuleId == PdfValidationRuleId.MetadataIdMissing);
     }
 
     /// <summary>
@@ -275,7 +275,7 @@ public class FileIdentifierRuleTests
             .Replace("%PDF-1.7", "%PDF-2.0", StringComparison.Ordinal)
             .Replace("trailer\n<< /Size 4 /Root 1 0 R >>", "trailer\n42", StringComparison.Ordinal));
 
-        SecurityRuleTests.Validate(file).Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleIds.MetadataIdMissing);
+        SecurityRuleTests.Validate(file).Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleId.MetadataIdMissing);
     }
 
     private static byte[] WithObjects(string dictionary, string id)

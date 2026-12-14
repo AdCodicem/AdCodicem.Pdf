@@ -1700,7 +1700,7 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// An entry gives the generation of the row that placed it, or, for one a rebuild made or a relocation moved, the
     /// generation the header found there gives, whatever the row gave (#118). A row whose header, at the offset the row
     /// gives, contradicts its generation keeps its own, as the chain's index does:
-    /// <see cref="Validation.PdfValidationRuleIds.XRefGenerationMismatch"/> reports it.
+    /// <see cref="Validation.PdfValidationRuleId.XRefGenerationMismatch"/> reports it.
     /// </remarks>
     public PdfXRefTable Index => _xref;
 
@@ -2375,6 +2375,9 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// cut — a save, which would write null where the file holds an object — compares it before and after its reads.
     /// </summary>
     internal int WalkCuts => _walkCuts;
+
+    /// <summary>Gets how many walks are begun and not ended: 0 outside any, for the tests that end an operation early.</summary>
+    internal int WalkDepth => _walkDepth;
 
     /// <summary>
     /// Starts one of the library's walks of the document, which <see cref="EndWalk"/> ends: the search for a catalog, a

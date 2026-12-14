@@ -1,7 +1,7 @@
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.DestinationNameUnresolved"/>: each named destination the document's navigation goes to is
+/// <see cref="PdfValidationRuleId.DestinationNameUnresolved"/>: each named destination the document's navigation goes to is
 /// defined, in the catalog's <c>/Dests</c> or in its <c>/Dests</c> name tree.
 /// </summary>
 /// <remarks>
@@ -15,7 +15,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 internal sealed class DestinationNameUnresolvedRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.DestinationNameUnresolved;
+    public PdfValidationRuleId Id => PdfValidationRuleId.DestinationNameUnresolved;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Warning;

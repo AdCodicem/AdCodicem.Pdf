@@ -1,7 +1,7 @@
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.AnnotationWidgetFieldMissing"/>: each widget annotation a page lists belongs to a field
+/// <see cref="PdfValidationRuleId.AnnotationWidgetFieldMissing"/>: each widget annotation a page lists belongs to a field
 /// of the interactive form.
 /// </summary>
 /// <remarks>
@@ -15,7 +15,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 internal sealed class WidgetFieldMissingRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.AnnotationWidgetFieldMissing;
+    public PdfValidationRuleId Id => PdfValidationRuleId.AnnotationWidgetFieldMissing;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Warning;

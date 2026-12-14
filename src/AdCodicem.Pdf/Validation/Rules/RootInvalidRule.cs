@@ -5,7 +5,7 @@ using AdCodicem.Pdf.Objects;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.FileRootInvalid"/>: the trailer's <c>/Root</c> is a reference to the document
+/// <see cref="PdfValidationRuleId.FileRootInvalid"/>: the trailer's <c>/Root</c> is a reference to the document
 /// catalog.
 /// </summary>
 /// <remarks>
@@ -20,7 +20,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 /// as it was before the reader looked for a catalog. A trailer that could not be read at all is another rule's to report.
 /// Where the chain gave no index, it judges the trailer the rebuild merged from those the file holds, and only where the
 /// reader found no catalog at all: a document with none has no way in (#132). A catalog one of the reader's limits left
-/// out of the index is <see cref="PdfValidationRuleIds.XRefCheckedInPart"/>'s. A catalog one of them cut is not judged: what it lacks may lie
+/// out of the index is <see cref="PdfValidationRuleId.XRefCheckedInPart"/>'s. A catalog one of them cut is not judged: what it lacks may lie
 /// past the cut, and the reader's report names the limit. Nor is a <c>/Root</c> the trailers lack where one of them kept a
 /// trailer from being read whole: it may lie past the cut, or in an older trailer the chain stopped short of.
 /// </para>
@@ -34,7 +34,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 internal sealed class RootInvalidRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.FileRootInvalid;
+    public PdfValidationRuleId Id => PdfValidationRuleId.FileRootInvalid;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Error;

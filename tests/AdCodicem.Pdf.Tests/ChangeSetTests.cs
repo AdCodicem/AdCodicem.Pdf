@@ -769,11 +769,11 @@ public class ChangeSetTests
             .Replace("/Title (Original)", "/Title 7", StringComparison.Ordinal));
         using var document = new PdfReader().Open(bytes);
         var validator = new PdfValidator();
-        validator.Validate(document).Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleIds.ObjectValueTypeWrong);
+        validator.Validate(document).Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleId.ObjectValueTypeWrong);
 
         document.SetInfo(null);
 
-        validator.Validate(document).Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleIds.ObjectValueTypeWrong);
+        validator.Validate(document).Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleId.ObjectValueTypeWrong);
         document.Info.Should().BeNull();
     }
 

@@ -32,8 +32,25 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     each reported in `PdfSaveResult.Report`, a `PdfOperationReport` of `PdfOperationEntry` under `PdfOperationCodes`.
     The certified US Code refuses a rotation (`PdfSignatureInvalidationException`). Every committed document of three
     pages or more, edited and saved both ways, lists its pages as qpdf does (`PageEditRefereeTests`, run locally with
-    pikepdf: 82 of 82). A full rewrite keeps the tree's shape; the fresh balanced tree M06's design names waits for
-    slice 3's writer of copied pages ([#903]).
+    pikepdf: 82 of 82). A full rewrite keeps the tree's shape; the fresh balanced tree M06's design names, which slice
+    3's writer of copied pages builds, reaches the full rewrite in its own pull request ([#903]).
+  - **Slice 3** ([#882]) is done in its pull request: `PdfPageCollection.Extract` writes pages into a new document, and
+    the internal `PageAssemblyWriter` merges pages of several documents, the assembly service's core (slice 11). Numbers
+    are reserved ahead — catalog, a balanced tree of 32 kids a node, pages —; `PdfObjectCopier` copies each part's
+    closure through a remap table and a queue, streams encoded, a page reference through the page map or to nothing,
+    never `/Parent`, the tree or the catalog; `StructuralKeys` keys what resources and appearances reach (SHA-256 of the
+    canonical form, references by their target's key, color profiles on their decoded bytes, a cycle by identity), never
+    pages, content or what carries `/StructParent(s)`. Every catalog key but `/Pages` is dropped and reported
+    (`assembly.catalog-entry-dropped`). Every committed document split in two halves and joined back lists its pages
+    with their attributes (`CorpusPageCopyTests`, 388 cases); qpdf `--check` and pdftotext read the 172 committed ones as
+    the originals (`PageCopyRefereeTests`, one run of the container; checked locally with pikepdf and poppler 24.02).
+    Merging the Chromium report with its two qpdf rewrites writes each font program once, in under half the inputs'
+    bytes. Copying pages in place into an open document (`Insert` from another document) comes with slice 11.
+  - **Slices 4 to 10** run side by side since 2026-12-13, each in its own thread, over one structure agreed between them
+    ([#886]): `CatalogAssembly` builds the output's catalog from `CatalogMerge`s, one per family of keys of the table —
+    every part analyzed before a page is copied, readied and collected around the copy of its pages, the catalog written
+    last —, and `PdfObjectCopier.Carry` gives a part's value as the output holds it. No merge is in the table yet: every
+    key but `/Pages` is still dropped and reported, a `/Names` dictionary key by key.
   - **Slice 12, the command-line tool** ([#891]), in progress. Merged ([#894]): `AdCodicem.Pdf.Tool` installs `adpdf`
     with `info`, `validate` and `repair`, `--json` against the published schemas `adpdf-info-1.json` and
     `adpdf-repair-1.json`, and the exit-code table, 7 added for an output not written. Its own argument parser, measured:
@@ -476,9 +493,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   `AdCodicem.ValueObjects` ([ADR 65](adr/0065-a-value-with-a-rule-of-its-own-is-a-value-object.md), amending invariant 1):
   the abstractions depend on its runtime contracts alone, the generator stays private. `PdfPageRotation`, `PdfPageIndex`
   and `PdfVersion` are done, and `IPdfPageCollection`'s only indexer takes a `PdfPageIndex`; so are the diagnostic and
-  operation codes, `PdfDiagnosticCode` and `PdfOperationCode`, whose named values carry the documentation, their constant
-  catalogs now internal for switch labels and test attributes. The validation rule identifiers follow
-  ([#904](https://github.com/AdCodicem/AdCodicem.Pdf/issues/904)).
+  operation codes, `PdfDiagnosticCode` and `PdfOperationCode`, and the validation rule identifiers, `PdfValidationRuleId`,
+  whose named values carry the documentation, their constant catalogs now internal for switch labels and test
+  attributes: #904 is done ([#904](https://github.com/AdCodicem/AdCodicem.Pdf/issues/904)).
 - **User documentation**: organized along Diátaxis since 2026-09-30 ([ADR 47](adr/0047-the-user-documentation-follows-diataxis.md),
   [#148]), on `main`: a tutorial held to its sample by a test, four how-to guides, four reference
   pages — the validation rules among them, moved from the project documents — with the API reference under them, and
@@ -2215,6 +2232,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#894]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/894
 [#892]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/892
 [#903]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/903
+[#886]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/886
 [#887]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/887
 [#890]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/890
 [#906]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/906

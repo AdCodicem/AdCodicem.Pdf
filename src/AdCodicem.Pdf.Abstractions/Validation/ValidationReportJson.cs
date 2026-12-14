@@ -43,8 +43,8 @@ internal static class ValidationReportJson
         writer.WriteNumber("suppressed", report.SuppressedCount);
         writer.WriteEndObject();
 
-        WriteStrings(writer, "rules", report.ReportingRuleIds);
-        WriteStrings(writer, "skippedRules", report.SkippedRuleIds);
+        WriteRuleIds(writer, "rules", report.ReportingRuleIds);
+        WriteRuleIds(writer, "skippedRules", report.SkippedRuleIds);
 
         writer.WriteStartArray("findings");
 
@@ -57,13 +57,13 @@ internal static class ValidationReportJson
         writer.WriteEndObject();
     }
 
-    private static void WriteStrings(Utf8JsonWriter writer, string name, IReadOnlyList<string> values)
+    private static void WriteRuleIds(Utf8JsonWriter writer, string name, IReadOnlyList<PdfValidationRuleId> ids)
     {
         writer.WriteStartArray(name);
 
-        foreach (var value in values)
+        foreach (var id in ids)
         {
-            writer.WriteStringValue(value);
+            writer.WriteStringValue(id.Value);
         }
 
         writer.WriteEndArray();
@@ -72,7 +72,7 @@ internal static class ValidationReportJson
     private static void WriteFinding(Utf8JsonWriter writer, PdfValidationFinding finding)
     {
         writer.WriteStartObject();
-        writer.WriteString("ruleId", finding.RuleId);
+        writer.WriteString("ruleId", finding.RuleId.Value);
         writer.WriteString("severity", finding.Severity switch
         {
             PdfValidationSeverity.Error => "error",

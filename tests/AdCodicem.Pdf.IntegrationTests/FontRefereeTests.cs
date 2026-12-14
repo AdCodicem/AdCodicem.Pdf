@@ -85,7 +85,7 @@ public class FontRefereeTests(RefereeContainer referee)
     /// <summary>The fonts' object numbers a rule's findings give, those written in a resource dictionary left out.</summary>
     private static HashSet<int> Objects(PdfValidationReport report, string ruleId) =>
         [.. report.Findings
-            .Where(finding => finding.RuleId == ruleId && finding.Message.StartsWith("The font in object ", StringComparison.Ordinal))
+            .Where(finding => finding.RuleId.Value == ruleId && finding.Message.StartsWith("The font in object ", StringComparison.Ordinal))
             .Select(finding => finding.Location.Object!.Value.Number)];
 
     /// <summary>

@@ -4,7 +4,7 @@ using AdCodicem.Pdf.IO;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.XRefEntryWidthWrong"/>: each row of a classic cross-reference table of the chain is
+/// <see cref="PdfValidationRuleId.XRefEntryWidthWrong"/>: each row of a classic cross-reference table of the chain is
 /// written in the 20-byte form ISO 32000-1 (7.5.4) gives it.
 /// </summary>
 /// <remarks>
@@ -16,12 +16,12 @@ namespace AdCodicem.Pdf.Validation.Rules;
 /// row of its subsection follows it. Past a subsection's last row, which no row follows for a reader to misread, a
 /// blank line before the trailer is as many writers write it, and only the row's two bytes are judged. A row is judged
 /// where the table's window holds its end of line: past a guard's cut, the rows are the guard's. Rows the reader could
-/// not read as rows are <see cref="PdfValidationRuleIds.XRefSectionMalformed"/>'s.
+/// not read as rows are <see cref="PdfValidationRuleId.XRefSectionMalformed"/>'s.
 /// </remarks>
 internal sealed class EntryWidthWrongRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.XRefEntryWidthWrong;
+    public PdfValidationRuleId Id => PdfValidationRuleId.XRefEntryWidthWrong;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Warning;

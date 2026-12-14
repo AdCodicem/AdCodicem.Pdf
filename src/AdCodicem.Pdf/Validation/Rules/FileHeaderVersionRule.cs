@@ -4,12 +4,12 @@ using AdCodicem.Pdf.IO;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.FileHeaderVersionInvalid"/>: the header names a version of PDF — 1.0 to 1.7, or 2.0.
+/// <see cref="PdfValidationRuleId.FileHeaderVersionInvalid"/>: the header names a version of PDF — 1.0 to 1.7, or 2.0.
 /// </summary>
 /// <remarks>
 /// Readers open a file whatever version its header names, and a catalog's <c>/Version</c> may raise it (ISO 32000-1,
 /// 7.5.2); a version that does not exist says the file was not written by a tool that knew the format, or was
-/// edited by hand. A header that cannot be found is <see cref="PdfValidationRuleIds.FileHeaderMissing"/>'s. What follows
+/// edited by hand. A header that cannot be found is <see cref="PdfValidationRuleId.FileHeaderMissing"/>'s. What follows
 /// <c>%PDF-</c> is judged whole, up to the white space, the comment or the end of the file that ends it: <c>%PDF-1.7abc</c>
 /// names <c>1.7abc</c>, no version, as <see cref="Documents.PdfDocument.Version"/> says, and the message quotes it as it
 /// quotes a keyword, bounded and in printable ASCII.
@@ -17,7 +17,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 internal sealed class FileHeaderVersionRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.FileHeaderVersionInvalid;
+    public PdfValidationRuleId Id => PdfValidationRuleId.FileHeaderVersionInvalid;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Warning;

@@ -1,7 +1,7 @@
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.PageTreeKidInvalid"/>: each kid of the page tree is an indirect reference to a page or a node.
+/// <see cref="PdfValidationRuleId.PageTreeKidInvalid"/>: each kid of the page tree is an indirect reference to a page or a node.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -14,14 +14,14 @@ namespace AdCodicem.Pdf.Validation.Rules;
 /// </para>
 /// <para>
 /// A kid the index holds in use and the reader could not produce is the index's fault, which
-/// <see cref="PdfValidationRuleIds.XRefEntryBroken"/> or <see cref="PdfValidationRuleIds.XRefObjectStreamBroken"/>
+/// <see cref="PdfValidationRuleId.XRefEntryBroken"/> or <see cref="PdfValidationRuleId.XRefObjectStreamBroken"/>
 /// reports; it takes the place of a page all the same.
 /// </para>
 /// </remarks>
 internal sealed class PageTreeKidInvalidRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.PageTreeKidInvalid;
+    public PdfValidationRuleId Id => PdfValidationRuleId.PageTreeKidInvalid;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Warning;

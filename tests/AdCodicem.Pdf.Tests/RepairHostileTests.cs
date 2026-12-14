@@ -394,7 +394,7 @@ public sealed class RepairHostileTests
 
         var report = Conservative.Apply(plan, output, cancellationToken: Token);
 
-        report.Applied.Count(remedy => remedy.Finding.RuleId == PdfValidationRuleIds.XRefObjectStreamBroken).Should().Be(BrokenStreams);
+        report.Applied.Count(remedy => remedy.Finding.RuleId == PdfValidationRuleId.XRefObjectStreamBroken).Should().Be(BrokenStreams);
         output.Checkpoints.Should().HaveCount(3, "the output passed 10, 50 and 100 % of its length");
 
         foreach (var checkpoint in output.Checkpoints)

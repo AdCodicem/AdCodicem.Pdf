@@ -4,7 +4,7 @@ using AdCodicem.Pdf.Objects;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.MetadataIdMissing"/>: the trailer gives the file identifier <c>/ID</c> where ISO 32000
+/// <see cref="PdfValidationRuleId.MetadataIdMissing"/>: the trailer gives the file identifier <c>/ID</c> where ISO 32000
 /// requires it.
 /// </summary>
 /// <remarks>
@@ -29,7 +29,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 internal sealed class IdMissingRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.MetadataIdMissing;
+    public PdfValidationRuleId Id => PdfValidationRuleId.MetadataIdMissing;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Warning;

@@ -1,6 +1,6 @@
 ---
 title: Edit pages
-description: Turn, remove, reorder and insert pages of a document, save the edits as a full rewrite or an incremental update, and read what the removal of a page took with it.
+description: Turn, remove, reorder and insert pages of a document, save the edits as a full rewrite or an incremental update, extract pages into a new document, and read what each took with it.
 ---
 
 # Edit pages
@@ -80,6 +80,21 @@ document.Save("edited.pdf", new PdfSaveOptions { Mode = PdfSaveMode.Incremental 
 A page edit is a change no certification allows: the save of a certified document throws
 `PdfSignatureInvalidationException`, unless `AllowInvalidatingSignatures` is set, and the certification is then reported
 void. [Save a document](save-a-document.md) says more of signed documents.
+
+## Extract pages into a new document
+
+`Extract` writes the pages named, in that order, into a new document, and leaves the document as it is — its pending
+edits are what is copied:
+
+```csharp
+using var output = File.Create("chapter-2.pdf");
+var result = document.Pages.Extract(output, [(PdfPageIndex)4, (PdfPageIndex)5, (PdfPageIndex)6]);
+```
+
+Each page keeps what it inherited, and everything it leads to — content, fonts, images — is copied with its streams as they
+are encoded; a resource two pages share in equal copies is written once. The new document carries the pages and the
+document information, and nothing else of the catalog yet: the outline, the names, the form, the structure are left out,
+each named in `result.Report`, and a link to a page not extracted goes nowhere.
 
 ## When a tree cannot be edited in place
 

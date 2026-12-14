@@ -110,8 +110,8 @@ internal static class ValidationProfileRules
     public static ValidationProfile Create(string name, int version, IReadOnlyList<IValidationRule> rules)
     {
         ArgumentNullException.ThrowIfNull(rules);
-        var ids = new string[rules.Count];
-        var content = new List<string>();
+        var ids = new PdfValidationRuleId[rules.Count];
+        var content = new List<PdfValidationRuleId>();
         for (var index = 0; index < rules.Count; index++)
         {
             ids[index] = rules[index].Id;

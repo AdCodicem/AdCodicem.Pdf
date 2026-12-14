@@ -1,7 +1,7 @@
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.XRefEntryBroken"/>: each in-use entry of the file's index places its object where
+/// <see cref="PdfValidationRuleId.XRefEntryBroken"/>: each in-use entry of the file's index places its object where
 /// it is — at its offset, or in the object stream and at the index it gives, written there as an object stream can
 /// hold it.
 /// </summary>
@@ -10,18 +10,18 @@ namespace AdCodicem.Pdf.Validation.Rules;
 /// is found, if at all, by rebuilding the index, after which the reader cannot vouch that it reads what was written:
 /// an error (ADR 45); one an object stream holds written as a stream reads as null (#161). The entries probed are those
 /// the file's chain gave, as the reader first read them; a chain that gave none is
-/// <see cref="PdfValidationRuleIds.FileStartXRefWrong"/>'s or <see cref="PdfValidationRuleIds.FileStartXRefMissing"/>'s,
+/// <see cref="PdfValidationRuleId.FileStartXRefWrong"/>'s or <see cref="PdfValidationRuleId.FileStartXRefMissing"/>'s,
 /// and none of its entries is probed. Of an index the reader rebuilt, chain or none, the objects written as a stream that
 /// it places where the chain's index places nothing are judged too, and so are the objects the chain's index places
 /// soundly in an object stream that it lacks, or serves from an object stream that does not serve them, the finding saying
 /// why: no entry the reader read would say they are lost (#276, #349). An object one of the reader's guards left out of the index it rebuilt is unknown, not lost
-/// (<see cref="IO.ObjectPresence.Unindexed"/>), and its entry is not judged: <see cref="PdfValidationRuleIds.XRefCheckedInPart"/>
+/// (<see cref="IO.ObjectPresence.Unindexed"/>), and its entry is not judged: <see cref="PdfValidationRuleId.XRefCheckedInPart"/>
 /// says the index was checked in part.
 /// </remarks>
 internal sealed class EntryBrokenRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.XRefEntryBroken;
+    public PdfValidationRuleId Id => PdfValidationRuleId.XRefEntryBroken;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Error;

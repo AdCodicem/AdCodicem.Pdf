@@ -68,7 +68,7 @@ internal static class PageTreeRepair
 
             // A remedy an orphan's finding justifies attaches its page: its own, or the tree derived again where the index lost
             // part of it (#865).
-            if (remedy.Finding.RuleId == PdfValidationRuleIds.PageTreePageOrphaned && remedy.Object is { } orphan)
+            if (remedy.Finding.RuleId == PdfValidationRuleId.PageTreePageOrphaned && remedy.Object is { } orphan)
             {
                 (orphans ??= new HashSet<int>(SeededComparer.Instance)).Add(orphan.Number);
             }

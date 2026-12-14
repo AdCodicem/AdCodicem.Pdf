@@ -1,7 +1,7 @@
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.StreamDataLost"/>: reports each stream reachable from the trailer whose data does not decode whole.
+/// <see cref="PdfValidationRuleId.StreamDataLost"/>: reports each stream reachable from the trailer whose data does not decode whole.
 /// </summary>
 /// <remarks>
 /// A content rule (ADR 57): it decodes stream data, and <see cref="PdfValidatorOptions.IncludeContentRules"/> leaves it out.
@@ -10,7 +10,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 internal sealed class StreamDataLostRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.StreamDataLost;
+    public PdfValidationRuleId Id => PdfValidationRuleId.StreamDataLost;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Error;

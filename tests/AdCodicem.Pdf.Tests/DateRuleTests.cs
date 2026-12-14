@@ -113,7 +113,7 @@ public class DateRuleTests
         var report = Validate("<< /CreationDate (Fri, Jan 20, 1995) /ModDate (D:20261203) >>");
 
         var finding = report.Findings.Should().ContainSingle().Which;
-        finding.RuleId.Should().Be(PdfValidationRuleIds.MetadataDateMalformed);
+        finding.RuleId.Should().Be(PdfValidationRuleId.MetadataDateMalformed);
         finding.Severity.Should().Be(PdfValidationSeverity.Warning);
         finding.Location.Object.Should().Be(new PdfObjectId(4));
         finding.Message.Should().Be(
@@ -171,7 +171,7 @@ public class DateRuleTests
             .Replace("{row:3}\n", "{row:3}\n{row:4}\n", StringComparison.Ordinal)
             .Replace("endobj\nxref\n", "endobj\n4 0 obj\n<< /CreationDate (never) >>\nendobj\nxref\n", StringComparison.Ordinal));
 
-        SecurityRuleTests.Validate(file).Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.MetadataDateMalformed);
+        SecurityRuleTests.Validate(file).Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleId.MetadataDateMalformed);
     }
 
     [Theory]
@@ -196,14 +196,14 @@ public class DateRuleTests
             .Replace("endobj\nxref\n", "endobj\n4 0 obj\n<< /CreationDate " + date + " >>\nendobj\nxref\n", StringComparison.Ordinal)
             .Replace("startxref\n{xref:1}", "startxref\n0", StringComparison.Ordinal));
 
-        SecurityRuleTests.Validate(file).Findings.Any(finding => finding.RuleId == PdfValidationRuleIds.MetadataDateMalformed).Should().Be(judged);
+        SecurityRuleTests.Validate(file).Findings.Any(finding => finding.RuleId == PdfValidationRuleId.MetadataDateMalformed).Should().Be(judged);
     }
 
     [Fact]
     public void Without_a_rebuild_a_date_of_bytes_outside_printable_ascii_is_judged()
     {
         // Only a rebuild may have lost the trailer that gave /Encrypt: an index read whole says the document is unencrypted.
-        Validate("<< /CreationDate <8F2A41C3> >>").Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleIds.MetadataDateMalformed);
+        Validate("<< /CreationDate <8F2A41C3> >>").Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleId.MetadataDateMalformed);
     }
 
     [Fact]
@@ -217,7 +217,7 @@ public class DateRuleTests
             .Replace("endobj\nxref\n", "endobj\n4 0 obj\n<< /CreationDate (never) >>\nendobj\nxref\n", StringComparison.Ordinal)
             .Replace("startxref\n{xref:1}", "startxref\n0", StringComparison.Ordinal));
 
-        SecurityRuleTests.Validate(file).Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.MetadataDateMalformed);
+        SecurityRuleTests.Validate(file).Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleId.MetadataDateMalformed);
     }
 
     [Fact]
@@ -235,7 +235,7 @@ public class DateRuleTests
         var original = file.Table(5, rows, "/Size 5 /Root 1 0 R /Info 4 0 R /Encrypt 42");
         file.Table(5, rows, "/Size 5 /Root 1 0 R /Info 4 0 R /Prev " + original.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
-        SecurityRuleTests.Validate(file.Bytes).Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.MetadataDateMalformed);
+        SecurityRuleTests.Validate(file.Bytes).Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleId.MetadataDateMalformed);
     }
 
     [Fact]
@@ -245,7 +245,7 @@ public class DateRuleTests
         var file = PdfTemplate.Build(PdfTemplate.Sound.Replace(
             "/Resources << >> >>", "/Resources << >> /Annots [<< /Type /Annot /Subtype /TrapNet /Rect [0 0 1 1] /M (yesterday) >>] >>", StringComparison.Ordinal));
 
-        SecurityRuleTests.Validate(file).Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.MetadataDateMalformed);
+        SecurityRuleTests.Validate(file).Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleId.MetadataDateMalformed);
     }
 
     [Fact]
@@ -283,7 +283,7 @@ public class DateRuleTests
         body += "5 0 obj\n<< /Size 6 /W 8 0 R /Root 1 0 R /Encrypt << /Filter /Standard /V 1 /R 2 /O <00> /U <00> /P -4 >> /Length 4 >>\nstream\nAAAA\nendstream\nendobj\n"
             + "startxref\n" + at.ToString(CultureInfo.InvariantCulture) + "\n%%EOF\n";
 
-        SecurityRuleTests.Validate(Encoding.ASCII.GetBytes(body)).Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.MetadataDateMalformed);
+        SecurityRuleTests.Validate(Encoding.ASCII.GetBytes(body)).Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleId.MetadataDateMalformed);
     }
 
     [Fact]
@@ -299,7 +299,7 @@ public class DateRuleTests
         using var document = new PdfReader(new PdfReaderOptions { ThrowOnEncrypted = false }).Open(PdfTemplate.Build(template));
         document.Trailer.RemoveEntry(PdfName.Encrypt);
 
-        new PdfValidator().Validate(document).Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.MetadataDateMalformed);
+        new PdfValidator().Validate(document).Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleId.MetadataDateMalformed);
     }
 
     private static string Template(params string[] bodies)

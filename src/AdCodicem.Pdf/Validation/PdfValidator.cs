@@ -129,7 +129,7 @@ public sealed class PdfValidator : IPdfValidator
         var reader = document.Reader;
         var profile = Options.Profile;
         var context = new ValidationContext(document, Options.FindingCapacity);
-        var skipped = Options.IncludeContentRules ? (IReadOnlyList<string>)[] : profile.ContentRuleIds;
+        var skipped = Options.IncludeContentRules ? (IReadOnlyList<PdfValidationRuleId>)[] : profile.ContentRuleIds;
         var total = Options.IncludeContentRules ? profile.Rules.Count : profile.Rules.Count - profile.ContentRuleIds.Count;
         var done = 0;
         reader.Monitor.Start(PdfProgressStage.Validating, total);

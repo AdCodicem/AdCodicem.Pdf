@@ -3,7 +3,7 @@ using AdCodicem.Pdf.Documents;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.SignatureByteRangeMalformed"/>: a signature's <c>/ByteRange</c> is what ISO 32000
+/// <see cref="PdfValidationRuleId.SignatureByteRangeMalformed"/>: a signature's <c>/ByteRange</c> is what ISO 32000
 /// requires.
 /// </summary>
 /// <remarks>
@@ -22,7 +22,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 internal sealed class SignatureByteRangeMalformedRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.SignatureByteRangeMalformed;
+    public PdfValidationRuleId Id => PdfValidationRuleId.SignatureByteRangeMalformed;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Warning;

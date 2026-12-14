@@ -4,7 +4,7 @@ using AdCodicem.Pdf.IO.XRef;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.XRefHybridStreamWrong"/>: each hybrid file's table names through <c>/XRefStm</c> the
+/// <see cref="PdfValidationRuleId.XRefHybridStreamWrong"/>: each hybrid file's table names through <c>/XRefStm</c> the
 /// cross-reference stream of its revision.
 /// </summary>
 /// <remarks>
@@ -14,7 +14,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 /// or <c>startxref</c>, or what the table's own <c>/Prev</c> reaches too, leaves that stream unknown: what only it indexed is
 /// found, if at all, by rebuilding the index, after which the reader cannot vouch that it reads what was written — an error
 /// (ADR 45), as a section that cannot be found is (#156). So does one that names a classic table that cannot be read, whose
-/// own fault is <see cref="PdfValidationRuleIds.XRefSectionMalformed"/>'s, at each naming. What the table's own <c>/Prev</c>
+/// own fault is <see cref="PdfValidationRuleId.XRefSectionMalformed"/>'s, at each naming. What the table's own <c>/Prev</c>
 /// reaches too is said as the chain found it once it read on: the section it read, or what held no section it could read —
 /// or, where a limit cut what is there before the reading could tell, or the section count guard ended the chain there, as
 /// the limit hides it —, as what the <c>/Prev</c> names too where the two name one offset, or one section through the white
@@ -27,16 +27,16 @@ namespace AdCodicem.Pdf.Validation.Rules;
 /// reads it again: it is an older revision's under updates appended to the file, which a later revision's <c>/Prev</c>
 /// names (7.5.6), and the newer table's <c>/XRefStm</c> that the chain read it through first names no stream of its
 /// revision, found wrong as the reader reported it (#330). One that starts past that section is newer than it: the
-/// <c>/Prev</c> is at fault, <see cref="PdfValidationRuleIds.XRefChainLoop"/>'s. So is it where that section, a classic
+/// <c>/Prev</c> is at fault, <see cref="PdfValidationRuleId.XRefChainLoop"/>'s. So is it where that section, a classic
 /// table, gives the stream a row, free or in use where the stream's reading started: the stream is that table's own
 /// revision's, its stale <c>/Prev</c> looked past for the section it means,
-/// <see cref="PdfValidationRuleIds.XRefSectionShifted"/>'s or <see cref="PdfValidationRuleIds.XRefSectionNotFound"/>'s
+/// <see cref="PdfValidationRuleId.XRefSectionShifted"/>'s or <see cref="PdfValidationRuleId.XRefSectionNotFound"/>'s
 /// (#466).
 /// </remarks>
 internal sealed class HybridStreamWrongRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.XRefHybridStreamWrong;
+    public PdfValidationRuleId Id => PdfValidationRuleId.XRefHybridStreamWrong;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Error;

@@ -1,7 +1,7 @@
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.XRefGenerationMismatch"/>: each in-use entry gives the generation its object is
+/// <see cref="PdfValidationRuleId.XRefGenerationMismatch"/>: each in-use entry gives the generation its object is
 /// written with.
 /// </summary>
 /// <remarks>
@@ -13,7 +13,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 internal sealed class GenerationMismatchRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.XRefGenerationMismatch;
+    public PdfValidationRuleId Id => PdfValidationRuleId.XRefGenerationMismatch;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Warning;

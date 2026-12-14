@@ -86,7 +86,7 @@ public sealed class SignatureRuleTests
     public void Contents_that_are_no_hexadecimal_string_leave_a_gap_that_is_not_contents()
     {
         SignatureFindings(Validate(SignedFiles.WholeFile("(3082ABCD)"))).Should().ContainSingle()
-            .Which.RuleId.Should().Be(PdfValidationRuleIds.SignatureGapNotContents);
+            .Which.RuleId.Should().Be(PdfValidationRuleId.SignatureGapNotContents);
     }
 
     [Fact]
@@ -119,7 +119,7 @@ public sealed class SignatureRuleTests
         var first = SignedFiles.WholeFile();
         var updated = TestPdfBuilder.AppendIncrementalUpdate(first, 1, [(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>")]);
 
-        Validate(updated).Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.SignatureRevisionPartiallyCovered);
+        Validate(updated).Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleId.SignatureRevisionPartiallyCovered);
     }
 
     [Fact]
@@ -258,7 +258,7 @@ public sealed class SignatureRuleTests
         var report = Validate(file);
 
         var findings = SignatureFindings(report);
-        findings.Select(finding => finding.RuleId).Should().BeEquivalentTo([PdfValidationRuleIds.SignatureByteRangeMalformed, PdfValidationRuleIds.SignaturePermissionsMalformed]);
+        findings.Select(finding => finding.RuleId).Should().BeEquivalentTo([PdfValidationRuleId.SignatureByteRangeMalformed, PdfValidationRuleId.SignaturePermissionsMalformed]);
         findings.Should().OnlyContain(finding => finding.Location.Object == new PdfObjectId(5, 0) && finding.Location.Position > 0);
         Of(report, PdfValidationRuleIds.SignaturePermissionsMalformed).Message.Should().Contain("declares terms that cannot be read");
     }
@@ -297,7 +297,7 @@ public sealed class SignatureRuleTests
         var finding = Only(report, PdfValidationRuleIds.SignatureUnexplainedChange);
         finding.Severity.Should().Be(PdfValidationSeverity.Warning);
         finding.Message.Should().Be("The approval signature is followed by 2 change(s) no signing, filling in, annotating or archiving explains, the first object 3 0 R (Redefined): content a viewer shows and no signature covers.");
-        report.Findings.Should().NotContain(item => item.RuleId == PdfValidationRuleIds.SignatureForbiddenChange, "an approval alone forbids nothing");
+        report.Findings.Should().NotContain(item => item.RuleId == PdfValidationRuleId.SignatureForbiddenChange, "an approval alone forbids nothing");
     }
 
     [Fact]
@@ -305,7 +305,7 @@ public sealed class SignatureRuleTests
     {
         var bytes = SignedHistory.Update(SignedHistory.Signed("1"), $"7: {SignedHistory.Stream("BT (Forged) Tj ET")}");
 
-        SignatureFindings(Validate(bytes)).Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleIds.SignatureForbiddenChange);
+        SignatureFindings(Validate(bytes)).Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleId.SignatureForbiddenChange);
     }
 
     [Fact]
@@ -317,7 +317,7 @@ public sealed class SignatureRuleTests
         var report = new PdfValidator(new PdfValidatorOptions { IncludeContentRules = false }).Validate(document);
 
         SignatureFindings(report).Should().BeEmpty();
-        report.SkippedRuleIds.Should().Contain([PdfValidationRuleIds.SignatureForbiddenChange, PdfValidationRuleIds.SignatureUnexplainedChange]);
+        report.SkippedRuleIds.Should().Contain([PdfValidationRuleId.SignatureForbiddenChange, PdfValidationRuleId.SignatureUnexplainedChange]);
     }
 
     [Fact]
@@ -354,7 +354,7 @@ public sealed class SignatureRuleTests
 
         var report = new PdfValidator().Validate(document);
 
-        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.SignatureUnexplainedChange).Should().HaveCount(2);
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.SignatureUnexplainedChange).Should().HaveCount(2);
         var once = source.BytesRead;
         using var again = new CountingSource(updated);
         using var single = new PdfReader().Open(again, ownsSource: false);
@@ -395,7 +395,7 @@ public sealed class SignatureRuleTests
         var report = new PdfValidator().Validate(document);
 
         // The second signature closes another revision, which the bound leaves unclassified: one finding, the first's.
-        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.SignatureUnexplainedChange).Should().ContainSingle();
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.SignatureUnexplainedChange).Should().ContainSingle();
         var limit = document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.LimitSignatureClassification).Subject;
         limit.Message.Should().Be("The validation classifies the changes after 1 signed revision, the oldest it must compare; the change rules do not judge 1 signature closing later ones, from this one on in the field tree's order. Raise PdfReaderLimits.MaxSignatureClassifications to read past it.");
         limit.Position.Should().BePositive();
@@ -412,8 +412,8 @@ public sealed class SignatureRuleTests
 
         var report = new PdfValidator().Validate(document);
 
-        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.SignatureUnexplainedChange).Should().HaveCount(2);
-        report.Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.SignatureCheckedInPart);
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.SignatureUnexplainedChange).Should().HaveCount(2);
+        report.Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleId.SignatureCheckedInPart);
         document.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCode.LimitSignatureClassification);
     }
 
@@ -426,7 +426,7 @@ public sealed class SignatureRuleTests
 
         var report = new PdfValidator().Validate(document);
 
-        report.Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.SignatureCheckedInPart);
+        report.Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleId.SignatureCheckedInPart);
         document.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCode.LimitSignatureClassification);
     }
 
@@ -440,8 +440,8 @@ public sealed class SignatureRuleTests
 
         var report = new PdfValidator().Validate(document);
 
-        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.SignatureUnexplainedChange).Should().HaveCount(2);
-        report.Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.SignatureCheckedInPart);
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.SignatureUnexplainedChange).Should().HaveCount(2);
+        report.Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleId.SignatureCheckedInPart);
         document.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCode.LimitSignatureClassification);
     }
 
@@ -462,8 +462,8 @@ public sealed class SignatureRuleTests
 
         var report = new PdfValidator().Validate(document);
 
-        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.SignatureUnexplainedChange).Should().HaveCount(2, "both signatures of the first revision are judged from the kept classification");
-        report.Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.SignatureCheckedInPart);
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.SignatureUnexplainedChange).Should().HaveCount(2, "both signatures of the first revision are judged from the kept classification");
+        report.Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleId.SignatureCheckedInPart);
     }
 
     [Fact]
@@ -477,7 +477,7 @@ public sealed class SignatureRuleTests
 
         var report = new PdfValidator().Validate(document);
 
-        report.Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.SignatureForbiddenChange);
+        report.Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleId.SignatureForbiddenChange);
         Of(report, PdfValidationRuleIds.SignatureCheckedInPart).Message.Should().Be(
             "The change rules did not judge 1 signature whose changes they would have told by decoding past PdfReaderLimits.MaxContentCheckLength.");
         document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.LimitContentCheck);
@@ -504,7 +504,7 @@ public sealed class SignatureRuleTests
 
         var report = Validate(rewritten);
 
-        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.SignatureUnexplainedChange)
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.SignatureUnexplainedChange)
             .Select(finding => finding.Location.Object).Should().BeEquivalentTo([new PdfObjectId(5, 0), new PdfObjectId(21, 0)]);
     }
 
@@ -571,7 +571,7 @@ public sealed class SignatureRuleTests
         inPart.Location.Object.Should().Be(new PdfObjectId(5, 0), "the first signature the listing gives");
         inPart.Message.Should().Be(
             "The change rules did not judge 1 signature closing revisions past the 1 oldest they compared, as many as PdfReaderLimits.MaxSignatureClassifications lets them, nor 2 signatures whose changes they would have told by decoding past PdfReaderLimits.MaxContentCheckLength.");
-        report.Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.SignatureUnexplainedChange || finding.RuleId == PdfValidationRuleIds.SignatureForbiddenChange);
+        report.Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleId.SignatureUnexplainedChange || finding.RuleId == PdfValidationRuleId.SignatureForbiddenChange);
     }
 
     [Fact]
@@ -594,7 +594,7 @@ public sealed class SignatureRuleTests
 
         var report = new PdfValidator().Validate(document);
 
-        report.Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleIds.SignatureCheckedInPart);
+        report.Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleId.SignatureCheckedInPart);
     }
 
     [Fact]
@@ -613,7 +613,7 @@ public sealed class SignatureRuleTests
 
         var report = new PdfValidator().Validate(document);
 
-        report.Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleIds.SignatureCheckedInPart);
+        report.Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleId.SignatureCheckedInPart);
         document.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCode.LimitContentCheck).Should().ContainSingle();
     }
 
@@ -683,7 +683,7 @@ public sealed class SignatureRuleTests
 
         var report = Validate(rewritten);
 
-        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.SignatureUnexplainedChange)
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.SignatureUnexplainedChange)
             .Select(finding => finding.Location.Object).Should().Contain(new PdfObjectId(21, 0));
     }
 
@@ -731,7 +731,7 @@ public sealed class SignatureRuleTests
 
         var report = new PdfValidator().Validate(newest);
 
-        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.SignatureUnexplainedChange)
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.SignatureUnexplainedChange)
             .Select(finding => finding.Location.Object).Should().NotContain(new PdfObjectId(21, 0));
     }
 
@@ -815,7 +815,7 @@ public sealed class SignatureRuleTests
 
         var report = new PdfValidator().Validate(document);
 
-        report.Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleIds.SignatureForbiddenChange);
+        report.Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleId.SignatureForbiddenChange);
         using var fresh = new CountingSource(bytes);
         using var other = new PdfReader().Open(fresh, ownsSource: false);
         other.GetSignatures();
@@ -839,7 +839,7 @@ public sealed class SignatureRuleTests
 
         var report = new PdfValidator().Validate(document);
 
-        report.Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleIds.SignatureUnexplainedChange);
+        report.Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleId.SignatureUnexplainedChange);
         document.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCode.LimitSignatureClassification);
     }
 
@@ -987,13 +987,13 @@ public sealed class SignatureRuleTests
     }
 
     private static List<PdfValidationFinding> SignatureFindings(PdfValidationReport report) =>
-        [.. report.Findings.Where(finding => finding.RuleId.StartsWith("signature.", StringComparison.Ordinal))];
+        [.. report.Findings.Where(finding => finding.RuleId.Value.StartsWith("signature.", StringComparison.Ordinal))];
 
     /// <summary>The one finding of <paramref name="ruleId"/> in the report.</summary>
     private static PdfValidationFinding Of(PdfValidationReport report, string ruleId)
     {
-        report.Findings.Where(finding => finding.RuleId == ruleId).Should().ContainSingle($"one finding of {ruleId}, among: {string.Join("; ", report.Findings)}");
-        return report.Findings.First(finding => finding.RuleId == ruleId);
+        report.Findings.Where(finding => finding.RuleId.Value == ruleId).Should().ContainSingle($"one finding of {ruleId}, among: {string.Join("; ", report.Findings)}");
+        return report.Findings.First(finding => finding.RuleId.Value == ruleId);
     }
 
     /// <summary>The one signature finding of the report, of <paramref name="ruleId"/>.</summary>
@@ -1001,7 +1001,7 @@ public sealed class SignatureRuleTests
     {
         var findings = SignatureFindings(report);
         findings.Should().ContainSingle($"one signature finding, of {ruleId}, among: {string.Join("; ", report.Findings)}");
-        findings[0].RuleId.Should().Be(ruleId);
+        findings[0].RuleId.Should().Be(PdfValidationRuleId.Create(ruleId));
         return findings[0];
     }
 }

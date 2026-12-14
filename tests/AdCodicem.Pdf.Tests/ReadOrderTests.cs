@@ -439,7 +439,7 @@ public class ReadOrderTests
         document.Reader.IndexFullAt.Should().Be(orphans[15]);
         document.Reader.Structure.IndexFullAt.Should().Be(-1, "the index had room for every number as the document opened");
         new PdfValidator().Validate(document).Findings
-            .Where(finding => finding.RuleId == PdfValidationRuleIds.XRefCheckedInPart)
+            .Where(finding => finding.RuleId == PdfValidationRuleId.XRefCheckedInPart)
             .Select(finding => finding.Location.Position).Should().Equal(orphans[15]);
     }
 
@@ -471,7 +471,7 @@ public class ReadOrderTests
         document.WasRepaired.Should().BeTrue();
         document.Reader.CatalogFoundAs.Should().Be(30);
         document.Reader.Structure.CatalogFoundAs.Should().Be(20, "the reader took 20 as the document opened");
-        new PdfValidator().Validate(document).Findings.Single(finding => finding.RuleId == PdfValidationRuleIds.FileRootInvalid)
+        new PdfValidator().Validate(document).Findings.Single(finding => finding.RuleId == PdfValidationRuleId.FileRootInvalid)
             .Message.Should().Be(
                 "The trailer's /Root names object 1 0, which is a dictionary of /Type /Foo, not a document catalog. The reader took object 30, which is one, for the catalog.");
     }
@@ -502,7 +502,7 @@ public class ReadOrderTests
 
         document.WasRepaired.Should().BeTrue();
         document.GetObject(new PdfObjectId(1)).AsDictionary()!.GetName(PdfName.Type).Should().Be(PdfName.Get("Annot"));
-        new PdfValidator().Validate(document).Findings.Single(finding => finding.RuleId == PdfValidationRuleIds.FileRootInvalid)
+        new PdfValidator().Validate(document).Findings.Single(finding => finding.RuleId == PdfValidationRuleId.FileRootInvalid)
             .Message.Should().Be(
                 "The trailer's /Root names object 1 0, which the cross-reference chain read as a dictionary of /Type /Foo, not a document catalog. The reader took object 20, which is one, for the catalog.");
     }
@@ -534,7 +534,7 @@ public class ReadOrderTests
         document.WasRepaired.Should().BeTrue();
         document.Reader.CatalogFoundAs.Should().Be(0);
         document.Reader.Structure.CatalogFoundAs.Should().Be(20, "the reader took 20 as the document opened");
-        report.Findings.Single(finding => finding.RuleId == PdfValidationRuleIds.FileRootInvalid).Message.Should().Be(
+        report.Findings.Single(finding => finding.RuleId == PdfValidationRuleId.FileRootInvalid).Message.Should().Be(
             "The trailer's /Root names object 1 0, which is a dictionary of /Type /Foo, not a document catalog. The reader took object 20 for the catalog as the document opened, which the index it rebuilt since serves as no catalog; now no object the reader could read is a catalog.");
     }
 
@@ -562,11 +562,11 @@ public class ReadOrderTests
 
         document.Reader.CatalogFoundAs.Should().Be(20);
         document.Reader.IsCutAtLimit(20).Should().BeTrue();
-        new PdfValidator().Validate(document).Findings.Single(finding => finding.RuleId == PdfValidationRuleIds.FileRootInvalid).Message.Should().Be(
+        new PdfValidator().Validate(document).Findings.Single(finding => finding.RuleId == PdfValidationRuleId.FileRootInvalid).Message.Should().Be(
             "The trailer's /Root names object 1 0, which the cross-reference chain read as a dictionary of /Type /Foo, not a document catalog. The reader rebuilt the index, through which /Root leads to object 1, which is one.");
         document.Trailer.RemoveEntry(PdfName.Root);
 
-        new PdfValidator().Validate(document).Findings.Single(finding => finding.RuleId == PdfValidationRuleIds.FileRootInvalid).Message.Should().Be(
+        new PdfValidator().Validate(document).Findings.Single(finding => finding.RuleId == PdfValidationRuleId.FileRootInvalid).Message.Should().Be(
             "The trailer's /Root names object 1 0, which the cross-reference chain read as a dictionary of /Type /Foo, not a document catalog. No object the reader read whole is a catalog: one of the reader's limits cut some, which its report names.");
     }
 
@@ -599,7 +599,7 @@ public class ReadOrderTests
         read.Should().Throw<PdfLimitExceededException>();
         document.WasRepaired.Should().BeTrue();
         document.Reader.CatalogFoundAs.Should().Be(0);
-        new PdfValidator().Validate(document).Findings.Single(finding => finding.RuleId == PdfValidationRuleIds.FileRootInvalid).Message.Should().Be(
+        new PdfValidator().Validate(document).Findings.Single(finding => finding.RuleId == PdfValidationRuleId.FileRootInvalid).Message.Should().Be(
             "The trailer's /Root names object 1 0, which is a dictionary of /Type /Foo, not a document catalog. The reader took object 20 for the catalog as the document opened, which the index it rebuilt since serves as no catalog; now no object the reader read whole is a catalog: one of the reader's limits cut some, which its report names.");
     }
 
@@ -644,7 +644,7 @@ public class ReadOrderTests
 
         for (var validation = 0; validation < 2; validation++)
         {
-            new PdfValidator().Validate(document).Findings.Single(finding => finding.RuleId == PdfValidationRuleIds.FileRootInvalid).Message.Should().Be(
+            new PdfValidator().Validate(document).Findings.Single(finding => finding.RuleId == PdfValidationRuleId.FileRootInvalid).Message.Should().Be(
                 "The trailer's /Root names object 1 0, which is a dictionary of /Type /Foo, not a document catalog. No object the reader read whole is a catalog: one of the reader's limits cut some, which its report names.");
         }
     }
@@ -681,7 +681,7 @@ public class ReadOrderTests
         var report = new PdfValidator().Validate(document);
 
         document.WasRepaired.Should().BeTrue();
-        report.Findings.Single(finding => finding.RuleId == PdfValidationRuleIds.FileRootInvalid).Message.Should().Be(
+        report.Findings.Single(finding => finding.RuleId == PdfValidationRuleId.FileRootInvalid).Message.Should().Be(
             "The trailer's /Root names object 1 0, which is a dictionary of /Type /Foo, not a document catalog. " + found);
     }
 
@@ -723,7 +723,7 @@ public class ReadOrderTests
 
         document.WasRepaired.Should().BeTrue();
         document.Reader.CatalogFoundAs.Should().Be(0);
-        new PdfValidator().Validate(document).Findings.Single(finding => finding.RuleId == PdfValidationRuleIds.FileRootInvalid).Message.Should().Be(
+        new PdfValidator().Validate(document).Findings.Single(finding => finding.RuleId == PdfValidationRuleId.FileRootInvalid).Message.Should().Be(
             "The trailer's /Root names object 7 0, which is a dictionary of /Type /Outlines, not a document catalog. No object the reader could read is a catalog.");
     }
 
@@ -769,7 +769,7 @@ public class ReadOrderTests
 
         document.WasRepaired.Should().BeTrue();
         document.GetObject(new PdfObjectId(1)).Should().BeOfType<PdfDictionary>("the rebuilt index holds 1");
-        new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.FileRootInvalid)
+        new PdfValidator().Validate(document).Contains(PdfValidationRuleId.FileRootInvalid)
             .Should().BeFalse("whether the file held 1 was unknown as the document opened, and the trailer judged is that one's");
     }
 
@@ -1963,7 +1963,7 @@ public class ReadOrderTests
 
         document.WasRepaired.Should().BeTrue();
         var finding = report.Findings.Should().ContainSingle("the rules judge the row as the file wrote it").Which;
-        finding.RuleId.Should().Be(PdfValidationRuleIds.XRefEntryBroken);
+        finding.RuleId.Should().Be(PdfValidationRuleId.XRefEntryBroken);
         finding.Message.Should().Be(where == "outside the file"
             ? "The entry of object 4 gives offset 99999, outside the file."
             : string.Create(CultureInfo.InvariantCulture, $"The entry of object 4 gives offset {rows[4]}, where there is no object header, and the object is not within 512 bytes of it."));
@@ -2250,7 +2250,7 @@ public class ReadOrderTests
             .Which.LimitName.Should().Be(nameof(PdfReaderLimits.MaxIndexEntries));
 
         document.WasRepaired.Should().BeTrue();
-        validator.Validate(document).Contains(PdfValidationRuleIds.XRefCheckedInPart).Should().BeTrue();
+        validator.Validate(document).Contains(PdfValidationRuleId.XRefCheckedInPart).Should().BeTrue();
     }
 
     [Theory]
@@ -3595,7 +3595,7 @@ public class ReadOrderTests
         for (var validation = 0; validation < 3; validation++)
         {
             var findings = new PdfValidator().Validate(document).Findings
-                .Where(finding => finding.RuleId == PdfValidationRuleIds.ObjectEndObjMissing).ToList();
+                .Where(finding => finding.RuleId == PdfValidationRuleId.ObjectEndObjMissing).ToList();
 
             document.GetObject(new PdfObjectId(7)).AsText().Should().Be("later");
 
@@ -3646,7 +3646,7 @@ public class ReadOrderTests
         for (var validation = 0; validation < 3; validation++)
         {
             new PdfValidator().Validate(document).Findings
-                .Where(finding => finding.RuleId == PdfValidationRuleIds.ObjectEndObjMissing)
+                .Where(finding => finding.RuleId == PdfValidationRuleId.ObjectEndObjMissing)
                 .Should().BeEmpty("the chain's 6, which lacks its endobj, is no definition the reader serves");
         }
 

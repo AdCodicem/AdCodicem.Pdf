@@ -21,7 +21,7 @@ namespace AdCodicem.Pdf.Validation;
 /// of <see cref="PdfDiagnosticCode.FilterFailed"/> is data lost or decoded to what may be wrong; a repair of it, a
 /// checksum that disagrees with whole data, or a filter no reader decodes, data malformed; a <c>limit.*</c> report, or a
 /// value of the chain a guard cut, a decoding the reader stopped. The filters' parameters are the
-/// <see cref="PdfValidationRuleIds.StreamDecodeParmsMismatch"/> rule's, which reads them without decoding, and an
+/// <see cref="PdfValidationRuleId.StreamDecodeParmsMismatch"/> rule's, which reads them without decoding, and an
 /// abbreviated filter name is read as the filter it names, as every reader does: neither is judged here.
 /// </para>
 /// <para>

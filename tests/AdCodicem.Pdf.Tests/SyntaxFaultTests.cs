@@ -32,7 +32,7 @@ public class SyntaxFaultTests
         report.Position.Should().Be(PdfTemplate.OffsetOf(file, Header) + Header.Length);
         report.Message.Should().Be($"The file ended inside {what}.");
         new PdfValidator().Validate(document).Findings.Should().ContainSingle()
-            .Which.RuleId.Should().Be(PdfValidationRuleIds.ObjectEndObjMissing);
+            .Which.RuleId.Should().Be(PdfValidationRuleId.ObjectEndObjMissing);
     }
 
     [Theory]
@@ -167,7 +167,7 @@ public class SyntaxFaultTests
         report.Message.Should().Be($"An object header ended the object inside {what}.");
         document.Reader.IsEndObjMissing(4, out _).Should().BeTrue();
         new PdfValidator().Validate(document).Findings.Should().ContainSingle()
-            .Which.RuleId.Should().Be(PdfValidationRuleIds.ObjectEndObjMissing);
+            .Which.RuleId.Should().Be(PdfValidationRuleId.ObjectEndObjMissing);
     }
 
     [Fact]
@@ -304,7 +304,7 @@ public class SyntaxFaultTests
 
         document.Trailer.ContainsKey(PdfName.Info).Should().BeFalse();
         document.Trailer.ContainsKey(PdfName.Type).Should().BeFalse();
-        new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.ObjectReferenceMissing).Should().BeFalse();
+        new PdfValidator().Validate(document).Contains(PdfValidationRuleId.ObjectReferenceMissing).Should().BeFalse();
 
         // A trailer is no object: the report said the header ended "the object" at the trailer's <<.
         document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.SyntaxTruncatedObject)
@@ -413,7 +413,7 @@ public class SyntaxFaultTests
 
         document.Diagnostics.Should().Contain(entry => entry.Code == PdfDiagnosticCode.LimitObject);
         document.Reader.IsEndObjMissing(4, out _).Should().BeFalse();
-        new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.ObjectEndObjMissing).Should().BeFalse();
+        new PdfValidator().Validate(document).Contains(PdfValidationRuleId.ObjectEndObjMissing).Should().BeFalse();
     }
 
     [Theory]
@@ -443,7 +443,7 @@ public class SyntaxFaultTests
 
         document.Diagnostics.Should().Contain(entry => entry.Code == PdfDiagnosticCode.LimitObject);
         document.Reader.IsEndObjMissing(4, out _).Should().BeFalse();
-        new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.ObjectEndObjMissing).Should().BeFalse();
+        new PdfValidator().Validate(document).Contains(PdfValidationRuleId.ObjectEndObjMissing).Should().BeFalse();
     }
 
     [Theory]
@@ -609,7 +609,7 @@ public class SyntaxFaultTests
         var report = new PdfValidator().Validate(document);
 
         document.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.Create(code));
-        report.Findings.Should().ContainSingle().Which.RuleId.Should().Be(PdfValidationRuleIds.FileTrailerMalformed);
+        report.Findings.Should().ContainSingle().Which.RuleId.Should().Be(PdfValidationRuleId.FileTrailerMalformed);
     }
 
     [Theory]
@@ -638,7 +638,7 @@ public class SyntaxFaultTests
         var report = new PdfValidator().Validate(document);
 
         document.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.SyntaxKeyRepeated);
-        report.Findings.Should().ContainSingle().Which.RuleId.Should().Be(PdfValidationRuleIds.FileTrailerMalformed);
+        report.Findings.Should().ContainSingle().Which.RuleId.Should().Be(PdfValidationRuleId.FileTrailerMalformed);
     }
 
     [Fact]
@@ -747,7 +747,7 @@ public class SyntaxFaultTests
         document.WasRepaired.Should().BeTrue();
         document.Diagnostics.Should().ContainSingle(entry => entry.Code.Value.StartsWith("syntax.", StringComparison.Ordinal))
             .Which.Position.Should().Be(PdfTemplate.OffsetOf(file, ") >>"));
-        report.Findings.Select(finding => finding.RuleId).Should().Contain(PdfValidationRuleIds.FileTrailerMalformed);
+        report.Findings.Select(finding => finding.RuleId).Should().Contain(PdfValidationRuleId.FileTrailerMalformed);
     }
 
     [Theory]

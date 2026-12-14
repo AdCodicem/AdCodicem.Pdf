@@ -81,7 +81,7 @@ public sealed partial class CorpusRepairTests
             {
                 var because = $"{entry.Name} repaired ({repairer.Options.Mode}) still has {error}";
 
-                if (error.RuleId == PdfValidationRuleIds.StreamDataLost)
+                if (error.RuleId == PdfValidationRuleId.StreamDataLost)
                 {
                     // A stream's data the damage took: a repair mends the structure and never rewrites content (ADR 62), so the
                     // data stays lost, and the report records the loss.
@@ -89,7 +89,7 @@ public sealed partial class CorpusRepairTests
                     continue;
                 }
 
-                if (error.RuleId == PdfValidationRuleIds.SignatureForbiddenChange)
+                if (error.RuleId == PdfValidationRuleId.SignatureForbiddenChange)
                 {
                     // A change a certification forbids, which the repair wrote only as a caller that insists (ApplyGuarded):
                     // the report names the signature it invalidated.
@@ -292,7 +292,7 @@ public sealed partial class CorpusRepairTests
             using var document = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(input);
             var plan = repairer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken);
             plan.LeftAlone.Should().Contain(
-                exclusion => exclusion.Finding.RuleId == PdfValidationRuleIds.FileRootInvalid && exclusion.Reason == PdfRepairExclusionReason.NotRestorable,
+                exclusion => exclusion.Finding.RuleId == PdfValidationRuleId.FileRootInvalid && exclusion.Reason == PdfRepairExclusionReason.NotRestorable,
                 $"{entry.Name}: there is no catalog to adopt");
 
             if (repairer.Options.Mode == PdfRepairMode.Rebuild)
@@ -378,7 +378,7 @@ public sealed partial class CorpusRepairTests
     }
 
     private static bool NeedsRepair(CorpusDocument document) =>
-        document.Expect.Findings.Any(rule => RemedyCatalog.TryGetRemedy(rule, out var kind, out _) && kind != PdfRepairRemedyKind.ReattachPage);
+        document.Expect.Findings.Any(rule => RemedyCatalog.TryGetRemedy(PdfValidationRuleId.Create(rule), out var kind, out _) && kind != PdfRepairRemedyKind.ReattachPage);
 
     /// <summary>A signed document is repaired conservatively only: a rebuild is refused, as the threat to its signature asks.</summary>
     private static PdfRepairer[] RepairersFor(CorpusDocument document) => IsSigned(document) ? [Conservative] : [Rebuild, Conservative];

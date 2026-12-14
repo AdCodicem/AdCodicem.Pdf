@@ -26,6 +26,65 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Result.** `build` 9 minutes, `timing` 9.5 (its tests 7), on the pull request's last run; the longest job is now
   `Integration tests`, some 12.
 
+## 2026-12-13 — M06: the catalog of a merge, assembled by merges ([#886])
+
+- **Done.** The structure slices 4 to 10 carry their catalog keys through, agreed with their threads before any of them
+  wrote its own: `CatalogAssembly` assembles the output's catalog from `CatalogMerge`s, one per family of keys of the
+  milestone's table, built for one write (`CatalogAssembly.Table(AssemblySettings)`, empty until the slices land).
+- **Phases.** `Analyze` for every part before a page is copied, every part open (renaming tables, numbers reserved ahead);
+  then, part by part, `Prepare` once its copier is built and `Collect` once its pages are copied, its copier still open;
+  `Write` once, after the last part. A part is a `CatalogSource` — index, reported part, base, document, catalog, pages,
+  first page in the output — and a `CatalogPart` adds its copier and buffer; `CatalogOutput` holds the writer, the tree,
+  the catalog and `/Names` being built, the settings and the report.
+- **Carrying.** `PdfObjectCopier.Carry(value, buffer, shared)` gives a part's value as the output holds it: references
+  mapped (written by the time it returns), direct containers rebuilt with a stack of their own, a reference to nothing
+  left out of a dictionary and null elsewhere, a direct stream an object of its own; in the shared context an object
+  with a structural key is written once for the whole output.
+- **Reported.** A key no merge owns is left out and reported as before; a `/Names` dictionary is reported key by key
+  (`/Names /JavaScript`), since slices 4, 7 and 8 each carry some of its trees.
+- **Held.** `CatalogAssemblyTests`: the phases' order and what each part says; a value carried holds only references to
+  the output (pages copied and not, missing objects, the catalog, nested arrays and dictionaries, a direct stream); the
+  shared context writes an equal object once across parts; every key and `/Names` key no merge owns is reported.
+
+## 2026-12-13 — M06 slice 3: pages copied into a new document ([#882])
+
+- **Done.** `PdfPageCollection.Extract(output, indexes, options, progress, token)` writes the pages named into a new
+  document and returns a `PdfSaveResult` whose `Report` names what was left out. The internal `PageAssemblyWriter` takes
+  several parts — a document and its pages — and is what the assembly service (slice 11) grows from.
+- **Shape.** Numbers are reserved ahead: catalog, a balanced page tree (`BalancedPageTree`, 32 kids a node, levels from
+  the top), then the pages, so a link to a later page needs no second pass. Each part is copied a page at a time through
+  its own `PdfObjectCopier` (`IPdfReferenceMap`): a remap table, a queue instead of recursion, streams through the save's
+  `StreamCopy`. A page takes what it inherited as entries of its own; `/Parent` and a page's `/B` are never followed; a
+  reference to a page goes through the page map or to nothing (`assembly.page-reference-dropped`), one to a node or the
+  catalog to nothing; a kid the file lacks is a blank Letter page (`assembly.blank-page-written`).
+- **Deduplication.** What a page's `/Resources` and an annotation's `/AP` reach is mapped in a shared context and looked
+  up by `StructuralKeys`: SHA-256 of the canonical form (types exact, names sorted, `/Length` left out, references by key),
+  color profiles keyed on decoded bytes when they decode, cycles and anything carrying `/StructParent(s)` by identity.
+  The first occurrence keeps its number. A stream is read twice at most: hashed, then copied.
+- **Decided here.** Extraction is a document's operation on itself (no service); copying pages into an open document
+  waits for slice 11, which shares the copier. The output's version is the highest the parts need, the caller's raised
+  to it and reported.
+- **Held.** `PageCopyTests` (cycles, self-reference, missing objects, 10,000 nested arrays, lying `/Length`, fonts equal
+  through two numbers and differing by one byte, `/StructParents`, content never shared, profiles under two encodings),
+  `CorpusPageCopyTests` (every document halved and joined back; the three reports merged in under half their bytes,
+  each font program once), `PageCopyRefereeTests` (qpdf `--check` and pdftotext over the 172 committed documents, judged
+  in one container run so the integration step stays inside its 15 minutes).
+
+## 2026-12-13 — Validation rule identifiers as value objects ([#904], ADR 65)
+
+- **Done, last of #904.** `PdfValidationRuleId` replaces the string a finding, a profile and a report carry:
+  `PdfValidationFinding.RuleId` and its constructor, `ValidationProfile.RuleIds` and `ContentRuleIds`,
+  `PdfValidationReport.Contains`, `SkippedRuleIds` and the constructor a caller's test builds a report with. The 85 rules
+  are its named values, which carry the documentation; `PdfValidationRuleIds` stays as internal constants, held to the
+  named values by `StableCodeTests`. An identifier takes a code's shape, `StableCode` checking it.
+- **Wire unchanged.** The validation report's JSON, the repair plan's and `adpdf`'s output write the identifier's value,
+  as before; the remedy catalog and the repair's accounting switch on the constants.
+- **Tests.** About 1,100 uses moved, by the same compiler-driven script and the same temporary `Should()` guard. A
+  collection's `BeEquivalentTo`, generic over what it expects, compiles against strings where the guard cannot see:
+  seven such assertions, and the corpus test of the rules each document reports, now compare rule identifiers, or their
+  values, by type. The guard is not committed. `ValidationRuleIdTests` and the corpus tests read the named values. The
+  rules of a profile the library did not make are refused whatever its rule set holds, a test now says so.
+
 ## 2026-12-13 — Diagnostic and operation codes as value objects ([#904], ADR 65)
 
 - **Done, as the maintainer chose.** `PdfDiagnosticCode` and `PdfOperationCode` replace the strings: a diagnostic, a limit
@@ -4883,7 +4942,9 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#893]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/893
 [#892]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/892
 [#881]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/881
+[#882]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/882
 [#903]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/903
+[#886]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/886
 [#887]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/887
 [#890]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/890
 [#897]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/897

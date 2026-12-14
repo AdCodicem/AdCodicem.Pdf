@@ -3,19 +3,19 @@ using System.Globalization;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.StreamEndStreamMissing"/>: the data of every stream the document reads is followed by
+/// <see cref="PdfValidationRuleId.StreamEndStreamMissing"/>: the data of every stream the document reads is followed by
 /// <c>endstream</c>: those reachable from the trailer, the object streams its index uses, and its cross-reference streams.
 /// </summary>
 /// <remarks>
 /// A stream whose <c>endstream</c> is missing, but whose declared length its object's <c>endobj</c> follows: the reader took
 /// that length, which the file confirms, and reads the stream as it was meant — a warning (ADR 45). Where nothing confirms
-/// the length, <see cref="PdfValidationRuleIds.StreamEndUnconfirmed"/> reports the stream instead. One finding per stream,
+/// the length, <see cref="PdfValidationRuleId.StreamEndUnconfirmed"/> reports the stream instead. One finding per stream,
 /// at its object and where its data starts; the rule reads no stream data (<see cref="StreamLengthJudge"/>).
 /// </remarks>
 internal sealed class StreamEndStreamMissingRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.StreamEndStreamMissing;
+    public PdfValidationRuleId Id => PdfValidationRuleId.StreamEndStreamMissing;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Warning;

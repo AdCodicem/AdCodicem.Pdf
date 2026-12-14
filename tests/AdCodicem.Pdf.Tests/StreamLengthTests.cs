@@ -136,7 +136,7 @@ public class StreamLengthTests
 
         // The object ends with its own endobj.
         document.Reader.IsEndObjMissing(StreamNumber, out _).Should().BeFalse();
-        new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.ObjectEndObjMissing).Should().BeFalse();
+        new PdfValidator().Validate(document).Contains(PdfValidationRuleId.ObjectEndObjMissing).Should().BeFalse();
     }
 
     [Fact]
@@ -2150,7 +2150,7 @@ public class StreamLengthTests
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().Data.Length.Should().Be(data.Length);
 
         document.Reader.IsEndObjMissing(StreamNumber, out _).Should().Be(missing);
-        new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.ObjectEndObjMissing).Should().Be(missing);
+        new PdfValidator().Validate(document).Contains(PdfValidationRuleId.ObjectEndObjMissing).Should().Be(missing);
     }
 
     [Theory]
@@ -2194,7 +2194,7 @@ public class StreamLengthTests
         document.Reader.TryGetStreamLengthFault(StreamNumber, out var fault).Should().BeTrue();
         fault.EndStream.Should().Be(EndStreamState.Found);
         document.Reader.IsEndObjMissing(StreamNumber, out _).Should().Be(missing);
-        new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.ObjectEndObjMissing).Should().Be(missing);
+        new PdfValidator().Validate(document).Contains(PdfValidationRuleId.ObjectEndObjMissing).Should().Be(missing);
     }
 
     [Theory]

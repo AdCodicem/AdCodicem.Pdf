@@ -376,7 +376,7 @@ public class DocumentReaderTests
         new PdfValidator().Validate(document).Findings.Where(finding => finding.Location.Object is not null)
             .Select(finding => (finding.Location.Object, finding.RuleId, finding.Message)).Should().Equal((
                 new PdfObjectId(2),
-                PdfValidationRuleIds.XRefEntryUnconfirmed,
+                PdfValidationRuleId.XRefEntryUnconfirmed,
                 string.Create(CultureInfo.InvariantCulture, $"The entry of object 2 gives offset 1, where the object's header is glued to the digits before it, which the reader cannot tell from an offset that cuts another header's number; the reader takes another definition of the object, {two - 1} bytes after it, at offset {two}, which the entries next to it do not confirm.")));
     }
 
@@ -839,7 +839,7 @@ public class DocumentReaderTests
         document.WasRepaired.Should().BeFalse();
         document.Diagnostics.Should().Contain(report => report.Code == PdfDiagnosticCode.XRefOffsetAdjusted && report.Position == headers[4]);
         new PdfValidator().Validate(document).Findings.Where(finding => finding.Location.Object == new PdfObjectId(4))
-            .Select(finding => finding.RuleId).Should().Equal(ruleId);
+            .Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleId.Create(ruleId));
     }
 
     [Theory]
@@ -864,7 +864,7 @@ public class DocumentReaderTests
         document.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal((PdfDiagnosticCode.XRefOffsetAdjusted, four));
         new PdfValidator().Validate(document).Findings.Where(finding => finding.Location.Object == new PdfObjectId(4))
             .Select(finding => (finding.RuleId, finding.Message)).Should().Equal((
-                PdfValidationRuleIds.XRefEntryShifted,
+                PdfValidationRuleId.XRefEntryShifted,
                 string.Create(CultureInfo.InvariantCulture, $"The entry of object 4 gives offset {row}, {said}; the object starts {row - four} bytes before it, at offset {four}.")));
         (source.ShortReads > 0).Should().Be(given is not null);
     }
@@ -3572,7 +3572,7 @@ public class DocumentReaderTests
         document.WasRepaired.Should().BeFalse();
         document.Reader.Index.Count.Should().Be(8 + padding);
         document.Reader.Structure.Sections.Should().ContainSingle().Which.Incomplete.Should().BeFalse();
-        new PdfValidator().Validate(document).Findings.Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleIds.XRefEntryTypeReserved);
+        new PdfValidator().Validate(document).Findings.Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleId.XRefEntryTypeReserved);
     }
 
     [Fact]
@@ -3591,7 +3591,7 @@ public class DocumentReaderTests
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCode.XRefEntryReserved);
         twin.Diagnostics.Should().BeEmpty();
         document.Reader.Index.Count.Should().Be(twin.Reader.Index.Count);
-        new PdfValidator().Validate(document).Findings.Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleIds.XRefEntryTypeReserved);
+        new PdfValidator().Validate(document).Findings.Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleId.XRefEntryTypeReserved);
     }
 
     [Fact]
@@ -3612,7 +3612,7 @@ public class DocumentReaderTests
         section.ReservedRow.Should().Be("the row for object 4 gives it type 3");
         document.GetObject(new PdfObjectId(3)).AsDictionary().IsOfType(PdfName.Page).Should().BeTrue();
         document.WasRepaired.Should().BeTrue();
-        new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.XRefSectionMalformed).Should().BeTrue();
+        new PdfValidator().Validate(document).Contains(PdfValidationRuleId.XRefSectionMalformed).Should().BeTrue();
     }
 
     [Fact]
@@ -4450,7 +4450,7 @@ public class DocumentReaderTests
         document.WasRepaired.Should().BeFalse();
         document.Reader.Structure.Sections.Should().HaveCount(2).And.OnlyContain(section => !section.Incomplete);
         document.GetObject(new PdfObjectId(8)).Should().BeOfType<PdfString>().Which.ToText().Should().Be("new");
-        new PdfValidator().Validate(document).Findings.Select(finding => finding.RuleId).Should().Equal(found);
+        new PdfValidator().Validate(document).Findings.Select(finding => finding.RuleId.Value).Should().Equal(found);
     }
 
     [Fact]
@@ -7554,7 +7554,7 @@ public class DocumentReaderTests
         document.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCode.TrailerRootRecovered).Should().ContainSingle()
             .Which.Message.Should().EndWith("the catalog was found as object 1.");
         document.Trailer.GetRaw(PdfName.Root).Should().BeOfType<PdfReference>().Which.Id.Should().Be(new PdfObjectId(1));
-        new PdfValidator().Validate(document).Findings.Single(finding => finding.RuleId == PdfValidationRuleIds.FileRootInvalid)
+        new PdfValidator().Validate(document).Findings.Single(finding => finding.RuleId == PdfValidationRuleId.FileRootInvalid)
             .Message.Should().EndWith("The reader took object 1, which is one, for the catalog.");
     }
 }

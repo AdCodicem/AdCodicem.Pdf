@@ -1,6 +1,7 @@
 using System.Reflection;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Validation;
 using AdCodicem.ValueObjects;
 using AwesomeAssertions;
 using Xunit;
@@ -8,8 +9,8 @@ using Xunit;
 namespace AdCodicem.Pdf.Tests;
 
 /// <summary>
-/// The diagnostic and operation codes as value objects (ADR 65): the shape a code takes, the named values the library
-/// reports, and the internal constants a switch and a test attribute take in their place.
+/// The diagnostic codes, operation codes and validation rule identifiers as value objects (ADR 65): the shape a code takes,
+/// the named values the library reports, and the internal constants a switch and a test attribute take in their place.
 /// </summary>
 public sealed class StableCodeTests
 {
@@ -52,10 +53,11 @@ public sealed class StableCodeTests
         [
             .. PdfDiagnosticCode.KnownValues.Select(code => code.Value),
             .. PdfOperationCode.KnownValues.Select(code => code.Value),
+            .. PdfValidationRuleId.KnownValues.Select(id => id.Value),
         ];
 
         codes.Should().OnlyContain(code => code.Contains('.') && StableCode.IsWellFormed(code));
-        codes.Should().OnlyHaveUniqueItems("a code names one thing, and an operation's codes are disjoint from the reader's");
+        codes.Should().OnlyHaveUniqueItems("a code names one thing: an operation's codes and a rule's identifiers are disjoint from the reader's codes");
         PdfOperationCode.KnownValues.Should().OnlyContain(code => code.Value.StartsWith("assembly.", StringComparison.Ordinal));
     }
 
@@ -71,6 +73,41 @@ public sealed class StableCodeTests
     {
         Named(typeof(PdfOperationCode)).Should().Equal(Constants(typeof(PdfOperationCodes)));
         PdfOperationCode.KnownValues.Should().HaveCount(Constants(typeof(PdfOperationCodes)).Count);
+    }
+
+    [Fact]
+    public void The_named_rule_identifiers_are_the_internal_constants()
+    {
+        Named(typeof(PdfValidationRuleId)).Should().Equal(Constants(typeof(PdfValidationRuleIds)));
+        PdfValidationRuleId.KnownValues.Should().HaveCount(Constants(typeof(PdfValidationRuleIds)).Count);
+    }
+
+    [Theory]
+    [MemberData(nameof(WellFormed))]
+    public void A_rule_identifier_takes_the_shape_of_a_code(string value)
+    {
+        PdfValidationRuleId.Create(value).Value.Should().Be(value);
+    }
+
+    [Theory]
+    [MemberData(nameof(Malformed))]
+    public void A_rule_identifier_of_another_shape_is_refused(string value)
+    {
+        FluentActions.Invoking(() => PdfValidationRuleId.Create(value)).Should().Throw<ValueObjectException>();
+        PdfValidationRuleId.TryCreate(value, out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public void An_empty_rule_identifier_is_refused()
+    {
+        FluentActions.Invoking(() => PdfValidationRuleId.Create(string.Empty)).Should().Throw<ValueObjectException>();
+    }
+
+    [Fact]
+    public void Rule_identifiers_compare_ordinally_by_their_value()
+    {
+        PdfValidationRuleId.Create("file.eof-missing").Should().Be(PdfValidationRuleId.FileEofMissing);
+        PdfValidationRuleId.FileEofMissing.ToString().Should().Be("file.eof-missing");
     }
 
     [Fact]

@@ -56,7 +56,7 @@ public class CrossReferenceRuleTests
         finding.Location.Position.Should().Be(table);
         finding.Message.Should().Be(
             $"The cross-reference table at offset {table} cannot be read: the row for object 2, at offset {PdfTemplate.OffsetOf(file, "0000000abc")}, is not an offset, a generation and n or f.");
-        report.Contains(PdfValidationRuleIds.XRefEntryBroken).Should().BeFalse("no entry of an index the chain never gave is probed");
+        report.Contains(PdfValidationRuleId.XRefEntryBroken).Should().BeFalse("no entry of an index the chain never gave is probed");
     }
 
     [Theory]
@@ -92,7 +92,7 @@ public class CrossReferenceRuleTests
         // int.MaxValue to a negative object number, and, with a count as large as a long, past what a long holds.
         var file = PdfTemplate.SoundWith("{row:3}\n", "{row:3}\n" + header + "\n{row:3}\n{row:3}\n");
 
-        var findings = Validate(file).Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefSectionMalformed).ToList();
+        var findings = Validate(file).Findings.Where(finding => finding.RuleId == PdfValidationRuleId.XRefSectionMalformed).ToList();
 
         if (malformed)
         {
@@ -149,7 +149,7 @@ public class CrossReferenceRuleTests
         var template = PdfTemplate.Sound.Replace("3 0 obj", header, StringComparison.Ordinal);
         var file = PdfTemplate.Build(row.EndsWith('f') ? template.Replace("{free}", row, StringComparison.Ordinal) : template.Replace("{row:3}", row, StringComparison.Ordinal));
 
-        Validate(file).Findings.Where(finding => finding.RuleId.StartsWith("xref.", StringComparison.Ordinal)).Should().BeEmpty();
+        Validate(file).Findings.Where(finding => finding.RuleId.Value.StartsWith("xref.", StringComparison.Ordinal)).Should().BeEmpty();
     }
 
     [Theory]
@@ -260,7 +260,7 @@ public class CrossReferenceRuleTests
         // past an image filter, are not followed, as decoding does not resolve them.
         using var document = new PdfReader().Open(Replace(XRefStreamFile(), "/Size 6 /W [1 4 2]", layout));
 
-        new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.XRefSectionMalformed).Should().BeFalse();
+        new PdfValidator().Validate(document).Contains(PdfValidationRuleId.XRefSectionMalformed).Should().BeFalse();
         document.WasRepaired.Should().Be(repaired);
     }
 
@@ -274,7 +274,7 @@ public class CrossReferenceRuleTests
         var layout = "/Size 6 /W [1 4 2] /Filter [" + string.Concat(Enumerable.Repeat("/Crypt ", 64)) + "1 0 R]";
         using var document = new PdfReader().Open(Replace(XRefStreamFile(), "/Size 6 /W [1 4 2]", layout));
 
-        new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.XRefSectionMalformed).Should().BeFalse();
+        new PdfValidator().Validate(document).Contains(PdfValidationRuleId.XRefSectionMalformed).Should().BeFalse();
         document.Diagnostics.Select(d => d.Code).Should().Equal(PdfDiagnosticCode.LimitFilterChain, PdfDiagnosticCode.XRefRebuilt);
     }
 
@@ -317,7 +317,7 @@ public class CrossReferenceRuleTests
         }
 
         var finding = report.Findings.Should().ContainSingle().Which;
-        finding.RuleId.Should().Be(PdfValidationRuleIds.XRefSubsectionMissing);
+        finding.RuleId.Should().Be(PdfValidationRuleId.XRefSubsectionMissing);
         finding.Severity.Should().Be(PdfValidationSeverity.Warning);
         finding.Location.Position.Should().Be(update);
         finding.Message.Should().Be(string.Create(
@@ -430,7 +430,7 @@ public class CrossReferenceRuleTests
         }
 
         var finding = report.Findings.Should().ContainSingle().Which;
-        finding.RuleId.Should().Be(PdfValidationRuleIds.XRefEntryWidthWrong);
+        finding.RuleId.Should().Be(PdfValidationRuleId.XRefEntryWidthWrong);
         finding.Severity.Should().Be(PdfValidationSeverity.Warning);
         finding.Location.Position.Should().Be(table);
         finding.Message.Should().Be(string.Create(
@@ -515,7 +515,7 @@ public class CrossReferenceRuleTests
         var report = new PdfValidator().Validate(document);
 
         document.Reader.Structure.Sections.Should().ContainSingle().Which.CutByLimit.Should().BeTrue();
-        report.Findings.Select(finding => finding.RuleId).Contains(PdfValidationRuleIds.XRefEntryWidthWrong).Should().Be(judged);
+        report.Findings.Select(finding => finding.RuleId).Contains(PdfValidationRuleId.XRefEntryWidthWrong).Should().Be(judged);
     }
 
     [Theory]
@@ -579,7 +579,7 @@ public class CrossReferenceRuleTests
 
         var finding = new PdfValidator().Validate(document).Findings.Should().ContainSingle().Which;
 
-        finding.RuleId.Should().Be(PdfValidationRuleIds.FileTrailerMissing);
+        finding.RuleId.Should().Be(PdfValidationRuleId.FileTrailerMissing);
         finding.Severity.Should().Be(PdfValidationSeverity.Error);
         finding.Location.Position.Should().Be(file.Length);
         finding.Message.Should().Be(string.Create(
@@ -600,7 +600,7 @@ public class CrossReferenceRuleTests
 
         var finding = Validate(file).Findings.Should().ContainSingle().Which;
 
-        finding.RuleId.Should().Be(PdfValidationRuleIds.XRefSectionMalformed);
+        finding.RuleId.Should().Be(PdfValidationRuleId.XRefSectionMalformed);
         finding.Location.Position.Should().Be(table);
         finding.Message.Should().Be(string.Create(
             CultureInfo.InvariantCulture,
@@ -660,7 +660,7 @@ public class CrossReferenceRuleTests
         var report = new PdfValidator().Validate(document);
 
         var finding = report.Findings.Should().ContainSingle().Which;
-        finding.RuleId.Should().Be(PdfValidationRuleIds.XRefCheckedInPart);
+        finding.RuleId.Should().Be(PdfValidationRuleId.XRefCheckedInPart);
         finding.Severity.Should().Be(PdfValidationSeverity.Information);
         finding.Message.Should().Be(
             $"One of the reader's limits stopped it reading the cross-reference section at offset {PdfTemplate.OffsetOf(file, "xref\n")} whole: what lies past the limit was not checked.");
@@ -701,7 +701,7 @@ public class CrossReferenceRuleTests
         {
             document.Diagnostics.Should().BeEmpty();
             document.GetObject(new PdfObjectId(3)).AsDictionary().Required().IsOfType(PdfName.Page).Should().BeTrue();
-            new PdfValidator().Validate(document).Findings.Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleIds.XRefOffsetImprecise);
+            new PdfValidator().Validate(document).Findings.Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleId.XRefOffsetImprecise);
             return;
         }
 
@@ -819,7 +819,7 @@ public class CrossReferenceRuleTests
 
         var report = Validate(file);
 
-        report.Findings.Should().ContainSingle(finding => finding.RuleId != PdfValidationRuleIds.FileHeaderOffset);
+        report.Findings.Should().ContainSingle(finding => finding.RuleId != PdfValidationRuleId.FileHeaderOffset);
         var finding = Single(report, PdfValidationRuleIds.XRefSectionMalformed);
         finding.Location.Position.Should().Be(malformed);
         finding.Message.Should().Be(
@@ -839,7 +839,7 @@ public class CrossReferenceRuleTests
         var report = Validate(file);
 
         var finding = report.Findings.Should().ContainSingle().Which;
-        finding.RuleId.Should().Be(PdfValidationRuleIds.XRefSectionNotFound);
+        finding.RuleId.Should().Be(PdfValidationRuleId.XRefSectionNotFound);
         finding.Location.Position.Should().Be(four);
         finding.Message.Should().Be(
             $"The cross-reference section /XRefStm names at offset {four} is not there, nor within 512 bytes of it: the offset holds object 4, which is not a cross-reference stream.");
@@ -856,7 +856,7 @@ public class CrossReferenceRuleTests
 
         var finding = Validate(file).Findings.Should().ContainSingle().Which;
 
-        finding.RuleId.Should().Be(PdfValidationRuleIds.XRefSectionNotFound);
+        finding.RuleId.Should().Be(PdfValidationRuleId.XRefSectionNotFound);
         finding.Message.Should().Be(
             $"The cross-reference section /Prev names at offset {named} is not there, nor within 512 bytes of it: the offset holds neither the xref keyword nor an object.");
     }
@@ -872,7 +872,7 @@ public class CrossReferenceRuleTests
 
         var finding = Validate(file).Findings.Should().ContainSingle().Which;
 
-        finding.RuleId.Should().Be(PdfValidationRuleIds.XRefSectionShifted);
+        finding.RuleId.Should().Be(PdfValidationRuleId.XRefSectionShifted);
         finding.Message.Should().Be($"The cross-reference section /Prev names at offset {named} starts 115 bytes before it, at offset {original}.");
     }
 
@@ -899,7 +899,7 @@ public class CrossReferenceRuleTests
         Validate(sound).Findings.Should().BeEmpty();
         var finding = Validate(file).Findings.Should().ContainSingle().Which;
 
-        finding.RuleId.Should().Be(PdfValidationRuleIds.XRefSectionMalformed);
+        finding.RuleId.Should().Be(PdfValidationRuleId.XRefSectionMalformed);
         finding.Location.Position.Should().Be(older);
         finding.Message.Should().Be($"The cross-reference stream at offset {older} cannot be read: {fault}.");
     }
@@ -918,7 +918,7 @@ public class CrossReferenceRuleTests
 
         var finding = Validate(file).Findings.Should().ContainSingle().Which;
 
-        finding.RuleId.Should().Be(PdfValidationRuleIds.XRefSectionMalformed);
+        finding.RuleId.Should().Be(PdfValidationRuleId.XRefSectionMalformed);
         finding.Location.Position.Should().Be(second);
     }
 
@@ -935,8 +935,8 @@ public class CrossReferenceRuleTests
         var whole = Validate(sound);
         var report = Validate(file);
 
-        whole.Findings.Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleIds.XRefEntryShifted);
-        report.Findings.Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleIds.XRefSectionMalformed, PdfValidationRuleIds.XRefEntryShifted);
+        whole.Findings.Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleId.XRefEntryShifted);
+        report.Findings.Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleId.XRefSectionMalformed, PdfValidationRuleId.XRefEntryShifted);
         var malformed = report.Findings[0];
         malformed.Severity.Should().Be(PdfValidationSeverity.Error);
         malformed.Location.Position.Should().Be(stream);
@@ -967,8 +967,8 @@ public class CrossReferenceRuleTests
 
         if (wrong is null)
         {
-            report.Contains(PdfValidationRuleIds.FileTrailerValueWrong).Should().BeFalse();
-            whole.Contains(PdfValidationRuleIds.FileTrailerValueWrong).Should().BeFalse();
+            report.Contains(PdfValidationRuleId.FileTrailerValueWrong).Should().BeFalse();
+            whole.Contains(PdfValidationRuleId.FileTrailerValueWrong).Should().BeFalse();
             Single(report, PdfValidationRuleIds.XRefSectionNotFound).Message.Should().Be(Single(whole, PdfValidationRuleIds.XRefSectionNotFound).Message);
             return;
         }
@@ -1004,8 +1004,8 @@ public class CrossReferenceRuleTests
         var whole = Validate(sound);
         var report = Validate(file);
 
-        whole.Findings.Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleIds.FileSizeWrong, PdfValidationRuleIds.XRefEntryShifted);
-        report.Findings.Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleIds.XRefSectionMalformed, PdfValidationRuleIds.XRefEntryShifted);
+        whole.Findings.Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleId.FileSizeWrong, PdfValidationRuleId.XRefEntryShifted);
+        report.Findings.Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleId.XRefSectionMalformed, PdfValidationRuleId.XRefEntryShifted);
         var malformed = report.Findings[0];
         malformed.Severity.Should().Be(PdfValidationSeverity.Error);
         malformed.Location.Position.Should().Be(middle);
@@ -1066,7 +1066,7 @@ public class CrossReferenceRuleTests
 
         var finding = Validate(file).Findings.Should().ContainSingle().Which;
 
-        finding.RuleId.Should().Be(PdfValidationRuleIds.XRefSectionNotFound);
+        finding.RuleId.Should().Be(PdfValidationRuleId.XRefSectionNotFound);
         finding.Message.Should().Be(
             $"The cross-reference section /Prev names at offset {at} is not there, nor within 512 bytes of it: the offset holds object 6, which is not a cross-reference stream.");
     }
@@ -1083,9 +1083,9 @@ public class CrossReferenceRuleTests
         var (file, at) = NearbyFiles.StartxrefNamingAnObject(six);
         var keyword = PdfTemplate.OffsetOf(file, "startxref");
 
-        var finding = Validate(file).Findings.Should().ContainSingle(finding => finding.RuleId.StartsWith("xref.", StringComparison.Ordinal) || finding.RuleId.StartsWith("file.", StringComparison.Ordinal)).Which;
+        var finding = Validate(file).Findings.Should().ContainSingle(finding => finding.RuleId.Value.StartsWith("xref.", StringComparison.Ordinal) || finding.RuleId.Value.StartsWith("file.", StringComparison.Ordinal)).Which;
 
-        finding.RuleId.Should().Be(PdfValidationRuleIds.FileStartXRefWrong);
+        finding.RuleId.Should().Be(PdfValidationRuleId.FileStartXRefWrong);
         finding.Location.Position.Should().Be(keyword);
         finding.Message.Should().Be($"startxref gives offset {at}, which holds object 6, which is not a cross-reference stream.");
     }
@@ -1107,7 +1107,7 @@ public class CrossReferenceRuleTests
 
         var report = Validate(file);
 
-        report.Findings.Select(finding => finding.RuleId).Should().BeEquivalentTo([PdfValidationRuleIds.XRefSectionMalformed, PdfValidationRuleIds.XRefSectionShifted]);
+        report.Findings.Select(finding => finding.RuleId).Should().BeEquivalentTo([PdfValidationRuleId.XRefSectionMalformed, PdfValidationRuleId.XRefSectionShifted]);
         Single(report, PdfValidationRuleIds.XRefSectionMalformed).Location.Position.Should().Be(second);
         Single(report, PdfValidationRuleIds.XRefSectionShifted).Message.Should().Be(
             $"The cross-reference section /Prev names at offset {second - 7} starts 7 bytes after it, at offset {second}.");
@@ -1128,8 +1128,8 @@ public class CrossReferenceRuleTests
 
         var report = Validate(file);
 
-        report.Findings.Select(finding => finding.RuleId).Should().Contain(PdfValidationRuleIds.XRefSectionShifted)
-            .And.NotContain([PdfValidationRuleIds.XRefSectionMalformed, PdfValidationRuleIds.XRefHybridStreamWrong]);
+        report.Findings.Select(finding => finding.RuleId).Should().Contain(PdfValidationRuleId.XRefSectionShifted)
+            .And.NotContain([PdfValidationRuleId.XRefSectionMalformed, PdfValidationRuleId.XRefHybridStreamWrong]);
     }
 
     [Theory]
@@ -1147,8 +1147,8 @@ public class CrossReferenceRuleTests
 
         var report = Validate(NearbyFiles.UpdateAfterAStrayLine(line).File);
 
-        report.Findings.Select(finding => finding.RuleId).Should().Contain(PdfValidationRuleIds.XRefSectionShifted)
-            .And.NotContain(PdfValidationRuleIds.XRefSectionMalformed);
+        report.Findings.Select(finding => finding.RuleId).Should().Contain(PdfValidationRuleId.XRefSectionShifted)
+            .And.NotContain(PdfValidationRuleId.XRefSectionMalformed);
     }
 
     [Theory]
@@ -1166,8 +1166,8 @@ public class CrossReferenceRuleTests
 
         var report = Validate(file);
 
-        report.Findings.Select(finding => finding.RuleId).Should().Contain(PdfValidationRuleIds.XRefSectionShifted)
-            .And.NotContain([PdfValidationRuleIds.XRefSectionMalformed, PdfValidationRuleIds.XRefHybridStreamWrong]);
+        report.Findings.Select(finding => finding.RuleId).Should().Contain(PdfValidationRuleId.XRefSectionShifted)
+            .And.NotContain([PdfValidationRuleId.XRefSectionMalformed, PdfValidationRuleId.XRefHybridStreamWrong]);
     }
 
     [Theory]
@@ -1185,7 +1185,7 @@ public class CrossReferenceRuleTests
         var report = Validate(file);
 
         Single(report, PdfValidationRuleIds.XRefSectionMalformed).Location.Position.Should().Be(table);
-        var wrong = report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefHybridStreamWrong).ToList();
+        var wrong = report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.XRefHybridStreamWrong).ToList();
         wrong.Select(finding => finding.Location.Position).Should().Equal(twice ? [update, first] : [update]);
         wrong[0].Message.Should().Be(
             $"The /XRefStm of the cross-reference table at offset {update} names offset {table}, a cross-reference table, which cannot be read, where ISO 32000-1 names the cross-reference stream of the table's revision (Table 19): what only that stream indexes is lost.");
@@ -1227,7 +1227,7 @@ public class CrossReferenceRuleTests
         wrong.Location.Position.Should().Be(update);
         wrong.Message.Should().Be(
             $"The /XRefStm of the cross-reference table at offset {update} names offset {table}, {what}, where ISO 32000-1 names the cross-reference stream of the table's revision (Table 19): what only that stream indexes is lost.");
-        report.Contains(PdfValidationRuleIds.XRefCheckedInPart).Should().Be(guarded);
+        report.Contains(PdfValidationRuleId.XRefCheckedInPart).Should().Be(guarded);
     }
 
     [Theory]
@@ -1336,7 +1336,7 @@ public class CrossReferenceRuleTests
 
         var finding = Validate(file).Findings.Should().ContainSingle().Which;
 
-        finding.RuleId.Should().Be(PdfValidationRuleIds.XRefSectionNotFound);
+        finding.RuleId.Should().Be(PdfValidationRuleId.XRefSectionNotFound);
         finding.Location.Position.Should().Be(named);
     }
 
@@ -1349,7 +1349,7 @@ public class CrossReferenceRuleTests
 
         var report = Validate(file);
 
-        report.Findings.Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleIds.XRefSectionShifted, PdfValidationRuleIds.XRefChainLoop);
+        report.Findings.Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleId.XRefSectionShifted, PdfValidationRuleId.XRefChainLoop);
         Single(report, PdfValidationRuleIds.XRefChainLoop).Message.Should().Be(
             $"The /Prev of the cross-reference section at offset {original} names offset {original}, a section the chain has already read: the chain loops.");
     }
@@ -1386,7 +1386,7 @@ public class CrossReferenceRuleTests
         var report = Validate(file);
 
         var finding = report.Findings.Should().ContainSingle().Which;
-        finding.RuleId.Should().Be(PdfValidationRuleIds.XRefSectionShifted);
+        finding.RuleId.Should().Be(PdfValidationRuleId.XRefSectionShifted);
         finding.Severity.Should().Be(PdfValidationSeverity.Warning);
         finding.Location.Position.Should().Be(table);
         finding.Message.Should().Be($"The cross-reference section /Prev names at offset {table + error} starts {distance}, at offset {table}.");
@@ -1401,7 +1401,7 @@ public class CrossReferenceRuleTests
 
         var finding = Validate(file).Findings.Should().ContainSingle().Which;
 
-        finding.RuleId.Should().Be(PdfValidationRuleIds.XRefOffsetImprecise);
+        finding.RuleId.Should().Be(PdfValidationRuleId.XRefOffsetImprecise);
         finding.Message.Should().EndWith($"/Prev gives offset {table - 1}, 1 byte before the xref keyword.");
     }
 
@@ -1418,7 +1418,7 @@ public class CrossReferenceRuleTests
         var update = PdfTemplate.OffsetOf(file, "\nxref\n", 2) + 1;
         finding.Message.Should().Be($"The /Prev of the cross-reference section at offset {update} names offset {update}, a section the chain has already read: the chain loops.");
         document.Catalog.Should().NotBeNull("what only the lost section indexed is found by rebuilding the index, as for a missing section");
-        report.Contains(PdfValidationRuleIds.FileRootInvalid).Should().BeFalse("the catalog /Root names is found, where the file put it");
+        report.Contains(PdfValidationRuleId.FileRootInvalid).Should().BeFalse("the catalog /Root names is found, where the file put it");
     }
 
     [Theory]
@@ -1447,8 +1447,8 @@ public class CrossReferenceRuleTests
         var guarded = new PdfValidator().Validate(document);
 
         Single(guarded, rule).Should().Be(Single(whole, rule));
-        guarded.Contains(PdfValidationRuleIds.XRefCheckedInPart).Should().BeTrue();
-        guarded.Findings.Where(finding => finding.RuleId != PdfValidationRuleIds.XRefCheckedInPart).Should().Equal(whole.Findings);
+        guarded.Contains(PdfValidationRuleId.XRefCheckedInPart).Should().BeTrue();
+        guarded.Findings.Where(finding => finding.RuleId != PdfValidationRuleId.XRefCheckedInPart).Should().Equal(whole.Findings);
     }
 
     [Theory]
@@ -1474,7 +1474,7 @@ public class CrossReferenceRuleTests
         var guarded = new PdfValidator().Validate(document);
 
         Single(guarded, rule).Should().Be(Single(whole, rule));
-        guarded.Findings.Where(finding => finding.RuleId != PdfValidationRuleIds.XRefCheckedInPart).Should().Equal(whole.Findings);
+        guarded.Findings.Where(finding => finding.RuleId != PdfValidationRuleId.XRefCheckedInPart).Should().Equal(whole.Findings);
     }
 
     [Theory]
@@ -1499,7 +1499,7 @@ public class CrossReferenceRuleTests
         var guarded = new PdfValidator().Validate(document);
 
         Single(guarded, rule).Should().Be(Single(whole, rule));
-        guarded.Findings.Where(finding => finding.RuleId != PdfValidationRuleIds.XRefCheckedInPart).Should().Equal(whole.Findings);
+        guarded.Findings.Where(finding => finding.RuleId != PdfValidationRuleId.XRefCheckedInPart).Should().Equal(whole.Findings);
     }
 
     [Theory]
@@ -1546,7 +1546,7 @@ public class CrossReferenceRuleTests
 
         Single(guarded, rule).Should().Be(Single(new PdfValidator().Validate(whole), rule));
         Single(guarded, rule).Severity.Should().Be(PdfValidationSeverity.Error);
-        guarded.Contains(PdfValidationRuleIds.XRefCheckedInPart).Should().BeTrue();
+        guarded.Contains(PdfValidationRuleId.XRefCheckedInPart).Should().BeTrue();
     }
 
     [Theory]
@@ -1588,7 +1588,7 @@ public class CrossReferenceRuleTests
         finding.Severity.Should().Be(read.Severity);
         finding.Location.Should().Be(read.Location);
         finding.Message.Should().Be(words.Length == 0 ? read.Message : read.Message.Replace("a section the chain has already read", words, StringComparison.Ordinal));
-        guarded.Contains(PdfValidationRuleIds.XRefCheckedInPart).Should().BeTrue();
+        guarded.Contains(PdfValidationRuleId.XRefCheckedInPart).Should().BeTrue();
     }
 
     [Fact]
@@ -1728,7 +1728,7 @@ public class CrossReferenceRuleTests
 
         document.Reader.Structure.LoopOffset.Should().Be(loop);
         Single(report, PdfValidationRuleIds.XRefChainLoop).Location.Position.Should().Be(update);
-        report.Contains(PdfValidationRuleIds.FileSizeWrong).Should().BeFalse(string.Join("; ", report.Findings));
+        report.Contains(PdfValidationRuleId.FileSizeWrong).Should().BeFalse(string.Join("; ", report.Findings));
     }
 
     [Fact]
@@ -1786,7 +1786,7 @@ public class CrossReferenceRuleTests
         var report = Validate(file);
 
         var finding = report.Findings.Should().ContainSingle().Which;
-        finding.RuleId.Should().Be(PdfValidationRuleIds.XRefHybridStreamWrong);
+        finding.RuleId.Should().Be(PdfValidationRuleId.XRefHybridStreamWrong);
         finding.Severity.Should().Be(PdfValidationSeverity.Error);
         finding.Location.Position.Should().Be(naming);
         finding.Message.Should().Be(string.Create(
@@ -1818,7 +1818,7 @@ public class CrossReferenceRuleTests
         // A writer that copies /XRefStm into the next trailer names one stream from two tables: each names a stream, and the
         // file breaks no rule (#156).
         Validate(HybridFiles.SharedStream(olderSize: 7).File).Findings.Should().BeEmpty();
-        Validate(HybridFiles.SharedStreamNamedShort().File).Contains(PdfValidationRuleIds.XRefHybridStreamWrong).Should().BeFalse(
+        Validate(HybridFiles.SharedStreamNamedShort().File).Contains(PdfValidationRuleId.XRefHybridStreamWrong).Should().BeFalse(
             "a copy naming the white space before the stream's header still names the stream, an imprecise offset only");
     }
 
@@ -1850,7 +1850,7 @@ public class CrossReferenceRuleTests
         var sections = between == 1
             ? Invariant($"the cross-reference table at offset {tables[0]}, which the chain read between the two")
             : Invariant($"the {between} sections the chain read between the two, from the cross-reference table at offset {tables[0]} on");
-        findings.Should().Equal((PdfValidationRuleIds.XRefHybridStreamStale, PdfValidationSeverity.Warning, (long?)newest, Invariant(
+        findings.Should().Equal((PdfValidationRuleId.XRefHybridStreamStale, PdfValidationSeverity.Warning, (long?)newest, Invariant(
             $"The /XRefStm of the cross-reference table at offset {newest} names the cross-reference stream at offset {stream}, which the older table at offset {older} names too: read with the newer table, the stream's rows stand over those of {sections}, and an object both give reads as the stream gives it.")));
     }
 
@@ -1874,8 +1874,8 @@ public class CrossReferenceRuleTests
 
         var findings = FindingsOf(document);
 
-        findings.Select(finding => finding.RuleId).Should().Contain(PdfValidationRuleIds.XRefCheckedInPart);
-        findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefHybridStreamStale).Select(finding => finding.Position)
+        findings.Select(finding => finding.RuleId).Should().Contain(PdfValidationRuleId.XRefCheckedInPart);
+        findings.Where(finding => finding.RuleId == PdfValidationRuleId.XRefHybridStreamStale).Select(finding => finding.Position)
             .Should().Equal(stale ? [newest] : Array.Empty<long?>());
     }
 
@@ -1908,7 +1908,7 @@ public class CrossReferenceRuleTests
         using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
         var stale = new PdfValidator().Validate(document).Findings
-            .Where(finding => finding.RuleId == PdfValidationRuleIds.XRefHybridStreamStale)
+            .Where(finding => finding.RuleId == PdfValidationRuleId.XRefHybridStreamStale)
             .Select(finding => (finding.Severity, finding.Location.Position, finding.Message));
 
         if (shape == "its stream cannot be decoded")
@@ -1938,7 +1938,7 @@ public class CrossReferenceRuleTests
         var (file, _, stream, older, tables, newest) = HybridFiles.CopyingAnXRefStmPastUpdates(2, shape: "the newest update's table faulted");
         using var document = new PdfReader().Open(file);
 
-        new PdfValidator().Validate(document).Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefHybridStreamStale)
+        new PdfValidator().Validate(document).Findings.Where(finding => finding.RuleId == PdfValidationRuleId.XRefHybridStreamStale)
             .Select(finding => (finding.Location.Position, finding.Message)).Should().Equal(((long?)newest, Invariant(
                 $"The /XRefStm of the cross-reference table at offset {newest} names the cross-reference stream at offset {stream}, which the older table at offset {older} names too: read with the newer table, the stream's rows stand over those of the cross-reference table at offset {tables[1]}, which the chain read between the two, and an object both give reads as the stream gives it.")));
     }
@@ -1957,9 +1957,9 @@ public class CrossReferenceRuleTests
         using var document = new PdfReader().Open(file);
 
         document.GetObject(new PdfObjectId(6)).Should().BeOfType<PdfString>().Which.ToText().Should().Be("old six");
-        FindingsOf(document).Where(finding => finding.RuleId == PdfValidationRuleIds.XRefHybridStreamStale)
+        FindingsOf(document).Where(finding => finding.RuleId == PdfValidationRuleId.XRefHybridStreamStale)
             .Select(finding => (finding.RuleId, finding.Severity, finding.Position, finding.Message)).Should().Equal(
-            (PdfValidationRuleIds.XRefHybridStreamStale, PdfValidationSeverity.Warning, (long?)newest, Invariant(
+            (PdfValidationRuleId.XRefHybridStreamStale, PdfValidationSeverity.Warning, (long?)newest, Invariant(
                 $"The /XRefStm of the cross-reference table at offset {newest} names the cross-reference stream at offset {stream}, which the older table at offset {older} names too: read with the newer table, the stream's rows stand over those of the cross-reference table at offset {between}, which the chain read between the two, and an object both give reads as the stream gives it.")));
     }
 
@@ -1989,8 +1989,8 @@ public class CrossReferenceRuleTests
         var findings = FindingsOf(document);
 
         findings.Where(finding => finding.Severity == PdfValidationSeverity.Error).Select(finding => (finding.RuleId, finding.Position))
-            .Should().Equal((PdfValidationRuleIds.XRefHybridStreamWrong, newest));
-        findings.Select(finding => finding.RuleId).Should().NotContain(PdfValidationRuleIds.XRefHybridStreamStale);
+            .Should().Equal((PdfValidationRuleId.XRefHybridStreamWrong, newest));
+        findings.Select(finding => finding.RuleId).Should().NotContain(PdfValidationRuleId.XRefHybridStreamStale);
     }
 
     [Theory]
@@ -2025,8 +2025,8 @@ public class CrossReferenceRuleTests
 
         errors.Select(finding => (finding.RuleId, finding.Position)).Should().Equal(
             [
-                .. newest ? [(PdfValidationRuleIds.XRefHybridStreamWrong, (long?)last)] : Array.Empty<(string, long?)>(),
-                .. shape == 3 ? [] : new[] { (PdfValidationRuleIds.XRefHybridStreamWrong, (long?)table) },
+                .. newest ? [(PdfValidationRuleId.XRefHybridStreamWrong, (long?)last)] : Array.Empty<(PdfValidationRuleId, long?)>(),
+                .. shape == 3 ? [] : new[] { (PdfValidationRuleId.XRefHybridStreamWrong, (long?)table) },
             ]);
 
         if (newest)
@@ -2062,7 +2062,7 @@ public class CrossReferenceRuleTests
             document.Diagnostics.Count(diagnostic => diagnostic.Code.Value == code).Should().Be(1);
         }
 
-        FindingsOf(document).Where(finding => finding.RuleId == ruleId).Select(finding => finding.Position).Should().Equal(stream);
+        FindingsOf(document).Where(finding => finding.RuleId.Value == ruleId).Select(finding => finding.Position).Should().Equal(stream);
     }
 
     [Theory]
@@ -2082,7 +2082,7 @@ public class CrossReferenceRuleTests
         using var document = new PdfReader().Open(file);
 
         document.Reader.Structure.LoopOffset.Should().Be(stream + tablePrevFrom);
-        var imprecise = FindingsOf(document).Where(finding => finding.RuleId == PdfValidationRuleIds.XRefOffsetImprecise).Select(finding => finding.Message);
+        var imprecise = FindingsOf(document).Where(finding => finding.RuleId == PdfValidationRuleId.XRefOffsetImprecise).Select(finding => finding.Message);
         imprecise.Should().Equal(shortBy == 0
             ? []
             : [Invariant($"An offset names the white space before what it designates rather than its first byte: /Prev gives offset {stream + streamPrevFrom}, {shortBy} byte before the header of the cross-reference stream.")]);
@@ -2098,7 +2098,7 @@ public class CrossReferenceRuleTests
         // an imprecise offset, 1 byte short, not the 2 bytes to where that reading started (#332).
         var (file, _, stream, _, _) = HybridFiles.NamingAnOlderRevisionsStream(2, 0, newest: true, xrefStmFrom: -1, newestXRefStmFrom: 1);
 
-        Validate(file).Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefOffsetImprecise).Select(finding => finding.Message)
+        Validate(file).Findings.Where(finding => finding.RuleId == PdfValidationRuleId.XRefOffsetImprecise).Select(finding => finding.Message)
             .Should().Equal(Invariant(
                 $"An offset names the white space before what it designates rather than its first byte: /XRefStm gives offset {stream - 1}, 1 byte before the header of the cross-reference stream."));
     }
@@ -2147,7 +2147,7 @@ public class CrossReferenceRuleTests
         var (file, _, stream, _, _) = HybridFiles.NamingAStreamFromTwoPlaces(-1, 0, middle: true, header, newestFrom);
 
         Validate(file).Findings.Select(finding => (finding.RuleId, finding.Location.Position, finding.Message)).Should().Equal(
-            (PdfValidationRuleIds.XRefOffsetImprecise, (long?)(stream - 1), Invariant(
+            (PdfValidationRuleId.XRefOffsetImprecise, (long?)(stream - 1), Invariant(
                 $"An offset names the white space before what it designates rather than its first byte: /XRefStm gives offset {stream - 1}, 1 byte before the header of the cross-reference stream.")));
     }
 
@@ -2161,7 +2161,7 @@ public class CrossReferenceRuleTests
         var (file, _, _, _) = HybridFiles.NamingTheUpdatesStreamAtOrInsideItsNumber(
             -10, "the oldest table", catalogInStream: false, prevFrom: -11, four: "(four)\n\n\n\n");
 
-        Validate(file).Findings.Select(finding => finding.RuleId).Should().NotContain(PdfValidationRuleIds.XRefOffsetImprecise);
+        Validate(file).Findings.Select(finding => finding.RuleId).Should().NotContain(PdfValidationRuleId.XRefOffsetImprecise);
     }
 
     [Theory]
@@ -2175,7 +2175,7 @@ public class CrossReferenceRuleTests
         // reading started (#468).
         var (file, _, stream, _, _) = HybridFiles.NamingAStreamFromTwoPlaces(-1, 0, middle: true, header, newestFrom);
 
-        Validate(file).Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefOffsetImprecise)
+        Validate(file).Findings.Where(finding => finding.RuleId == PdfValidationRuleId.XRefOffsetImprecise)
             .Select(finding => (finding.Location.Position, finding.Message)).Should().Equal(
             ((long?)(stream - 1), Invariant(
                 $"An offset names the white space before what it designates rather than its first byte: /XRefStm gives offset {stream - 1}, 1 byte before the header of the cross-reference stream.")));
@@ -2192,7 +2192,7 @@ public class CrossReferenceRuleTests
         // the 64 bytes the rule looks at: it is not counted imprecise, though it falls 1 byte short of the header (#475).
         var (file, stream, _) = HybridFiles.NamingAStreamReadAgainFromALongRunOfSigns(signs, into);
 
-        Validate(file).Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefOffsetImprecise)
+        Validate(file).Findings.Where(finding => finding.RuleId == PdfValidationRuleId.XRefOffsetImprecise)
             .Select(finding => finding.Location.Position).Should().NotContain(stream - 1);
     }
 
@@ -2214,7 +2214,7 @@ public class CrossReferenceRuleTests
             source.CutAt((int)stream);
         }
 
-        new PdfValidator().Validate(document).Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefOffsetImprecise)
+        new PdfValidator().Validate(document).Findings.Where(finding => finding.RuleId == PdfValidationRuleId.XRefOffsetImprecise)
             .Select(finding => finding.Location.Position).Contains(stream - 1).Should().Be(!cut);
     }
 
@@ -2238,8 +2238,8 @@ public class CrossReferenceRuleTests
         Validate(file).Findings.Where(finding => finding.Severity == PdfValidationSeverity.Error)
             .Select(finding => (finding.RuleId, finding.Location.Position)).Should().Equal(
                 [
-                    .. filter.Length > 0 ? [(PdfValidationRuleIds.XRefSectionMalformed, (long?)stream)] : Array.Empty<(string, long?)>(),
-                    (PdfValidationRuleIds.XRefHybridStreamWrong, newest),
+                    .. filter.Length > 0 ? [(PdfValidationRuleId.XRefSectionMalformed, (long?)stream)] : Array.Empty<(PdfValidationRuleId, long?)>(),
+                    (PdfValidationRuleId.XRefHybridStreamWrong, newest),
                 ]);
     }
 
@@ -2519,7 +2519,7 @@ public class CrossReferenceRuleTests
 
         var finding = Validate(file).Findings.Should().ContainSingle(finding => finding.Location.Object == new PdfObjectId(4)).Which;
 
-        finding.RuleId.Should().Be(ruleId);
+        finding.RuleId.Should().Be(PdfValidationRuleId.Create(ruleId));
         finding.Location.Position.Should().Be(row);
         finding.Message.Should().StartWith(Invariant($"The entry of object 4 gives offset {row}, ")).And.Contain(said);
     }
@@ -2549,7 +2549,7 @@ public class CrossReferenceRuleTests
 
         var finding = Validate(file).Findings.Should().ContainSingle(finding => finding.Location.Object == new PdfObjectId(4)).Which;
 
-        finding.RuleId.Should().Be(PdfValidationRuleIds.XRefEntryBroken);
+        finding.RuleId.Should().Be(PdfValidationRuleId.XRefEntryBroken);
         finding.Location.Position.Should().Be(last);
         finding.Message.Should().Be(Invariant($"The entry of object 4 gives offset {last}, where it cuts a number, and the object is not within 512 bytes of it."));
     }
@@ -2564,7 +2564,7 @@ public class CrossReferenceRuleTests
         var report = Validate(file);
 
         var finding = report.Findings.Should().ContainSingle().Which;
-        finding.RuleId.Should().Be(PdfValidationRuleIds.XRefEntryShifted);
+        finding.RuleId.Should().Be(PdfValidationRuleId.XRefEntryShifted);
         finding.Severity.Should().Be(PdfValidationSeverity.Warning);
         var header = PdfTemplate.OffsetOf(file, "3 0 obj");
         finding.Location.Position.Should().Be(header + error);
@@ -2585,7 +2585,7 @@ public class CrossReferenceRuleTests
 
         var finding = Validate(file).Findings.Should().ContainSingle().Which;
 
-        finding.RuleId.Should().Be(PdfValidationRuleIds.XRefEntryShifted);
+        finding.RuleId.Should().Be(PdfValidationRuleId.XRefEntryShifted);
         finding.Severity.Should().Be(PdfValidationSeverity.Warning);
         finding.Location.Should().Be(PdfValidationLocation.OfObject(new PdfObjectId(4), at + 2));
         finding.Message.Should().Be(
@@ -2610,7 +2610,7 @@ public class CrossReferenceRuleTests
         var findings = new PdfValidator().Validate(document).Findings;
 
         findings.Where(finding => finding.Location.Object == new PdfObjectId(4)).Select(finding => (finding.RuleId, finding.Message)).Should().Equal((
-            PdfValidationRuleIds.XRefEntryBroken,
+            PdfValidationRuleId.XRefEntryBroken,
             Invariant($"The entry of object 4 gives offset {header + 2}, where there is no object header, and the object is not within 512 bytes of it.")));
         (repairedOnOpening, document.WasRepaired, source.ShortReads > 0).Should().Be((false, true, true));
     }
@@ -2640,7 +2640,7 @@ public class CrossReferenceRuleTests
         var report = new PdfValidator().Validate(document);
 
         var finding = report.Findings.Should().ContainSingle().Which;
-        finding.RuleId.Should().Be(PdfValidationRuleIds.XRefGenerationMismatch);
+        finding.RuleId.Should().Be(PdfValidationRuleId.XRefGenerationMismatch);
         finding.Severity.Should().Be(PdfValidationSeverity.Warning, "the reference and the header agree against the entry (ADR 45)");
         finding.Location.Object.Should().Be(new PdfObjectId(3, 7));
         finding.Message.Should().Be("The entry of object 3 gives generation 7, and the object is written as 3 0 obj.");
@@ -2658,7 +2658,7 @@ public class CrossReferenceRuleTests
         var report = Validate(file);
 
         var finding = report.Findings.Should().ContainSingle().Which;
-        finding.RuleId.Should().Be(PdfValidationRuleIds.XRefOffsetImprecise);
+        finding.RuleId.Should().Be(PdfValidationRuleId.XRefOffsetImprecise);
         finding.Severity.Should().Be(PdfValidationSeverity.Warning);
         var first = PdfTemplate.OffsetOf(file, "1 0 obj") - 1;
         finding.Location.Position.Should().Be(first);
@@ -2675,7 +2675,7 @@ public class CrossReferenceRuleTests
 
         var finding = Validate(file).Findings.Should().ContainSingle().Which;
 
-        finding.RuleId.Should().Be(PdfValidationRuleIds.XRefOffsetImprecise);
+        finding.RuleId.Should().Be(PdfValidationRuleId.XRefOffsetImprecise);
         finding.Message.Should().Be(
             $"An offset names the white space before what it designates rather than its first byte: startxref gives offset {table - 1}, 1 byte before the xref keyword.");
     }
@@ -2694,10 +2694,10 @@ public class CrossReferenceRuleTests
         var report = Validate(file);
 
         // Read as the header lists them, object 2 is the page and object 3 the page tree: the page tree rules say so.
-        report.Findings.Where(finding => finding.RuleId.StartsWith("xref.", StringComparison.Ordinal))
+        report.Findings.Where(finding => finding.RuleId.Value.StartsWith("xref.", StringComparison.Ordinal))
             .Select(finding => (finding.RuleId, finding.Location.Object)).Should().Equal(
-                (PdfValidationRuleIds.XRefEntryShifted, new PdfObjectId(2)),
-                (PdfValidationRuleIds.XRefEntryShifted, new PdfObjectId(3)));
+                (PdfValidationRuleId.XRefEntryShifted, new PdfObjectId(2)),
+                (PdfValidationRuleId.XRefEntryShifted, new PdfObjectId(3)));
         report.Findings[0].Message.Should().Be("The entry of object 2 places it at index 0 of object stream 4, whose header lists it at index 1.");
     }
 
@@ -2758,8 +2758,8 @@ public class CrossReferenceRuleTests
 
         var report = Validate(file);
 
-        report.Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().Be(circular);
-        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefObjectStreamBroken).Select(finding => finding.Message).Should().Equal(
+        report.Contains(PdfValidationRuleId.XRefObjectStreamCircular).Should().Be(circular);
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.XRefObjectStreamBroken).Select(finding => finding.Message).Should().Equal(
             broken is null ? [] : [broken]);
     }
 
@@ -2787,7 +2787,7 @@ public class CrossReferenceRuleTests
         var report = new PdfValidator().Validate(document);
 
         document.Reader.ChainIndex.Should().BeNull("no chain gave an index");
-        report.Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().Be(circular);
+        report.Contains(PdfValidationRuleId.XRefObjectStreamCircular).Should().Be(circular);
     }
 
     [Theory]
@@ -2811,7 +2811,7 @@ public class CrossReferenceRuleTests
 
         var report = Validate(file);
 
-        report.Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().Be(circular);
+        report.Contains(PdfValidationRuleId.XRefObjectStreamCircular).Should().Be(circular);
     }
 
     [Theory]
@@ -2837,7 +2837,7 @@ public class CrossReferenceRuleTests
         using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 512 } }).Open(file);
         var report = new PdfValidator().Validate(document);
 
-        report.Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().Be(circular);
+        report.Contains(PdfValidationRuleId.XRefObjectStreamCircular).Should().Be(circular);
     }
 
     [Fact]
@@ -2871,7 +2871,7 @@ public class CrossReferenceRuleTests
         var report = new PdfValidator().Validate(document);
 
         document.Reader.GetPresence(6).Should().Be(ObjectPresence.Unindexed);
-        report.Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().BeFalse(string.Join("; ", report.Findings));
+        report.Contains(PdfValidationRuleId.XRefObjectStreamCircular).Should().BeFalse(string.Join("; ", report.Findings));
     }
 
     [Theory]
@@ -2894,7 +2894,7 @@ public class CrossReferenceRuleTests
 
         var report = Validate(file);
 
-        report.Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().BeTrue();
+        report.Contains(PdfValidationRuleId.XRefObjectStreamCircular).Should().BeTrue();
     }
 
     [Theory]
@@ -2936,9 +2936,9 @@ public class CrossReferenceRuleTests
             .BuildWithXRefStream(rootNumber: 1, compressedObjects: [5, 6], compressObjectStream: compressed, objectStreamEntries: entries);
         var file = Replace(written, "/Type /ObjStm", "/Kind /ObjStm");
 
-        var findings = Validate(file).Findings.Where(finding => finding.RuleId.StartsWith("xref.", StringComparison.Ordinal)).ToList();
+        var findings = Validate(file).Findings.Where(finding => finding.RuleId.Value.StartsWith("xref.", StringComparison.Ordinal)).ToList();
 
-        findings.Should().ContainSingle().Which.RuleId.Should().Be(PdfValidationRuleIds.XRefObjectStreamBroken);
+        findings.Should().ContainSingle().Which.RuleId.Should().Be(PdfValidationRuleId.XRefObjectStreamBroken);
         findings[0].Message.Should().EndWith("is a stream that is not of /Type /ObjStm.");
 
         // The reader reads nothing of it past its type either: no /N read, no object needed. Its dictionary repeats /N, the
@@ -2974,7 +2974,7 @@ public class CrossReferenceRuleTests
         if (then is null)
         {
             // The largest number a member may have: the header is read, whatever else the entries then get wrong.
-            report.Contains(PdfValidationRuleIds.XRefObjectStreamBroken).Should().BeFalse();
+            report.Contains(PdfValidationRuleId.XRefObjectStreamBroken).Should().BeFalse();
             return;
         }
 
@@ -2995,8 +2995,8 @@ public class CrossReferenceRuleTests
         var file = XRefStreamBuilder().BuildWithXRefStream(rootNumber: 1, compressedObjects: [2, 3], objectStreamHeader: _ => header);
 
         var finding = Single(Validate(file), PdfValidationRuleIds.XRefObjectStreamBroken);
-        Validate(file).Findings.Where(each => each.RuleId.StartsWith("xref.", StringComparison.Ordinal)).Select(each => each.RuleId)
-            .Should().Equal(PdfValidationRuleIds.XRefObjectStreamBroken);
+        Validate(file).Findings.Where(each => each.RuleId.Value.StartsWith("xref.", StringComparison.Ordinal)).Select(each => each.RuleId)
+            .Should().Equal(PdfValidationRuleId.XRefObjectStreamBroken);
 
         finding.Severity.Should().Be(PdfValidationSeverity.Error);
         finding.Message.Should().Be(string.Create(
@@ -3099,11 +3099,11 @@ public class CrossReferenceRuleTests
         var written = XRefStreamBuilder().BuildWithXRefStream(rootNumber: 1, compressedObjects: [2, 3], objectStreamHeader: _ => "2 0 x ");
         var file = Replace(written, "\u0002\0\0\0\u0004\0\0", "\u0002\0\0\0\u0004\0\u0001");
 
-        var findings = Validate(file).Findings.Where(finding => finding.RuleId.StartsWith("xref.", StringComparison.Ordinal)).ToList();
+        var findings = Validate(file).Findings.Where(finding => finding.RuleId.Value.StartsWith("xref.", StringComparison.Ordinal)).ToList();
 
         findings.Select(finding => (finding.RuleId, finding.Location.Object)).Should().BeEquivalentTo(
-            [(PdfValidationRuleIds.XRefEntryShifted, new PdfObjectId(2)), (PdfValidationRuleIds.XRefObjectStreamBroken, new PdfObjectId(4))]);
-        findings.Single(finding => finding.RuleId == PdfValidationRuleIds.XRefObjectStreamBroken).Message.Should().EndWith("; 1 of them is not listed before that, and lost.");
+            [(PdfValidationRuleId.XRefEntryShifted, new PdfObjectId(2)), (PdfValidationRuleId.XRefObjectStreamBroken, new PdfObjectId(4))]);
+        findings.Single(finding => finding.RuleId.Value == PdfValidationRuleIds.XRefObjectStreamBroken).Message.Should().EndWith("; 1 of them is not listed before that, and lost.");
     }
 
     [Fact]
@@ -3119,11 +3119,11 @@ public class CrossReferenceRuleTests
             .WithObject(7, "(seven)")
             .BuildWithXRefStream(rootNumber: 1, compressedObjects: [5, 6, 7], objectStreamHeader: _ => "5 0 x ");
 
-        var findings = Validate(written).Findings.Where(finding => finding.RuleId.StartsWith("xref.", StringComparison.Ordinal)).ToList();
+        var findings = Validate(written).Findings.Where(finding => finding.RuleId.Value.StartsWith("xref.", StringComparison.Ordinal)).ToList();
 
         findings.Should().HaveCount(2);
-        findings.Single(finding => finding.RuleId == PdfValidationRuleIds.XRefEntryBroken).Location.Object.Should().Be(new PdfObjectId(5));
-        findings.Single(finding => finding.RuleId == PdfValidationRuleIds.XRefObjectStreamBroken).Message.Should().EndWith("; 2 of them are not listed before that, and lost.");
+        findings.Single(finding => finding.RuleId.Value == PdfValidationRuleIds.XRefEntryBroken).Location.Object.Should().Be(new PdfObjectId(5));
+        findings.Single(finding => finding.RuleId.Value == PdfValidationRuleIds.XRefObjectStreamBroken).Message.Should().EndWith("; 2 of them are not listed before that, and lost.");
     }
 
     [Theory]
@@ -3163,9 +3163,9 @@ public class CrossReferenceRuleTests
             .BuildWithXRefStream(rootNumber: 1, compressedObjects: [2, 3, 4]);
         var file = Replace(written, "\u0002\0\0\0\u0005\0\u0002", "\u0002\0\0\0\u0005\0" + (char)index);
 
-        var findings = Validate(file).Findings.Where(finding => finding.RuleId.StartsWith("xref.", StringComparison.Ordinal)).ToList();
+        var findings = Validate(file).Findings.Where(finding => finding.RuleId.Value.StartsWith("xref.", StringComparison.Ordinal)).ToList();
 
-        findings.Should().ContainSingle().Which.RuleId.Should().Be(PdfValidationRuleIds.XRefEntryBroken);
+        findings.Should().ContainSingle().Which.RuleId.Should().Be(PdfValidationRuleId.XRefEntryBroken);
         findings[0].Message.Should().Be(string.Create(
             CultureInfo.InvariantCulture,
             $"The entry of object 4 places it at index {index} of object stream 5, whose header lists it at index 2, where it is written as a stream, which an object stream cannot hold."));
@@ -3221,7 +3221,7 @@ public class CrossReferenceRuleTests
 
         document.WasRepaired.Should().BeTrue();
         var finding = report.Findings.Should().ContainSingle(each => each.Location.Object == new PdfObjectId(4)).Subject;
-        finding.RuleId.Should().Be(PdfValidationRuleIds.XRefEntryBroken);
+        finding.RuleId.Should().Be(PdfValidationRuleId.XRefEntryBroken);
         finding.Message.Should().Be($"The index the reader rebuilt places object 4 at index 0 of object stream 3, where it is written as a stream, which an object stream cannot hold; {clause}.");
         finding.Remedy.Should().Be("Write the object outside the object stream, and index it there.");
     }
@@ -3368,11 +3368,11 @@ public class CrossReferenceRuleTests
         // replacement is as long as what it replaces, so that the file's offsets hold.
         var file = Replace(XRefStreamFile(), text, replacement);
 
-        var findings = Validate(file).Findings.Where(finding => finding.RuleId.StartsWith("xref.", StringComparison.Ordinal)).ToList();
+        var findings = Validate(file).Findings.Where(finding => finding.RuleId.Value.StartsWith("xref.", StringComparison.Ordinal)).ToList();
 
         findings.Select(finding => (finding.RuleId, finding.Location.Object)).Should().Equal(
-            (PdfValidationRuleIds.XRefEntryBroken, new PdfObjectId(2)),
-            (PdfValidationRuleIds.XRefEntryBroken, new PdfObjectId(3)));
+            (PdfValidationRuleId.XRefEntryBroken, new PdfObjectId(2)),
+            (PdfValidationRuleId.XRefEntryBroken, new PdfObjectId(3)));
         findings[0].Message.Should().Be("The entry of object 2 places it at index 0 of object stream 4, whose header does not list it.");
     }
 
@@ -3432,7 +3432,7 @@ public class CrossReferenceRuleTests
 
         var finding = Validate(file).Findings.Should().ContainSingle().Which;
 
-        finding.RuleId.Should().Be(PdfValidationRuleIds.XRefEntryBroken);
+        finding.RuleId.Should().Be(PdfValidationRuleId.XRefEntryBroken);
         finding.Location.Object.Should().Be(new PdfObjectId(5));
     }
 
@@ -3445,7 +3445,7 @@ public class CrossReferenceRuleTests
 
         var finding = Validate(file).Findings.Should().ContainSingle().Which;
 
-        finding.RuleId.Should().Be(PdfValidationRuleIds.XRefEntryBroken);
+        finding.RuleId.Should().Be(PdfValidationRuleId.XRefEntryBroken);
         finding.Location.Object.Should().Be(new PdfObjectId(4));
         finding.Message.Should().Be("The entry of object 4 gives offset 4294967296, outside the file.");
     }
@@ -3495,7 +3495,7 @@ public class CrossReferenceRuleTests
     {
         // The largest generation, offset, object stream number and index an entry holds: each row is read, whatever else
         // the entry then gets wrong.
-        Validate(WithRows(widths, number, type, second, third)).Contains(PdfValidationRuleIds.XRefSectionMalformed).Should().BeFalse();
+        Validate(WithRows(widths, number, type, second, third)).Contains(PdfValidationRuleId.XRefSectionMalformed).Should().BeFalse();
     }
 
     [Theory]
@@ -3519,7 +3519,7 @@ public class CrossReferenceRuleTests
         document.GetObject(new PdfObjectId(2)).AsDictionary().IsOfType(PdfName.Pages).Should().BeTrue();
         document.WasRepaired.Should().BeFalse();
         var report = new PdfValidator().Validate(document);
-        report.Contains(PdfValidationRuleIds.XRefSectionMalformed).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.XRefSectionMalformed).Should().BeFalse();
         Single(report, PdfValidationRuleIds.XRefEntryTypeReserved).Message.Should().StartWith(
             "The cross-reference stream at offset ").And.Contain(" gives 1 row a reserved type: the row for object 3 gives it " + given + ". ");
     }
@@ -3569,7 +3569,7 @@ public class CrossReferenceRuleTests
         entry.Kind.Should().Be(XRefEntryKind.Free);
         document.GetObject(new PdfObjectId(2)).AsDictionary().IsOfType(PdfName.Pages).Should().BeTrue();
         var report = new PdfValidator().Validate(document);
-        report.Contains(PdfValidationRuleIds.XRefSectionMalformed).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.XRefSectionMalformed).Should().BeFalse();
         Single(report, PdfValidationRuleIds.XRefEntryTypeReserved).Message.Should().Contain(
             ": the row for object 3 gives it a type of more than 64 bits. ");
         document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.XRefEntryReserved)
@@ -3619,7 +3619,7 @@ public class CrossReferenceRuleTests
             CultureInfo.InvariantCulture,
             $"The cross-reference stream startxref names at offset {newer} gives 1 row a reserved type: the row for object 3 gives it type 3. ISO 32000-1 defines types 0, 1 and 2, and reads any other as a reference to the null object (7.5.8.3): the row was read so, and no older section's row stands for its object."));
         var finding = report.Findings.Should().ContainSingle(shape).Which;
-        finding.RuleId.Should().Be(PdfValidationRuleIds.XRefEntryTypeReserved);
+        finding.RuleId.Should().Be(PdfValidationRuleId.XRefEntryTypeReserved);
         finding.Severity.Should().Be(PdfValidationSeverity.Warning);
         finding.Location.Position.Should().Be(newer);
         finding.Message.Should().Be(string.Create(
@@ -3642,12 +3642,12 @@ public class CrossReferenceRuleTests
         var report = Validate(file);
 
         var finding = report.Findings.Should().ContainSingle().Which;
-        finding.RuleId.Should().Be(PdfValidationRuleIds.XRefSectionMalformed);
+        finding.RuleId.Should().Be(PdfValidationRuleId.XRefSectionMalformed);
         finding.Severity.Should().Be(PdfValidationSeverity.Error);
         finding.Location.Position.Should().Be(stream);
         finding.Message.Should().Be(string.Create(
             CultureInfo.InvariantCulture, $"The cross-reference stream at offset {stream} cannot be read: its data could not be decoded."));
-        report.Findings.Select(each => each.RuleId).Should().NotContain(PdfValidationRuleIds.XRefEntryTypeReserved);
+        report.Findings.Select(each => each.RuleId).Should().NotContain(PdfValidationRuleId.XRefEntryTypeReserved);
     }
 
     [Theory]
@@ -3747,7 +3747,7 @@ public class CrossReferenceRuleTests
 
         var findings = Validate(file).Findings;
 
-        findings.Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleIds.XRefEntryTypeReserved, PdfValidationRuleIds.XRefEntryTypeReserved);
+        findings.Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleId.XRefEntryTypeReserved, PdfValidationRuleId.XRefEntryTypeReserved);
         findings[0].Location.Position.Should().Be(newer);
         findings[0].Message.Should().StartWith(string.Create(
             CultureInfo.InvariantCulture,
@@ -3785,7 +3785,7 @@ public class CrossReferenceRuleTests
 
         var finding = Validate(file).Findings.Should().ContainSingle().Which;
 
-        finding.RuleId.Should().Be(PdfValidationRuleIds.XRefEntryShifted);
+        finding.RuleId.Should().Be(PdfValidationRuleId.XRefEntryShifted);
         finding.Location.Object.Should().Be(new PdfObjectId(4));
     }
 
@@ -3800,7 +3800,7 @@ public class CrossReferenceRuleTests
 
         var findings = Validate(file).Findings;
 
-        findings.Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleIds.XRefObjectStreamBroken);
+        findings.Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleId.XRefObjectStreamBroken);
         findings[0].Message.Should().StartWith("Object stream 4, where the index places 2 objects, cannot be read: ");
     }
 
@@ -3813,7 +3813,7 @@ public class CrossReferenceRuleTests
 
         var finding = new PdfValidator().Validate(document).Findings.Should().ContainSingle().Which;
 
-        finding.RuleId.Should().Be(PdfValidationRuleIds.XRefCheckedInPart);
+        finding.RuleId.Should().Be(PdfValidationRuleId.XRefCheckedInPart);
         finding.Location.Object.Should().Be(new PdfObjectId(4));
         finding.Message.Should().Be(
             "One of the reader's limits stopped it reading object stream 4 before its header ended: the 2 objects the index places in it were not checked. Raising the limit the reader reported lets them be.");
@@ -3843,7 +3843,7 @@ public class CrossReferenceRuleTests
 
         var findings = new PdfValidator().Validate(document).Findings;
 
-        findings.Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleIds.XRefCheckedInPart);
+        findings.Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleId.XRefCheckedInPart);
         findings[0].Location.Object.Should().Be(new PdfObjectId(4));
         findings[0].Message.Should().StartWith("One of the reader's limits stopped it reading object stream 4 before its header ended");
     }
@@ -3857,7 +3857,7 @@ public class CrossReferenceRuleTests
 
         var finding = new PdfValidator().Validate(document).Findings.Should().ContainSingle().Which;
 
-        finding.RuleId.Should().Be(PdfValidationRuleIds.XRefCheckedInPart);
+        finding.RuleId.Should().Be(PdfValidationRuleId.XRefCheckedInPart);
         finding.Message.Should().Be(
             $"One of the reader's limits stopped it reading the cross-reference section at offset {PdfTemplate.OffsetOf(file, "\n5 0 obj") + 1} whole: what lies past the limit was not checked.");
     }
@@ -3904,7 +3904,7 @@ public class CrossReferenceRuleTests
         var findings = FindingsOf(document);
 
         findings.Should().Equal(FindingsOf(roomy));
-        findings.Any(finding => finding.RuleId == PdfValidationRuleIds.XRefCheckedInPart).Should().Be(cut != "member");
+        findings.Any(finding => finding.RuleId == PdfValidationRuleId.XRefCheckedInPart).Should().Be(cut != "member");
         document.Diagnostics.Select(entry => entry.Code).Should().NotContain(code);
         document.Diagnostics.Contains(code).Should().BeTrue();
         document.Diagnostics.HasWarnings.Should().BeTrue();
@@ -3932,7 +3932,7 @@ public class CrossReferenceRuleTests
         var findings = FindingsOf(document);
 
         findings.Should().Equal(FindingsOf(roomy));
-        findings.Any(finding => finding.RuleId == PdfValidationRuleIds.FileTrailerMalformed && finding.Position == stream).Should().Be(strayValue);
+        findings.Any(finding => finding.RuleId == PdfValidationRuleId.FileTrailerMalformed && finding.Position == stream).Should().Be(strayValue);
         document.Diagnostics.Contains(strayValue ? PdfDiagnosticCode.SyntaxUnexpectedToken : PdfDiagnosticCode.StreamLengthInvalid).Should().BeTrue();
     }
 
@@ -3951,7 +3951,7 @@ public class CrossReferenceRuleTests
 
         var finding = new PdfValidator().Validate(document).Findings.Should().ContainSingle().Which;
 
-        finding.RuleId.Should().Be(PdfValidationRuleIds.XRefCheckedInPart);
+        finding.RuleId.Should().Be(PdfValidationRuleId.XRefCheckedInPart);
         finding.Severity.Should().Be(PdfValidationSeverity.Information);
         finding.Location.Position.Should().Be(PdfTemplate.OffsetOf(file, "xref\n"));
         finding.Message.Should().Be(
@@ -3974,9 +3974,9 @@ public class CrossReferenceRuleTests
         var findings = new PdfValidator().Validate(document).Findings;
 
         document.WasRepaired.Should().BeFalse();
-        findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.ObjectReferenceMissing);
+        findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleId.ObjectReferenceMissing);
         findings.Should().NotContain(finding => finding.Message.Contains("which the file lacks", StringComparison.Ordinal));
-        findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleIds.XRefCheckedInPart);
+        findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleId.XRefCheckedInPart);
     }
 
     [Theory]
@@ -4069,8 +4069,8 @@ public class CrossReferenceRuleTests
         document.GetObject(new PdfObjectId(3)).AsDictionary().Required().IsOfType(PdfName.Page).Should().BeTrue();
         document.WasRepaired.Should().BeTrue();
         var findings = new PdfValidator().Validate(document).Findings.Select(finding => finding.RuleId).ToList();
-        findings.Should().Contain(PdfValidationRuleIds.XRefCheckedInPart);
-        findings.Should().NotContain([PdfValidationRuleIds.FileStartXRefWrong, PdfValidationRuleIds.XRefOffsetImprecise]);
+        findings.Should().Contain(PdfValidationRuleId.XRefCheckedInPart);
+        findings.Should().NotContain([PdfValidationRuleId.FileStartXRefWrong, PdfValidationRuleId.XRefOffsetImprecise]);
 
         whole.Diagnostics.Should().BeEmpty();
         whole.Reader.Structure.Sections.Should().ContainSingle().Which.Padding.Should().Be(padding);
@@ -4147,9 +4147,9 @@ public class CrossReferenceRuleTests
         var findings = new PdfValidator().Validate(lowered).Findings.Select(finding => finding.RuleId).ToList();
         findings.Should().Equal(new PdfValidator().Validate(standard).Findings.Select(finding => finding.RuleId));
         findings.Should().Contain(
-            keyword == "xref" ? PdfValidationRuleIds.XRefOffsetImprecise
-            : prev ? PdfValidationRuleIds.XRefSectionNotFound
-            : PdfValidationRuleIds.FileStartXRefWrong);
+            keyword == "xref" ? PdfValidationRuleId.XRefOffsetImprecise
+            : prev ? PdfValidationRuleId.XRefSectionNotFound
+            : PdfValidationRuleId.FileStartXRefWrong);
     }
 
     [Theory]
@@ -4177,8 +4177,8 @@ public class CrossReferenceRuleTests
         shortened.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Padding, section.Fault))
             .Should().Equal(whole.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Padding, section.Fault)));
         new PdfValidator().Validate(shortened).Findings.Select(finding => finding.RuleId).Should()
-            .Contain(prev ? PdfValidationRuleIds.XRefSectionNotFound : PdfValidationRuleIds.FileStartXRefWrong)
-            .And.NotContain(PdfValidationRuleIds.XRefSectionMalformed);
+            .Contain(prev ? PdfValidationRuleId.XRefSectionNotFound : PdfValidationRuleId.FileStartXRefWrong)
+            .And.NotContain(PdfValidationRuleId.XRefSectionMalformed);
     }
 
     [Theory]
@@ -4322,7 +4322,7 @@ public class CrossReferenceRuleTests
 
         if (key is "Type" or "Length")
         {
-            report.Contains(PdfValidationRuleIds.XRefSectionMalformed).Should().BeFalse();
+            report.Contains(PdfValidationRuleId.XRefSectionMalformed).Should().BeFalse();
         }
         else
         {
@@ -4347,7 +4347,7 @@ public class CrossReferenceRuleTests
 
         document.WasRepaired.Should().BeTrue();
         Single(report, PdfValidationRuleIds.XRefEntryBroken).Message.Should().Be("The entry of object 5 gives offset 99999, outside the file.");
-        report.Contains(PdfValidationRuleIds.FileTrailerMalformed).Should().BeTrue();
+        report.Contains(PdfValidationRuleId.FileTrailerMalformed).Should().BeTrue();
     }
 
     [Theory]
@@ -4421,7 +4421,7 @@ public class CrossReferenceRuleTests
         }
         else
         {
-            report.Contains(PdfValidationRuleIds.XRefSectionMalformed).Should().BeFalse();
+            report.Contains(PdfValidationRuleId.XRefSectionMalformed).Should().BeFalse();
         }
     }
 
@@ -4448,7 +4448,7 @@ public class CrossReferenceRuleTests
         using var document = new PdfReader().Open(file);
 
         document.WasRepaired.Should().BeFalse();
-        new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.XRefSectionMalformed).Should().BeFalse();
+        new PdfValidator().Validate(document).Contains(PdfValidationRuleId.XRefSectionMalformed).Should().BeFalse();
         document.GetObject(new PdfObjectId(3)).AsDictionary().IsOfType(PdfName.Page).Should().BeTrue();
     }
 
@@ -4466,8 +4466,8 @@ public class CrossReferenceRuleTests
         report.Findings.Select(finding => finding.RuleId).Should().Equal(key switch
         {
             "Length" or "Columns" => [],
-            "Size" => [PdfValidationRuleIds.FileSizeWrong],
-            _ => new[] { PdfValidationRuleIds.FileTrailerValueWrong },
+            "Size" => [PdfValidationRuleId.FileSizeWrong],
+            _ => new[] { PdfValidationRuleId.FileTrailerValueWrong },
         });
     }
 
@@ -4524,7 +4524,7 @@ public class CrossReferenceRuleTests
             version: version);
         var stream = PdfTemplate.OffsetOf(file, "\n7 0 obj") + 1;
 
-        Validate(file).Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.FileTrailerValueWrong).Select(finding => finding.Message)
+        Validate(file).Findings.Where(finding => finding.RuleId == PdfValidationRuleId.FileTrailerValueWrong).Select(finding => finding.Message)
             .Should().Equal(reported
                 ? [
                     string.Create(CultureInfo.InvariantCulture, $"The cross-reference stream at offset {stream} writes element 0 of its /Filter as the reference 5 0 R, where ISO 32000-2 makes it direct (7.5.8.2)."),
@@ -4600,7 +4600,7 @@ public class CrossReferenceRuleTests
         // chain is, behind a copy of the index as the file wrote it.
         var file = StreamLengthTests.LengthObjectOffItsEntry(out var tenAt);
 
-        var finding = Validate(file).Findings.Should().ContainSingle(finding => finding.RuleId == PdfValidationRuleIds.XRefEntryShifted
+        var finding = Validate(file).Findings.Should().ContainSingle(finding => finding.RuleId == PdfValidationRuleId.XRefEntryShifted
             && finding.Location.Object == new PdfObjectId(10)).Which;
 
         finding.Message.Should().Contain(string.Create(CultureInfo.InvariantCulture, $"offset {tenAt - 2}"));
@@ -4671,7 +4671,7 @@ public class CrossReferenceRuleTests
         var report = new PdfValidator().Validate(document);
 
         document.WasRepaired.Should().BeFalse();
-        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.FileTrailerValueWrong).Select(finding => finding.Message)
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.FileTrailerValueWrong).Select(finding => finding.Message)
             .Should().HaveCount(4).And.ContainMatch("*its /DecodeParms as the reference 5 0 R*")
             .And.ContainMatch("*gives its /Length as a real number, where Table 5*")
             .And.ContainMatch("*gives /Predictor of its /DecodeParms as a real number, where Table 8*")
@@ -4736,7 +4736,7 @@ public class CrossReferenceRuleTests
         var real = end - start == 1 ? ".5" : content[start..(end - 1)] + ".5";
 
         Validate(Encoding.Latin1.GetBytes(content[..start] + real + content[(end + 1)..])).Findings
-            .Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.XRefObjectStreamValueWrong);
+            .Should().NotContain(finding => finding.RuleId == PdfValidationRuleId.XRefObjectStreamValueWrong);
     }
 
     [Theory]
@@ -4843,7 +4843,7 @@ public class CrossReferenceRuleTests
         var findings = new PdfValidator().Validate(document).Findings;
 
         findings.Select(finding => (finding.RuleId, finding.Location, finding.Message)).Should().Equal((
-            PdfValidationRuleIds.XRefCheckedInPart,
+            PdfValidationRuleId.XRefCheckedInPart,
             PdfValidationLocation.OfObject(new PdfObjectId(4), row),
             string.Create(
                 CultureInfo.InvariantCulture,
@@ -4878,18 +4878,18 @@ public class CrossReferenceRuleTests
 
         if (apart)
         {
-            findings.Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleIds.XRefOffsetImprecise);
+            findings.Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleId.XRefOffsetImprecise);
         }
         else
         {
             findings.Select(finding => (finding.RuleId, finding.Location, finding.Message)).Should().Equal((
-                PdfValidationRuleIds.XRefCheckedInPart,
+                PdfValidationRuleId.XRefCheckedInPart,
                 PdfValidationLocation.OfObject(new PdfObjectId(4), row),
                 Invariant($"Reading the header of object 4 where its entry places it, at offset {row}, or near it, the reader reached PdfReaderLimits.MaxObjectLength: the entry was not checked. Raising the limit lets it be.")));
         }
 
         new PdfValidator().Validate(standard).Findings.Where(finding => finding.Location.Object == new PdfObjectId(4))
-            .Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleIds.XRefOffsetImprecise);
+            .Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleId.XRefOffsetImprecise);
         standard.GetObject(new PdfObjectId(4)).Should().BeOfType<PdfString>().Which.ToText().Should().Be("four");
 
         if (throwOnLimit && !apart)
@@ -5017,7 +5017,7 @@ public class CrossReferenceRuleTests
 
         read.Should().BeSameAs(PdfNull.Instance);
         findings.Select(finding => finding.RuleId).Should().Equal(
-            rowAtGuard ? PdfValidationRuleIds.XRefCheckedInPart : PdfValidationRuleIds.XRefEntryBroken);
+            rowAtGuard ? PdfValidationRuleId.XRefCheckedInPart : PdfValidationRuleId.XRefEntryBroken);
         loaded.Diagnostics.Any(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitObject).Should().Be(rowAtGuard);
 
         if (!rowAtGuard)
@@ -5091,7 +5091,7 @@ public class CrossReferenceRuleTests
         _ = loaded.GetObject(new PdfObjectId(4));
 
         findings.Select(finding => (finding.RuleId, finding.Location)).Should().Equal(
-            (PdfValidationRuleIds.XRefCheckedInPart, PdfValidationLocation.OfObject(new PdfObjectId(4), row)));
+            (PdfValidationRuleId.XRefCheckedInPart, PdfValidationLocation.OfObject(new PdfObjectId(4), row)));
         loaded.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Contain((PdfDiagnosticCode.LimitObject, row));
     }
 
@@ -5112,7 +5112,7 @@ public class CrossReferenceRuleTests
         var findings = new PdfValidator().Validate(validated).Findings.Where(finding => finding.Location.Object == new PdfObjectId(4));
 
         findings.Select(finding => (finding.RuleId, finding.Location)).Should().Equal(
-            (PdfValidationRuleIds.XRefCheckedInPart, PdfValidationLocation.OfObject(new PdfObjectId(4), row)));
+            (PdfValidationRuleId.XRefCheckedInPart, PdfValidationLocation.OfObject(new PdfObjectId(4), row)));
         validated.Diagnostics.Count(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitObject && diagnostic.Position == row)
             .Should().Be(throwOnLimit ? 0 : 1);
 
@@ -5170,7 +5170,7 @@ public class CrossReferenceRuleTests
         Single(report, PdfValidationRuleIds.XRefEntryBroken).Message.Should().Be(string.Create(
             CultureInfo.InvariantCulture,
             $"The entry of object 4 gives offset {row}, where there is no object header, and the object is not within 512 bytes of it."));
-        report.Contains(PdfValidationRuleIds.XRefCheckedInPart).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.XRefCheckedInPart).Should().BeFalse();
         document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitObject);
     }
 
@@ -5199,8 +5199,8 @@ public class CrossReferenceRuleTests
         var findings = new PdfValidator().Validate(document).Findings;
 
         findings.Where(finding => finding.Location.Object?.Number is 3 or 4).Select(finding => (finding.RuleId, finding.Location)).Should().Equal(
-            (PdfValidationRuleIds.XRefEntryShifted, PdfValidationLocation.OfObject(new PdfObjectId(3), rows[3])),
-            (PdfValidationRuleIds.XRefOffsetImprecise, PdfValidationLocation.OfObject(new PdfObjectId(4), rows[4])));
+            (PdfValidationRuleId.XRefEntryShifted, PdfValidationLocation.OfObject(new PdfObjectId(3), rows[3])),
+            (PdfValidationRuleId.XRefOffsetImprecise, PdfValidationLocation.OfObject(new PdfObjectId(4), rows[4])));
         source.ShortReads.Should().Be(0);
     }
 
@@ -5320,7 +5320,7 @@ public class CrossReferenceRuleTests
         finding.Message.Should().Be(string.Create(
             CultureInfo.InvariantCulture,
             $"The entry of object 4 gives offset {row}, where there is no object header, and the object is not within 512 bytes of it."));
-        report.Contains(PdfValidationRuleIds.XRefCheckedInPart).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.XRefCheckedInPart).Should().BeFalse();
     }
 
     [Theory]
@@ -5398,7 +5398,7 @@ public class CrossReferenceRuleTests
         finding.Message.Should().Be(string.Create(
             CultureInfo.InvariantCulture,
             $"The entry of object 4 gives offset {row}, outside the file; the object starts {row - four} bytes before it, at offset {four}."));
-        report.Contains(PdfValidationRuleIds.XRefEntryBroken).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.XRefEntryBroken).Should().BeFalse();
         document.WasRepaired.Should().BeFalse();
     }
 
@@ -5561,7 +5561,7 @@ public class CrossReferenceRuleTests
         static string[] Findings(byte[] file)
         {
             using var document = new PdfReader().Open(file);
-            return [.. new PdfValidator().Validate(document).Findings.Select(f => f.RuleId).Order(StringComparer.Ordinal)];
+            return [.. new PdfValidator().Validate(document).Findings.Select(f => f.RuleId.Value).Order(StringComparer.Ordinal)];
         }
 
         Findings(Shifted(long.MaxValue)).Should().Equal(Findings(Shifted(999999)));
@@ -5622,7 +5622,7 @@ public class CrossReferenceRuleTests
 
         var finding = new PdfValidator().Validate(document).Findings.Should().ContainSingle().Which;
 
-        finding.RuleId.Should().Be(PdfValidationRuleIds.XRefCheckedInPart);
+        finding.RuleId.Should().Be(PdfValidationRuleId.XRefCheckedInPart);
         finding.Location.IsDocument.Should().BeTrue();
         finding.Message.Should().Be("The document is encrypted: " + said);
     }
@@ -5646,7 +5646,7 @@ public class CrossReferenceRuleTests
 
         var finding = new PdfValidator().Validate(document).Findings.Should().ContainSingle().Which;
 
-        finding.RuleId.Should().Be(PdfValidationRuleIds.XRefCheckedInPart);
+        finding.RuleId.Should().Be(PdfValidationRuleId.XRefCheckedInPart);
         finding.Location.IsDocument.Should().BeTrue();
         finding.Message.Should().Be(
             "The document is encrypted: the 2 objects its index places in object streams were not checked, those streams being readable only once decrypted.");
@@ -5685,7 +5685,7 @@ public class CrossReferenceRuleTests
         document.Reader.EncryptFoundAfterOpening.Should().BeTrue();
         document.Reader.EncryptResolvedAfterOpening.Should().Be(newer.Length > 0);
         document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.TrailerEncryptLate);
-        report.Findings.Should().ContainSingle(finding => finding.RuleId == PdfValidationRuleIds.XRefCheckedInPart).Which.Message.Should().Be(
+        report.Findings.Should().ContainSingle(finding => finding.RuleId == PdfValidationRuleId.XRefCheckedInPart).Which.Message.Should().Be(
             why + ": the 1 object its index places in an object stream was not checked, that stream being readable only once decrypted.");
     }
 
@@ -5703,7 +5703,7 @@ public class CrossReferenceRuleTests
         var after = validator.Validate(document);
 
         after.Findings.Should().Equal(before.Findings);
-        after.Findings.Should().ContainSingle().Which.RuleId.Should().Be(PdfValidationRuleIds.XRefEntryShifted);
+        after.Findings.Should().ContainSingle().Which.RuleId.Should().Be(PdfValidationRuleId.XRefEntryShifted);
     }
 
     [Fact]
@@ -5720,7 +5720,7 @@ public class CrossReferenceRuleTests
         var after = validator.Validate(document);
 
         after.Findings.Should().Equal(before.Findings);
-        after.Contains(PdfValidationRuleIds.XRefEntryBroken).Should().BeTrue();
+        after.Contains(PdfValidationRuleId.XRefEntryBroken).Should().BeTrue();
     }
 
     /// <summary>An encryption dictionary of the standard handler: the reader decrypts nothing until M16.</summary>
@@ -5914,13 +5914,13 @@ public class CrossReferenceRuleTests
         var report = new PdfValidator().Validate(document);
         var findings = report.Findings
             .Where(finding => finding.Location.Object?.Number == 7 &&
-                finding.RuleId is PdfValidationRuleIds.XRefEntryBroken or PdfValidationRuleIds.XRefEntryShifted)
+                finding.RuleId.Value is PdfValidationRuleIds.XRefEntryBroken or PdfValidationRuleIds.XRefEntryShifted)
             .Select(finding => (finding.RuleId, finding.Severity, finding.Message))
             .ToList();
         var lost = expected is null
             ? []
-            : new[] { (PdfValidationRuleIds.XRefEntryBroken, PdfValidationSeverity.Error, string.Format(CultureInfo.InvariantCulture, expected, at)) };
-        var shifted = (PdfValidationRuleIds.XRefEntryShifted, PdfValidationSeverity.Warning, "The entry of object 7 places it at index 1 of object stream 6, whose header lists it at index 0.");
+            : new[] { (PdfValidationRuleId.XRefEntryBroken, PdfValidationSeverity.Error, string.Format(CultureInfo.InvariantCulture, expected, at)) };
+        var shifted = (PdfValidationRuleId.XRefEntryShifted, PdfValidationSeverity.Warning, "The entry of object 7 places it at index 1 of object stream 6, whose header lists it at index 0.");
 
         // A loss to a member written as a stream is corrected outside the object stream; any other, in the index.
         var remedy = expected?.EndsWith("which an object stream cannot hold.", StringComparison.Ordinal) == true
@@ -5929,7 +5929,7 @@ public class CrossReferenceRuleTests
 
         document.WasRepaired.Should().BeTrue();
         findings.Should().Equal(index == 0 ? lost : [.. lost, shifted]);
-        report.Findings.Where(finding => finding.Location.Object?.Number == 7 && finding.RuleId == PdfValidationRuleIds.XRefEntryBroken)
+        report.Findings.Where(finding => finding.Location.Object?.Number == 7 && finding.RuleId == PdfValidationRuleId.XRefEntryBroken)
             .Select(finding => finding.Remedy).Should().Equal(expected is null ? [] : [remedy]);
         (document.GetObject(new PdfObjectId(7)) == PdfNull.Instance).Should().Be(expected is not null);
     }
@@ -5990,7 +5990,7 @@ public class CrossReferenceRuleTests
             document.WasRepaired.Should().BeTrue();
             return (
                 source.Reads.GetValueOrDefault(data) - before,
-                [.. report.Findings.Where(finding => finding.Location.Object?.Number == 7).Select(finding => finding.RuleId)]);
+                [.. report.Findings.Where(finding => finding.Location.Object?.Number == 7).Select(finding => finding.RuleId.Value)]);
         }
     }
 
@@ -6007,7 +6007,7 @@ public class CrossReferenceRuleTests
 
         document.WasRepaired.Should().BeTrue();
         findings.Select(finding => (finding.RuleId, finding.Message, finding.Remedy)).Should().Equal((
-            PdfValidationRuleIds.XRefEntryBroken,
+            PdfValidationRuleId.XRefEntryBroken,
             Invariant($"The entry of object 7 places it at index 1 of object stream 6; the index the reader rebuilt places it at index 0 of object stream 6, at offset {stream}, where it is written as a stream, which an object stream cannot hold."),
             "Write the object outside the object stream, and index it there."));
         document.GetObject(new PdfObjectId(7)).Should().BeSameAs(PdfNull.Instance);
@@ -6026,7 +6026,7 @@ public class CrossReferenceRuleTests
 
         document.WasRepaired.Should().BeTrue();
         findings.Select(finding => (finding.RuleId, finding.Message)).Should().Equal(
-            (PdfValidationRuleIds.XRefEntryBroken, "The entry of object 7 places it at index 0 of object stream 6, whose header does not list it."));
+            (PdfValidationRuleId.XRefEntryBroken, "The entry of object 7 places it at index 0 of object stream 6, whose header does not list it."));
     }
 
     [Fact]
@@ -6057,7 +6057,7 @@ public class CrossReferenceRuleTests
         var report = new PdfValidator().Validate(document);
 
         document.WasRepaired.Should().BeTrue();
-        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefEntryBroken && finding.Location.Object?.Number == 7)
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.XRefEntryBroken && finding.Location.Object?.Number == 7)
             .Should().BeEmpty();
         document.GetObject(new PdfObjectId(7)).Should().BeOfType<PdfString>().Which.ToText().Should().Be("seven, again");
     }
@@ -6109,7 +6109,7 @@ public class CrossReferenceRuleTests
         document.WasRepaired.Should().BeTrue();
         report.Findings.Where(finding => finding.Location.Object?.Number == 7)
             .Select(finding => (finding.RuleId, finding.Severity, finding.Message)).Should().Equal((
-                PdfValidationRuleIds.XRefEntryBroken,
+                PdfValidationRuleId.XRefEntryBroken,
                 PdfValidationSeverity.Error,
                 Invariant($"The entry of object 7 places it at index {index} of object stream 6, and the index the reader rebuilt lacks it.")));
         document.GetObject(new PdfObjectId(7)).Should().BeSameAs(PdfNull.Instance);
@@ -6148,7 +6148,7 @@ public class CrossReferenceRuleTests
         document.WasRepaired.Should().BeTrue();
         report.Findings.Where(finding => finding.Location.Object?.Number == 7)
             .Select(finding => (finding.RuleId, finding.Severity, finding.Message, finding.Remedy)).Should().Equal((
-                PdfValidationRuleIds.XRefEntryBroken,
+                PdfValidationRuleId.XRefEntryBroken,
                 PdfValidationSeverity.Error,
                 Invariant($"The entry of object 7 places it at index 0 of object stream 6; the index the reader rebuilt places it at index 0 of object stream 6, at offset {served}, whose header lists it at index 1, where it is written as a stream, which an object stream cannot hold."),
                 "Write the object outside the object stream, and index it there."));
@@ -6235,7 +6235,7 @@ public class CrossReferenceRuleTests
         var report = new PdfValidator().Validate(document);
 
         document.WasRepaired.Should().BeTrue();
-        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefEntryBroken && finding.Location.Object?.Number == 7)
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.XRefEntryBroken && finding.Location.Object?.Number == 7)
             .Should().BeEmpty();
         document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Contain(PdfDiagnosticCode.LimitObject);
     }
@@ -6275,7 +6275,7 @@ public class CrossReferenceRuleTests
         document.WasRepaired.Should().BeTrue();
         document.Reader.Index.TryGet(7, out var seven).Should().BeTrue();
         (seven.Kind, seven.ObjectStreamNumber, seven.IndexInObjectStream).Should().Be((XRefEntryKind.Compressed, 6, 1));
-        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefEntryBroken && finding.Location.Object?.Number == 7)
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.XRefEntryBroken && finding.Location.Object?.Number == 7)
             .Should().BeEmpty();
         document.GetObject(new PdfObjectId(7)).Should().BeOfType<PdfString>().Which.ToText().Should().Be("seven");
     }
@@ -6309,7 +6309,7 @@ public class CrossReferenceRuleTests
 
         document.WasRepaired.Should().BeTrue();
         report.Findings.Where(finding => finding.Location.Object?.Number == 4).Should().BeEmpty();
-        report.Contains(PdfValidationRuleIds.XRefCheckedInPart).Should().BeTrue();
+        report.Contains(PdfValidationRuleId.XRefCheckedInPart).Should().BeTrue();
     }
 
     [Fact]
@@ -6367,10 +6367,10 @@ public class CrossReferenceRuleTests
         document.Reader.Index.TryGet(7, out var seven).Should().BeTrue();
         (seven.Kind, seven.ObjectStreamNumber).Should().Be((XRefEntryKind.Compressed, 16));
         document.Reader.Index.TryGet(16, out _).Should().BeFalse();
-        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefEntryBroken && finding.Location.Object?.Number == 7)
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.XRefEntryBroken && finding.Location.Object?.Number == 7)
             .Should().BeEmpty();
         report.Findings.Should().Contain(finding =>
-            finding.RuleId == PdfValidationRuleIds.XRefCheckedInPart && finding.Message.Contains("MaxIndexEntries", StringComparison.Ordinal));
+            finding.RuleId == PdfValidationRuleId.XRefCheckedInPart && finding.Message.Contains("MaxIndexEntries", StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -6526,8 +6526,8 @@ public class CrossReferenceRuleTests
         var findings = new PdfValidator().Validate(document).Findings.Select(finding => finding.RuleId).ToList();
 
         document.WasRepaired.Should().BeTrue();
-        findings.Should().Contain(rule);
-        findings.Should().NotContain(PdfValidationRuleIds.XRefChainEmpty);
+        findings.Should().Contain(PdfValidationRuleId.Create(rule));
+        findings.Should().NotContain(PdfValidationRuleId.XRefChainEmpty);
     }
 
     [Fact]
@@ -6548,7 +6548,7 @@ public class CrossReferenceRuleTests
 
         document.Diagnostics.Select(d => d.Code).Should().Contain(PdfDiagnosticCode.LimitTrailer);
         document.WasRepaired.Should().BeTrue();
-        findings.Should().NotContain(PdfValidationRuleIds.XRefChainEmpty);
+        findings.Should().NotContain(PdfValidationRuleId.XRefChainEmpty);
     }
 
     [Theory]
@@ -6570,7 +6570,7 @@ public class CrossReferenceRuleTests
 
         document.Diagnostics.Select(d => d.Code).Should().Contain(PdfDiagnosticCode.Create(code));
         document.WasRepaired.Should().BeTrue();
-        findings.Should().Contain(PdfValidationRuleIds.XRefCheckedInPart).And.NotContain(PdfValidationRuleIds.XRefChainEmpty);
+        findings.Should().Contain(PdfValidationRuleId.XRefCheckedInPart).And.NotContain(PdfValidationRuleId.XRefChainEmpty);
     }
 
     [Fact]
@@ -6610,7 +6610,7 @@ public class CrossReferenceRuleTests
     {
         var file = PdfTemplate.Build(PartialFiles.EmptyUpdate(subsections));
 
-        Validate(file).Findings.Select(finding => finding.RuleId).Should().NotContain(PdfValidationRuleIds.XRefChainEmpty);
+        Validate(file).Findings.Select(finding => finding.RuleId).Should().NotContain(PdfValidationRuleId.XRefChainEmpty);
     }
 
     [Theory]
@@ -6624,7 +6624,7 @@ public class CrossReferenceRuleTests
         // ends the chain short of the oldest table, which alone indexes object 4: /Size, which counts it, is not judged (#322).
         var findings = Validate(PdfTemplate.Build(PartialFiles.MiddleTrailer(trailer))).Findings.Select(finding => finding.RuleId);
 
-        findings.Should().Equal(rule is null ? [] : [rule]);
+        findings.Should().Equal(rule is null ? [] : [PdfValidationRuleId.Create(rule)]);
     }
 
     [Theory]
@@ -6637,7 +6637,7 @@ public class CrossReferenceRuleTests
     {
         var findings = Validate(PdfTemplate.Build(PartialFiles.FirstTrailer(rows, trailer))).Findings.Select(finding => finding.RuleId);
 
-        findings.Should().Equal(rule is null ? [] : [rule]);
+        findings.Should().Equal(rule is null ? [] : [PdfValidationRuleId.Create(rule)]);
     }
 
     [Theory]
@@ -6663,7 +6663,7 @@ public class CrossReferenceRuleTests
         var report = Validate(file);
 
         Single(report, trailerRule);
-        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefSectionMalformed).Select(finding => finding.Message).Should().Equal(
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.XRefSectionMalformed).Select(finding => finding.Message).Should().Equal(
             malformed is null
                 ? []
                 : [malformed
@@ -6675,9 +6675,9 @@ public class CrossReferenceRuleTests
 
     private static PdfValidationFinding Single(PdfValidationReport report, string ruleId)
     {
-        report.Findings.Where(finding => finding.RuleId == ruleId).Should().ContainSingle(
+        report.Findings.Where(finding => finding.RuleId.Value == ruleId).Should().ContainSingle(
             $"one finding of {ruleId}, among: {string.Join("; ", report.Findings)}");
-        return report.Findings.First(finding => finding.RuleId == ruleId);
+        return report.Findings.First(finding => finding.RuleId.Value == ruleId);
     }
 
     private static PdfValidationReport Validate(byte[] file)
@@ -6724,7 +6724,7 @@ public class CrossReferenceRuleTests
     }
 
     /// <summary>The findings a validation of <paramref name="document"/> gives, each by its rule, severity, place and words.</summary>
-    private static (string RuleId, PdfValidationSeverity Severity, long? Position, string Message)[] FindingsOf(PdfDocument document) =>
+    private static (PdfValidationRuleId RuleId, PdfValidationSeverity Severity, long? Position, string Message)[] FindingsOf(PdfDocument document) =>
         [.. new PdfValidator().Validate(document).Findings.Select(finding => (finding.RuleId, finding.Severity, finding.Location.Position, finding.Message))];
 
     /// <summary>

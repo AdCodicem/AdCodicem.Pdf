@@ -1,7 +1,7 @@
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.ObjectReferenceChainUnresolved"/>: no reference of an object reachable from the trailer leads to
+/// <see cref="PdfValidationRuleId.ObjectReferenceChainUnresolved"/>: no reference of an object reachable from the trailer leads to
 /// a chain of references that reaches no value.
 /// </summary>
 /// <remarks>
@@ -15,15 +15,15 @@ namespace AdCodicem.Pdf.Validation.Rules;
 /// when it is a page, naming the first of them; an object of the chain itself holds none.
 /// </para>
 /// <para>
-/// A reference another rule judges — a kid of the page tree (<see cref="PdfValidationRuleIds.PageTreeKidInvalid"/>), the
-/// trailer's <c>/Root</c> (<see cref="PdfValidationRuleIds.FileRootInvalid"/>) — is that rule's, which says the chain
+/// A reference another rule judges — a kid of the page tree (<see cref="PdfValidationRuleId.PageTreeKidInvalid"/>), the
+/// trailer's <c>/Root</c> (<see cref="PdfValidationRuleId.FileRootInvalid"/>) — is that rule's, which says the chain
 /// loops or runs too long. Objects nothing reachable refers to are not walked.
 /// </para>
 /// </remarks>
 internal sealed class ReferenceChainUnresolvedRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.ObjectReferenceChainUnresolved;
+    public PdfValidationRuleId Id => PdfValidationRuleId.ObjectReferenceChainUnresolved;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Error;

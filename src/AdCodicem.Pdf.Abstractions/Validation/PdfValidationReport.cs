@@ -24,7 +24,7 @@ namespace AdCodicem.Pdf.Validation;
 public sealed class PdfValidationReport
 {
     private readonly HashSet<string> _ruleIds;
-    private readonly IReadOnlyList<string> _profileRuleIds;
+    private readonly IReadOnlyList<PdfValidationRuleId> _profileRuleIds;
 
     /// <summary>
     /// Initializes the report a validation under <paramref name="profile"/> would give that kept every finding of
@@ -39,15 +39,14 @@ public sealed class PdfValidationReport
     /// rule of each.
     /// </remarks>
     /// <exception cref="ArgumentNullException">
-    /// <paramref name="profile"/> or <paramref name="findings"/> is null, or one of <paramref name="findings"/> or of
-    /// <paramref name="skippedRuleIds"/> is.
+    /// <paramref name="profile"/> or <paramref name="findings"/> is null, or one of <paramref name="findings"/> is.
     /// </exception>
     /// <exception cref="ArgumentException">
     /// A finding's rule, or a skipped rule, is not one of <paramref name="profile"/>'s <see cref="ValidationProfile.RuleIds"/>;
     /// or a skipped rule reported a finding.
     /// </exception>
     public PdfValidationReport(
-        ValidationProfile profile, IEnumerable<PdfValidationFinding> findings, IEnumerable<string>? skippedRuleIds = null)
+        ValidationProfile profile, IEnumerable<PdfValidationFinding> findings, IEnumerable<PdfValidationRuleId>? skippedRuleIds = null)
         : this(profile, Copy(profile, findings, skippedRuleIds, out var ruleIds, out var counts, out var skipped), ruleIds, counts[0], counts[1], counts[2], 0, skipped)
     {
     }
@@ -60,7 +59,7 @@ public sealed class PdfValidationReport
         int warningCount,
         int informationCount,
         int suppressedCount,
-        IReadOnlyList<string> skippedRuleIds)
+        IReadOnlyList<PdfValidationRuleId> skippedRuleIds)
     {
         _profileRuleIds = profile.RuleIds;
         ProfileName = profile.Name;
@@ -85,7 +84,7 @@ public sealed class PdfValidationReport
     /// <see cref="PdfValidatorOptions.IncludeContentRules"/> left them out, none otherwise. A rule skipped found nothing
     /// because it looked at nothing.
     /// </summary>
-    public IReadOnlyList<string> SkippedRuleIds { get; }
+    public IReadOnlyList<PdfValidationRuleId> SkippedRuleIds { get; }
 
     /// <summary>Gets the findings kept, in the order they were found.</summary>
     public IReadOnlyList<PdfValidationFinding> Findings { get; }
@@ -119,26 +118,22 @@ public sealed class PdfValidationReport
     public bool HasWarnings => WarningCount > 0;
 
     /// <summary>Determines whether a rule reported anything, whether or not its findings were kept.</summary>
-    /// <param name="ruleId">One of <see cref="PdfValidationRuleIds"/>.</param>
-    public bool Contains(string ruleId)
-    {
-        ArgumentNullException.ThrowIfNull(ruleId);
-        return _ruleIds.Contains(ruleId);
-    }
+    /// <param name="ruleId">A rule's identifier, such as one of <see cref="PdfValidationRuleId"/>'s named values.</param>
+    public bool Contains(PdfValidationRuleId ruleId) => _ruleIds.Contains(ruleId.Value);
 
     /// <summary>
     /// Gets the identifiers of the rules that reported anything, kept or not, in the order the profile runs them: the rules
     /// <see cref="Contains"/> answers true for.
     /// </summary>
-    internal IReadOnlyList<string> ReportingRuleIds
+    internal IReadOnlyList<PdfValidationRuleId> ReportingRuleIds
     {
         get
         {
-            var reporting = new List<string>(_ruleIds.Count);
+            var reporting = new List<PdfValidationRuleId>(_ruleIds.Count);
 
             foreach (var id in _profileRuleIds)
             {
-                if (_ruleIds.Contains(id))
+                if (_ruleIds.Contains(id.Value))
                 {
                     reporting.Add(id);
                 }
@@ -191,15 +186,15 @@ public sealed class PdfValidationReport
     private static List<PdfValidationFinding> Copy(
         ValidationProfile profile,
         IEnumerable<PdfValidationFinding> findings,
-        IEnumerable<string>? skippedRuleIds,
+        IEnumerable<PdfValidationRuleId>? skippedRuleIds,
         out HashSet<string> ruleIds,
         out int[] counts,
-        out IReadOnlyList<string> skipped)
+        out IReadOnlyList<PdfValidationRuleId> skipped)
     {
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(findings);
 
-        var known = new HashSet<string>(profile.RuleIds, StringComparer.Ordinal);
+        var known = new HashSet<string>(profile.RuleIds.Select(id => id.Value), StringComparer.Ordinal);
         var kept = new List<PdfValidationFinding>();
         ruleIds = new HashSet<string>(StringComparer.Ordinal);
         counts = new int[3];
@@ -208,13 +203,13 @@ public sealed class PdfValidationReport
         {
             ArgumentNullException.ThrowIfNull(finding, nameof(findings));
 
-            if (!known.Contains(finding.RuleId))
+            if (!known.Contains(finding.RuleId.Value))
             {
                 throw new ArgumentException($"The rule {finding.RuleId} is not one of the profile {profile.Name}'s.", nameof(findings));
             }
 
             kept.Add(finding);
-            ruleIds.Add(finding.RuleId);
+            ruleIds.Add(finding.RuleId.Value);
             counts[finding.Severity switch
             {
                 PdfValidationSeverity.Error => 0,
@@ -223,18 +218,16 @@ public sealed class PdfValidationReport
             }]++;
         }
 
-        var skips = new List<string>();
+        var skips = new List<PdfValidationRuleId>();
 
         foreach (var id in skippedRuleIds ?? [])
         {
-            ArgumentNullException.ThrowIfNull(id, nameof(skippedRuleIds));
-
-            if (!known.Contains(id))
+            if (!known.Contains(id.Value))
             {
                 throw new ArgumentException($"The rule {id} is not one of the profile {profile.Name}'s.", nameof(skippedRuleIds));
             }
 
-            if (ruleIds.Contains(id))
+            if (ruleIds.Contains(id.Value))
             {
                 throw new ArgumentException($"The rule {id} reported a finding, so it ran.", nameof(skippedRuleIds));
             }

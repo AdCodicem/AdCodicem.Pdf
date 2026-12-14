@@ -273,7 +273,7 @@ public class ReaderLimitsTests
         }
 
         static IEnumerable<int> WrongParents(PdfValidationReport report) =>
-            report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.PageTreeParentWrong).Select(finding => finding.Location.Object!.Value.Number);
+            report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.PageTreeParentWrong).Select(finding => finding.Location.Object!.Value.Number);
     }
 
     [Fact]
@@ -709,8 +709,8 @@ public class ReaderLimitsTests
         cut.Reader.IsCutAtLimit(4).Should().BeTrue();
         cut.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCode.LimitObject);
         var report = new PdfValidator().Validate(cut);
-        report.Contains(PdfValidationRuleIds.XRefObjectStreamBroken).Should().BeFalse();
-        report.Contains(PdfValidationRuleIds.XRefCheckedInPart).Should().BeTrue();
+        report.Contains(PdfValidationRuleId.XRefObjectStreamBroken).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.XRefCheckedInPart).Should().BeTrue();
         string.Create(CultureInfo.InvariantCulture, $"{whole.GetObject(new PdfObjectId(4))}").Should().Be("\"four\"");
     }
 
@@ -766,8 +766,8 @@ public class ReaderLimitsTests
         document.Reader.IsCutAtLimit(4).Should().Be(!served);
         document.Reader.IsCutAtLimit(5).Should().BeTrue();
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCode.LimitObject);
-        report.Contains(PdfValidationRuleIds.XRefObjectStreamBroken).Should().BeFalse();
-        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefCheckedInPart)
+        report.Contains(PdfValidationRuleId.XRefObjectStreamBroken).Should().BeFalse();
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleId.XRefCheckedInPart)
             .Select(finding => finding.Location.Object?.Number).Should().Equal(served ? [] : [10]);
     }
 
@@ -1263,7 +1263,7 @@ public class ReaderLimitsTests
 
         document.WasRepaired.Should().BeTrue();
         document.Reader.CatalogFoundAs.Should().Be(0);
-        report.Findings.Single(finding => finding.RuleId == PdfValidationRuleIds.FileRootInvalid).Message.Should().Be(
+        report.Findings.Single(finding => finding.RuleId == PdfValidationRuleId.FileRootInvalid).Message.Should().Be(
             "The trailer's /Root names object 1 0, which is a string, not a document catalog. No object the reader read whole is a catalog: one of the reader's limits cut some, which its report names.");
     }
 
@@ -1958,7 +1958,7 @@ public class ReaderLimitsTests
             using var document = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
             var page = document.GetObject(new PdfObjectId(3)) is PdfDictionary ? "page" : "null";
             var findings = new PdfValidator().Validate(document).Findings
-                .Where(finding => finding.RuleId != PdfValidationRuleIds.PageTreeResourcesMissing)
+                .Where(finding => finding.RuleId != PdfValidationRuleId.PageTreeResourcesMissing)
                 .Select(finding => $"{finding.RuleId}:{finding.Severity}");
             return $"{page} | {string.Join(",", document.Diagnostics.Select(d => d.Code))} | {string.Join(",", findings)}";
         }
@@ -2516,9 +2516,9 @@ public class ReaderLimitsTests
         document.WasRepaired.Should().BeTrue();
         document.Reader.GetPresence(named).Should().Be(Enum.Parse<ObjectPresence>(presence));
         reports.Select(entry => entry.Position).Should().Equal(passes == 4 ? [OffsetOf(file, "24 0 obj") + 38] : []);
-        findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefCheckedInPart).Select(finding => finding.Location.Position)
+        findings.Where(finding => finding.RuleId == PdfValidationRuleId.XRefCheckedInPart).Select(finding => finding.Location.Position)
             .Should().Equal(stopped);
-        findings.Any(finding => finding.RuleId == PdfValidationRuleIds.ObjectReferenceMissing).Should().Be(presence == "Missing");
+        findings.Any(finding => finding.RuleId == PdfValidationRuleId.ObjectReferenceMissing).Should().Be(presence == "Missing");
     }
 
     [Theory(Timeout = 60_000)]
@@ -2639,7 +2639,7 @@ public class ReaderLimitsTests
 
         document.Reader.GetPresence(31).Should().Be(Enum.Parse<ObjectPresence>(presence));
         findings.Where(finding => finding.Location.Object?.Number == 31).Select(finding => finding.RuleId)
-            .Should().Equal(judged is null ? [] : [judged]);
+            .Should().Equal(judged is null ? [] : [PdfValidationRuleId.Create(judged)]);
     }
 
     [Fact]
@@ -3889,7 +3889,7 @@ public class ReaderLimitsTests
 
             // Nor is it a catalog the file lacks: file.root-invalid, an error, once said so.
             var findings = new PdfValidator().Validate(document).Findings.Select(finding => finding.RuleId);
-            findings.Should().Contain(PdfValidationRuleIds.XRefCheckedInPart).And.NotContain(PdfValidationRuleIds.FileRootInvalid);
+            findings.Should().Contain(PdfValidationRuleId.XRefCheckedInPart).And.NotContain(PdfValidationRuleId.FileRootInvalid);
         }
 
         using var lifted = new PdfReader(new PdfReaderOptions { Limits = @case.Raised }).Open(@case.File);
@@ -3914,7 +3914,7 @@ public class ReaderLimitsTests
         document.Reader.GetPresence(3).Should().Be(ObjectPresence.Unindexed);
         document.WasRepaired.Should().BeFalse();
         var findings = new PdfValidator().Validate(document).Findings.Select(finding => finding.RuleId).ToList();
-        findings.Should().Contain(PdfValidationRuleIds.XRefCheckedInPart).And.NotContain(PdfValidationRuleIds.XRefObjectStreamBroken);
+        findings.Should().Contain(PdfValidationRuleId.XRefCheckedInPart).And.NotContain(PdfValidationRuleId.XRefObjectStreamBroken);
     }
 
     [Theory]
@@ -3994,10 +3994,10 @@ public class ReaderLimitsTests
 
         document.WasRepaired.Should().Be(bound == 4);
         var findings = new PdfValidator().Validate(document).Findings;
-        findings.Should().ContainSingle(finding => finding.RuleId == PdfValidationRuleIds.XRefSectionMalformed)
+        findings.Should().ContainSingle(finding => finding.RuleId == PdfValidationRuleId.XRefSectionMalformed)
             .Which.Message.Should().Contain("the row for object 3");
-        findings.Select(finding => finding.RuleId).Should().NotContain(PdfValidationRuleIds.XRefObjectStreamBroken);
-        findings.Any(finding => finding.RuleId == PdfValidationRuleIds.XRefCheckedInPart).Should().Be(bound == 4);
+        findings.Select(finding => finding.RuleId).Should().NotContain(PdfValidationRuleId.XRefObjectStreamBroken);
+        findings.Any(finding => finding.RuleId == PdfValidationRuleId.XRefCheckedInPart).Should().Be(bound == 4);
     }
 
     [Fact]
@@ -4022,8 +4022,8 @@ public class ReaderLimitsTests
             document.Reader.GetPresence(4).Should().Be(ObjectPresence.Unindexed);
 
             var findings = new PdfValidator().Validate(document).Findings.Select(finding => finding.RuleId).ToList();
-            findings.Should().Contain(PdfValidationRuleIds.XRefCheckedInPart);
-            findings.Should().NotContain([PdfValidationRuleIds.FileRootInvalid, PdfValidationRuleIds.XRefObjectStreamBroken]);
+            findings.Should().Contain(PdfValidationRuleId.XRefCheckedInPart);
+            findings.Should().NotContain([PdfValidationRuleId.FileRootInvalid, PdfValidationRuleId.XRefObjectStreamBroken]);
         }
 
         using var lifted = new PdfReader().Open(file);
@@ -5160,7 +5160,7 @@ public class ReaderLimitsTests
 
         var report = new PdfValidator().Validate(document);
 
-        report.Contains(PdfValidationRuleIds.XRefObjectStreamBroken).Should().BeTrue();
+        report.Contains(PdfValidationRuleId.XRefObjectStreamBroken).Should().BeTrue();
     }
 
     [Fact]
@@ -5660,7 +5660,7 @@ public class ReaderLimitsTests
 
         var findings = new PdfValidator().Validate(document).Findings;
 
-        findings.Select(finding => finding.RuleId).Should().Equal(stream ? [PdfValidationRuleIds.XRefEntryBroken] : []);
+        findings.Select(finding => finding.RuleId).Should().Equal(stream ? [PdfValidationRuleId.XRefEntryBroken] : []);
         findings.Select(finding => finding.Location.Object?.Number).Should().Equal(stream ? [3] : []);
     }
 
@@ -5852,7 +5852,7 @@ public class ReaderLimitsTests
         var unreadable = whole.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.ObjectStreamUnreadable).Which.Message;
         guarded.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.ObjectStreamUnreadable).Which.Message.Should().Be(unreadable);
         guarded.Reader.IsCutAtLimit(5).Should().BeTrue();
-        new PdfValidator().Validate(guarded).Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleIds.XRefObjectStreamBroken);
+        new PdfValidator().Validate(guarded).Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleId.XRefObjectStreamBroken);
     }
 
     [Theory]
@@ -6599,15 +6599,15 @@ public class ReaderLimitsTests
             section.Fault.Should().BeNull();
             document.Trailer.GetRaw(PdfName.Root).Should().BeOfType<PdfReference>();
             document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCode.LimitXRefSectionLength);
-            findings.Should().ContainSingle(finding => finding.RuleId == PdfValidationRuleIds.FileTrailerMissing);
-            findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.XRefSectionMalformed);
+            findings.Should().ContainSingle(finding => finding.RuleId == PdfValidationRuleId.FileTrailerMissing);
+            findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleId.XRefSectionMalformed);
         }
         else
         {
             // Met past the cut, the fault is the file's, and was reported nowhere.
             section.TrailerFault.Should().Be(XRefTrailerFault.None);
             section.Fault.Should().Be($"it holds {judged} at offset {end}, where a subsection or the trailer should start");
-            findings.Should().ContainSingle(finding => finding.RuleId == PdfValidationRuleIds.XRefSectionMalformed)
+            findings.Should().ContainSingle(finding => finding.RuleId == PdfValidationRuleId.XRefSectionMalformed)
                 .Which.Message.Should().EndWith($"is malformed: it holds {judged} at offset {end}, where a subsection or the trailer should start.");
         }
     }
@@ -6642,8 +6642,8 @@ public class ReaderLimitsTests
             section.TrailerFault.Should().Be(XRefTrailerFault.Missing);
             section.TrailerPosition.Should().Be(file.Length);
             section.Fault.Should().BeNull();
-            findings.Should().ContainSingle(finding => finding.RuleId == PdfValidationRuleIds.FileTrailerMissing);
-            findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.XRefSectionMalformed);
+            findings.Should().ContainSingle(finding => finding.RuleId == PdfValidationRuleId.FileTrailerMissing);
+            findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleId.XRefSectionMalformed);
         }
         else
         {
@@ -6760,7 +6760,7 @@ public class ReaderLimitsTests
         document.WasRepaired.Should().BeTrue();
         document.Reader.CatalogFoundAs.Should().Be(9);
         document.Catalog.Required().IsOfType(PdfName.Catalog).Should().BeTrue();
-        report.Findings.Single(finding => finding.RuleId == PdfValidationRuleIds.FileRootInvalid).Message.Should().Be(
+        report.Findings.Single(finding => finding.RuleId == PdfValidationRuleId.FileRootInvalid).Message.Should().Be(
             "The trailer's /Root names object 1 0, which is a dictionary of /Type /Outlines, not a document catalog. The reader took object 9, which is one, for the catalog.");
     }
 
@@ -6913,7 +6913,7 @@ public class ReaderLimitsTests
         document.Reader.Structure.RootCutByGuard.Should().BeTrue();
         document.Reader.CatalogFoundAs.Should().Be(0);
         document.WasRepaired.Should().BeFalse();
-        new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.FileRootInvalid).Should().BeFalse();
+        new PdfValidator().Validate(document).Contains(PdfValidationRuleId.FileRootInvalid).Should().BeFalse();
         PageTreeWalk.Run(document).Partial.Should().BeTrue("the catalog the chain leads to may give its /Pages past the cut");
     }
 
@@ -6969,8 +6969,8 @@ public class ReaderLimitsTests
         document.Reader.CatalogFoundAs.Should().Be(0, "no other catalog is looked for");
         var report = new PdfValidator().Validate(document);
         document.WasRepaired.Should().BeFalse();
-        report.Contains(PdfValidationRuleIds.FileRootInvalid).Should().BeFalse(string.Join("; ", report.Findings));
-        report.Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.FileRootInvalid).Should().BeFalse(string.Join("; ", report.Findings));
+        report.Contains(PdfValidationRuleId.PageTreePageOrphaned).Should().BeFalse();
         document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code.Value.StartsWith("limit.", StringComparison.Ordinal));
     }
 
@@ -6994,7 +6994,7 @@ public class ReaderLimitsTests
         document.Reader.CatalogFoundAs.Should().Be(0, "no other catalog is looked for");
         document.Trailer.GetRaw(PdfName.Root).Should().BeOfType<PdfReference>().Which.Id.Number.Should().Be(1);
         document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCode.TrailerRootRecovered);
-        report.Contains(PdfValidationRuleIds.FileRootInvalid).Should().BeFalse(string.Join("; ", report.Findings));
+        report.Contains(PdfValidationRuleId.FileRootInvalid).Should().BeFalse(string.Join("; ", report.Findings));
     }
 
     [Theory]
@@ -7187,8 +7187,8 @@ public class ReaderLimitsTests
         document.Reader.Structure.RootCutByGuard.Should().BeFalse();
         document.Reader.CatalogFoundAs.Should().Be(5);
         var report = new PdfValidator().Validate(document);
-        report.Contains(PdfValidationRuleIds.FileRootInvalid).Should().BeTrue();
-        report.Contains(PdfValidationRuleIds.XRefCheckedInPart).Should().BeFalse("the stream's dictionary, read whole, is the file's fault");
+        report.Contains(PdfValidationRuleId.FileRootInvalid).Should().BeTrue();
+        report.Contains(PdfValidationRuleId.XRefCheckedInPart).Should().BeFalse("the stream's dictionary, read whole, is the file's fault");
     }
 
     [Fact]
@@ -7208,8 +7208,8 @@ public class ReaderLimitsTests
         document.Reader.CatalogFoundAs.Should().Be(0, "no other catalog is looked for");
         document.Trailer.GetRaw(PdfName.Root).Should().BeOfType<PdfDictionary>();
         document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCode.TrailerRootRecovered);
-        report.Contains(PdfValidationRuleIds.FileRootInvalid).Should().BeFalse(string.Join("; ", report.Findings));
-        report.Contains(PdfValidationRuleIds.PageTreePageOrphaned).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.FileRootInvalid).Should().BeFalse(string.Join("; ", report.Findings));
+        report.Contains(PdfValidationRuleId.PageTreePageOrphaned).Should().BeFalse();
     }
 
     [Fact]
@@ -7236,7 +7236,7 @@ public class ReaderLimitsTests
         document.Reader.Structure.RootCutByGuard.Should().BeTrue();
         document.Reader.CatalogFoundAs.Should().Be(0, "no other catalog is looked for, before the rebuild or after it");
         document.Trailer.GetRaw(PdfName.Root).Should().BeOfType<PdfDictionary>();
-        report.Contains(PdfValidationRuleIds.FileRootInvalid).Should().BeFalse(string.Join("; ", report.Findings));
+        report.Contains(PdfValidationRuleId.FileRootInvalid).Should().BeFalse(string.Join("; ", report.Findings));
     }
 
     [Theory]
@@ -7268,7 +7268,7 @@ public class ReaderLimitsTests
         document.Reader.Structure.RootHiddenByGuard.Should().BeTrue();
         document.WasRepaired.Should().BeFalse();
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCode.LimitXRefSectionCount);
-        report.Contains(PdfValidationRuleIds.FileRootInvalid).Should().BeFalse(string.Join("; ", report.Findings));
+        report.Contains(PdfValidationRuleId.FileRootInvalid).Should().BeFalse(string.Join("; ", report.Findings));
     }
 
     [Fact]
@@ -7304,7 +7304,7 @@ public class ReaderLimitsTests
         document.Catalog.Should().BeNull("the catalog lies past what the index holds");
         document.Reader.CatalogFoundAs.Should().Be(0, "object 7 is another object than the one /Root names");
         document.Diagnostics.Contains(PdfDiagnosticCode.TrailerRootRecovered).Should().BeFalse();
-        new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.FileRootInvalid).Should().BeFalse(
+        new PdfValidator().Validate(document).Contains(PdfValidationRuleId.FileRootInvalid).Should().BeFalse(
             "a catalog a guard left out of the rebuilt index is unknown, not lacking (#132)");
     }
 
@@ -7320,8 +7320,8 @@ public class ReaderLimitsTests
         var report = new PdfValidator().Validate(document);
 
         document.Reader.CatalogFoundAs.Should().Be(1);
-        report.Contains(PdfValidationRuleIds.FileRootInvalid).Should().BeFalse(string.Join("; ", report.Findings));
-        report.Contains(PdfValidationRuleIds.XRefCheckedInPart).Should().BeTrue();
+        report.Contains(PdfValidationRuleId.FileRootInvalid).Should().BeFalse(string.Join("; ", report.Findings));
+        report.Contains(PdfValidationRuleId.XRefCheckedInPart).Should().BeTrue();
     }
 
     [Theory]
@@ -7419,8 +7419,8 @@ public class ReaderLimitsTests
         document.WasRepaired.Should().BeFalse("what a guard hides is no reason to rebuild the index (ADR 34)");
         document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCode.XRefRebuilt);
         document.Reader.Structure.RootHiddenByGuard.Should().BeTrue();
-        report.Contains(PdfValidationRuleIds.FileRootInvalid).Should().BeFalse(string.Join("; ", report.Findings));
-        report.Contains(PdfValidationRuleIds.XRefCheckedInPart).Should().BeTrue();
+        report.Contains(PdfValidationRuleId.FileRootInvalid).Should().BeFalse(string.Join("; ", report.Findings));
+        report.Contains(PdfValidationRuleId.XRefCheckedInPart).Should().BeTrue();
         using var whole = new PdfReader().Open(file.Bytes);
         whole.Catalog.Should().NotBeNull("read whole, the oldest trailer gives /Root");
 
@@ -7459,7 +7459,7 @@ public class ReaderLimitsTests
         document.Reader.Structure.RootHiddenByGuard.Should().BeFalse();
         document.WasRepaired.Should().BeTrue();
         document.Reader.CatalogFoundAs.Should().Be(1);
-        report.Contains(PdfValidationRuleIds.FileRootInvalid).Should().BeTrue(string.Join("; ", report.Findings));
+        report.Contains(PdfValidationRuleId.FileRootInvalid).Should().BeTrue(string.Join("; ", report.Findings));
     }
 
     [Theory]
@@ -7580,7 +7580,7 @@ public class ReaderLimitsTests
         document.Reader.Structure.TrailersHiddenByGuard.Should().BeTrue();
         document.Reader.Structure.RootHiddenByGuard.Should().BeTrue();
         document.WasRepaired.Should().BeFalse("what a guard hides is no reason to rebuild the index (ADR 34)");
-        report.Contains(PdfValidationRuleIds.FileRootInvalid).Should().BeFalse(string.Join("; ", report.Findings));
+        report.Contains(PdfValidationRuleId.FileRootInvalid).Should().BeFalse(string.Join("; ", report.Findings));
     }
 
     [Fact]
@@ -7619,7 +7619,7 @@ public class ReaderLimitsTests
         document.Reader.Structure.TrailersHiddenByGuard.Should().BeTrue();
         document.Reader.Structure.RootHiddenByGuard.Should().BeTrue();
         document.WasRepaired.Should().BeFalse("what a guard hides is no reason to rebuild the index (ADR 34)");
-        report.Contains(PdfValidationRuleIds.FileRootInvalid).Should().BeFalse(string.Join("; ", report.Findings));
+        report.Contains(PdfValidationRuleId.FileRootInvalid).Should().BeFalse(string.Join("; ", report.Findings));
 
         static string Row(int type, long offset, int generation) =>
             string.Create(CultureInfo.InvariantCulture, $"{type:X2}{offset:X8}{generation:X4}");
@@ -7695,7 +7695,7 @@ public class ReaderLimitsTests
         document.Diagnostics.Should().ContainSingle(entry => entry.Code == StoppedSectionFiles.GuardCode(guard));
         document.Reader.Structure.TrailersHiddenByGuard.Should().BeFalse();
         document.WasRepaired.Should().BeTrue();
-        new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.XRefSectionNotFound).Should().BeTrue();
+        new PdfValidator().Validate(document).Contains(PdfValidationRuleId.XRefSectionNotFound).Should().BeTrue();
     }
 
     [Theory]
@@ -7778,8 +7778,8 @@ public class ReaderLimitsTests
         document.Reader.Structure.TrailersHiddenByGuard.Should().BeTrue();
         document.WasRepaired.Should().BeFalse("what a guard hides is no reason to rebuild the index (ADR 34)");
         var report = new PdfValidator().Validate(document);
-        report.Contains(PdfValidationRuleIds.FileRootInvalid).Should().BeFalse(string.Join("; ", report.Findings));
-        report.Contains(PdfValidationRuleIds.XRefCheckedInPart).Should().BeTrue();
+        report.Contains(PdfValidationRuleId.FileRootInvalid).Should().BeFalse(string.Join("; ", report.Findings));
+        report.Contains(PdfValidationRuleId.XRefCheckedInPart).Should().BeTrue();
     }
 
     [Theory]
@@ -7809,8 +7809,8 @@ public class ReaderLimitsTests
         var section = document.Reader.Structure.Sections.Single(record => record.Offset == table);
         section.State.Should().Be(XRefSectionState.Read);
         section.CutByLimit.Should().BeTrue();
-        new PdfValidator().Validate(whole).Contains(rule).Should().BeTrue();
-        new PdfValidator().Validate(document).Contains(rule).Should().BeTrue();
+        new PdfValidator().Validate(whole).Contains(PdfValidationRuleId.Create(rule)).Should().BeTrue();
+        new PdfValidator().Validate(document).Contains(PdfValidationRuleId.Create(rule)).Should().BeTrue();
     }
 
     [Theory]
@@ -8323,9 +8323,9 @@ public class ReaderLimitsTests
         document.Reader.Structure.TrailersHiddenByGuard.Should().BeTrue();
         document.Reader.Structure.Sections.Should().ContainSingle();
         var report = new PdfValidator().Validate(document);
-        report.Contains(PdfValidationRuleIds.XRefSectionNotFound).Should().BeFalse();
-        report.Contains(PdfValidationRuleIds.FileRootInvalid).Should().BeFalse();
-        report.Findings.Should().ContainSingle(finding => finding.RuleId == PdfValidationRuleIds.XRefCheckedInPart);
+        report.Contains(PdfValidationRuleId.XRefSectionNotFound).Should().BeFalse();
+        report.Contains(PdfValidationRuleId.FileRootInvalid).Should().BeFalse();
+        report.Findings.Should().ContainSingle(finding => finding.RuleId == PdfValidationRuleId.XRefCheckedInPart);
         document.Reader.Structure.Sections[0].ChainHiddenByGuard.Should().BeNull();
     }
 
@@ -8389,7 +8389,7 @@ public class ReaderLimitsTests
 
         document.Reader.Structure.TrailersHiddenByGuard.Should().BeTrue();
         document.WasRepaired.Should().BeFalse();
-        report.Contains(PdfValidationRuleIds.FileRootInvalid).Should().BeFalse(string.Join("; ", report.Findings));
+        report.Contains(PdfValidationRuleId.FileRootInvalid).Should().BeFalse(string.Join("; ", report.Findings));
     }
 
     [Theory]
@@ -8505,8 +8505,8 @@ public class ReaderLimitsTests
 
         document.Reader.Structure.TrailersHiddenByGuard.Should().BeTrue();
         document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCode.XRefSectionMissing);
-        report.Contains(PdfValidationRuleIds.XRefSectionNotFound).Should().BeFalse(string.Join("; ", report.Findings));
-        report.Contains(PdfValidationRuleIds.FileRootInvalid).Should().BeFalse(string.Join("; ", report.Findings));
+        report.Contains(PdfValidationRuleId.XRefSectionNotFound).Should().BeFalse(string.Join("; ", report.Findings));
+        report.Contains(PdfValidationRuleId.FileRootInvalid).Should().BeFalse(string.Join("; ", report.Findings));
 
         static string Row(int type, long offset, int generation) =>
             string.Create(CultureInfo.InvariantCulture, $"{type:X2}{offset:X8}{generation:X4}");
@@ -8541,7 +8541,7 @@ public class ReaderLimitsTests
         document.Reader.Structure.TrailersHiddenByGuard.Should().BeFalse();
         whole.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCode.XRefSectionMissing);
         document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCode.XRefSectionMissing);
-        report.Contains(PdfValidationRuleIds.XRefSectionNotFound).Should().BeTrue(string.Join("; ", report.Findings));
+        report.Contains(PdfValidationRuleId.XRefSectionNotFound).Should().BeTrue(string.Join("; ", report.Findings));
         document.WasRepaired.Should().Be(whole.WasRepaired).And.BeTrue();
         document.Catalog.Should().NotBeNull();
     }
@@ -8625,8 +8625,8 @@ public class ReaderLimitsTests
         whole.Catalog.Should().NotBeNull();
         document.Reader.Structure.TrailersHiddenByGuard.Should().BeTrue();
         document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCode.XRefSectionMissing);
-        report.Contains(PdfValidationRuleIds.XRefSectionNotFound).Should().BeFalse(string.Join("; ", report.Findings));
-        report.Contains(PdfValidationRuleIds.FileRootInvalid).Should().BeFalse(string.Join("; ", report.Findings));
+        report.Contains(PdfValidationRuleId.XRefSectionNotFound).Should().BeFalse(string.Join("; ", report.Findings));
+        report.Contains(PdfValidationRuleId.FileRootInvalid).Should().BeFalse(string.Join("; ", report.Findings));
     }
 
     [Fact]
@@ -8756,8 +8756,8 @@ public class ReaderLimitsTests
         document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitDecodedStream);
         document.Reader.Structure.TrailersHiddenByGuard.Should().BeFalse();
         document.Catalog.Should().NotBeNull();
-        report.Contains(PdfValidationRuleIds.FileRootInvalid).Should().BeTrue(string.Join("; ", report.Findings));
-        new PdfValidator().Validate(whole).Contains(PdfValidationRuleIds.FileRootInvalid).Should().BeTrue();
+        report.Contains(PdfValidationRuleId.FileRootInvalid).Should().BeTrue(string.Join("; ", report.Findings));
+        new PdfValidator().Validate(whole).Contains(PdfValidationRuleId.FileRootInvalid).Should().BeTrue();
 
         static string Row(int type, long offset, int generation) =>
             string.Create(CultureInfo.InvariantCulture, $"{type:X2}{offset:X8}{generation:X4}");
@@ -8817,7 +8817,7 @@ public class ReaderLimitsTests
 
         document.Reader.GetPresence(9).Should().Be(ObjectPresence.Unindexed);
         document.Catalog.Should().NotBeNull().And.Subject.Should().NotContainKey(PdfName.Version, "the catalog object 5 gives is the one the update superseded");
-        report.Contains(PdfValidationRuleIds.ObjectReferenceMissing).Should().BeFalse(string.Join("; ", report.Findings));
+        report.Contains(PdfValidationRuleId.ObjectReferenceMissing).Should().BeFalse(string.Join("; ", report.Findings));
     }
 
     [Theory]
@@ -8845,12 +8845,12 @@ public class ReaderLimitsTests
 
         var report = new PdfValidator().Validate(document);
 
-        new PdfValidator().Validate(whole).Contains(PdfValidationRuleIds.FileRootInvalid).Should().BeFalse();
+        new PdfValidator().Validate(whole).Contains(PdfValidationRuleId.FileRootInvalid).Should().BeFalse();
         document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCode.XRefOffsetAdjusted);
         document.Reader.Structure.TrailersHiddenByGuard.Should().BeTrue();
         document.Reader.Structure.RootHiddenByGuard.Should().BeTrue();
         document.WasRepaired.Should().BeFalse();
-        report.Contains(PdfValidationRuleIds.FileRootInvalid).Should().BeFalse(string.Join("; ", report.Findings));
+        report.Contains(PdfValidationRuleId.FileRootInvalid).Should().BeFalse(string.Join("; ", report.Findings));
     }
 
     [Fact]
@@ -8875,7 +8875,7 @@ public class ReaderLimitsTests
 
         document.Reader.Structure.RootCutByGuard.Should().BeFalse();
         document.Catalog.Required().IsOfType(PdfName.Catalog).Should().BeTrue("the reader looks for the catalog /Root does not lead to");
-        new PdfValidator().Validate(document).Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleIds.FileRootInvalid);
+        new PdfValidator().Validate(document).Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleId.FileRootInvalid);
     }
 
     [Fact]
@@ -9116,7 +9116,7 @@ public class ReaderLimitsTests
 
         document.Diagnostics.Should().BeEmpty();
         new PdfValidator().Validate(document).Findings.Should().ContainSingle()
-            .Which.RuleId.Should().Be(PdfValidationRuleIds.ObjectEndObjMissing);
+            .Which.RuleId.Should().Be(PdfValidationRuleId.ObjectEndObjMissing);
     }
 
     [Fact]
@@ -9130,7 +9130,7 @@ public class ReaderLimitsTests
         document.GetObject(new PdfObjectId(4)).AsArray().Required().Should().ContainSingle().Which.Should().BeOfType<PdfInteger>().Which.Value.Should().Be(1);
 
         document.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.LimitObject);
-        new PdfValidator().Validate(document).Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.ObjectEndObjMissing);
+        new PdfValidator().Validate(document).Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleId.ObjectEndObjMissing);
     }
 
     [Theory]
@@ -9292,7 +9292,7 @@ public class ReaderLimitsTests
         using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = length } }).Open(file);
 
         document.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCode.LimitXRefSectionLength);
-        new PdfValidator().Validate(document).Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleIds.FileTrailerMissing);
+        new PdfValidator().Validate(document).Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleId.FileTrailerMissing);
     }
 
     [Theory]

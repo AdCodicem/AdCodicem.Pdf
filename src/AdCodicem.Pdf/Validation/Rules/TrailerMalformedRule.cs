@@ -4,7 +4,7 @@ using AdCodicem.Pdf.IO.XRef;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.FileTrailerMalformed"/>: a trailer is a well-formed dictionary.
+/// <see cref="PdfValidationRuleId.FileTrailerMalformed"/>: a trailer is a well-formed dictionary.
 /// </summary>
 /// <remarks>
 /// A trailer the <c>trailer</c> keyword does not introduce a dictionary to, or one read despite syntax errors — a
@@ -14,12 +14,12 @@ namespace AdCodicem.Pdf.Validation.Rules;
 /// otherwise than its writer meant, and the reader cannot vouch that it read the trailer as written: an error (ADR 45). qpdf rejects such an
 /// index outright. A cross-reference stream's dictionary is its trailer, and is held to the same; so is a dictionary a classic
 /// table's rows run into with no <c>trailer</c> keyword, which the reader reads as the table's trailer, its finding beside
-/// <see cref="PdfValidationRuleIds.FileTrailerMissing"/>'s (#376).
+/// <see cref="PdfValidationRuleId.FileTrailerMissing"/>'s (#376).
 /// </remarks>
 internal sealed class TrailerMalformedRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.FileTrailerMalformed;
+    public PdfValidationRuleId Id => PdfValidationRuleId.FileTrailerMalformed;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Error;

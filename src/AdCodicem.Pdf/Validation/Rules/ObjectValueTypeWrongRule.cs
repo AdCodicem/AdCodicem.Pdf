@@ -1,7 +1,7 @@
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.ObjectValueTypeWrong"/>: every value of an object reachable from the trailer is of
+/// <see cref="PdfValidationRuleId.ObjectValueTypeWrong"/>: every value of an object reachable from the trailer is of
 /// a type the Arlington PDF Model allows for its key.
 /// </summary>
 /// <remarks>
@@ -24,7 +24,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 internal sealed class ObjectValueTypeWrongRule : IValidationRule
 {
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.ObjectValueTypeWrong;
+    public PdfValidationRuleId Id => PdfValidationRuleId.ObjectValueTypeWrong;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Warning;

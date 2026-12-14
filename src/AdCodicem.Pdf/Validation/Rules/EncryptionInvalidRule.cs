@@ -4,7 +4,7 @@ using AdCodicem.Pdf.Objects;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.SecurityEncryptionInvalid"/>: the trailer's <c>/Encrypt</c> is an encryption dictionary,
+/// <see cref="PdfValidationRuleId.SecurityEncryptionInvalid"/>: the trailer's <c>/Encrypt</c> is an encryption dictionary,
 /// and each value it gives is one ISO 32000 defines for its key.
 /// </summary>
 /// <remarks>
@@ -19,13 +19,13 @@ namespace AdCodicem.Pdf.Validation.Rules;
 /// undocumented" which "shall not be used" (Table 20) —, 6 accepted in a file that declares PDF 2.0 (ISO/TS 32003); a
 /// <c>/Length</c>, under a <c>/V</c> of 2 or 3, that is not a multiple of 8 from 40 to 128 (Table 20) — under another
 /// <c>/V</c> it gives no key length the algorithm reads, and a <c>/V</c> of 1 with one other than 40 is
-/// <see cref="PdfValidationRuleIds.SecurityEncryptionIncoherent"/>'s —; and, of each crypt filter <c>/CF</c> gives, a
+/// <see cref="PdfValidationRuleId.SecurityEncryptionIncoherent"/>'s —; and, of each crypt filter <c>/CF</c> gives, a
 /// <c>/CFM</c> other than <c>/None</c>, <c>/V2</c>, <c>/AESV2</c> and <c>/AESV3</c> — <c>/AESV4</c> accepted in PDF 2.0 —
 /// and an <c>/AuthEvent</c> other than <c>/DocOpen</c> and <c>/EFOpen</c> (Table 25). Of the standard security handler's
 /// dictionary (Table 21), an <c>/R</c> outside 2 to 6 — 7 accepted in PDF 2.0 —, and strings of another length than the
 /// one the revision gives them: <c>/O</c> and <c>/U</c> 32 bytes up to revision 4, 48 from revision 5; <c>/OE</c> and
 /// <c>/UE</c> 32, <c>/Perms</c> 16 (ISO 32000-2, 7.6.4.4). A string's length is judged only under an <c>/R</c> ISO 32000
-/// defines. Another handler's dictionary is judged by Table 20 alone (<see cref="PdfValidationRuleIds.SecurityHandlerUnknown"/>).
+/// defines. Another handler's dictionary is judged by Table 20 alone (<see cref="PdfValidationRuleId.SecurityHandlerUnknown"/>).
 /// </para>
 /// <para>
 /// A reader that meets such a value cannot decrypt the document, or not as its writer meant: the document reads as
@@ -48,7 +48,7 @@ internal sealed class EncryptionInvalidRule : IValidationRule
     private static readonly string[] Methods = ["None", "V2", "AESV2", "AESV3"];
 
     /// <inheritdoc/>
-    public string Id => PdfValidationRuleIds.SecurityEncryptionInvalid;
+    public PdfValidationRuleId Id => PdfValidationRuleId.SecurityEncryptionInvalid;
 
     /// <inheritdoc/>
     public PdfValidationSeverity Severity => PdfValidationSeverity.Warning;
