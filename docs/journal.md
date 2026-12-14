@@ -19,7 +19,7 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   every annotation for an appearance, PDF/UA a place in the structure, PDF 2.0 an appearance for one over an area: such a
   document refuses the pin before anything changes (invariant 7), the message pointing to the page's `/AF`. Listed at the
   page's level, not associated; `Replace` updates `/Contents` where it held the old file's text, never an author's;
-  `Remove` takes the annotation away.
+  `Remove` takes the annotation away. pikepdf and pdfdetach read a file pinned from a stream back byte for byte.
 - **Review** (ADR 54): round 1, one major (the pin on PDF 2.0) and minors fixed; round 2, no blocker nor major, its minors
   fixed. No mutation: no defense against a file's input was added. Debts: [#956] (a save raising the output to 2.0 after
   a pin), [#957] (an attachment on a PDF/A-1 or PDF/A-2 document, unreported), [#958] (an incremental save writes a file
