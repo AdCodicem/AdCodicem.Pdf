@@ -7,6 +7,26 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-14 — M06 slice 7: the remaining name trees ([#886])
+
+- **Done.** `NamesMerge` owns the trees of `/Names` no other slice does: `/AP`, `/Templates`, `/Pages`, `/Renditions`,
+  `/AlternatePresentations` and `/JavaScript` are merged by key, the base keeping its keys and a later colliding key
+  taking [#919]'s smallest free suffix, reported (`assembly.name-renamed`); `/IDS` and `/URLS` are unioned, a key kept
+  as the part met first gave it. A copy of pages carries its document's trees too.
+- **Scripts** are carried as written and never run (ADR 37); each part that has some is reported once, counting them
+  (`assembly.active-content-carried`). Only a script names these trees' entries by key, and none is rewritten.
+- **Reading.** Every part's trees merged by key are read in `Analyze` through [#918]'s walk, their keys alone kept, so
+  that a renamed key never lands on one a later part holds; each part's trees are read again when it is carried. An entry
+  whose value names nothing (a page not copied, an object missing) is left out, its key free for a later part.
+- **Proof.** `NamesMergeTests` (each tree, renames, unions, scripts, named and template pages, a balanced sorted tree);
+  `CorpusAssemblyTests` merges real `/AP` and `/JavaScript` trees, the base twice, every entry kept and each collision
+  reported.
+- **Review.** One round, nothing blocking: the pairs held from `Analyze` to `Collect` became keys alone; report messages
+  quote keys bounded; `Extract`'s documentation names what it now carries. Left: the walk's faults go unreported ([#945]).
+- **Mutation** (ADR 53): eleven mutants over which trees are read and held, the ownership filter, the union's kept keys,
+  an entry naming nothing, the scripts' count and an empty tree: all killed.
+- **Next**: `/URI` through slice 4's rewriters, typed viewer preferences.
+
 ## 2026-12-14 — M06 slice 12: `adpdf merge` ([#891])
 
 - **Delivered.** `merge -o OUT IN[:PAGES]...` over slice 11's `IPdfAssembler` ([#940]): each part a file, whole or the
@@ -5079,3 +5099,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#918]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/918
 [#919]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/919
 [#934]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/934
+[#945]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/945
