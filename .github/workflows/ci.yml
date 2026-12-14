@@ -193,11 +193,14 @@ jobs:
       - name: Build
         run: dotnet build tests/AdCodicem.Pdf.Tests/AdCodicem.Pdf.Tests.csproj -c Release
 
-      # As `build` runs the rest, so that the log names the test still active and the summary the slowest.
+      # As `build` runs the rest, so that the log names the test still active and the summary the slowest. A theory is
+      # one test case here, its rows enumerated as it runs: enumerated at discovery, the rows of the whole suite's
+      # theories, some 19,600 test cases, stayed live through the run, and every forced collection walked them, a full
+      # collection costing 15 ms instead of 5 (measured on 2026-12-13).
       - name: Timing and memory tests
         run: |
           tests/AdCodicem.Pdf.Tests/bin/Release/net11.0/AdCodicem.Pdf.Tests \
-            --filter-trait "Category=timing" \
+            --filter-trait "Category=timing" --pre-enumerate-theories off \
             --coverage --coverage-output-format cobertura --coverage-output coverage.cobertura.xml \
             --results-directory TestResults --show-slowest-tests 20
 
