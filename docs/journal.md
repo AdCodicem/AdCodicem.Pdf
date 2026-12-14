@@ -17,7 +17,7 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Numbers, not keys.** A key belongs to the name tree alone; a page's or an annotation's file has none, and two keys
   may name one file. The numbers `list` gives are the one selector every level shares.
 - **Hostile names.** `extract` writes under the last segment of the file's name, every character a file system refuses
-  replaced, a Windows device name prefixed, cut to 200 characters; two files of one name get `name~2.ext`; a name the
+  replaced, a Windows device name prefixed, cut to 240 bytes in UTF-8; two files of one name get `name~2.ext`; a name the
   directory holds already stops the run before any file is written (exit 7). The JSON gives the name written, not a
   path, so that no output depends on where it ran. A threat-model row holds it.
 - **No guess.** The tool sets no media type nor date of its own: `--mime` gives the type, and the same inputs give the

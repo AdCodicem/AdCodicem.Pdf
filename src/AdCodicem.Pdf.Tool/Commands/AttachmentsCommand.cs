@@ -15,8 +15,9 @@ internal sealed class AttachmentsCommand(IDocumentOpener opener) : IToolCommand
     /// <summary>The schema the JSON follows.</summary>
     public const string SchemaUri = "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-attachments-1.json";
 
-    // A file name written out is cut to this many characters, its extension kept, under every file system's limit of 255.
-    private const int MaxFileNameLength = 200;
+    // A file name written out is cut to this many bytes in UTF-8, its extension kept, under the 255 bytes ext4 and APFS
+    // allow and the 255 UTF-16 units of NTFS.
+    private const int MaxFileNameBytes = 240;
 
     private static readonly ToolOption Output =
         new("--output", "-o", "OUT", "add, remove: the file to write, which may be FILE; extract: the directory to write the files in.");
@@ -90,7 +91,7 @@ internal sealed class AttachmentsCommand(IDocumentOpener opener) : IToolCommand
     /// <summary>
     /// The name a file is written under in a directory, from <paramref name="fileName"/>, which the document's author
     /// wrote: its last path segment, every character a file system refuses replaced by <c>_</c>, a device name of Windows
-    /// prefixed, cut to <see cref="MaxFileNameLength"/>, and <c>attachment-N</c> for nothing left.
+    /// prefixed, cut to <see cref="MaxFileNameBytes"/> in UTF-8, and <c>attachment-N</c> for nothing left.
     /// </summary>
     internal static string SafeFileName(string fileName, int number)
     {
@@ -105,11 +106,11 @@ internal sealed class AttachmentsCommand(IDocumentOpener opener) : IToolCommand
         // Windows drops trailing dots and spaces, which would make two names one.
         var name = builder.ToString().TrimEnd('.', ' ').Trim();
 
-        if (name.Length > MaxFileNameLength)
+        if (Encoding.UTF8.GetByteCount(name) > MaxFileNameBytes)
         {
             var extension = Path.GetExtension(name);
             extension = extension.Length <= 20 ? extension : string.Empty;
-            name = string.Concat(name.AsSpan(0, MaxFileNameLength - extension.Length), extension);
+            name = string.Concat(Cut(name.AsSpan(0, name.Length - extension.Length), MaxFileNameBytes - Encoding.UTF8.GetByteCount(extension)), extension);
         }
 
         if (name.Length == 0 || name.All(character => character == '.'))
@@ -120,6 +121,26 @@ internal sealed class AttachmentsCommand(IDocumentOpener opener) : IToolCommand
         var stem = name.IndexOf('.', StringComparison.Ordinal) is var dot and >= 0 ? name[..dot] : name;
 
         return Array.Exists(ReservedNames, reserved => string.Equals(reserved, stem.TrimEnd(), StringComparison.OrdinalIgnoreCase)) ? $"_{name}" : name;
+    }
+
+    /// <summary>The longest start of <paramref name="text"/> that takes at most <paramref name="bytes"/> in UTF-8, whole characters only.</summary>
+    private static ReadOnlySpan<char> Cut(ReadOnlySpan<char> text, int bytes)
+    {
+        var length = 0;
+
+        foreach (var rune in text.EnumerateRunes())
+        {
+            bytes -= rune.Utf8SequenceLength;
+
+            if (bytes < 0)
+            {
+                break;
+            }
+
+            length += rune.Utf16SequenceLength;
+        }
+
+        return text[..length];
     }
 
     private static string[] Rest(IReadOnlyList<string> positionals)
@@ -137,7 +158,7 @@ internal sealed class AttachmentsCommand(IDocumentOpener opener) : IToolCommand
     private ToolExitCode List(string input, ToolConsole console, bool json)
     {
         using var document = opener.Open(input, allowEncrypted: false);
-        var listed = ListOf(document, input);
+        var listed = ListOf(document);
 
         if (json)
         {
@@ -170,7 +191,7 @@ internal sealed class AttachmentsCommand(IDocumentOpener opener) : IToolCommand
     private ToolExitCode Extract(string input, string[] numbers, string directory, ToolConsole console, bool json)
     {
         using var document = opener.Open(input, allowEncrypted: false);
-        var listed = ListOf(document, input);
+        var listed = ListOf(document);
         var named = numbers.Length == 0 ? All(listed.Length) : Resolve(numbers, listed.Length);
         var written = new List<(int Number, string Path, long Bytes)>(named.Count);
         var skipped = new List<int>();
@@ -187,7 +208,7 @@ internal sealed class AttachmentsCommand(IDocumentOpener opener) : IToolCommand
 
         foreach (var (number, target) in targets)
         {
-            written.Add((number, target, Write(listed[number - 1], target, input)));
+            written.Add((number, target, Write(listed[number - 1], target)));
         }
 
         if (json)
@@ -288,36 +309,27 @@ internal sealed class AttachmentsCommand(IDocumentOpener opener) : IToolCommand
         return targets;
     }
 
-    private static long Write(PdfAttachment attachment, string path, string input)
+    private static long Write(PdfAttachment attachment, string path)
     {
-        Stream target;
+        FileStream? target = null;
 
         try
         {
-            target = new FileStream(path, FileMode.CreateNew, FileAccess.Write);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            throw new ToolOutputException($"{path}: {exception.Message}", exception);
-        }
-
-        try
-        {
-            using (target)
+            using (target = new FileStream(path, FileMode.CreateNew, FileAccess.Write))
             using (var source = attachment.OpenRead())
             {
                 source.CopyTo(target);
                 return target.Length;
             }
         }
-        catch (Exception exception) when (exception is PdfException or InvalidDataException)
-        {
-            File.Delete(path);
-            throw new ToolInputException($"{input}: {attachment.FileName}: {exception.Message}", exception);
-        }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            File.Delete(path);
+            // Only a file this run created is deleted: CreateNew refuses one that exists.
+            if (target is not null)
+            {
+                File.Delete(path);
+            }
+
             throw new ToolOutputException($"{path}: {exception.Message}", exception);
         }
     }
@@ -343,11 +355,11 @@ internal sealed class AttachmentsCommand(IDocumentOpener opener) : IToolCommand
 
         using (var document = opener.Open(input, allowEncrypted: false))
         {
-            var before = ListOf(document, input);
+            var before = ListOf(document);
             var page = arguments.Value(Page.Name) is { } number ? PageOf(number, document.Pages.Count) : (PdfPageIndex?)null;
             var edited = action == AttachmentAction.Add
                 ? Add(document.Attachments, specs, page, input)
-                : Remove(document.Attachments, before, Resolve(rest, before.Length), input);
+                : Remove(document.Attachments, before, Resolve(rest, before.Length));
             var saved = Save(document, file.WritePath, options, cancellationToken);
             result = new EditResult(action, edited, before.Length, document.Attachments.Count, saved);
         }
@@ -476,7 +488,7 @@ internal sealed class AttachmentsCommand(IDocumentOpener opener) : IToolCommand
         return added;
     }
 
-    private static PdfAttachment[] Remove(IPdfAttachmentCollection attachments, PdfAttachment[] listed, List<int> named, string input)
+    private static PdfAttachment[] Remove(IPdfAttachmentCollection attachments, PdfAttachment[] listed, List<int> named)
     {
         var removed = new PdfAttachment[named.Count];
 
@@ -484,14 +496,7 @@ internal sealed class AttachmentsCommand(IDocumentOpener opener) : IToolCommand
         {
             removed[at] = listed[named[at]];
 
-            try
-            {
-                attachments.Remove(removed[at]);
-            }
-            catch (InvalidOperationException exception)
-            {
-                throw new ToolInputException($"{input}: {exception.Message} Run adpdf repair first.", exception);
-            }
+            attachments.Remove(removed[at]);
         }
 
         return removed;
@@ -509,16 +514,10 @@ internal sealed class AttachmentsCommand(IDocumentOpener opener) : IToolCommand
         }
     }
 
-    private static PdfAttachment[] ListOf(IPdfDocument document, string input)
+    private static PdfAttachment[] ListOf(IPdfDocument document)
     {
-        try
-        {
-            return [.. document.Attachments];
-        }
-        catch (PdfException exception)
-        {
-            throw new ToolInputException($"{input}: {exception.Message}", exception);
-        }
+        // The opener refuses an encrypted document, the one whose listing throws.
+        return [.. document.Attachments];
     }
 
     /// <summary>The attachments the numbers name, counted from 1 as <c>list</c> shows them, as indexes, in the order written, each once.</summary>

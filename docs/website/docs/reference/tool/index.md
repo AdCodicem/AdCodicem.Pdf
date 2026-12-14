@@ -97,7 +97,7 @@ place ends with exit code 3, asking for `adpdf repair` first.
 
 A file's name comes from the document's author and may be a path: `extract` writes it under its last segment only, every
 character a file system refuses — a control character, `: * ? " < > |` — replaced by `_`, a device name of Windows such as
-`CON` prefixed with `_`, cut to 200 characters with its extension, and `attachment-N` when nothing is left. Two files of
+`CON` prefixed with `_`, cut to 240 bytes in UTF-8 with its extension, and `attachment-N` when nothing is left. Two files of
 one name are written `name.ext` and `name~2.ext`. A file the directory holds already is never replaced: nothing is
 extracted, with exit code 7. A file that does not decode whole is written as far as it decodes, and the reader's
 diagnostic says where it stopped.

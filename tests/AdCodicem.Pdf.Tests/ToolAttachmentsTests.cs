@@ -37,10 +37,68 @@ public class ToolAttachmentsTests
     }
 
     [Fact]
-    public void A_long_file_name_is_cut_and_keeps_its_extension()
+    public void A_long_file_name_is_cut_to_240_bytes_and_keeps_its_extension()
     {
-        AttachmentsCommand.SafeFileName(new string('a', 300) + ".xml", 1).Should().Be(new string('a', 196) + ".xml");
-        AttachmentsCommand.SafeFileName(new string('a', 300) + "." + new string('b', 30), 1).Should().Be(new string('a', 200));
+        AttachmentsCommand.SafeFileName(new string('a', 300) + ".xml", 1).Should().Be(new string('a', 236) + ".xml");
+        AttachmentsCommand.SafeFileName(new string('a', 300) + "." + new string('b', 30), 1).Should().Be(new string('a', 240));
+        AttachmentsCommand.SafeFileName(new string('é', 300) + ".xml", 1).Should().Be(new string('é', 118) + ".xml", "é takes two bytes");
+        AttachmentsCommand.SafeFileName(string.Concat(Enumerable.Repeat("😀", 100)), 1).Should().Be(string.Concat(Enumerable.Repeat("😀", 60)), "a character is never split");
+    }
+
+    [Fact]
+    public void Help_names_the_verb_and_its_actions()
+    {
+        ToolRun.Of("--help").Output.Should().Contain("  attachments List, extract, attach or remove the files a document carries.\n");
+        ToolRun.Of("attachments", "--help").Output.Should().StartWith("Usage: adpdf attachments FILE list | extract [N...] -o DIR | add PATH... -o OUT | remove N... -o OUT [options]\n");
+    }
+
+    [Fact]
+    public void Extract_from_a_document_that_carries_no_file_writes_none()
+    {
+        using var directory = new TempDirectory();
+        var input = ToolPagesTests.Write(directory, "plain.pdf", ToolPagesTests.FivePages);
+        var output = Path.Combine(directory.Path, "out");
+
+        ToolRun.Of("attachments", input, "extract", "-o", output).Output.Should().Be($"Extracted 0 attachments into {output}.\n");
+        Directory.GetFiles(output).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_key_no_pdf_text_string_can_hold_is_a_usage_error()
+    {
+        using var directory = new TempDirectory();
+        var input = Carrying(directory);
+        var source = Source(directory, "a.txt", "a");
+
+        var run = ToolRun.Of("attachments", input, "add", source, "--key", "\uD800", "-o", input);
+
+        run.ExitCode.Should().Be(ToolExitCode.Usage);
+        run.Error.Should().Contain(": no PDF text string can hold it.\n");
+    }
+
+    [Fact]
+    public void List_names_an_annotation_s_file_and_a_file_associated_without_a_relationship()
+    {
+        using var directory = new TempDirectory();
+        var input = ToolRun.WriteFile(directory, new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /AF [6 0 R] >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Annots [4 0 R] >>")
+            .WithObject(4, "<< /Type /Annot /Subtype /Text /Rect [0 0 10 10] /AF [5 0 R] >>")
+            .WithObject(5, "<< /Type /Filespec /F (note.txt) /AFRelationship /Supplement >>")
+            .WithObject(6, "<< /Type /Filespec /F (plain.txt) >>")
+            .BuildClassic(rootNumber: 1));
+
+        var run = ToolRun.Of("attachments", input, "list");
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
+        run.Output.Should().Be(
+            $"""
+            2 attachments in {input}:
+                1  document: plain.txt, associated, not embedded
+                2  annotation 4 0 on page 1: note.txt, associated as Supplement, not embedded
+
+            """);
     }
 
     [Fact]
