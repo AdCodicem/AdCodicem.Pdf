@@ -381,6 +381,24 @@ public class PdfAssemblerTests
     }
 
     [Fact]
+    public void A_part_whose_stream_fails_to_close_leaves_the_others_closed()
+    {
+        var streams = new List<TrackingStream>();
+        var calls = 0;
+        var plan = _assembler.Analyze(
+        [
+            PdfAssemblyPart.FromStream(() => ++calls == 1 ? new MemoryStream(Bytes(1, 'a')) : new FailingStream(Bytes(1, 'a'))),
+            PdfAssemblyPart.FromStream(() => Track(streams, Bytes(1, 'b'))),
+        ]);
+        streams.Clear();
+
+        var act = () => _assembler.Write(plan, new MemoryStream());
+
+        act.Should().Throw<IOException>();
+        streams.Should().ContainSingle().Which.Disposed.Should().BeTrue("a part closed after one that failed to");
+    }
+
+    [Fact]
     public void A_write_whose_output_does_not_write_is_refused()
     {
         using var document = new PdfReader().Open(Bytes(1, 'a'));
@@ -469,6 +487,16 @@ public class PdfAssemblerTests
         {
             Disposed = true;
             base.Dispose(disposing);
+        }
+    }
+
+    /// <summary>A stream over bytes whose disposal fails.</summary>
+    private sealed class FailingStream(byte[] bytes) : MemoryStream(bytes)
+    {
+        protected override void Dispose(bool disposing)
+        {
+            base.Dispose(disposing);
+            throw new IOException("The stream failed to close.");
         }
     }
 }
