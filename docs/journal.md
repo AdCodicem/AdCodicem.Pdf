@@ -20,6 +20,35 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Left for the slice's next pull requests**, once slices 4 to 10 merge: their policies in the options, one part open at
   a time while writing, per-part reader diagnostics, `WriteAsync`, the report's JSON, benchmarks and the memory test.
 
+## 2026-12-14 — M06 slice 7: articles and the conformance-claim rule ([#886])
+
+- **Articles.** `ThreadsMerge` walks each part's article ring from `/F` along `/N`, each bead once, and writes the beads
+  on pages copied in a ring of their own; an article that lost beads, or all of them, is reported
+  (`assembly.thread-shortened`). `PdfObjectCopier.TryMapPage` maps a page without counting a dropped reference.
+- **Claims.** `MetadataMerge` carries the base's `/Metadata`; its PDF/A and PDF/UA claims (`XmpPacket.Claims`) are kept
+  when every part makes the same; for PDF/A, when the intents neither conflict nor name two parts' profiles
+  (`OutputIntentsMerge.ProfilesDiffer`); when the merged layers keep the rules on optional content every part kept
+  (`OptionalContentMerge.PdfABreak`, `PdfUABreak`); for PDF/UA and level `a`, when every part and the output are tagged;
+  and when the version written suits them. Otherwise the claim's schema is cut out of the packet and reported
+  (`assembly.conformance-claim-removed`). A packet that does not decode whole or parse breaks the claim, or, the base's,
+  is left out where `PdfAClaim`'s scan (now reading `pdfuaid` too) finds a claim in it.
+- **A fifth phase.** `CatalogMerge.Finish` runs once every merge has written; `CatalogOutput.Version` gives the version.
+- **Memory.** A base packet that claims nothing is carried as it is; one that claims is decoded once, held with its
+  parse until `Finish`, and written unfiltered, as PDF/A asks: a packet's weight beside the heaviest page.
+- **Proof.** `ConformanceClaimMergeTests`, `ThreadsMergeTests`, `CorpusAssemblyTests` on the milestone's pairs;
+  `ConformanceClaimRefereeTests` puts every output to veraPDF, which, run locally from its installer, upholds each claim
+  kept (PDF/A-1b, 2b, 3b, 4). Until slice 9 carries the structure, a level `a` or PDF/UA claim is removed.
+- **Review.** The first round found claims kept where the merge breaks PDF/A's rules on the intents' profiles and on
+  optional content (major, fixed); the second found nothing blocking.
+- **Mutation** (ADR 53): eighteen mutants over the articles' and beads' checks, the page map, the packet's decode flags,
+  guard and parse checks: fourteen killed, tests added for references the caller wrote, a stream-length cut, cut filter
+  parameters, a hidden end, a checksum fault past the diagnostics' capacity. Two survivors were real: a warning past the
+  capacity went unseen (`Faulted` now counts those dropped); a walk cut could make the packet decode otherwise in
+  `Finish` than in `Analyze` (now decoded once; the walk cut is [#934]). Two are equivalent: `undecoded` dropped (each
+  path that sets it records a warning), the conformance loss dropped (no filter records one).
+- **PR A's coverage** completed: layer entries of the wrong kind, an intent with no identifier, a caller's profile.
+- **Next**: `/URI` through slice 4's rewriters, the `/Names` trees on [#918]'s and [#919]'s seams, typed viewer preferences.
+
 ## 2026-12-14 — M06 slice 7: layers, output intents, extensions and the keys no other slice owns ([#886])
 
 - **Done.** Eight merges fill `CatalogAssembly.Table`: `ExtensionsMerge`, `OptionalContentMerge`, `OutputIntentsMerge`,
@@ -5032,3 +5061,6 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#904]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/904
 [#914]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/914
 [#915]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/915
+[#918]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/918
+[#919]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/919
+[#934]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/934

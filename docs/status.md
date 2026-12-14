@@ -60,8 +60,14 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     rights removed, `assembly.usage-rights-removed`; DocMDP left to slice 10), the base's `/AA`
     (`assembly.document-action-dropped` for the others), viewer preferences, page mode and layout, `/Requirements`, and
     every key no row names from the base. pdf.js joins the referees (`PdfJsRefereeContainer`, pinned with its lock), and
-    holds the layers' visibility; qpdf's JSON holds the extensions. Left for the slice: the conformance-claim rule with
-    veraPDF, `/URI`, `/Threads`, the `/Names` trees no other slice owns, typed viewer preferences.
+    holds the layers' visibility; qpdf's JSON holds the extensions. Then `/Threads` (each article with the beads on pages
+    copied, in a ring of its own, `assembly.thread-shortened`) and the conformance-claim rule: the base's `/Metadata`,
+    its PDF/A and PDF/UA claims kept only when every part makes the same, the intents agree and name one profile, the
+    merged layers keep the rules on optional content every part kept, the parts and the output are tagged where the claim
+    asks for it and the version suits it, otherwise taken out of the packet and reported
+    (`assembly.conformance-claim-removed`); veraPDF upholds every claim kept on the corpus (`ConformanceClaimRefereeTests`).
+    Left for the slice: `/URI` (through slice 4's copy rewriters), the `/Names` trees no other slice owns (on [#918]'s
+    and [#919]'s seams), typed viewer preferences. Its debt: [#934] (a walk cut during a catalog merge's own reads).
   - **Slice 8** ([#887]) in progress: the internal `NameTreeReader` (pairs in the tree's order, each indirect node or array once
     by number, a key met again keeping its first value, what it left out counted) and `NameTreeWriter` (balanced, 32 pairs
     or kids a node, `/Limits` on every node but the root, keys sorted by bytes), shared with slice 4's named destinations.
@@ -2255,6 +2261,9 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#903]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/903
 [#886]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/886
 [#887]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/887
+[#918]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/918
+[#919]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/919
+[#934]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/934
 [#890]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/890
 [#906]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/906
 [#914]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/914
