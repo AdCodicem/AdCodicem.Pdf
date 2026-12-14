@@ -24,15 +24,20 @@ namespace AdCodicem.Pdf.Documents;
 /// <para>
 /// <b>Bounds.</b> Each walk enters an indirect element once, by number — a tree that loops, or lists an element under two
 /// parents, ends after as many elements as the file has objects —, and takes the kids of an array that is an object of its
-/// own once, under the element that names it first; an element written directly in another, or in such an array, is
-/// numbered by that object and its path there, which the parser's nesting depth bounds. The stacks are explicit, never
-/// recursion, and hold an indirect element by its number, read when it is entered, so that they follow the tree's depth and
-/// the widths along one path; each step checks the operation's cancellation. An array of kids met again is told by its
-/// number, unread. A value elements share as objects of their own — classes, attributes, headers, references, an
-/// identifier, an array of the parent tree — is read and rewritten once, and written once, so that neither the time nor the
-/// output grows with the elements that share it; a second element holding one identifier loses it rather than taking a
-/// copy. Renaming searches each name's suffixes from the last one it took, so that n collisions cost n tries; a message
-/// prints an identifier's first 64 characters.
+/// own once, under the element that names it first; an array met again is told by its number, unread. An element written
+/// directly in another, or in such an array, is numbered by its slot: that object, its parent's ordinal there and its
+/// place among the kids, so that what the walks keep follows the elements, not their depth. A page, a node of a tree, the
+/// catalog or a root listed as a kid is no element, and is never copied as one. The stacks are explicit, never recursion,
+/// and hold an indirect element by its number, read when it is entered, so that they follow the tree's depth and the
+/// widths along one path; each step checks the operation's cancellation.
+/// </para>
+/// <para>
+/// <b>Shared values.</b> A value elements share as an object of its own — classes, attributes, headers, a header's string,
+/// references, an identifier, an array of the parent tree, a language under <see cref="PdfStructurePolicy.Keep"/> — is
+/// read, rewritten and written once, by the object a chain of references ends at, and a name, interned, is looked up by
+/// instance, so that neither the time nor the output grows with the elements or items that share one, however long it is;
+/// a second element holding one identifier loses it rather than taking a copy. Renaming searches each name's suffixes from
+/// the last one it took, so that n collisions cost n tries; a message prints a name's or identifier's first 64 characters.
 /// </para>
 /// </remarks>
 internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
@@ -75,7 +80,7 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
         "WP", "Figure", "Formula", "Form",
     };
 
-    /// <summary>The most characters of an identifier a message prints.</summary>
+    /// <summary>The most characters of a name or an identifier a message prints.</summary>
     private const int PrintedLength = 64;
 
     private readonly StructureMerge _merge;
@@ -89,8 +94,11 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
     /// <summary>The number given to each indirect element that lives.</summary>
     private readonly Dictionary<PdfObjectId, PdfObjectId> _elements = [];
 
-    /// <summary>The number given to each element written directly inside another that lives: by its holder and its path.</summary>
-    private readonly Dictionary<(PdfObjectId Holder, string Path), PdfObjectId> _directs = [];
+    /// <summary>
+    /// The number given to each element written directly inside another that lives, by where it stands (<see cref="Slot"/>),
+    /// with the ordinal the first walk gave it, which its own kids' slots name.
+    /// </summary>
+    private readonly Dictionary<(long, int), (int Ordinal, PdfObjectId Target)> _directs = new(SeededComparer.Instance);
 
     /// <summary>The output's key for each key into the parent tree the copy met.</summary>
     private readonly Dictionary<long, int> _keys = new(SeededComparer.Instance);
@@ -110,16 +118,31 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
     private readonly Dictionary<string, ObjectKey?> _classKeys = new(StringComparer.Ordinal);
     private readonly HashSet<PdfObjectId> _written = [];
 
-    /// <summary>The elements, by holder and path, whose array of kids the first walk met under another element first.</summary>
-    private readonly HashSet<(PdfObjectId Holder, string Path)> _refused = [];
+    /// <summary>The elements, by holder and ordinal (<see cref="Slot.Place"/>), whose array of kids the first walk met under another element first.</summary>
+    private readonly HashSet<long> _refused = new(SeededComparer.Instance);
 
     /// <summary>What each object of the part an element names is written as, by what it is rewritten for (<see cref="Rewrite"/>).</summary>
     private readonly Dictionary<PdfObjectId, PdfObject>[] _rewritten = [[], [], [], [], []];
 
-    /// <summary>The objects of the part an element names as its classes, or as its identifier, noted or given already.</summary>
+    /// <summary>
+    /// The objects of the part an element names as its classes, or as its identifier, noted or given already: by the object a
+    /// chain of references ends at.
+    /// </summary>
     private readonly HashSet<PdfObjectId> _notedClasses = [];
     private readonly HashSet<PdfObjectId> _notedIdentifiers = [];
     private readonly HashSet<PdfObjectId> _identifierObjects = [];
+
+    /// <summary>What each object of the part a table header names is written as: itself, renamed, or left out (null).</summary>
+    private readonly Dictionary<PdfObjectId, PdfObject?> _headerItems = [];
+
+    /// <summary>
+    /// The names noted as types and as classes, and what each is written as — renamed, or null for itself —, by instance: a
+    /// name is interned, so that elements naming one, however long, cost a lookup each rather than a reading of its text.
+    /// </summary>
+    private readonly HashSet<PdfName> _typeNames = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<PdfName> _classNames = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<PdfName, PdfName?> _typesWritten = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<PdfName, PdfName?> _classesWritten = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>The array of the output each array of the part's parent tree that is an object of its own is written as.</summary>
     private readonly Dictionary<PdfObjectId, PdfObjectId> _parentArrays = [];
@@ -136,6 +159,7 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
     private int _prunedItems;
     private int _repaired;
     private int _lostIdentifiers;
+    private int _ordinals;
 
     /// <summary>Builds the copy of <paramref name="part"/>'s structure into <paramref name="merge"/>'s.</summary>
     public StructurePart(StructureMerge merge, in CatalogPart part, CatalogOutput output)
@@ -146,7 +170,7 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
         _buffer = part.Buffer;
         _output = output;
         var raw = _source.Catalog.GetRaw(PdfName.StructTreeRoot);
-        _rootId = raw is PdfReference reference ? reference.Id : default;
+        _rootId = raw is PdfReference reference ? reference.Target() : default;
         _root = raw.AsDictionary()!;
         _typeTaken = TypeTaken;
         _classTaken = ClassTaken;
@@ -228,7 +252,7 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
 
         var frames = new List<Frame>();
         var pending = new Stack<Pending>();
-        _ = PushKids(_root, new Frame(default, string.Empty, default, Place.None, -1, null), root: true, -1, visited, arrays, pending);
+        _ = PushKids(_root, new Frame(default, default, 0, default, Place.None, -1, null), root: true, -1, visited, arrays, pending);
 
         while (pending.TryPop(out var item))
         {
@@ -242,11 +266,14 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
 
             // The stack holds an indirect element by its number, read again here, so that what it holds follows the tree's
             // depth rather than its width.
-            var element = item.Direct ?? (PdfDictionary)_copier.Read(item.Holder);
-            var frame = new Frame(item.Direct is null ? item.Holder : default, item.Path, item.Holder, PlaceOf(element.GetRaw(Pg), out _), item.Frame, element);
+            var element = item.Direct ?? (PdfDictionary)_copier.Read(item.Id);
+            var place = PlaceOf(element.GetRaw(Pg), out _);
+            var frame = item.Direct is null
+                ? new Frame(item.Id, item.Id, 0, default, place, item.Frame, element)
+                : new Frame(default, item.Slot.Holder, ++_ordinals, item.Slot, place, item.Frame, element);
             frames.Add(frame);
             var index = frames.Count - 1;
-            pending.Push(new Pending(null, default, string.Empty, index, Exit: true));
+            pending.Push(new Pending(null, default, default, index, Exit: true));
             var (hasKids, lives) = PushKids(element, frame, root: false, index, visited, arrays, pending);
 
             // An element whose kids are all broken is one with no kids: it lives as one does.
@@ -265,7 +292,7 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
         if (element.GetRaw(K) is PdfReference { Id: var named } && arrays.Contains(named))
         {
             _repaired++;
-            _ = _refused.Add((frame.Holder, frame.Path));
+            _ = _refused.Add(Slot.Place(frame.Holder, frame.Ordinal));
             return (false, false);
         }
 
@@ -302,12 +329,11 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
                     }
 
                     hasKids = true;
-                    pending.Push(new Pending(null, id, string.Empty, index, Exit: false));
+                    pending.Push(new Pending(null, id, default, index, Exit: false));
                     break;
                 case Kind.Element:
                     hasKids = true;
-                    var (holder, path) = Direct(frame.Holder, frame.Path, container, at);
-                    pending.Push(new Pending(dictionary, holder, path, index, Exit: false));
+                    pending.Push(new Pending(dictionary, default, Slot.Of(frame.Holder, frame.Ordinal, container, at), index, Exit: false));
                     break;
                 default:
                     _repaired++;
@@ -348,7 +374,7 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
         }
         else
         {
-            _directs.Add((frame.Holder, frame.Path), target);
+            _directs.Add(frame.Slot.Key, (frame.Ordinal, target));
         }
 
         Note(frame.Element!);
@@ -362,7 +388,7 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
     /// <summary>Notes the type, classes and identifier an element that lives names.</summary>
     private void Note(PdfDictionary element)
     {
-        if (element.GetName(S) is { } type && !element.ContainsKey(NS))
+        if (element.GetName(S) is { } type && !element.ContainsKey(NS) && _typeNames.Add(type))
         {
             _ = _types.Add(type.Value);
         }
@@ -370,17 +396,20 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
         // An object of classes, or an identifier object, that elements share is read once.
         var classes = element.GetRaw(C);
 
-        if (classes is not PdfReference { Id: var classesId } || _notedClasses.Add(classesId))
+        if (classes is not PdfReference classesReference || _notedClasses.Add(classesReference.Target()))
         {
             foreach (var name in ClassNames(classes))
             {
-                _ = _classes.Add(name.Value);
+                if (_classNames.Add(name))
+                {
+                    _ = _classes.Add(name.Value);
+                }
             }
         }
 
         var raw = element.GetRaw(ID);
 
-        if ((raw is not PdfReference { Id: var identifierId } || _notedIdentifiers.Add(identifierId)) && raw.AsString() is { } identifier)
+        if ((raw is not PdfReference identifierReference || _notedIdentifiers.Add(identifierReference.Target())) && raw.AsString() is { } identifier)
         {
             var text = Encoding.Latin1.GetString(identifier.Bytes.Span);
 
@@ -487,7 +516,7 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
             var why = StandardTypes.Contains(type) ? "is standard, and the part maps it otherwise" : "means another thing in an earlier part";
             _output.Report(
                 PdfOperationCode.StructureTypeRenamed,
-                $"The structure type /{type} {why}: it was renamed /{fresh}, in the role map and in the part's elements.",
+                $"The structure type /{Printable(type)} {why}: it was renamed /{Printable(fresh)}, in the role map and in the part's elements.",
                 _source.Reported);
         }
 
@@ -551,7 +580,7 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
         _classRenames[name] = fresh;
         _output.Report(
             PdfOperationCode.StructureClassRenamed,
-            $"The attribute class /{name} means another thing in an earlier part: it was renamed /{fresh}, in the class map and in the part's elements.",
+            $"The attribute class /{Printable(name)} means another thing in an earlier part: it was renamed /{Printable(fresh)}, in the class map and in the part's elements.",
             _source.Reported);
     }
 
@@ -597,7 +626,8 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
 
         if (_merge.Policy == PdfStructurePolicy.Keep)
         {
-            language = _language;
+            // Each top-level element takes it: a value of its own is written once and referred to.
+            language = _language is null or PdfReference ? _language : PdfObjectCopier.Own(_copier.WriteDirect(_language, _buffer));
             return _merge.DocumentElement;
         }
 
@@ -618,7 +648,7 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
 
         for (var at = 0; at < kids.Count; at++)
         {
-            if (Living(kids[at], default, string.Empty, container, at, visited) is { } top)
+            if (Living(kids[at], default, 0, container, at, visited) is { } top)
             {
                 tops.Add(top);
             }
@@ -678,7 +708,7 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
             }
         }
 
-        foreach (var (_, target) in _directs)
+        foreach (var (_, (_, target)) in _directs)
         {
             if (!_written.Contains(target))
             {
@@ -725,7 +755,7 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
         var kids = _scratch;
         kids.Clear();
 
-        if (!_refused.Contains((item.Holder, item.Path)))
+        if (!_refused.Contains(Slot.Place(item.Holder, item.Ordinal)))
         {
             kids = Kids(element, out container);
         }
@@ -734,7 +764,7 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
         {
             var kid = kids[at];
 
-            if (Living(kid, item.Holder, item.Path, container, at, visited) is { } child)
+            if (Living(kid, item.Holder, item.Ordinal, container, at, visited) is { } child)
             {
                 kept.Add(PdfObjectCopier.Own(child.Target));
                 pending.Push(child with { Parent = item.Target });
@@ -773,9 +803,9 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
             _ = written.Remove(Pg);
         }
 
-        if (!element.ContainsKey(NS) && element.GetName(S) is { } type && _typeRenames.TryGetValue(type.Value, out var renamed))
+        if (!element.ContainsKey(NS) && element.GetName(S) is { } type && WrittenName(type, _typeRenames, _typesWritten) is { } renamed)
         {
-            written.Set(S, PdfName.Get(renamed));
+            written.Set(S, renamed);
         }
 
         if (_classRenames.Count > 0 && element.GetRaw(C) is { } classes)
@@ -813,7 +843,7 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
         var raw = element.GetRaw(ID);
 
         // An identifier object an earlier element holds is told by its number, never decoded again.
-        if (raw is PdfReference { Id: var id } && !_identifierObjects.Add(id))
+        if (raw is PdfReference reference && !_identifierObjects.Add(reference.Target()))
         {
             LoseIdentifier(written);
             return;
@@ -872,11 +902,12 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
     /// </summary>
     private PdfObject Rewrite(PdfObject raw, Rewriting kind)
     {
-        if (raw is not PdfReference { Id: var id })
+        if (raw is not PdfReference reference)
         {
             return RewriteValue(raw, kind);
         }
 
+        var id = reference.Target();
         var done = _rewritten[(int)kind];
 
         if (done.TryGetValue(id, out var result))
@@ -915,14 +946,14 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
         switch (classes)
         {
             case PdfName name:
-                return _classRenames.TryGetValue(name.Value, out var renamed) ? PdfName.Get(renamed) : name;
+                return WrittenName(name, _classRenames, _classesWritten) ?? name;
             case PdfArray array:
                 PdfArray? written = null;
 
                 for (var i = 0; i < array.Count; i++)
                 {
                     var item = array[i];
-                    written = Changed(written, array, i, item.Resolved() is PdfName each && _classRenames.TryGetValue(each.Value, out var renamedEach) ? PdfName.Get(renamedEach) : item);
+                    written = Changed(written, array, i, item.Resolved() is PdfName each && WrittenName(each, _classRenames, _classesWritten) is { } renamed ? renamed : item);
                 }
 
                 return written ?? array;
@@ -984,20 +1015,66 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
         for (var i = 0; i < headers.Count; i++)
         {
             var item = headers[i];
-            var header = item;
+            PdfObject? header;
 
-            if (item.Resolved() is PdfString text)
+            // A header object that items share is read, and written renamed, once.
+            if (item is PdfReference reference)
             {
-                var identifier = Encoding.Latin1.GetString(text.Bytes.Span);
-                header = _idRenames.TryGetValue(identifier, out var fresh) ? new PdfString(Encoding.Latin1.GetBytes(fresh))
-                    : _ownIdentifiers.Contains(identifier) ? item
-                    : null;
+                var id = reference.Target();
+
+                if (!_headerItems.TryGetValue(id, out header))
+                {
+                    header = Header(item, item.Resolve(), shared: true);
+                    _headerItems.Add(id, header);
+                }
+            }
+            else
+            {
+                header = Header(item, item, shared: false);
             }
 
             written = Changed(written, headers, i, header);
         }
 
         return written ?? headers;
+    }
+
+    /// <summary>
+    /// Gives a header, <paramref name="item"/> whose value is <paramref name="value"/>, as the part writes it: renamed — as an
+    /// object of its own where it was <paramref name="shared"/> —, as it is, or null where no element of the part that lives
+    /// holds it. What is no string is no identifier, and stays.
+    /// </summary>
+    private PdfObject? Header(PdfObject item, PdfObject? value, bool shared)
+    {
+        if (value is not PdfString text)
+        {
+            return item;
+        }
+
+        var identifier = Encoding.Latin1.GetString(text.Bytes.Span);
+
+        if (_idRenames.TryGetValue(identifier, out var fresh))
+        {
+            var renamed = new PdfString(Encoding.Latin1.GetBytes(fresh));
+            return shared ? PdfObjectCopier.Own(_copier.WriteDirect(renamed, _buffer)) : renamed;
+        }
+
+        return _ownIdentifiers.Contains(identifier) ? item : null;
+    }
+
+    /// <summary>
+    /// Gives what <paramref name="name"/> is written as — its rename in <paramref name="renames"/>, or null for itself —,
+    /// worked out once for each name, by instance.
+    /// </summary>
+    private static PdfName? WrittenName(PdfName name, Dictionary<string, string> renames, Dictionary<PdfName, PdfName?> written)
+    {
+        if (!written.TryGetValue(name, out var renamed))
+        {
+            renamed = renames.TryGetValue(name.Value, out var fresh) ? PdfName.Get(fresh) : null;
+            written.Add(name, renamed);
+        }
+
+        return renamed;
     }
 
     /// <summary>Gives <c>/Ref</c> with the elements that live alone, which the copy writes as references to their numbers.</summary>
@@ -1040,13 +1117,13 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
 
     /// <summary>
     /// Gives the element <paramref name="kid"/> names, to write, when it lives and is met here first: an indirect one by its
-    /// own number, claimed so that no other parent writes it, one written directly by its holder and its path.
+    /// own number, claimed so that no other parent writes it, one written directly by its slot.
     /// </summary>
-    private Writing? Living(PdfObject kid, PdfObjectId holder, string path, PdfObjectId container, int at, HashSet<PdfObjectId> visited)
+    private Writing? Living(PdfObject kid, PdfObjectId holder, int ordinal, PdfObjectId container, int at, HashSet<PdfObjectId> visited)
     {
         if (kid is PdfReference { Id: var id })
         {
-            return _elements.TryGetValue(id, out var target) && visited.Add(id) ? new Writing(null, target, id, string.Empty, default, Top: false) : null;
+            return _elements.TryGetValue(id, out var target) && visited.Add(id) ? new Writing(null, target, id, 0, default, Top: false) : null;
         }
 
         if (kid is not PdfDictionary direct)
@@ -1054,8 +1131,8 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
             return null;
         }
 
-        var (directHolder, directPath) = Direct(holder, path, container, at);
-        return _directs.TryGetValue((directHolder, directPath), out var number) ? new Writing(direct, number, directHolder, directPath, default, Top: false) : null;
+        var slot = Slot.Of(holder, ordinal, container, at);
+        return _directs.TryGetValue(slot.Key, out var written) ? new Writing(direct, written.Target, slot.Holder, written.Ordinal, default, Top: false) : null;
     }
 
     // ---- The rest of the root, and the parent tree ----
@@ -1069,7 +1146,7 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
 
             if (!_merge.ClassMapWritten.ContainsKey(renamed))
             {
-                _merge.ClassMapWritten.Add(renamed, (_classKeys[name], _copier.Carry(value, _buffer)));
+                _merge.ClassMapWritten.Add(renamed, (_classKeys[name], _copier.Carry(Rewrite(value, Rewriting.Attributes), _buffer)));
             }
         }
 
@@ -1232,8 +1309,11 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
                 return root ? Kind.Other : Lives(PlaceOf(dictionary.GetRaw(Pg), out _), place);
             case PdfDictionary dictionary when dictionary.GetName(PdfName.Type) == ObjectReference:
                 return root ? Kind.Other : Lives(ObjectPlace(dictionary), place);
+            case PdfDictionary dictionary when dictionary.GetName(PdfName.Type) is { } type && type != StructElem:
+                // A page, a node of a tree, the catalog or a root is no element: copied as one, it would carry what it leads to.
+                return Kind.Other;
             case PdfDictionary:
-                return Kind.Element;
+                return kid is PdfReference { Id: var id } && _copier.IsPage(id) ? Kind.Other : Kind.Element;
             default:
                 return Kind.Other;
         }
@@ -1305,14 +1385,6 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
         return _scratch;
     }
 
-    private static string Child(string path, int at) => string.Create(CultureInfo.InvariantCulture, $"{path}/{at}");
-
-    /// <summary>
-    /// The holder and the path of the element written directly as kid <paramref name="at"/>: the array of kids that holds it
-    /// when that is an object of its own, its parent's holder otherwise.
-    /// </summary>
-    private static (PdfObjectId Holder, string Path) Direct(PdfObjectId holder, string path, PdfObjectId container, int at) =>
-        container != default ? (container, Child(string.Empty, at)) : (holder, Child(path, at));
 
     private static void Reverse<TItem>(Stack<TItem> stack, int start)
     {
@@ -1339,8 +1411,9 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
     private static string Renamed(string name, Dictionary<string, string> renames) => renames.GetValueOrDefault(name, name);
 
     /// <summary>
-    /// Gives <paramref name="identifier"/> as a message prints it: its bytes outside printable ASCII as <c>#XX</c>, and no
-    /// more than <see cref="PrintedLength"/> of them, so that a report grows with the identifiers renamed, not their length.
+    /// Gives <paramref name="identifier"/>, a name or an identifier, as a message prints it: its bytes outside printable ASCII
+    /// as <c>#XX</c>, and no more than <see cref="PrintedLength"/> of them, so that a report grows with what was renamed, not
+    /// with its length.
     /// </summary>
     private static string Printable(string identifier)
     {
@@ -1377,13 +1450,40 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
     }
 
     /// <summary>
-    /// An element of the first walk to enter — one written directly, or an indirect one by its number, its holder —, or the
+    /// Where an element written directly stands: kid <see cref="At"/> of the element of ordinal <see cref="Parent"/> in object
+    /// <see cref="Holder"/> — 0 for the object itself, an indirect element or an array of kids of its own. Both walks name
+    /// it alike, so that the second finds the number the first gave, in memory that follows the elements, not their depth.
+    /// </summary>
+    private readonly record struct Slot(PdfObjectId Holder, int Parent, int At)
+    {
+        /// <summary>
+        /// The slot of kid <paramref name="at"/> of the element at <paramref name="holder"/> and <paramref name="ordinal"/>:
+        /// in <paramref name="container"/>, its array of kids, when that is an object of its own.
+        /// </summary>
+        public static Slot Of(PdfObjectId holder, int ordinal, PdfObjectId container, int at) =>
+            container != default ? new Slot(container, 0, at) : new Slot(holder, ordinal, at);
+
+        /// <summary>
+        /// Gives the element at <paramref name="holder"/> and <paramref name="ordinal"/> as one number, a key of the seeded
+        /// tables: an object's number names it, as the reader holds one generation of each.
+        /// </summary>
+        public static long Place(PdfObjectId holder, int ordinal) => ((long)holder.Number << 32) | (uint)ordinal;
+
+        /// <summary>Gets the slot as a key of the seeded tables.</summary>
+        public (long, int) Key => (Place(Holder, Parent), At);
+    }
+
+    /// <summary>
+    /// An element of the first walk to enter — one written directly, at its slot, or an indirect one by its number —, or the
     /// mark that its kids are done.
     /// </summary>
-    private readonly record struct Pending(PdfDictionary? Direct, PdfObjectId Holder, string Path, int Frame, bool Exit);
+    private readonly record struct Pending(PdfDictionary? Direct, PdfObjectId Id, Slot Slot, int Frame, bool Exit);
 
-    /// <summary>An element of the first walk whose kids are being walked.</summary>
-    private readonly record struct Frame(PdfObjectId Id, string Path, PdfObjectId Holder, Place Place, int Parent, PdfDictionary? Element)
+    /// <summary>
+    /// An element of the first walk whose kids are being walked: the object that holds it — itself when indirect — and its
+    /// ordinal there, 0 when indirect.
+    /// </summary>
+    private readonly record struct Frame(PdfObjectId Id, PdfObjectId Holder, int Ordinal, Slot Slot, Place Place, int Parent, PdfDictionary? Element)
     {
         public bool Lives { get; init; }
 
@@ -1392,9 +1492,9 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
 
     /// <summary>
     /// An element of the second walk to write — one written directly, or an indirect one by its number, its holder —, its
-    /// number and its parent's.
+    /// ordinal in its holder, its number and its parent's.
     /// </summary>
-    private readonly record struct Writing(PdfDictionary? Direct, PdfObjectId Target, PdfObjectId Holder, string Path, PdfObjectId Parent, bool Top);
+    private readonly record struct Writing(PdfDictionary? Direct, PdfObjectId Target, PdfObjectId Holder, int Ordinal, PdfObjectId Parent, bool Top);
 
     /// <summary>Hands the entries of the part's parent tree to <see cref="ParentEntry"/>.</summary>
     private readonly struct ParentTreeVisitor(StructurePart part, List<NumberTree.Entry> entries, HashSet<int> written) : NumberTree.IVisitor
