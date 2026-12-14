@@ -32,8 +32,10 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     each reported in `PdfSaveResult.Report`, a `PdfOperationReport` of `PdfOperationEntry` under `PdfOperationCodes`.
     The certified US Code refuses a rotation (`PdfSignatureInvalidationException`). Every committed document of three
     pages or more, edited and saved both ways, lists its pages as qpdf does (`PageEditRefereeTests`, run locally with
-    pikepdf: 82 of 82). A full rewrite keeps the tree's shape; the fresh balanced tree M06's design names, which slice
-    3's writer of copied pages builds, reaches the full rewrite in its own pull request ([#903]).
+    pikepdf: 82 of 82). A full rewrite after a page was moved, removed or added writes a fresh balanced tree (32 kids a
+    node, slice 3's `BalancedPageTree`), each page carrying what it inherited and every other node named by nothing
+    ([#903], in its pull request); a tree the walk found cut or irregular, or one a repair attaches pages to, keeps its
+    shape, and an incremental update writes only what changed.
   - **Slice 3** ([#882]) is done in its pull request: `PdfPageCollection.Extract` writes pages into a new document, and
     the internal `PageAssemblyWriter` merges pages of several documents, the assembly service's core (slice 11). Numbers
     are reserved ahead — catalog, a balanced tree of 32 kids a node, pages —; `PdfObjectCopier` copies each part's
@@ -49,16 +51,25 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   - **Slices 4 to 10** run side by side since 2026-12-13, each in its own thread, over one structure agreed between them
     ([#886]): `CatalogAssembly` builds the output's catalog from `CatalogMerge`s, one per family of keys of the table —
     every part analyzed before a page is copied, readied and collected around the copy of its pages, the catalog written
-    last —, and `PdfObjectCopier.Carry` gives a part's value as the output holds it. A key no merge owns is dropped and
-    reported, a `/Names` dictionary key by key.
-    - **Slice 6** ([#885]) is done in its pull request: `AcroFormMerge` carries each part's form — the fields with a widget
-      on a page copied, the rest pruned and reported —, renames a later part's colliding field to the smallest free
-      `_n` (nest, join and refuse internal until slice 11), unites `/DR` and rewrites `/DA` where a font is renamed, sets
-      `/NeedAppearances`, `/SigFlags` and `/CO`, removes `/XFA`. `expect.formFields` on 43 committed documents; the two
-      Cerfa forms merge into 426 names, pikepdf agreeing field by field; two fillings of the subscription form keep both
-      values. Debt: the `Join` path before slice 11 ([#929]), `/DR` nested direct to the parser's depth ([#930]); found
-      beside it, a shared `/Annots` walked per page in page removal ([#936]), a large page tree node parsed again for
-      each page that inherits from it ([#937]).
+    last —, and `PdfObjectCopier.Carry` gives a part's value as the output holds it. A key no merge carries is dropped
+    and reported, a `/Names` dictionary key by key.
+  - **Slice 6, forms** ([#885]) is done in its pull request: `AcroFormMerge` carries each part's form — the fields with
+    a widget on a page copied, the rest pruned and reported —, renames a later part's colliding field to the smallest
+    free `_n` (nest, join and refuse internal until slice 11), unites `/DR` and rewrites `/DA` where a font is renamed,
+    sets `/NeedAppearances`, `/SigFlags` and `/CO`, removes `/XFA`. `expect.formFields` on 43 committed documents; the
+    two Cerfa forms merge into 426 names, pikepdf agreeing field by field; two fillings of the subscription form keep
+    both values. Debt: the `Join` path before slice 11 ([#929]), `/DR` nested direct to the parser's depth ([#930]);
+    found beside it, a shared `/Annots` walked per page in page removal ([#936]), a large page tree node parsed again
+    for each page that inherits from it ([#937]).
+  - **Slice 7, the rest of the catalog** ([#886]), in progress. Merged into the table: layers (groups unioned and never
+    shared, `/D`'s `ON`, `OFF` and `Locked` unioned with `/BaseState /OFF` turned into `OFF`, each part's `/Order` under
+    its title, `/RBGroups`, `/AS` by event and category, `/Configs`), output intents (one per subtype, profiles compared
+    on their decoded bytes, `assembly.output-intent-conflict`), `/Extensions` (highest level per prefix), `/Perms` (usage
+    rights removed, `assembly.usage-rights-removed`; DocMDP left to slice 10), the base's `/AA`
+    (`assembly.document-action-dropped` for the others), viewer preferences, page mode and layout, `/Requirements`, and
+    every key no row names from the base. pdf.js joins the referees (`PdfJsRefereeContainer`, pinned with its lock), and
+    holds the layers' visibility; qpdf's JSON holds the extensions. Left for the slice: the conformance-claim rule with
+    veraPDF, `/URI`, `/Threads`, the `/Names` trees no other slice owns, typed viewer preferences.
   - **Slice 8** ([#887]) in progress: the internal `NameTreeReader` (pairs in the tree's order, each indirect node or array once
     by number, a key met again keeping its first value, what it left out counted) and `NameTreeWriter` (balanced, 32 pairs
     or kids a node, `/Limits` on every node but the root, keys sorted by bytes), shared with slice 4's named destinations.

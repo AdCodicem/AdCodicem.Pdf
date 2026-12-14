@@ -39,6 +39,17 @@ document written.
 | `assembly.page-reference-dropped` | Values copied referred to pages not copied, and now refer to nothing; the message counts the pages ([`PageReferenceDropped`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_PageReferenceDropped)) |
 | `assembly.blank-page-written` | A page copied was a kid the file lacks, and was written blank ([`BlankPageWritten`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_BlankPageWritten)) |
 
+## Codes a merge reports
+
+A merge of several documents reports, besides the codes of a copy of pages, what it could not carry of the parts'
+catalogs; an entry's `Part` is then the index of the document it concerns among the parts.
+
+| Code | Raised when |
+|---|---|
+| `assembly.output-intent-conflict` | Two parts give an output intent of one subtype with different profiles: the base's is kept, the other left out ([`OutputIntentConflict`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_OutputIntentConflict)) |
+| `assembly.usage-rights-removed` | A part grants usage rights, which no merge keeps valid ([`UsageRightsRemoved`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_UsageRightsRemoved)) |
+| `assembly.document-action-dropped` | A part other than the base has document actions: the base's alone are kept ([`DocumentActionDropped`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_DocumentActionDropped)) |
+
 ## Codes a merge of forms reports
 
 A copy of pages carries the interactive form of each document it copies from: the fields with a widget on a page copied and

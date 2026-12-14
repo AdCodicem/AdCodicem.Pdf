@@ -42,6 +42,44 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   shared; the two fillings keep both values (`CorpusAssemblyTests`). pikepdf lists every field of both forms with its
   type and value (`FormMergeRefereeTests`, run locally with pikepdf 10.18.4 and qpdf 11.9).
 
+## 2026-12-14 — M06 slice 7: layers, output intents, extensions and the keys no other slice owns ([#886])
+
+- **Done.** Eight merges fill `CatalogAssembly.Table`: `ExtensionsMerge`, `OptionalContentMerge`, `OutputIntentsMerge`,
+  `ViewerPreferencesMerge`, `DocumentActionsMerge`, `PermsMerge`, `RequirementsMerge` and `RemainingKeysMerge`, last,
+  which owns every key no row of M06's catalog table names.
+- **Layers.** Groups are never shared, so two `Watermark` layers stay two; `/D` unions `ON`, `OFF` and `Locked`, and a
+  part whose `/BaseState` is `OFF` gives `OFF` every group it does not turn on, the output starting them on. Each part's
+  `/Order` goes under its title (`PageAssemblyWriter.Part.Title`) where the output has several parts.
+- **Output intents.** One per subtype, the base's first; a later one is left out silently when its profile's decoded
+  bytes are equal — `StructuralKeys.ProfileKeyOf`, since the corpus's sRGB profiles differ by a `/Range` their intents
+  never read —, or reported as a conflict. A profile left out is never carried.
+- **Extensions.** `PdfDeveloperExtensions.Combine` (renamed from `Union`, and `ToDictionary` to `ToCatalogEntry`: the
+  seeded-comparer scan reads those names as LINQ).
+- **Usage rights** are removed and reported once per part; DocMDP is left to slice 10's policy. `/AA`, viewer
+  preferences, page mode and layout are the base's.
+- **pdf.js** joins the referees: `pdfjs-dist` pinned with its lock, `npm ci` without scripts under Alpine's Node, one
+  script answering a JSON line per document for a whole list (`optional-content`, `pagelabels`), which slices 4 and 5
+  extend. `LayerMergeRefereeTests` holds the merged layers to what pdf.js showed of each part; `ExtensionMergeRefereeTests`
+  reads ADBE level 8 under 1.7 in qpdf's JSON.
+- **Mutation** (ADR 53): ten mutants over the profile key's bound, its three decode flags, guard and fallback, the
+  copier's source check and the groups' visited set, all killed; tests added for a profile at the bound, one a guard
+  stops, one a bound cuts short, one whose filter chain a bound ends, one that is no stream, a group listed twice.
+- **Next in the slice**: the conformance-claim rule (veraPDF), `/URI`, `/Threads`, the remaining `/Names` trees, typed
+  viewer preferences once their shape is decided.
+
+## 2026-12-13 — A full rewrite after page edits writes a balanced tree ([#903])
+
+- **Done.** `DocumentRewriter` reserves a `BalancedPageTree` when the change set says a page was moved, removed or
+  added (`PdfChangeSet.PagesMoved`, set by `RemoveAt`, `Move` and `InsertBlank`): each page is written under its new
+  node with what it inherited made its own (`PdfObjectCopier.Flattened`, shared with the copy of pages), the catalog's
+  `/Pages` names the fresh root, and a reference to any other node of the old tree names nothing. The old nodes are not
+  counted as objects dropped.
+- **Kept as it is.** A rotation alone, a tree the walk found cut or irregular (a kid that is no page, a page listed
+  twice), and a tree a repair attaches orphaned pages to keep their shape; the incremental update is unchanged.
+- **Held.** `PageEditTests` (a chain of 50 nodes edited and rewritten into 7 nodes of at most 32 under the root, the
+  inherited box and rotation kept, a reference to a node written as nothing, no object reported dropped; a rotation
+  keeps the shape; a tree left irregular keeps it), and `PageEditRefereeTests`, which now judges the fresh tree.
+
 ## 2026-12-14 — The slowest memory walks sampled less often ([#915])
 
 - **Asked.** The maintainer's second step: the slowest budget tests made lighter where a measurement allows.

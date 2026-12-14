@@ -36,6 +36,12 @@ internal sealed class PdfChangeSet
     /// </summary>
     public int HighestNumber { get; private set; }
 
+    /// <summary>
+    /// Gets a value indicating whether a page was moved, removed or added through the document's pages: a full rewrite then
+    /// writes a fresh balanced tree in place of the one the edits changed in place.
+    /// </summary>
+    public bool PagesMoved { get; private set; }
+
     /// <summary>Gets a value indicating whether the trailer's <c>/Info</c> was set or removed (<see cref="PdfDocument.SetInfo"/>).</summary>
     public bool InfoChanged { get; private set; }
 
@@ -91,7 +97,7 @@ internal sealed class PdfChangeSet
     /// <summary>Gives a change set that holds what this one holds, which neither shares an edit made after with the other.</summary>
     internal PdfChangeSet Clone()
     {
-        var copy = new PdfChangeSet { HighestNumber = HighestNumber, InfoChanged = InfoChanged, Info = Info, Reattachment = Reattachment, Restated = Restated, ContentsLeftOut = ContentsLeftOut, _reported = [.. _reported] };
+        var copy = new PdfChangeSet { HighestNumber = HighestNumber, PagesMoved = PagesMoved, InfoChanged = InfoChanged, Info = Info, Reattachment = Reattachment, Restated = Restated, ContentsLeftOut = ContentsLeftOut, _reported = [.. _reported] };
 
         foreach (var (number, change) in _changes)
         {
@@ -130,6 +136,9 @@ internal sealed class PdfChangeSet
         Restated = numbers;
         HighestNumber = Math.Max(HighestNumber, numbers.Length == 0 ? 0 : numbers[^1]);
     }
+
+    /// <summary>Notes that a page was moved, removed or added (<see cref="PagesMoved"/>).</summary>
+    internal void MovePages() => PagesMoved = true;
 
     /// <summary>Records the objects <paramref name="leftOut"/> holds as written without the references to nothing of their content array.</summary>
     internal void LeaveOutOfContents(IContentsLeftOut leftOut) => ContentsLeftOut = leftOut;

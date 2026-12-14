@@ -20,7 +20,18 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
     public static CatalogMerge[] Table(AssemblySettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        return [new AcroFormMerge(settings)];
+        return
+        [
+            new ExtensionsMerge(),
+            new AcroFormMerge(settings),
+            new OptionalContentMerge(),
+            new OutputIntentsMerge(),
+            new ViewerPreferencesMerge(),
+            new DocumentActionsMerge(),
+            new PermsMerge(),
+            new RequirementsMerge(),
+            new RemainingKeysMerge(),
+        ];
     }
 
     /// <summary>Lets every merge read <paramref name="part"/> before any page is copied.</summary>
