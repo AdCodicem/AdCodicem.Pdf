@@ -535,6 +535,37 @@ public sealed class AttachmentTests
     }
 
     [Fact]
+    public void A_copy_reads_each_file_added_once_though_its_parameters_were_taken_out()
+    {
+        using var document = Open(Catalog, Pages, Page);
+        var opened = 0;
+        var added = new List<PdfAttachment>();
+
+        foreach (var name in (ReadOnlySpan<string>)["a.txt", "b.txt"])
+        {
+            added.Add(document.Attachments.Add(new PdfAttachmentSpec(name, () =>
+            {
+                opened++;
+                return new MemoryStream("same"u8.ToArray());
+            })));
+        }
+
+        // Without its parameters, nothing keeps a file's stream from being keyed but its being added.
+        foreach (var file in added)
+        {
+            var data = (PdfReference)file.FileSpecification.GetDictionary(PdfName.Get("EF"))!.GetRaw(PdfName.Get("F"))!;
+            _ = ((PdfStream)document.GetObject(data.Id)).Dictionary.Remove(PdfName.Get("Params"));
+        }
+
+        using var output = new MemoryStream();
+        _ = document.Pages.Extract(output, [(PdfPageIndex)0], cancellationToken: TestContext.Current.CancellationToken);
+
+        opened.Should().Be(2, "the copy reads each file once, as it writes it, and keys none");
+        using var extracted = new PdfReader().Open(output.ToArray(), cancellationToken: TestContext.Current.CancellationToken);
+        extracted.Attachments.Select(Text).Should().Equal("same", "same");
+    }
+
+    [Fact]
     public void An_array_of_annotations_or_files_many_pages_share_is_listed_once()
     {
         // 500 pages each name object 4 as their /Annots and object 6 as their /AF; object 4 names one file annotation 500 times.
