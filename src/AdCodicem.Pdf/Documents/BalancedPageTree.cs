@@ -34,6 +34,9 @@ internal sealed class BalancedPageTree
     /// <summary>Gets the number reserved for page <paramref name="index"/>.</summary>
     public PdfObjectId Page(int index) => _ids[0][index];
 
+    /// <summary>Gets how many pages the tree holds.</summary>
+    public int Count => _ids[0].Length;
+
     /// <summary>Gets the node that holds page <paramref name="index"/>.</summary>
     public PdfObjectId ParentOf(int index) => _ids[1][index / FanOut];
 

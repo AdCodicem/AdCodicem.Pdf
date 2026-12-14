@@ -74,6 +74,12 @@ the page, and the ranges are made again from the labels in their new order, each
 from the other. An order no range can follow, numbers running down after a reorder, costs a range a page; past 64 ranges
 the tree is balanced into leaves of 64.
 
+A document made of other documents' pages — pages extracted, or the parts of a case file — is labeled by a plan,
+`PdfPageLabelPlan`: `Keep`, the default, gives each page the label its document gave it, and a page whose document had no
+labels its number in the new document; `Continuous` numbers every page in one decimal run; `PerPart` numbers each part
+from 1 behind a prefix of its own; `Explicit` gives the ranges. Whichever it is, the labels are written as the fewest ranges
+that give them.
+
 Letters run `A` to `Z`, then `AA` to `ZZ`, then `AAA`: the letter is repeated, not counted in base 26. A Roman numeral
 past 3,999 repeats `M`, as pdf.js writes it. A tree without the entry for the first page, which ISO 32000 requires and
 many producers leave out, gives the pages before its first range an empty label, which is what viewers show; a tree the

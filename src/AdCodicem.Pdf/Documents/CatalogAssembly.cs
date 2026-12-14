@@ -20,7 +20,10 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
     public static CatalogMerge[] Table(AssemblySettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        return [];
+        return
+        [
+            new PageLabelsMerge(settings.PageLabels, settings.PageLabelPrefixes),
+        ];
     }
 
     /// <summary>Lets every merge read <paramref name="part"/> before any page is copied.</summary>

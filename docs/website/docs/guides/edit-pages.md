@@ -115,9 +115,10 @@ var result = document.Pages.Extract(output, [(PdfPageIndex)4, (PdfPageIndex)5, (
 ```
 
 Each page keeps what it inherited, and everything it leads to — content, fonts, images — is copied with its streams as they
-are encoded; a resource two pages share in equal copies is written once. The new document carries the pages and the
-document information, and nothing else of the catalog yet: the outline, the names, the form, the structure are left out,
-each named in `result.Report`, and a link to a page not extracted goes nowhere.
+are encoded; a resource two pages share in equal copies is written once. Each page keeps its label, and the new document
+is given labels only where the document had some. It carries the pages, their labels and the document information, and
+nothing else of the catalog yet: the outline, the names, the form, the structure are left out, each named in
+`result.Report`, and a link to a page not extracted goes nowhere.
 
 ## When a tree cannot be edited in place
 
