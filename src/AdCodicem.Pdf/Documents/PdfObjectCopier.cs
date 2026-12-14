@@ -506,7 +506,7 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
                         _shared = false;
                     }
 
-                    if (item.Source.Number > 0 && _replaced.TryGetValue(item.Source, out var replaced))
+                    if (item.Source.Number > 0 && _replaced.Remove(item.Source, out var replaced))
                     {
                         _writer.WriteDictionary(item.Target, dictionary, WithoutParent(replaced), this, _objectStreams);
                     }

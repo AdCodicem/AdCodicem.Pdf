@@ -41,9 +41,10 @@ document written.
 
 ## Codes a merge of forms reports
 
-A copy of pages carries the interactive form of each document it copies from: the fields with a widget on a page copied,
-under the names they had. Where two documents' fields collide — one name equal to another, or one the other plus a period and
-more —, the later document's field is renamed. Each entry names the part the field came from.
+A copy of pages carries the interactive form of each document it copies from: the fields with a widget on a page copied and
+those with no widget at all, under the names they had. Where two documents' fields collide — one name equal to another, or one
+the other plus a period and more; a topmost field whose own name holds a period, which no valid file writes, collides with every
+name of the same first piece —, the later document's field is renamed. Each entry names the part the field came from.
 
 | Code | Raised when |
 |---|---|
@@ -53,4 +54,4 @@ more —, the later document's field is renamed. Each entry names the part the f
 | `assembly.field-joined` | A field joined an earlier document's field of the same name, sharing its value ([`FieldJoined`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_FieldJoined)) |
 | `assembly.need-appearances-set` | A document asked viewers to regenerate its fields' appearances, which the output asks of every document's fields ([`NeedAppearancesSet`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_NeedAppearancesSet)) |
 | `assembly.xfa-removed` | A document's form held an XFA form, which went; its AcroForm fields stay ([`XfaRemoved`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_XfaRemoved)) |
-| `assembly.catalog-entry-dropped` | A key of a later document's form that the merge does not know, named `/AcroForm /Key` ([`CatalogEntryDropped`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_CatalogEntryDropped)) |
+| `assembly.catalog-entry-dropped` | A key of a later document's form that the merge does not know, named `/AcroForm /Key`; or a document's `/AcroForm` that is no dictionary ([`CatalogEntryDropped`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_CatalogEntryDropped)) |

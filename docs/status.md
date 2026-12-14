@@ -49,8 +49,14 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   - **Slices 4 to 10** run side by side since 2026-12-13, each in its own thread, over one structure agreed between them
     ([#886]): `CatalogAssembly` builds the output's catalog from `CatalogMerge`s, one per family of keys of the table —
     every part analyzed before a page is copied, readied and collected around the copy of its pages, the catalog written
-    last —, and `PdfObjectCopier.Carry` gives a part's value as the output holds it. No merge is in the table yet: every
-    key but `/Pages` is still dropped and reported, a `/Names` dictionary key by key.
+    last —, and `PdfObjectCopier.Carry` gives a part's value as the output holds it. A key no merge owns is dropped and
+    reported, a `/Names` dictionary key by key.
+    - **Slice 6** ([#885]) is done in its pull request: `AcroFormMerge` carries each part's form — the fields with a widget
+      on a page copied, the rest pruned and reported —, renames a later part's colliding field to the smallest free
+      `_n` (nest, join and refuse internal until slice 11), unites `/DR` and rewrites `/DA` where a font is renamed, sets
+      `/NeedAppearances`, `/SigFlags` and `/CO`, removes `/XFA`. `expect.formFields` on 43 committed documents; the two
+      Cerfa forms merge into 426 names, pikepdf agreeing field by field; two fillings of the subscription form keep both
+      values. Debt: the `Join` path before slice 11 ([#929]), `/DR` nested direct to the parser's depth ([#930]).
   - **Slice 12, the command-line tool** ([#891]), in progress. Merged ([#894]): `AdCodicem.Pdf.Tool` installs `adpdf`
     with `info`, `validate` and `repair`, `--json` against the published schemas `adpdf-info-1.json` and
     `adpdf-repair-1.json`, and the exit-code table, 7 added for an output not written. Its own argument parser, measured:
@@ -2226,6 +2232,9 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#894]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/894
 [#892]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/892
 [#903]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/903
+[#885]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/885
+[#929]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/929
+[#930]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/930
 [#886]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/886
 [#887]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/887
 [#890]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/890

@@ -18,7 +18,8 @@ namespace AdCodicem.Pdf.Documents;
 /// </para>
 /// <para>
 /// <b>Names.</b> Two names collide when they are equal or one is the other plus a <c>.</c> and a tail; since every name of a
-/// field starts with its topmost named field's, two parts collide where the names of those collide. Under
+/// field starts with its topmost named field's, two parts collide where the names of those collide, compared by their first
+/// piece (<see cref="NameSet"/>). Under
 /// <see cref="PdfFieldCollisionPolicy.Rename"/>, the later part's colliding field takes the smallest suffix <c>_2</c>,
 /// <c>_3</c>… that collides with no name of any part, the same for each field of that name in the part; under
 /// <see cref="PdfFieldCollisionPolicy.Nest"/>, each part's fields go under a field of its own; under
@@ -28,9 +29,12 @@ namespace AdCodicem.Pdf.Documents;
 /// then, so that a widget's page and the form both name the field the output writes.
 /// </para>
 /// <para>
-/// <b>The form.</b> <c>/DR</c> is unioned: a resource of a later part under a name that means another object in the output is
-/// renamed, and the <c>/DA</c> strings of that part's fields rewritten (<see cref="DefaultAppearance"/>); the part's own
-/// <c>/DA</c> and <c>/Q</c>, where they differ from the output's, go down onto its topmost fields that lack theirs.
+/// <b>The form.</b> <c>/DR</c> is unioned by its standard categories: a resource of a later part under a name that means
+/// another object in the output is renamed, and the <c>/DA</c> strings of that part's fields rewritten
+/// (<see cref="DefaultAppearance"/>); the part's own <c>/DA</c> and <c>/Q</c>, where they differ from the output's, go down
+/// onto its topmost fields that lack theirs. A <c>/T</c> renamed or a <c>/DA</c> rewritten that fields share is written once,
+/// as an object they all name, and so is a part's <c>/DA</c> pushed down past <see cref="CopiedBytes"/>: what the merge writes
+/// follows the strings the file writes, not the fields that name them.
 /// <c>/NeedAppearances</c> is true where a part says so, reported where it changes how another part's fields look;
 /// <c>/SigFlags</c> says only that signature fields exist, never that the document is to be updated incrementally — no
 /// signature of a part survives into a document made of parts —; <c>/CO</c> is concatenated in plan order; <c>/XFA</c> is
@@ -54,16 +58,33 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
     private static readonly PdfName Sig = PdfName.Get("Sig");
     private static readonly PdfName Btn = PdfName.Get("Btn");
     private static readonly PdfName NeedsRendering = PdfName.Get("NeedsRendering");
+    private static readonly PdfName AA = PdfName.Get("AA");
+
+    /// <summary>
+    /// The resource categories <c>/DR</c> is unioned by (ISO 32000-2, table 34), each a dictionary of named resources; any
+    /// other entry is the first giving part's.
+    /// </summary>
+    private static readonly PdfName[] Categories =
+        [PdfName.Font, PdfName.XObject, .. "ColorSpace Pattern Shading ExtGState Properties".Split(' ').Select(PdfName.Get)];
 
     /// <summary>The keys of a field's dictionary that a widget alone does not carry, which a widget parted from its field loses.</summary>
     private static readonly PdfName[] FieldKeys =
         [.. "FT T TU TM Ff V DV Opt TI I MaxLen Lock SV RV DS Kids".Split(' ').Select(PdfName.Get)];
+
+    /// <summary>The triggers of a field's additional actions (ISO 32000-2, table 199), which a widget parted from it gives the field.</summary>
+    private static readonly PdfName[] FieldTriggers = [PdfName.Get("K"), PdfName.Get("F"), PdfName.Get("V"), PdfName.Get("C")];
 
     /// <summary>The flags that tell a radio button and a push button from a check box (ISO 32000-1, table 226).</summary>
     private const long ButtonKind = (1L << 15) | (1L << 16);
 
     /// <summary>The <c>/SigFlags</c> bit saying that the document holds signature fields.</summary>
     private const int SignaturesExist = 1;
+
+    /// <summary>
+    /// The bytes past which a part's <c>/DA</c>, pushed down onto its topmost fields, is written once as an object of its own
+    /// that each names: shorter, a copy in each field costs about what a reference and the object would.
+    /// </summary>
+    private const int CopiedBytes = 64;
 
     private readonly List<Part> _parts = [];
     private readonly PdfDictionary _resources = new();
@@ -84,8 +105,15 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
         var analyzed = new Part(part.Index, part.Reported);
         _parts.Add(analyzed);
 
-        if (part.Catalog.GetRaw(AcroForm) is not { } raw || raw.AsDictionary() is not { } form)
+        var raw = part.Catalog.GetRaw(AcroForm);
+
+        if (raw.AsDictionary() is not { } form)
         {
+            if (raw.Resolved() is not null and not PdfNull)
+            {
+                output.Report(PdfOperationCode.CatalogEntryDropped, "The catalog's /AcroForm is no dictionary: it was left out.", part.Reported);
+            }
+
             return;
         }
 
@@ -122,6 +150,7 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
         }
 
         var copier = part.Copier;
+        Dictionary<PdfObjectId, PdfObject>? names = null;
 
         foreach (var node in tree.Nodes)
         {
@@ -154,7 +183,7 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
 
             if (node.NewName is { } name)
             {
-                copier.Replace(node.Id, T, PdfString.FromText(name));
+                copier.Replace(node.Id, T, Renamed(node, name, names ??= [], output));
             }
         }
     }
@@ -197,6 +226,8 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
         var fonts = MergeResources(form, part);
         var (appearance, alignment) = Defaults(form, analyzed, fonts);
         var copier = part.Copier;
+        var appearances = new Dictionary<PdfObjectId, PdfObject?>();
+        PdfObject? pushed = null;
 
         foreach (var node in tree.Nodes)
         {
@@ -205,25 +236,39 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
                 continue;
             }
 
-            if (node.Appearance is { } own && DefaultAppearance.Rewrite(own, fonts) is { } rewritten)
+            PdfObject? givenAppearance = null;
+            PdfObject? givenAlignment = null;
+
+            if (node.Appearance is { } own && Rewritten(node, own, fonts, appearances, output) is { } rewritten)
             {
-                copier.Replace(node.Id, DA, rewritten);
+                givenAppearance = rewritten;
             }
             else if (node.Parent < 0 && node.Appearance is null && appearance is not null && analyzed.Group.Number == 0)
             {
-                copier.Replace(node.Id, DA, appearance);
+                givenAppearance = pushed ??= appearance.Bytes.Length > CopiedBytes ? Write(appearance, output) : appearance;
             }
 
             if (node.Parent < 0 && !node.HasAlignment && alignment is not null && analyzed.Group.Number == 0)
             {
-                copier.Replace(node.Id, Q, alignment);
+                givenAlignment = alignment;
             }
 
+            if (givenAppearance is not null)
+            {
+                copier.Replace(node.Id, DA, givenAppearance);
+            }
+
+            if (givenAlignment is not null)
+            {
+                copier.Replace(node.Id, Q, givenAlignment);
+            }
+
+            var fieldActions = node.Role == FormFieldRole.Parted ? PartActions(node, part, output) : null;
             copier.WriteReserved(node.Id, part.Buffer);
 
             if (node.Role == FormFieldRole.Parted)
             {
-                WriteParted(tree, node, part, output);
+                WriteParted(tree, node, part, output, givenAppearance, givenAlignment, fieldActions);
             }
 
             if (node.Type == Sig)
@@ -353,11 +398,26 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
 
         var placed = new byte[tree.Nodes.Count];
 
+        // An /Annots array pages share is read once for each placement it gives, twice at most, whatever number of pages name it.
+        var shared = new Dictionary<PdfObjectId, byte>();
+
         for (var i = 0; i < listed; i++)
         {
             var page = document.Pages[(PdfPageIndex)i];
+            var placement = copied[i] ? (byte)2 : (byte)1;
+            var raw = page.IsStandIn ? null : page.Dictionary.GetRaw(PdfName.Annots);
 
-            if (page.IsStandIn || page.Dictionary.GetRaw(PdfName.Annots).AsArray() is not { } annotations)
+            if (raw is PdfReference array)
+            {
+                if (shared.TryGetValue(array.Id, out var given) && given >= placement)
+                {
+                    continue;
+                }
+
+                shared[array.Id] = placement;
+            }
+
+            if (raw.AsArray() is not { } annotations)
             {
                 continue;
             }
@@ -366,7 +426,7 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
             {
                 if (annotation is PdfReference reference && index.TryGetValue(reference.Id, out var node))
                 {
-                    placed[node] = Math.Max(placed[node], copied[i] ? (byte)2 : (byte)1);
+                    placed[node] = Math.Max(placed[node], placement);
                 }
             }
         }
@@ -387,7 +447,8 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
             }
             else
             {
-                node.Kept = node.KeepsKid || node.Kids is null;
+                // A field whose /Kids names kids the walk entered under another, or none at all, has none of its own: left out.
+                node.Kept = node.KeepsKid || (node.Kids is null && !node.HasKids);
             }
 
             if (node.Kept && node.Parent >= 0)
@@ -403,6 +464,9 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
         var policy = settings.FieldCollision;
         var everything = new NameSet();
 
+        // Fields that share one indirect /T share one text: each is read once, whatever number of fields name it.
+        var added = new HashSet<string>(ReferenceEqualityComparer.Instance);
+
         foreach (var part in _parts)
         {
             if (part.Tree is not { } tree)
@@ -412,7 +476,10 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
 
             foreach (var root in Roots(tree))
             {
-                everything.Add(tree.Nodes[root].Name!);
+                if (added.Add(tree.Nodes[root].Name!))
+                {
+                    everything.Add(tree.Nodes[root].Name!);
+                }
             }
 
             foreach (var node in tree.Nodes)
@@ -453,10 +520,16 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
     }
 
     /// <summary>Applies a policy other than nesting to the topmost named fields of every part that collide with an earlier part's.</summary>
+    /// <remarks>
+    /// Fields that share one indirect <c>/T</c> share one text, which is tested, renamed and added once: the work follows the
+    /// strings the file writes, not the fields that name them.
+    /// </remarks>
     private void Collide(PdfFieldCollisionPolicy policy, NameSet everything)
     {
         var written = new NameSet();
         var owners = new Dictionary<string, (Part Part, int Node)>(StringComparer.Ordinal);
+        var decided = new Dictionary<string, (bool Collides, string? Free)>(ReferenceEqualityComparer.Instance);
+        var added = new HashSet<string>(ReferenceEqualityComparer.Instance);
 
         foreach (var part in _parts)
         {
@@ -465,15 +538,31 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
                 continue;
             }
 
+            // A name's first piece and the one it takes: each field of that name in the part takes the same.
             var renamed = new Dictionary<string, string>(StringComparer.Ordinal);
             var roots = Roots(tree);
+            decided.Clear();
+            added.Clear();
 
             foreach (var root in roots)
             {
                 var node = tree.Nodes[root];
                 var name = node.Name!;
 
-                if (!written.Collides(name))
+                if (!decided.TryGetValue(name, out var decision))
+                {
+                    decision = (written.Collides(name), null);
+
+                    if (decision.Collides && policy == PdfFieldCollisionPolicy.Rename)
+                    {
+                        decision.Free = Free(name, renamed, everything);
+                        everything.Add(decision.Free);
+                    }
+
+                    decided.Add(name, decision);
+                }
+
+                if (!decision.Collides)
                 {
                     continue;
                 }
@@ -488,15 +577,8 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
                         Join(part, root, owners);
                         break;
                     default:
-                        if (!renamed.TryGetValue(name, out var free))
-                        {
-                            free = Free(name, everything);
-                            renamed.Add(name, free);
-                            everything.Add(free);
-                        }
-
-                        node.NewName = free;
-                        part.Renamed.Add((root, name, free));
+                        node.NewName = decision.Free;
+                        part.Renamed.Add((root, name, decision.Free!));
                         break;
                 }
             }
@@ -505,8 +587,16 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
             {
                 var node = tree.Nodes[root];
                 var name = node.NewName ?? node.Name!;
-                written.Add(name);
-                _ = owners.TryAdd(name, (part, root));
+
+                if (added.Add(name))
+                {
+                    written.Add(name);
+
+                    if (policy == PdfFieldCollisionPolicy.Join)
+                    {
+                        _ = owners.TryAdd(name, (part, root));
+                    }
+                }
             }
         }
     }
@@ -530,7 +620,7 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
 
             if (groups.Collides(asked))
             {
-                name = Free(asked, groups);
+                name = Free(asked, [], groups);
                 part.Renamed.Add((-1, asked, name));
             }
 
@@ -714,29 +804,34 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
     }
 
     /// <summary>
-    /// Gives the smallest suffix <c>_2</c>, <c>_3</c>… that makes <paramref name="name"/> collide with nothing in
-    /// <paramref name="taken"/>, put on the name's first piece: a partial name holding a period, which no valid file
-    /// writes, would collide through that piece whatever came at its end.
+    /// Gives <paramref name="name"/> with the smallest suffix <c>_2</c>, <c>_3</c>… on its first piece that makes it collide
+    /// with nothing in <paramref name="taken"/>; a first piece <paramref name="renamed"/> already gives a suffix keeps it.
     /// </summary>
     /// <remarks>
-    /// The loop ends: a name taken collides with a candidate only through the candidate's first piece, which is the
-    /// taken name's first piece too, and each suffix gives another, so each name taken refuses one suffix at most.
+    /// The loop ends: a name taken refuses a candidate only through its first piece, which is the candidate's whole first
+    /// piece, so each name taken refuses one suffix at most.
     /// </remarks>
-    private static string Free(string name, NameSet taken)
+    private static string Free(string name, Dictionary<string, string> renamed, NameSet taken)
     {
         var period = name.IndexOf('.', StringComparison.Ordinal);
         var head = period < 0 ? name : name[..period];
-        var tail = period < 0 ? string.Empty : name[period..];
 
-        for (var suffix = 2; ; suffix++)
+        if (!renamed.TryGetValue(head, out var free))
         {
-            var candidate = string.Create(CultureInfo.InvariantCulture, $"{head}_{suffix}{tail}");
-
-            if (!taken.Collides(candidate))
+            for (var suffix = 2; ; suffix++)
             {
-                return candidate;
+                free = string.Create(CultureInfo.InvariantCulture, $"{head}_{suffix}");
+
+                if (!taken.Collides(free))
+                {
+                    break;
+                }
             }
+
+            renamed.Add(head, free);
         }
+
+        return period < 0 ? free : string.Concat(free, name.AsSpan(period));
     }
 
     /// <summary>The kids the output writes under <paramref name="node"/>: its own kept, then those a join gives it.</summary>
@@ -836,9 +931,9 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
 
         foreach (var (category, raw) in resources)
         {
-            if (raw.AsDictionary() is not { } entries)
+            if (Array.IndexOf(Categories, category) < 0 || raw.AsDictionary() is not { } entries)
             {
-                // A category that is no dictionary — /ProcSet — is the first part's that has one.
+                // Another entry — /ProcSet, a category of no standard — is the first part's that has one, carried as it is.
                 if (!_resources.ContainsKey(category) && part.Copier.Carry(raw, part.Buffer, shared: true) is { } carried and not PdfNull)
                 {
                     _resources.Set(category, carried);
@@ -921,12 +1016,97 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
         var down = appearance is not null && (_base!.Appearance is not { } written || !appearance.Bytes.Span.SequenceEqual(written.Bytes.Span))
             ? appearance
             : null;
-        var aligned = alignment is not null && alignment.Value != (_base!.Alignment?.Value ?? 0) ? alignment : null;
+        // No /Q is 0 (ISO 32000-2, 12.7.4.3): a part that writes none where the first writes another gives its 0.
+        var aligned = (alignment?.Value ?? 0) != (_base!.Alignment?.Value ?? 0) ? alignment ?? PdfInteger.Create(0) : null;
         return (down, aligned);
     }
 
-    /// <summary>Writes the field a widget merged with it was parted from: its field keys, its widget and the widgets joined.</summary>
-    private static void WriteParted(FormFieldTree tree, FormField node, in CatalogPart part, CatalogOutput output)
+    /// <summary>
+    /// Gives <paramref name="node"/>'s <c>/DA</c> rewritten for the fonts renamed, null where it names none of them: a
+    /// <c>/DA</c> fields share is rewritten once and written once, as an object of its own that each names.
+    /// </summary>
+    private static PdfObject? Rewritten(
+        FormField node, PdfString own, Dictionary<PdfName, PdfName> fonts, Dictionary<PdfObjectId, PdfObject?> shared, CatalogOutput output)
+    {
+        if (node.AppearanceId.Number == 0)
+        {
+            return DefaultAppearance.Rewrite(own, fonts);
+        }
+
+        if (!shared.TryGetValue(node.AppearanceId, out var value))
+        {
+            value = DefaultAppearance.Rewrite(own, fonts) is { } rewritten ? Write(rewritten, output) : null;
+            shared.Add(node.AppearanceId, value);
+        }
+
+        return value;
+    }
+
+    /// <summary>
+    /// Gives the <c>/T</c> of <paramref name="node"/>, renamed <paramref name="name"/>: a <c>/T</c> fields share is written
+    /// once, as an object of its own that each names; one the field holds, in the field.
+    /// </summary>
+    private static PdfObject Renamed(FormField node, string name, Dictionary<PdfObjectId, PdfObject> written, CatalogOutput output)
+    {
+        if (node.NameId.Number == 0)
+        {
+            return PdfString.FromText(name);
+        }
+
+        if (!written.TryGetValue(node.NameId, out var shared))
+        {
+            shared = Write(PdfString.FromText(name), output);
+            written.Add(node.NameId, shared);
+        }
+
+        return shared;
+    }
+
+    /// <summary>Writes <paramref name="value"/> as an object of its own, and gives a reference to it.</summary>
+    private static PdfReference Write(PdfObject value, CatalogOutput output)
+    {
+        var id = output.Writer.Reserve();
+        output.Writer.WriteObject(id, value, BalancedPageTree.OwnNumbers.Instance, output.ObjectStreams);
+        return PdfObjectCopier.Own(id);
+    }
+
+    /// <summary>
+    /// Parts the additional actions of a widget merged with its field, before the widget is written: the field's triggers
+    /// (<c>/K</c>, <c>/F</c>, <c>/V</c>, <c>/C</c>, ISO 32000-2, table 199) go to the field and are given back, the
+    /// annotation's stay on the widget, written as an object of their own.
+    /// </summary>
+    private static PdfDictionary? PartActions(FormField node, in CatalogPart part, CatalogOutput output)
+    {
+        if (((PdfDictionary)part.Copier.Read(node.Id)).GetRaw(AA).AsDictionary() is not { } actions)
+        {
+            return null;
+        }
+
+        var field = new PdfDictionary(FieldTriggers.Length);
+        var widget = new PdfDictionary(actions.Count);
+
+        foreach (var (key, value) in actions)
+        {
+            (Array.IndexOf(FieldTriggers, key) >= 0 ? field : widget).Set(key, value);
+        }
+
+        PdfObject? kept = null;
+
+        if (widget.Count > 0)
+        {
+            kept = Write(part.Copier.Carry(widget, part.Buffer), output);
+        }
+
+        part.Copier.Replace(node.Id, AA, kept);
+        return field.Count > 0 ? field : null;
+    }
+
+    /// <summary>
+    /// Writes the field a widget merged with it was parted from: its field keys, the default appearance and alignment the
+    /// merge gave the widget where it gave them, the field's triggers, its widget and the widgets joined.
+    /// </summary>
+    private static void WriteParted(
+        FormFieldTree tree, FormField node, in CatalogPart part, CatalogOutput output, PdfObject? appearance, PdfObject? alignment, PdfDictionary? actions)
     {
         var source = (PdfDictionary)part.Copier.Read(node.Id);
         var field = new PdfDictionary(FieldKeys.Length);
@@ -947,7 +1127,22 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
             }
         }
 
+        if (actions is not null)
+        {
+            field.Set(AA, actions);
+        }
+
         var written = (PdfDictionary)part.Copier.Carry(field, part.Buffer);
+
+        if (appearance is not null)
+        {
+            written.Set(DA, appearance);
+        }
+
+        if (alignment is not null)
+        {
+            written.Set(Q, alignment);
+        }
 
         if (node.NewName is { } name)
         {
@@ -1046,7 +1241,10 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
             }
             else
             {
-                output.Report(PdfOperationCode.CatalogEntryDropped, $"The interactive form's {key} is the first part's only: it was left out.", analyzed.Reported);
+                output.Report(
+                    PdfOperationCode.CatalogEntryDropped,
+                    $"The catalog's /AcroForm {key} is carried from the first part that gives fields alone: this part's was left out.",
+                    analyzed.Reported);
             }
         }
     }
@@ -1101,7 +1299,12 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
         return true;
     }
 
-    private static string Quote(string name) => $"“{name}”";
+    /// <summary>
+    /// Quotes <paramref name="name"/> for a message, its end alone past <see cref="FormFieldTree.QuotedCharacters"/>: the end
+    /// tells two fields apart.
+    /// </summary>
+    private static string Quote(string name) =>
+        name.Length <= FormFieldTree.QuotedCharacters ? $"“{name}”" : $"“…{name.AsSpan(name.Length - FormFieldTree.QuotedCharacters)}”";
 
     /// <summary>What the merge knows of one part.</summary>
     private sealed class Part(int index, int? reported)
@@ -1138,42 +1341,24 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
     }
 
     /// <summary>
-    /// Fully qualified names, and the test of a collision against them: equal to one, or one the other plus a <c>.</c> and a
-    /// tail. Each name is kept with every part of it before a period, so that a test costs the length of the name tested.
+    /// The names the topmost named fields take, and the test of a collision against them. Two names collide when they are equal
+    /// or one is the other plus a <c>.</c> and a tail (M06, *Forms*); a partial name holds no period (ISO 32000-2, 12.7.4.2),
+    /// so the name of a topmost named field is one piece, and the two names collide when they are equal. A name that holds a
+    /// period, which no valid file writes, collides here with every name of the same first piece — wherever the rule says
+    /// they collide, and more —, so that a test costs that piece's length, never the name's.
     /// </summary>
     private sealed class NameSet
     {
-        private readonly HashSet<string> _names = new(StringComparer.Ordinal);
         private readonly HashSet<string> _heads = new(StringComparer.Ordinal);
 
-        public void Add(string name)
+        public void Add(string name) => _ = _heads.GetAlternateLookup<ReadOnlySpan<char>>().Add(Head(name));
+
+        public bool Collides(string name) => _heads.GetAlternateLookup<ReadOnlySpan<char>>().Contains(Head(name));
+
+        private static ReadOnlySpan<char> Head(string name)
         {
-            _ = _names.Add(name);
-
-            for (var at = name.IndexOf('.', StringComparison.Ordinal); at >= 0; at = name.IndexOf('.', at + 1))
-            {
-                _ = _heads.Add(name[..at]);
-            }
-        }
-
-        public bool Collides(string name)
-        {
-            if (_names.Contains(name) || _heads.Contains(name))
-            {
-                return true;
-            }
-
-            var names = _names.GetAlternateLookup<ReadOnlySpan<char>>();
-
-            for (var at = name.IndexOf('.', StringComparison.Ordinal); at >= 0; at = name.IndexOf('.', at + 1))
-            {
-                if (names.Contains(name.AsSpan(0, at)))
-                {
-                    return true;
-                }
-            }
-
-            return false;
+            var period = name.IndexOf('.', StringComparison.Ordinal);
+            return period < 0 ? name : name.AsSpan(0, period);
         }
     }
 }

@@ -22,8 +22,14 @@ internal sealed class FormField(PdfObjectId id, int parent)
     /// <summary>Gets the partial name, its <c>/T</c>, as read; null where it has none.</summary>
     public PdfString? Partial { get; init; }
 
-    /// <summary>Gets the partial name's text, decoded once; null where it has none.</summary>
-    public string? Name => field ??= Partial?.ToText();
+    /// <summary>
+    /// Gets the partial name's text, decoded once for each string the file writes: fields that share one indirect <c>/T</c>
+    /// share one text. Null where it has none.
+    /// </summary>
+    public string? Name { get; init; }
+
+    /// <summary>Gets the object its <c>/T</c> is, where it is an indirect one, which other fields may share; default otherwise.</summary>
+    public PdfObjectId NameId { get; init; }
 
     /// <summary>Gets a value indicating whether it is a widget annotation: its <c>/Subtype</c> is <c>/Widget</c>.</summary>
     public bool IsWidget { get; init; }
@@ -34,7 +40,7 @@ internal sealed class FormField(PdfObjectId id, int parent)
     /// </summary>
     public bool IsAnnotation { get; init; }
 
-    /// <summary>Gets a value indicating whether its dictionary has a <c>/Kids</c>, whatever the walk entered of it.</summary>
+    /// <summary>Gets a value indicating whether its <c>/Kids</c> names an entry, whatever the walk entered of it.</summary>
     public bool HasKids { get; init; }
 
     /// <summary>Gets its field type, its own <c>/FT</c> or the one it inherits; null where neither is a name.</summary>
@@ -45,6 +51,9 @@ internal sealed class FormField(PdfObjectId id, int parent)
 
     /// <summary>Gets its own default appearance string, <c>/DA</c>; null where it has none.</summary>
     public PdfString? Appearance { get; init; }
+
+    /// <summary>Gets the object its <c>/DA</c> is, where it is an indirect one, which other fields may share; default otherwise.</summary>
+    public PdfObjectId AppearanceId { get; init; }
 
     /// <summary>Gets a value indicating whether it has a <c>/Q</c> of its own.</summary>
     public bool HasAlignment { get; init; }

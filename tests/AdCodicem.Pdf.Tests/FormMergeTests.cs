@@ -139,7 +139,7 @@ public class FormMergeTests
     public void A_nested_part_whose_defaults_differ_gives_them_to_its_group()
     {
         using var first = Form(Text("Nom", "1"));
-        using var second = Form("/Q 2", "Helvetica", Text("Nom", "2"));
+        using var second = Form("/Q 2", "Courier", Text("Nom", "2"));
 
         var (merged, _) = Merge(new AssemblySettings { FieldCollision = PdfFieldCollisionPolicy.Nest }, first, second);
 
@@ -147,6 +147,49 @@ public class FormMergeTests
         {
             var group = (PdfDictionary)Form(merged).GetArray(PdfName.Get("Fields"))!.Resolved(1);
             group.GetInteger(PdfName.Get("Q")).Should().Be(2);
+            group.GetText(PdfName.Get("DA")).Should().Be("/Helv_2 0 Tf 0 g", "its /Helv, Courier, is renamed");
+        }
+    }
+
+    [Fact]
+    public void A_later_part_with_no_alignment_gives_its_fields_the_default_one()
+    {
+        using var first = Form("/Q 1", "Helvetica", Text("Nom", "1"));
+        using var second = Form(Text("Prenom", "2"), ("<< /Type /Annot /Subtype /Widget /FT /Tx /T (Ville) /Q 2 /Rect [0 0 1 1] /P 3 0 R >>", 0));
+
+        var (merged, _) = Merge(first, second);
+
+        using (merged)
+        {
+            var fields = Form(merged).GetArray(PdfName.Get("Fields"))!;
+            Form(merged).GetInteger(PdfName.Get("Q")).Should().Be(1);
+            ((PdfDictionary)fields.Resolved(0)).ContainsKey(PdfName.Get("Q")).Should().BeFalse("the first part's fields inherit the form's");
+            ((PdfDictionary)fields.Resolved(1)).GetInteger(PdfName.Get("Q")).Should().Be(0, "no /Q is 0 where the form says 1");
+            ((PdfDictionary)fields.Resolved(2)).GetInteger(PdfName.Get("Q")).Should().Be(2, "a field's own stays");
+        }
+    }
+
+    [Fact]
+    public void A_joined_field_parted_from_its_widget_takes_its_field_keys_and_triggers()
+    {
+        using var first = Form(("<< /Type /Annot /Subtype /Widget /FT /Tx /Ff 4096 /T (Nom) /V (Dupont) /DA (/Helv 9 Tf 0 g) /Rect [0 0 1 1] /P 3 0 R "
+            + "/AA << /C << /S /JavaScript /JS (calc) >> /E << /S /JavaScript /JS (enter) >> >> >>", 0));
+        using var second = Form(Text("Nom", "Martin"));
+
+        var (merged, _) = Merge(new AssemblySettings { FieldCollision = PdfFieldCollisionPolicy.Join }, first, second);
+
+        using (merged)
+        {
+            var field = (PdfDictionary)Form(merged).GetArray(PdfName.Get("Fields"))!.Resolved(0);
+            field.GetName(PdfName.Get("FT")).Should().Be(PdfName.Get("Tx"));
+            field.GetInteger(PdfName.Get("Ff")).Should().Be(4096);
+            field.GetText(PdfName.Get("DA")).Should().Be("/Helv 9 Tf 0 g");
+            var fieldActions = field.GetDictionary(PdfName.Get("AA"))!;
+            fieldActions.Keys.Should().Equal(PdfName.Get("C"));
+
+            var widget = (PdfDictionary)field.GetArray(PdfName.Kids)!.Resolved(0);
+            widget.ContainsKey(PdfName.Get("FT")).Should().BeFalse();
+            widget.GetDictionary(PdfName.Get("AA"))!.Keys.Should().Equal(PdfName.Get("E"));
         }
     }
 
@@ -602,6 +645,282 @@ public class FormMergeTests
         tree.FullName(tree.Nodes.FindIndex(node => node.Name == "leaf")).Should().StartWith("….f6.");
     }
 
+    [Fact]
+    public void Names_of_one_first_piece_collide_when_one_holds_a_period()
+    {
+        using var first = Form(Text("a.b", "1"));
+        using var second = Form(Text("a.c", "2"));
+
+        var (merged, _) = Merge(first, second);
+
+        using (merged)
+        {
+            Values(merged).Should().Equal(("a.b", "1"), ("a_2.c", "2"));
+        }
+    }
+
+    [Fact]
+    public void A_long_name_of_many_periods_is_compared_inside_its_budget()
+    {
+        var name = string.Join('.', Enumerable.Repeat("a", 100_000));
+        using var first = Form(Text(name, "1"));
+        using var second = Form(Text(name, "2"));
+
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        var (merged, result) = Merge(first, second);
+
+        using (merged)
+        {
+            System.Diagnostics.Stopwatch.GetElapsedTime(started).Should().BeLessThan(TimeSpan.FromSeconds(10));
+            Values(merged).Should().Equal((name, "1"), (string.Concat("a_2", name.AsSpan(1)), "2"));
+            var message = result.Report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.FieldRenamed).Subject.Message;
+            message.Length.Should().BeLessThan(2 * (FormFieldTree.QuotedCharacters + 100), "a name quoted keeps its end alone");
+            message.Should().Contain("“…");
+        }
+    }
+
+    [Fact]
+    public void A_long_name_a_removal_quotes_keeps_its_end()
+    {
+        var name = new string('x', 1_000) + "end";
+        using var document = Form(
+            ($"<< /T ({name}) /FT /Tx /Kids [8 0 R 9 0 R] >>", -1),
+            ("<< /Type /Annot /Subtype /Widget /Parent 7 0 R /Rect [0 0 1 1] /P 3 0 R >>", 0),
+            ("<< /Type /Annot /Subtype /Widget /Parent 7 0 R /Rect [0 0 1 1] /P 4 0 R >>", 1));
+
+        var result = document.Pages.Extract(new MemoryStream(), [(PdfPageIndex)0]);
+
+        var message = result.Report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.WidgetRemoved).Subject.Message;
+        message.Should().Contain($"“…{name[^FormFieldTree.QuotedCharacters..]}”");
+    }
+
+    [Fact]
+    public void A_kids_array_fields_share_is_entered_under_the_first_the_others_left_out()
+    {
+        using var document = Built(
+            "<< /Fields [7 0 R 8 0 R] >>",
+            "9 0 R",
+            (6, "[9 0 R]"),
+            (7, "<< /T (a) /FT /Tx /V (1) /Kids 6 0 R >>"),
+            (8, "<< /T (b) /FT /Tx /V (2) /Kids 6 0 R >>"),
+            (9, "<< /Type /Annot /Subtype /Widget /Parent 7 0 R /Rect [0 0 1 1] >>"));
+
+        var output = new MemoryStream();
+        var result = document.Pages.Extract(output, [(PdfPageIndex)0]);
+
+        using var extracted = new PdfReader().Open(output.ToArray());
+        Values(extracted).Should().Equal(("a", "1"));
+        Tops(extracted).Should().Equal("a");
+        result.Report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.FieldRemoved).Which.Message.Should().Contain("“b”");
+    }
+
+    [Fact]
+    public void A_field_whose_kids_array_is_empty_is_a_field_with_no_widget_and_is_kept()
+    {
+        using var document = Form(("<< /T (a) /FT /Tx /V (1) /Kids [] >>", -1), Text("b", "2"));
+
+        using var extracted = Extract(document, 0);
+
+        Tops(extracted).Should().Equal("a", "b");
+    }
+
+    [Fact]
+    public void Fields_that_share_one_kids_array_naming_them_all_are_walked_inside_their_budget()
+    {
+        const int Count = 20_000;
+        var kids = new StringBuilder("[");
+
+        for (var i = 0; i < Count; i++)
+        {
+            kids.Append(7 + i).Append(" 0 R ");
+        }
+
+        var objects = new List<(int, string)> { (6, kids.Append(']').ToString()) };
+
+        for (var i = 0; i < Count; i++)
+        {
+            objects.Add((7 + i, $"<< /T (f{i}) /Kids 6 0 R >>"));
+        }
+
+        using var document = Built("<< /Fields [7 0 R] >>", string.Empty, [.. objects]);
+
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        var tree = FormFieldTree.Of(document)!;
+        var result = document.Pages.Extract(new MemoryStream(), [(PdfPageIndex)0]);
+
+        System.Diagnostics.Stopwatch.GetElapsedTime(started).Should().BeLessThan(TimeSpan.FromSeconds(10));
+        tree.Nodes.Should().HaveCount(Count);
+        tree.Nodes[0].Kids.Should().HaveCount(Count - 1);
+        result.Report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.FieldRemoved);
+    }
+
+    [Fact]
+    public void Pages_that_share_one_annotations_array_are_read_inside_their_budget()
+    {
+        const int Count = 30_000;
+        var annotations = new StringBuilder("[");
+        var pages = new StringBuilder("[");
+
+        for (var i = 0; i < Count; i++)
+        {
+            annotations.Append("8 0 R ");
+            pages.Append(10 + i).Append(" 0 R ");
+        }
+
+        var builder = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm 5 0 R >>")
+            .WithObject(2, $"<< /Type /Pages /Kids {pages.Append(']')} /Count {Count} /MediaBox [0 0 10 10] >>")
+            .WithObject(5, "<< /Fields [8 0 R] >>")
+            .WithObject(6, annotations.Append(']').ToString())
+            .WithObject(8, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (a) /V (1) /Rect [0 0 1 1] >>");
+
+        for (var i = 0; i < Count; i++)
+        {
+            builder.WithObject(10 + i, "<< /Type /Page /Parent 2 0 R /Annots 6 0 R >>");
+        }
+
+        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
+
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        using var extracted = Extract(document, 0);
+
+        System.Diagnostics.Stopwatch.GetElapsedTime(started).Should().BeLessThan(TimeSpan.FromSeconds(10));
+        Values(extracted).Should().Equal(("a", "1"));
+    }
+
+    [Fact]
+    public void A_widget_on_pages_copied_and_left_out_that_share_its_annotations_is_kept_whichever_comes_first()
+    {
+        var bytes = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm 5 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 10 10] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /Annots 6 0 R >>")
+            .WithObject(4, "<< /Type /Page /Parent 2 0 R /Annots 6 0 R >>")
+            .WithObject(5, "<< /Fields [7 0 R] >>")
+            .WithObject(6, "[7 0 R]")
+            .WithObject(7, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (a) /V (1) /Rect [0 0 1 1] >>")
+            .BuildClassic(rootNumber: 1);
+        using var document = new PdfReader().Open(bytes);
+
+        using var first = Extract(document, 0);
+        using var second = Extract(document, 1);
+
+        Values(first).Should().Equal(("a", "1"));
+        Values(second).Should().Equal(("a", "1"));
+    }
+
+    [Fact]
+    public void Fields_that_share_one_name_renamed_name_one_object_written_once()
+    {
+        using var first = Form(Text("Nom", "1"));
+        using var second = Built(
+            "<< /Fields [7 0 R 8 0 R] >>",
+            "7 0 R 8 0 R",
+            (6, "(Nom)"),
+            (7, "<< /Type /Annot /Subtype /Widget /FT /Tx /T 6 0 R /V (2) /Rect [0 0 1 1] >>"),
+            (8, "<< /Type /Annot /Subtype /Widget /FT /Tx /T 6 0 R /V (3) /Rect [0 0 1 1] >>"));
+
+        var (merged, result) = Merge(first, second);
+
+        using (merged)
+        {
+            Values(merged).Should().Equal(("Nom", "1"), ("Nom_2", "2"), ("Nom_2", "3"));
+            var fields = Form(merged).GetArray(PdfName.Get("Fields"))!;
+            var names = Raw(fields, "T", 1, 2);
+            names.Should().AllBeOfType<PdfReference>();
+            ((PdfReference)names[0]!).Id.Should().Be(((PdfReference)names[1]!).Id);
+            result.Report.Count(PdfOperationCode.FieldRenamed).Should().Be(2);
+        }
+    }
+
+    [Fact]
+    public void Fields_that_share_one_default_appearance_rewritten_name_one_object_written_once()
+    {
+        using var first = Form(Text("Nom", "1"));
+        using var second = Built(
+            "<< /Fields [7 0 R 8 0 R] /DR << /Font << /Helv 6 0 R >> >> /DA (/Helv 0 Tf 0 g) >>",
+            "7 0 R 8 0 R",
+            (6, "<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>"),
+            (7, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (A) /DA 9 0 R /Rect [0 0 1 1] >>"),
+            (8, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (B) /DA 9 0 R /Rect [0 0 1 1] >>"),
+            (9, "(/Helv 9 Tf 0 g)"));
+
+        var (merged, _) = Merge(first, second);
+
+        using (merged)
+        {
+            var fields = Form(merged).GetArray(PdfName.Get("Fields"))!;
+            var appearances = Raw(fields, "DA", 1, 2);
+            appearances.Should().AllBeOfType<PdfReference>();
+            ((PdfReference)appearances[0]!).Id.Should().Be(((PdfReference)appearances[1]!).Id);
+            ((PdfDictionary)fields.Resolved(1)).GetText(PdfName.Get("DA")).Should().Be("/Helv_2 9 Tf 0 g");
+        }
+    }
+
+    [Fact]
+    public void A_long_default_appearance_pushed_down_is_one_object_its_fields_name()
+    {
+        const string Appearance = "/Helv 0 Tf 0.25 0.5 0.75 rg 0.25 0.5 0.75 RG 1 w 0 Tc 0 Tw 100 Tz 0 TL 0 Ts 0 Tr";
+        using var first = Form(Text("Nom", "1"));
+        using var second = Built(
+            $"<< /Fields [7 0 R 8 0 R] /DR << /Font << /Helv 6 0 R >> >> /DA ({Appearance}) >>",
+            "7 0 R 8 0 R",
+            (6, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),
+            (7, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (A) /Rect [0 0 1 1] >>"),
+            (8, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (B) /Rect [0 0 1 1] >>"));
+
+        var (merged, _) = Merge(first, second);
+
+        using (merged)
+        {
+            var fields = Form(merged).GetArray(PdfName.Get("Fields"))!;
+            var appearances = Raw(fields, "DA", 1, 2);
+            appearances.Should().AllBeOfType<PdfReference>();
+            ((PdfReference)appearances[0]!).Id.Should().Be(((PdfReference)appearances[1]!).Id);
+            ((PdfDictionary)fields.Resolved(2)).GetText(PdfName.Get("DA")).Should().Be(Appearance);
+        }
+    }
+
+    [Fact]
+    public void Default_resources_of_no_standard_category_are_the_first_part_s()
+    {
+        using var first = Built(
+            "<< /Fields [7 0 R] /DR << /Font << /Helv 6 0 R >> /Foo << /A 1 >> /ProcSet [/PDF] >> >>",
+            "7 0 R",
+            (6, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),
+            (7, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (A) /Rect [0 0 1 1] >>"));
+        using var second = Built(
+            "<< /Fields [7 0 R] /DR << /Font << /Helv 6 0 R >> /Foo << /B 2 >> /ProcSet [/PDF /Text] >> >>",
+            "7 0 R",
+            (6, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),
+            (7, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (B) /Rect [0 0 1 1] >>"));
+
+        var (merged, _) = Merge(first, second);
+
+        using (merged)
+        {
+            var resources = Form(merged).GetDictionary(PdfName.Get("DR"))!;
+            var other = resources.GetDictionary(PdfName.Get("Foo"))!;
+            other.Count.Should().Be(1);
+            other.GetInteger(PdfName.Get("A")).Should().Be(1);
+            resources.GetArray(PdfName.Get("ProcSet"))!.Count.Should().Be(1);
+        }
+    }
+
+    [Fact]
+    public void A_form_that_is_no_dictionary_is_reported_left_out()
+    {
+        using var document = Built("[1 2]", string.Empty);
+
+        var output = new MemoryStream();
+        var result = document.Pages.Extract(output, [(PdfPageIndex)0]);
+
+        using var extracted = new PdfReader().Open(output.ToArray());
+        extracted.Catalog!.ContainsKey(AcroForm).Should().BeFalse();
+        result.Report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.CatalogEntryDropped)
+            .Which.Message.Should().Contain("/AcroForm is no dictionary");
+    }
+
     // ---- Builders ----
 
     private static (string Body, int Page) Text(string name, string value, int page = 0) =>
@@ -646,6 +965,27 @@ public class FormMergeTests
         return listed.ToString();
     }
 
+    /// <summary>
+    /// A document of two pages (objects 3 and 4), its form object 5, the first page's annotations those given, and the objects
+    /// given.
+    /// </summary>
+    private static PdfDocument Built(string form, string annotations, params (int Number, string Body)[] objects)
+    {
+        var builder = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm 5 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 200 200] >>")
+            .WithObject(3, $"<< /Type /Page /Parent 2 0 R /Annots [{annotations}] >>")
+            .WithObject(4, "<< /Type /Page /Parent 2 0 R >>")
+            .WithObject(5, form);
+
+        foreach (var (number, body) in objects)
+        {
+            builder.WithObject(number, body);
+        }
+
+        return new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
+    }
+
     private static PdfDocument Extract(PdfDocument document, params int[] pages)
     {
         var output = new MemoryStream();
@@ -674,6 +1014,10 @@ public class FormMergeTests
     private static PageAssemblyWriter.Part[] Parts(PdfDocument[] documents) => [.. documents.Select(document => new PageAssemblyWriter.Part(document, [0, 1]))];
 
     private static PdfDictionary Form(PdfDocument document) => document.Catalog!.GetDictionary(AcroForm)!;
+
+    /// <summary>The entry <paramref name="key"/> of the fields <paramref name="indexes"/> of <paramref name="fields"/>, as written.</summary>
+    private static List<PdfObject?> Raw(PdfArray fields, string key, params int[] indexes) =>
+        [.. indexes.Select(index => ((PdfDictionary)fields.Resolved(index)).GetRaw(PdfName.Get(key)))];
 
     private static List<string> Names(PdfDocument document) => FormFieldNames.Of(document);
 
@@ -711,7 +1055,7 @@ public class FormMergeTests
 
             if (listed.Add(field))
             {
-                values.Add((tree.FullName(field, int.MaxValue), ((PdfDictionary)document.GetObject(tree.Nodes[field].Id)).GetText(PdfName.Get("V"))));
+                values.Add((tree.FullName(field, int.MaxValue, int.MaxValue), ((PdfDictionary)document.GetObject(tree.Nodes[field].Id)).GetText(PdfName.Get("V"))));
             }
         }
 

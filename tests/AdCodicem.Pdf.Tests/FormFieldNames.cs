@@ -33,9 +33,9 @@ internal static class FormFieldNames
 
             var field = node.Partial is not null || node.Parent < 0 ? i : node.Parent;
 
-            if (listed.Add(field) && tree.Nodes[field].Named && seen.Add(tree.FullName(field, int.MaxValue)))
+            if (listed.Add(field) && tree.Nodes[field].Named && seen.Add(tree.FullName(field, int.MaxValue, int.MaxValue)))
             {
-                names.Add(tree.FullName(field, int.MaxValue));
+                names.Add(tree.FullName(field, int.MaxValue, int.MaxValue));
             }
         }
 

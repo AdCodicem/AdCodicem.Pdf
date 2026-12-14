@@ -12,13 +12,15 @@ namespace AdCodicem.Pdf.Documents;
 /// <para>
 /// <b>How it walks.</b> A stack of its own, never recursion, and a set of the objects entered: an object named again — under a
 /// second parent, or by a tree that loops — is entered once, under the first, and the walk ends whatever the file says, after
-/// one visit of each object at most. Only indirect objects are entered: a field is one, since its widgets' <c>/Parent</c> and
+/// one visit of each object at most. An entry already entered is not pushed again, and a <c>/Kids</c> array that is an object
+/// of its own is read once, whatever number of fields name it: the stack holds no more than the arrays read hold. Only indirect objects are entered: a field is one, since its widgets' <c>/Parent</c> and
 /// the form's <c>/CO</c> name it; a direct value in <c>/Fields</c> or <c>/Kids</c> is counted (<see cref="DirectEntries"/>) and
 /// left alone. A page, a node of the page tree, the catalog or the form itself is no field, whatever a <c>/Kids</c> says.
 /// </para>
 /// <para>
-/// <b>Names.</b> A field's partial name is its <c>/T</c>, kept as the string read; its text is decoded only when asked, so that
-/// <c>Prénom</c> in PDFDocEncoding and in UTF-16BE is one name. A fully qualified name joins the partial names from the top
+/// <b>Names.</b> A field's partial name is its <c>/T</c>, kept as the string read and decoded once for each string the file
+/// writes, so that <c>Prénom</c> in PDFDocEncoding and in UTF-16BE is one name, and fields that share an indirect <c>/T</c> or
+/// <c>/DA</c> share what was read of it. A fully qualified name joins the partial names from the top
 /// down with periods, a field without <c>/T</c> adding none (ISO 32000-1, 12.7.3.2).
 /// </para>
 /// </remarks>
@@ -26,6 +28,9 @@ internal sealed class FormFieldTree
 {
     /// <summary>The levels a fully qualified name a message quotes goes up at most; past them, it starts with an ellipsis.</summary>
     internal const int QuotedLevels = 32;
+
+    /// <summary>The characters a fully qualified name a message quotes holds at most; past them, it starts with an ellipsis.</summary>
+    internal const int QuotedCharacters = 256;
 
     private static readonly PdfName AcroForm = PdfName.Get("AcroForm");
     private static readonly PdfName Fields = PdfName.Get("Fields");
@@ -117,8 +122,10 @@ internal sealed class FormFieldTree
         }
 
         var visited = new HashSet<PdfObjectId>();
+        var arrays = new HashSet<PdfObjectId>();
+        var strings = new Dictionary<PdfObjectId, (PdfString? Value, string? Text)>();
         var pending = new Stack<(PdfObjectId Id, int Parent)>();
-        direct += Push(fields, -1, pending);
+        direct += Push(fields, -1, pending, visited, excluded);
 
         while (pending.TryPop(out var item))
         {
@@ -130,17 +137,24 @@ internal sealed class FormFieldTree
             }
 
             var parent = item.Parent < 0 ? null : nodes[item.Parent];
+            var title = dictionary.GetRaw(T);
+            var (partial, name) = Text(title, strings, decode: true);
+            var appearance = dictionary.GetRaw(DA);
+            var raw = dictionary.GetRaw(PdfName.Kids);
             var node = new FormField(item.Id, item.Parent)
             {
-                Partial = dictionary.GetRaw(T).AsString(),
+                Partial = partial,
+                Name = name,
+                NameId = title is PdfReference sharedName ? sharedName.Id : default,
                 IsWidget = dictionary.GetName(PdfName.Subtype) == Widget,
                 IsAnnotation = dictionary.ContainsKey(PdfName.Subtype) || dictionary.ContainsKey(Rect) || dictionary.ContainsKey(AP),
                 Type = dictionary.GetName(FT) ?? parent?.Type,
                 Flags = dictionary.GetInteger(Ff) ?? parent?.Flags ?? 0,
-                Appearance = dictionary.GetRaw(DA).AsString(),
+                Appearance = Text(appearance, strings, decode: false).Value,
+                AppearanceId = appearance is PdfReference shared ? shared.Id : default,
                 HasAlignment = dictionary.ContainsKey(Q),
                 Page = dictionary.GetRaw(P) is PdfReference page ? page.Id : null,
-                HasKids = dictionary.ContainsKey(PdfName.Kids),
+                HasKids = raw.AsArray() is { Count: > 0 },
             };
             node.Named = node.Partial is not null || parent?.Named == true;
             var index = nodes.Count;
@@ -155,9 +169,9 @@ internal sealed class FormFieldTree
                 (parent.Kids ??= []).Add(index);
             }
 
-            if (dictionary.GetRaw(PdfName.Kids).AsArray() is { } kids)
+            if ((raw is not PdfReference array || arrays.Add(array.Id)) && raw.AsArray() is { } kids)
             {
-                direct += Push(kids, index, pending);
+                direct += Push(kids, index, pending, visited, excluded);
             }
         }
 
@@ -168,33 +182,74 @@ internal sealed class FormFieldTree
     /// Gives the fully qualified name of node <paramref name="index"/>, going up <paramref name="levels"/> levels at most: past
     /// them, the name starts with an ellipsis. Empty for a node no level of which has a <c>/T</c>.
     /// </summary>
-    public string FullName(int index, int levels = QuotedLevels)
+    public string FullName(int index, int levels = QuotedLevels, int characters = QuotedCharacters)
     {
         var parts = new List<string>();
-        var cut = false;
+        var prefix = string.Empty;
+        var length = -1L;
         var walked = 0;
 
         for (var at = index; at >= 0; at = Nodes[at].Parent)
         {
             if (walked++ == levels)
             {
-                cut = true;
+                prefix = "….";
                 break;
             }
 
-            if (Nodes[at].Name is { } partial)
+            if (Nodes[at].Name is not { } partial)
             {
-                parts.Add(partial);
+                continue;
             }
+
+            if (length + 1 + partial.Length > characters)
+            {
+                // The name's end is what tells two fields apart: the cut keeps the end of the piece it falls in.
+                var room = (int)Math.Max(0, characters - length - 1);
+                parts.Add(partial[^room..]);
+                prefix = "…";
+                break;
+            }
+
+            parts.Add(partial);
+            length += 1 + partial.Length;
         }
 
         parts.Reverse();
-        var joined = string.Join('.', parts);
-        return cut ? "…." + joined : joined;
+        return prefix + string.Join('.', parts);
     }
 
-    /// <summary>Pushes the indirect entries of <paramref name="array"/>, in reverse, so that they pop in order; counts the others.</summary>
-    private static int Push(PdfArray array, int parent, Stack<(PdfObjectId, int)> pending)
+    /// <summary>
+    /// Gives a string entry's value and, where <paramref name="decode"/> asks, its text: read and decoded once for each indirect
+    /// string, which <paramref name="strings"/> keeps.
+    /// </summary>
+    private static (PdfString? Value, string? Text) Text(PdfObject? raw, Dictionary<PdfObjectId, (PdfString? Value, string? Text)> strings, bool decode)
+    {
+        if (raw is not PdfReference reference)
+        {
+            var direct = raw.AsString();
+            return (direct, decode ? direct?.ToText() : null);
+        }
+
+        if (!strings.TryGetValue(reference.Id, out var known))
+        {
+            known = (raw.AsString(), null);
+        }
+
+        if (decode && known.Text is null && known.Value is { } read)
+        {
+            known.Text = read.ToText();
+        }
+
+        strings[reference.Id] = known;
+        return known;
+    }
+
+    /// <summary>
+    /// Pushes the indirect entries of <paramref name="array"/> not yet entered, in reverse, so that they pop in order; counts the
+    /// direct ones.
+    /// </summary>
+    private static int Push(PdfArray array, int parent, Stack<(PdfObjectId, int)> pending, HashSet<PdfObjectId> visited, HashSet<PdfObjectId> excluded)
     {
         var direct = 0;
 
@@ -202,7 +257,10 @@ internal sealed class FormFieldTree
         {
             if (array[i] is PdfReference reference)
             {
-                pending.Push((reference.Id, parent));
+                if (!visited.Contains(reference.Id) && !excluded.Contains(reference.Id))
+                {
+                    pending.Push((reference.Id, parent));
+                }
             }
             else if (array[i] is not PdfNull)
             {

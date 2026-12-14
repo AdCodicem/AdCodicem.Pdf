@@ -60,7 +60,9 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// <summary>
     /// A field had all its widgets on pages removed, or on pages of its part that pages copied did not take: it is taken out
     /// of the form, from its parent's <c>/Kids</c> or the interactive form's <c>/Fields</c>, and its value goes with it. The
-    /// entry names the field, and the fields below it go with it unnamed.
+    /// entry names the field, and the fields below it go with it unnamed. A field whose <c>/Kids</c> names only kids another
+    /// field holds goes so as well; the entries of a field tree that are direct values, which no field can be, are named in
+    /// one entry for each part, which counts them.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode FieldRemoved = Known(PdfOperationCodes.FieldRemoved);
@@ -77,7 +79,8 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// <c>/Type</c> and <c>/Pages</c> — and every key of a <c>/Names</c> dictionary, named <c>/Names /JavaScript</c> — that
     /// the merge does not carry is named once for each part that has it, the part numbered from 0 in
     /// <see cref="PdfOperationEntry.Part"/>; a later version carries more of them. A key of a part's interactive form that the
-    /// merge of forms does not know, past the first part's, is named so as well, as <c>/AcroForm /Key</c>.
+    /// merge of forms does not know, past the first part's, is named so as well, as <c>/AcroForm /Key</c>, and so is a part's
+    /// <c>/AcroForm</c> that is no dictionary.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode CatalogEntryDropped = Known(PdfOperationCodes.CatalogEntryDropped);
@@ -102,7 +105,9 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// A field of a later part had a fully qualified name that collides with one of an earlier part — equal, or one the other
     /// plus a <c>.</c> and a tail —, and the fields' collision policy is to rename: the later part's topmost field named on
     /// the path took the smallest suffix <c>_2</c>, <c>_3</c>… that collides with no name of any part, so that the two keep
-    /// their own values. The message gives the old name and the new; the entry names the field renamed and its part.
+    /// their own values. A topmost field's own name holds no period in a valid file; one that does collides with every name
+    /// of the same first piece, and takes its suffix on that piece. The message gives the old name and the new, each cut to
+    /// its last 256 characters; the entry names the field renamed and its part.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode FieldRenamed = Known(PdfOperationCodes.FieldRenamed);
