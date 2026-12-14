@@ -7,12 +7,6 @@ namespace AdCodicem.Pdf.IntegrationTests;
 [Collection(VeraPdfCollection.Name)]
 public class StructureVeraPdfRefereeTests(VeraPdfContainer referee, RefereeOutput output)
 {
-    /// <summary>
-    /// The rules on catalog entries no merge carries yet — <c>/Metadata</c> (7.1-8) and <c>/ViewerPreferences</c>'s
-    /// <c>/DisplayDocTitle</c> (7.1-10), M06's seventh slice —, set aside until it lands (#921).
-    /// </summary>
-    private static readonly HashSet<string> AwaitingTheCatalog = new(StringComparer.Ordinal) { "7.1-8", "7.1-10" };
-
     private readonly VeraPdfReferee _veraPdf = new(referee);
 
     [Fact]
@@ -21,7 +15,7 @@ public class StructureVeraPdfRefereeTests(VeraPdfContainer referee, RefereeOutpu
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
         var volume = output.PathOf("tagged-volume.pdf");
         TaggedVolume.Write(volume);
-        var before = new HashSet<string>(AwaitingTheCatalog, StringComparer.Ordinal);
+        var before = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var file in TaggedVolume.Files)
         {

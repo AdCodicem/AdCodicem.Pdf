@@ -25,8 +25,9 @@ namespace AdCodicem.Pdf.Documents;
 /// <b>Language.</b> The output's <c>/Lang</c> is the base part's. A part whose language differs gives it to its <c>Part</c>
 /// element, or, under <see cref="PdfStructurePolicy.Keep"/>, to each of its top-level elements that names none: a part with
 /// none gives the empty string, which ISO 32000-1 (14.9.2.1) reads as an unknown language, rather than the base's. A part
-/// whose language differs and none of whose elements is written — its structure dropped, absent or pruned whole — loses it,
-/// and the loss is reported (<see cref="PdfOperationCode.CatalogEntryDropped"/>).
+/// none of whose elements is written — its structure dropped, absent or pruned whole — takes the base's language: where its
+/// catalog names another, that <c>/Lang</c> is reported left out (<see cref="PdfOperationCode.CatalogEntryDropped"/>), as a
+/// key of the catalog no merge carries is; where it names none, there is no key to report.
 /// </para>
 /// <para>
 /// <b>Untagged parts.</b> In a volume where a part is tagged, an untagged part's content is outside the structure, the output
@@ -53,7 +54,6 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
     private static readonly PdfName Suspects = PdfName.Get("Suspects");
     private static readonly PdfName UserProperties = PdfName.Get("UserProperties");
 
-    private readonly List<int> _untagged = [];
     private int _parts;
     private bool _anyTagged;
     private PdfObjectId _root;
@@ -71,15 +71,6 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
 
     /// <summary>Gets the policy the structure is merged under.</summary>
     internal PdfStructurePolicy Policy => policy;
-
-    /// <summary>
-    /// Gets a value indicating whether a part's structure was left out under <see cref="PdfStructurePolicy.Drop"/>: no
-    /// conformance claim that needs a tagged document stays true.
-    /// </summary>
-    public bool Dropped { get; private set; }
-
-    /// <summary>Gets the parts, counted from 0, that had no structure in a volume where another had one.</summary>
-    public IReadOnlyList<int> UntaggedParts => _untagged;
 
     /// <summary>Gets the structure root's number, reserved once a tagged part is readied; default before.</summary>
     internal PdfObjectId Root => _root;
@@ -204,7 +195,6 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
 
         if (policy == PdfStructurePolicy.Drop && tagged)
         {
-            Dropped = true;
             output.Report(
                 PdfOperationCode.StructureDropped,
                 "The part's logical structure — its structure tree, its marks and its pages' keys into the tree — was left out, as the policy asks.",
@@ -216,7 +206,6 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
         {
             if (_anyTagged && policy != PdfStructurePolicy.Drop)
             {
-                _untagged.Add(source.Index);
                 output.Report(
                     PdfOperationCode.UntaggedPart,
                     "The part has no logical structure: its content is outside the structure of the document written, which other parts tag.",

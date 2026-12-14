@@ -65,6 +65,34 @@ public partial class CorpusAssemblyTests
         }
     }
 
+    [Theory]
+    [InlineData("vendor/zugferd/mustang-zugferd2-en16931-invoice.pdf", "vendor/opf-format-corpus/openoffice32-writer-simple-pdfa1a.pdf")]
+    [InlineData("vendor/opf-format-corpus/openoffice32-writer-simple-pdfa1a.pdf", "vendor/opf-format-corpus/openoffice32-writer-simple-pdfa1a.pdf")]
+    public void Documents_whose_role_maps_map_standard_types_to_themselves_keep_their_types(string first, string second)
+    {
+        using var one = new PdfReader().Open(Corpus.PathOf(first));
+        using var two = new PdfReader().Open(Corpus.PathOf(second));
+        var output = new MemoryStream();
+        var result = PageAssemblyWriter.Write(
+            [new(one, [.. Enumerable.Range(0, one.Pages.Count)]), new(two, [.. Enumerable.Range(0, two.Pages.Count)])], output, null, default);
+        using var merged = new PdfReader().Open(output.ToArray());
+
+        result.Report.Contains(PdfOperationCode.StructureTypeRenamed).Should().BeFalse("a type mapped to itself means itself, in each part");
+        var roles = merged.Catalog!.GetDictionary(PdfName.StructTreeRoot)!.GetDictionary(PdfName.Get("RoleMap")) ?? new PdfDictionary(0);
+
+        foreach (var (type, _) in roles)
+        {
+            var at = type;
+            var steps = 0;
+
+            while (roles.GetName(at) is { } next && steps++ <= roles.Count)
+            {
+                next.Should().NotBe(type, $"/{type.Value}'s mappings never lead back to it");
+                at = next;
+            }
+        }
+    }
+
     /// <summary>
     /// Each piece of marked content a document's structure tree reaches — an MCID of a page or of a form XObject —, with the
     /// element that holds it; a piece reached twice fails the test.

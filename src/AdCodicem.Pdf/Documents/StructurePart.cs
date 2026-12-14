@@ -25,11 +25,11 @@ namespace AdCodicem.Pdf.Documents;
 /// <b>Bounds.</b> Each walk enters an indirect element once, by number — a tree that loops, or lists an element under two
 /// parents, ends after as many elements as the file has objects —, and takes the kids of an array that is an object of its
 /// own once, under the element that names it first; an array met again is told by its number, unread. An element written
-/// directly in another, or in such an array, is numbered by its slot: that object, its parent's ordinal there and its
-/// place among the kids, so that what the walks keep follows the elements, not their depth. A page, a node of a tree, the
-/// catalog or a root listed as a kid is no element, and is never copied as one. The stacks are explicit, never recursion,
-/// and hold an indirect element by its number, read when it is entered, so that they follow the tree's depth and the
-/// widths along one path; each step checks the operation's cancellation.
+/// directly in another, or in such an array, is numbered by its slot: the object its parent stands in, its parent's
+/// ordinal there and its place among the kids, so that what the walks keep follows the elements, not their depth. A page,
+/// a node of a tree, the catalog or a root listed as a kid is no element, and is never copied as one. The stacks are
+/// explicit, never recursion, and hold an indirect element by its number, read when it is entered, so that they follow the
+/// tree's depth and the widths along one path; each step checks the operation's cancellation.
 /// </para>
 /// <para>
 /// <b>Shared values.</b> A value elements share as an object of its own — classes, attributes, headers, a header's string,
@@ -115,7 +115,12 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
     private readonly HashSet<string> _chosenTypes = new(StringComparer.Ordinal);
     private readonly HashSet<string> _chosenClasses = new(StringComparer.Ordinal);
     private readonly HashSet<string> _chosenIdentifiers = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, ObjectKey?> _classKeys = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Each class the part defines, as written — its table headers renamed and pruned as the part's —, with the structural
+    /// key it is compared by: none where writing changed it, as an object of the output has none.
+    /// </summary>
+    private readonly Dictionary<string, (ObjectKey? Key, PdfObject Written)> _classesDefined = new(StringComparer.Ordinal);
     private readonly HashSet<PdfObjectId> _written = [];
 
     /// <summary>The elements, by holder and ordinal (<see cref="Slot.Place"/>), whose array of kids the first walk met under another element first.</summary>
@@ -207,7 +212,7 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
 
     /// <summary>
     /// Walks the tree before the part's pages are copied: works out which elements live, gives them their numbers, and the
-    /// renames the part's types, classes and identifiers take.
+    /// renames the part's types and identifiers take.
     /// </summary>
     public void Prepare()
     {
@@ -218,7 +223,6 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
 
         Liveness();
         RenameTypes();
-        RenameClasses();
         RenameIdentifiers();
     }
 
@@ -228,10 +232,16 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
     /// </summary>
     public bool LanguageCarried { get; private set; }
 
-    /// <summary>Writes the part's structure once its pages are copied, and reports what it left out or renamed.</summary>
+    /// <summary>
+    /// Writes the part's structure once its pages are copied, its classes renamed where they collide, and reports what it
+    /// left out or renamed.
+    /// </summary>
     public void Collect()
     {
         _language = Language();
+
+        // Once the pages are copied, as a class is compared as written, which may write a value it names.
+        RenameClasses();
         WriteElements();
         CarryRoot();
         WriteParentTree();
@@ -333,7 +343,7 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
                     break;
                 case Kind.Element:
                     hasKids = true;
-                    pending.Push(new Pending(dictionary, default, Slot.Of(frame.Holder, frame.Ordinal, container, at), index, Exit: false));
+                    pending.Push(new Pending(dictionary, default, new Slot(frame.Holder, frame.Ordinal, at), index, Exit: false));
                     break;
                 default:
                     _repaired++;
@@ -425,8 +435,10 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
     /// <summary>
     /// Works out which of the part's structure types the output means another thing by, and renames them: a type the part
     /// maps to another value than an earlier part, or than itself where an earlier part means it plainly; a standard type the
-    /// part maps, in a document of several parts; a custom type the part means plainly that an earlier part maps. A rename changes the value the part's other types map to, which may
-    /// make them collide in turn: they are looked at again, each type renamed once at most.
+    /// part maps, in a document of several parts; a custom type the part means plainly — used as it is, or the end of a
+    /// mapping — that an earlier part maps. A rename changes the value the part's other types map to, which may make them
+    /// collide in turn: they are looked at again, each type renamed once at most. A type mapped to itself, and a standard
+    /// type whose mappings lead back to it, mean themselves: their entries are left out.
     /// </summary>
     private void RenameTypes()
     {
@@ -437,9 +449,21 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
         {
             foreach (var (key, value) in map)
             {
-                if (value.AsName() is { } name)
+                _copier.Check();
+
+                // A type mapped to itself means itself: the entry says nothing, and renamed would map the new name to itself.
+                if (value.AsName() is { } name && name.Value != key.Value)
                 {
                     _roleMap[key.Value] = name.Value;
+                }
+            }
+
+            // A standard type whose mappings lead back to it means itself too, rather than a loop with no standard type in it.
+            foreach (var type in StandardTypes)
+            {
+                if (_roleMap.ContainsKey(type) && Loops(type))
+                {
+                    _ = _roleMap.Remove(type);
                 }
             }
         }
@@ -459,12 +483,15 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
 
         var work = new Queue<string>(_roleMap.Keys);
 
+        // A custom type the part means plainly — used as it is, or the end of a mapping — that an earlier part maps.
         foreach (var type in _types)
         {
-            if (!_roleMap.ContainsKey(type) && !StandardTypes.Contains(type) && _merge.RoleMapWritten.ContainsKey(type))
-            {
-                Rename(type);
-            }
+            RenamePlain(type);
+        }
+
+        foreach (var (_, value) in _roleMap)
+        {
+            RenamePlain(value);
         }
 
         while (work.TryDequeue(out var type))
@@ -508,6 +535,14 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
             Plain(Renamed(type, _typeRenames));
         }
 
+        void RenamePlain(string type)
+        {
+            if (!_roleMap.ContainsKey(type) && !StandardTypes.Contains(type) && !_typeRenames.ContainsKey(type) && _merge.RoleMapWritten.ContainsKey(type))
+            {
+                Rename(type);
+            }
+        }
+
         void Rename(string type)
         {
             var fresh = StructureMerge.Fresh(type, _merge.TypeSuffixes, _typeTaken);
@@ -527,6 +562,30 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
                 _ = _merge.PlainTypes.Add(type);
             }
         }
+    }
+
+    /// <summary>
+    /// Tells whether the mappings from <paramref name="type"/> lead back to it: followed as many steps as the role map has
+    /// entries at most, which a chain that does not loop never exceeds.
+    /// </summary>
+    private bool Loops(string type)
+    {
+        var steps = _roleMap!.Count;
+        var at = type;
+
+        while (steps-- > 0 && _roleMap.TryGetValue(at, out var next))
+        {
+            _copier.Check();
+
+            if (next == type)
+            {
+                return true;
+            }
+
+            at = next;
+        }
+
+        return false;
     }
 
     private bool TypeTaken(string candidate) =>
@@ -552,8 +611,13 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
 
         foreach (var (name, value) in _classMap)
         {
-            var key = _copier.KeyOfValue(value);
-            _classKeys[name] = key;
+            _copier.Check();
+
+            // A class is compared as the part writes it: one whose headers the part renamed or pruned means another thing
+            // than the same value another part writes as it is.
+            var defined = Rewrite(value, Rewriting.Attributes);
+            var key = ReferenceEquals(defined, value) ? _copier.KeyOfValue(value) : null;
+            _classesDefined[name] = (key, defined);
             var collides = _merge.ClassMapWritten.TryGetValue(name, out var written)
                 ? written.Key is not { } known || key is not { } own || known != own
                 : _merge.PlainClasses.Contains(name);
@@ -644,11 +708,11 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
         }
 
         var tops = new List<Writing>();
-        var kids = Kids(_root, out var container);
+        var kids = Kids(_root, out _);
 
         for (var at = 0; at < kids.Count; at++)
         {
-            if (Living(kids[at], default, 0, container, at, visited) is { } top)
+            if (Living(kids[at], default, 0, at, visited) is { } top)
             {
                 tops.Add(top);
             }
@@ -751,20 +815,19 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
         var kidsRaw = element.GetRaw(K);
         var kept = new PdfArray();
         var start = pending.Count;
-        var container = default(PdfObjectId);
         var kids = _scratch;
         kids.Clear();
 
         if (!_refused.Contains(Slot.Place(item.Holder, item.Ordinal)))
         {
-            kids = Kids(element, out container);
+            kids = Kids(element, out _);
         }
 
         for (var at = 0; at < kids.Count; at++)
         {
             var kid = kids[at];
 
-            if (Living(kid, item.Holder, item.Ordinal, container, at, visited) is { } child)
+            if (Living(kid, item.Holder, item.Ordinal, at, visited) is { } child)
             {
                 kept.Add(PdfObjectCopier.Own(child.Target));
                 pending.Push(child with { Parent = item.Target });
@@ -1119,7 +1182,7 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
     /// Gives the element <paramref name="kid"/> names, to write, when it lives and is met here first: an indirect one by its
     /// own number, claimed so that no other parent writes it, one written directly by its slot.
     /// </summary>
-    private Writing? Living(PdfObject kid, PdfObjectId holder, int ordinal, PdfObjectId container, int at, HashSet<PdfObjectId> visited)
+    private Writing? Living(PdfObject kid, PdfObjectId holder, int ordinal, int at, HashSet<PdfObjectId> visited)
     {
         if (kid is PdfReference { Id: var id })
         {
@@ -1131,7 +1194,7 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
             return null;
         }
 
-        var slot = Slot.Of(holder, ordinal, container, at);
+        var slot = new Slot(holder, ordinal, at);
         return _directs.TryGetValue(slot.Key, out var written) ? new Writing(direct, written.Target, slot.Holder, written.Ordinal, default, Top: false) : null;
     }
 
@@ -1140,13 +1203,13 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
     /// <summary>Carries the classes the part defines, and its root's namespaces, lexicons and associated files.</summary>
     private void CarryRoot()
     {
-        foreach (var (name, value) in _classMap!)
+        foreach (var (name, (key, defined)) in _classesDefined)
         {
             var renamed = _classRenames.GetValueOrDefault(name, name);
 
             if (!_merge.ClassMapWritten.ContainsKey(renamed))
             {
-                _merge.ClassMapWritten.Add(renamed, (_classKeys[name], _copier.Carry(Rewrite(value, Rewriting.Attributes), _buffer)));
+                _merge.ClassMapWritten.Add(renamed, (key, _copier.Carry(defined, _buffer)));
             }
         }
 
@@ -1198,12 +1261,13 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
 
     private void ParentEntry(long key, PdfObject raw, List<NumberTree.Entry> entries, HashSet<int> written)
     {
+        // Each entry, kept or not, checks cancellation: the tree holds every page's of the document, not the part's alone.
+        _copier.Check();
+
         if (!_keys.TryGetValue(key, out var mapped) || !written.Add(mapped))
         {
             return;
         }
-
-        _copier.Check();
 
         // An array of elements that keys share, as annotations of one element may, is written once.
         if (raw is PdfReference { Id: var shared } && _parentArrays.TryGetValue(shared, out var sharedArray))
@@ -1309,8 +1373,9 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
                 return root ? Kind.Other : Lives(PlaceOf(dictionary.GetRaw(Pg), out _), place);
             case PdfDictionary dictionary when dictionary.GetName(PdfName.Type) == ObjectReference:
                 return root ? Kind.Other : Lives(ObjectPlace(dictionary), place);
-            case PdfDictionary dictionary when dictionary.GetName(PdfName.Type) is { } type && type != StructElem:
+            case PdfDictionary dictionary when dictionary.GetName(PdfName.Type) is { } type ? type != StructElem : !dictionary.ContainsKey(S):
                 // A page, a node of a tree, the catalog or a root is no element: copied as one, it would carry what it leads to.
+                // Each names another type, or, untyped, no structure type, which an element always does.
                 return Kind.Other;
             case PdfDictionary:
                 return kid is PdfReference { Id: var id } && _copier.IsPage(id) ? Kind.Other : Kind.Element;
@@ -1450,19 +1515,13 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
     }
 
     /// <summary>
-    /// Where an element written directly stands: kid <see cref="At"/> of the element of ordinal <see cref="Parent"/> in object
-    /// <see cref="Holder"/> — 0 for the object itself, an indirect element or an array of kids of its own. Both walks name
-    /// it alike, so that the second finds the number the first gave, in memory that follows the elements, not their depth.
+    /// Where an element written directly stands: kid <see cref="At"/> of its parent, the element of ordinal
+    /// <see cref="Parent"/> in object <see cref="Holder"/> — 0 for the indirect element itself, a number of the first walk's
+    /// for one written directly in it, unique in the part. Both walks name it alike, so that the second finds the number the
+    /// first gave, in memory that follows the elements, not their depth.
     /// </summary>
     private readonly record struct Slot(PdfObjectId Holder, int Parent, int At)
     {
-        /// <summary>
-        /// The slot of kid <paramref name="at"/> of the element at <paramref name="holder"/> and <paramref name="ordinal"/>:
-        /// in <paramref name="container"/>, its array of kids, when that is an object of its own.
-        /// </summary>
-        public static Slot Of(PdfObjectId holder, int ordinal, PdfObjectId container, int at) =>
-            container != default ? new Slot(container, 0, at) : new Slot(holder, ordinal, at);
-
         /// <summary>
         /// Gives the element at <paramref name="holder"/> and <paramref name="ordinal"/> as one number, a key of the seeded
         /// tables: an object's number names it, as the reader holds one generation of each.

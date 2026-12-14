@@ -290,9 +290,9 @@ public class PageCopyTests
         var result = document.Pages.Extract(output, Indexes(0));
         using var extracted = new PdfReader().Open(output.ToArray());
 
-        result.Report.Count(PdfOperationCode.CatalogEntryDropped).Should().Be(2);
+        result.Report.Count(PdfOperationCode.CatalogEntryDropped).Should().Be(1);
         result.Report.Entries.Should().OnlyContain(entry => entry.Part == null);
-        extracted.Catalog!.Count.Should().Be(3, "the catalog names its type, its pages and the base's page mode");
+        extracted.Catalog!.Count.Should().Be(4, "the catalog names its type, its pages, the base's page mode and its language");
     }
 
     [Fact]
