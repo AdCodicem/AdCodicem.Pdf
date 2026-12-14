@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace AdCodicem.Pdf.IntegrationTests;
 
-/// <summary>veraPDF as a referee: whether a document's PDF/A claim is upheld.</summary>
+/// <summary>veraPDF as a referee: whether a document's PDF/A claim is upheld, and what PDF/UA-1 rules it fails.</summary>
 /// <remarks>
 /// veraPDF picks the profile from the claim the document's XMP makes, and checks it — a document that claims nothing is
 /// checked as PDF/A-1b, its default, which it fails. The PDF/UA profile it also runs on a document that claims both is
@@ -49,6 +49,60 @@ public sealed class VeraPdfReferee(VeraPdfContainer container)
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Runs veraPDF's PDF/UA-1 profile on a document, whatever it claims, and gives the rules it fails — each as its clause and
+    /// test number, <c>7.1-3</c> — with how many checks of each failed and what the rule asks.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<string, string>> FailedUa1RulesAsync(string path)
+    {
+        var (_, stdout, stderr) = await container.RunAsync(VeraPdfContainer.VeraPdf, "--flavour", "ua1", "--format", "json", container.Map(path)).ConfigureAwait(false);
+        var failed = new Dictionary<string, string>(StringComparer.Ordinal);
+        var ran = false;
+
+        JsonDocument report;
+
+        try
+        {
+            report = JsonDocument.Parse(stdout);
+        }
+        catch (JsonException exception)
+        {
+            throw new InvalidOperationException($"veraPDF gave no report on {path}:\n{stdout}{stderr}", exception);
+        }
+
+        using (report)
+        {
+            foreach (var job in report.RootElement.GetProperty("report").GetProperty("jobs").EnumerateArray())
+            {
+                if (!job.TryGetProperty("validationResult", out var results) || results.ValueKind != JsonValueKind.Array)
+                {
+                    continue;
+                }
+
+                foreach (var result in results.EnumerateArray())
+                {
+                    if (!result.GetProperty("profileName").GetString()!.StartsWith("PDF/UA-1", StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    ran = true;
+
+                    foreach (var rule in result.GetProperty("details").GetProperty("ruleSummaries").EnumerateArray())
+                    {
+                        if (rule.GetProperty("status").GetString() == "failed")
+                        {
+                            failed[$"{rule.GetProperty("clause").GetString()}-{rule.GetProperty("testNumber").GetInt32()}"] =
+                                $"{rule.GetProperty("failedChecks").GetInt32()} check(s): {rule.GetProperty("description").GetString()}";
+                        }
+                    }
+                }
+            }
+        }
+
+        return ran ? failed : throw new InvalidOperationException($"veraPDF ran no PDF/UA-1 profile on {path}:\n{stdout}{stderr}");
     }
 
     /// <summary>Says whether veraPDF upholds the document's PDF/A claim: false for a claim it rejects, or no claim.</summary>

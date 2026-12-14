@@ -290,16 +290,16 @@ public class PageCopyTests
         var result = document.Pages.Extract(output, Indexes(0));
         using var extracted = new PdfReader().Open(output.ToArray());
 
-        result.Report.Count(PdfOperationCode.CatalogEntryDropped).Should().Be(2);
+        result.Report.Count(PdfOperationCode.CatalogEntryDropped).Should().Be(1);
         result.Report.Entries.Should().OnlyContain(entry => entry.Part == null);
-        extracted.Catalog!.Count.Should().Be(3, "the catalog names its type, its pages and the base's page mode");
+        extracted.Catalog!.Count.Should().Be(4, "the catalog names its type, its pages, the base's page mode and its language");
     }
 
     [Fact]
     public void The_parts_of_a_merge_are_named_in_its_report()
     {
         using var first = Open(
-            "<< /Type /Catalog /Pages 2 0 R /Lang (fr) >>",
+            "<< /Type /Catalog /Pages 2 0 R /PieceInfo << >> >>",
             "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>",
             "<< /Type /Page /Parent 2 0 R >>");
         using var second = Pages(1);

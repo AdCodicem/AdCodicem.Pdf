@@ -119,6 +119,20 @@ public sealed class PikepdfReferee(PythonRefereeContainer container)
     }
 
     /// <summary>
+    /// Follows every marked-content identifier of a document's pages, and of the form XObjects they paint, to the element its
+    /// holder's parent tree entry names, and says which the structure tree, walked from its root, does not reach from that
+    /// element, or reaches twice.
+    /// </summary>
+    public async Task<PikepdfMarkedContent> MarkedContentAsync(string path)
+    {
+        using var answer = await RunAsync("marked-content", container.Map(path)).ConfigureAwait(false);
+        var root = answer.RootElement;
+        return new PikepdfMarkedContent(
+            root.GetProperty("marked").GetInt32(), Strings(root.GetProperty("unnamed")), Strings(root.GetProperty("unreached")),
+            Strings(root.GetProperty("twice")), Strings(root.GetProperty("warnings")));
+    }
+
+    /// <summary>
     /// Lists the fields qpdf's form helper finds — each field that has a widget —, in its order: the fully qualified name,
     /// the type and the value each inherits, the value in qpdf's JSON (version 2) as text, null where there is none; and
     /// what qpdf repaired to read the document.

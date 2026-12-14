@@ -93,6 +93,20 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     on 174 documents, pikepdf). `NameTreeReader` and `NameTreeWriter` ([#918]) are shared with slices 4 and 9.
     `AttachmentBenchmarks` (short job): the managed MD5 takes 1.4 to 1.5 times the BCL's; a 4 MB file read streamed
     allocates 64 KB in 3.7 ms, where decoding it whole allocates 15.7 MB in 7.2 ms.
+  - **Slice 9** ([#888]) is done in its pull request: `StructureMerge` carries `/StructTreeRoot`, `/MarkInfo` and `/Lang`.
+    Several parts give one `Document` element over a `Part` for each tagged part (`PdfStructurePolicy.Nest`, with its
+    language where it differs from the first part's), or over their top-level elements (`Keep`); one part keeps its
+    tree's shape; `Drop` leaves it out. The parent tree's keys are given anew in the order the copy meets them, a form
+    XObject copied for two parts keyed in each; role map, class map and identifiers renamed where they collide (a standard
+    type a part remaps too, in a volume; a type mapped to itself kept), each reported; elements whose content lies only on
+    pages left out pruned; an untagged part reported. Elements the parent tree names that the tree does not reach, as
+    LiveCycle forms' `Form` elements, are written outside the tree; those of an old tree a save left behind are not.
+    `StructurePart` walks each tree twice with explicit stacks, each element once. veraPDF's PDF/UA-1 profile passes the
+    volume of the three PDF/UA-1 documents, slice 7's catalog included ([#921] closed), and fails on the IRS 1040 copied
+    no rule its source passes. pikepdf reaches the volume's 1,605 marked-content identifiers once each, but the one a
+    source's orphan figure held (run locally; the Python container cannot reach its package index here). Reviewed in
+    seven rounds and mutated. Debt: [#939], [#944] (a document given as many parts walks its tree once per part, for
+    slice 11), [#951].
   - **Slice 10** ([#889]) is done in its pull request: no signature survives a copy of pages. `PdfSignedPartPolicy`
     (`CarryUnsigned` by default, `AttachOriginal`, `Refuse`) and `PdfCertifiedPartPolicy` (`Refuse` by default, `Insist`),
     public for slice 11's options, decide before a byte is written; each signature value is left out of the copy and its
@@ -2308,6 +2322,10 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#945]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/945
 [#890]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/890
 [#906]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/906
+[#888]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/888
+[#921]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/921
+[#939]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/939
+[#944]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/944
+[#951]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/951
 [#914]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/914
 [#915]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/915
-[#918]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/918
