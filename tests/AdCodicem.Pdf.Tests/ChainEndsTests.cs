@@ -53,6 +53,56 @@ public class ChainEndsTests
     }
 
     [Fact]
+    public void Chains_that_meet_a_long_one_near_its_end_read_each_of_their_objects_once()
+    {
+        // Objects 1 to 30 each name the next, 31 is the array: 30 links from 1. A hundred chains of two links of their own
+        // each meet it at 29, two links from its end: each ends at 31 through what the first chain recorded.
+        var source = new CountingSource { Values = { [31] = new PdfArray() } };
+
+        for (var i = 1; i < 31; i++)
+        {
+            source.Values[i] = new PdfReference(new(i + 1), source);
+        }
+
+        for (var i = 100; i < 200; i++)
+        {
+            source.Values[i] = new PdfReference(new(i + 100), source);
+            source.Values[i + 100] = new PdfReference(new(29), source);
+        }
+
+        var ends = new ChainEnds();
+        ends.Of(new PdfReference(new(1), source)).Should().Be(new PdfObjectId(31));
+
+        for (var i = 100; i < 200; i++)
+        {
+            ends.Of(new PdfReference(new(i), source)).Should().Be(new PdfObjectId(31));
+        }
+
+        source.Reads.Values.Should().AllSatisfy(reads => reads.Should().Be(1));
+        source.Reads.Should().HaveCount(231);
+    }
+
+    [Fact]
+    public void A_chain_that_meets_another_past_the_links_a_resolution_follows_ends_where_a_resolution_stops()
+    {
+        // Objects 1 to 32 each name the next, 33 is the array: 32 links from 1, one more than a resolution follows. Followed
+        // from 20 and from 10 first, from 1 it meets what they recorded 9 links on, 23 from the end: a resolution stops at 32.
+        var source = new CountingSource { Values = { [33] = new PdfArray() } };
+
+        for (var i = 1; i < 33; i++)
+        {
+            source.Values[i] = new PdfReference(new(i + 1), source);
+        }
+
+        var ends = new ChainEnds();
+        ends.Of(new PdfReference(new(20), source)).Should().Be(new PdfObjectId(33));
+        ends.Of(new PdfReference(new(10), source)).Should().Be(new PdfObjectId(33));
+
+        var first = new PdfReference(new(1), source);
+        ends.Of(first).Should().Be(new PdfObjectId(32)).And.Be(first.Target());
+    }
+
+    [Fact]
     public void The_end_is_the_one_a_resolution_finds_whatever_the_chains()
     {
         // Objects 1 to 80, each a value or a reference — mostly to the next, so that chains run past the 32 links a resolution

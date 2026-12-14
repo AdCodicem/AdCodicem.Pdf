@@ -26,6 +26,12 @@ public class FormMergeTests
     /// </summary>
     private static readonly TimeSpan Budget = TimeSpan.FromSeconds(10);
 
+    /// <summary>
+    /// The length of the name fields share in the long-name budget tests: long enough that hashing it once for each field,
+    /// rather than once, takes several budgets, where once takes about a tenth of one.
+    /// </summary>
+    private const int LongName = 4_000_000;
+
     [Fact]
     public void Two_parts_with_a_field_of_one_name_keep_both_values_the_later_renamed()
     {
@@ -852,24 +858,29 @@ public class FormMergeTests
     [InlineData("shared")]
     [InlineData("through a chain")]
     [InlineData("listed again")]
+    [InlineData("held listed again")]
     public void Pages_that_lead_to_one_annotations_array_are_read_inside_their_budget(string how)
     {
         // The page copied lists the widget itself; every page left out leads to one array that lists it again and again: a
         // page each naming the array, a page each naming an object of its own that names it, or one page with the array in
-        // it that the tree lists again and again — the file holding objects enough for the list to keep each listing.
+        // it that the tree lists again and again, an object of its own or written in the one node the tree lists again —
+        // the file holding objects enough for the list to keep each listing.
         const int Count = 30_000;
         const int Entries = 200_000;
         var annotations = new StringBuilder("[");
         var pages = new StringBuilder("[3 0 R ");
+        var again = how is "listed again" or "held listed again";
 
         for (var i = 0; i < Entries; i++)
         {
             annotations.Append("8 0 R ");
         }
 
+        var array = annotations.Append(']').ToString();
+
         for (var i = 0; i < Count; i++)
         {
-            pages.Append(how == "listed again" ? 10 : 10 + i).Append(" 0 R ");
+            pages.Append(again ? 10 : 10 + i).Append(" 0 R ");
         }
 
         var builder = new TestPdfBuilder()
@@ -877,21 +888,21 @@ public class FormMergeTests
             .WithObject(2, $"<< /Type /Pages /Kids {pages.Append(']')} /Count {Count + 1} /MediaBox [0 0 10 10] >>")
             .WithObject(3, "<< /Type /Page /Parent 2 0 R /Annots [8 0 R] >>")
             .WithObject(5, "<< /Fields [8 0 R] >>")
-            .WithObject(6, annotations.Append(']').ToString())
-            .WithObject(8, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (a) /V (1) /Rect [0 0 1 1] >>");
+            .WithObject(6, array)
+            .WithObject(8, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (a) /V (1) /Rect [0 0 1 1] >>")
+            .WithObject(10, how switch
+            {
+                "listed again" => $"<< /Type /Page /Parent 2 0 R /Annots {array} >>",
+                "held listed again" => $"<< /Type /Pages /Parent 2 0 R /Kids [<< /Type /Page /Parent 10 0 R /Annots {array} >>] /Count 1 >>",
+                "shared" => "<< /Type /Page /Parent 2 0 R /Annots 6 0 R >>",
+                _ => "<< /Type /Page /Parent 2 0 R /Annots 100000 0 R >>",
+            });
 
         for (var i = 0; i < Count; i++)
         {
-            var annots = how switch
+            if (!again && i > 0)
             {
-                "shared" => "6 0 R",
-                "through a chain" => $"{100_000 + i} 0 R",
-                _ => annotations.ToString(),
-            };
-
-            if (how != "listed again" || i == 0)
-            {
-                builder.WithObject(10 + i, $"<< /Type /Page /Parent 2 0 R /Annots {annots} >>");
+                builder.WithObject(10 + i, $"<< /Type /Page /Parent 2 0 R /Annots {(how == "shared" ? "6" : 100_000 + i)} 0 R >>");
             }
 
             builder.WithObject(100_000 + i, how == "through a chain" ? "6 0 R" : "1");
@@ -933,7 +944,7 @@ public class FormMergeTests
         // decoded, compared and written once.
         const int Count = 10_000;
         var fields = new StringBuilder();
-        var objects = new List<(int, string)> { (6, $"({new string('n', 1_000_000)})") };
+        var objects = new List<(int, string)> { (6, $"({new string('n', LongName)})") };
 
         for (var i = 0; i < Count; i++)
         {
@@ -942,7 +953,7 @@ public class FormMergeTests
             objects.Add((100_000 + i, "6 0 R"));
         }
 
-        using var first = Built("<< /Fields [7 0 R] >>", "7 0 R", (6, $"({new string('n', 1_000_000)})"), (7, "<< /Type /Annot /Subtype /Widget /FT /Tx /T 6 0 R /Rect [0 0 1 1] >>"));
+        using var first = Built("<< /Fields [7 0 R] >>", "7 0 R", (6, $"({new string('n', LongName)})"), (7, "<< /Type /Annot /Subtype /Widget /FT /Tx /T 6 0 R /Rect [0 0 1 1] >>"));
         using var second = Built($"<< /Fields [{fields}] >>", fields.ToString(), [.. objects]);
 
         var started = ThreadCpuTime.Used;
@@ -951,7 +962,7 @@ public class FormMergeTests
 
         (ThreadCpuTime.Used - started).Should().BeLessThan(Budget);
         result.Report.Count(PdfOperationCode.FieldRenamed).Should().Be(Count);
-        output.Length.Should().BeLessThan(4_000_000, "the name renamed is written once, as an object every field names");
+        output.Length.Should().BeLessThan((2 * LongName) + 2_000_000, "the name renamed is written once, as an object every field names");
     }
 
     [Fact]
@@ -1138,7 +1149,7 @@ public class FormMergeTests
     {
         const int Count = 10_000;
         var fields = new StringBuilder();
-        var objects = new List<(int, string)> { (6, $"({new string('n', 1_000_000)})") };
+        var objects = new List<(int, string)> { (6, $"({new string('n', LongName)})") };
 
         for (var i = 0; i < Count; i++)
         {
@@ -1146,7 +1157,7 @@ public class FormMergeTests
             objects.Add((7 + i, "<< /Type /Annot /Subtype /Widget /FT /Tx /T 6 0 R /Rect [0 0 1 1] >>"));
         }
 
-        using var first = Built("<< /Fields [7 0 R] >>", "7 0 R", (6, $"({new string('n', 1_000_000)})"), (7, "<< /Type /Annot /Subtype /Widget /FT /Tx /T 6 0 R /Rect [0 0 1 1] >>"));
+        using var first = Built("<< /Fields [7 0 R] >>", "7 0 R", (6, $"({new string('n', LongName)})"), (7, "<< /Type /Annot /Subtype /Widget /FT /Tx /T 6 0 R /Rect [0 0 1 1] >>"));
         using var second = Built($"<< /Fields [{fields}] >>", fields.ToString(), [.. objects]);
 
         var started = ThreadCpuTime.Used;
@@ -1155,7 +1166,7 @@ public class FormMergeTests
 
         (ThreadCpuTime.Used - started).Should().BeLessThan(Budget);
         result.Report.Count(PdfOperationCode.FieldRenamed).Should().Be(Count);
-        output.Length.Should().BeLessThan(4_000_000, "the name renamed is written once, as an object every field names");
+        output.Length.Should().BeLessThan((2 * LongName) + 2_000_000, "the name renamed is written once, as an object every field names");
     }
 
     [Theory]
