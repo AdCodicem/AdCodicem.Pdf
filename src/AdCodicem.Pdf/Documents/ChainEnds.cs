@@ -3,14 +3,16 @@ using AdCodicem.Pdf.Objects;
 namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
-/// Gives the object a reference's chain ends at, the one <see cref="PdfReference.Target"/> gives, reading each object of the
-/// chains it follows once: a reference met again, or a link a chain followed before, is followed no further.
+/// Gives the object a reference's chain ends at, the one <see cref="PdfReference.Target"/> gives, reading once each end and
+/// each link of a chain that ends within the links a resolution follows: a link such a chain went through is followed no
+/// further.
 /// </summary>
 /// <remarks>
 /// <see cref="PdfReference.Target"/> loads the object a chain ends at to learn that it holds no reference: a long array or a
 /// long string that every page or field names, loaded again once the reader's cache has let it go. Here it is loaded once,
 /// whatever number of references and chains lead to it, so that a memo keyed by the end costs what the file writes. A chain
-/// longer than a resolution follows ends where <see cref="PdfReference.Target"/> says, its objects references all, small.
+/// that loops or runs past the links a resolution follows ends where <see cref="PdfReference.Target"/> says, and is followed
+/// again on each call through its links, 31 at most, references all, small.
 /// </remarks>
 internal sealed class ChainEnds
 {

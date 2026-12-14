@@ -48,8 +48,16 @@ public sealed partial class CorpusAssemblyTests
             var values = FieldValues(merged);
             values.Should().Equal(new Dictionary<string, string?>
             {
-                ["nom"] = "Dupont", ["prenom"] = "Claire", ["societe"] = "Atelier Dupont", ["courriel"] = "claire.dupont@example.org", ["newsletter"] = "Yes",
-                ["nom_2"] = "Martin", ["prenom_2"] = "Louis", ["societe_2"] = "Martin et Fils", ["courriel_2"] = "louis.martin@example.net", ["newsletter_2"] = "Off",
+                ["nom"] = "Dupont",
+                ["prenom"] = "Claire",
+                ["societe"] = "Atelier Dupont",
+                ["courriel"] = "claire.dupont@example.org",
+                ["newsletter"] = "Yes",
+                ["nom_2"] = "Martin",
+                ["prenom_2"] = "Louis",
+                ["societe_2"] = "Martin et Fils",
+                ["courriel_2"] = "louis.martin@example.net",
+                ["newsletter_2"] = "Off",
             });
             result.Report.Count(PdfOperationCode.FieldRenamed).Should().Be(5);
         }
