@@ -38,3 +38,19 @@ document written.
 | `assembly.catalog-entry-dropped` | A key of the catalog is not carried by a copy of pages; one entry per key ([`CatalogEntryDropped`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_CatalogEntryDropped)) |
 | `assembly.page-reference-dropped` | Values copied referred to pages not copied, and now refer to nothing; the message counts the pages ([`PageReferenceDropped`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_PageReferenceDropped)) |
 | `assembly.blank-page-written` | A page copied was a kid the file lacks, and was written blank ([`BlankPageWritten`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_BlankPageWritten)) |
+
+## Codes a merge of forms reports
+
+A copy of pages carries the interactive form of each document it copies from: the fields with a widget on a page copied,
+under the names they had. Where two documents' fields collide — one name equal to another, or one the other plus a period and
+more —, the later document's field is renamed. Each entry names the part the field came from.
+
+| Code | Raised when |
+|---|---|
+| `assembly.widget-removed` | A field's widget lay on a page of its document that the copy did not take ([`WidgetRemoved`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_WidgetRemoved)) |
+| `assembly.field-removed` | A field had no widget on a page copied, and went with its value ([`FieldRemoved`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_FieldRemoved)) |
+| `assembly.field-renamed` | A field's name collided with a field of an earlier document, and the field took the smallest suffix `_2`, `_3`… no document's field has ([`FieldRenamed`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_FieldRenamed)) |
+| `assembly.field-joined` | A field joined an earlier document's field of the same name, sharing its value ([`FieldJoined`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_FieldJoined)) |
+| `assembly.need-appearances-set` | A document asked viewers to regenerate its fields' appearances, which the output asks of every document's fields ([`NeedAppearancesSet`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_NeedAppearancesSet)) |
+| `assembly.xfa-removed` | A document's form held an XFA form, which went; its AcroForm fields stay ([`XfaRemoved`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_XfaRemoved)) |
+| `assembly.catalog-entry-dropped` | A key of a later document's form that the merge does not know, named `/AcroForm /Key` ([`CatalogEntryDropped`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_CatalogEntryDropped)) |

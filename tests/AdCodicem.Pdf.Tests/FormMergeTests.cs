@@ -675,7 +675,7 @@ public class FormMergeTests
 
     private static PdfDictionary Form(PdfDocument document) => document.Catalog!.GetDictionary(AcroForm)!;
 
-    private static List<string> Names(PdfDocument document) => FormFieldTree.Of(document)!.QualifiedNames();
+    private static List<string> Names(PdfDocument document) => FormFieldNames.Of(document);
 
     /// <summary>The partial names of the form's top fields, those with no widget included.</summary>
     private static List<string?> Tops(PdfDocument document)

@@ -20,7 +20,7 @@ public class CorpusFormTests
         Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(A_form_names_the_fields_the_referee_names)), $"{entry.Name}: {entry.Expect.Unsupported}");
         using var document = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(Corpus.PathOf(file));
 
-        var names = FormFieldTree.Of(document)!.QualifiedNames();
+        var names = FormFieldNames.Of(document);
 
         names.Should().BeEquivalentTo(entry.Expect.FormFields!, $"{entry.Name}: pikepdf lists these fields");
     }

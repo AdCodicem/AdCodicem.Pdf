@@ -22,7 +22,7 @@ public sealed partial class CorpusAssemblyTests
 
         using (merged)
         {
-            var names = FormFieldTree.Of(merged)!.QualifiedNames();
+            var names = FormFieldNames.Of(merged);
             var expected = Corpus.Get(Cerfa13983).Expect.FormFields!.Length + Corpus.Get(Cerfa12156).Expect.FormFields!.Length;
             names.Should().OnlyHaveUniqueItems().And.HaveCount(expected, "every field of either form keeps a name of its own");
             names.Should().Contain(["Nom", "Nom_3", "Prénom", "Prénom_3", "Code postal", "Code postal_3", "Commune", "Commune_3"]);

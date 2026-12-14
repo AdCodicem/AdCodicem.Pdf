@@ -165,37 +165,6 @@ internal sealed class FormFieldTree
     }
 
     /// <summary>
-    /// Gives the fully qualified name of every field that has a widget, once each, in the order the walk met them: the names
-    /// a viewer lists, as qpdf does — a widget's field is the widget itself where it has a <c>/T</c> or is named by
-    /// <c>/Fields</c>, and its parent otherwise.
-    /// </summary>
-    public List<string> QualifiedNames()
-    {
-        var names = new List<string>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        var listed = new HashSet<int>();
-
-        for (var i = 0; i < Nodes.Count; i++)
-        {
-            var node = Nodes[i];
-
-            if (node.Kids is not null || node.HasKids || !node.IsAnnotation)
-            {
-                continue;
-            }
-
-            var field = node.Partial is not null || node.Parent < 0 ? i : node.Parent;
-
-            if (listed.Add(field) && Nodes[field].Named && seen.Add(FullName(field, int.MaxValue)))
-            {
-                names.Add(FullName(field, int.MaxValue));
-            }
-        }
-
-        return names;
-    }
-
-    /// <summary>
     /// Gives the fully qualified name of node <paramref name="index"/>, going up <paramref name="levels"/> levels at most: past
     /// them, the name starts with an ellipsis. Empty for a node no level of which has a <c>/T</c>.
     /// </summary>
