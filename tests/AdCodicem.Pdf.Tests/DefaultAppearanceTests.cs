@@ -26,6 +26,7 @@ public class DefaultAppearanceTests
     [InlineData("/Helv 8 Tf <", "/Helv_2 8 Tf <")]
     [InlineData("/Helv 8 Tf >", "/Helv_2 8 Tf >")]
     [InlineData("/Helv 8 Tf (a\\", "/Helv_2 8 Tf (a\\")]
+    [InlineData("{ } ) > /Helv 8 Tf", "{ } ) > /Helv_2 8 Tf")]
     public void Only_the_font_operand_of_Tf_changes(string written, string expected)
     {
         var rewritten = DefaultAppearance.Rewrite(new PdfString(Encoding.ASCII.GetBytes(written)), HelvRenamed);
@@ -47,6 +48,17 @@ public class DefaultAppearanceTests
     [InlineData("<48656C76")]
     public void A_string_that_names_no_renamed_font_in_a_Tf_is_left_alone(string written) =>
         DefaultAppearance.Rewrite(new PdfString(Encoding.ASCII.GetBytes(written)), HelvRenamed).Should().BeNull();
+
+    [Fact]
+    public void A_long_name_is_read_whole()
+    {
+        var name = new string('F', 300);
+        var renamed = new Dictionary<PdfName, PdfName> { [PdfName.Get(name)] = PdfName.Get("G") };
+
+        var rewritten = DefaultAppearance.Rewrite(new PdfString(Encoding.ASCII.GetBytes($"/{name} 7 Tf")), renamed);
+
+        Encoding.ASCII.GetString(rewritten!.Bytes.Span).Should().Be("/G 7 Tf");
+    }
 
     [Fact]
     public void A_new_name_is_written_with_its_escapes()

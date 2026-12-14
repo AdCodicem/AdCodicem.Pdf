@@ -28,6 +28,14 @@ public class ChainEndsTests
     }
 
     [Fact]
+    public void A_reference_no_source_resolves_ends_at_the_object_it_names()
+    {
+        var reference = new PdfReference(new(6));
+
+        new ChainEnds().Of(reference).Should().Be(new PdfObjectId(6)).And.Be(reference.Target());
+    }
+
+    [Fact]
     public void Chains_that_meet_read_each_of_their_objects_once()
     {
         // A hundred links of their own, each naming link 7, which names the array 6, each followed twice.
