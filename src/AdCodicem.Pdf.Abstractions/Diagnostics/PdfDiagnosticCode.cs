@@ -653,7 +653,10 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     /// look up at their names' lengths — passes that property: many changed fields under one long partial name, one long
     /// chain of fields, or a name of many periods under a lock of many lengths, could cost far more than the file; the changed
     /// fields matched from then on, a name heavier than that property on its own included, are taken as locked
-    /// (<see cref="Documents.PdfObjectChange.BrokenPermission"/>).
+    /// (<see cref="Documents.PdfObjectChange.BrokenPermission"/>). So, on a part's document as it is assembled, are the
+    /// relative URI actions made absolute against its base, once what they may write in all passes that property: many
+    /// short actions under a long base could make an output far longer than the file; the part's relative URI actions from
+    /// then on are carried as written (<see cref="Documents.PdfOperationCode.UriBaseResolved"/>).
     /// </summary>
     [KnownValue]
     public static readonly PdfDiagnosticCode LimitObject = Known(PdfDiagnosticCodes.LimitObject);

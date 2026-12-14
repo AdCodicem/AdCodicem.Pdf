@@ -15,6 +15,7 @@ public partial class CorpusAssemblyTests
 {
     private static readonly PdfName OCProperties = PdfName.Get("OCProperties");
     private static readonly PdfName OCGs = PdfName.Get("OCGs");
+    private static readonly PdfName Uri = PdfName.Get("URI");
 
     [Fact]
     public void Layers_keep_their_identity_and_visibility()
@@ -229,6 +230,64 @@ public partial class CorpusAssemblyTests
         string.Join(' ', typeof(PdfViewerPreferences).GetProperties()
             .Where(property => property.GetMethod!.IsStatic is false && property.GetValue(preferences) is not null)
             .Select(property => $"{property.Name}={property.GetValue(preferences)}"));
+
+    [Fact]
+    public void A_later_part_s_relative_links_are_resolved_against_its_own_base_and_the_base_s_left_as_written()
+    {
+        // LibreOffice writes the exhibits list's links as the source gives them; the variant adds a base (M06's corpus).
+        using var contract = new PdfReader().Open(Corpus.PathOf("documents/contract/chromium-contract-fr.pdf"));
+        using var exhibits = new PdfReader().Open(Corpus.PathOf("documents/contract/qpdf-exhibits-list-fr-uri-base.pdf"));
+        const string Folder = "https://dossiers.example.org/2026-0417/";
+        var written = UrisOf(exhibits);
+
+        var (result, merged) = Merge([contract, exhibits], null);
+
+        using (merged)
+        {
+            merged.Catalog!.ContainsKey(Uri).Should().BeFalse("the base part gives none");
+            UrisOf(merged).Should().Equal(written.Select(uri => uri switch
+            {
+                "pieces/piece-01-contrat.pdf" => Folder + "bordereau/pieces/piece-01-contrat.pdf",
+                "pieces/piece-02-avenant.pdf#page=2" => Folder + "bordereau/pieces/piece-02-avenant.pdf#page=2",
+                "pieces/piece-04-courrier.pdf" => Folder + "bordereau/pieces/piece-04-courrier.pdf",
+                "../annexes/annexe-financiere.pdf" => Folder + "annexes/annexe-financiere.pdf",
+                _ => uri,
+            }));
+        }
+
+        result.Report.Count(PdfOperationCode.UriBaseResolved).Should().Be(1);
+        result.Report.Entries.Single(entry => entry.Code == PdfOperationCode.UriBaseResolved).Message.Should().Contain(", 4 of them,");
+
+        // The base part keeps its base, and its links read against it as they did.
+        var (kept, again) = Merge([exhibits, contract], null);
+
+        using (again)
+        {
+            again.Catalog!.GetDictionary(Uri)!.GetText(PdfName.Get("Base")).Should().Be(Folder + "bordereau/");
+            UrisOf(again).Should().Equal(written);
+        }
+
+        kept.Report.Count(PdfOperationCode.UriBaseResolved).Should().Be(0);
+    }
+
+    /// <summary>The URI of each URI action of a document's links, page by page, each a character per byte.</summary>
+    private static List<string> UrisOf(PdfDocument document)
+    {
+        var uris = new List<string>();
+
+        for (var page = 0; page < document.Pages.Count; page++)
+        {
+            foreach (var annotation in document.Pages[(PdfPageIndex)page].Dictionary.GetArray(PdfName.Annots) ?? [])
+            {
+                if (((PdfDictionary)annotation.Resolve()).GetDictionary(PdfName.Get("A")) is { } action && action.GetName(PdfName.Get("S")) == Uri)
+                {
+                    uris.Add(System.Text.Encoding.Latin1.GetString(((PdfString)action.Get(Uri)!).Bytes.Span));
+                }
+            }
+        }
+
+        return uris;
+    }
 
     /// <summary>The keys of a document's tree <paramref name="tree"/> of <c>/Names</c>, each a character per byte.</summary>
     private static List<string> KeysOf(PdfDocument document, PdfName tree) =>

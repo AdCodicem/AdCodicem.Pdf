@@ -281,17 +281,17 @@ public class PageCopyTests
     public void Every_key_of_the_catalog_no_merge_carries_is_reported_dropped()
     {
         using var document = Open(
-            "<< /Type /Catalog /Pages 2 0 R /Outlines 4 0 R /URI 5 0 R /Lang (fr) /PageMode /UseOutlines >>",
+            "<< /Type /Catalog /Pages 2 0 R /Outlines 4 0 R /AcroForm 5 0 R /Lang (fr) /PageMode /UseOutlines >>",
             "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>",
             "<< /Type /Page /Parent 2 0 R >>",
             "<< /Type /Outlines /Count 0 >>",
-            "<< /Base (https://example.com/) >>");
+            "[]");
 
         var output = new MemoryStream();
         var result = document.Pages.Extract(output, Indexes(0));
         using var extracted = new PdfReader().Open(output.ToArray());
 
-        result.Report.Count(PdfOperationCode.CatalogEntryDropped).Should().Be(1, "the URI base waits for its merge; an outline is carried, an empty one written as none");
+        result.Report.Count(PdfOperationCode.CatalogEntryDropped).Should().Be(1, "a form that is no dictionary is left out; an outline is carried, an empty one written as none");
         result.Report.Entries.Should().OnlyContain(entry => entry.Part == null);
         extracted.Catalog!.Count.Should().Be(4, "the catalog names its type, its pages, the base's page mode and its language");
     }

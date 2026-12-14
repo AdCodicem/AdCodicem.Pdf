@@ -7,6 +7,30 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-14 — M06 slice 7, last: `/URI` through a merge ([#886])
+
+- **Done.** `UriMerge`, last of the slice's rows, on slice 4's copy rewriters: the base's `/URI` kept; a later part's
+  `/Base`, which the output does not keep, applied to its relative URI actions (`UriBaseRewriter`): each made absolute as
+  RFC 3986 5.2 resolves a reference (`UriReference`, dot segments removed, nothing else changed), reported
+  `assembly.uri-base-resolved`. A later part with no usable base under the base's has its relative actions counted and
+  reported (`assembly.uri-base-changed`); its `/URI` that resolves nothing is dropped and reported. Relative means not
+  empty, no scheme, no byte order mark; a base needs a scheme of two characters or more and no control byte or backslash.
+- **Corpus.** LibreOffice's exhibits list with relative links (`ExportLinksRelativeFsys`) and its variant given a base
+  through pikepdf (`build_corpus.py --links`); `CorpusAssemblyTests` resolves its four relative links after the contract.
+- **Review (ADR 54).** Four rounds, the last with no blocker or major. Round 1: output amplification (a long base times
+  many links) and a base inherited silently. Round 2: the bound charged what was written, not the work: each resolution
+  is now counted before it is made at the most it may write — base, reference and two — within `MaxObjectLength`, past
+  which the part's actions are carried as written and `limit.object` reported. Round 3: an indirect `/URI` or `/S` judged
+  once a part by number, looked up before reading (the reader's cache trap); a visited set by identity in the walk.
+- **Mutation (ADR 53).** 43 mutants: 41 killed, 2 equivalent, checked by a second agent (a dictionary `Add` after a
+  missed `TryGetValue`; a loop bound that `Math.Max` clamps). A third claimed equivalent, keeping a large walk's set, was
+  refuted: clearing it on every later walk costs the large walk's time each; a test of the walk's memory kills it.
+- **Found on main.** Slice 4's `DestinationMap.Walk` had no visited set: a value a caller made hold itself looped until
+  `OutOfMemoryException`. `ContainerWalk` now backs both rewriters (identity set, memory let go past 1,024 containers);
+  its 12 mutants are all killed, one (a walk the search ends early left unended) by a test written for it.
+- **Tests moved.** Two of slice 4's tests used `/URI` as the key no merge carried; every key the table names now has its
+  merge but `/Version`, so one checks each key's single owner, the other a form that is no dictionary.
+
 ## 2026-12-14 — M06 slice 4: links and bookmarks through a merge ([#883])
 
 - **Done.** `DestinationsMerge`, in the catalog table before the remaining keys: explicit destinations through each part's page

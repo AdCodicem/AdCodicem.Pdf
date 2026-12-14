@@ -497,20 +497,37 @@ public class CatalogMergeTests
         result.Report.Entries.Should().HaveCount(2).And.OnlyContain(entry => entry.Code == PdfOperationCode.CatalogEntryDropped && entry.Part == 1);
     }
 
-    [Fact]
-    public void A_key_another_row_names_is_dropped_until_its_merge_carries_it()
+    [Theory]
+    [InlineData("Extensions")]
+    [InlineData("PageLabels")]
+    [InlineData("Dests")]
+    [InlineData("Outlines")]
+    [InlineData("AcroForm")]
+    [InlineData("OCProperties")]
+    [InlineData("OutputIntents")]
+    [InlineData("StructTreeRoot")]
+    [InlineData("MarkInfo")]
+    [InlineData("Lang")]
+    [InlineData("Metadata")]
+    [InlineData("ViewerPreferences")]
+    [InlineData("PageMode")]
+    [InlineData("PageLayout")]
+    [InlineData("OpenAction")]
+    [InlineData("AA")]
+    [InlineData("URI")]
+    [InlineData("Threads")]
+    [InlineData("Perms")]
+    [InlineData("DSS")]
+    [InlineData("Legal")]
+    [InlineData("Collection")]
+    [InlineData("AF")]
+    [InlineData("Requirements")]
+    public void A_key_another_row_names_is_its_merge_s_alone(string key)
     {
-        using var document = Document("/URI << /Base (https://example.com/) >> /Lang (fr)");
+        // The last row never takes a key another row names: no merge left to come, each such key has its own.
+        var owners = CatalogAssembly.Table(new AssemblySettings()).Count(merge => merge.Owns(PdfName.Get(key)));
 
-        var (result, merged) = Merge(document);
-
-        using (merged)
-        {
-            merged.Catalog!.ContainsKey(PdfName.Get("URI")).Should().BeFalse();
-            merged.Catalog.GetText(PdfName.Lang).Should().Be("fr", "the structure's merge carries the base's language");
-        }
-
-        result.Report.Count(PdfOperationCode.CatalogEntryDropped).Should().Be(1);
+        owners.Should().Be(1);
     }
 
     private static List<PdfObjectId> Ids(PdfArray? array) => [.. array!.Select(item => ((PdfReference)item).Id)];

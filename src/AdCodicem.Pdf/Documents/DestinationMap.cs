@@ -69,7 +69,7 @@ internal sealed class DestinationMap : ICopyRewriter
     private readonly Dictionary<string, Named> _strings = new(StringComparer.Ordinal);
     private readonly List<PdfOperationEntry> _entries;
     private readonly int? _part;
-    private readonly Stack<PdfObject> _walk = new();
+    private readonly ContainerWalk _walk = new();
 
     // Each memo is keyed by the object a reference reaches through a chain of objects whose values are references, which a
     // valid file never writes and a hostile one could give each referrer to miss it, and by the reference held
@@ -265,8 +265,8 @@ internal sealed class DestinationMap : ICopyRewriter
     /// is written as the document written names its destination.
     /// </summary>
     /// <remarks>
-    /// The value is walked once, with a stack of its own: direct containers only, since each indirect object is given to this
-    /// method when the copier writes it. Nothing is copied unless something changes.
+    /// The value is walked once, each container once by identity (<see cref="ContainerWalk"/>): direct containers only, since
+    /// each indirect object is given to this method when the copier writes it. Nothing is copied unless something changes.
     /// </remarks>
     public PdfObject Rewrite(PdfObject value)
     {
@@ -547,7 +547,19 @@ internal sealed class DestinationMap : ICopyRewriter
 
     private bool Walk(PdfObject root, bool apply)
     {
-        _walk.Clear();
+        try
+        {
+            return WalkFrom(root, apply);
+        }
+        finally
+        {
+            _walk.End();
+        }
+    }
+
+    /// <summary>The walk <see cref="Walk"/> makes, its memory empty when it starts.</summary>
+    private bool WalkFrom(PdfObject root, bool apply)
+    {
         _walk.Push(root);
         var changed = false;
 
@@ -557,10 +569,7 @@ internal sealed class DestinationMap : ICopyRewriter
             {
                 for (var at = array.Count - 1; at >= 0; at--)
                 {
-                    if (array[at] is PdfDictionary or PdfArray)
-                    {
-                        _walk.Push(array[at]);
-                    }
+                    _walk.Push(array[at]);
                 }
 
                 continue;
@@ -579,7 +588,6 @@ internal sealed class DestinationMap : ICopyRewriter
             {
                 if (!apply)
                 {
-                    _walk.Clear();
                     return true;
                 }
 
@@ -598,7 +606,6 @@ internal sealed class DestinationMap : ICopyRewriter
             {
                 if (!apply)
                 {
-                    _walk.Clear();
                     return true;
                 }
 
@@ -608,10 +615,7 @@ internal sealed class DestinationMap : ICopyRewriter
 
             foreach (var (_, entry) in dictionary)
             {
-                if (entry is PdfDictionary or PdfArray)
-                {
-                    _walk.Push(entry);
-                }
+                _walk.Push(entry);
             }
         }
 

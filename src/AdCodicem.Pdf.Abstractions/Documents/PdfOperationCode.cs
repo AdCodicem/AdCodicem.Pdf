@@ -91,9 +91,10 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// A key of a part's catalog that the pages copied do not carry: it is left out of the document written. Every key but
     /// <c>/Type</c> and <c>/Pages</c> — and every key of a <c>/Names</c> dictionary, named <c>/Names /JavaScript</c> — that
     /// the merge does not carry is named once for each part that has it, the part numbered from 0 in
-    /// <see cref="PdfOperationEntry.Part"/>; a later version carries more of them. A key of a part's interactive form that the
-    /// merge of forms does not know, past the first part's, is named so as well, as <c>/AcroForm /Key</c>, and so is a part's
-    /// <c>/AcroForm</c> that is no dictionary.
+    /// <see cref="PdfOperationEntry.Part"/>, but a later part's <c>/URI</c> whose base the merge applies to the part's
+    /// links, or which is the output's (<see cref="UriBaseResolved"/>); a later version carries more of them. A key of a
+    /// part's interactive form that the merge of forms does not know, past the first part's, is named so as well, as
+    /// <c>/AcroForm /Key</c>, and so is a part's <c>/AcroForm</c> that is no dictionary.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode CatalogEntryDropped = Known(PdfOperationCodes.CatalogEntryDropped);
@@ -348,6 +349,29 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode ActionDestinationRemoved = Known(PdfOperationCodes.ActionDestinationRemoved);
+
+    /// <summary>
+    /// A part other than the base gave a base URI (<c>/URI /Base</c>), which the output does not keep: each of its URI
+    /// actions whose URI is relative — not empty, not text that begins with a byte order mark, and with no scheme — was
+    /// made absolute against it as RFC 3986 resolves a reference (5.2), the paths' dot segments removed and nothing else
+    /// changed, so that a viewer reads it as it read the reference against the base. One entry for each part that had
+    /// some, counting them. A part's resolutions, each counted at the most it may write — the base's length, the
+    /// reference's and two —, take no more than one object may (<see cref="PdfReaderLimits.MaxObjectLength"/>): from the
+    /// first that would pass it, the part's relative URI actions, in the order the copy reaches them, are carried as written,
+    /// the entry says so, and the guard is reported on the part's document. A part whose base is the output's is not
+    /// reported: its links read as they did.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode UriBaseResolved = Known(PdfOperationCodes.UriBaseResolved);
+
+    /// <summary>
+    /// A part other than the base gave no base URI of its own that resolves a reference, while the output keeps the base's
+    /// (<c>/URI /Base</c>, a string, one that resolves a reference or not): its relative URI actions, as
+    /// <see cref="UriBaseResolved"/> names them, carried as written, read against the base's base URI now, and no longer
+    /// against the part's own location. One entry for each part that had some, counting them.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode UriBaseChanged = Known(PdfOperationCodes.UriBaseChanged);
 
     /// <summary>Accepts segments separated by periods, each lowercase letters and digits joined by single hyphens.</summary>
     /// <param name="value">The code as written.</param>
