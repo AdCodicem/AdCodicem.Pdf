@@ -34,6 +34,22 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   original's copy and the members' walk each checking the token, a range of an odd count — and one classed equivalent:
   a count bound of 3 instead of 4 differs at an odd count only, which the parity test refuses.
 
+## 2026-12-14 — The slowest memory walks sampled less often ([#915])
+
+- **Asked.** The maintainer's second step: the slowest budget tests made lighter where a measurement allows.
+- **Measured.** The two walks of #312 forced a full collection every 16 reads, 2,350 and 1,058 times, for 59 and 27
+  seconds on the `timing` job's last run. What they keep grows as they go and stays kept: sampled every 64 or 256
+  reads, each finds the most live one every 16 finds, within half a megabyte (11.5 to 11.8 MB, 16.5 to 18.7 MB).
+- **Mutants.** Each defense the two tests hold removed in turn — the dictionaries let go past the reader's cache, an
+  array kept to a chain of filters' steps, parameters kept to what a step reads —: at 256 reads, as at 16, its test
+  fails, holding 32, 31 and 29 MB against budgets of 16 and 20.
+- **Done.** Both sample every 256 reads. Locally, the class runs in 89 seconds instead of 144, the two walks in 16 and 7
+  instead of 35 and 14.5.
+- **Left out.** A sample that skips its collection when what the last one found plus what was allocated since stays
+  within the most found is exact, and spared 16 to 29 % of the collections at one sample every 16 reads; at 256 it
+  spares under 5 % of the class's, too little for the code it adds. The Arlington walk of 1,000 pages, now the class's
+  second slowest (13 seconds), samples every 4 reads; no mutant was run to space it, so it stays.
+
 ## 2026-12-14 — The timing collection in a job of its own ([#914])
 
 - **Asked.** The maintainer asked why unit tests took so long, and chose a job of their own for the budget tests first,
@@ -72,6 +88,19 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Held.** `CatalogAssemblyTests`: the phases' order and what each part says; a value carried holds only references to
   the output (pages copied and not, missing objects, the catalog, nested arrays and dictionaries, a direct stream); the
   shared context writes an equal object once across parts; every key and `/Names` key no merge owns is reported.
+
+## 2026-12-13 — M06 slice 8, first step: name trees read and written ([#887])
+
+- **Done.** `NameTreeReader` reads a name tree (ISO 32000-1, 7.9.6) into its pairs in the tree's order — kids before a
+  node's own pairs, an explicit stack, each indirect object — a node, an array of kids or names, a link of a chain — entered
+  once by number, never by identity, which the reader's cache does not keep, `/Limits` never trusted —, leaving out a pair whose key is no string, a dangling key and a key met again, each counted in
+  `NameTreeFaults`. `NameTreeWriter` writes one balanced from pairs sorted by bytes: 32 pairs a leaf and 32 kids a node,
+  `/Limits` on all but the root, into a `PdfWriter` or through a callback that adds each node to a document's changes.
+- **Why first.** Slices 4 (named destinations) and 8 (embedded files) both merge name trees, in parallel threads: the
+  helpers land on their own so that neither writes its own.
+- **Held.** `NameTreeTests`: order across levels, a node with kids and names, cycles and repeated kids, direct and
+  missing kids, keys that are no strings, a repeated key, cancellation, and trees of 0 to 1,100 pairs written and read
+  back balanced and limited.
 
 ## 2026-12-13 — M06 slice 3: pages copied into a new document ([#882])
 
@@ -4972,9 +5001,6 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#882]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/882
 [#903]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/903
 [#886]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/886
-[#889]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/889
-[#925]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/925
-[#928]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/928
 [#887]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/887
 [#890]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/890
 [#897]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/897
@@ -4982,3 +5008,6 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#904]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/904
 [#914]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/914
 [#915]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/915
+[#889]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/889
+[#925]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/925
+[#928]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/928
