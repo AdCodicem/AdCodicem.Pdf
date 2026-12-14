@@ -1,0 +1,445 @@
+using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.IO;
+using AdCodicem.Pdf.Objects;
+
+namespace AdCodicem.Pdf.Tests;
+
+/// <summary>
+/// M06's ninth slice: the defenses of the structure merge against the trees third-party files hold — content and elements
+/// listed where they should not be, elements outside the tree, old trees a save left behind, shared values, and a check for
+/// cancellation on each step of each walk.
+/// </summary>
+public partial class StructureMergeTests
+{
+    private const string Catalog = "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 5 0 R /MarkInfo << /Marked true >> >>";
+    private const string OnePage = "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>";
+    private const string KeyedPage = "<< /Type /Page /Parent 2 0 R /StructParents 0 >>";
+    private const string Paragraph0 = "<< /Type /StructElem /S /P /P 5 0 R /Pg 3 0 R /K 0 >>";
+
+    [Fact]
+    public void An_array_of_content_two_elements_share_is_the_first_one_s_alone()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 4 0 R >>",
+            OnePage,
+            KeyedPage,
+            "<< /Type /StructTreeRoot /K [5 0 R 7 0 R] >>",
+            "<< /Type /StructElem /S /Sect /Pg 3 0 R /K 6 0 R >>",
+            "[0 1]",
+            "<< /Type /StructElem /S /Div /Pg 3 0 R /K 6 0 R >>");
+
+        var output = new MemoryStream();
+        var result = document.Pages.Extract(output, [(PdfPageIndex)0]);
+        using var extracted = new PdfReader().Open(output.ToArray());
+
+        Top(extracted).GetArray(K)!.Count.Should().Be(2, "the section names the array first");
+        Top(extracted, 1).ContainsKey(K).Should().BeFalse("each piece of content is marked once, by the section");
+        result.Report.Entries.Should().ContainSingle().Which.Message.Should().Contain("listed 1 kid(s), or arrays of kids");
+    }
+
+    [Theory]
+    [InlineData("<< /Type /MCR /Pg 3 0 R /MCID 1 >>")]
+    [InlineData("<< /Type /OBJR /Pg 3 0 R /Obj 7 0 R >>")]
+    public void Content_the_root_lists_is_left_out_and_reported(string content)
+    {
+        using var document = Open(
+            Catalog,
+            OnePage,
+            "<< /Type /Page /Parent 2 0 R /StructParents 0 /Annots [7 0 R] >>",
+            "",
+            $"<< /Type /StructTreeRoot /K [6 0 R {content}] /ParentTree << /Nums [0 [6 0 R]] >> >>",
+            Paragraph0,
+            "<< /Type /Annot /Subtype /Square /Rect [0 0 1 1] /P 3 0 R >>");
+
+        var output = new MemoryStream();
+        var result = document.Pages.Extract(output, [(PdfPageIndex)0]);
+        using var extracted = new PdfReader().Open(output.ToArray());
+
+        Root(extracted).GetArray(K)!.Should().ContainSingle("the root lists elements only");
+        result.Report.Entries.Should().ContainSingle().Which.Message.Should().Contain("listed 1 kid(s)");
+    }
+
+    [Fact]
+    public void An_element_the_parent_tree_names_under_an_ancestor_that_does_not_list_it_is_written_under_that_ancestor()
+    {
+        using var document = Open(
+            Catalog,
+            OnePage,
+            KeyedPage,
+            "",
+            "<< /Type /StructTreeRoot /K 6 0 R /ParentTree << /Nums [0 [6 0 R 7 0 R]] >> >>",
+            Paragraph0,
+            "<< /Type /StructElem /S /Figure /P 8 0 R /Pg 3 0 R /K 1 >>",
+            "<< /Type /StructElem /S /Sect /Pg 3 0 R /K 2 >>");
+
+        var output = new MemoryStream();
+        _ = document.Pages.Extract(output, [(PdfPageIndex)0]);
+        using var extracted = new PdfReader().Open(output.ToArray());
+
+        var figure = (PdfDictionary)((PdfArray)ParentTreeEntries(extracted)[0].Resolve()!).Resolved(1);
+        figure.GetName(S)!.Value.Should().Be("Figure");
+        Resolve(figure.GetRaw(P)).GetName(S)!.Value.Should().Be("Sect", "its parent, which the tree does not reach either, is written too");
+    }
+
+    [Fact]
+    public void An_entry_of_the_parent_tree_that_names_no_element_names_nothing()
+    {
+        using var document = Open(
+            Catalog,
+            OnePage,
+            KeyedPage,
+            "",
+            "<< /Type /StructTreeRoot /K 6 0 R /ParentTree << /Nums [0 [6 0 R 7 0 R]] >> >>",
+            Paragraph0,
+            "<< /Pg 3 0 R /K 1 >>");
+
+        var output = new MemoryStream();
+        _ = document.Pages.Extract(output, [(PdfPageIndex)0]);
+        using var extracted = new PdfReader().Open(output.ToArray());
+
+        ((PdfArray)ParentTreeEntries(extracted)[0].Resolve()!).Resolved(1).Should().BeOfType<PdfNull>("a dictionary with no structure type is no element");
+    }
+
+    [Fact]
+    public void An_element_outside_the_tree_whose_parent_is_one_no_element_lists_is_written_alone()
+    {
+        using var document = Open(
+            Catalog,
+            OnePage,
+            KeyedPage,
+            "",
+            "<< /Type /StructTreeRoot /K 6 0 R /ParentTree << /Nums [0 [6 0 R] 1 [7 0 R 8 0 R]] >> >>",
+            Paragraph0,
+            "<< /Type /StructElem /S /Sect /Pg 3 0 R /K [8 0 R] >>",
+            "<< /Type /StructElem /S /Figure /P 9 0 R /Pg 3 0 R /K 1 >>",
+            "<< /Type /StructElem /S /Div /Pg 3 0 R /K 2 /ID (div) >>");
+
+        var output = new MemoryStream();
+        _ = document.Pages.Extract(output, [(PdfPageIndex)0]);
+        using var extracted = new PdfReader().Open(output.ToArray());
+
+        Root(extracted).ContainsKey(PdfName.Get("IDTree")).Should().BeFalse("the figure is written under the section that lists it, and nothing names the division");
+    }
+
+    [Fact]
+    public void Elements_outside_the_tree_whose_parents_loop_are_climbed_once()
+    {
+        using var document = Open(
+            Catalog,
+            OnePage,
+            KeyedPage,
+            "",
+            "<< /Type /StructTreeRoot /K 6 0 R /ParentTree << /Nums [0 [6 0 R 7 0 R]] >> >>",
+            Paragraph0,
+            "<< /Type /StructElem /S /Figure /P 8 0 R /Pg 3 0 R /K 1 >>",
+            "<< /Type /StructElem /S /Sect /P 7 0 R /Pg 3 0 R /K 2 >>");
+
+        var output = new MemoryStream();
+        _ = document.Pages.Extract(output, [(PdfPageIndex)0]);
+        using var extracted = new PdfReader().Open(output.ToArray());
+
+        var figure = (PdfDictionary)((PdfArray)ParentTreeEntries(extracted)[0].Resolve()!).Resolved(1);
+        figure.GetName(S)!.Value.Should().Be("Figure");
+        Resolve(figure.GetRaw(P)).GetName(S)!.Value.Should().Be("Sect");
+    }
+
+    [Fact]
+    public void An_element_outside_the_tree_whose_parent_is_no_element_is_written_without_one()
+    {
+        using var document = Open(
+            Catalog,
+            OnePage,
+            KeyedPage,
+            "",
+            "<< /Type /StructTreeRoot /K 6 0 R /ParentTree << /Nums [0 [6 0 R 7 0 R]] >> >>",
+            Paragraph0,
+            "<< /Type /StructElem /S /Figure /P 3 0 R /Pg 3 0 R /K 1 >>");
+
+        var output = new MemoryStream();
+        _ = document.Pages.Extract(output, [(PdfPageIndex)0]);
+        using var extracted = new PdfReader().Open(output.ToArray());
+
+        var figure = (PdfDictionary)((PdfArray)ParentTreeEntries(extracted)[0].Resolve()!).Resolved(1);
+        figure.GetName(S)!.Value.Should().Be("Figure", "only a structure root ends a climb at an old tree");
+        figure.ContainsKey(P).Should().BeFalse();
+    }
+
+    [Fact]
+    public void An_element_an_earlier_climb_found_in_an_old_tree_is_left_out_whatever_lists_its_parent()
+    {
+        using var document = Open(
+            Catalog,
+            OnePage,
+            KeyedPage,
+            "",
+            "<< /Type /StructTreeRoot /K 6 0 R /ParentTree << /Nums [0 [6 0 R] 1 [10 0 R 11 0 R 9 0 R]] >> >>",
+            Paragraph0,
+            "<< /Type /StructTreeRoot /K 8 0 R >>",
+            "<< /Type /StructElem /S /Sect /P 7 0 R /Pg 3 0 R /K 2 >>",
+            "<< /Type /StructElem /S /Span /P 8 0 R /Pg 3 0 R /K 3 /ID (old) >>",
+            "<< /Type /StructElem /S /Span /P 9 0 R /Pg 3 0 R /K 4 >>",
+            "<< /Type /StructElem /S /Div /Pg 3 0 R /K [8 0 R] >>");
+
+        var output = new MemoryStream();
+        _ = document.Pages.Extract(output, [(PdfPageIndex)0]);
+        using var extracted = new PdfReader().Open(output.ToArray());
+
+        Root(extracted).ContainsKey(PdfName.Get("IDTree")).Should().BeFalse("the span is of the old tree, though a division lists its parent");
+    }
+
+    [Fact]
+    public void A_page_with_no_type_that_names_a_structure_type_is_no_element()
+    {
+        using var document = Open(
+            Catalog,
+            OnePage,
+            "<< /Parent 2 0 R /StructParents 0 /S /P >>",
+            "",
+            "<< /Type /StructTreeRoot /K [6 0 R 3 0 R] /ParentTree << /Nums [0 [6 0 R 3 0 R]] >> >>",
+            Paragraph0);
+
+        var output = new MemoryStream();
+        var result = document.Pages.Extract(output, [(PdfPageIndex)0]);
+        using var extracted = new PdfReader().Open(output.ToArray());
+
+        Root(extracted).GetArray(K)!.Should().ContainSingle("a page is no element");
+        var item = ((PdfArray)ParentTreeEntries(extracted)[0].Resolve()!)[1];
+        (item.Resolve() is PdfNull).Should().BeTrue("the parent tree names no element there");
+        result.Report.Entries.Should().ContainSingle().Which.Message.Should().Contain("listed 1 kid(s)");
+    }
+
+    [Fact]
+    public void An_element_outside_the_tree_that_its_own_kid_lists_is_written_once()
+    {
+        using var document = Open(
+            Catalog,
+            OnePage,
+            KeyedPage,
+            "",
+            "<< /Type /StructTreeRoot /K 6 0 R /ParentTree << /Nums [0 [6 0 R 7 0 R]] >> >>",
+            Paragraph0,
+            "<< /Type /StructElem /S /Sect /Pg 3 0 R /K 8 0 R >>",
+            "<< /Type /StructElem /S /Span /P 7 0 R /Pg 3 0 R /K [1 7 0 R] >>");
+
+        var output = new MemoryStream();
+        var result = document.Pages.Extract(output, [(PdfPageIndex)0]);
+        using var extracted = new PdfReader().Open(output.ToArray());
+
+        var section = (PdfDictionary)((PdfArray)ParentTreeEntries(extracted)[0].Resolve()!).Resolved(1);
+        var span = Resolve(section.GetRaw(K));
+        span.GetArray(K)!.Should().ContainSingle("the section is written once, above the span").Which.AsInteger().Should().Be(1);
+        result.Report.Entries.Should().ContainSingle().Which.Message.Should().Contain("listed 1 kid(s)");
+    }
+
+    [Fact]
+    public void A_custom_type_a_document_maps_to_itself_is_written_unmapped()
+    {
+        using var document = Tagged("en", "/RoleMap << /Custom /Custom >>", "/Custom");
+
+        var (_, merged) = Merge(PdfStructurePolicy.Nest, new PageAssemblyWriter.Part(document, [0, 1]));
+
+        using (merged)
+        {
+            (Root(merged).GetDictionary(RoleMap)?.Count ?? 0).Should().Be(0, "mapped to itself, a type would loop");
+            Paragraph(merged, 0).GetName(S)!.Value.Should().Be("Custom");
+        }
+    }
+
+    [Fact]
+    public void A_type_a_part_uses_plainly_and_maps_to_is_renamed_once()
+    {
+        using var first = Tagged("en", "/RoleMap << /Bar /H1 >>", "/Bar");
+        using var second = Tagged("en", "/RoleMap << /Foo /Bar >>", "/Bar");
+
+        var (result, merged) = Merge(PdfStructurePolicy.Nest, new(first, [0]), new(second, [0]));
+
+        using (merged)
+        {
+            Root(merged).GetDictionary(RoleMap)!.GetName(PdfName.Get("Foo"))!.Value.Should().Be("Bar_2");
+            Paragraph(merged, 1).GetName(S)!.Value.Should().Be("Bar_2");
+        }
+
+        result.Report.Count(PdfOperationCode.StructureTypeRenamed).Should().Be(1);
+    }
+
+    [Fact]
+    public void A_renamed_identifier_of_64_characters_is_printed_whole()
+    {
+        var identifier = new string('i', 64);
+        using var first = Tagged("en", null, "/P", $"/ID ({identifier})");
+        using var second = Tagged("en", null, "/P", $"/ID ({identifier})");
+
+        var (result, merged) = Merge(PdfStructurePolicy.Nest, new(first, [0]), new(second, [0]));
+        merged.Dispose();
+
+        result.Report.Entries.Single(entry => entry.Code == PdfOperationCode.StructureIdRenamed).Message.Should().Contain($"({identifier})");
+    }
+
+    [Fact]
+    public void A_class_defined_by_an_object_of_its_own_equal_to_an_earlier_part_s_is_shared()
+    {
+        using var first = Tagged("en", "/ClassMap << /Same 10 0 R >>", "/P", "/C /Same", "<< /O /Layout /Color [0 0 1] >>");
+        using var second = Tagged("en", "/ClassMap << /Same 10 0 R >>", "/P", "/C /Same", "<< /O /Layout /Color [0 0 1] >>");
+
+        var (result, merged) = Merge(PdfStructurePolicy.Nest, new(first, [0]), new(second, [0]));
+
+        using (merged)
+        {
+            Root(merged).GetDictionary(PdfName.Get("ClassMap"))!.Count.Should().Be(1);
+        }
+
+        result.Report.Contains(PdfOperationCode.StructureClassRenamed).Should().BeFalse();
+    }
+
+    [Fact]
+    public void An_identifier_object_many_elements_share_is_decoded_once()
+    {
+        const int Elements = 5_000;
+        var kids = string.Concat(Enumerable.Range(0, Elements).Select(i => $"<< /S /Span /Pg 3 0 R /K {i} /ID 6 0 R >>"));
+
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 4 0 R >>",
+            OnePage,
+            KeyedPage,
+            $"<< /Type /StructTreeRoot /K [{kids}] >>",
+            "",
+            $"({new string('i', 1 << 21)})");
+
+        var started = ThreadCpuTime.Used;
+        var result = document.Pages.Extract(new MemoryStream(), [(PdfPageIndex)0]);
+
+        // Decoded for each element, the identifier would cost the elements times its length: some 15 seconds here.
+        (ThreadCpuTime.Used - started).Should().BeLessThan(TimeSpan.FromSeconds(5));
+        result.Report.Entries.Should().ContainSingle().Which.Message.Should().Contain($"{Elements - 1} element(s) held an identifier");
+    }
+
+    [Fact]
+    public void An_object_a_later_row_of_the_catalog_copies_takes_no_key_of_the_parent_tree()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 5 0 R /MarkInfo << /Marked true >> /Names << /Templates << /Names [(form) 7 0 R] >> >> >>",
+            OnePage,
+            KeyedPage,
+            "",
+            "<< /Type /StructTreeRoot /K 6 0 R /ParentTree << /Nums [0 [6 0 R] 1 [6 0 R]] >> >>",
+            Paragraph0,
+            "<< /Type /Template /StructParents 1 >>");
+
+        var output = new MemoryStream();
+        _ = document.Pages.Extract(output, [(PdfPageIndex)0]);
+        using var extracted = new PdfReader().Open(output.ToArray());
+
+        var template = (PdfDictionary)NameTreeReader.Read(extracted, extracted.Catalog!.GetDictionary(PdfName.Names)!.GetRaw(PdfName.Get("Templates")))[0].Value.Resolve()!;
+        template.ContainsKey(StructParents).Should().BeFalse("the parent tree is written once the part's pages are");
+        ParentTreeEntries(extracted).Should().ContainSingle();
+    }
+
+    [Fact]
+    public void A_fresh_name_resumes_from_the_last_suffix_given_for_its_name()
+    {
+        var taken = new HashSet<string>(StringComparer.Ordinal);
+
+        for (var suffix = 2; suffix < 102; suffix++)
+        {
+            _ = taken.Add($"X_{suffix}");
+        }
+
+        var next = new Dictionary<string, int>(StringComparer.Ordinal);
+        var tries = 0;
+
+        StructureMerge.Fresh("X", next, Taken).Should().Be("X_102");
+        tries.Should().Be(101);
+        tries = 0;
+        StructureMerge.Fresh("X", next, Taken).Should().Be("X_103");
+        tries.Should().Be(1, "n renames of one name cost n tries");
+
+        bool Taken(string name)
+        {
+            tries++;
+            return taken.Contains(name);
+        }
+    }
+
+    [Fact]
+    public void Each_key_of_the_parent_tree_is_checked_for_cancellation_as_it_is_searched_and_as_it_is_rewritten()
+    {
+        // Each key is checked as the search for elements outside the tree visits it, and as the parent tree is rewritten.
+        (Checks(KeyedArray(400)) - Checks(KeyedArray(200))).Should().BeGreaterThanOrEqualTo(2 * 200);
+
+        // Every key names one array of elements.
+        static Func<PdfDocument> KeyedArray(int keys) => () => Open(
+            Catalog,
+            OnePage,
+            KeyedPage,
+            "",
+            $"<< /Type /StructTreeRoot /K 6 0 R /ParentTree << /Nums [{string.Concat(Enumerable.Range(0, keys).Select(key => $"{key} 7 0 R "))}] >> >>",
+            Paragraph0,
+            "[6 0 R]");
+    }
+
+    [Fact]
+    public void Each_step_of_a_climb_from_an_element_outside_the_tree_is_checked_for_cancellation()
+    {
+        // Each ancestor is checked as the climb steps to it, and as the reader reads it.
+        (Checks(Chain(400)) - Checks(Chain(200))).Should().BeGreaterThanOrEqualTo(2 * 200);
+
+        // An element the parent tree names under a chain of ancestors no element lists, none listing the one below.
+        static Func<PdfDocument> Chain(int ancestors) => () => Open(
+        [
+            Catalog,
+            OnePage,
+            KeyedPage,
+            "",
+            "<< /Type /StructTreeRoot /K 6 0 R /ParentTree << /Nums [0 [6 0 R 7 0 R]] >> >>",
+            Paragraph0,
+            .. Enumerable.Range(0, ancestors + 1).Select(i => i < ancestors ? $"<< /Type /StructElem /S /Div /P {8 + i} 0 R >>" : "<< /Type /StructElem /S /Div >>"),
+        ]);
+    }
+
+    [Fact]
+    public void Each_entry_of_the_role_map_and_each_step_a_standard_type_s_mappings_are_followed_is_checked_for_cancellation()
+    {
+        // Each entry is checked as it is read, and as the standard type's mappings are followed through it.
+        (Checks(Mapped(400)) - Checks(Mapped(200))).Should().BeGreaterThanOrEqualTo(2 * 200);
+
+        // A standard type mapped through a chain of custom ones that does not lead back to it.
+        static Func<PdfDocument> Mapped(int types) => () => Tagged(
+            "en",
+            $"/RoleMap << /P /T0 {string.Concat(Enumerable.Range(0, types - 1).Select(i => $"/T{i} /T{i + 1} "))}>>");
+    }
+
+    [Fact]
+    public void Each_class_of_the_class_map_is_checked_for_cancellation()
+    {
+        (Checks(Classes(400)) - Checks(Classes(200))).Should().BeGreaterThanOrEqualTo(200);
+
+        static Func<PdfDocument> Classes(int classes) => () => Tagged(
+            "en",
+            $"/ClassMap << {string.Concat(Enumerable.Range(0, classes).Select(i => $"/C{i} << /O /Layout /Padding {i} >> "))}>>");
+    }
+
+    /// <summary>The checks for cancellation a copy of the first page of what <paramref name="open"/> gives makes.</summary>
+    private static long Checks(Func<PdfDocument> open)
+    {
+        // The first check a canceling monitor reaches without throwing is one past the last the copy makes.
+        var (low, high) = (1L, 1L << 22);
+
+        while (low < high)
+        {
+            var middle = (low + high) / 2;
+            using var document = open();
+
+            try
+            {
+                _ = PageAssemblyWriter.Write([new(document, [0])], new MemoryStream(), null, new OperationMonitor(null, default, middle), null);
+                high = middle;
+            }
+            catch (OperationCanceledException)
+            {
+                low = middle + 1;
+            }
+        }
+
+        return low - 1;
+    }
+}

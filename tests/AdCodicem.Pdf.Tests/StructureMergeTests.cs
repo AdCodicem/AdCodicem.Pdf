@@ -10,7 +10,7 @@ namespace AdCodicem.Pdf.Tests;
 /// they collide, each part's language kept, what lay only on pages left out pruned, untagged parts reported, and the policy
 /// that drops it all.
 /// </summary>
-public class StructureMergeTests
+public partial class StructureMergeTests
 {
     private static readonly PdfName C = PdfName.Get("C");
     private static readonly PdfName K = PdfName.Get("K");
