@@ -47,6 +47,10 @@ The pages follow one another under a balanced page tree, each keeping what it in
 equal copies is written once. `PdfAssemblyOptions.SaveOptions` set the version, the cross-reference format and the object
 streams; the same parts and options write the same bytes.
 
+No signature of a part survives into the document written, which is new bytes: each is left out and reported. A
+certified part is refused — `Write` throws `PdfSignatureInvalidationException` before writing anything — unless
+`SaveOptions.AllowInvalidatingSignatures` is set, and its certification is then reported void.
+
 ## Read the report
 
 `Write` returns a `PdfOperationReport`: each reference to a page not taken written as nothing, each key of a part's

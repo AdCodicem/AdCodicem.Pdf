@@ -378,6 +378,11 @@ namespace AdCodicem.Pdf.Documents
         Stream = 1,
         Document = 2,
     }
+    public enum PdfCertifiedPartPolicy
+    {
+        Refuse = 0,
+        Insist = 1,
+    }
     public enum PdfChangeClass
     {
         Unchanged = 0,
@@ -475,6 +480,8 @@ namespace AdCodicem.Pdf.Documents
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode CatalogEntryDropped;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode CertificationVoided;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode ConformanceClaimRemoved;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode DocumentActionDropped;
@@ -494,6 +501,12 @@ namespace AdCodicem.Pdf.Documents
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode OutputIntentConflict;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode PageReferenceDropped;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode PortfolioCoverOnly;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode SignatureMaterialDropped;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode SignatureNotCarried;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode StructureContentRemoved;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
@@ -865,6 +878,12 @@ namespace AdCodicem.Pdf.Documents
         public bool LockDisagrees { get; }
         public AdCodicem.Pdf.Documents.PdfFieldLock? ReferenceLock { get; }
         public AdCodicem.Pdf.Objects.PdfDictionary? UsageRights { get; }
+    }
+    public enum PdfSignedPartPolicy
+    {
+        CarryUnsigned = 0,
+        AttachOriginal = 1,
+        Refuse = 2,
     }
     [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<string>(Description="A version of PDF: a digit, a period and a digit.", MaxLength=3, MinLength=3, Unicode=false)]
     [System.ComponentModel.TypeConverter(typeof(AdCodicem.Pdf.Documents.PdfVersion.ValueTypeConverter))]
