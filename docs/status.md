@@ -46,6 +46,11 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     the originals (`PageCopyRefereeTests`, one run of the container; checked locally with pikepdf and poppler 24.02).
     Merging the Chromium report with its two qpdf rewrites writes each font program once, in under half the inputs'
     bytes. Copying pages in place into an open document (`Insert` from another document) comes with slice 11.
+  - **Slices 4 to 10** run side by side since 2026-12-13, each in its own thread, over one structure agreed between them
+    ([#886]): `CatalogAssembly` builds the output's catalog from `CatalogMerge`s, one per family of keys of the table —
+    every part analyzed before a page is copied, readied and collected around the copy of its pages, the catalog written
+    last —, and `PdfObjectCopier.Carry` gives a part's value as the output holds it. No merge is in the table yet: every
+    key but `/Pages` is still dropped and reported, a `/Names` dictionary key by key.
   - **Slice 8** ([#887]) in progress: the internal `NameTreeReader` (pairs in the tree's order, each node once by number or
     identity, a key met again keeping its first value, what it left out counted) and `NameTreeWriter` (balanced, 32 pairs
     or kids a node, `/Limits` on every node but the root, keys sorted by bytes), shared with slice 4's named destinations.
@@ -2224,6 +2229,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#894]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/894
 [#892]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/892
 [#903]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/903
+[#886]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/886
 [#887]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/887
 [#890]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/890
 [#906]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/906

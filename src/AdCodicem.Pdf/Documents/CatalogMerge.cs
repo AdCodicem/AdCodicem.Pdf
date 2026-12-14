@@ -1,0 +1,52 @@
+using AdCodicem.Pdf.Objects;
+
+namespace AdCodicem.Pdf.Documents;
+
+/// <summary>
+/// The merge of one family of catalog keys into the catalog of a document made of parts (M06, *Catalog structures*): one
+/// row, or a few, of the milestone's table, each under its written policy.
+/// </summary>
+/// <remarks>
+/// <para>
+/// A merge is built for one write, so it may hold the options it was given and what it collects from each part. The
+/// assembly (<see cref="CatalogAssembly"/>) calls it in four phases: <see cref="Analyze"/> for every part before a page is
+/// copied; then, part by part, <see cref="Prepare"/> once the part's copier is built and before its pages are copied, and
+/// <see cref="Collect"/> once they are, its copier still open; and <see cref="Write"/> once, after the last part, when it
+/// sets its keys on the output's catalog.
+/// </para>
+/// <para>
+/// Every key of a part's catalog — and of its <c>/Names</c> — that no merge owns is left out and reported by the assembly:
+/// a merge owns a key only when it carries it, merges it or reports what it drops of it.
+/// </para>
+/// </remarks>
+internal abstract class CatalogMerge
+{
+    /// <summary>Gets a value indicating whether the merge carries the catalog's <paramref name="key"/>.</summary>
+    public abstract bool Owns(PdfName key);
+
+    /// <summary>Gets a value indicating whether the merge carries <paramref name="key"/> of the catalog's <c>/Names</c>.</summary>
+    public virtual bool OwnsName(PdfName key) => false;
+
+    /// <summary>Reads what the merge needs of <paramref name="part"/> before any page is copied: every part is open.</summary>
+    public virtual void Analyze(in CatalogSource part, CatalogOutput output)
+    {
+    }
+
+    /// <summary>
+    /// Readies the copy of <paramref name="part"/>'s pages, its copier built and no page of it copied yet: every part was
+    /// analyzed.
+    /// </summary>
+    public virtual void Prepare(in CatalogPart part, CatalogOutput output)
+    {
+    }
+
+    /// <summary>Carries what the merge keeps of <paramref name="part"/>, its pages copied and its copier open.</summary>
+    public virtual void Collect(in CatalogPart part, CatalogOutput output)
+    {
+    }
+
+    /// <summary>Sets the merge's keys on <see cref="CatalogOutput.Catalog"/> or <see cref="CatalogOutput.Names"/>, after every part.</summary>
+    public virtual void Write(CatalogOutput output)
+    {
+    }
+}
