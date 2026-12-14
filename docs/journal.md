@@ -7,6 +7,38 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-14 — M06 slice 4: links and bookmarks through a merge ([#883])
+
+- **Done.** `DestinationsMerge`, in the catalog table before the remaining keys: explicit destinations through each part's page
+  map (an index made the page it named), the named destinations of every part in one string name tree, a colliding key
+  renamed with the smallest free `~n` and what names it following, outlines placed `Keep`, `Nest` or `Drop`, the base's
+  open action remapped. A name or page the document written does not hold goes nowhere and is reported: a link is
+  removed, an outline item loses its destination (or goes, when nothing below it stays), a go-to's `/D` is null.
+- **Seam.** `ICopyRewriter` and `PdfObjectCopier.Rewriters`: a merge rewrites the values a part's copier writes, never
+  a shared one; `WriteOnce` queues an object the copier drains. Slice 7's `/URI` base plugs into it.
+- **Review (ADR 54).** Seven rounds, the last with no blocker, major or minor; the hostile shapes all hand-made. Round 1: a
+  destination naming a page the tree does not list, a name looked up among the other kind's keys as viewers do, and what
+  many values share looked up and written once. Round 2: memos keyed by the object a chain of references reaches, a
+  `/Dests` value written a level deeper bounded. Rounds 3 to 6 each found one way a large object the reader's cache let
+  go of was parsed again for each referrer (20 GB read for an 18 MB file; 104 s for a 38 MB one): the held object read
+  before every lookup, a `/D` and an outline `/Count` looked up per referrer, a chain's middle objects followed again,
+  and the reader describing a cut chain again for each start. `ReferenceChain` now keeps, per part, the link each
+  object read holds: a chain is followed through what was read, a cut one described to the document from those links
+  (`IPdfReferenceChainObserver.ChainCut(start, loopsBackTo)`). `HostileDestinationTests` and `ReferenceChainTests` hold
+  each shape, counting reads of the large object, each test failing on the code before it.
+- **Mutation (ADR 53).** 51 mutants over the defenses: 49 killed, 2 equivalent, checked by a second agent (a record the
+  links already give, a bound whose cut copies the same elements). The survivors asked for tests of cancellation among
+  thousands of items, links and names and while a name's stream is copied, of memos under a small cache, of page indexes
+  out of range and of a destination's bound with a direct stream; an allocation test whose budget sat at the JIT's cold
+  cost was made reliable.
+- **Acceptance.** `CorpusAssemblyTests` on the three volumes; pikepdf and pdf.js (a `navigation` command added to slice
+  7's referee: `getOutline`, `getDestination`, `getPageIndex`) resolve every link and bookmark as we do.
+- **Left.** Named destinations held in two text encodings are two keys a viewer reads as one ([#933]); a document given
+  as several parts is analyzed per part ([#926]); `GoToR` waits for M07; a reader allocation test that failed now and
+  then beside other classes during the mutation runs ([#952]).
+- **After slice 9.** `/SD` and `/SE` stay where the structure merge writes their element (`IStructureKeys.Writes`), so
+  that they never draw a part's tree in through `/P`, and go where it is dropped, pruned or absent.
+
 ## 2026-12-14 — M06 slice 8, after the cards: a stream as content, a file pinned on a page ([#887])
 
 - **Clément's answers.** Both cards answered "both": the callback stays, and a `Stream` joins it; associating a file with an
@@ -5286,6 +5318,7 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#892]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/892
 [#881]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/881
 [#882]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/882
+[#883]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/883
 [#903]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/903
 [#886]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/886
 [#887]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/887
@@ -5317,5 +5350,8 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#928]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/928
 [#918]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/918
 [#919]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/919
+[#926]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/926
+[#933]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/933
 [#934]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/934
 [#945]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/945
+[#952]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/952
