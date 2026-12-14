@@ -13,7 +13,7 @@ A file is held at one of three levels, `PdfAttachmentLevel`:
 
 - **`Document`** — the catalog's `/EmbeddedFiles` name tree, under a key, and the catalog's `/AF` for an *associated* file,
   such as a Factur-X invoice's XML;
-- **`Page`** — a page's `/AF`, and the file of a `FileAttachment` annotation, the paper clip a reader shows on the page;
+- **`Page`** — a page's `/AF`, and the file of a `FileAttachment` annotation, the icon a reader shows on the page;
 - **`Annotation`** — an annotation's `/AF`.
 
 ## List and read the files
@@ -54,8 +54,8 @@ compressed data ends the stream where it stopped, and is reported in the documen
 ## Attach a file to the document
 
 `Add` takes a `PdfAttachmentSpec`: the file's name, and a callback that opens its bytes. The callback is called by each
-save that writes the file, never before, and its stream is read forward once, compressed as it is read, and disposed of; the
-document holds no copy of the bytes. Its size and MD5 checksum are counted on the way:
+save that writes the file, and by a read of the attachment before one, never at `Add`; its stream is read forward once,
+compressed as it is read, and disposed of; the document holds no copy of the bytes. Its size and MD5 checksum are counted on the way:
 
 ```csharp
 document.Attachments.Add(new PdfAttachmentSpec("terms.pdf", () => File.OpenRead("terms.pdf"))
@@ -69,6 +69,20 @@ document.Save("invoice-with-terms.pdf");
 
 An incremental update holds what it writes until it ends, the file included, so that a failure leaves the output untouched:
 save a large file with a full rewrite.
+
+A stream you hold already — an upload, a response body — can be given in place of the callback. The save reads it from
+where it stood when given and leaves it open, for you to dispose of once the document's last save has ended — an
+incremental update writes the file even once it was removed or replaced:
+
+```csharp
+using var upload = formFile.OpenReadStream(); // an ASP.NET Core IFormFile
+document.Attachments.Add(new PdfAttachmentSpec(Path.GetFileName(formFile.FileName), upload) { MimeType = "application/pdf" });
+document.Save("invoice-with-terms.pdf");
+```
+
+Each read — a save, or a read of the attachment before it — seeks back to where the stream stood. One that cannot seek is
+read once, and a second read throws `InvalidOperationException`: a document saved more than once from such a stream takes
+the callback.
 
 The dates are yours: an attachment written without them has none, so that the same inputs write the same bytes. A file
 already compressed — a ZIP archive, a JPEG image — is stored as it is with `Compress = false`.
@@ -110,6 +124,23 @@ document.Attachments.Add(annotationId, new PdfAttachmentSpec("note.txt", () => n
 ```
 
 The annotation is named by its object, which a page's `/Annots` must list.
+
+## Pin a file on a page
+
+A file can also be pinned on a page, where a viewer shows it as an icon the reader opens: `Add` with an area makes a
+`FileAttachment` annotation there, in the page's own `/Annots`, its `/Contents` the file's description, or its name:
+
+```csharp
+document.Attachments.Add((PdfPageIndex)0, new PdfRectangle(500, 700, 520, 720),
+    new PdfAttachmentSpec("figures.xlsx", () => File.OpenRead("figures.xlsx")) { Description = "The figures behind this table" });
+```
+
+The library draws annotations' appearances from M11: until then, the annotation has none, and a viewer draws its own
+icon. PDF/A and PDF/UA admit no such annotation, nor PDF 2.0 over an area, so a document that claims either, or declares
+PDF 2.0 and is given an area, refuses the pin with `InvalidOperationException`; associate the file with the page instead
+where the document admits associated files, as PDF/A-3 does. On a tagged document that claims no PDF/UA, the annotation
+stays outside the logical structure. A pinned file is not an associated file: a relationship given is written in its file
+specification alone. `Replace` gives the annotation the new file's description, or its name, where it held the old one's.
 
 ## Replace or remove a file
 

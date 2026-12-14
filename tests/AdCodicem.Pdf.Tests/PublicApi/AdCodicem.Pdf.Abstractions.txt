@@ -289,6 +289,7 @@ namespace AdCodicem.Pdf.Documents
         AdCodicem.Pdf.Documents.PdfAttachment Add(AdCodicem.Pdf.Documents.PdfAttachmentSpec spec);
         AdCodicem.Pdf.Documents.PdfAttachment Add(AdCodicem.Pdf.Documents.PdfPageIndex page, AdCodicem.Pdf.Documents.PdfAttachmentSpec spec);
         AdCodicem.Pdf.Documents.PdfAttachment Add(AdCodicem.Pdf.Objects.PdfObjectId annotation, AdCodicem.Pdf.Documents.PdfAttachmentSpec spec);
+        AdCodicem.Pdf.Documents.PdfAttachment Add(AdCodicem.Pdf.Documents.PdfPageIndex page, AdCodicem.Pdf.Documents.PdfRectangle area, AdCodicem.Pdf.Documents.PdfAttachmentSpec spec);
         AdCodicem.Pdf.Documents.PdfAttachment? Find(string key);
         void Remove(AdCodicem.Pdf.Documents.PdfAttachment attachment);
         AdCodicem.Pdf.Documents.PdfAttachment Replace(AdCodicem.Pdf.Documents.PdfAttachment attachment, AdCodicem.Pdf.Documents.PdfAttachmentSpec spec);
@@ -503,6 +504,7 @@ namespace AdCodicem.Pdf.Documents
     public sealed record PdfAttachmentSpec : System.IEquatable<AdCodicem.Pdf.Documents.PdfAttachmentSpec>
     {
         public PdfAttachmentSpec(string fileName, System.Func<System.IO.Stream> content) { }
+        public PdfAttachmentSpec(string fileName, System.IO.Stream content) { }
         public AdCodicem.Pdf.Documents.PdfAttachmentCollision Collision { get; init; }
         public bool Compress { get; init; }
         public System.Func<System.IO.Stream> Content { get; }

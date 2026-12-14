@@ -9,8 +9,8 @@ namespace AdCodicem.Pdf.IntegrationTests;
 
 /// <summary>
 /// The documents M06's eighth slice holds to the referees: each committed document the library opens, and documents the
-/// library wrote with a file at every level, in a full rewrite and in an incremental update, which the referees must read
-/// back byte for byte.
+/// library wrote with a file at every level — a file pinned on a page from a stream among them —, in a full rewrite and in
+/// an incremental update, which the referees must read back byte for byte.
 /// </summary>
 internal static class AttachmentDocuments
 {
@@ -46,6 +46,10 @@ internal static class AttachmentDocuments
             _ = document.Attachments.Add(Spec("données.csv", "a;b\n1;2\n") with { MimeType = "text/csv", Description = "Données" });
             _ = document.Attachments.Add((PdfPageIndex)0, Spec("chart.bin", new string('x', 70_000)) with { Compress = false });
             _ = document.Attachments.Add(annotation, Spec("note.txt", "pinned") with { Relationship = PdfAssociatedFileRelationship.Supplement });
+
+            // A file pinned over an area, its bytes lent as a stream the save reads and leaves open.
+            using var lent = new MemoryStream(Encoding.UTF8.GetBytes("lent and pinned"));
+            _ = document.Attachments.Add((PdfPageIndex)0, new PdfRectangle(40, 40, 60, 60), new PdfAttachmentSpec("pinned.txt", lent) { Description = "Pinned" });
 
             var path = output.PathOf(string.Create(CultureInfo.InvariantCulture, $"{prefix}-{mode}.pdf"));
 

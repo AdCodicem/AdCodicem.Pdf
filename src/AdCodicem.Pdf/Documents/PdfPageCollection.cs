@@ -377,7 +377,8 @@ public sealed class PdfPageCollection : IPdfPageCollection
         Settle();
     }
 
-    private static PdfObject Number(double value) =>
+    /// <summary>Writes a coordinate as an integer where it is one, as a real otherwise.</summary>
+    internal static PdfObject Number(double value) =>
         value == Math.Floor(value) && Math.Abs(value) < 1e15 ? PdfInteger.Create((long)value) : new PdfReal(value);
 
     /// <summary>Gives the list of pages, walking the tree again when the document changed since it was walked.</summary>

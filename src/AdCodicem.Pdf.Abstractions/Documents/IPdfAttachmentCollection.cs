@@ -57,6 +57,32 @@ public interface IPdfAttachmentCollection : IReadOnlyCollection<PdfAttachment>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     PdfAttachment Add(PdfPageIndex page, PdfAttachmentSpec spec);
 
+    /// <summary>
+    /// Pins a file on a page: a <c>FileAttachment</c> annotation made over <paramref name="area"/>, its file the one
+    /// <paramref name="spec"/> gives, its <c>/Contents</c> the file's description, or its name, listed in the page's own
+    /// <c>/Annots</c>. The annotation has no appearance stream before M11: a viewer draws its own icon. Neither PDF/A nor
+    /// PDF/UA admits it, nor PDF 2.0 over an area: a document that claims either, or declares PDF 2.0 and is given an area,
+    /// refuses it. Nor has it a place in the logical structure: on a tagged document that claims no PDF/UA, it stays
+    /// outside.
+    /// </summary>
+    /// <param name="page">The page.</param>
+    /// <param name="area">Where the annotation lies on the page, in default user space units.</param>
+    /// <param name="spec">
+    /// The file; its <see cref="PdfAttachmentSpec.Key"/> is not read. A file pinned so is not an associated file: a
+    /// <see cref="PdfAttachmentSpec.Relationship"/> is written in its file specification alone.
+    /// </param>
+    /// <returns>The attachment, as the document now lists it: at the page's level.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="spec"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="page"/> is not a page of the document.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The document is read-only; or the page is no page object of its own: repair the page tree first; or the document's
+    /// metadata claims PDF/A or PDF/UA, or it declares PDF 2.0 and <paramref name="area"/> is more than a point:
+    /// <see cref="Add(PdfPageIndex, PdfAttachmentSpec)"/> associates the file with the page instead, where the document admits
+    /// associated files.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    PdfAttachment Add(PdfPageIndex page, PdfRectangle area, PdfAttachmentSpec spec);
+
     /// <summary>Associates a file with an annotation: in the annotation's <c>/AF</c>.</summary>
     /// <param name="annotation">The annotation's object, which a page's <c>/Annots</c> lists.</param>
     /// <param name="spec">The file; its <see cref="PdfAttachmentSpec.Key"/> is not read.</param>
@@ -75,8 +101,10 @@ public interface IPdfAttachmentCollection : IReadOnlyCollection<PdfAttachment>
 
     /// <summary>
     /// Puts another file in an attachment's place: under its key, at its place in an <c>/AF</c> array, or as its
-    /// <c>FileAttachment</c> annotation's file. The key stays the attachment's; <see cref="PdfAttachmentSpec.Key"/> and
-    /// <see cref="PdfAttachmentSpec.Collision"/> are not read.
+    /// <c>FileAttachment</c> annotation's file. That annotation's <c>/Contents</c> becomes the new file's description, or
+    /// its name, where it was the old file's, or missing, or where <paramref name="spec"/> gives a description, which then
+    /// takes the place of its rich text (<c>/RC</c>) too; text an author wrote stays otherwise. The key stays the
+    /// attachment's; <see cref="PdfAttachmentSpec.Key"/> and <see cref="PdfAttachmentSpec.Collision"/> are not read.
     /// </summary>
     /// <param name="attachment">
     /// The attachment, as this collection listed it: one of a listing made before an edit is found again by its level, its

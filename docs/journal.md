@@ -7,6 +7,24 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-14 — M06 slice 8, after the cards: a stream as content, a file pinned on a page ([#887])
+
+- **Clément's answers.** Both cards answered "both": the callback stays, and a `Stream` joins it; associating a file with an
+  existing annotation stays, and pinning one on a page joins it.
+- **A stream given.** `PdfAttachmentSpec(string, Stream)` lends it: read from the position it stood at when given,
+  behind a view whose disposal leaves it open, sought back there for each read; one that does not seek is read once, a
+  second read refused naming the callback, and a disposed stream refused as such. The save path is the callback's.
+- **A file pinned.** `Add(page, area, spec)` makes a `FileAttachment` annotation over the area, `/Contents` the
+  description or the name, without `/AP` until M11, in the page's own `/Annots` (a shared array is copied). PDF/A asks
+  every annotation for an appearance, PDF/UA a place in the structure, PDF 2.0 an appearance for one over an area: such a
+  document refuses the pin before anything changes (invariant 7), the message pointing to the page's `/AF`. Listed at the
+  page's level, not associated; `Replace` updates `/Contents` where it held the old file's text, never an author's;
+  `Remove` takes the annotation away. pikepdf and pdfdetach read a file pinned from a stream back byte for byte.
+- **Review** (ADR 54): round 1, one major (the pin on PDF 2.0) and minors fixed; round 2, no blocker nor major, its minors
+  fixed. No mutation: no defense against a file's input was added. Debts: [#956] (a save raising the output to 2.0 after
+  a pin), [#957] (an attachment on a PDF/A-1 or PDF/A-2 document, unreported), [#958] (an incremental save writes a file
+  added and removed), [#959] (a pin on a tagged document stays outside its structure).
+
 ## 2026-12-14 — M06 slice 5: page labels ([#884])
 
 - **Done.** `PdfDocument.Pages.Labels` reads the catalog's `/PageLabels` number tree into `PdfPageLabels`: ranges of
@@ -5271,6 +5289,10 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#903]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/903
 [#886]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/886
 [#887]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/887
+[#956]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/956
+[#957]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/957
+[#958]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/958
+[#959]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/959
 [#890]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/890
 [#897]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/897
 [#901]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/901
