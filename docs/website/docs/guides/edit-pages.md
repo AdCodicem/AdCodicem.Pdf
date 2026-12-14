@@ -94,7 +94,7 @@ var result = document.Pages.Extract(output, [(PdfPageIndex)4, (PdfPageIndex)5, (
 Each page keeps what it inherited, and everything it leads to — content, fonts, images — is copied with its streams as they
 are encoded; a resource two pages share in equal copies is written once. The new document carries the pages, the
 document information and the interactive form — the fields with a widget on a page extracted and those with no widget at
-all, each widget left out named in `result.Report` —, and nothing else of the catalog yet: the outline, the names, the structure are left out, each named in
+all, each widget or field left out named in `result.Report` —, and nothing else of the catalog yet: the outline, the names, the structure are left out, each named in
 `result.Report`, and a link to a page not extracted goes nowhere.
 
 ## When a tree cannot be edited in place

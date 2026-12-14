@@ -28,7 +28,10 @@ internal sealed class FormField(PdfObjectId id, int parent)
     /// </summary>
     public string? Name { get; init; }
 
-    /// <summary>Gets the object its <c>/T</c> is, where it is an indirect one, which other fields may share; default otherwise.</summary>
+    /// <summary>
+    /// Gets the object that holds its <c>/T</c> — the last of a chain of references —, where it is an indirect one, which other
+    /// fields may share; default otherwise.
+    /// </summary>
     public PdfObjectId NameId { get; init; }
 
     /// <summary>Gets a value indicating whether it is a widget annotation: its <c>/Subtype</c> is <c>/Widget</c>.</summary>
@@ -52,7 +55,10 @@ internal sealed class FormField(PdfObjectId id, int parent)
     /// <summary>Gets its own default appearance string, <c>/DA</c>; null where it has none.</summary>
     public PdfString? Appearance { get; init; }
 
-    /// <summary>Gets the object its <c>/DA</c> is, where it is an indirect one, which other fields may share; default otherwise.</summary>
+    /// <summary>
+    /// Gets the object that holds its <c>/DA</c> — the last of a chain of references —, where it is an indirect one, which
+    /// other fields may share; default otherwise.
+    /// </summary>
     public PdfObjectId AppearanceId { get; init; }
 
     /// <summary>Gets a value indicating whether it has a <c>/Q</c> of its own.</summary>

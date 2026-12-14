@@ -29,12 +29,14 @@ namespace AdCodicem.Pdf.Documents;
 /// then, so that a widget's page and the form both name the field the output writes.
 /// </para>
 /// <para>
-/// <b>The form.</b> <c>/DR</c> is unioned by its standard categories: a resource of a later part under a name that means
-/// another object in the output is renamed, and the <c>/DA</c> strings of that part's fields rewritten
-/// (<see cref="DefaultAppearance"/>); the part's own <c>/DA</c> and <c>/Q</c>, where they differ from the output's, go down
-/// onto its topmost fields that lack theirs. A <c>/T</c> renamed or a <c>/DA</c> rewritten that fields share is written once,
-/// as an object they all name, and so is a part's <c>/DA</c> pushed down past <see cref="CopiedBytes"/>: what the merge writes
-/// follows the strings the file writes, not the fields that name them.
+/// <b>The form.</b> <c>/DR</c> is unioned by its standard categories; any other entry is the first giving part's,
+/// unreported where a later part has one too: no field names it — every form of the corpus writes <c>/Encoding</c>
+/// there, which its fonts name for themselves. A resource of a later part under a name that means another object in the
+/// output is renamed, and the <c>/DA</c> strings of that part's fields rewritten (<see cref="DefaultAppearance"/>); the
+/// part's own <c>/DA</c> and <c>/Q</c>, where they differ from the output's, go down onto its topmost fields that lack
+/// theirs. A <c>/T</c> renamed or a <c>/DA</c> rewritten that fields share is written once, as an object they all name,
+/// and so is a part's <c>/DA</c> pushed down past <see cref="CopiedBytes"/>: what the merge writes follows the strings
+/// the file writes, not the fields that name them.
 /// <c>/NeedAppearances</c> is true where a part says so, reported where it changes how another part's fields look;
 /// <c>/SigFlags</c> says only that signature fields exist, never that the document is to be updated incrementally — no
 /// signature of a part survives into a document made of parts —; <c>/CO</c> is concatenated in plan order; <c>/XFA</c> is
@@ -127,7 +129,7 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
 
         if (tree.Nodes.Count > 0)
         {
-            Keep(document, tree, document.Pages.Listed().Count, part.Pages, pages);
+            Keep(document, tree, part.Pages, pages);
         }
 
         DocumentRewriter.ThrowIfCut(reader, cuts);
@@ -379,9 +381,10 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
     /// <summary>
     /// Marks what the part keeps of its tree: a widget on a page copied, a field one of whose kids is kept or that has none.
     /// </summary>
-    private static void Keep(PdfDocument document, FormFieldTree tree, int listed, int[] copiedPages, Dictionary<PdfObjectId, int> pages)
+    private static void Keep(PdfDocument document, FormFieldTree tree, int[] copiedPages, Dictionary<PdfObjectId, int> pages)
     {
-        var copied = new bool[listed];
+        var list = document.Pages.Listed();
+        var copied = new bool[list.Count];
 
         foreach (var page in copiedPages)
         {
@@ -398,26 +401,30 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
 
         var placed = new byte[tree.Nodes.Count];
 
-        // An /Annots array pages share is read once for each placement it gives, twice at most, whatever number of pages name it.
-        var shared = new Dictionary<PdfObjectId, byte>();
+        // An /Annots array is read once for each placement it gives, twice at most, whatever number of pages lead to it — pages
+        // that share it, directly or through a chain of references, or one page the tree lists again —: by the object that
+        // holds it, the array's or the page's, or by the page's place among the pages the tree's nodes hold.
+        var scanned = new Dictionary<PdfObjectId, byte>();
+        var held = new Dictionary<int, byte>(SeededComparer.Instance);
+        var monitor = document.Reader.Monitor;
 
-        for (var i = 0; i < listed; i++)
+        for (var i = 0; i < list.Count; i++)
         {
+            monitor.Check();
             var page = document.Pages[(PdfPageIndex)i];
-            var placement = copied[i] ? (byte)2 : (byte)1;
-            var raw = page.IsStandIn ? null : page.Dictionary.GetRaw(PdfName.Annots);
 
-            if (raw is PdfReference array)
+            if (page.IsStandIn || page.Dictionary.GetRaw(PdfName.Annots) is not { } raw)
             {
-                if (shared.TryGetValue(array.Id, out var given) && given >= placement)
-                {
-                    continue;
-                }
-
-                shared[array.Id] = placement;
+                continue;
             }
 
-            if (raw.AsArray() is not { } annotations)
+            var placement = copied[i] ? (byte)2 : (byte)1;
+            var slot = list[i];
+            var first = raw is PdfReference array ? Scan(scanned, array.Target(), placement)
+                : slot.Id.Number > 0 ? Scan(scanned, slot.Id, placement)
+                : Scan(held, slot.Held, placement);
+
+            if (!first || raw.AsArray() is not { } annotations)
             {
                 continue;
             }
@@ -447,8 +454,9 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
             }
             else
             {
-                // A field whose /Kids names kids the walk entered under another, or none at all, has none of its own: left out.
-                node.Kept = node.KeepsKid || (node.Kids is null && !node.HasKids);
+                // A field whose /Kids names kids the walk entered under another, or none at all, has none of its own: left out,
+                // unless it is a widget on a page copied itself.
+                node.Kept = node.KeepsKid || (node.Kids is null && !node.HasKids) || placed[i] == 2;
             }
 
             if (node.Kept && node.Parent >= 0)
@@ -456,6 +464,33 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
                 tree.Nodes[node.Parent].KeepsKid = true;
             }
         }
+    }
+
+    /// <summary>
+    /// Records that the annotations <paramref name="key"/> holds are read for <paramref name="placement"/>; false where they
+    /// were read for it or a higher one already.
+    /// </summary>
+    private static bool Scan(Dictionary<PdfObjectId, byte> scanned, PdfObjectId key, byte placement)
+    {
+        if (scanned.TryGetValue(key, out var given) && given >= placement)
+        {
+            return false;
+        }
+
+        scanned[key] = placement;
+        return true;
+    }
+
+    /// <inheritdoc cref="Scan(Dictionary{PdfObjectId, byte}, PdfObjectId, byte)"/>
+    private static bool Scan(Dictionary<int, byte> scanned, int key, byte placement)
+    {
+        if (scanned.TryGetValue(key, out var given) && given >= placement)
+        {
+            return false;
+        }
+
+        scanned[key] = placement;
+        return true;
     }
 
     /// <summary>Gives every kept node its number, and every part's names, once every part is analyzed.</summary>

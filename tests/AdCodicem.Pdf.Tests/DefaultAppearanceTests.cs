@@ -22,6 +22,9 @@ public class DefaultAppearanceTests
     [InlineData("[/Helv] 0 d /Helv 1.5 Tf", "[/Helv] 0 d /Helv_2 1.5 Tf")]
     [InlineData("<< /Helv 1 >> BDC /Helv 8 Tf EMC", "<< /Helv 1 >> BDC /Helv_2 8 Tf EMC")]
     [InlineData("<48656C76> Tj /Helv 8 Tf", "<48656C76> Tj /Helv_2 8 Tf")]
+    [InlineData("/Helv 8 Tf % a comment the string ends in", "/Helv_2 8 Tf % a comment the string ends in")]
+    [InlineData("/Helv 8 Tf <", "/Helv_2 8 Tf <")]
+    [InlineData("/Helv 8 Tf (a\\", "/Helv_2 8 Tf (a\\")]
     public void Only_the_font_operand_of_Tf_changes(string written, string expected)
     {
         var rewritten = DefaultAppearance.Rewrite(new PdfString(Encoding.ASCII.GetBytes(written)), HelvRenamed);

@@ -13,7 +13,8 @@ namespace AdCodicem.Pdf.Documents;
 /// <b>How it walks.</b> A stack of its own, never recursion, and a set of the objects entered: an object named again — under a
 /// second parent, or by a tree that loops — is entered once, under the first, and the walk ends whatever the file says, after
 /// one visit of each object at most. An entry already entered is not pushed again, and a <c>/Kids</c> array that is an object
-/// of its own is read once, whatever number of fields name it: the stack holds no more than the arrays read hold. Only indirect objects are entered: a field is one, since its widgets' <c>/Parent</c> and
+/// of its own is read once, whatever number of fields name it, directly or through a chain of references: the stack holds no
+/// more than the arrays read hold. Only indirect objects are entered: a field is one, since its widgets' <c>/Parent</c> and
 /// the form's <c>/CO</c> name it; a direct value in <c>/Fields</c> or <c>/Kids</c> is counted (<see cref="DirectEntries"/>) and
 /// left alone. A page, a node of the page tree, the catalog or the form itself is no field, whatever a <c>/Kids</c> says.
 /// </para>
@@ -131,27 +132,26 @@ internal sealed class FormFieldTree
         {
             monitor.Monitor.Check();
 
-            if (excluded.Contains(item.Id) || !visited.Add(item.Id) || document.GetObject(item.Id) is not PdfDictionary dictionary)
+            if (!visited.Add(item.Id) || document.GetObject(item.Id) is not PdfDictionary dictionary)
             {
                 continue;
             }
 
             var parent = item.Parent < 0 ? null : nodes[item.Parent];
-            var title = dictionary.GetRaw(T);
-            var (partial, name) = Text(title, strings, decode: true);
-            var appearance = dictionary.GetRaw(DA);
+            var (partial, name) = Text(dictionary.GetRaw(T), strings, decode: true, out var nameId);
+            var (appearance, _) = Text(dictionary.GetRaw(DA), strings, decode: false, out var appearanceId);
             var raw = dictionary.GetRaw(PdfName.Kids);
             var node = new FormField(item.Id, item.Parent)
             {
                 Partial = partial,
                 Name = name,
-                NameId = title is PdfReference sharedName ? sharedName.Id : default,
+                NameId = nameId,
                 IsWidget = dictionary.GetName(PdfName.Subtype) == Widget,
                 IsAnnotation = dictionary.ContainsKey(PdfName.Subtype) || dictionary.ContainsKey(Rect) || dictionary.ContainsKey(AP),
                 Type = dictionary.GetName(FT) ?? parent?.Type,
                 Flags = dictionary.GetInteger(Ff) ?? parent?.Flags ?? 0,
-                Appearance = Text(appearance, strings, decode: false).Value,
-                AppearanceId = appearance is PdfReference shared ? shared.Id : default,
+                Appearance = appearance,
+                AppearanceId = appearanceId,
                 HasAlignment = dictionary.ContainsKey(Q),
                 Page = dictionary.GetRaw(P) is PdfReference page ? page.Id : null,
                 HasKids = raw.AsArray() is { Count: > 0 },
@@ -169,7 +169,7 @@ internal sealed class FormFieldTree
                 (parent.Kids ??= []).Add(index);
             }
 
-            if ((raw is not PdfReference array || arrays.Add(array.Id)) && raw.AsArray() is { } kids)
+            if ((raw is not PdfReference array || arrays.Add(array.Target())) && raw.AsArray() is { } kids)
             {
                 direct += Push(kids, index, pending, visited, excluded);
             }
@@ -221,17 +221,22 @@ internal sealed class FormFieldTree
 
     /// <summary>
     /// Gives a string entry's value and, where <paramref name="decode"/> asks, its text: read and decoded once for each indirect
-    /// string, which <paramref name="strings"/> keeps.
+    /// string, which <paramref name="strings"/> keeps by the object that holds it — the last of a chain of references —, given
+    /// in <paramref name="id"/>; default for a direct value.
     /// </summary>
-    private static (PdfString? Value, string? Text) Text(PdfObject? raw, Dictionary<PdfObjectId, (PdfString? Value, string? Text)> strings, bool decode)
+    private static (PdfString? Value, string? Text) Text(
+        PdfObject? raw, Dictionary<PdfObjectId, (PdfString? Value, string? Text)> strings, bool decode, out PdfObjectId id)
     {
         if (raw is not PdfReference reference)
         {
+            id = default;
             var direct = raw.AsString();
             return (direct, decode ? direct?.ToText() : null);
         }
 
-        if (!strings.TryGetValue(reference.Id, out var known))
+        id = reference.Target();
+
+        if (!strings.TryGetValue(id, out var known))
         {
             known = (raw.AsString(), null);
         }
@@ -241,7 +246,7 @@ internal sealed class FormFieldTree
             known.Text = read.ToText();
         }
 
-        strings[reference.Id] = known;
+        strings[id] = known;
         return known;
     }
 

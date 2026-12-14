@@ -60,9 +60,10 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// <summary>
     /// A field had all its widgets on pages removed, or on pages of its part that pages copied did not take: it is taken out
     /// of the form, from its parent's <c>/Kids</c> or the interactive form's <c>/Fields</c>, and its value goes with it. The
-    /// entry names the field, and the fields below it go with it unnamed. A field whose <c>/Kids</c> names only kids another
-    /// field holds goes so as well; the entries of a field tree that are direct values, which no field can be, are named in
-    /// one entry for each part, which counts them.
+    /// entry names the field, and the fields below it go with it unnamed. A field whose <c>/Kids</c> names entries none of
+    /// which is a kid of its own — kids another field holds, objects the file lacks, values that are no field — goes so as
+    /// well, where an empty <c>/Kids</c> is a field with no widget, kept; the entries of a field tree that are direct values,
+    /// which no field can be, are named in one entry for each part, which counts them.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode FieldRemoved = Known(PdfOperationCodes.FieldRemoved);

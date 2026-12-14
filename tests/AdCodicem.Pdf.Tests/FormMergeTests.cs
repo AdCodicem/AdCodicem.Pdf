@@ -1,5 +1,7 @@
 using System.Text;
+using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Tests;
@@ -190,6 +192,30 @@ public class FormMergeTests
             var widget = (PdfDictionary)field.GetArray(PdfName.Kids)!.Resolved(0);
             widget.ContainsKey(PdfName.Get("FT")).Should().BeFalse();
             widget.GetDictionary(PdfName.Get("AA"))!.Keys.Should().Equal(PdfName.Get("E"));
+        }
+    }
+
+    [Fact]
+    public void A_later_part_s_field_parted_from_its_widget_takes_its_rewritten_and_pushed_defaults()
+    {
+        // The second part's /Helv is Courier, renamed, and its form aligns right where the first's does not: its field Nom,
+        // parted from its widget when the third part joins it, carries both, as its widget would have.
+        using var first = Form(Text("A", "1"));
+        using var second = Form(
+            "/Q 2",
+            "Courier",
+            ("<< /Type /Annot /Subtype /Widget /FT /Tx /T (Nom) /V (2) /DA (/Helv 9 Tf 0 g) /Rect [0 0 1 1] /P 3 0 R >>", 0));
+        using var third = Form(Text("Nom", "3"));
+
+        var (merged, _) = Merge(new AssemblySettings { FieldCollision = PdfFieldCollisionPolicy.Join }, first, second, third);
+
+        using (merged)
+        {
+            var field = (PdfDictionary)Form(merged).GetArray(PdfName.Get("Fields"))!.Resolved(1);
+            field.GetText(PdfName.Get("T")).Should().Be("Nom");
+            field.GetText(PdfName.Get("DA")).Should().Be("/Helv_2 9 Tf 0 g");
+            field.GetInteger(PdfName.Get("Q")).Should().Be(2);
+            field.GetArray(PdfName.Kids)!.Count.Should().Be(2);
         }
     }
 
@@ -754,29 +780,53 @@ public class FormMergeTests
         result.Report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.FieldRemoved);
     }
 
-    [Fact]
-    public void Pages_that_share_one_annotations_array_are_read_inside_their_budget()
+    [Theory]
+    [InlineData("shared")]
+    [InlineData("through a chain")]
+    [InlineData("listed again")]
+    public void Pages_that_lead_to_one_annotations_array_are_read_inside_their_budget(string how)
     {
+        // The page copied lists the widget itself; every page left out leads to one array that lists it again and again: a
+        // page each naming the array, a page each naming an object of its own that names it, or one page with the array in
+        // it that the tree lists again and again — the file holding objects enough for the list to keep each listing.
         const int Count = 30_000;
+        const int Entries = 200_000;
         var annotations = new StringBuilder("[");
-        var pages = new StringBuilder("[");
+        var pages = new StringBuilder("[3 0 R ");
+
+        for (var i = 0; i < Entries; i++)
+        {
+            annotations.Append("8 0 R ");
+        }
 
         for (var i = 0; i < Count; i++)
         {
-            annotations.Append("8 0 R ");
-            pages.Append(10 + i).Append(" 0 R ");
+            pages.Append(how == "listed again" ? 10 : 10 + i).Append(" 0 R ");
         }
 
         var builder = new TestPdfBuilder()
             .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm 5 0 R >>")
-            .WithObject(2, $"<< /Type /Pages /Kids {pages.Append(']')} /Count {Count} /MediaBox [0 0 10 10] >>")
+            .WithObject(2, $"<< /Type /Pages /Kids {pages.Append(']')} /Count {Count + 1} /MediaBox [0 0 10 10] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /Annots [8 0 R] >>")
             .WithObject(5, "<< /Fields [8 0 R] >>")
             .WithObject(6, annotations.Append(']').ToString())
             .WithObject(8, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (a) /V (1) /Rect [0 0 1 1] >>");
 
         for (var i = 0; i < Count; i++)
         {
-            builder.WithObject(10 + i, "<< /Type /Page /Parent 2 0 R /Annots 6 0 R >>");
+            var annots = how switch
+            {
+                "shared" => "6 0 R",
+                "through a chain" => $"{100_000 + i} 0 R",
+                _ => annotations.ToString(),
+            };
+
+            if (how != "listed again" || i == 0)
+            {
+                builder.WithObject(10 + i, $"<< /Type /Page /Parent 2 0 R /Annots {annots} >>");
+            }
+
+            builder.WithObject(100_000 + i, how == "through a chain" ? "6 0 R" : "1");
         }
 
         using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
@@ -786,6 +836,81 @@ public class FormMergeTests
 
         System.Diagnostics.Stopwatch.GetElapsedTime(started).Should().BeLessThan(TimeSpan.FromSeconds(10));
         Values(extracted).Should().Equal(("a", "1"));
+        document.Pages.Count.Should().Be(Count + 1);
+    }
+
+    [Fact]
+    public void Fields_whose_names_lead_through_chains_to_one_string_are_renamed_inside_their_budget()
+    {
+        // Every field names its /T through an object of its own that names the one object holding it: the long name is
+        // decoded, compared and written once.
+        const int Count = 10_000;
+        var fields = new StringBuilder();
+        var objects = new List<(int, string)> { (6, $"({new string('n', 1_000_000)})") };
+
+        for (var i = 0; i < Count; i++)
+        {
+            fields.Append(7 + i).Append(" 0 R ");
+            objects.Add((7 + i, $"<< /Type /Annot /Subtype /Widget /FT /Tx /T {100_000 + i} 0 R /Rect [0 0 1 1] >>"));
+            objects.Add((100_000 + i, "6 0 R"));
+        }
+
+        using var first = Built("<< /Fields [7 0 R] >>", "7 0 R", (6, $"({new string('n', 1_000_000)})"), (7, "<< /Type /Annot /Subtype /Widget /FT /Tx /T 6 0 R /Rect [0 0 1 1] >>"));
+        using var second = Built($"<< /Fields [{fields}] >>", fields.ToString(), [.. objects]);
+
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        var output = new MemoryStream();
+        var result = PageAssemblyWriter.Write(Parts([first, second]), output, null, default, AssemblySettings.Default);
+
+        System.Diagnostics.Stopwatch.GetElapsedTime(started).Should().BeLessThan(TimeSpan.FromSeconds(10));
+        result.Report.Count(PdfOperationCode.FieldRenamed).Should().Be(Count);
+        output.Length.Should().BeLessThan(4_000_000, "the name renamed is written once, as an object every field names");
+    }
+
+    [Fact]
+    public void Fields_whose_kids_lead_through_chains_to_one_array_naming_them_all_are_walked_inside_their_budget()
+    {
+        const int Count = 20_000;
+        var kids = new StringBuilder("[");
+
+        for (var i = 0; i < Count; i++)
+        {
+            kids.Append(7 + i).Append(" 0 R ");
+        }
+
+        var objects = new List<(int, string)> { (6, kids.Append(']').ToString()) };
+
+        for (var i = 0; i < Count; i++)
+        {
+            objects.Add((7 + i, $"<< /T (f{i}) /Kids {100_000 + i} 0 R >>"));
+            objects.Add((100_000 + i, "6 0 R"));
+        }
+
+        using var document = Built("<< /Fields [7 0 R] >>", string.Empty, [.. objects]);
+
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        var tree = FormFieldTree.Of(document)!;
+
+        System.Diagnostics.Stopwatch.GetElapsedTime(started).Should().BeLessThan(TimeSpan.FromSeconds(10));
+        tree.Nodes.Should().HaveCount(Count);
+        tree.Nodes[0].Kids.Should().HaveCount(Count - 1);
+    }
+
+    [Fact]
+    public void A_field_merged_with_its_widget_on_a_page_copied_is_kept_its_kids_on_pages_left_out_pruned()
+    {
+        using var document = Form(
+            ("<< /Type /Annot /Subtype /Widget /FT /Tx /T (a) /V (1) /Rect [0 0 1 1] /Kids [8 0 R] >>", 0),
+            ("<< /Type /Annot /Subtype /Widget /Parent 7 0 R /Rect [0 0 1 1] >>", 1));
+
+        var output = new MemoryStream();
+        var result = document.Pages.Extract(output, [(PdfPageIndex)0]);
+
+        using var extracted = new PdfReader().Open(output.ToArray());
+        Tops(extracted).Should().Equal("a");
+        extracted.Pages[(PdfPageIndex)0].Dictionary.GetArray(PdfName.Annots)!.Resolved(0).Should().BeOfType<PdfDictionary>();
+        result.Report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.WidgetRemoved);
+        result.Report.Entries.Should().NotContain(entry => entry.Code == PdfOperationCode.FieldRemoved);
     }
 
     [Fact]
@@ -919,6 +1044,176 @@ public class FormMergeTests
         extracted.Catalog!.ContainsKey(AcroForm).Should().BeFalse();
         result.Report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.CatalogEntryDropped)
             .Which.Message.Should().Contain("/AcroForm is no dictionary");
+    }
+
+    [Fact]
+    public void Fields_that_share_one_long_name_are_renamed_inside_their_budget()
+    {
+        const int Count = 10_000;
+        var fields = new StringBuilder();
+        var objects = new List<(int, string)> { (6, $"({new string('n', 1_000_000)})") };
+
+        for (var i = 0; i < Count; i++)
+        {
+            fields.Append(7 + i).Append(" 0 R ");
+            objects.Add((7 + i, "<< /Type /Annot /Subtype /Widget /FT /Tx /T 6 0 R /Rect [0 0 1 1] >>"));
+        }
+
+        using var first = Built("<< /Fields [7 0 R] >>", "7 0 R", (6, $"({new string('n', 1_000_000)})"), (7, "<< /Type /Annot /Subtype /Widget /FT /Tx /T 6 0 R /Rect [0 0 1 1] >>"));
+        using var second = Built($"<< /Fields [{fields}] >>", fields.ToString(), [.. objects]);
+
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        var output = new MemoryStream();
+        var result = PageAssemblyWriter.Write(Parts([first, second]), output, null, default, AssemblySettings.Default);
+
+        System.Diagnostics.Stopwatch.GetElapsedTime(started).Should().BeLessThan(TimeSpan.FromSeconds(10));
+        result.Report.Count(PdfOperationCode.FieldRenamed).Should().Be(Count);
+        output.Length.Should().BeLessThan(4_000_000, "the name renamed is written once, as an object every field names");
+    }
+
+    [Theory]
+    [InlineData(256, false)]
+    [InlineData(257, true)]
+    public void A_name_quoted_is_cut_past_its_characters_alone(int length, bool cut)
+    {
+        var name = new string('x', length - 3) + "end";
+        using var first = Form(Text(name, "1"));
+        using var second = Form(Text(name, "2"), ($"<< /T ({name}) /FT /Tx /Kids [10 0 R] >>", -1), ("<< /Type /Annot /Subtype /Widget /Parent 9 0 R /Rect [0 0 1 1] /P 4 0 R >>", 1));
+
+        var output = new MemoryStream();
+        var result = PageAssemblyWriter.Write([new(first, [0, 1]), new(second, [0])], output, null, default, AssemblySettings.Default);
+
+        var quoted = cut ? $"“…{name[^FormFieldTree.QuotedCharacters..]}”" : $"“{name}”";
+        result.Report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.FieldRenamed).Which.Message.Should().Contain(quoted);
+        result.Report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.FieldRemoved).Which.Message.Should().Contain(quoted);
+    }
+
+    [Theory]
+    [InlineData(64, false)]
+    [InlineData(65, true)]
+    public void A_default_appearance_pushed_down_is_one_object_past_its_bytes_alone(int length, bool shared)
+    {
+        var appearance = "/Helv 0 Tf 0 g" + new string(' ', length - 14);
+        using var first = Form(Text("Nom", "1"));
+        using var second = Built(
+            $"<< /Fields [7 0 R] /DR << /Font << /Helv 6 0 R >> >> /DA ({appearance}) >>",
+            "7 0 R",
+            (6, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),
+            (7, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (A) /Rect [0 0 1 1] >>"));
+
+        var (merged, _) = Merge(first, second);
+
+        using (merged)
+        {
+            var fields = Form(merged).GetArray(PdfName.Get("Fields"))!;
+            Raw(fields, "DA", 1)[0].Should().BeOfType(shared ? typeof(PdfReference) : typeof(PdfString));
+            ((PdfDictionary)fields.Resolved(1)).GetText(PdfName.Get("DA")).Should().Be(appearance);
+        }
+    }
+
+    [Theory]
+    [InlineData("XObject")]
+    [InlineData("ColorSpace")]
+    [InlineData("Pattern")]
+    [InlineData("Shading")]
+    [InlineData("ExtGState")]
+    [InlineData("Properties")]
+    public void Default_resources_of_each_standard_category_are_unioned(string category)
+    {
+        using var first = Built(
+            $"<< /Fields [7 0 R] /DR << /{category} << /A 8 0 R /S 8 0 R >> >> >>",
+            "7 0 R",
+            (7, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (A) /Rect [0 0 1 1] >>"),
+            (8, "<< /K 1 >>"));
+        using var second = Built(
+            $"<< /Fields [7 0 R] /DR << /{category} << /B 8 0 R /S 9 0 R >> >> >>",
+            "7 0 R",
+            (7, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (B) /Rect [0 0 1 1] >>"),
+            (8, "<< /K 2 >>"),
+            (9, "<< /K 3 >>"));
+
+        var (merged, _) = Merge(first, second);
+
+        using (merged)
+        {
+            var entries = Form(merged).GetDictionary(PdfName.Get("DR"))!.GetDictionary(PdfName.Get(category))!;
+            entries.Keys.Select(key => key.Value).Should().BeEquivalentTo("A", "S", "B", "S_2");
+        }
+    }
+
+    [Fact]
+    public void A_form_that_is_null_is_no_form_and_is_not_reported()
+    {
+        using var document = Built("null", string.Empty);
+
+        var result = document.Pages.Extract(new MemoryStream(), [(PdfPageIndex)0]);
+
+        result.Report.Entries.Should().NotContain(entry => entry.Code == PdfOperationCode.CatalogEntryDropped);
+    }
+
+    [Fact]
+    public void A_form_whose_field_walk_the_guard_cuts_is_refused_for_the_cut()
+    {
+        // Widgets 21 to 26, on the page left out, lie in turn in object streams 10 and 11 of 17 MB each, which the reader
+        // cannot keep together: the walk of the fields decodes them again past a guard of one pass. What the walk did not read
+        // is not what the file holds, and the copy, which keeps none of them, would read nothing that tells.
+        const int Decoded = 17 * 1024 * 1024;
+        var file = new HandWrittenFile(version: "1.5");
+        var catalog = file.Object(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [21 0 R 22 0 R 23 0 R 24 0 R 25 0 R 26 0 R] >> >>");
+        var tree = file.Object(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 10 10] >>");
+        var copied = file.Object(3, "<< /Type /Page /Parent 2 0 R >>");
+        var left = file.Object(4, "<< /Type /Page /Parent 2 0 R /Annots [21 0 R 22 0 R 23 0 R 24 0 R 25 0 R 26 0 R] >>");
+        var odd = file.PaddedObjectStream(10, [(21, Widget("a")), (23, Widget("c")), (25, Widget("e"))], Decoded);
+        var even = file.PaddedObjectStream(11, [(22, Widget("b")), (24, Widget("d")), (26, Widget("f"))], Decoded);
+        file.CompressedCrossReferenceStream(
+            12,
+            27,
+            number => number switch
+            {
+                1 => (1, catalog, 0),
+                2 => (1, tree, 0),
+                3 => (1, copied, 0),
+                4 => (1, left, 0),
+                10 => (1, odd, 0),
+                11 => (1, even, 0),
+                21 or 23 or 25 => (2, 10, (number - 21) / 2),
+                22 or 24 or 26 => (2, 11, (number - 22) / 2),
+                _ => (0, 0, 0),
+            },
+            "/Root 1 0 R");
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } }).Open(file.Bytes);
+
+        FluentActions.Invoking(() => document.Pages.Extract(new MemoryStream(), [(PdfPageIndex)0])).Should().Throw<PdfLimitExceededException>()
+            .Which.Code.Should().Be(PdfDiagnosticCode.LimitObjectStreamDecodes);
+
+        static string Widget(string name) => $"<< /Type /Annot /Subtype /Widget /FT /Tx /T ({name}) /Rect [0 0 1 1] >>";
+    }
+
+    [Fact]
+    public void A_font_renamed_takes_a_name_neither_the_output_nor_its_own_part_has()
+    {
+        using var first = Form(Text("Nom", "1"));
+        using var second = Built(
+            "<< /Fields [7 0 R 8 0 R] /DR << /Font << /Helv 6 0 R /Helv_2 9 0 R >> >> >>",
+            "7 0 R 8 0 R",
+            (6, "<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>"),
+            (7, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (A) /DA (/Helv 9 Tf 0 g) /Rect [0 0 1 1] >>"),
+            (8, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (B) /DA (/Helv_2 9 Tf 0 g) /Rect [0 0 1 1] >>"),
+            (9, "<< /Type /Font /Subtype /Type1 /BaseFont /Symbol >>"));
+
+        var (merged, _) = Merge(first, second);
+
+        using (merged)
+        {
+            var form = Form(merged);
+            var fonts = form.GetDictionary(PdfName.Get("DR"))!.GetDictionary(PdfName.Font)!;
+            fonts.GetDictionary(PdfName.Get("Helv_3"))!.GetName(PdfName.Get("BaseFont"))!.Value.Should().Be("Courier");
+            fonts.GetDictionary(PdfName.Get("Helv_2"))!.GetName(PdfName.Get("BaseFont"))!.Value.Should().Be("Symbol");
+            var fields = form.GetArray(PdfName.Get("Fields"))!;
+            ((PdfDictionary)fields.Resolved(1)).GetText(PdfName.Get("DA")).Should().Be("/Helv_3 9 Tf 0 g");
+            ((PdfDictionary)fields.Resolved(2)).ContainsKey(PdfName.Get("DA")).Should().BeTrue();
+            ((PdfDictionary)fields.Resolved(2)).GetText(PdfName.Get("DA")).Should().Be("/Helv_2 9 Tf 0 g");
+        }
     }
 
     // ---- Builders ----
