@@ -914,8 +914,10 @@ public class HostileInputMemoryTests
         // the walk keeps what it read of each one's dictionary, to walk it again once the one it waits on is known (#312).
         // The reader keeps each stream it read for the walk, some 75 KB, 15 MB for all; of an array, decoding reads as many
         // elements as a chain of filters has steps, and of parameters what a step reads, and the walk keeps no more: kept
-        // whole, the 199 arrays held another 13 MB at once.
-        var source = new SamplingSource(HostileInputTests.WaitingArrays(200, 5000, key)) { Every = 16 };
+        // whole, the 199 arrays held another 13 MB at once. What the walk keeps grows as it goes and stays kept, so a sample
+        // every 256 reads finds, within half a megabyte, the most one every 16 finds, the arrays or the parameters kept whole
+        // or not, for a sixteenth of the collections (#915).
+        var source = new SamplingSource(HostileInputTests.WaitingArrays(200, 5000, key)) { Every = 256 };
         using var document = new PdfReader().Open(source, ownsSource: true);
         var before = GC.GetTotalMemory(forceFullCollection: true);
         source.Sampling = true;
@@ -935,8 +937,10 @@ public class HostileInputMemoryTests
         // objects: 399 standings wait at once, and the walk keeps what it reads of each one's dictionary, the array whole, as
         // many elements as a chain of filters reads, some 75 KB, as the reader keeps each stream it read for the walk: some
         // 9 MB in all. It keeps as many as the reader caches, the oldest let go first, and read again when walked again
-        // (#312): kept for every stream that waits, they held 31 MB at once.
-        var source = new SamplingSource(HostileInputTests.WaitingArrays(400, 5000, "/Columns", placed: true)) { Every = 16 };
+        // (#312): kept for every stream that waits, they held 31 MB at once. What the walk keeps grows as it goes and stays
+        // kept, so a sample every 256 reads finds, within half a megabyte, the most one every 16 finds, the dictionaries let
+        // go or not, for a sixteenth of the collections (#915).
+        var source = new SamplingSource(HostileInputTests.WaitingArrays(400, 5000, "/Columns", placed: true)) { Every = 256 };
         using var document = new PdfReader(PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }).Open(source, ownsSource: true);
         var before = GC.GetTotalMemory(forceFullCollection: true);
         source.Sampling = true;

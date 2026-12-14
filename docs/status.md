@@ -57,6 +57,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
       `/NeedAppearances`, `/SigFlags` and `/CO`, removes `/XFA`. `expect.formFields` on 43 committed documents; the two
       Cerfa forms merge into 426 names, pikepdf agreeing field by field; two fillings of the subscription form keep both
       values. Debt: the `Join` path before slice 11 ([#929]), `/DR` nested direct to the parser's depth ([#930]).
+  - **Slice 8** ([#887]) in progress: the internal `NameTreeReader` (pairs in the tree's order, each indirect node or array once
+    by number, a key met again keeping its first value, what it left out counted) and `NameTreeWriter` (balanced, 32 pairs
+    or kids a node, `/Limits` on every node but the root, keys sorted by bytes), shared with slice 4's named destinations.
   - **Slice 12, the command-line tool** ([#891]), in progress. Merged ([#894]): `AdCodicem.Pdf.Tool` installs `adpdf`
     with `info`, `validate` and `repair`, `--json` against the published schemas `adpdf-info-1.json` and
     `adpdf-repair-1.json`, and the exit-code table, 7 added for an output not written. Its own argument parser, measured:
@@ -70,6 +73,13 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   to 47 minutes where earlier nights took 7 to 26, and night 89 was canceled at the job's 60-minute bound: the Flate
   line-ending search (#799) makes a mutant three to four times dearer. The bound is kept; the three targets now run side
   by side, a class each, for some 35 minutes on night 89's share; the search's own fix is [#810] (M08).
+- **CI's unit tests** (2026-12-14, [#914]): `Build and unit tests` took 25 minutes, 15 of them the timing collection
+  run alone after the rest. The collection now runs in a job of its own, `timing`, beside it, selected by the trait
+  `Category=timing` and under the same coverage, which Codecov merges and waits for: `build` takes 9 minutes, `timing`
+  9.5, and `Integration tests`, some 12, is now the longest. Run alone, the collection first overran its 30 minutes: a
+  repair test left a million names interned, which every forced collection after it walked; they are taken out once the
+  test is done. The two slowest memory walks, of #312, sample every 256 reads instead of 16 ([#915]): what they keep
+  stays kept, so they find the same most live, and each still fails with its defense removed.
 - **Last milestone closed**: **M05 — Repair** (`docs/milestones/M05.md`), on 2026-12-12: its exit criteria ticked,
   the remote row on `Remote corpus` run 249, green on `main` at `f90d8b5` ([#876] merged), with all 242 remote documents, and every issue filed under the
   [M05 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/6) closed, 56 of 56. It opened on 2026-12-10
@@ -2239,3 +2249,5 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#887]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/887
 [#890]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/890
 [#906]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/906
+[#914]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/914
+[#915]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/915
