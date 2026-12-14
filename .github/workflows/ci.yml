@@ -29,13 +29,10 @@ jobs:
   build:
     name: Build and unit tests
     runs-on: ubuntu-latest
-    # 18 to 21 minutes on a hosted runner on 2026-12-08, the unit tests 12.5 to 14 of them (#691): forty-five is more
-    # than twice that. Over half the unit tests' time is the timing collection's 86 tests, which run alone, after
-    # the rest, and force full collections to measure memory: whatever an earlier test leaves live, every one of them
-    # walks again (a million interned names nearly doubled the step, #691). Their slowest, the walks of object streams
-    # whose standings wait, sample memory every sixteen reads and take minutes each; fewer samples would hold less, so
-    # they stay. The same code once ran its unit tests 36 minutes before the job's timeout cancelled it; the step's log
-    # now shows which tests were still active (below).
+    # 18 to 25 minutes on a hosted runner until 2026-12-13, when the timing collection, 15 of the unit tests' 20 minutes,
+    # left for a job of its own (`timing`, below): 9 minutes since, five times less than the bound. The same code once
+    # ran its unit tests 36 minutes before the job's timeout cancelled it; the step's log now shows which tests were still
+    # active (below).
     timeout-minutes: 45
     permissions:
       contents: read
@@ -69,9 +66,11 @@ jobs:
       # used to look for it. The run's summary names its slowest tests, the measure the job's timeout is set from.
       # The test application runs itself, with the arguments `dotnet test` would pass it, so that its log prints which
       # tests are still active as it runs, which `dotnet test` does not relay: a run that overruns says what held it.
+      # Every test but the timing collection's, which `timing` runs.
       - name: Unit tests
         run: |
           tests/AdCodicem.Pdf.Tests/bin/Release/net11.0/AdCodicem.Pdf.Tests \
+            --filter-not-trait "Category=timing" \
             --coverage --coverage-output-format cobertura --coverage-output coverage.cobertura.xml \
             --results-directory TestResults --show-slowest-tests 20
 
@@ -97,7 +96,8 @@ jobs:
         run: python3 -m unittest discover -s .github/scripts -p "test_*.py"
 
       # No stored token: the upload authenticates with this run's OIDC token. A pull request from a fork gets no
-      # OIDC token, and uploads tokenless, which Codecov accepts for a public repository.
+      # OIDC token, and uploads tokenless, which Codecov accepts for a public repository. Codecov merges this report
+      # with `timing`'s, and waits for both before it judges the pull request (codecov.yml).
       - name: Upload coverage
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
@@ -105,8 +105,8 @@ jobs:
           files: TestResults/coverage.cobertura.xml
           fail_ci_if_error: false
 
-      # The figure on the run page, without a visit to Codecov. It counts every assembly the run instrumented;
-      # Codecov's, which the pull request is held to, counts src/ only (codecov.yml).
+      # The figure on the run page, without a visit to Codecov. It counts every assembly the run instrumented, and this
+      # job's tests alone; Codecov's, which the pull request is held to, counts src/ only (codecov.yml), over both jobs.
       - name: Coverage summary
         run: |
           set -euo pipefail
@@ -114,7 +114,7 @@ jobs:
           lines="$(grep -oP -m1 '<coverage\b[^>]*\bline-rate="\K[0-9.]+' "$report")"
           branches="$(grep -oP -m1 '<coverage\b[^>]*\bbranch-rate="\K[0-9.]+' "$report")"
           awk -v l="$lines" -v b="$branches" \
-            'BEGIN { printf "### Coverage\n\nUnit tests: %.2f %% of lines, %.2f %% of branches.\n", l * 100, b * 100 }' \
+            'BEGIN { printf "### Coverage\n\nUnit tests but the timing collection: %.2f %% of lines, %.2f %% of branches.\n", l * 100, b * 100 }' \
             >> "$GITHUB_STEP_SUMMARY"
 
       # The packable projects under src/ only, through the solution filter preview.yml and release.yml pack
@@ -168,6 +168,50 @@ jobs:
           name: packages
           path: artifacts/packages/*.*nupkg
           if-no-files-found: error
+
+  # The timing collection (TimingCollection): the tests that measure the whole process, the time the reader takes on two
+  # sizes of an input or the memory live at once while it reads one, which run alone. In `build` they ran after every
+  # other test, by themselves, for 15 of the step's 20 minutes; here, on a runner of their own, beside it, and in a
+  # process that holds nothing the rest of the suite left behind. Under the same coverage as `build`, whose report
+  # Codecov merges with this one: some guards' lines only these tests reach. 9.5 minutes on 2026-12-14, its tests 7 of
+  # them; its bound, three times that, is below the 45 minutes the collection ran under inside `build`.
+  timing:
+    name: Timing and memory tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      # Exchanged for a Codecov upload token: no token is stored.
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Build
+        run: dotnet build tests/AdCodicem.Pdf.Tests/AdCodicem.Pdf.Tests.csproj -c Release
+
+      # As `build` runs the rest, so that the log names the test still active and the summary the slowest. A theory is
+      # one test case here, its rows enumerated as it runs: enumerated at discovery, the rows of the whole suite's
+      # theories, some 19,600 test cases, stayed live through the run, and every forced collection walked them, a full
+      # collection costing 15 ms instead of 5 (measured on 2026-12-13).
+      - name: Timing and memory tests
+        run: |
+          tests/AdCodicem.Pdf.Tests/bin/Release/net11.0/AdCodicem.Pdf.Tests \
+            --filter-trait "Category=timing" --pre-enumerate-theories off \
+            --coverage --coverage-output-format cobertura --coverage-output coverage.cobertura.xml \
+            --results-directory TestResults --show-slowest-tests 20
+
+      - name: Upload coverage
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          use_oidc: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork) }}
+          files: TestResults/coverage.cobertura.xml
+          fail_ci_if_error: false
 
   integration:
     name: Integration tests
@@ -402,7 +446,7 @@ jobs:
   gate:
     name: gate
     if: always()
-    needs: [build, integration, docs, workflows, release-scripts, dco, tool]
+    needs: [build, timing, integration, docs, workflows, release-scripts, dco, tool]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}

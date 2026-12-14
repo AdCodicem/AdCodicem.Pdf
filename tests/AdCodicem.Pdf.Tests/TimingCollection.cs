@@ -19,8 +19,16 @@ namespace AdCodicem.Pdf.Tests;
     "CA1711:Identifiers should not have incorrect suffix",
     Justification = "xUnit collection definitions are named after the collection they define.")]
 [CollectionDefinition(Name, DisableParallelization = true)]
+[Trait(Category, Name)]
 public sealed class TimingCollection
 {
-    /// <summary>The collection's name.</summary>
+    /// <summary>The collection's name, and the value of its <see cref="Category"/> trait.</summary>
     public const string Name = "timing";
+
+    /// <summary>
+    /// The trait every test of the collection carries, from this definition, so that a run selects the collection or leaves
+    /// it out: <c>--filter-trait "Category=timing"</c>, <c>--filter-not-trait "Category=timing"</c>. CI runs it in a job of
+    /// its own, beside the rest of the suite, rather than after it.
+    /// </summary>
+    public const string Category = nameof(Category);
 }
