@@ -78,7 +78,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   `Category=timing` and under the same coverage, which Codecov merges and waits for: `build` takes 9 minutes, `timing`
   9.5, and `Integration tests`, some 12, is now the longest. Run alone, the collection first overran its 30 minutes: a
   repair test left a million names interned, which every forced collection after it walked; they are taken out once the
-  test is done. The memory walks that force a collection every few reads are [#915].
+  test is done. The two slowest memory walks, of #312, sample every 256 reads instead of 16 ([#915]): what they keep
+  stays kept, so they find the same most live, and each still fails with its defense removed.
 - **Last milestone closed**: **M05 — Repair** (`docs/milestones/M05.md`), on 2026-12-12: its exit criteria ticked,
   the remote row on `Remote corpus` run 249, green on `main` at `f90d8b5` ([#876] merged), with all 242 remote documents, and every issue filed under the
   [M05 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/6) closed, 56 of 56. It opened on 2026-12-10
