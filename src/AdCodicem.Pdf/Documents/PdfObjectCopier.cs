@@ -169,6 +169,101 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     }
 
     /// <summary>
+    /// Gives <paramref name="value"/>, a value of the source, as the output holds it: each reference to an object of the
+    /// source mapped to the object written in its place, a direct dictionary or array rebuilt around its mapped entries, a
+    /// scalar as it is. Every object it leads to is written by the time this returns.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// This is how a structure of a part's catalog reaches the output's: the value given back holds only references to
+    /// objects of the output, which the catalog, written last, takes as they are. A reference to nothing — a page not
+    /// copied, the catalog, a node of the page tree, an object the source lacks — is left out of a dictionary and written as
+    /// null elsewhere; a reference to a page copied is mapped to that page.
+    /// </para>
+    /// <para>
+    /// The direct values are walked with a stack of their own, never recursion: their depth is what the parser read, under
+    /// the reader's nesting guard.
+    /// </para>
+    /// </remarks>
+    /// <param name="value">The value, as the source holds it.</param>
+    /// <param name="buffer">The copy buffer.</param>
+    /// <param name="shared">
+    /// Whether the objects reached are mapped in the shared context: an object that has a structural key is written once for
+    /// the whole output — an output intent's profile, a resource. False for an identity, such as a layer.
+    /// </param>
+    public PdfObject Carry(PdfObject value, byte[] buffer, bool shared = false)
+    {
+        _shared = shared;
+        var carried = CarryValue(value);
+        var pending = new Stack<(PdfObject Source, PdfObject Target)>();
+
+        if (carried is PdfDictionary or PdfArray)
+        {
+            pending.Push((value, carried));
+        }
+
+        while (pending.Count > 0)
+        {
+            var (source, target) = pending.Pop();
+
+            if (source is PdfDictionary dictionary)
+            {
+                var into = (PdfDictionary)target;
+
+                foreach (var (key, entry) in dictionary)
+                {
+                    var mapped = CarryValue(entry);
+
+                    // A reference to nothing reads as an absent entry: left out, as the writer leaves it.
+                    if (mapped is not PdfNull)
+                    {
+                        into.Set(key, mapped);
+                        Push(pending, entry, mapped);
+                    }
+                }
+            }
+            else
+            {
+                var array = (PdfArray)source;
+                var into = (PdfArray)target;
+
+                for (var i = 0; i < array.Count; i++)
+                {
+                    var mapped = CarryValue(array[i]);
+                    into.Add(mapped);
+                    Push(pending, array[i], mapped);
+                }
+            }
+        }
+
+        Drain(buffer);
+        _shared = false;
+        return carried;
+
+        // Only a direct container is carried as a container to fill.
+        static void Push(Stack<(PdfObject Source, PdfObject Target)> pending, PdfObject source, PdfObject target)
+        {
+            if (target is PdfDictionary or PdfArray)
+            {
+                pending.Push((source, target));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gives the value <paramref name="value"/> is carried as: a reference mapped, an empty container to fill, a stream met
+    /// as a direct value written as an object of its own, a scalar as it is.
+    /// </summary>
+    private PdfObject CarryValue(PdfObject value) => value switch
+    {
+        PdfReference reference => TryMap(reference, out var mapped) ? Own(mapped) : PdfNull.Instance,
+        PdfDictionary dictionary => new PdfDictionary(dictionary.Count),
+        PdfArray array => new PdfArray(array.Count),
+        PdfStream stream => Own(MapStream(stream)),
+        _ => value,
+    };
+
+    /// <summary>
     /// Reads object <paramref name="id"/> of the source, refusing the copy once the walks' guard cut a read: what it read as
     /// null in place of an object is not what the file holds.
     /// </summary>
