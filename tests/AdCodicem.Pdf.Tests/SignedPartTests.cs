@@ -379,6 +379,130 @@ public class SignedPartTests
         PageAssemblyWriter.Write([new(signed, [0])], new MemoryStream(), null, default, settings).Report.IsEmpty.Should().BeFalse();
     }
 
+    [Fact]
+    public void A_signature_field_without_a_name_is_reported_by_its_object()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>",
+            Pages,
+            Page,
+            "<< /Type /Annot /Subtype /Widget /FT /Sig /V 5 0 R /P 3 0 R /Rect [0 0 1 1] >>",
+            Signature);
+
+        var result = document.Pages.Extract(new MemoryStream(), [(PdfPageIndex)0]);
+
+        result.Report.Entries.Single(entry => entry.Code == PdfOperationCode.SignatureNotCarried).Message.Should().Be(
+            "The signature field 4 0 R held an approval signature: the field is carried without it.");
+    }
+
+    [Fact]
+    public void A_usage_rights_signature_a_field_holds_is_named_for_what_it_is()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> /Perms << /UR3 5 0 R >> >>",
+            Pages,
+            Page,
+            Widget,
+            "<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached /ByteRange [0 10 20 30] /Contents <00> /Reference [<< /TransformMethod /UR3 >>] >>");
+
+        var result = document.Pages.Extract(new MemoryStream(), [(PdfPageIndex)0]);
+
+        result.Report.Entries.Single(entry => entry.Code == PdfOperationCode.SignatureNotCarried).Message.Should().Be(
+            "The signature field 4 0 R (Signature1) held a usage-rights signature: the field is carried without it.");
+    }
+
+    [Fact]
+    public void Originals_of_two_files_of_one_name_are_listed_under_two_names()
+    {
+        var first = Directory.CreateTempSubdirectory();
+        var second = Directory.CreateTempSubdirectory();
+
+        try
+        {
+            File.WriteAllBytes(Path.Combine(first.FullName, "contract.pdf"), SignedFile());
+            File.WriteAllBytes(Path.Combine(second.FullName, "contract.pdf"), SignedFile());
+            using var one = new PdfReader().Open(Path.Combine(first.FullName, "contract.pdf"));
+            using var other = new PdfReader().Open(Path.Combine(second.FullName, "contract.pdf"));
+
+            var output = new MemoryStream();
+            _ = PageAssemblyWriter.Write([new(one, [0]), new(other, [0])], output, null, default, Settings(PdfSignedPartPolicy.AttachOriginal));
+            using var written = new PdfReader().Open(output.ToArray());
+
+            var tree = written.Catalog!.GetDictionary(PdfName.Names)!.GetDictionary(PdfName.Get("EmbeddedFiles"))!.GetArray(PdfName.Names)!;
+            tree.Where(item => item is PdfString).Select(item => ((PdfString)item).ToText()).Should().Equal("contract.pdf", "contract.pdf (2)");
+        }
+        finally
+        {
+            first.Delete(recursive: true);
+            second.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void An_original_follows_associated_files_the_page_writes_direct()
+    {
+        using var signed = new PdfReader().Open(new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>")
+            .WithObject(2, Pages)
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /Annots [4 0 R] /AF [<< /Type /Filespec /UF (own.xml) >>] >>")
+            .WithObject(4, Widget)
+            .WithObject(5, Signature)
+            .BuildClassic(rootNumber: 1));
+
+        var output = new MemoryStream();
+        _ = PageAssemblyWriter.Write([new(signed, [0])], output, null, default, Settings(PdfSignedPartPolicy.AttachOriginal));
+        using var written = new PdfReader().Open(output.ToArray());
+
+        var files = (PdfArray)written.Pages[(PdfPageIndex)0].Dictionary.Get(AF)!;
+        files.Count.Should().Be(2);
+        ((PdfDictionary)files.Resolved(0)).Get(PdfName.Get("UF")).Should().BeOfType<PdfString>().Which.ToText().Should().Be("own.xml");
+        ((PdfDictionary)files.Resolved(1)).GetName(PdfName.Get("AFRelationship")).Should().Be(PdfName.Get("Source"));
+    }
+
+    [Fact]
+    public void A_source_that_shrank_since_it_was_read_fails_the_copy_of_its_original()
+    {
+        var file = SignedFile();
+        using var source = new ShrinkingSource(file);
+        using var signed = new PdfReader().Open(source, ownsSource: false);
+        source.Shrunk = true;
+
+        var copy = FluentActions.Invoking(() => PageAssemblyWriter.Write([new(signed, [0])], new MemoryStream(), null, default, Settings(PdfSignedPartPolicy.AttachOriginal)));
+
+        copy.Should().Throw<IOException>().WithMessage(
+            $"The source ended at byte {file.Length - 10}, 10 bytes short of the {file.Length} it held when the document was read: the file changed since.");
+    }
+
+    [Theory]
+    [InlineData("10", true)]
+    [InlineData("(10)", false)]
+    public void A_byte_range_written_by_reference_signs_when_its_items_are_integers(string item, bool signs)
+    {
+        // Two signatures share the range, which names one item twice: each object is judged once.
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R 9 0 R] >> >>",
+            Pages,
+            "<< /Type /Page /Parent 2 0 R /Annots [4 0 R 9 0 R] >>",
+            Widget,
+            "<< /Type /Sig /ByteRange 7 0 R /Contents <00> >>",
+            "<< /Length 0 >>\nstream\n\nendstream",
+            "[0 8 0 R 8 0 R 30]",
+            item,
+            "<< /Type /Annot /Subtype /Widget /FT /Sig /T (Signature2) /V 10 0 R /P 3 0 R /Rect [0 0 1 1] >>",
+            "<< /Type /Sig /ByteRange 7 0 R /Contents <00> >>");
+
+        var copy = FluentActions.Invoking(() => PageAssemblyWriter.Write([new(document, [0])], new MemoryStream(), null, default, Settings(PdfSignedPartPolicy.Refuse)));
+
+        if (signs)
+        {
+            copy.Should().Throw<PdfSignatureInvalidationException>();
+        }
+        else
+        {
+            copy.Should().NotThrow("a range that is no pairs of integers signs nothing: the values are placeholders");
+        }
+    }
+
     private static AssemblySettings Settings(PdfSignedPartPolicy signed, PdfCertifiedPartPolicy certified = PdfCertifiedPartPolicy.Refuse) =>
         AssemblySettings.Default with { SignedParts = signed, CertifiedParts = certified };
 
@@ -447,5 +571,27 @@ public class SignedPartTests
         }
 
         return new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
+    }
+
+    /// <summary>A source in memory whose last ten bytes go once <see cref="Shrunk"/> is set, as a file cut while it is read.</summary>
+    private sealed class ShrinkingSource(byte[] data) : PdfFileSource
+    {
+        public bool Shrunk { get; set; }
+
+        public override long Length => data.Length;
+
+        public override int Read(long offset, Span<byte> buffer)
+        {
+            var end = Shrunk ? data.Length - 10 : data.Length;
+
+            if (offset >= end)
+            {
+                return 0;
+            }
+
+            var count = (int)Math.Min(buffer.Length, end - offset);
+            data.AsSpan((int)offset, count).CopyTo(buffer);
+            return count;
+        }
     }
 }

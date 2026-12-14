@@ -5,7 +5,7 @@ namespace AdCodicem.Pdf.IntegrationTests;
 /// <summary>
 /// M06's tenth slice held to poppler: <c>pdfdetach</c> lists the original attached to each signed part of a merged volume
 /// (<see cref="SignedVolume"/>) and takes it out byte for byte the part's source file — what pyHanko validates as intact
-/// (<see cref="SignedPartRefereeTests"/>) —, and <c>pdfsig</c> finds no signature in the volume.
+/// (<see cref="SignedPartRefereeTests"/>) —, and <c>pdfsig</c> finds every signature field of the volume unsigned.
 /// </summary>
 [Collection(RefereeCollection.Name)]
 public class AttachedOriginalRefereeTests(RefereeContainer referee, RefereeOutput output)
@@ -40,14 +40,17 @@ public class AttachedOriginalRefereeTests(RefereeContainer referee, RefereeOutpu
     }
 
     [Fact]
-    public async Task Pdfsig_finds_no_signature_in_a_merged_volume()
+    public async Task Pdfsig_finds_every_signature_field_of_a_merged_volume_unsigned()
     {
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
         var volume = referee.Map(SignedVolume.Write(output, "signed-volume-pdfsig.pdf"));
 
-        var (_, stdout, stderr) = await referee.RunAsync("pdfsig", "-nocert", volume);
+        var (_, stdout, stderr) = await referee.RunAsync("pdfsig", "-nssdir", RefereeContainer.NssDatabase, "-nocert", volume);
 
-        // Every signature field is carried without its value: pdfsig validates none.
-        $"{stdout}{stderr}".Should().NotContain("Signature is Valid").And.NotContain("Signature #");
+        // Every signature field is carried without its value: pdfsig lists the eight, each unsigned, and validates none.
+        var answer = $"{stdout}{stderr}";
+        answer.Split("Signature #").Length.Should().Be(9, answer);
+        answer.Split("The signature form field is not signed.").Length.Should().Be(9, answer);
+        answer.Should().NotContain("Signature Validation");
     }
 }

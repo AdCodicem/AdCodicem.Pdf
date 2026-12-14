@@ -79,7 +79,7 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     private readonly HashSet<PdfObjectId> _omitted = [];
 
     /// <summary>The entries replaced in dictionaries of the source when they are written (<see cref="Replace"/>).</summary>
-    private readonly Dictionary<PdfObjectId, List<KeyValuePair<PdfName, PdfObject?>>> _replaced = [];
+    private readonly Dictionary<PdfObjectId, Dictionary<PdfName, PdfObject?>> _replaced = [];
 
     private readonly Queue<Item> _queue = new();
     private readonly Stack<PdfObject> _walk = new();
@@ -215,16 +215,7 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
             _replaced.Add(source, entries);
         }
 
-        for (var i = 0; i < entries.Count; i++)
-        {
-            if (entries[i].Key == key)
-            {
-                entries[i] = new(key, value);
-                return;
-            }
-        }
-
-        entries.Add(new(key, value));
+        entries[key] = value;
     }
 
     /// <summary>
@@ -563,13 +554,13 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     /// Gives <paramref name="dictionary"/> with the entries of <paramref name="replaced"/> in place of its own, and without
     /// <c>/Parent</c> unless one of them sets it: a dictionary of its own, its values the source's.
     /// </summary>
-    private static PdfDictionary Replaced(PdfDictionary dictionary, List<KeyValuePair<PdfName, PdfObject?>> replaced)
+    private static PdfDictionary Replaced(PdfDictionary dictionary, Dictionary<PdfName, PdfObject?> replaced)
     {
         var written = new PdfDictionary(dictionary.Count + replaced.Count);
 
         foreach (var (key, value) in dictionary)
         {
-            if (key != PdfName.Parent && !Names(replaced, key))
+            if (key != PdfName.Parent && !replaced.ContainsKey(key))
             {
                 written.Set(key, value);
             }
@@ -584,19 +575,6 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
         }
 
         return written;
-
-        static bool Names(List<KeyValuePair<PdfName, PdfObject?>> replaced, PdfName key)
-        {
-            foreach (var entry in replaced)
-            {
-                if (entry.Key == key)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
     }
 
     /// <summary>

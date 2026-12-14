@@ -86,7 +86,7 @@ public partial class CorpusAssemblyTests
             result.Report.Entries.Where(entry => entry.Code == PdfOperationCode.SignatureNotCarried)
                 .Select(entry => (entry.Part!.Value, Name(entry.Message))).Should().BeEquivalentTo(expected);
             result.Report.Entries.Where(entry => entry.Code == PdfOperationCode.SignatureMaterialDropped)
-                .Select(entry => entry.Part).Should().Equal([1], "the PAdES B-LTA document's /DSS is left out");
+                .Select(entry => entry.Part).Should().Equal([1, 2], "the /DSS of the PAdES B-LTA and DocuSign documents is left out");
             result.Report.Contains(PdfOperationCode.CertificationVoided).Should().BeFalse();
             SignatureValues(written).Should().Be(0, "no signature is carried");
             written.Catalog!.ContainsKey(PdfName.Get("DSS")).Should().BeFalse();
