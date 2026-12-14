@@ -71,12 +71,18 @@ public class PdfAssemblerTests
     [Fact]
     public void The_report_names_the_part_an_entry_is_about()
     {
-        using var first = new PdfReader().Open(Bytes(2, 'a', "/PageMode /UseOutlines"));
+        using var first = new PdfReader().Open(new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 10 10] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /Next 4 0 R >>")
+            .WithObject(4, "<< /Type /Page /Parent 2 0 R >>")
+            .BuildClassic(rootNumber: 1));
         using var second = new PdfReader().Open(Bytes(1, 'b'));
+        var page = new PdfAssemblyPartOptions { Pages = [PdfPageRange.Of((PdfPageIndex)0)] };
 
-        var report = _assembler.Write(_assembler.Analyze([PdfAssemblyPart.FromDocument(second), PdfAssemblyPart.FromDocument(first)]), new MemoryStream());
+        var report = _assembler.Write(_assembler.Analyze([PdfAssemblyPart.FromDocument(second), PdfAssemblyPart.FromDocument(first, page)]), new MemoryStream());
 
-        report.Entries.Should().Contain(e => e.Code == PdfOperationCode.CatalogEntryDropped && e.Part == 1);
+        report.Entries.Should().ContainSingle(e => e.Code == PdfOperationCode.PageReferenceDropped).Which.Part.Should().Be(1);
     }
 
     [Fact]
@@ -431,7 +437,7 @@ public class PdfAssemblerTests
     }
 
     /// <summary>A document of <paramref name="count"/> pages, each with a content stream naming it.</summary>
-    private static byte[] Bytes(int count, char mark, string catalog = "")
+    private static byte[] Bytes(int count, char mark)
     {
         var builder = new TestPdfBuilder();
         var kids = new StringBuilder();
@@ -441,7 +447,7 @@ public class PdfAssemblerTests
             kids.Append(3 + (2 * i)).Append(" 0 R ");
         }
 
-        builder.WithObject(1, $"<< /Type /Catalog /Pages 2 0 R {catalog} >>");
+        builder.WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>");
         builder.WithObject(2, $"<< /Type /Pages /Kids [{kids}] /Count {count} /MediaBox [0 0 10 10] >>");
 
         for (var i = 0; i < count; i++)
