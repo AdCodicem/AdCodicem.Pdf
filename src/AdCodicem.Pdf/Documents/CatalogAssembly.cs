@@ -27,6 +27,7 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
             new OutputIntentsMerge(),
             new ViewerPreferencesMerge(),
             new DocumentActionsMerge(),
+            new ThreadsMerge(),
             new PermsMerge(),
             new RequirementsMerge(),
             new RemainingKeysMerge(),

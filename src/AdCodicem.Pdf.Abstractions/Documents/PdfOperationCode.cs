@@ -65,8 +65,9 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     public static readonly PdfOperationCode FieldRemoved = Known(PdfOperationCodes.FieldRemoved);
 
     /// <summary>
-    /// An article thread had beads on a page removed: they are cut out of the thread's ring of beads, and a thread left with
-    /// none is removed from the catalog's <c>/Threads</c>. One entry for each thread.
+    /// An article thread had beads on a page removed, or on a page a copy or a merge left out: they are cut out of the
+    /// thread's ring of beads, and a thread left with none is removed from the catalog's <c>/Threads</c>. One entry for each
+    /// thread.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode ThreadShortened = Known(PdfOperationCodes.ThreadShortened);

@@ -308,6 +308,17 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     public ObjectKey? ProfileKeyOf(PdfReference reference) => OfSource(reference) ? _keys.ProfileKeyOf(reference.Id) : null;
 
     /// <summary>
+    /// Gives the number in the output of the page <paramref name="reference"/> names, where that page is one this copier
+    /// copies; false otherwise, without counting the reference as one dropped, as <see cref="TryMap(PdfReference, out PdfObjectId)"/>
+    /// would.
+    /// </summary>
+    public bool TryMapPage(PdfReference reference, out PdfObjectId mapped)
+    {
+        mapped = default;
+        return OfSource(reference) && _pages.TryGetValue(reference.Id, out mapped);
+    }
+
+    /// <summary>
     /// Whether <paramref name="reference"/> reads an object of the source: one a key can name. A reference of the caller's
     /// with no source names nothing, and one into another document is refused when it is written.
     /// </summary>
