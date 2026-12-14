@@ -337,6 +337,32 @@ public class PdfAssemblerTests
     }
 
     [Fact]
+    public void A_file_part_whose_pages_are_no_longer_those_found_is_refused_by_the_plan()
+    {
+        var path = System.IO.Path.GetTempFileName();
+
+        try
+        {
+            File.WriteAllBytes(path, Bytes(2, 'a'));
+            var plan = _assembler.Analyze([PdfAssemblyPart.FromFile(path)]);
+            File.WriteAllBytes(path, new TestPdfBuilder()
+                .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+                .WithObject(2, "<< /Type /Pages /Kids [3 0 R 3 0 R] /Count 2 /MediaBox [0 0 10 10] >>")
+                .WithObject(3, "<< /Type /Page /Parent 2 0 R >>")
+                .BuildClassic(rootNumber: 1));
+
+            var act = () => _assembler.Write(plan, new MemoryStream());
+
+            act.Should().Throw<ArgumentException>().WithMessage("A part no longer gives the pages the plan found*").WithParameterName("plan")
+                .WithInnerException<ArgumentException>().WithParameterName("indexes");
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void A_write_that_fails_on_a_part_closes_those_it_opened()
     {
         var streams = new List<TrackingStream>();

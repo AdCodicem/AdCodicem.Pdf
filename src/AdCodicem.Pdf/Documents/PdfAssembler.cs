@@ -43,6 +43,7 @@ public sealed class PdfAssembler : IPdfAssembler
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">A part names a page its document does not have.</exception>
     /// <exception cref="InvalidOperationException">A part's stream factory gave no stream.</exception>
+    /// <exception cref="OverflowException">The parts take more than <see cref="int.MaxValue"/> pages in all.</exception>
     /// <exception cref="ObjectDisposedException">A part's document was disposed.</exception>
     /// <exception cref="PdfFormatException">A part's file holds no object.</exception>
     /// <exception cref="PdfEncryptedException">A part's document is encrypted.</exception>
