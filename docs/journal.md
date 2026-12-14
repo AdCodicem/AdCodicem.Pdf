@@ -7,6 +7,15 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-14 — The integration tests in two shards
+
+- **Why.** The `Integration tests` step reached its 15-minute bound on `main` and on several M06 pull requests (4,841
+  tests in 14 min 11 s on #919; two timeouts on #943), every slice adding referee tests. The bound is kept.
+- **Done.** `ci.yml`'s `integration` job is a matrix of two shards on two runners, each under the same bounds: `python`
+  runs the classes of the Python referees' collection (pikepdf, pyHanko), named in `PYTHON_CLASSES`; `others` runs every
+  other class (`--filter-not-class`), so that a class added runs in a shard whatever its collection. The two lists hold
+  2,518 and 7,356 test cases, together every one. `gate` needs the matrix as it needed the job.
+
 ## 2026-12-14 — M06 slice 7: the remaining name trees ([#886])
 
 - **Done.** `NamesMerge` owns the trees of `/Names` no other slice does: `/AP`, `/Templates`, `/Pages`, `/Renditions`,

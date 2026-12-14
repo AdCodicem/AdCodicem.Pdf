@@ -213,12 +213,25 @@ jobs:
           files: TestResults/coverage.cobertura.xml
           fail_ci_if_error: false
 
+  # Two shards on two runners, each under the same bounds: the Python referees' collection (pikepdf, pyHanko), and
+  # every other class — qpdf, poppler, MuPDF, pdfsig, veraPDF, pdf.js and what has no collection —, so that a class
+  # added lands in a shard whatever its collection. The step had reached its 15 minutes as one job (#940).
   integration:
-    name: Integration tests
+    name: Integration tests (${{ matrix.shard }})
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [python, others]
+    env:
+      PYTHON_CLASSES: >-
+        *.ChangeSetRefereeTests *.ClassificationRefereeTests *.OutputVersionRefereeTests *.PageEditRefereeTests
+        *.PageTreeRefereeTests *.Pdf20MetadataRefereeTests *.PikepdfRefereeTests *.PikepdfRoundTripTests
+        *.PyHankoRefereeTests *.PyHankoRepairRefereeTests *.RevisionCopyRefereeTests *.RevisionDiffRefereeTests
+        *.RevisionRefereeTests *.WriteGuardRefereeTests
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -245,7 +258,14 @@ jobs:
         timeout-minutes: 15
         env:
           ADCODICEM_REFEREE_REQUIRED: "true"
-        run: dotnet test --project tests/AdCodicem.Pdf.IntegrationTests/AdCodicem.Pdf.IntegrationTests.csproj -c Release
+          SHARD: ${{ matrix.shard }}
+        run: |
+          option=--filter-class
+          if [ "$SHARD" = others ]; then option=--filter-not-class; fi
+          read -ra classes <<< "$PYTHON_CLASSES"
+          filters=()
+          for class in "${classes[@]}"; do filters+=("$option" "$class"); done
+          dotnet test --project tests/AdCodicem.Pdf.IntegrationTests/AdCodicem.Pdf.IntegrationTests.csproj -c Release -- "${filters[@]}"
 
   docs:
     name: Documentation site
