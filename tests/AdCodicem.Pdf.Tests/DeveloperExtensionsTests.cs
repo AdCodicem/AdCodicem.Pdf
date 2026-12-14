@@ -110,6 +110,7 @@ public sealed class DeveloperExtensionsTests
 
         Describe(PdfDeveloperExtensions.Combine(PdfDeveloperExtensions.Empty, model)).Should().Equal(Describe(model));
         Describe(PdfDeveloperExtensions.Combine(PdfDeveloperExtensions.Empty, PdfDeveloperExtensions.Empty)).Should().BeEmpty();
+        PdfDeveloperExtensions.Of([]).Should().BeSameAs(PdfDeveloperExtensions.Empty);
         FluentActions.Invoking(() => PdfDeveloperExtensions.Combine(null!, model)).Should().Throw<ArgumentNullException>();
         FluentActions.Invoking(() => PdfDeveloperExtensions.Combine(model, null!)).Should().Throw<ArgumentNullException>();
     }

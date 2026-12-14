@@ -122,9 +122,12 @@ var result = document.Pages.Extract(output, [(PdfPageIndex)4, (PdfPageIndex)5, (
 
 Each page keeps what it inherited, and everything it leads to — content, fonts, images — is copied with its streams as they
 are encoded; a resource two pages share in equal copies is written once. Each page keeps its label, and the new document
-is given labels only where the document had some. It carries the pages, their labels and the document information, and
-nothing else of the catalog yet: the outline, the names, the form, the structure are left out, each named in
-`result.Report`, and a link to a page not extracted goes nowhere.
+is given labels only where the document had some. The new document carries the pages, their labels, the document
+information and the metadata, with the layers, output intents, viewer preferences and articles of the catalog — an
+article keeps the beads on the pages extracted. A PDF/A or PDF/UA claim the copy no longer meets, such as level `a` on a
+document whose structure is not carried, is taken out of the metadata. The outline, the names, the form, the structure
+are left out yet. Each of these is named in `result.Report` ([Assembly report codes](../reference/assembly-report-codes.md)),
+and a link to a page not extracted goes nowhere.
 
 ## When a tree cannot be edited in place
 

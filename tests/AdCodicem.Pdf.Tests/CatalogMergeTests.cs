@@ -209,6 +209,30 @@ public class CatalogMergeTests
     }
 
     [Fact]
+    public void Layer_entries_of_the_wrong_kind_are_left_out()
+    {
+        using var first = Document(
+            "/OCProperties << /D << /ON /Bad /RBGroups /Bad /AS [<< /Event /View /Category [7] >>] /Intent /Design >> >>");
+        using var second = Document(
+            "/OCProperties << /OCGs [4 0 R] /D << /AS /Bad /Intent /Design >> >>", "<< /Type /OCG /Name (A) >>");
+
+        var (_, merged) = Merge(first, second);
+
+        using (merged)
+        {
+            var properties = merged.Catalog!.GetDictionary(OCProperties)!;
+            properties.GetArray(OCGs)!.Count.Should().Be(1, "the first part lists no group");
+
+            var configuration = properties.GetDictionary(D)!;
+            configuration.ContainsKey(PdfName.Get("ON")).Should().BeFalse("a name lists no group");
+            configuration.ContainsKey(PdfName.Get("RBGroups")).Should().BeFalse("a name is no radio-button group");
+            var application = (PdfDictionary)configuration.GetArray(PdfName.Get("AS"))!.Should().ContainSingle().Subject.Resolve();
+            application.GetArray(OCGs)!.Count.Should().Be(0, "the application lists no group");
+            configuration.GetName(PdfName.Get("Intent"))!.Value.Should().Be("Design", "both parts name that intent alone");
+        }
+    }
+
+    [Fact]
     public void A_document_with_no_layers_gives_the_output_none()
     {
         using var document = Document(string.Empty);
@@ -304,6 +328,39 @@ public class CatalogMergeTests
 
         merged.Dispose();
         result.Report.Count(PdfOperationCode.OutputIntentConflict).Should().Be(conflict ? 1 : 0);
+    }
+
+    [Fact]
+    public void A_conflicting_intent_with_no_condition_identifier_is_reported_as_such()
+    {
+        using var one = Intents("[4 0 R]", Intent("GTS_PDFA1", "Adobe RGB", "5 0 R"), Profile("adobe"u8.ToArray(), compressed: false));
+        using var two = Intents("[4 0 R]", "<< /Type /OutputIntent /S /GTS_PDFA1 /DestOutputProfile 5 0 R >>", Profile("apple"u8.ToArray(), compressed: false));
+
+        var (result, merged) = Merge(one, two);
+
+        merged.Dispose();
+        result.Report.Entries.Should().ContainSingle().Which.Message.Should().Contain("(no condition identifier)");
+    }
+
+    [Fact]
+    public void A_profile_the_caller_referenced_names_nothing_and_is_left_out()
+    {
+        using var document = Intents("[4 0 R]", Intent("GTS_PDFA1", "sRGB", "5 0 R"), Profile("srgb"u8.ToArray(), compressed: false));
+
+        // A reference the caller built reads no object of the file, though its number is one of the file's.
+        var intent = ((PdfDictionary)document.GetObject(new PdfObjectId(4))).Clone();
+        intent.Set(PdfName.Get("DestOutputProfile"), new PdfReference(new PdfObjectId(5)));
+        document.SetObject(new PdfObjectId(4), intent);
+
+        var (result, merged) = Merge(document);
+
+        using (merged)
+        {
+            var kept = (PdfDictionary)merged.Catalog!.GetArray(PdfName.OutputIntents)!.Should().ContainSingle().Subject.Resolve();
+            kept.ContainsKey(PdfName.Get("DestOutputProfile")).Should().BeFalse();
+        }
+
+        result.Report.Entries.Should().BeEmpty();
     }
 
     [Fact]
