@@ -30,8 +30,11 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Review (ADR 54).** Round 1 found a parted field losing its `/AA` triggers and `/DA`, `/Q` 0 not pushed down, and
   work that followed fields rather than file bytes: a shared `/Kids`, `/Annots`, `/T` or `/DA`, a name of many periods,
   a `/DR` of unknown categories. Each is now read and written once — names compared by first piece, a shared string
-  written as one object —, held by a test. Left as debt: the `Join` path before slice 11 exposes it ([#929]), `/DR`
-  values nested direct to the parser's depth ([#930]).
+  written as one object —, held by a test. Rounds 2 and 3 found the memos keyed by the first reference of a chain, and
+  the object a chain ends at read again whenever the reader's cache let it go: `ChainEnds` reads each link and each end
+  once. Left as debt: the `Join` path before slice 11 exposes it ([#929]), `/DR` values nested direct to the parser's
+  depth ([#930]), and two shapes outside the slice, a shared `/Annots` walked per page in page removal ([#936]) and a
+  large page tree node parsed again for each page that inherits from it ([#937]).
 - **Corpus.** `expect.formFields`, pikepdf's fields, on 43 committed documents (`build_corpus.py --forms`,
   `record_form_fields`); `CorpusFormTests` holds the merge's names to it, the four encrypted forms waiting for M16. The two
   fillings of the subscription form are derived by pyHanko, already pinned, rather than pypdf.
@@ -5014,5 +5017,7 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#885]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/885
 [#929]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/929
 [#930]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/930
+[#936]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/936
+[#937]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/937
 [#914]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/914
 [#915]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/915

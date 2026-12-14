@@ -56,7 +56,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
       `_n` (nest, join and refuse internal until slice 11), unites `/DR` and rewrites `/DA` where a font is renamed, sets
       `/NeedAppearances`, `/SigFlags` and `/CO`, removes `/XFA`. `expect.formFields` on 43 committed documents; the two
       Cerfa forms merge into 426 names, pikepdf agreeing field by field; two fillings of the subscription form keep both
-      values. Debt: the `Join` path before slice 11 ([#929]), `/DR` nested direct to the parser's depth ([#930]).
+      values. Debt: the `Join` path before slice 11 ([#929]), `/DR` nested direct to the parser's depth ([#930]); found
+      beside it, a shared `/Annots` walked per page in page removal ([#936]), a large page tree node parsed again for
+      each page that inherits from it ([#937]).
   - **Slice 8** ([#887]) in progress: the internal `NameTreeReader` (pairs in the tree's order, each indirect node or array once
     by number, a key met again keeping its first value, what it left out counted) and `NameTreeWriter` (balanced, 32 pairs
     or kids a node, `/Limits` on every node but the root, keys sorted by bytes), shared with slice 4's named destinations.
@@ -2245,6 +2247,8 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#885]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/885
 [#929]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/929
 [#930]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/930
+[#936]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/936
+[#937]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/937
 [#886]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/886
 [#887]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/887
 [#890]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/890
