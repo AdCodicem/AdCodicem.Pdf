@@ -29,10 +29,10 @@ in UTF-8 with line feeds. A control character a file's text holds, such as an es
 | `validate` | `adpdf validate FILE [--profile NAME] [--no-content] [--json]` | Validates the file and lists every finding, as [`PdfValidator`](../validation.md) reports it. |
 | `repair` | `adpdf repair IN -o OUT [--mode MODE] [--allow-invalidating-signatures] [--json]` | Repairs the file as [`PdfRepairer`](../../guides/repairing-a-document.md) does and writes it to `OUT`, which may be `IN`. |
 | `pages` | `adpdf pages IN -o OUT ACTION PAGES [options] [--json]` | Edits the pages as [`PdfDocument.Pages`](../../guides/edit-pages.md) does and writes the result to `OUT`, which may be `IN`. `ACTION` is one of the actions below. |
-
 | `merge` | `adpdf merge -o OUT IN[:PAGES]... [--json]` | Makes one document of the parts, in the order given, as [`IPdfAssembler`](../../guides/assemble-documents.md) does: each part a file, whole or the pages `PAGES` names, and writes it to `OUT`, which may be one of the parts. |
+| `attachments` | `adpdf attachments FILE list\|extract\|add\|remove [ARGS] [options] [--json]` | Lists the files the document carries at every level, writes them out, attaches files or removes them, as [`PdfDocument.Attachments`](../../guides/attachments.md) does. `add` and `remove` write the result to `-o OUT`, which may be `FILE`. |
 
-`attachments` comes with the rest of M06; `split`, `collate`, `images`, `outline` and `unpack` with M07.
+`split`, `collate`, `images`, `outline` and `unpack` with M07.
 
 ### Options
 
@@ -53,6 +53,14 @@ in UTF-8 with line feeds. A control character a file's text holds, such as an es
 | `pages` | `--size SIZE` | `insert-blank` only: `a4`, `letter`, or `WIDTHxHEIGHT` in points, each side up to 14,400. By default the size of the page the blank goes before, or of the last page. |
 | `pages` | `--incremental` | Saves as an incremental update, which leaves the original bytes — and a signature over them — as they are. A full rewrite by default. |
 | `pages` | `--allow-invalidating-signatures` | Writes an edit that voids a signature — any edit of a signed file saved as a full rewrite, any page edit of a certified one —, which is otherwise refused with exit code 4. |
+| `attachments` | `-o`, `--output OUT` | `extract`: the directory to write the files in, created if missing. `add`, `remove`: the file to write, required, written beside its final place and moved into it, as for `repair`. |
+| `attachments` | `--key KEY` | `add`, one file only: the file's key in the document's embedded files. Its name by default. |
+| `attachments` | `--rename` | `add`: where the key is taken, takes the first free one, `name~2`, `name~3`; refused with exit code 2 otherwise. |
+| `attachments` | `--mime TYPE` | `add`: the file's media type, as `text/xml`. None by default: the tool does not guess it. |
+| `attachments` | `--description TEXT` | `add`: the file's description. |
+| `attachments` | `--relationship NAME` | `add`: associates the file with the document, in its `/AF`, under this relationship — `Source`, `Data`, `Alternative`, `Supplement`, `Unspecified`, as ISO 32000-2 writes them, or any other name. A Factur-X invoice's XML is `Alternative`. |
+| `attachments` | `--page N` | `add`: attaches the files to page `N`, in its `/AF`, rather than to the document; a page's files have no key, so `--key` and `--rename` go without it. |
+| `attachments` | `--incremental`, `--allow-invalidating-signatures` | `add`, `remove`: as for `pages`. |
 
 ### Page actions and ranges
 
@@ -78,6 +86,22 @@ content, form widgets — and reports each as an entry of the save's report: the
 them, with the codes [Assembly report codes](../assembly-report-codes.md) describes. A page tree an edit cannot change in
 place ends with exit code 3, asking for `adpdf repair` first.
 
+### Attachment actions
+
+| Action | What it does |
+|---|---|
+| `list` | Lists the files, numbered from 1 in the order the document gives them — the embedded files' tree in its keys' order, then the catalog's `/AF`, then page by page —, each with its level, its name, its key, and what the document records of it. |
+| `extract [N...]` | Writes the files numbered, in the order given, or every file, in the directory `-o` names. A file the document names without embedding it is skipped and said so. |
+| `add PATH...` | Attaches the files, the name of each its file name. |
+| `remove N...` | Removes the files numbered, as `list` numbers them in `FILE`. |
+
+A file's name comes from the document's author and may be a path: `extract` writes it under its last segment only, every
+character a file system refuses — a control character, `: * ? " < > |` — replaced by `_`, a device name of Windows such as
+`CON` prefixed with `_`, cut to 240 bytes in UTF-8 with its extension, and `attachment-N` when nothing is left. Two files of
+one name are written `name.ext` and `name~2.ext`. A file the directory holds already is never replaced: nothing is
+extracted, with exit code 7. A file that does not decode whole is written as far as it decodes, and the reader's
+diagnostic says where it stopped.
+
 ## Exit codes
 
 One table for every verb. A later verb uses it and never gives a code a second meaning.
@@ -87,8 +111,8 @@ One table for every verb. A later verb uses it and never gives a code a second m
 | 0 | The verb did what it was asked, and found nothing at error severity. |
 | 1 | Findings at error severity: `validate` found one; `repair` left one it counts as a fault — one only a rebuild repairs, one that cannot be restored. |
 | 2 | Usage: an unknown verb or option, a missing argument, a value outside its set. |
-| 3 | The input could not be read: missing, not a PDF the reader can open, encrypted where the verb needs to decrypt it (`repair`, `pages` and `merge`, until M16), a page tree `pages` cannot edit in place, or a part `merge` finds no page in. |
-| 4 | Refused by policy: a repair or a page edit that would void a signature, or a merge of a certified part, without `--allow-invalidating-signatures`. |
+| 3 | The input could not be read: missing, not a PDF the reader can open, encrypted where the verb needs to decrypt it (`repair`, `pages`, `merge` and `attachments`, until M16), a page tree `pages` cannot edit in place or a catalog `attachments` cannot, a part `merge` finds no page in, or a file to attach that does not exist. |
+| 4 | Refused by policy: a repair, a page edit or an attachment edit that would void a signature, or a merge of a certified part, without `--allow-invalidating-signatures`. |
 | 5 | Undecided: nothing failed, and a verdict waits for a person, for missing material or for a check that could not run. No verb answers it yet. |
 | 6 | Done at a lower level than asked, as the caller allowed. No verb answers it yet. |
 | 7 | The input was read, and the output could not be written. |
@@ -105,6 +129,7 @@ meaning: a reader ignores what it does not know. Each document ends with a line 
 | `validate` | [`validation-report-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/validation-report-1.json), what `PdfValidationReport.WriteJson` writes ([Validation](../validation.md)) |
 | `repair` | [`adpdf-repair-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-repair-1.json), the [`PdfRepairReport`](../api/AdCodicem.Pdf.Repair.PdfRepairReport.md) |
 | `merge` | [`adpdf-merge-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-merge-1.json): each part's page counts, the file's size and the assembly's [`PdfOperationReport`](../api/AdCodicem.Pdf.Documents.PdfOperationReport.md) |
+| `attachments` | [`adpdf-attachments-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-attachments-1.json): the files listed, written out or edited, and for an edit the save's numbers and its [`PdfOperationReport`](../api/AdCodicem.Pdf.Documents.PdfOperationReport.md) |
 | `pages` | [`adpdf-pages-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-pages-1.json): the edit, the save's numbers and its [`PdfOperationReport`](../api/AdCodicem.Pdf.Documents.PdfOperationReport.md) |
 
 An enumeration's member is written by its name in camel case: `PdfRepairRemedyKind.RebuildIndex` is `rebuildIndex`,

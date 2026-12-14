@@ -17,10 +17,14 @@ public class CorpusToolTests
     private static readonly Lazy<JsonSchema> RepairSchema = new(() => LoadSchema("adpdf-repair-1.json"));
     private static readonly Lazy<JsonSchema> PagesSchema = new(() => LoadSchema("adpdf-pages-1.json"));
     private static readonly Lazy<JsonSchema> MergeSchema = new(() => LoadSchema("adpdf-merge-1.json"));
+    private static readonly Lazy<JsonSchema> AttachmentsSchema = new(() => LoadSchema("adpdf-attachments-1.json"));
 
     public static TheoryData<string> AllDocuments => [.. Corpus.Paths];
 
     public static TheoryData<string> WritableDocuments => [.. Corpus.PathsWhere(document => !document.Expect.Encrypted)];
+
+    public static TheoryData<string> CarryingDocuments =>
+        [.. Corpus.PathsWhere(document => !document.Expect.Encrypted && document.Expect.Attachments is { Length: > 0 })];
 
     [Theory]
     [MemberData(nameof(AllDocuments))]
@@ -152,6 +156,52 @@ public class CorpusToolTests
     }
 
     [Theory]
+    [MemberData(nameof(CarryingDocuments))]
+    public void Attachments_lists_extracts_and_removes_the_files_of_every_document_that_carries_some(string file)
+    {
+        using var directory = new TempDirectory();
+        var path = Corpus.PathOf(file);
+        var extracted = Path.Combine(directory.Path, "files");
+        var output = Path.Combine(directory.Path, "removed.pdf");
+
+        var list = ToolRun.Of("attachments", path, "list", "--json");
+        var extract = ToolRun.Of("attachments", path, "extract", "-o", extracted, "--json");
+        var remove = ToolRun.Of("attachments", path, "remove", "1", "-o", output, "--allow-invalidating-signatures", "--json");
+
+        using var document = new PdfReader().Open(path);
+        var attachments = document.Attachments.ToList();
+
+        list.ExitCode.Should().Be(ToolExitCode.Success, $"{file}: {list.Error}");
+        using var listed = JsonDocument.Parse(list.Output);
+        Evaluate(AttachmentsSchema.Value, listed, file);
+        listed.RootElement.GetProperty("attachments").GetArrayLength().Should().Be(attachments.Count, file);
+
+        extract.ExitCode.Should().Be(ToolExitCode.Success, $"{file}: {extract.Error}");
+        using var written = JsonDocument.Parse(extract.Output);
+        Evaluate(AttachmentsSchema.Value, written, file);
+
+        foreach (var entry in written.RootElement.GetProperty("files").EnumerateArray())
+        {
+            using var expected = new MemoryStream();
+
+            using (var read = attachments[entry.GetProperty("number").GetInt32() - 1].OpenRead())
+            {
+                read.CopyTo(expected);
+            }
+
+            File.ReadAllBytes(Path.Combine(extracted, entry.GetProperty("writtenAs").GetString()!)).Should().Equal(expected.ToArray(), file);
+        }
+
+        remove.ExitCode.Should().Be(ToolExitCode.Success, $"{file}: {remove.Error}");
+        using var removed = JsonDocument.Parse(remove.Output);
+        Evaluate(AttachmentsSchema.Value, removed, file);
+
+        using var edited = new PdfReader().Open(output);
+        edited.Attachments.Count.Should().Be(attachments.Count - 1, file);
+    }
+
+    [Theory]
+    [InlineData("adpdf-attachments-1.json", AttachmentsCommand.SchemaUri)]
     [InlineData("adpdf-info-1.json", InfoCommand.SchemaUri)]
     [InlineData("adpdf-repair-1.json", RepairCommand.SchemaUri)]
     [InlineData("adpdf-pages-1.json", PagesCommand.SchemaUri)]

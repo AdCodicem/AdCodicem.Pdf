@@ -14,7 +14,7 @@ internal sealed class ToolApplication(IReadOnlyList<IToolCommand> commands)
     public static ToolApplication CreateDefault()
     {
         var opener = new DocumentOpener();
-        return new ToolApplication([new InfoCommand(opener), new ValidateCommand(opener), new RepairCommand(opener), new PagesCommand(opener), new MergeCommand(opener, options => new PdfAssembler(options))]);
+        return new ToolApplication([new InfoCommand(opener), new ValidateCommand(opener), new RepairCommand(opener), new PagesCommand(opener), new MergeCommand(opener, options => new PdfAssembler(options)), new AttachmentsCommand(opener)]);
     }
 
     /// <summary>The tool's version, as the package carries it.</summary>
@@ -108,7 +108,7 @@ internal sealed class ToolApplication(IReadOnlyList<IToolCommand> commands)
 
     private void WriteHelp(TextWriter writer)
     {
-        writer.WriteLine($"adpdf {Version}: inspect, validate and repair PDF files.");
+        writer.WriteLine($"adpdf {Version}: inspect, validate, repair and edit PDF files.");
         writer.WriteLine();
         writer.WriteLine("Usage: adpdf <verb> [options]");
         writer.WriteLine();

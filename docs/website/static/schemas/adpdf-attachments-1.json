@@ -1,0 +1,342 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-attachments-1.json",
+  "title": "adpdf attachments --json, version 1",
+  "description": "What 'adpdf attachments --json' writes: for list, the files a document carries; for extract, the files written out and the ones skipped; for add and remove, the files edited, the save's numbers and its PdfOperationReport. Nothing in it depends on the time, the machine or the files' paths. Members may be added within version 1, none removed or given another meaning, so a reader ignores what it does not know.",
+  "type": "object",
+  "required": [
+    "$schema",
+    "action",
+    "diagnostics"
+  ],
+  "properties": {
+    "$schema": {
+      "const": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-attachments-1.json"
+    },
+    "action": {
+      "enum": [
+        "list",
+        "extract",
+        "add",
+        "remove"
+      ]
+    },
+    "attachments": {
+      "description": "list: every file, numbered. add: the files attached, as the document lists them before the save, without a size. remove: the files removed, as the document listed them.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/attachment"
+      }
+    },
+    "files": {
+      "description": "extract: the files written, in the order named.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "number",
+          "fileName",
+          "writtenAs",
+          "bytes"
+        ],
+        "properties": {
+          "number": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "fileName": {
+            "description": "The name the document gives the file.",
+            "type": "string"
+          },
+          "writtenAs": {
+            "description": "The name it was written under in the directory: the last segment of its name, made safe and unique.",
+            "type": "string",
+            "minLength": 1
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "skipped": {
+      "description": "extract: the files named that the document does not embed.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "number",
+          "fileName",
+          "reason"
+        ],
+        "properties": {
+          "number": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "notEmbedded"
+            ]
+          }
+        }
+      }
+    },
+    "count": {
+      "description": "add, remove: the document's file count before the edit and in the file written.",
+      "type": "object",
+      "required": [
+        "before",
+        "after"
+      ],
+      "properties": {
+        "before": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "after": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "mode": {
+      "description": "PdfSaveResult.Mode.",
+      "enum": [
+        "fullRewrite",
+        "incremental"
+      ]
+    },
+    "version": {
+      "description": "PdfSaveResult.Version: the version the file written declares.",
+      "type": "string",
+      "pattern": "^[12]\\.[0-9]$"
+    },
+    "bytesWritten": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "report": {
+      "description": "PdfSaveResult.Report's entries, in their order.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "description": "A code of PdfOperationCodes: assembly. and a kebab-case name.",
+            "type": "string",
+            "pattern": "^assembly\\.[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "pageIndex": {
+            "description": "The page the entry concerns, counted from 0 in the document before the edit.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "object": {
+            "$ref": "#/$defs/objectId"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "diagnostics": {
+      "description": "list, extract: the reader's diagnostics, decoding the files included; add, remove: the save's.",
+      "$ref": "#/$defs/diagnostics"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "list"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "attachments"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "extract"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "files",
+          "skipped"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "enum": [
+              "add",
+              "remove"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "attachments",
+          "count",
+          "mode",
+          "version",
+          "bytesWritten",
+          "report"
+        ]
+      }
+    }
+  ],
+  "$defs": {
+    "attachment": {
+      "type": "object",
+      "required": [
+        "level",
+        "fileName",
+        "associated",
+        "embedded"
+      ],
+      "properties": {
+        "number": {
+          "description": "The file's number, counted from 1 in the order the document lists its files, as extract and remove take it.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "level": {
+          "description": "PdfAttachment.Level.",
+          "enum": [
+            "document",
+            "page",
+            "annotation"
+          ]
+        },
+        "pageIndex": {
+          "description": "The page that holds the file, counted from 0.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "annotation": {
+          "description": "The annotation the file is associated with, or the FileAttachment annotation that holds it.",
+          "$ref": "#/$defs/objectId"
+        },
+        "key": {
+          "description": "The file's key in the document's /EmbeddedFiles name tree.",
+          "type": "string"
+        },
+        "fileName": {
+          "description": "The file's name as the document gives it (/UF over /F), which may be a path.",
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "mimeType": {
+          "type": "string"
+        },
+        "size": {
+          "description": "The size the document records, in bytes.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "creationDate": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "modificationDate": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "checkSum": {
+          "description": "The MD5 the document records, in lowercase hexadecimal.",
+          "type": "string",
+          "pattern": "^([0-9a-f]{2})+$"
+        },
+        "associated": {
+          "description": "Whether an /AF array lists the file.",
+          "type": "boolean"
+        },
+        "relationship": {
+          "description": "Its /AFRelationship, such as Source, Data or Alternative.",
+          "type": "string",
+          "minLength": 1
+        },
+        "embedded": {
+          "description": "Whether the document embeds the file's bytes, which extract can write out.",
+          "type": "boolean"
+        }
+      }
+    },
+    "objectId": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "number",
+        "generation"
+      ],
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "diagnostics": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "severity",
+          "code",
+          "message"
+        ],
+        "properties": {
+          "severity": {
+            "enum": [
+              "information",
+              "repair",
+              "warning",
+              "conformanceLoss"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "position": {
+            "description": "The byte offset in the file the diagnostic concerns.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

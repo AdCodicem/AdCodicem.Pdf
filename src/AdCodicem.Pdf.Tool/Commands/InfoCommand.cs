@@ -102,10 +102,7 @@ internal sealed class InfoCommand(IDocumentOpener opener) : IToolCommand
 
         writer.WriteLine($"{"Reader:",-16}{(summary.Repaired ? "repaired on opening" : "read as written")}, {summary.Diagnostics.Count} diagnostics");
 
-        foreach (var diagnostic in summary.Diagnostics)
-        {
-            writer.WriteLine($"  {diagnostic.Severity.ToCamelCase(),-17}{diagnostic.Code}  {diagnostic.Message.Printable()}");
-        }
+        writer.WriteDiagnosticLines(summary.Diagnostics);
     }
 
     private static void WriteJson(Utf8JsonWriter writer, DocumentSummary summary)
