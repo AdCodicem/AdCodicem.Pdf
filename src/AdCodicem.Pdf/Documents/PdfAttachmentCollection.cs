@@ -46,6 +46,7 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
 
     private List<PdfAttachment>? _listed;
     private Dictionary<PdfAttachment, Place>? _places;
+    private HashSet<PdfObjectId>? _annotated;
     private int _version = -1;
 
     internal PdfAttachmentCollection(PdfDocument document) => _document = document;
@@ -246,6 +247,7 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
         listing.Walk();
         _listed = listing.Attachments;
         _places = listing.Places;
+        _annotated = listing.Annotations;
         _version = _document.ChangeVersion;
         return _listed;
     }
@@ -586,36 +588,14 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
         }
     }
 
-    /// <summary>Tells whether a page's <c>/Annots</c> lists object <paramref name="annotation"/>.</summary>
+    /// <summary>
+    /// Tells whether a page's <c>/Annots</c> lists object <paramref name="annotation"/>, as the listing walks them: each array of
+    /// its own once, at the first page that names it.
+    /// </summary>
     private bool Annotated(PdfObjectId annotation)
     {
-        if (_document.GetObject(annotation) is not PdfDictionary)
-        {
-            return false;
-        }
-
-        // An array of annotations that is an object of its own is looked through once, however many pages name it.
-        var walked = new HashSet<PdfObjectId>();
-
-        foreach (var (page, _) in Pages())
-        {
-            var raw = page.Dictionary.GetRaw(Annots);
-
-            if ((raw is PdfReference held && !walked.Add(held.Target())) || raw.AsArray() is not { } annotations)
-            {
-                continue;
-            }
-
-            for (var i = 0; i < annotations.Count; i++)
-            {
-                if (annotations[i] is PdfReference reference && reference.Target() == annotation)
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
+        _ = List();
+        return _annotated!.Contains(annotation);
     }
 
     /// <summary>
@@ -720,8 +700,8 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
         /// <summary>The arrays of files or annotations that are objects of their own, each walked once, at its first holder.</summary>
         private readonly HashSet<PdfObjectId> _arrays = [];
 
-        /// <summary>The annotations of their own, each listed once, at the first page that lists it.</summary>
-        private readonly HashSet<PdfObjectId> _annotations = [];
+        /// <summary>The annotations of their own the pages list, each walked once, at the first page that lists it.</summary>
+        public HashSet<PdfObjectId> Annotations { get; } = [];
 
         public List<PdfAttachment> Attachments { get; } = [];
 
@@ -800,7 +780,7 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
                 // An annotation of its own is known by the object its chain of references ends at, and listed once.
                 var annotationId = annotations[i] is PdfReference reference ? reference.Target() : (PdfObjectId?)null;
 
-                if (annotationId is { } own && !_annotations.Add(own))
+                if (annotationId is { } own && !Annotations.Add(own))
                 {
                     continue;
                 }

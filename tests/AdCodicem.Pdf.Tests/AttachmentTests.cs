@@ -509,12 +509,14 @@ public sealed class AttachmentTests
     public void Files_added_and_copied_out_before_a_save_keep_their_own_sizes_and_checksums()
     {
         using var document = Open(Catalog, Pages, Page);
-        _ = document.Attachments.Add(Spec("a.txt", "four"));
-        _ = document.Attachments.Add(Spec("b.txt", "twelve bytes"));
-        _ = document.Attachments.Add((PdfPageIndex)0, Spec("c.txt", "seven b"));
+        var opened = 0;
+        _ = document.Attachments.Add(Counted("a.txt", "four"));
+        _ = document.Attachments.Add(Counted("b.txt", "twelve bytes"));
+        _ = document.Attachments.Add((PdfPageIndex)0, Counted("c.txt", "seven b"));
 
         using var output = new MemoryStream();
         _ = document.Pages.Extract(output, [(PdfPageIndex)0], cancellationToken: TestContext.Current.CancellationToken);
+        opened.Should().Be(3, "the copy reads each file once, as it writes it");
 
         using var extracted = new PdfReader().Open(output.ToArray(), cancellationToken: TestContext.Current.CancellationToken);
         var files = extracted.Attachments.ToList();
@@ -524,6 +526,12 @@ public sealed class AttachmentTests
         {
             file.CheckSum.ToArray().Should().Equal(MD5.HashData(Read(file)), "each file's parameters are its own");
         }
+
+        PdfAttachmentSpec Counted(string name, string text) => new(name, () =>
+        {
+            opened++;
+            return new MemoryStream(Encoding.UTF8.GetBytes(text));
+        });
     }
 
     [Fact]
@@ -816,6 +824,8 @@ public sealed class AttachmentTests
         mismatch.Should().ContainSingle().Which.Should().Be(PdfDiagnosticCode.FilterChecksumMismatch);
         Inflated(compressed.AsSpan(0, compressed.Length - 2).ToArray(), out var cut).Should().Equal(bytes, "the checksum's first bytes agree");
         cut.Should().BeEmpty();
+        Inflated([.. compressed, (byte)'\r', (byte)'\n'], out var trailing).Should().Equal(bytes, "what follows the checksum is no data");
+        trailing.Should().BeEmpty();
         Inflated(truncated, out var lost).Length.Should().BeLessThan(bytes.Length);
         lost.Should().ContainSingle().Which.Should().Be(PdfDiagnosticCode.FilterFailed);
         Inflated(corrupt, out var failed).Length.Should().BeLessThan(bytes.Length);
@@ -826,9 +836,16 @@ public sealed class AttachmentTests
     [InlineData("/Filter /ASCIIHexDecode", "68656C6C6F>")]
     [InlineData("/Filter [/FlateDecode] /DecodeParms << /Predictor 1 >>", null)]
     [InlineData("/Filter [/FlateDecode /FlateDecode]", null)]
+    [InlineData("/Filter /FlateDecode /DecodeParms << /Predictor 12 /Columns 5 >>", null)]
     public void Data_of_other_filters_is_decoded_whole(string filter, string? data)
     {
         var content = data is null ? Compress("hello"u8.ToArray()) : Encoding.ASCII.GetBytes(data);
+
+        if (filter.Contains("/Predictor 12", StringComparison.Ordinal))
+        {
+            // One row of five bytes, its PNG filter None.
+            content = Compress([0, .. "hello"u8]);
+        }
 
         if (filter.EndsWith("/FlateDecode /FlateDecode]", StringComparison.Ordinal))
         {
