@@ -20,16 +20,20 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
     public static CatalogMerge[] Table(AssemblySettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
+        var layers = new OptionalContentMerge();
+        var intents = new OutputIntentsMerge();
         return
         [
             new ExtensionsMerge(),
             new AcroFormMerge(settings),
-            new OptionalContentMerge(),
-            new OutputIntentsMerge(),
+            layers,
+            intents,
             new ViewerPreferencesMerge(),
             new DocumentActionsMerge(),
+            new ThreadsMerge(),
             new PermsMerge(),
             new RequirementsMerge(),
+            new MetadataMerge(intents, layers),
             new RemainingKeysMerge(),
         ];
     }
@@ -95,6 +99,11 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
         foreach (var merge in merges)
         {
             merge.Write(output);
+        }
+
+        foreach (var merge in merges)
+        {
+            merge.Finish(output);
         }
 
         if (output.Names.Count > 0)

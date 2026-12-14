@@ -70,8 +70,9 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     public static readonly PdfOperationCode FieldRemoved = Known(PdfOperationCodes.FieldRemoved);
 
     /// <summary>
-    /// An article thread had beads on a page removed: they are cut out of the thread's ring of beads, and a thread left with
-    /// none is removed from the catalog's <c>/Threads</c>. One entry for each thread.
+    /// An article thread had beads on a page removed, or on a page a copy or a merge left out: they are cut out of the
+    /// thread's ring of beads, and a thread left with none is removed from the catalog's <c>/Threads</c>. One entry for each
+    /// thread.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode ThreadShortened = Known(PdfOperationCodes.ThreadShortened);
@@ -161,6 +162,20 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode DocumentActionDropped = Known(PdfOperationCodes.DocumentActionDropped);
+
+    /// <summary>
+    /// The PDF/A or the PDF/UA claim of the base's metadata does not hold for the output, and was removed from it: a part
+    /// claims another part or level of the standard, or none, or its metadata does not parse; the output intents conflict,
+    /// or two parts' name two profiles (PDF/A); the merged layers break a rule on optional content that every part kept — a
+    /// default configuration with no name (PDF/A-2 and later, PDF/UA), one name for two parts' configurations, or an order
+    /// that lists the layers of some parts only (PDF/A-2 and later); a part, or the output, carries no logical structure
+    /// where the claim asks for one (PDF/A level <c>a</c>, PDF/UA); or the version written is not the one the standard's
+    /// part is based on. Where the base's packet does not parse, so that its claim can neither be checked nor taken out,
+    /// the metadata is left out. One entry for each claim removed, naming it, its reason and the part that broke it, if one
+    /// did.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode ConformanceClaimRemoved = Known(PdfOperationCodes.ConformanceClaimRemoved);
 
     /// <summary>Accepts segments separated by periods, each lowercase letters and digits joined by single hyphens.</summary>
     /// <param name="value">The code as written.</param>
