@@ -1,0 +1,133 @@
+using AdCodicem.Pdf.Objects;
+
+namespace AdCodicem.Pdf.Documents;
+
+/// <summary>
+/// Writes a document's page labels back in its change set once an edit has moved its pages (M06, slice 5): the ranges a
+/// <see cref="PageLabelBuilder"/> compressed, as the catalog's <c>/PageLabels</c>.
+/// </summary>
+/// <remarks>
+/// Labels for no page — every page removed, or a tree with no key within the pages — remove the catalog's key. Otherwise the
+/// tree's root is written in the catalog itself, so that an edit adds no object as long as the root holds every range and
+/// no long prefix is shared; the tree's other objects — nodes past <see cref="NumberTree.LeafSize"/> ranges, and the long
+/// prefixes several ranges share — take the numbers the objects an earlier edit added held, then new ones, and those an
+/// earlier edit added that the tree needs no more are removed, so that edits made one after another leave no object no tree
+/// reaches. The objects the file held stay where they are: an incremental update keeps the bytes it does not change, and a
+/// full rewrite writes only what the catalog reaches.
+/// </remarks>
+internal static class PageLabelEditor
+{
+    /// <summary>
+    /// Determines whether the catalog of <paramref name="document"/> can take labels: a dictionary of its own, which the
+    /// trailer's <c>/Root</c> leads to through references, as the document's catalog is read.
+    /// </summary>
+    public static bool CanWrite(PdfDocument document) => CatalogId(document) is not null;
+
+    /// <summary>Writes the labels <paramref name="builder"/> was given as <paramref name="document"/>'s.</summary>
+    /// <remarks>
+    /// The caller checked <see cref="CanWrite"/> before changing anything. A catalog gone since — a page tree that listed it as
+    /// a page, the edit removing it — leaves nothing to label.
+    /// </remarks>
+    public static void Write(PdfDocument document, PageLabelBuilder builder)
+    {
+        if (CatalogId(document) is not { } catalogId)
+        {
+            return;
+        }
+
+        var catalog = (PdfDictionary)document.GetObject(catalogId)!;
+        var reusable = Added(document, catalog.GetRaw(PageLabelReader.PageLabels));
+        var changed = catalog.Clone();
+
+        if (builder.Count == 0)
+        {
+            _ = changed.Remove(PageLabelReader.PageLabels);
+        }
+        else
+        {
+            changed.Set(PageLabelReader.PageLabels, PageLabelBuilder.Tree(builder.ToLabels().Ranges, new Sink(document, reusable)));
+        }
+
+        while (reusable.TryDequeue(out var left))
+        {
+            document.RemoveObject(left);
+        }
+
+        document.SetObject(catalogId, changed);
+    }
+
+    private static PdfObjectId? CatalogId(PdfDocument document) =>
+        document.Trailer.GetRaw(PdfName.Root) is PdfReference root && root.Target() is var id && document.GetObject(id) is PdfDictionary
+            ? id
+            : null;
+
+    /// <summary>
+    /// Gives the objects below a tree's root, written directly, that the change set holds as objects it added — nodes, and
+    /// prefixes several ranges share: only what an earlier edit wrote is followed — the kids and entries written directly in
+    /// the root and in the nodes it added —, so that the work follows that tree, never what the file holds.
+    /// </summary>
+    private static Queue<PdfObjectId> Added(PdfDocument document, PdfObject? root)
+    {
+        var added = new Queue<PdfObjectId>();
+
+        if (root is not PdfDictionary top || document.Changes is not { } changes)
+        {
+            return added;
+        }
+
+        var visited = new HashSet<int>(IO.SeededComparer.Instance);
+        var pending = new Stack<PdfDictionary>();
+        pending.Push(top);
+
+        while (pending.TryPop(out var node))
+        {
+            if (node.GetRaw(NumberTree.Nums) is PdfArray pairs)
+            {
+                for (var at = 1; at < pairs.Count; at += 2)
+                {
+                    if (pairs[at] is PdfDictionary label && IsAdded(label.GetRaw(PageLabelBuilder.P), out var prefix))
+                    {
+                        added.Enqueue(prefix);
+                    }
+                }
+            }
+
+            if (node.GetRaw(PdfName.Kids) is PdfArray kids)
+            {
+                foreach (var kid in kids)
+                {
+                    if (IsAdded(kid, out var id) && document.GetObject(id) is PdfDictionary child)
+                    {
+                        added.Enqueue(id);
+                        pending.Push(child);
+                    }
+                }
+            }
+        }
+
+        return added;
+
+        // Only an object an edit added, which nothing but the tree it wrote refers to, and once.
+        bool IsAdded(PdfObject? value, out PdfObjectId id)
+        {
+            id = value is PdfReference reference ? reference.Id : default;
+            return value is PdfReference && visited.Add(id.Number) && changes.TryGet(id.Number, out var change) &&
+                change.Kind == PdfChangeKind.Added && change.Id == id;
+        }
+    }
+
+    /// <summary>Places each node in a number an earlier edit's tree held, then in a new one.</summary>
+    private sealed class Sink(PdfDocument document, Queue<PdfObjectId> reusable) : NumberTree.ISink
+    {
+        public PdfReference Add(PdfObject value)
+        {
+            if (reusable.TryDequeue(out var id))
+            {
+                document.SetObject(id, value);
+                return document.ReferenceTo(id);
+            }
+
+            return document.AddObject(value);
+        }
+    }
+}
