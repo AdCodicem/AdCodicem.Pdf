@@ -375,8 +375,7 @@ public class StructureMergeTests
             Paragraph(merged, 1).GetRaw(PdfName.Get("ID")).AsText().Should().Be("h1_2", "two elements of the first part hold it");
             Paragraph(merged, 2).GetRaw(PdfName.Get("ID")).AsText().Should().Be("h1_3");
             var headers = Paragraph(merged, 2).GetDictionary(PdfName.Get("A"))!.GetArray(PdfName.Get("Headers"))!;
-            headers[0].AsText().Should().Be("h1_3", "the part's own h1 is renamed");
-            headers[1].AsText().Should().Be("other");
+            headers.Select(header => header.AsText()).Should().Equal(["h1_3"], "the part's own h1 is renamed, and no element of it holds the other");
             var tree = Root(merged).GetDictionary(PdfName.Get("IDTree"))!.GetArray(PdfName.Names)!;
             Enumerable.Range(0, tree.Count / 2).Select(i => tree[2 * i].AsText()).Should().Equal("h1", "h1_2", "h1_3");
         }
@@ -442,7 +441,33 @@ public class StructureMergeTests
             merged.Pages[(PdfPageIndex)1].Dictionary.ContainsKey(StructParents).Should().BeFalse();
         }
 
-        result.Report.Entries.Select(entry => (entry.Code, entry.Part)).Should().Equal((PdfOperationCode.StructureDropped, 0), (PdfOperationCode.StructureDropped, 1));
+        result.Report.Entries.Select(entry => (entry.Code, entry.Part)).Should().Equal(
+            (PdfOperationCode.StructureDropped, 0),
+            (PdfOperationCode.StructureDropped, 1),
+            (PdfOperationCode.CatalogEntryDropped, 1));
+        result.Report.Entries[2].Message.Should().Contain("/Lang", "the second part's language had no element left to carry it");
+    }
+
+    [Fact]
+    public void A_part_s_own_language_with_no_element_written_to_carry_it_is_reported_lost()
+    {
+        using var tagged = Tagged("en");
+        using var untagged = Open(
+            "<< /Type /Catalog /Pages 2 0 R /Lang (de) >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R >>");
+        using var empty = Open(
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 4 0 R /Lang (fr) >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /StructTreeRoot >>");
+        using var carried = Tagged("de-DE");
+        using var same = Tagged("EN");
+
+        var (result, merged) = Merge(PdfStructurePolicy.Nest, new(tagged, [0]), new(untagged, [0]), new(empty, [0]), new(carried, [0]), new(same, [0]));
+        merged.Dispose();
+
+        result.Report.Entries.Where(entry => entry.Code == PdfOperationCode.CatalogEntryDropped).Select(entry => entry.Part).Should().Equal(1, 2);
     }
 
     [Fact]
@@ -468,6 +493,133 @@ public class StructureMergeTests
         Ref(Top(extracted, 1).GetRaw(P)).Should().Be(RootId(extracted));
         result.Report.Entries.Should().ContainSingle().Which.Code.Should().Be(PdfOperationCode.StructureRepaired);
         result.Report.Entries[0].Message.Should().Contain("listed 5 kid(s)");
+    }
+
+    [Fact]
+    public void An_array_of_kids_met_again_gives_its_kids_once_under_the_element_that_names_it_first()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 4 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R /StructParents 0 >>",
+            "<< /Type /StructTreeRoot /K [5 0 R 7 0 R] >>",
+            "<< /Type /StructElem /S /Sect /K 6 0 R >>",
+            "[<< /S /P /K 6 0 R >> << /S /Span /Pg 3 0 R /K 0 >>]",
+            "<< /Type /StructElem /S /Div /K 6 0 R >>");
+
+        var output = new MemoryStream();
+        var result = document.Pages.Extract(output, [(PdfPageIndex)0]);
+        using var extracted = new PdfReader().Open(output.ToArray());
+
+        var section = Top(extracted);
+        var kids = section.GetArray(K)!;
+        kids.Count.Should().Be(2);
+        var paragraph = (PdfDictionary)kids.Resolved(0);
+        paragraph.ContainsKey(K).Should().BeFalse("the array that holds it is its parent's, met already");
+        Ref(paragraph.GetRaw(P)).Should().Be(((PdfReference)Root(extracted).GetArray(K)![0]).Id);
+        ((PdfDictionary)kids.Resolved(1)).GetRaw(K)!.AsInteger().Should().Be(0);
+        Top(extracted, 1).ContainsKey(K).Should().BeFalse("the section took the array's kids first");
+        result.Report.Entries.Should().ContainSingle().Which.Code.Should().Be(PdfOperationCode.StructureRepaired);
+        result.Report.Entries[0].Message.Should().Contain("listed 2 kid(s), or arrays of kids");
+    }
+
+    [Fact]
+    public void A_deep_chain_of_elements_written_in_arrays_of_kids_is_numbered_by_each_array()
+    {
+        const int depth = 20_000;
+        var builder = new TestPdfBuilder();
+        builder.WithObject(1, "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 4 0 R >>");
+        builder.WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>");
+        builder.WithObject(3, "<< /Type /Page /Parent 2 0 R /StructParents 0 >>");
+        builder.WithObject(4, "<< /Type /StructTreeRoot /K 5 0 R >>");
+
+        for (var i = 0; i < depth; i++)
+        {
+            var number = 5 + i;
+            builder.WithObject(number, i < depth - 1 ? $"[<< /S /Div /K {number + 1} 0 R >>]" : "[<< /S /P /Pg 3 0 R /K 0 >>]");
+        }
+
+        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
+
+        var output = new MemoryStream();
+        var result = document.Pages.Extract(output, [(PdfPageIndex)0]);
+
+        result.Report.Entries.Should().BeEmpty();
+        using var extracted = new PdfReader().Open(output.ToArray());
+        extracted.ObjectCount.Should().BeGreaterThan(depth);
+    }
+
+    [Fact]
+    public void An_Info_that_names_a_structure_element_names_the_one_written()
+    {
+        using var document = new PdfReader().Open(Builder(
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 4 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R /StructParents 0 >>",
+            "<< /Type /StructTreeRoot /K 5 0 R /ParentTree 7 0 R >>",
+            "<< /Type /StructElem /S /Document /P 4 0 R /K 6 0 R >>",
+            "<< /Type /StructElem /S /P /P 5 0 R /Pg 3 0 R /K 0 >>",
+            "<< /Nums [0 [6 0 R]] >>",
+            "<< /Title (t) /Element 6 0 R >>").BuildClassic(rootNumber: 1, trailerEntries: "/Info 8 0 R"));
+
+        var output = new MemoryStream();
+        var result = document.Pages.Extract(output, [(PdfPageIndex)0]);
+        using var extracted = new PdfReader().Open(output.ToArray());
+
+        var info = extracted.Trailer.GetDictionary(PdfName.Info)!;
+        Ref(info.GetRaw(PdfName.Get("Element"))).Should().Be(Ref(Top(extracted).GetRaw(K)));
+        result.Report.Entries.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Content_on_a_page_the_tree_no_longer_holds_is_pruned_and_that_page_never_copied()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 4 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R /StructParents 0 >>",
+            "<< /Type /StructTreeRoot /K 5 0 R >>",
+            "<< /Type /StructElem /S /Sect /K [6 0 R 7 0 R] >>",
+            "<< /Type /StructElem /S /P /Pg 3 0 R /K 0 >>",
+            "<< /Type /StructElem /S /P /Pg 8 0 R /K [<< /Type /MCR /Pg 8 0 R /MCID 0 >>] >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 5 5] >>");
+
+        var output = new MemoryStream();
+        var result = document.Pages.Extract(output, [(PdfPageIndex)0]);
+        using var extracted = new PdfReader().Open(output.ToArray());
+
+        Top(extracted).GetArray(K)!.Count.Should().Be(1);
+        Enumerable.Range(1, extracted.ObjectCount - 1)
+            .Count(number => extracted.GetObject(number) is PdfDictionary dictionary && dictionary.GetName(PdfName.Type) == PdfName.Page)
+            .Should().Be(1);
+        result.Report.Entries.Should().ContainSingle().Which.Message.Should().Contain("1 structure element(s) and 1 content item(s)");
+    }
+
+    [Fact]
+    public void A_header_no_element_of_the_part_that_lives_holds_is_left_out()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 4 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R 8 0 R] /Count 2 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R /StructParents 0 >>",
+            "<< /Type /StructTreeRoot /K 5 0 R >>",
+            "<< /Type /StructElem /S /Table /K [6 0 R 9 0 R 7 0 R] >>",
+            "<< /Type /StructElem /S /TH /ID (gone) /Pg 8 0 R /K 0 >>",
+            "<< /Type /StructElem /S /TD /Pg 3 0 R /K 0 /A << /O /Table /Headers [(gone) (kept) (none) 1] >> >>",
+            "<< /Type /Page /Parent 2 0 R /StructParents 1 >>",
+            "<< /Type /StructElem /S /TH /ID (kept) /Pg 3 0 R /K 1 >>");
+
+        var output = new MemoryStream();
+        var result = document.Pages.Extract(output, [(PdfPageIndex)0]);
+        using var extracted = new PdfReader().Open(output.ToArray());
+
+        var cell = (PdfDictionary)Top(extracted).GetArray(K)!.Resolved(1);
+        cell.GetName(S)!.Value.Should().Be("TD");
+        var headers = cell.GetDictionary(PdfName.Get("A"))!.GetArray(PdfName.Get("Headers"))!;
+        headers.Count.Should().Be(2);
+        headers[0].AsText().Should().Be("kept");
+        headers[1].AsInteger().Should().Be(1, "what names no identifier is no header the copy can bind elsewhere");
+        result.Report.Count(PdfOperationCode.StructurePruned).Should().Be(1);
     }
 
     [Fact]

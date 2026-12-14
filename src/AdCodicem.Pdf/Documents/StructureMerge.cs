@@ -24,7 +24,9 @@ namespace AdCodicem.Pdf.Documents;
 /// <para>
 /// <b>Language.</b> The output's <c>/Lang</c> is the base part's. A part whose language differs gives it to its <c>Part</c>
 /// element, or, under <see cref="PdfStructurePolicy.Keep"/>, to each of its top-level elements that names none: a part with
-/// none gives the empty string, which ISO 32000-1 (14.9.2.1) reads as an unknown language, rather than the base's.
+/// none gives the empty string, which ISO 32000-1 (14.9.2.1) reads as an unknown language, rather than the base's. A part
+/// whose language differs and none of whose elements is written — its structure dropped, absent or pruned whole — loses it,
+/// and the loss is reported (<see cref="PdfOperationCode.CatalogEntryDropped"/>).
 /// </para>
 /// <para>
 /// <b>Untagged parts.</b> In a volume where a part is tagged, an untagged part's content is outside the structure, the output
@@ -182,6 +184,22 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
             _lang = part.Copier.Carry(lang, part.Buffer);
         }
 
+        var carried = CollectStructure(part, output);
+
+        if (!source.IsBase && !carried && catalog.GetText(PdfName.Lang) is { } own && !string.Equals(own, Language, StringComparison.OrdinalIgnoreCase))
+        {
+            output.Report(
+                PdfOperationCode.CatalogEntryDropped,
+                "The catalog's /Lang is not carried: the document written takes the base part's, and no structure element of the part is written to carry the part's own.",
+                source.Reported);
+        }
+    }
+
+    /// <summary>Collects the part's structure, or reports why it has none; tells whether an element carries its language.</summary>
+    private bool CollectStructure(in CatalogPart part, CatalogOutput output)
+    {
+        var source = part.Source;
+        var catalog = source.Catalog;
         var tagged = Tagged(catalog);
 
         if (policy == PdfStructurePolicy.Drop && tagged)
@@ -191,7 +209,7 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
                 PdfOperationCode.StructureDropped,
                 "The part's logical structure — its structure tree, its marks and its pages' keys into the tree — was left out, as the policy asks.",
                 source.Reported);
-            return;
+            return false;
         }
 
         if (!tagged)
@@ -212,14 +230,16 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
                     source.Reported);
             }
 
-            return;
+            return false;
         }
 
         var marks = catalog.GetDictionary(PdfName.MarkInfo);
         _suspects |= marks.GetBoolean(Suspects, false);
         _userProperties |= marks.GetBoolean(UserProperties, false);
-        _current!.Collect();
+        var current = _current!;
         _current = null;
+        current.Collect();
+        return current.LanguageCarried;
     }
 
     /// <inheritdoc/>

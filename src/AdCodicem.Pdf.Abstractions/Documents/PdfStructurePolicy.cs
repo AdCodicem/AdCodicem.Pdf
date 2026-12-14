@@ -5,15 +5,16 @@ namespace AdCodicem.Pdf.Documents;
 /// structure goes in the structure tree written, or whether the structure is written at all.
 /// </summary>
 /// <remarks>
-/// Whatever the policy, a document of one part — pages extracted from one document — keeps its structure's shape: its
-/// top-level elements under the structure root, as its source has them, pruned of what lay only on pages left out.
+/// Under <see cref="Nest"/> and <see cref="Keep"/> alike, a document of one part — pages extracted from one document — keeps
+/// its structure's shape: its top-level elements under the structure root, as its source has them, pruned of what lay only
+/// on pages left out.
 /// </remarks>
 public enum PdfStructurePolicy
 {
     /// <summary>
     /// The structure root holds a <c>Document</c> element, and each tagged part's top-level elements go under a <c>Part</c>
-    /// element of their own, which carries the part's title and, where the part's language differs from the document's, its
-    /// <c>/Lang</c>.
+    /// element of their own, which carries the part's title where the assembly names one and, where the part's language
+    /// differs from the document's, its <c>/Lang</c>.
     /// </summary>
     Nest,
 

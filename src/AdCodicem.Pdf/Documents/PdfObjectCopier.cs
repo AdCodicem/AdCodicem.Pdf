@@ -162,9 +162,15 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     /// </summary>
     /// <remarks>
     /// A structure element is mapped so before a page is copied (M06, slice 9): a value that points at one — a structure
-    /// destination, a reference of another element — then never leads the copy up its <c>/P</c> into the tree.
+    /// destination, a reference of another element — then never leads the copy up its <c>/P</c> into the tree. An object
+    /// the copy gave a number already keeps it, and the copy writes it as it is: what the caller writes at
+    /// <paramref name="target"/> is then a second object, never a second write of one number.
     /// </remarks>
-    public void Premap(PdfObjectId source, PdfObjectId target) => _targets.Add(source, target);
+    public void Premap(PdfObjectId source, PdfObjectId target) => _ = _targets.TryAdd(source, target);
+
+    /// <summary>Throws when the operation was canceled: a walk of the source's objects outside the copy checks so too.</summary>
+    /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
+    public void Check() => _monitor.Monitor.Check();
 
     /// <summary>Gives the page of the output that page <paramref name="source"/> of the source is copied as, if it is.</summary>
     public bool TryGetPage(PdfObjectId source, out PdfObjectId target) => _pages.TryGetValue(source, out target);

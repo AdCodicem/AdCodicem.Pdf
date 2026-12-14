@@ -121,9 +121,11 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
 
     /// <summary>
     /// A part's structure tree listed, as an element's kid, an element met already — under another parent, or above
-    /// itself — or what is neither an element nor content: each is left out, an element written once, under the parent that
-    /// lists it first as the walk goes down — each element's kids taken before any of them is entered. An element all of
-    /// whose kids are left out is kept as one with none. One entry for each part, counting them.
+    /// itself — or what is neither an element nor content, or gave an element, as its kids, an array that is an object of
+    /// its own another element lists already: each is left out, an element written once, under the parent that lists it
+    /// first as the walk goes down — each element's kids taken before any of them is entered —, an array's kids under the
+    /// element that names it first. An element all of whose kids are left out is kept as one with none. One entry for each
+    /// part, counting them.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode StructureRepaired = Known(PdfOperationCodes.StructureRepaired);
