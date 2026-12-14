@@ -30,8 +30,8 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 ## 2026-12-13 — M06 slice 8, first step: name trees read and written ([#887])
 
 - **Done.** `NameTreeReader` reads a name tree (ISO 32000-1, 7.9.6) into its pairs in the tree's order — kids before a
-  node's own pairs, an explicit stack, each indirect node once by number and each direct one by identity, `/Limits` never
-  trusted —, leaving out a pair whose key is no string, a dangling key and a key met again, each counted in
+  node's own pairs, an explicit stack, each indirect object — a node, an array of kids or names, a link of a chain — entered
+  once by number, never by identity, which the reader's cache does not keep, `/Limits` never trusted —, leaving out a pair whose key is no string, a dangling key and a key met again, each counted in
   `NameTreeFaults`. `NameTreeWriter` writes one balanced from pairs sorted by bytes: 32 pairs a leaf and 32 kids a node,
   `/Limits` on all but the root, into a `PdfWriter` or through a callback that adds each node to a document's changes.
 - **Why first.** Slices 4 (named destinations) and 8 (embedded files) both merge name trees, in parallel threads: the

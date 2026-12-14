@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.IO;
@@ -54,6 +55,77 @@ public class NameTreeTests
 
         Keys(pairs).Should().Equal("a");
         faults.Should().Be(new NameTreeFaults(2, 0, 0));
+    }
+
+    [Fact]
+    public void A_cycle_through_more_objects_than_the_reader_keeps_ends()
+    {
+        // Each object is an array of one direct node whose kids are the next object; the last names the first again. The
+        // reader's cache keeps 8,192 objects: a walk that knew a direct node by its identity would meet new ones forever.
+        const int Length = 9_000;
+        var bodies = new string[3 + Length];
+        bodies[0] = "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Kids 4 0 R >> >> >>";
+        bodies[1] = "<< /Type /Pages /Kids [] /Count 0 >>";
+        bodies[2] = "null";
+
+        for (var i = 0; i < Length; i++)
+        {
+            var next = 4 + ((i + 1) % Length);
+            bodies[3 + i] = string.Create(CultureInfo.InvariantCulture, $"[<< /Kids {next} 0 R /Names [(k{i:D5}) 1] >>]");
+        }
+
+        using var document = Open(bodies);
+
+        var pairs = NameTreeReader.Read(document, Tree(document), out var faults);
+
+        pairs.Should().HaveCount(Length);
+        faults.Nodes.Should().Be(1, "the array that closes the cycle is met again");
+    }
+
+    [Fact]
+    public void An_array_of_kids_or_names_many_nodes_share_is_walked_once()
+    {
+        // 2,000 nodes each name object 4 as their kids, and object 4 lists them all; each also names object 5 as its pairs.
+        const int Count = 2_000;
+        var bodies = new List<string>
+        {
+            "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Kids 4 0 R >> >> >>",
+            "<< /Type /Pages /Kids [] /Count 0 >>",
+            "null",
+            "[" + string.Join(' ', Enumerable.Range(6, Count).Select(number => string.Create(CultureInfo.InvariantCulture, $"{number} 0 R"))) + "]",
+            "[" + string.Join(' ', Enumerable.Range(0, Count).Select(i => string.Create(CultureInfo.InvariantCulture, $"(n{i:D5}) 1"))) + "]",
+        };
+
+        for (var i = 0; i < Count; i++)
+        {
+            bodies.Add(i == 0 ? "<< /Names 5 0 R >>" : "<< /Kids 4 0 R /Names 5 0 R >>");
+        }
+
+        using var document = Open([.. bodies]);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        var pairs = NameTreeReader.Read(document, Tree(document), out var faults);
+
+        pairs.Should().HaveCount(Count, "the pairs of object 5, taken once");
+        faults.Nodes.Should().Be(2 * (Count - 1), "every node but the first meets both arrays again");
+        (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(Count * 4_000L, "each object is read once, never once a node");
+    }
+
+    [Fact]
+    public void A_node_reached_through_chains_of_references_is_read_once()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Kids [4 0 R 5 0 R 6 0 R] >> >> >>",
+            "<< /Type /Pages /Kids [] /Count 0 >>",
+            "null",
+            "6 0 R",
+            "6 0 R",
+            "<< /Names [(a) 1] >>");
+
+        var pairs = NameTreeReader.Read(document, Tree(document), out var faults);
+
+        Keys(pairs).Should().Equal("a");
+        faults.Nodes.Should().Be(2, "the second chain and the node named directly meet object 6 again");
     }
 
     [Fact]

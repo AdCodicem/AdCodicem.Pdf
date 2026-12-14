@@ -9,9 +9,12 @@ namespace AdCodicem.Pdf.Documents;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The walk is iterative, from an explicit stack, each node opened once: an indirect node by its number, a direct one — a root
-/// written in its holder, a kid a producer wrote directly where ISO 32000 asks for an indirect object — by its identity, so that
-/// a tree whose kids name an ancestor, or one node twice, ends. A direct node nests no deeper than the parser let it
+/// The walk is iterative, from an explicit stack, and enters each indirect object once, by its number: a node, an array of
+/// kids or of names that is an object of its own, each link of a chain of references. So a tree whose kids name an ancestor,
+/// one node or one array twice, ends, and its work follows the objects the file holds, never the times they are named. A
+/// direct node — a root written in its holder, a kid a producer wrote directly where ISO 32000 asks for an indirect object —
+/// is reached only through the one object that holds it, entered once; an object's identity is not used, since the reader's
+/// cache may let it go and read it again. A direct node nests no deeper than the parser let it
 /// (<see cref="PdfReaderLimits.MaxNestingDepth"/>). Each node's <c>/Kids</c> are walked before its <c>/Names</c>, in order;
 /// ISO 32000 gives a node one or the other, and a node that has both gives what each holds. <c>/Limits</c> is not read: a
 /// reader that trusts it skips what a wrong one hides.
@@ -44,7 +47,6 @@ internal static class NameTreeReader
         var pairs = new List<(PdfString Key, PdfObject Value)>();
         var keys = new HashSet<string>(StringComparer.Ordinal);
         var numbers = new HashSet<PdfObjectId>();
-        var direct = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
         var pending = new Stack<(PdfObject? Node, PdfArray? Names)>();
         var nodes = 0;
         var skipped = 0;
@@ -68,38 +70,41 @@ internal static class NameTreeReader
             }
 
             // A node met again — a kid that names an ancestor, one node listed twice — gives nothing more.
-            if (raw is PdfReference reference && !numbers.Add(reference.Id))
+            if (!Enter(document, raw!, numbers, out var resolved))
             {
                 nodes++;
                 continue;
             }
 
-            var resolved = raw!.Resolve();
-
-            if (resolved is not PdfDictionary node || (raw is not PdfReference && !direct.Add(node)))
+            if (resolved is not PdfDictionary node)
             {
                 // A missing node, which resolves to null, holds no pair; any other value is no node.
                 nodes += resolved is PdfNull ? 0 : 1;
                 continue;
             }
 
+            var names = Array(document, node.GetRaw(PdfName.Names), numbers, ref nodes);
+
             // The kids, pushed last first, are walked in order, before the node's own pairs, which follow them on the stack.
-            if (node.GetRaw(PdfName.Kids).AsArray() is { } kids)
+            if (node.GetRaw(PdfName.Kids) is { } kidsRaw)
             {
-                if (node.GetRaw(PdfName.Names).AsArray() is { Count: > 0 } own)
+                if (Array(document, kidsRaw, numbers, ref nodes) is { } kids)
                 {
-                    pending.Push((null, own));
-                }
+                    if (names is { Count: > 0 })
+                    {
+                        pending.Push((null, names));
+                    }
 
-                for (var at = kids.Count - 1; at >= 0; at--)
-                {
-                    pending.Push((kids[at], null));
-                }
+                    for (var at = kids.Count - 1; at >= 0; at--)
+                    {
+                        pending.Push((kids[at], null));
+                    }
 
-                continue;
+                    continue;
+                }
             }
 
-            if (node.GetRaw(PdfName.Names).AsArray() is { } names)
+            if (names is not null)
             {
                 Take(names, pairs, keys, ref skipped, ref repeated);
             }
@@ -133,6 +138,52 @@ internal static class NameTreeReader
         }
 
         skipped += names.Count - at;
+    }
+
+    /// <summary>
+    /// The array <paramref name="raw"/> gives — written there, or an object of its own entered once —, null where it gives
+    /// none; one met again is counted among the nodes, and gives nothing.
+    /// </summary>
+    private static PdfArray? Array(PdfDocument document, PdfObject? raw, HashSet<PdfObjectId> numbers, ref int nodes)
+    {
+        if (raw is null)
+        {
+            return null;
+        }
+
+        if (!Enter(document, raw, numbers, out var resolved))
+        {
+            nodes++;
+            return null;
+        }
+
+        return resolved as PdfArray;
+    }
+
+    /// <summary>
+    /// Follows <paramref name="raw"/> to the value it names, each object of the chain entered once and no more than
+    /// <see cref="PdfReference.MaxChainLength"/> of them: false where one was entered already, null past the last.
+    /// </summary>
+    private static bool Enter(PdfDocument document, PdfObject raw, HashSet<PdfObjectId> numbers, out PdfObject resolved)
+    {
+        resolved = raw;
+
+        for (var link = 0; link < PdfReference.MaxChainLength && resolved is PdfReference reference; link++)
+        {
+            if (!numbers.Add(reference.Id))
+            {
+                return false;
+            }
+
+            resolved = document.GetObject(reference.Id);
+        }
+
+        if (resolved is PdfReference)
+        {
+            resolved = PdfNull.Instance;
+        }
+
+        return true;
     }
 
 }
