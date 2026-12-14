@@ -38,7 +38,7 @@ public class SignedPartTests
         widget.GetDictionary(PdfName.Get("AP")).Should().NotBeNull("the appearance is kept");
         SignatureDictionaries(extracted).Should().Be(0);
         var entry = result.Report.Entries.Single(entry => entry.Code == PdfOperationCode.SignatureNotCarried);
-        entry.Message.Should().Be("The signature field 4 0 R (Signature1) held an approval signature: the field is carried without it.");
+        entry.Message.Should().Be("The signature field 4 0 R (Signature1) held an approval signature, which the copy leaves out.");
         entry.ObjectId.Should().Be(new PdfObjectId(4));
         entry.Part.Should().BeNull();
     }
@@ -110,7 +110,7 @@ public class SignedPartTests
         using var written = new PdfReader().Open(output.ToArray());
 
         Annotation(written, 0, 0).ContainsKey(V).Should().BeFalse();
-        result.Report.Entries.Single(entry => entry.Code == PdfOperationCode.SignatureNotCarried).Message.Should().Be("The signature field 4 0 R (Signature1) held an approval signature not signed yet: the field is carried without it.");
+        result.Report.Entries.Single(entry => entry.Code == PdfOperationCode.SignatureNotCarried).Message.Should().Be("The signature field 4 0 R (Signature1) held an approval signature not signed yet, which the copy leaves out.");
     }
 
     [Fact]
@@ -145,7 +145,7 @@ public class SignedPartTests
         SignatureDictionaries(extracted).Should().Be(0);
         result.Report.Entries.Select(entry => (entry.Code, entry.Message)).Should().Equal(
             (PdfOperationCode.CertificationVoided, "The part was certified by the signature field 4 0 R: the certification does not survive the copy of its pages, as PdfCertifiedPartPolicy.Insist allowed."),
-            (PdfOperationCode.SignatureNotCarried, "The signature field 4 0 R (Signature1) held the certification: the field is carried without it."),
+            (PdfOperationCode.SignatureNotCarried, "The signature field 4 0 R (Signature1) held the certification, which the copy leaves out."),
             (PdfOperationCode.CatalogEntryDropped, "The catalog's /AcroForm is not carried by a copy of pages: it was left out."),
             (PdfOperationCode.CatalogEntryDropped, "The catalog's /Perms is not carried by a copy of pages: it was left out."));
         result.Report.Entries[0].ObjectId.Should().Be(new PdfObjectId(4));
@@ -190,18 +190,18 @@ public class SignedPartTests
         ((PdfDictionary)files.Resolved(0)).Get(PdfName.Get("UF")).Should().BeOfType<PdfString>().Which.ToText().Should().Be("own.xml");
         var specification = (PdfDictionary)files.Resolved(1);
         specification.GetName(PdfName.Get("AFRelationship")).Should().Be(PdfName.Get("Source"));
-        specification.Get(PdfName.Get("UF")).Should().BeOfType<PdfString>().Which.ToText().Should().Be("part-2.pdf");
-        specification.Get(PdfName.Get("F")).Should().BeOfType<PdfString>().Which.ToText().Should().Be("part-2.pdf");
+        specification.Get(PdfName.Get("UF")).Should().BeOfType<PdfString>().Which.ToText().Should().Be("part-1.pdf");
+        specification.Get(PdfName.Get("F")).Should().BeOfType<PdfString>().Which.ToText().Should().Be("part-1.pdf");
         var original = (PdfStream)specification.GetDictionary(EF)!.Get(PdfName.Get("F"))!;
         original.GetRawBytes().ToArray().Should().Equal(file, "the original is the file, byte for byte");
         original.Dictionary.GetName(PdfName.Subtype).Should().Be(PdfName.Get("application/pdf"));
         original.Dictionary.GetDictionary(PdfName.Get("Params"))!.GetInteger(PdfName.Get("Size")).Should().Be(file.Length);
         original.Dictionary.ContainsKey(PdfName.Get("Filter")).Should().BeFalse("the evidence is the exact bytes");
         var tree = written.Catalog!.GetDictionary(PdfName.Names)!.GetDictionary(PdfName.Get("EmbeddedFiles"))!.GetArray(PdfName.Names)!;
-        tree[0].Should().BeOfType<PdfString>().Which.ToText().Should().Be("part-2.pdf");
+        tree[0].Should().BeOfType<PdfString>().Which.ToText().Should().Be("part-1.pdf");
         ((PdfReference)tree[1]).Id.Should().Be(((PdfReference)files[1]).Id);
         result.Report.Entries.Single(entry => entry.Code == PdfOperationCode.SignatureNotCarried).Message.Should().Be(
-            "The signature field 4 0 R (Signature1) held an approval signature: the field is carried without it, and the part's original file, which the signature covers, is attached to page 1 as an associated file.");
+            "The signature field 4 0 R (Signature1) held an approval signature, which the copy leaves out; the part's original file, which the signature covers, is attached to page 1 as an associated file.");
         result.Report.Entries.Single(entry => entry.Code == PdfOperationCode.SignatureNotCarried).Part.Should().Be(1);
     }
 
@@ -269,7 +269,7 @@ public class SignedPartTests
 
         var result = document.Pages.Extract(new MemoryStream(), [(PdfPageIndex)0]);
 
-        result.Report.Entries.Single(entry => entry.Code == PdfOperationCode.SignatureNotCarried).Message.Should().Contain("held a document time stamp:");
+        result.Report.Entries.Single(entry => entry.Code == PdfOperationCode.SignatureNotCarried).Message.Should().Contain("held a document time stamp, which the copy leaves out");
     }
 
     [Fact]
@@ -392,7 +392,7 @@ public class SignedPartTests
         var result = document.Pages.Extract(new MemoryStream(), [(PdfPageIndex)0]);
 
         result.Report.Entries.Single(entry => entry.Code == PdfOperationCode.SignatureNotCarried).Message.Should().Be(
-            "The signature field 4 0 R held an approval signature: the field is carried without it.");
+            "The signature field 4 0 R held an approval signature, which the copy leaves out.");
     }
 
     [Fact]
@@ -408,7 +408,7 @@ public class SignedPartTests
         var result = document.Pages.Extract(new MemoryStream(), [(PdfPageIndex)0]);
 
         result.Report.Entries.Single(entry => entry.Code == PdfOperationCode.SignatureNotCarried).Message.Should().Be(
-            "The signature field 4 0 R (Signature1) held a usage-rights signature: the field is carried without it.");
+            "The signature field 4 0 R (Signature1) held a usage-rights signature, which the copy leaves out.");
     }
 
     [Fact]
@@ -501,6 +501,41 @@ public class SignedPartTests
         {
             copy.Should().NotThrow("a range that is no pairs of integers signs nothing: the values are placeholders");
         }
+    }
+
+    [Fact]
+    public void A_field_tree_a_guard_cut_while_it_was_read_refuses_the_copy()
+    {
+        // Six fields lie in turn in two object streams of 17 MB each, which the reader cannot keep together: the walk decodes
+        // each stream again for every other field, past a guard of one pass, which reads the last fields as null. A field read
+        // as null could have held a signature the copy would then carry.
+        var file = new HandWrittenFile(version: "1.5");
+        var catalog = file.Object(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [11 0 R 12 0 R 13 0 R 14 0 R 15 0 R 16 0 R] >> >>");
+        var tree = file.Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>");
+        var page = file.Object(3, "<< /Type /Page /Parent 2 0 R >>");
+        var odd = file.PaddedObjectStream(21, [(11, "<< /FT /Sig /T (a) >>"), (13, "<< /FT /Sig /T (c) >>"), (15, "<< /FT /Sig /T (e) >>")], 17 * 1024 * 1024);
+        var even = file.PaddedObjectStream(22, [(12, "<< /FT /Sig /T (b) >>"), (14, "<< /FT /Sig /T (d) >>"), (16, "<< /FT /Sig /T (f) >>")], 17 * 1024 * 1024);
+        file.CompressedCrossReferenceStream(
+            23,
+            24,
+            number => number switch
+            {
+                1 => (1, catalog, 0),
+                2 => (1, tree, 0),
+                3 => (1, page, 0),
+                21 => (1, odd, 0),
+                22 => (1, even, 0),
+                11 or 13 or 15 => (2, 21, (number - 11) / 2),
+                12 or 14 or 16 => (2, 22, (number - 12) / 2),
+                _ => (0, 0, 0),
+            },
+            "/Root 1 0 R");
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 0, Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } })
+            .Open(file.Bytes);
+        var output = new MemoryStream();
+
+        FluentActions.Invoking(() => document.Pages.Extract(output, [(PdfPageIndex)0])).Should().Throw<PdfLimitExceededException>();
+        output.Length.Should().Be(0);
     }
 
     private static AssemblySettings Settings(PdfSignedPartPolicy signed, PdfCertifiedPartPolicy certified = PdfCertifiedPartPolicy.Refuse) =>

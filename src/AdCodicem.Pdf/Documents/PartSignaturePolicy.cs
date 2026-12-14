@@ -167,8 +167,8 @@ internal sealed class PartSignaturePolicy
             var message = !field.Removed
                 ? $"{what}, written direct in a field itself written direct, which ISO 32000 forbids: the copy could not leave it out, and it covers none of the bytes written."
                 : attached && field.Signed
-                    ? string.Create(CultureInfo.InvariantCulture, $"{what}: the field is carried without it, and the part's original file, which the signature covers, is attached to page {firstPage} as an associated file.")
-                    : $"{what}: the field is carried without it.";
+                    ? string.Create(CultureInfo.InvariantCulture, $"{what}, which the copy leaves out; the part's original file, which the signature covers, is attached to page {firstPage} as an associated file.")
+                    : $"{what}, which the copy leaves out.";
             output.Report(PdfOperationCode.SignatureNotCarried, message, reported, id: field.Object);
         }
     }
@@ -300,7 +300,7 @@ internal sealed class PartSignaturePolicy
     private static string NameOf(PdfFileSource source, int index) =>
         source.FilePath is { } path && Path.GetFileName(path) is { Length: > 0 } name
             ? name
-            : string.Create(CultureInfo.InvariantCulture, $"part-{index + 1}.pdf");
+            : string.Create(CultureInfo.InvariantCulture, $"part-{index}.pdf");
 
     /// <summary>The bytes of <paramref name="name"/> as a file specification string: each character outside printable ASCII an underscore.</summary>
     private static byte[] Ascii(string name)

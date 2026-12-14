@@ -16,7 +16,8 @@ public class SignedPartRefereeTests(PythonRefereeContainer referee, RefereeOutpu
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
         var volume = SignedVolume.Write(output, "signed-volume-carried.pdf");
 
-        // The fields are carried without their values, so pyHanko finds no signature to validate — none it could call valid.
+        // pyHanko reads the signatures the form's fields hold, and finds none to validate, none it could call valid; pdfsig,
+        // which reads the widgets of the pages too, finds each of them unsigned (AttachedOriginalRefereeTests).
         (await _pyHanko.IntegrityAsync(volume)).Should().BeEmpty();
     }
 

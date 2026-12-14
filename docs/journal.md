@@ -29,7 +29,7 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   the twice-signed Acrobat file, the Legilux B-LTA with its time stamp, DocuSign — and finds no signature in the
   merged volume; `pdfdetach` takes each original out byte for byte, `pdfsig` finds every field unsigned.
 - **Left.** A signature value written direct in a field itself written direct cannot be left out; it is reported as
-  left in ([#925]).
+  left in ([#925]); a signed widget the form does not reach keeps its value ([#928]), M06 debt found by the review.
 
 ## 2026-12-14 — The timing collection in a job of its own ([#914])
 
@@ -4971,6 +4971,7 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#886]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/886
 [#889]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/889
 [#925]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/925
+[#928]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/928
 [#887]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/887
 [#890]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/890
 [#897]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/897

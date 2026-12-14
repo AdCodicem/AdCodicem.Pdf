@@ -59,7 +59,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     until slice 8's tree takes it. `Pages.Extract` refuses a certified document unless `AllowInvalidatingSignatures`.
     `/DSS` and `/Legal` are dropped and reported, a portfolio's cover carried and its members counted. A later part's
     version need raises the output's, the part named in the report. pyHanko validates every attached original as intact
-    and finds no signature in the merged volume; `pdfdetach` takes each original out byte for byte.
+    and finds no signature in the merged volume; `pdfdetach` takes each original out byte for byte. Its debt is [#928]
+    (a signed widget the form does not reach keeps its value) and [#925], under M07.
   - **Slice 12, the command-line tool** ([#891]), in progress. Merged ([#894]): `AdCodicem.Pdf.Tool` installs `adpdf`
     with `info`, `validate` and `repair`, `--json` against the published schemas `adpdf-info-1.json` and
     `adpdf-repair-1.json`, and the exit-code table, 7 added for an output not written. Its own argument parser, measured:
@@ -2244,6 +2245,8 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#886]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/886
 [#887]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/887
 [#889]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/889
+[#925]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/925
+[#928]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/928
 [#890]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/890
 [#906]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/906
 [#914]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/914

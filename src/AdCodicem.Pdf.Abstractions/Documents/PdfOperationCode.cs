@@ -98,10 +98,10 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
 
     /// <summary>
     /// A signature field of a part held a value — an approval signature, a document time stamp, or a certification the caller
-    /// insisted on copying —: the field is carried with its widget and appearance, and its value, the signature dictionary, is
-    /// left out, since it covered the bytes of a file the document written is not. One entry for each signature field,
-    /// naming the field; the message says what the signature was for, and where the part's original file was attached under
-    /// <see cref="PdfSignedPartPolicy.AttachOriginal"/>.
+    /// insisted on copying —: the value, the signature dictionary, is left out of the copy, since it covered the bytes of a
+    /// file the document written is not; a page copied that holds the field's widget carries the field and its appearance
+    /// without it. One entry for each signature field of the part, naming the field; the message says what the signature was
+    /// for, and where the part's original file was attached under <see cref="PdfSignedPartPolicy.AttachOriginal"/>.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode SignatureNotCarried = Known(PdfOperationCodes.SignatureNotCarried);
