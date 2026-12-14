@@ -120,6 +120,15 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
     /// <summary>The token given to the stream's asynchronous writes.</summary>
     private readonly CancellationToken _cancellationToken;
 
+    /// <summary>The page tree written fresh after the pages were edited, or null where the document's is written as it is.</summary>
+    private readonly BalancedPageTree? _tree;
+
+    /// <summary>The pages <see cref="_tree"/> holds, by the number written: their index in the document.</summary>
+    private readonly Dictionary<PdfObjectId, int> _treePages = [];
+
+    /// <summary>The nodes of the document's tree that <see cref="_tree"/> replaces: a reference to one names nothing.</summary>
+    private readonly HashSet<PdfObjectId> _replacedNodes = [];
+
     private int _dangling;
     private PdfObjectId _firstDangling;
 
@@ -145,6 +154,50 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
         {
             writer.ContinueArray(reattachment.Kids, reattachment.Attached);
         }
+
+        _tree = PlanTree();
+    }
+
+    /// <summary>
+    /// Reserves a fresh balanced tree (M06, *Catalog structures*) when a page was moved, removed or added through the document's
+    /// pages, mapping each page to its number in it, the root node to its root, and every other node to nothing; null,
+    /// and the tree written as it is, when nothing moved, when the repair attaches pages again, or when the tree is not one
+    /// a fresh one can stand for page for page: cut, or irregular — naming a kid that is no page, or one page twice.
+    /// </summary>
+    private BalancedPageTree? PlanTree()
+    {
+        if (_changes is not { PagesMoved: true } || _reattachment is not null || _document.Catalog?.GetRaw(PdfName.Pages) is not PdfReference root)
+        {
+            return null;
+        }
+
+        var list = _document.Pages.Listed();
+
+        // A regular tree lists each kid once, as a page of its own number: one a fresh tree stands for page for page.
+        if (list.Count == 0 || list.Cut || !list.Regular)
+        {
+            return null;
+        }
+
+        var tree = BalancedPageTree.Reserve(_writer, list.Count);
+
+        for (var i = 0; i < list.NodeCount; i++)
+        {
+            _ = _replacedNodes.Add(list.NodeAt(i).Id);
+        }
+
+        _ = _replacedNodes.Remove(root.Id);
+        _numbers.Add(root.Id, tree.Root);
+
+        for (var i = 0; i < list.Count; i++)
+        {
+            var target = tree.Page(i);
+            _numbers.Add(list[i].Id, target);
+            _treePages.Add(target, i);
+            _pending.Add(new Pending(target, list[i].Id, null));
+        }
+
+        return tree;
     }
 
     /// <summary>
@@ -412,6 +465,13 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
     {
         var id = reference.Id;
 
+        if (ReferenceEquals(reference.Source, PdfObjectCopier.Written.Instance))
+        {
+            // A reference the save built to an object it writes itself: a node of the fresh tree.
+            mapped = id;
+            return true;
+        }
+
         if (ReferenceEquals(reference, _packetReference))
         {
             if (_packetId == default)
@@ -448,6 +508,12 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
         if (_numbers.TryGetValue(id, out mapped))
         {
             return true;
+        }
+
+        if (_replacedNodes.Contains(id))
+        {
+            // A node of the tree written fresh: the file written has no counterpart to it.
+            return false;
         }
 
         if (_nothing.Contains(id))
@@ -619,6 +685,16 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
             _held.Clear();
         }
 
+        if (_tree is { } tree)
+        {
+            // The nodes of the fresh tree, each a unit of the writing too.
+            foreach (var _ in tree.Nodes(_writer, _objectStreams))
+            {
+                _reader.Monitor.Advance(_written++);
+                await Flush().ConfigureAwait(false);
+            }
+        }
+
         _reader.Monitor.End(_written);
     }
 
@@ -643,6 +719,13 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
         {
             // A page of the tree, or an array of content streams one names, written without its references to nothing (#859).
             value = leftOut.Written(value);
+        }
+
+        if (direct is null && _treePages.TryGetValue(id, out var index) && value is PdfDictionary page)
+        {
+            // A page of the fresh tree, under its node, with what it inherited from the nodes it leaves made its own.
+            var values = _document.Pages[(PdfPageIndex)index].Values;
+            value = PdfObjectCopier.Flattened(page, values, PdfObjectCopier.Own(_tree!.ParentOf(index)), copy: false);
         }
 
         if (value is PdfNull && direct is null && !IsDefined(source))
@@ -845,6 +928,12 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
         var written = new HashSet<int>(SeededComparer.Instance);
 
         foreach (var (id, _) in _numbers)
+        {
+            _ = written.Add(id.Number);
+        }
+
+        // The nodes a fresh tree replaced were written in its nodes.
+        foreach (var id in _replacedNodes)
         {
             _ = written.Add(id.Number);
         }

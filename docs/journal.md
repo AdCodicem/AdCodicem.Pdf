@@ -7,6 +7,19 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-13 — A full rewrite after page edits writes a balanced tree ([#903])
+
+- **Done.** `DocumentRewriter` reserves a `BalancedPageTree` when the change set says a page was moved, removed or
+  added (`PdfChangeSet.PagesMoved`, set by `RemoveAt`, `Move` and `InsertBlank`): each page is written under its new
+  node with what it inherited made its own (`PdfObjectCopier.Flattened`, shared with the copy of pages), the catalog's
+  `/Pages` names the fresh root, and a reference to any other node of the old tree names nothing. The old nodes are not
+  counted as objects dropped.
+- **Kept as it is.** A rotation alone, a tree the walk found cut or irregular (a kid that is no page, a page listed
+  twice), and a tree a repair attaches orphaned pages to keep their shape; the incremental update is unchanged.
+- **Held.** `PageEditTests` (a chain of 50 nodes edited and rewritten into 7 nodes of at most 32 under the root, the
+  inherited box and rotation kept, a reference to a node written as nothing, no object reported dropped; a rotation
+  keeps the shape; a tree left irregular keeps it), and `PageEditRefereeTests`, which now judges the fresh tree.
+
 ## 2026-12-14 — The slowest memory walks sampled less often ([#915])
 
 - **Asked.** The maintainer's second step: the slowest budget tests made lighter where a measurement allows.
