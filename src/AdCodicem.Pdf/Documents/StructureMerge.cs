@@ -239,6 +239,9 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
         var current = _current!;
         _current = null;
         current.Collect();
+
+        // The parent tree's entries are taken: a key a later merge's copy met would point at none.
+        part.Copier.UseStructureKeys(NoKeys.Instance);
         return current.LanguageCarried;
     }
 
@@ -407,10 +410,10 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
     /// <summary>Places the nodes of the parent tree as objects of the output.</summary>
     private sealed class Sink(PdfWriter writer, bool objectStreams) : NumberTree.ISink
     {
-        public PdfReference Add(PdfDictionary node)
+        public PdfReference Add(PdfObject value)
         {
             var id = writer.Reserve();
-            writer.WriteObject(id, node, BalancedPageTree.OwnNumbers.Instance, objectStreams);
+            writer.WriteObject(id, value, BalancedPageTree.OwnNumbers.Instance, objectStreams);
             return PdfObjectCopier.Own(id);
         }
     }

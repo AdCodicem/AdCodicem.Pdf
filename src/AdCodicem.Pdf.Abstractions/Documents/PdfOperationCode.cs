@@ -124,8 +124,9 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// itself — or what is neither an element nor content, or gave an element, as its kids, an array that is an object of
     /// its own another element lists already: each is left out, an element written once, under the parent that lists it
     /// first as the walk goes down — each element's kids taken before any of them is entered —, an array's kids under the
-    /// element that names it first. An element all of whose kids are left out is kept as one with none. One entry for each
-    /// part, counting them.
+    /// element that names it first. An element all of whose kids are left out is kept as one with none. An element that held
+    /// an identifier (<c>/ID</c>) an earlier element of the part holds loses it, as an identifier names one element (ISO
+    /// 32000-1, 14.7.2). One entry for each part, counting both.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode StructureRepaired = Known(PdfOperationCodes.StructureRepaired);
@@ -148,9 +149,9 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     public static readonly PdfOperationCode StructureClassRenamed = Known(PdfOperationCodes.StructureClassRenamed);
 
     /// <summary>
-    /// A structure element's identifier (<c>/ID</c>) was held already, by an earlier part's element or an earlier element
-    /// of its part: it is renamed with the smallest free suffix <c>_2</c>, <c>_3</c>…, in the ID tree and, for an earlier
-    /// part's, in the <c>/Headers</c> of the part's table cells. The message names both.
+    /// A structure element's identifier (<c>/ID</c>) was held already by an earlier part's element: it is renamed with the
+    /// smallest free suffix <c>_2</c>, <c>_3</c>…, in the ID tree and in the <c>/Headers</c> of the part's table cells. One
+    /// entry for each identifier; the message names both, each cut at 64 characters.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode StructureIdRenamed = Known(PdfOperationCodes.StructureIdRenamed);

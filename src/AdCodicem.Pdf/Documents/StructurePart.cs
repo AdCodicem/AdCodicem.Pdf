@@ -27,8 +27,12 @@ namespace AdCodicem.Pdf.Documents;
 /// own once, under the element that names it first; an element written directly in another, or in such an array, is
 /// numbered by that object and its path there, which the parser's nesting depth bounds. The stacks are explicit, never
 /// recursion, and hold an indirect element by its number, read when it is entered, so that they follow the tree's depth and
-/// the widths along one path; each step checks the operation's cancellation. Renaming searches each name's suffixes from
-/// the last one it took, so that a part whose elements all carry one identifier costs one step an element.
+/// the widths along one path; each step checks the operation's cancellation. An array of kids met again is told by its
+/// number, unread. A value elements share as objects of their own — classes, attributes, headers, references, an
+/// identifier, an array of the parent tree — is read and rewritten once, and written once, so that neither the time nor the
+/// output grows with the elements that share it; a second element holding one identifier loses it rather than taking a
+/// copy. Renaming searches each name's suffixes from the last one it took, so that n collisions cost n tries; a message
+/// prints an identifier's first 64 characters.
 /// </para>
 /// </remarks>
 internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
@@ -55,7 +59,6 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
     private static readonly PdfName RoleMap = PdfName.Get("RoleMap");
     private static readonly PdfName S = PdfName.Get("S");
     private static readonly PdfName StructElem = PdfName.Get("StructElem");
-    private static readonly PdfName T = PdfName.Get("T");
     private static readonly PdfName Table = PdfName.Get("Table");
 
     /// <summary>
@@ -71,6 +74,9 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
         "Span", "Quote", "Note", "Reference", "BibEntry", "Code", "Link", "Annot", "Ruby", "RB", "RT", "RP", "Warichu", "WT",
         "WP", "Figure", "Formula", "Form",
     };
+
+    /// <summary>The most characters of an identifier a message prints.</summary>
+    private const int PrintedLength = 64;
 
     private readonly StructureMerge _merge;
     private readonly CatalogSource _source;
@@ -106,6 +112,17 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
 
     /// <summary>The elements, by holder and path, whose array of kids the first walk met under another element first.</summary>
     private readonly HashSet<(PdfObjectId Holder, string Path)> _refused = [];
+
+    /// <summary>What each object of the part an element names is written as, by what it is rewritten for (<see cref="Rewrite"/>).</summary>
+    private readonly Dictionary<PdfObjectId, PdfObject>[] _rewritten = [[], [], [], [], []];
+
+    /// <summary>The objects of the part an element names as its classes, or as its identifier, noted or given already.</summary>
+    private readonly HashSet<PdfObjectId> _notedClasses = [];
+    private readonly HashSet<PdfObjectId> _notedIdentifiers = [];
+    private readonly HashSet<PdfObjectId> _identifierObjects = [];
+
+    /// <summary>The array of the output each array of the part's parent tree that is an object of its own is written as.</summary>
+    private readonly Dictionary<PdfObjectId, PdfObjectId> _parentArrays = [];
     private readonly List<PdfObject> _scratch = [];
     private readonly Func<string, bool> _typeTaken;
     private readonly Func<string, bool> _classTaken;
@@ -118,6 +135,7 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
     private int _prunedElements;
     private int _prunedItems;
     private int _repaired;
+    private int _lostIdentifiers;
 
     /// <summary>Builds the copy of <paramref name="part"/>'s structure into <paramref name="merge"/>'s.</summary>
     public StructurePart(StructureMerge merge, in CatalogPart part, CatalogOutput output)
@@ -242,14 +260,20 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
     /// </summary>
     private (bool HasKids, bool Lives) PushKids(PdfDictionary element, in Frame frame, bool root, int index, HashSet<PdfObjectId> visited, HashSet<PdfObjectId> arrays, Stack<Pending> pending)
     {
-        var kids = Kids(element, out var container);
-
-        if (container != default && !arrays.Add(container))
+        // An array of kids another element names already, or this one above itself: the element has none. It is told by
+        // its number before it is read, as only arrays are noted.
+        if (element.GetRaw(K) is PdfReference { Id: var named } && arrays.Contains(named))
         {
-            // An array of kids another element lists already, or this one above itself: the element has none.
             _repaired++;
             _ = _refused.Add((frame.Holder, frame.Path));
             return (false, false);
+        }
+
+        var kids = Kids(element, out var container);
+
+        if (container != default)
+        {
+            _ = arrays.Add(container);
         }
 
         var start = pending.Count;
@@ -343,12 +367,20 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
             _ = _types.Add(type.Value);
         }
 
-        foreach (var name in ClassNames(element.GetRaw(C)))
+        // An object of classes, or an identifier object, that elements share is read once.
+        var classes = element.GetRaw(C);
+
+        if (classes is not PdfReference { Id: var classesId } || _notedClasses.Add(classesId))
         {
-            _ = _classes.Add(name.Value);
+            foreach (var name in ClassNames(classes))
+            {
+                _ = _classes.Add(name.Value);
+            }
         }
 
-        if (element.GetRaw(ID).AsString() is { } identifier)
+        var raw = element.GetRaw(ID);
+
+        if ((raw is not PdfReference { Id: var identifierId } || _notedIdentifiers.Add(identifierId)) && raw.AsString() is { } identifier)
         {
             var text = Encoding.Latin1.GetString(identifier.Bytes.Span);
 
@@ -662,11 +694,6 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
         element.Set(S, PartType);
         element.Set(P, PdfObjectCopier.Own(_merge.DocumentElement));
 
-        if (_source.Title is { } title)
-        {
-            element.Set(T, PdfString.FromText(title));
-        }
-
         if (_language is not null)
         {
             element.Set(PdfName.Lang, _language);
@@ -694,11 +721,13 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
         var kidsRaw = element.GetRaw(K);
         var kept = new PdfArray();
         var start = pending.Count;
-        var kids = Kids(element, out var container);
+        var container = default(PdfObjectId);
+        var kids = _scratch;
+        kids.Clear();
 
-        if (_refused.Contains((item.Holder, item.Path)))
+        if (!_refused.Contains((item.Holder, item.Path)))
         {
-            kids.Clear();
+            kids = Kids(element, out container);
         }
 
         for (var at = 0; at < kids.Count; at++)
@@ -751,30 +780,19 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
 
         if (_classRenames.Count > 0 && element.GetRaw(C) is { } classes)
         {
-            written.Set(C, RenameClasses(classes));
+            written.Set(C, Rewrite(classes, Rewriting.Classes));
         }
 
         Identify(written, element, item.Target);
 
         if (element.GetRaw(A) is { } attributes)
         {
-            written.Set(A, RenameHeaders(attributes));
+            written.Set(A, Rewrite(attributes, Rewriting.Attributes));
         }
 
-        if (element.GetRaw(Ref).AsArray() is { } references)
+        if (element.GetRaw(Ref) is { } references)
         {
-            // Other elements, by reference: those that live.
-            var living = new PdfArray(references.Count);
-
-            foreach (var reference in references)
-            {
-                if (reference is PdfReference { Id: var id } && _elements.TryGetValue(id, out var target))
-                {
-                    living.Add(PdfObjectCopier.Own(target));
-                }
-            }
-
-            written.Set(Ref, living);
+            written.Set(Ref, Rewrite(references, Rewriting.References));
         }
 
         if (language is not null && !element.ContainsKey(PdfName.Lang))
@@ -786,29 +804,35 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
         _copier.WriteAt(item.Target, written, _buffer);
     }
 
-    /// <summary>Gives the element its identifier, renamed where an earlier part, or an earlier element of the part, holds it.</summary>
+    /// <summary>
+    /// Gives the element its identifier, renamed where an earlier part holds it; an element that holds one an earlier element
+    /// of the part holds loses it, the identifier naming one element (ISO 32000-1, 14.7.2).
+    /// </summary>
     private void Identify(PdfDictionary written, PdfDictionary element, PdfObjectId target)
     {
-        if (element.GetRaw(ID).AsString() is not { } raw)
+        var raw = element.GetRaw(ID);
+
+        // An identifier object an earlier element holds is told by its number, never decoded again.
+        if (raw is PdfReference { Id: var id } && !_identifierObjects.Add(id))
+        {
+            LoseIdentifier(written);
+            return;
+        }
+
+        if (raw.AsString() is not { } text)
         {
             return;
         }
 
-        var identifier = Encoding.Latin1.GetString(raw.Bytes.Span);
+        var identifier = Encoding.Latin1.GetString(text.Bytes.Span);
         var renamed = _idRenames.TryGetValue(identifier, out var final);
         final ??= identifier;
 
-        if (_merge.Identifiers.ContainsKey(final))
+        if (!_merge.Identifiers.TryAdd(final, target))
         {
-            // Two elements of the part hold one identifier: the second takes one of its own.
-            var fresh = StructureMerge.Fresh(identifier, _merge.IdentifierSuffixes, _identifierTaken);
-            _ = _chosenIdentifiers.Add(fresh);
-            ReportIdentifier(identifier, fresh, "an earlier element of the part holds it");
-            final = fresh;
-            renamed = true;
+            LoseIdentifier(written);
+            return;
         }
-
-        _merge.Identifiers.Add(final, target);
 
         if (renamed)
         {
@@ -816,64 +840,146 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
         }
     }
 
-    /// <summary>Gives <c>/C</c> with each class the part renamed under its new name.</summary>
-    private PdfObject RenameClasses(PdfObject classes)
+    private void LoseIdentifier(PdfDictionary written)
     {
-        switch (classes.Resolved())
-        {
-            case PdfName name:
-                return _classRenames.TryGetValue(name.Value, out var renamed) ? PdfName.Get(renamed) : name;
-            case PdfArray array:
-                var written = new PdfArray(array.Count);
+        _ = written.Remove(ID);
+        _lostIdentifiers++;
+    }
 
-                foreach (var item in array)
-                {
-                    written.Add(item.Resolved() is PdfName each && _classRenames.TryGetValue(each.Value, out var renamedEach) ? PdfName.Get(renamedEach) : item);
-                }
+    /// <summary>What a value of an element is rewritten for.</summary>
+    private enum Rewriting
+    {
+        /// <summary><c>/C</c>: the classes the part renamed under their new names.</summary>
+        Classes,
 
-                return written;
-            default:
-                return classes;
-        }
+        /// <summary><c>/A</c>: an attribute object, or an array of them.</summary>
+        Attributes,
+
+        /// <summary>One attribute object: its table headers.</summary>
+        Attribute,
+
+        /// <summary>A table attribute's <c>/Headers</c>.</summary>
+        Headers,
+
+        /// <summary><c>/Ref</c>: the elements that live.</summary>
+        References,
     }
 
     /// <summary>
-    /// Gives <c>/A</c> with each table attribute object's <c>/Headers</c> naming the identifiers the part renamed under their
-    /// new names, and without those no element of the part that lives holds — which would otherwise name another part's
-    /// element, or none: an attribute object that changes is written directly in the element.
+    /// Gives <paramref name="raw"/>, a value of an element, as the part writes it. An object of its own is rewritten once,
+    /// whatever the number of elements that name it — written as an object of the output when it changes, carried as it is
+    /// otherwise —, so that elements sharing one value cost it once, in time and in bytes.
     /// </summary>
-    private PdfObject RenameHeaders(PdfObject attributes)
+    private PdfObject Rewrite(PdfObject raw, Rewriting kind)
     {
-        switch (attributes.Resolved())
+        if (raw is not PdfReference { Id: var id })
         {
-            case PdfDictionary dictionary:
-                return RenameHeaders(dictionary) ?? attributes;
+            return RewriteValue(raw, kind);
+        }
+
+        var done = _rewritten[(int)kind];
+
+        if (done.TryGetValue(id, out var result))
+        {
+            return result;
+        }
+
+        var value = _copier.Read(id);
+        var rewritten = RewriteValue(value, kind);
+        result = raw;
+
+        if (!ReferenceEquals(rewritten, value))
+        {
+            var target = _output.Writer.Reserve();
+            _copier.WriteAt(target, rewritten, _buffer);
+            result = PdfObjectCopier.Own(target);
+        }
+
+        done.Add(id, result);
+        return result;
+    }
+
+    /// <summary>Rewrites <paramref name="value"/>, read, for <paramref name="kind"/>: itself when nothing changes.</summary>
+    private PdfObject RewriteValue(PdfObject value, Rewriting kind) => kind switch
+    {
+        Rewriting.Classes => RenameClasses(value),
+        Rewriting.Attributes => value is PdfArray array ? RewriteItems(array, Rewriting.Attribute) : RenameHeaders(value),
+        Rewriting.Attribute => RenameHeaders(value),
+        Rewriting.Headers => value is PdfArray headers ? KeepHeaders(headers) : value,
+        _ => value is PdfArray references ? KeepLiving(references) : value,
+    };
+
+    /// <summary>Gives <c>/C</c> with each class the part renamed under its new name.</summary>
+    private PdfObject RenameClasses(PdfObject classes)
+    {
+        switch (classes)
+        {
+            case PdfName name:
+                return _classRenames.TryGetValue(name.Value, out var renamed) ? PdfName.Get(renamed) : name;
             case PdfArray array:
                 PdfArray? written = null;
 
                 for (var i = 0; i < array.Count; i++)
                 {
-                    if (array[i].Resolved() is PdfDictionary each && RenameHeaders(each) is { } renamed)
-                    {
-                        written ??= new PdfArray(array);
-                        written.Set(i, renamed);
-                    }
+                    var item = array[i];
+                    written = Changed(written, array, i, item.Resolved() is PdfName each && _classRenames.TryGetValue(each.Value, out var renamedEach) ? PdfName.Get(renamedEach) : item);
                 }
 
-                return written ?? attributes;
+                return written ?? array;
             default:
-                return attributes;
+                return classes;
         }
     }
 
-    private PdfDictionary? RenameHeaders(PdfDictionary attribute)
+    /// <summary>Rewrites each item of <paramref name="array"/> for <paramref name="kind"/>: the array itself when none changes.</summary>
+    private PdfArray RewriteItems(PdfArray array, Rewriting kind)
     {
-        if (attribute.GetName(O) != Table || attribute.GetArray(Headers) is not { } headers)
+        PdfArray? written = null;
+
+        for (var i = 0; i < array.Count; i++)
         {
-            return null;
+            written = Changed(written, array, i, Rewrite(array[i], kind));
         }
 
-        PdfArray? renamed = null;
+        return written ?? array;
+    }
+
+    /// <summary>
+    /// Gives a table attribute object with its <c>/Headers</c> rewritten (<see cref="KeepHeaders"/>): an attribute object that
+    /// changes is written directly where it stood.
+    /// </summary>
+    private PdfObject RenameHeaders(PdfObject value)
+    {
+        if (value is not PdfDictionary attribute || attribute.GetName(O) != Table || attribute.GetRaw(Headers) is not { } raw)
+        {
+            return value;
+        }
+
+        var headers = Rewrite(raw, Rewriting.Headers);
+
+        if (ReferenceEquals(headers, raw))
+        {
+            return attribute;
+        }
+
+        var written = new PdfDictionary(attribute.Count);
+
+        foreach (var (key, item) in attribute)
+        {
+            written.Set(key, item);
+        }
+
+        written.Set(Headers, headers);
+        return written;
+    }
+
+    /// <summary>
+    /// Gives <c>/Headers</c> with the identifiers the part renamed under their new names, and without those no element of the
+    /// part that lives holds — which would otherwise name another part's element, or none.
+    /// </summary>
+    private PdfArray KeepHeaders(PdfArray headers)
+    {
+        PdfArray? written = null;
 
         for (var i = 0; i < headers.Count; i++)
         {
@@ -888,35 +994,47 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
                     : null;
             }
 
-            if (renamed is null && !ReferenceEquals(header, item))
-            {
-                renamed = new PdfArray(headers.Count);
-
-                for (var j = 0; j < i; j++)
-                {
-                    renamed.Add(headers[j]);
-                }
-            }
-
-            if (renamed is not null && header is not null)
-            {
-                renamed.Add(header);
-            }
+            written = Changed(written, headers, i, header);
         }
 
-        if (renamed is null)
+        return written ?? headers;
+    }
+
+    /// <summary>Gives <c>/Ref</c> with the elements that live alone, which the copy writes as references to their numbers.</summary>
+    private PdfArray KeepLiving(PdfArray references)
+    {
+        PdfArray? written = null;
+
+        for (var i = 0; i < references.Count; i++)
         {
-            return null;
+            var item = references[i];
+            written = Changed(written, references, i, item is PdfReference { Id: var id } && _elements.ContainsKey(id) ? item : null);
         }
 
-        var written = new PdfDictionary(attribute.Count);
+        return written ?? references;
+    }
 
-        foreach (var (key, value) in attribute)
+    /// <summary>
+    /// Takes item <paramref name="at"/> of <paramref name="array"/> as <paramref name="replacement"/>, left out where null:
+    /// the array is copied at its first change, and the copy, if any, given back.
+    /// </summary>
+    private static PdfArray? Changed(PdfArray? written, PdfArray array, int at, PdfObject? replacement)
+    {
+        if (written is null && !ReferenceEquals(replacement, array[at]))
         {
-            written.Set(key, value);
+            written = new PdfArray(array.Count);
+
+            for (var i = 0; i < at; i++)
+            {
+                written.Add(array[i]);
+            }
         }
 
-        written.Set(Headers, renamed);
+        if (written is not null && replacement is not null)
+        {
+            written.Add(replacement);
+        }
+
         return written;
     }
 
@@ -1008,6 +1126,15 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
             return;
         }
 
+        _copier.Check();
+
+        // An array of elements that keys share, as annotations of one element may, is written once.
+        if (raw is PdfReference { Id: var shared } && _parentArrays.TryGetValue(shared, out var sharedArray))
+        {
+            entries.Add(new NumberTree.Entry(mapped, PdfObjectCopier.Own(sharedArray)));
+            return;
+        }
+
         var value = raw is PdfReference reference ? _copier.Read(reference.Id) : raw;
 
         if (value is PdfArray items)
@@ -1022,6 +1149,11 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
             var arrayId = _output.Writer.Reserve();
             _output.Writer.WriteObject(arrayId, array, BalancedPageTree.OwnNumbers.Instance, _output.ObjectStreams);
             entries.Add(new NumberTree.Entry(mapped, PdfObjectCopier.Own(arrayId)));
+
+            if (raw is PdfReference { Id: var source })
+            {
+                _parentArrays.Add(source, arrayId);
+            }
         }
         else if (raw is PdfReference { Id: var elementId } && _elements.TryGetValue(elementId, out var element))
         {
@@ -1060,14 +1192,15 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
                 _source.Reported);
         }
 
-        if (_repaired > 0)
+        if (_repaired > 0 || _lostIdentifiers > 0)
         {
-            _output.Report(
-                PdfOperationCode.StructureRepaired,
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"The part's structure tree listed {_repaired} kid(s), or arrays of kids, met already — under another parent, or above itself — or that were neither an element nor content: each was left out, an element written once, under the parent met first."),
-                _source.Reported);
+            var kids = _repaired == 0 ? string.Empty : string.Create(
+                CultureInfo.InvariantCulture,
+                $" It listed {_repaired} kid(s), or arrays of kids, met already — under another parent, or above itself — or that were neither an element nor content: each was left out, an element written once, under the parent met first.");
+            var identifiers = _lostIdentifiers == 0 ? string.Empty : string.Create(
+                CultureInfo.InvariantCulture,
+                $" {_lostIdentifiers} element(s) held an identifier an earlier element of the part holds: each lost it.");
+            _output.Report(PdfOperationCode.StructureRepaired, $"The part's structure tree was repaired.{kids}{identifiers}", _source.Reported);
         }
     }
 
@@ -1205,16 +1338,22 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
 
     private static string Renamed(string name, Dictionary<string, string> renames) => renames.GetValueOrDefault(name, name);
 
+    /// <summary>
+    /// Gives <paramref name="identifier"/> as a message prints it: its bytes outside printable ASCII as <c>#XX</c>, and no
+    /// more than <see cref="PrintedLength"/> of them, so that a report grows with the identifiers renamed, not their length.
+    /// </summary>
     private static string Printable(string identifier)
     {
-        var builder = new StringBuilder(identifier.Length);
+        var length = Math.Min(identifier.Length, PrintedLength);
+        var builder = new StringBuilder(length + 3);
 
-        foreach (var character in identifier)
+        for (var i = 0; i < length; i++)
         {
+            var character = identifier[i];
             _ = character is >= ' ' and <= '~' ? builder.Append(character) : builder.Append(CultureInfo.InvariantCulture, $"#{(int)character:X2}");
         }
 
-        return builder.ToString();
+        return identifier.Length > PrintedLength ? builder.Append("...").ToString() : builder.ToString();
     }
 
     private static IEnumerable<PdfName> ClassNames(PdfObject? classes)

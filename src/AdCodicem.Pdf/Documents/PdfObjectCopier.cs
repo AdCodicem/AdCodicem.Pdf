@@ -214,6 +214,9 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
         written.Set(PdfName.Parent, Own(parent));
         MapStructureKey(written, StructParents);
 
+        // A page is no content item, but one that says it is takes a key of the output's, never one another may hold.
+        MapStructureKey(written, StructParent);
+
         if (written.GetRaw(PdfName.Resources) is { } resources)
         {
             MapShared(resources);
