@@ -32,8 +32,10 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     each reported in `PdfSaveResult.Report`, a `PdfOperationReport` of `PdfOperationEntry` under `PdfOperationCodes`.
     The certified US Code refuses a rotation (`PdfSignatureInvalidationException`). Every committed document of three
     pages or more, edited and saved both ways, lists its pages as qpdf does (`PageEditRefereeTests`, run locally with
-    pikepdf: 82 of 82). A full rewrite keeps the tree's shape; the fresh balanced tree M06's design names, which slice
-    3's writer of copied pages builds, reaches the full rewrite in its own pull request ([#903]).
+    pikepdf: 82 of 82). A full rewrite after a page was moved, removed or added writes a fresh balanced tree (32 kids a
+    node, slice 3's `BalancedPageTree`), each page carrying what it inherited and every other node named by nothing
+    ([#903], in its pull request); a tree the walk found cut or irregular, or one a repair attaches pages to, keeps its
+    shape, and an incremental update writes only what changed.
   - **Slice 3** ([#882]) is done in its pull request: `PdfPageCollection.Extract` writes pages into a new document, and
     the internal `PageAssemblyWriter` merges pages of several documents, the assembly service's core (slice 11). Numbers
     are reserved ahead — catalog, a balanced tree of 32 kids a node, pages —; `PdfObjectCopier` copies each part's
@@ -49,11 +51,29 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   - **Slices 4 to 10** run side by side since 2026-12-13, each in its own thread, over one structure agreed between them
     ([#886]): `CatalogAssembly` builds the output's catalog from `CatalogMerge`s, one per family of keys of the table —
     every part analyzed before a page is copied, readied and collected around the copy of its pages, the catalog written
-    last —, and `PdfObjectCopier.Carry` gives a part's value as the output holds it. No merge is in the table yet: every
-    key but `/Pages` is still dropped and reported, a `/Names` dictionary key by key.
+    last —, and `PdfObjectCopier.Carry` gives a part's value as the output holds it. A key no merge carries is dropped
+    and reported, a `/Names` dictionary key by key.
+  - **Slice 7, the rest of the catalog** ([#886]), in progress. Merged into the table: layers (groups unioned and never
+    shared, `/D`'s `ON`, `OFF` and `Locked` unioned with `/BaseState /OFF` turned into `OFF`, each part's `/Order` under
+    its title, `/RBGroups`, `/AS` by event and category, `/Configs`), output intents (one per subtype, profiles compared
+    on their decoded bytes, `assembly.output-intent-conflict`), `/Extensions` (highest level per prefix), `/Perms` (usage
+    rights removed, `assembly.usage-rights-removed`; DocMDP left to slice 10), the base's `/AA`
+    (`assembly.document-action-dropped` for the others), viewer preferences, page mode and layout, `/Requirements`, and
+    every key no row names from the base. pdf.js joins the referees (`PdfJsRefereeContainer`, pinned with its lock), and
+    holds the layers' visibility; qpdf's JSON holds the extensions. Then `/Threads` (each article with the beads on pages
+    copied, in a ring of its own, `assembly.thread-shortened`) and the conformance-claim rule: the base's `/Metadata`,
+    its PDF/A and PDF/UA claims kept only when every part makes the same, the intents agree and name one profile, the
+    merged layers keep the rules on optional content every part kept, the parts and the output are tagged where the claim
+    asks for it and the version suits it, otherwise taken out of the packet and reported
+    (`assembly.conformance-claim-removed`); veraPDF upholds every claim kept on the corpus (`ConformanceClaimRefereeTests`).
+    Left for the slice: `/URI` (through slice 4's copy rewriters), the `/Names` trees no other slice owns (on [#918]'s
+    and [#919]'s seams), typed viewer preferences. Its debt: [#934] (a walk cut during a catalog merge's own reads).
+  - **Slice 8** ([#887]) in progress: the internal `NameTreeReader` (pairs in the tree's order, each indirect node or array once
+    by number, a key met again keeping its first value, what it left out counted) and `NameTreeWriter` (balanced, 32 pairs
+    or kids a node, `/Limits` on every node but the root, keys sorted by bytes), shared with slice 4's named destinations.
   - **Slice 9** ([#888]) is done in its pull request: `StructureMerge` carries `/StructTreeRoot`, `/MarkInfo` and `/Lang`.
-    Several parts give one `Document` element over a `Part` for each tagged part (`PdfStructurePolicy.Nest`, its title and
-    its language where it differs from the first part's), or over their top-level elements (`Keep`); one part keeps its
+    Several parts give one `Document` element over a `Part` for each tagged part (`PdfStructurePolicy.Nest`, with its language where it
+    differs from the first part's), or over their top-level elements (`Keep`); one part keeps its
     tree's shape; `Drop` leaves it out. The parent tree's keys are given anew in the order the copy meets them, a form
     XObject copied for two parts keyed in each; role map, class map and identifiers renamed where they collide (a standard
     type a part remaps too, in a volume), each reported; elements whose content lies only on pages left out pruned; an
@@ -75,6 +95,13 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   to 47 minutes where earlier nights took 7 to 26, and night 89 was canceled at the job's 60-minute bound: the Flate
   line-ending search (#799) makes a mutant three to four times dearer. The bound is kept; the three targets now run side
   by side, a class each, for some 35 minutes on night 89's share; the search's own fix is [#810] (M08).
+- **CI's unit tests** (2026-12-14, [#914]): `Build and unit tests` took 25 minutes, 15 of them the timing collection
+  run alone after the rest. The collection now runs in a job of its own, `timing`, beside it, selected by the trait
+  `Category=timing` and under the same coverage, which Codecov merges and waits for: `build` takes 9 minutes, `timing`
+  9.5, and `Integration tests`, some 12, is now the longest. Run alone, the collection first overran its 30 minutes: a
+  repair test left a million names interned, which every forced collection after it walked; they are taken out once the
+  test is done. The two slowest memory walks, of #312, sample every 256 reads instead of 16 ([#915]): what they keep
+  stays kept, so they find the same most live, and each still fails with its defense removed.
 - **Last milestone closed**: **M05 — Repair** (`docs/milestones/M05.md`), on 2026-12-12: its exit criteria ticked,
   the remote row on `Remote corpus` run 249, green on `main` at `f90d8b5` ([#876] merged), with all 242 remote documents, and every issue filed under the
   [M05 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/6) closed, 56 of 56. It opened on 2026-12-10
@@ -2239,7 +2266,12 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#903]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/903
 [#886]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/886
 [#887]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/887
+[#918]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/918
+[#919]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/919
+[#934]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/934
 [#890]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/890
 [#906]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/906
 [#888]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/888
 [#921]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/921
+[#914]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/914
+[#915]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/915

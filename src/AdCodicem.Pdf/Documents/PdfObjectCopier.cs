@@ -191,27 +191,7 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     /// <param name="buffer">The copy buffer.</param>
     public void WritePage(PdfObjectId target, PdfPage page, PdfObjectId parent, byte[] buffer)
     {
-        var source = page.Dictionary;
-        var written = new PdfDictionary(source.Count + 5);
-
-        foreach (var (key, value) in source)
-        {
-            // The tree's link is the output's; an article bead belongs to a thread, which the catalog holds.
-            if (key != PdfName.Parent && key != B)
-            {
-                written.Set(key, value);
-            }
-        }
-
-        // A leaf of the tree is a page, whatever the kid the reader took for one called itself.
-        written.Set(PdfName.Type, PdfName.Page);
-
-        var values = page.Values;
-        Inherit(written, PdfName.MediaBox, values.MediaBox ?? Letter());
-        Inherit(written, PdfName.CropBox, values.CropBox);
-        Inherit(written, PdfName.Rotate, values.Rotate);
-        Inherit(written, PdfName.Resources, values.Resources ?? new PdfDictionary(0));
-        written.Set(PdfName.Parent, Own(parent));
+        var written = Flattened(page.Dictionary, page.Values, Own(parent), copy: true);
         MapStructureKey(written, StructParents);
 
         // A page is no content item, but one that says it is takes a key of the output's, never one another may hold.
@@ -393,6 +373,25 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
         return dictionary is null
             || !dictionary.ContainsKey(StructParent) && !dictionary.ContainsKey(StructParents)
                && !(dictionary.GetRaw(PdfName.Type) is PdfName type && (type == Ocg || type == Ocmd));
+    }
+
+    /// <summary>
+    /// Gives the key of the color profile <paramref name="reference"/> names, on its decoded bytes alone
+    /// (<see cref="StructuralKeys.ProfileKeyOf"/>), with which a merge tells two parts' profiles equal before carrying either;
+    /// null where it has none, or names no object of the source.
+    /// </summary>
+    /// <exception cref="PdfLimitExceededException">A read was cut by a guard.</exception>
+    public ObjectKey? ProfileKeyOf(PdfReference reference) => OfSource(reference) ? _keys.ProfileKeyOf(reference.Id) : null;
+
+    /// <summary>
+    /// Gives the number in the output of the page <paramref name="reference"/> names, where that page is one this copier
+    /// copies; false otherwise, without counting the reference as one dropped, as <see cref="TryMap(PdfReference, out PdfObjectId)"/>
+    /// would.
+    /// </summary>
+    public bool TryMapPage(PdfReference reference, out PdfObjectId mapped)
+    {
+        mapped = default;
+        return OfSource(reference) && _pages.TryGetValue(reference.Id, out mapped);
     }
 
     /// <summary>
@@ -641,6 +640,37 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
         }
     }
 
+    /// <summary>
+    /// Gives page <paramref name="source"/> as it is written under the node <paramref name="parent"/> names: with what
+    /// <paramref name="values"/> say it inherited made its own. A copy into a new document also leaves out its article bead,
+    /// which belongs to a thread the catalog holds, calls it a page whatever the kid the reader took for one called itself,
+    /// and gives it the default box and empty resources it would otherwise lack.
+    /// </summary>
+    internal static PdfDictionary Flattened(PdfDictionary source, PdfPage.Inherited values, PdfReference parent, bool copy)
+    {
+        var written = new PdfDictionary(source.Count + 5);
+
+        foreach (var (key, value) in source)
+        {
+            if (key != PdfName.Parent && !(copy && key == B))
+            {
+                written.Set(key, value);
+            }
+        }
+
+        if (copy)
+        {
+            written.Set(PdfName.Type, PdfName.Page);
+        }
+
+        Inherit(written, PdfName.MediaBox, values.MediaBox ?? (copy ? Letter() : null));
+        Inherit(written, PdfName.CropBox, values.CropBox);
+        Inherit(written, PdfName.Rotate, values.Rotate);
+        Inherit(written, PdfName.Resources, values.Resources ?? (copy ? new PdfDictionary(0) : null));
+        written.Set(PdfName.Parent, parent);
+        return written;
+    }
+
     /// <summary>Gives <paramref name="page"/> the value <paramref name="inherited"/> where it has none of its own.</summary>
     private static void Inherit(PdfDictionary page, PdfName key, PdfObject? inherited)
     {
@@ -656,7 +686,7 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     private readonly record struct Item(PdfObjectId Target, PdfObjectId Source, PdfObject? Direct, bool Shared);
 
     /// <summary>The source of the references the copier builds to objects of the output itself.</summary>
-    private sealed class Written : IPdfObjectSource
+    internal sealed class Written : IPdfObjectSource
     {
         public static readonly Written Instance = new();
 

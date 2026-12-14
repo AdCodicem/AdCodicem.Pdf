@@ -32,6 +32,108 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   reached once. The size test of slice 3 drops the structure, which no part shares (about 32 KB a report).
 - **Debt.** [#921].
 
+## 2026-12-14 — M06 slice 7: articles and the conformance-claim rule ([#886])
+
+- **Articles.** `ThreadsMerge` walks each part's article ring from `/F` along `/N`, each bead once, and writes the beads
+  on pages copied in a ring of their own; an article that lost beads, or all of them, is reported
+  (`assembly.thread-shortened`). `PdfObjectCopier.TryMapPage` maps a page without counting a dropped reference.
+- **Claims.** `MetadataMerge` carries the base's `/Metadata`; its PDF/A and PDF/UA claims (`XmpPacket.Claims`) are kept
+  when every part makes the same; for PDF/A, when the intents neither conflict nor name two parts' profiles
+  (`OutputIntentsMerge.ProfilesDiffer`); when the merged layers keep the rules on optional content every part kept
+  (`OptionalContentMerge.PdfABreak`, `PdfUABreak`); for PDF/UA and level `a`, when every part and the output are tagged;
+  and when the version written suits them. Otherwise the claim's schema is cut out of the packet and reported
+  (`assembly.conformance-claim-removed`). A packet that does not decode whole or parse breaks the claim, or, the base's,
+  is left out where `PdfAClaim`'s scan (now reading `pdfuaid` too) finds a claim in it.
+- **A fifth phase.** `CatalogMerge.Finish` runs once every merge has written; `CatalogOutput.Version` gives the version.
+- **Memory.** A base packet that claims nothing is carried as it is; one that claims is decoded once, held with its
+  parse until `Finish`, and written unfiltered, as PDF/A asks: a packet's weight beside the heaviest page.
+- **Proof.** `ConformanceClaimMergeTests`, `ThreadsMergeTests`, `CorpusAssemblyTests` on the milestone's pairs;
+  `ConformanceClaimRefereeTests` puts every output to veraPDF, which, run locally from its installer, upholds each claim
+  kept (PDF/A-1b, 2b, 3b, 4). Until slice 9 carries the structure, a level `a` or PDF/UA claim is removed.
+- **Review.** The first round found claims kept where the merge breaks PDF/A's rules on the intents' profiles and on
+  optional content (major, fixed); the second found nothing blocking.
+- **Mutation** (ADR 53): eighteen mutants over the articles' and beads' checks, the page map, the packet's decode flags,
+  guard and parse checks: fourteen killed, tests added for references the caller wrote, a stream-length cut, cut filter
+  parameters, a hidden end, a checksum fault past the diagnostics' capacity. Two survivors were real: a warning past the
+  capacity went unseen (`Faulted` now counts those dropped); a walk cut could make the packet decode otherwise in
+  `Finish` than in `Analyze` (now decoded once; the walk cut is [#934]). Two are equivalent: `undecoded` dropped (each
+  path that sets it records a warning), the conformance loss dropped (no filter records one).
+- **PR A's coverage** completed: layer entries of the wrong kind, an intent with no identifier, a caller's profile.
+- **Next**: `/URI` through slice 4's rewriters, the `/Names` trees on [#918]'s and [#919]'s seams, typed viewer preferences.
+
+## 2026-12-14 — M06 slice 7: layers, output intents, extensions and the keys no other slice owns ([#886])
+
+- **Done.** Eight merges fill `CatalogAssembly.Table`: `ExtensionsMerge`, `OptionalContentMerge`, `OutputIntentsMerge`,
+  `ViewerPreferencesMerge`, `DocumentActionsMerge`, `PermsMerge`, `RequirementsMerge` and `RemainingKeysMerge`, last,
+  which owns every key no row of M06's catalog table names.
+- **Layers.** Groups are never shared, so two `Watermark` layers stay two; `/D` unions `ON`, `OFF` and `Locked`, and a
+  part whose `/BaseState` is `OFF` gives `OFF` every group it does not turn on, the output starting them on. Each part's
+  `/Order` goes under its title (`PageAssemblyWriter.Part.Title`) where the output has several parts.
+- **Output intents.** One per subtype, the base's first; a later one is left out silently when its profile's decoded
+  bytes are equal — `StructuralKeys.ProfileKeyOf`, since the corpus's sRGB profiles differ by a `/Range` their intents
+  never read —, or reported as a conflict. A profile left out is never carried.
+- **Extensions.** `PdfDeveloperExtensions.Combine` (renamed from `Union`, and `ToDictionary` to `ToCatalogEntry`: the
+  seeded-comparer scan reads those names as LINQ).
+- **Usage rights** are removed and reported once per part; DocMDP is left to slice 10's policy. `/AA`, viewer
+  preferences, page mode and layout are the base's.
+- **pdf.js** joins the referees: `pdfjs-dist` pinned with its lock, `npm ci` without scripts under Alpine's Node, one
+  script answering a JSON line per document for a whole list (`optional-content`, `pagelabels`), which slices 4 and 5
+  extend. `LayerMergeRefereeTests` holds the merged layers to what pdf.js showed of each part; `ExtensionMergeRefereeTests`
+  reads ADBE level 8 under 1.7 in qpdf's JSON.
+- **Mutation** (ADR 53): ten mutants over the profile key's bound, its three decode flags, guard and fallback, the
+  copier's source check and the groups' visited set, all killed; tests added for a profile at the bound, one a guard
+  stops, one a bound cuts short, one whose filter chain a bound ends, one that is no stream, a group listed twice.
+- **Next in the slice**: the conformance-claim rule (veraPDF), `/URI`, `/Threads`, the remaining `/Names` trees, typed
+  viewer preferences once their shape is decided.
+
+## 2026-12-13 — A full rewrite after page edits writes a balanced tree ([#903])
+
+- **Done.** `DocumentRewriter` reserves a `BalancedPageTree` when the change set says a page was moved, removed or
+  added (`PdfChangeSet.PagesMoved`, set by `RemoveAt`, `Move` and `InsertBlank`): each page is written under its new
+  node with what it inherited made its own (`PdfObjectCopier.Flattened`, shared with the copy of pages), the catalog's
+  `/Pages` names the fresh root, and a reference to any other node of the old tree names nothing. The old nodes are not
+  counted as objects dropped.
+- **Kept as it is.** A rotation alone, a tree the walk found cut or irregular (a kid that is no page, a page listed
+  twice), and a tree a repair attaches orphaned pages to keep their shape; the incremental update is unchanged.
+- **Held.** `PageEditTests` (a chain of 50 nodes edited and rewritten into 7 nodes of at most 32 under the root, the
+  inherited box and rotation kept, a reference to a node written as nothing, no object reported dropped; a rotation
+  keeps the shape; a tree left irregular keeps it), and `PageEditRefereeTests`, which now judges the fresh tree.
+
+## 2026-12-14 — The slowest memory walks sampled less often ([#915])
+
+- **Asked.** The maintainer's second step: the slowest budget tests made lighter where a measurement allows.
+- **Measured.** The two walks of #312 forced a full collection every 16 reads, 2,350 and 1,058 times, for 59 and 27
+  seconds on the `timing` job's last run. What they keep grows as they go and stays kept: sampled every 64 or 256
+  reads, each finds the most live one every 16 finds, within half a megabyte (11.5 to 11.8 MB, 16.5 to 18.7 MB).
+- **Mutants.** Each defense the two tests hold removed in turn — the dictionaries let go past the reader's cache, an
+  array kept to a chain of filters' steps, parameters kept to what a step reads —: at 256 reads, as at 16, its test
+  fails, holding 32, 31 and 29 MB against budgets of 16 and 20.
+- **Done.** Both sample every 256 reads. Locally, the class runs in 89 seconds instead of 144, the two walks in 16 and 7
+  instead of 35 and 14.5.
+- **Left out.** A sample that skips its collection when what the last one found plus what was allocated since stays
+  within the most found is exact, and spared 16 to 29 % of the collections at one sample every 16 reads; at 256 it
+  spares under 5 % of the class's, too little for the code it adds. The Arlington walk of 1,000 pages, now the class's
+  second slowest (13 seconds), samples every 4 reads; no mutant was run to space it, so it stays.
+
+## 2026-12-14 — The timing collection in a job of its own ([#914])
+
+- **Asked.** The maintainer asked why unit tests took so long, and chose a job of their own for the budget tests first,
+  then the slowest of them made lighter where a measurement allows ([#915]).
+- **Measured.** On `main` at `9eb5875`, `Build and unit tests` took 25 minutes, 20 of them the unit tests: the 19,481
+  tests outside the timing collection in 5.5 minutes, in parallel, then the collection's 125 alone for some 15.
+- **Done.** `TimingCollection` carries the trait `Category=timing`, which xUnit hands down to every test of the
+  collection; `build` leaves those tests out, and a job of its own, `timing`, runs them beside it, under the same
+  coverage. Codecov merges the two reports and waits for both (`after_n_builds: 2`). The job is in the gate; its bound,
+  30 minutes, is below the 45 the collection ran under.
+- **Found on the way.** Run alone, the collection overran its 30 minutes: `RepairHostileTests`' page of a million
+  entries left its keys interned, three million objects every forced collection after it walked, so that a walk
+  sampling memory every sixteen reads took seven minutes instead of one. Inside the suite the class had run after the
+  memory walks. Its keys are taken out once the test is done (`ForgottenNames`, #691). The job also enumerates a
+  theory's rows as it runs (`--pre-enumerate-theories off`): enumerated at discovery, the whole suite's 19,600 test
+  cases stayed live, and a full collection cost 15 ms instead of 5.
+- **Result.** `build` 9 minutes, `timing` 9.5 (its tests 7), on the pull request's last run; the longest job is now
+  `Integration tests`, some 12.
+
 ## 2026-12-13 — M06: the catalog of a merge, assembled by merges ([#886])
 
 - **Done.** The structure slices 4 to 10 carry their catalog keys through, agreed with their threads before any of them
@@ -51,6 +153,19 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Held.** `CatalogAssemblyTests`: the phases' order and what each part says; a value carried holds only references to
   the output (pages copied and not, missing objects, the catalog, nested arrays and dictionaries, a direct stream); the
   shared context writes an equal object once across parts; every key and `/Names` key no merge owns is reported.
+
+## 2026-12-13 — M06 slice 8, first step: name trees read and written ([#887])
+
+- **Done.** `NameTreeReader` reads a name tree (ISO 32000-1, 7.9.6) into its pairs in the tree's order — kids before a
+  node's own pairs, an explicit stack, each indirect object — a node, an array of kids or names, a link of a chain — entered
+  once by number, never by identity, which the reader's cache does not keep, `/Limits` never trusted —, leaving out a pair whose key is no string, a dangling key and a key met again, each counted in
+  `NameTreeFaults`. `NameTreeWriter` writes one balanced from pairs sorted by bytes: 32 pairs a leaf and 32 kids a node,
+  `/Limits` on all but the root, into a `PdfWriter` or through a callback that adds each node to a document's changes.
+- **Why first.** Slices 4 (named destinations) and 8 (embedded files) both merge name trees, in parallel threads: the
+  helpers land on their own so that neither writes its own.
+- **Held.** `NameTreeTests`: order across levels, a node with kids and names, cycles and repeated kids, direct and
+  missing kids, keys that are no strings, a repeated key, cancellation, and trees of 0 to 1,100 pairs written and read
+  back balanced and limited.
 
 ## 2026-12-13 — M06 slice 3: pages copied into a new document ([#882])
 
@@ -4958,3 +5073,8 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#904]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/904
 [#888]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/888
 [#921]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/921
+[#914]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/914
+[#915]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/915
+[#918]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/918
+[#919]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/919
+[#934]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/934

@@ -1,0 +1,10 @@
+{
+  "name": "adcodicem-pdfjs-referee",
+  "private": true,
+  "description": "pdf.js, pinned, as the integration tests' referee for what a viewer shows (docs/corpus.md, The referees).",
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "pdfjs-dist": "6.5.438"
+  }
+}

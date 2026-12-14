@@ -24,4 +24,8 @@ internal static class PdfOperationCodes
     internal const string StructureTypeRenamed = "assembly.structure-type-renamed";
     internal const string StructureClassRenamed = "assembly.structure-class-renamed";
     internal const string StructureIdRenamed = "assembly.structure-id-renamed";
+    internal const string OutputIntentConflict = "assembly.output-intent-conflict";
+    internal const string UsageRightsRemoved = "assembly.usage-rights-removed";
+    internal const string DocumentActionDropped = "assembly.document-action-dropped";
+    internal const string ConformanceClaimRemoved = "assembly.conformance-claim-removed";
 }

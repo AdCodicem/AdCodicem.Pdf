@@ -1,0 +1,98 @@
+// pdf.js as a referee: what a viewer built on it shows of a document (docs/corpus.md, The referees).
+//
+// node pdfjs_referee.mjs <command> <file>...
+//
+// Prints one JSON line per file, in the order given: {"file": ..., <the command's answer>}, or {"file": ..., "error": ...}
+// when pdf.js cannot open the file or answer, so one bad file does not hide the others' answers.
+//
+//   optional-content  the default configuration pdf.js applies: name, creator, each group in /OCGs order with its name
+//                     and whether it is visible, and the order the layers panel shows, groups named, labels kept
+//   pagelabels        doc.getPageLabels() as it returns it: one label per page, or null when the document has none
+import { readFile } from "node:fs/promises";
+import { getDocument, VerbosityLevel } from "pdfjs-dist/legacy/build/pdf.mjs";
+
+// pdf.js prints what it has to say through console.log: standard output carries the answers alone.
+console.log = (...values) => console.error(...values);
+
+const commands = {
+  "optional-content": optionalContent,
+  pagelabels: pageLabels,
+};
+
+async function optionalContent(document) {
+  const config = await document.getOptionalContentConfig();
+  const names = new Map();
+
+  for (const [id, group] of config) {
+    names.set(id, group.name);
+  }
+
+  // Names resolved once all are known: a radio-button set may name a group listed after the one that holds it.
+  const groups = [];
+
+  for (const [, group] of config) {
+    groups.push({
+      name: group.name,
+      visible: group.visible,
+      radio: group.rbGroups.map((members) => [...members].map((member) => names.get(member) ?? member)),
+    });
+  }
+
+  const order = config.getOrder();
+  return {
+    name: config.name,
+    creator: config.creator,
+    groups,
+    order: order === null ? null : named(order, names),
+  };
+}
+
+function named(order, names) {
+  return order.map((entry) => {
+    if (Array.isArray(entry)) {
+      return named(entry, names);
+    }
+
+    if (entry !== null && typeof entry === "object") {
+      return { name: entry.name, order: named(entry.order, names) };
+    }
+
+    return names.get(entry) ?? entry;
+  });
+}
+
+async function pageLabels(document) {
+  return { labels: await document.getPageLabels() };
+}
+
+async function answer(command, file) {
+  const data = new Uint8Array(await readFile(file));
+  const task = getDocument({ data, verbosity: VerbosityLevel.ERRORS, isEvalSupported: false, disableFontFace: true });
+
+  try {
+    const document = await task.promise;
+    return { file, ...(await command(document)) };
+  } finally {
+    await task.destroy();
+  }
+}
+
+const [name, ...files] = process.argv.slice(2);
+const command = commands[name];
+
+if (command === undefined || files.length === 0) {
+  process.stderr.write(`usage: pdfjs_referee.mjs <${Object.keys(commands).join("|")}> <file>...\n`);
+  process.exit(2);
+}
+
+for (const file of files) {
+  let line;
+
+  try {
+    line = await answer(command, file);
+  } catch (error) {
+    line = { file, error: String(error?.message ?? error) };
+  }
+
+  process.stdout.write(`${JSON.stringify(line)}\n`);
+}

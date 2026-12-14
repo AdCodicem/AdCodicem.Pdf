@@ -27,7 +27,7 @@ public sealed class DeveloperExtensionsTests
         PdfDeveloperExtensions.Read(null).Should().BeSameAs(PdfDeveloperExtensions.Empty);
         PdfDeveloperExtensions.Read(new PdfDictionary()).Should().BeSameAs(PdfDeveloperExtensions.Empty);
         Read("<< /Type /Extensions /BAD_ 7 >>").Should().BeSameAs(PdfDeveloperExtensions.Empty);
-        PdfDeveloperExtensions.Empty.ToDictionary().Count.Should().Be(0);
+        PdfDeveloperExtensions.Empty.ToCatalogEntry().Count.Should().Be(0);
     }
 
     [Fact]
@@ -47,12 +47,12 @@ public sealed class DeveloperExtensionsTests
     [Fact]
     public void The_union_of_two_prefixes_holds_both_ordered_by_prefix()
     {
-        var union = PdfDeveloperExtensions.Union(
+        var union = PdfDeveloperExtensions.Combine(
             Read("<< /XYZ_ << /BaseVersion /1.7 /ExtensionLevel 1 >> >>"),
             Read("<< /ADBE << /BaseVersion /1.7 /ExtensionLevel 3 >> >>"));
 
         Describe(union).Should().Equal("ADBE 1.7 3 dictionary", "XYZ_ 1.7 1 dictionary");
-        Serialize(union.ToDictionary()).Should().Be("<</ADBE <</BaseVersion /1.7 /ExtensionLevel 3>> /XYZ_ <</BaseVersion /1.7 /ExtensionLevel 1>>>>");
+        Serialize(union.ToCatalogEntry()).Should().Be("<</ADBE <</BaseVersion /1.7 /ExtensionLevel 3>> /XYZ_ <</BaseVersion /1.7 /ExtensionLevel 1>>>>");
     }
 
     [Theory]
@@ -61,37 +61,37 @@ public sealed class DeveloperExtensionsTests
     [InlineData(5, 5, 5)]
     public void The_union_of_one_prefix_at_two_levels_keeps_the_highest(int first, int second, int kept)
     {
-        var union = PdfDeveloperExtensions.Union(
+        var union = PdfDeveloperExtensions.Combine(
             Read($"<< /ADBE << /BaseVersion /1.7 /ExtensionLevel {first} /Side (first) >> >>"),
             Read($"<< /ADBE << /BaseVersion /1.7 /ExtensionLevel {second} /Side (second) >> >>"));
 
         union.Extensions.Should().ContainSingle().Which.Level.Should().Be(kept);
         union.Extensions[0].Dictionary.GetText(PdfName.Get("Side")).Should().Be(first >= second ? "first" : "second", "at equal levels the first's is kept");
-        union.ToDictionary().Get(PdfName.Get("ADBE")).Should().BeOfType<PdfDictionary>();
+        union.ToCatalogEntry().Get(PdfName.Get("ADBE")).Should().BeOfType<PdfDictionary>();
     }
 
     [Fact]
     public void The_union_of_the_iso_array_form_keeps_each_level_once_in_order()
     {
-        var union = PdfDeveloperExtensions.Union(
+        var union = PdfDeveloperExtensions.Combine(
             Read("<< /ISO_ [<< /BaseVersion /2.0 /ExtensionLevel 32002 /Side (first) >> << /BaseVersion /2.0 /ExtensionLevel 32001 >>] >>"),
             Read("<< /ISO_ [<< /BaseVersion /2.0 /ExtensionLevel 32002 /Side (second) >> << /BaseVersion /2.0 /ExtensionLevel 32003 >>] >>"));
 
         Describe(union).Should().Equal("ISO_ 2.0 32001 array", "ISO_ 2.0 32002 array", "ISO_ 2.0 32003 array");
         union.Extensions[1].Dictionary.GetText(PdfName.Get("Side")).Should().Be("first");
-        var written = union.ToDictionary().Get(PdfName.Get("ISO_")).Should().BeOfType<PdfArray>().Subject;
+        var written = union.ToCatalogEntry().Get(PdfName.Get("ISO_")).Should().BeOfType<PdfArray>().Subject;
         written.Count.Should().Be(3);
     }
 
     [Fact]
     public void A_prefix_one_side_names_in_the_array_form_is_written_in_it()
     {
-        var union = PdfDeveloperExtensions.Union(
+        var union = PdfDeveloperExtensions.Combine(
             Read("<< /ISO_ << /BaseVersion /2.0 /ExtensionLevel 32001 >> >>"),
             Read("<< /ISO_ [<< /BaseVersion /2.0 /ExtensionLevel 32002 >>] >>"));
 
         Describe(union).Should().Equal("ISO_ 2.0 32001 array", "ISO_ 2.0 32002 array");
-        union.ToDictionary().Get(PdfName.Get("ISO_")).Should().BeOfType<PdfArray>().Which.Count.Should().Be(2);
+        union.ToCatalogEntry().Get(PdfName.Get("ISO_")).Should().BeOfType<PdfArray>().Which.Count.Should().Be(2);
     }
 
     [Fact]
@@ -99,8 +99,8 @@ public sealed class DeveloperExtensionsTests
     {
         var model = Read("<< /ISO_ [<< /BaseVersion /2.0 /ExtensionLevel 32001 >>] >>");
 
-        Serialize(model.ToDictionary()).Should().Be("<</ISO_ [<</BaseVersion /2.0 /ExtensionLevel 32001>>]>>");
-        Serialize(PdfDeveloperExtensions.Union(model, PdfDeveloperExtensions.Empty).ToDictionary()).Should().Be("<</ISO_ [<</BaseVersion /2.0 /ExtensionLevel 32001>>]>>");
+        Serialize(model.ToCatalogEntry()).Should().Be("<</ISO_ [<</BaseVersion /2.0 /ExtensionLevel 32001>>]>>");
+        Serialize(PdfDeveloperExtensions.Combine(model, PdfDeveloperExtensions.Empty).ToCatalogEntry()).Should().Be("<</ISO_ [<</BaseVersion /2.0 /ExtensionLevel 32001>>]>>");
     }
 
     [Fact]
@@ -108,10 +108,11 @@ public sealed class DeveloperExtensionsTests
     {
         var model = Read("<< /ADBE << /BaseVersion /1.7 /ExtensionLevel 3 >> >>");
 
-        Describe(PdfDeveloperExtensions.Union(PdfDeveloperExtensions.Empty, model)).Should().Equal(Describe(model));
-        Describe(PdfDeveloperExtensions.Union(PdfDeveloperExtensions.Empty, PdfDeveloperExtensions.Empty)).Should().BeEmpty();
-        FluentActions.Invoking(() => PdfDeveloperExtensions.Union(null!, model)).Should().Throw<ArgumentNullException>();
-        FluentActions.Invoking(() => PdfDeveloperExtensions.Union(model, null!)).Should().Throw<ArgumentNullException>();
+        Describe(PdfDeveloperExtensions.Combine(PdfDeveloperExtensions.Empty, model)).Should().Equal(Describe(model));
+        Describe(PdfDeveloperExtensions.Combine(PdfDeveloperExtensions.Empty, PdfDeveloperExtensions.Empty)).Should().BeEmpty();
+        PdfDeveloperExtensions.Of([]).Should().BeSameAs(PdfDeveloperExtensions.Empty);
+        FluentActions.Invoking(() => PdfDeveloperExtensions.Combine(null!, model)).Should().Throw<ArgumentNullException>();
+        FluentActions.Invoking(() => PdfDeveloperExtensions.Combine(model, null!)).Should().Throw<ArgumentNullException>();
     }
 
     [Fact]

@@ -20,7 +20,25 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
     public static CatalogMerge[] Table(AssemblySettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        return [new StructureMerge(settings.Structure)];
+        var layers = new OptionalContentMerge();
+        var intents = new OutputIntentsMerge();
+
+        // The structure goes first: its walk, before any page, maps each element of the tree to its number or to nothing,
+        // so that no other family's copy climbs an element's /P into the tree.
+        return
+        [
+            new StructureMerge(settings.Structure),
+            new ExtensionsMerge(),
+            layers,
+            intents,
+            new ViewerPreferencesMerge(),
+            new DocumentActionsMerge(),
+            new ThreadsMerge(),
+            new PermsMerge(),
+            new RequirementsMerge(),
+            new MetadataMerge(intents, layers),
+            new RemainingKeysMerge(),
+        ];
     }
 
     /// <summary>Lets every merge read <paramref name="part"/> before any page is copied.</summary>
@@ -84,6 +102,11 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
         foreach (var merge in merges)
         {
             merge.Write(output);
+        }
+
+        foreach (var merge in merges)
+        {
+            merge.Finish(output);
         }
 
         if (output.Names.Count > 0)

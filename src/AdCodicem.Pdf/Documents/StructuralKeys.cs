@@ -244,30 +244,28 @@ internal sealed class StructuralKeys(PdfObjectCopier copier) : IDisposable
         return Finish();
     }
 
-    private ObjectKey? HashStream(PdfStream stream)
+    /// <summary>
+    /// Gives the key of the color profile object <paramref name="id"/> names on its decoded bytes alone, whatever dictionary
+    /// carries them — the profile an output intent names (M06, *Catalog structures*), whose <c>/Range</c> or
+    /// <c>/Alternate</c> no intent reads —; its structural key where it is no profile that decodes.
+    /// </summary>
+    /// <exception cref="Diagnostics.PdfLimitExceededException">A read was cut by a guard, as <see cref="PdfObjectCopier.Read"/> says.</exception>
+    public ObjectKey? ProfileKeyOf(PdfObjectId id)
     {
-        var profile = IsProfile(stream.Dictionary);
-        var decoded = ReadOnlyMemory<byte>.Empty;
-
-        // A profile larger than MaxProfileLength encoded is keyed as encoded: the copy never decodes, and keying one must not
-        // cost what a small bomb shaped like a profile would.
-        profile = profile && stream.Data.Length <= MaxProfileLength;
-
-        if (profile)
+        if (copier.Read(id) is not PdfStream stream || !TryDecodeProfile(stream, out var decoded))
         {
-            try
-            {
-                // Decoded aside: what decoding meets is the copy's affair, not the source's diagnostics.
-                decoded = PdfFilterPipeline.Decode(stream, new PdfDiagnostics(), endHidden: false, reachedBefore: false, out var leftEncoded, out var cut, out var undecoded);
-                profile = !leftEncoded && !cut && !undecoded;
-            }
-            catch (PdfLimitExceededException)
-            {
-                // A document opened to throw at a guard: the profile is keyed as encoded, which the copy needs no guard for.
-                profile = false;
-            }
+            return KeyOf(id);
         }
 
+        Tag((byte)'P');
+        Length(decoded.Length);
+        _hash.AppendData(decoded.Span);
+        return Finish();
+    }
+
+    private ObjectKey? HashStream(PdfStream stream)
+    {
+        var profile = TryDecodeProfile(stream, out var decoded);
         Tag((byte)(profile ? 'I' : 'S'));
 
         if (!Append(stream.Dictionary, streamDictionary: true, profile))
@@ -311,6 +309,34 @@ internal sealed class StructuralKeys(PdfObjectCopier copier) : IDisposable
         }
 
         return Finish();
+    }
+
+    /// <summary>
+    /// Decodes <paramref name="stream"/> where it is a color profile of at most <see cref="MaxProfileLength"/> bytes encoded
+    /// whose filters decode it whole; false otherwise, the profile then keyed as encoded.
+    /// </summary>
+    private static bool TryDecodeProfile(PdfStream stream, out ReadOnlyMemory<byte> decoded)
+    {
+        decoded = ReadOnlyMemory<byte>.Empty;
+
+        // A profile larger than MaxProfileLength encoded is keyed as encoded: the copy never decodes, and keying one must not
+        // cost what a small bomb shaped like a profile would.
+        if (!IsProfile(stream.Dictionary) || stream.Data.Length > MaxProfileLength)
+        {
+            return false;
+        }
+
+        try
+        {
+            // Decoded aside: what decoding meets is the copy's affair, not the source's diagnostics.
+            decoded = PdfFilterPipeline.Decode(stream, new PdfDiagnostics(), endHidden: false, reachedBefore: false, out var leftEncoded, out var cut, out var undecoded);
+            return !leftEncoded && !cut && !undecoded;
+        }
+        catch (PdfLimitExceededException)
+        {
+            // A document opened to throw at a guard: the profile is keyed as encoded, which the copy needs no guard for.
+            return false;
+        }
     }
 
     /// <summary>
