@@ -69,7 +69,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     Then the `/Names` trees no other slice owns, on [#918]'s and [#919]'s seams: `/AP`, `/Templates`, `/Pages`,
     `/Renditions`, `/AlternatePresentations` and `/JavaScript` merged by key, a later colliding key renamed
     (`assembly.name-renamed`), scripts carried, never run, and reported (`assembly.active-content-carried`); `/IDS` and
-    `/URLS` unioned. Left for the slice: `/URI` (through slice 4's copy rewriters), typed viewer preferences. Its debt:
+    `/URLS` unioned. Then typed viewer preferences: `PdfViewerPreferences` and the open value objects `PdfPageMode`,
+    `PdfPageLayout`, `PdfReadingDirection`, `PdfPrintScaling`, `PdfDuplex`, read through `IPdfDocument`, set over the
+    base's by `AssemblySettings`. Left for the slice: `/URI` (through slice 4's copy rewriters). Its debt:
     [#934] (a walk cut during a catalog merge's own reads), [#945] (a name tree's faults unreported).
   - **Slice 8** ([#887]) done, in its pull request: `IPdfDocument.Attachments` lists, reads, adds, replaces and removes
     the files a document carries at its three levels — the `/EmbeddedFiles` tree and catalog `/AF`, a page's `/AF` and
