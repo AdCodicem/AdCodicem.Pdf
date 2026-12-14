@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.IO;
@@ -459,18 +461,102 @@ public class SignedPartTests
         ((PdfDictionary)files.Resolved(1)).GetName(PdfName.Get("AFRelationship")).Should().Be(PdfName.Get("Source"));
     }
 
-    [Fact]
-    public void A_source_that_shrank_since_it_was_read_fails_the_copy_of_its_original()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(10)]
+    public void A_source_that_shrank_since_it_was_read_fails_the_copy_of_its_original(int cut)
     {
         var file = SignedFile();
-        using var source = new ShrinkingSource(file);
+        using var source = new ShrinkingSource(file, cut);
         using var signed = new PdfReader().Open(source, ownsSource: false);
         source.Shrunk = true;
 
         var copy = FluentActions.Invoking(() => PageAssemblyWriter.Write([new(signed, [0])], new MemoryStream(), null, default, Settings(PdfSignedPartPolicy.AttachOriginal)));
 
         copy.Should().Throw<IOException>().WithMessage(
-            $"The source ended at byte {file.Length - 10}, 10 bytes short of the {file.Length} it held when the document was read: the file changed since.");
+            $"The source ended at byte {file.Length - cut}, {cut} bytes short of the {file.Length} it held when the document was read: the file changed since.");
+    }
+
+    [Fact]
+    public void An_original_is_copied_a_buffer_at_a_time_each_checking_the_token()
+    {
+        const int Padding = (2 * DocumentRewriter.CopyBufferLength) + 1000;
+        var large = Padded(Padding);
+        using var small = new PdfReader().Open(Padded(0));
+        using var signed = new PdfReader().Open(large);
+        var buffers = (large.Length + DocumentRewriter.CopyBufferLength - 1) / DocumentRewriter.CopyBufferLength;
+
+        var copied = ChecksOf(signed, Settings(PdfSignedPartPolicy.AttachOriginal));
+        var one = ChecksOf(small, Settings(PdfSignedPartPolicy.AttachOriginal));
+
+        (copied - one).Should().BeGreaterThanOrEqualTo(buffers - 1, "a cancel stops the copy of a large original before its next buffer");
+
+        // A signed file whose original is as long as an unused stream of `padding` bytes makes it.
+        static byte[] Padded(int padding) => new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>")
+            .WithObject(2, Pages)
+            .WithObject(3, Page)
+            .WithObject(4, Widget)
+            .WithObject(5, Signature)
+            .WithObject(6, "<< /Length 0 >>\nstream\n\nendstream")
+            .WithObject(7, $"<< /Length {padding} >>\nstream\n{new string('x', padding)}\nendstream")
+            .BuildClassic(rootNumber: 1);
+    }
+
+    [Fact]
+    public void A_portfolio_s_members_are_counted_a_node_at_a_time_each_checking_the_token()
+    {
+        const int Kids = 20;
+        var kids = new StringBuilder();
+
+        for (var kid = 0; kid < Kids; kid++)
+        {
+            kids.Append(CultureInfo.InvariantCulture, $"<< /Names [({kid}) 4 0 R] >> ");
+        }
+
+        using var tree = Open(
+            $"<< /Type /Catalog /Pages 2 0 R /Collection << >> /Names << /EmbeddedFiles << /Kids [{kids}] >> >> >>",
+            Pages,
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Filespec /F (a) >>");
+        using var leaf = Open(
+            "<< /Type /Catalog /Pages 2 0 R /Collection << >> /Names << /EmbeddedFiles << /Names [(a) 4 0 R] >> >> >>",
+            Pages,
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Filespec /F (a) >>");
+
+        var walked = ChecksOf(tree, Settings(PdfSignedPartPolicy.CarryUnsigned));
+        var single = ChecksOf(leaf, Settings(PdfSignedPartPolicy.CarryUnsigned));
+
+        (walked - single).Should().BeGreaterThanOrEqualTo(Kids, "a cancel stops the walk of a large tree of members before its next node");
+    }
+
+    [Theory]
+    [InlineData("0 10 20 30", true)]
+    [InlineData("0 10 20 30 40 50", true)]
+    [InlineData("0 10", false)]
+    [InlineData("0 10 20", false)]
+    [InlineData("0 10 20 30 40", false)]
+    public void A_byte_range_signs_when_it_holds_two_pairs_or_more(string range, bool signs)
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>",
+            Pages,
+            Page,
+            Widget,
+            $"<< /Type /Sig /ByteRange [{range}] /Contents <00> >>",
+            "<< /Length 0 >>\nstream\n\nendstream");
+
+        var copy = FluentActions.Invoking(() => PageAssemblyWriter.Write([new(document, [0])], new MemoryStream(), null, default, Settings(PdfSignedPartPolicy.Refuse)));
+
+        if (signs)
+        {
+            copy.Should().Throw<PdfSignatureInvalidationException>();
+        }
+        else
+        {
+            copy.Should().NotThrow("a range of fewer than two pairs, or an odd count, is a placeholder: nothing signed");
+        }
     }
 
     [Theory]
@@ -608,8 +694,15 @@ public class SignedPartTests
         return new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
     }
 
-    /// <summary>A source in memory whose last ten bytes go once <see cref="Shrunk"/> is set, as a file cut while it is read.</summary>
-    private sealed class ShrinkingSource(byte[] data) : PdfFileSource
+    /// <summary>The checks of the token an assembly of <paramref name="document"/>'s first page makes in its reader.</summary>
+    private static long ChecksOf(PdfDocument document, AssemblySettings settings)
+    {
+        _ = PageAssemblyWriter.Write([new(document, [0])], new MemoryStream(), null, default, settings);
+        return document.Reader.LastOperationChecks;
+    }
+
+    /// <summary>A source in memory whose last <paramref name="cut"/> bytes go once <see cref="Shrunk"/> is set, as a file cut while it is read.</summary>
+    private sealed class ShrinkingSource(byte[] data, int cut) : PdfFileSource
     {
         public bool Shrunk { get; set; }
 
@@ -617,7 +710,7 @@ public class SignedPartTests
 
         public override int Read(long offset, Span<byte> buffer)
         {
-            var end = Shrunk ? data.Length - 10 : data.Length;
+            var end = Shrunk ? data.Length - cut : data.Length;
 
             if (offset >= end)
             {

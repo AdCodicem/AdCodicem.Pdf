@@ -19,7 +19,7 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   asked, the recommended option followed meanwhile. A placeholder, signing no bytes, makes no part signed or certified.
 - **`AttachOriginal`** writes the part's source bytes once a document, stored and never compressed, as a `/Source`
   associated file after the first page's own `/AF`, named after the file, and lists it in `/EmbeddedFiles`, since poppler
-  lists no page-level `/AF`; slice 8's `EmbeddedFilesMerge.Add` takes that listing over.
+  lists no page-level `/AF`; slice 8's `AttachmentsMerge.Add` takes that listing over.
 - **Catalog.** `SignatureMaterialMerge` owns `/DSS`, `/Legal` and `/Collection`: the first two dropped and reported
   (`assembly.signature-material-dropped`), a portfolio's cover carried and its members counted, its name tree walked
   with a stack and a visited set (`assembly.portfolio-cover-only`). `/Perms` is slice 7's.
@@ -30,6 +30,9 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   merged volume; `pdfdetach` takes each original out byte for byte, `pdfsig` finds every field unsigned.
 - **Left.** A signature value written direct in a field itself written direct cannot be left out; it is reported as
   left in ([#925]); a signed widget the form does not reach keeps its value ([#928]), M06 debt found by the review.
+- **Mutation.** Nineteen mutants over the defenses; four survivors were killed by tests — a source one byte short, the
+  original's copy and the members' walk each checking the token, a range of an odd count — and one classed equivalent:
+  a count bound of 3 instead of 4 differs at an odd count only, which the parity test refuses.
 
 ## 2026-12-14 — The timing collection in a job of its own ([#914])
 
