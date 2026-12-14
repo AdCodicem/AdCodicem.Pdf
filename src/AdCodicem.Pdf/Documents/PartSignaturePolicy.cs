@@ -19,7 +19,8 @@ namespace AdCodicem.Pdf.Documents;
 /// <para>
 /// The original is the file the document was read from, copied a buffer at a time into an embedded file stream, as it is:
 /// never decoded, never held whole, never compressed — the evidence is the exact bytes the signatures cover. It is written once
-/// for each document, after the first part that gives pages of it, and each part of it names it on its first page.
+/// for each document, after the first part that gives pages of it, and each part of it names it on its first page. The
+/// embedded files' tree lists it too (<see cref="AttachmentsMerge.Add"/>).
 /// </para>
 /// </remarks>
 internal sealed class PartSignaturePolicy
@@ -33,7 +34,6 @@ internal sealed class PartSignaturePolicy
     private static readonly PdfName Params = PdfName.Get("Params");
     private static readonly PdfName Filespec = PdfName.Get("Filespec");
     private static readonly PdfName EmbeddedFile = PdfName.Get("EmbeddedFile");
-    private static readonly PdfName EmbeddedFiles = PdfName.Get("EmbeddedFiles");
     private static readonly PdfName AFRelationship = PdfName.Get("AFRelationship");
     private static readonly PdfName SourceRelationship = PdfName.Get("Source");
     private static readonly PdfName ApplicationPdf = PdfName.Get("application/pdf");
@@ -43,6 +43,9 @@ internal sealed class PartSignaturePolicy
 
     /// <summary>The file specification of each document's original, reserved by the first part that attaches it.</summary>
     private readonly Dictionary<PdfDocument, Original> _originals = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The keys the originals written are listed under.</summary>
+    private readonly HashSet<string> _keys = new(StringComparer.Ordinal);
 
     private PartSignaturePolicy(AssemblySettings settings, Dictionary<PdfDocument, PartSignatures> found)
     {
@@ -138,9 +141,13 @@ internal sealed class PartSignaturePolicy
     /// <param name="firstPage">The page of the output the part's first page was written as.</param>
     /// <param name="output">The output.</param>
     /// <param name="buffer">The copy buffer.</param>
+    /// <param name="attachments">
+    /// The merge of the embedded files' tree, which lists the original, so that a tool that lists a document's attachments by
+    /// that tree finds it; none for a table without one.
+    /// </param>
     /// <exception cref="IOException">The source ended before its length: the file changed since it was read.</exception>
     /// <exception cref="OperationCanceledException">The token was canceled.</exception>
-    public void Finish(PdfDocument document, int index, int? reported, int firstPage, CatalogOutput output, byte[] buffer)
+    public void Finish(PdfDocument document, int index, int? reported, int firstPage, CatalogOutput output, byte[] buffer, AttachmentsMerge? attachments)
     {
         var signatures = _found[document];
         var attached = _originals.TryGetValue(document, out var original);
@@ -148,7 +155,8 @@ internal sealed class PartSignaturePolicy
         if (attached && !original.Written)
         {
             var name = WriteOriginal(document, index, reported, original.FileSpecification, output, buffer);
-            _originals[document] = original with { Written = true, Name = name };
+            _originals[document] = original with { Written = true };
+            attachments?.Add(index, reported, PdfString.FromText(KeyOf(name)), original.FileSpecification);
         }
 
         if (signatures.Certification is { } certification)
@@ -174,43 +182,19 @@ internal sealed class PartSignaturePolicy
     }
 
     /// <summary>
-    /// Sets on <paramref name="output"/>'s <c>/Names</c> the embedded files' name tree that lists each original attached, so that
-    /// a tool that lists a document's attachments by that tree finds them: one leaf, its keys in the order of their bytes.
+    /// The key the embedded files' tree lists an original under: its name, or, for a second original of that name, the name
+    /// followed by <c> (2)</c>, <c> (3)</c>… The tree's merge renames a key a part's own tree holds, and reports it.
     /// </summary>
-    public void Name(CatalogOutput output)
+    private string KeyOf(string name)
     {
-        if (_originals.Count == 0)
+        var key = name;
+
+        for (var n = 2; !_keys.Add(key); n++)
         {
-            return;
+            key = string.Create(CultureInfo.InvariantCulture, $"{name} ({n})");
         }
 
-        var entries = new List<(PdfString Key, PdfObjectId FileSpecification)>(_originals.Count);
-        var used = new HashSet<string>(StringComparer.Ordinal);
-
-        foreach (var (_, original) in _originals)
-        {
-            var key = original.Name;
-
-            for (var n = 2; !used.Add(key); n++)
-            {
-                key = string.Create(CultureInfo.InvariantCulture, $"{original.Name} ({n})");
-            }
-
-            entries.Add((PdfString.FromText(key), original.FileSpecification));
-        }
-
-        entries.Sort(static (a, b) => a.Key.Bytes.Span.SequenceCompareTo(b.Key.Bytes.Span));
-        var names = new PdfArray(entries.Count * 2);
-
-        foreach (var (key, specification) in entries)
-        {
-            names.Add(key);
-            names.Add(PdfObjectCopier.Own(specification));
-        }
-
-        var leaf = new PdfDictionary(1);
-        leaf.Set(PdfName.Names, names);
-        output.Names.Set(EmbeddedFiles, leaf);
+        return key;
     }
 
     private static PartSignatures.Signature? FirstSigned(PartSignatures signatures)
@@ -315,6 +299,6 @@ internal sealed class PartSignaturePolicy
         return bytes;
     }
 
-    /// <summary>A document's original, attached: its file specification, its name once written, and whether it is written.</summary>
-    private readonly record struct Original(PdfObjectId FileSpecification, bool Written, string Name = "");
+    /// <summary>A document's original, attached: its file specification, and whether it is written.</summary>
+    private readonly record struct Original(PdfObjectId FileSpecification, bool Written);
 }

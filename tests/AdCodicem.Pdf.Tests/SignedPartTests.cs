@@ -315,7 +315,9 @@ public class SignedPartTests
         entries.Select(entry => (entry.Message, entry.Part)).Should().Equal(
             ("The part is a portfolio: its pages, the cover a viewer shows in its place, are carried; its 4 members are not unpacked, and its /Collection was left out.", 0),
             ("The part is a portfolio: its pages, the cover a viewer shows in its place, are carried; its 0 members are not unpacked, and its /Collection was left out.", 1));
-        result.Report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.CatalogEntryDropped, "its /Names is not this merge's");
+        written.Catalog.ContainsKey(PdfName.Names).Should().BeFalse("a portfolio's members are not unpacked");
+        result.Report.Entries.Should().NotContain(
+            entry => entry.Code == PdfOperationCode.CatalogEntryDropped, "the attachments' merge owns the tree, and leaves a portfolio's members to its report");
     }
 
     [Fact]
@@ -414,6 +416,29 @@ public class SignedPartTests
 
         result.Report.Entries.Single(entry => entry.Code == PdfOperationCode.SignatureNotCarried).Message.Should().Be(
             "The signature field 4 0 R (Signature1) held a usage-rights signature, which the copy leaves out.");
+    }
+
+    [Fact]
+    public void An_original_named_as_a_key_of_a_part_s_tree_is_listed_under_a_key_of_its_own_and_reported()
+    {
+        using var named = Open(
+            "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [(part-1.pdf) 4 0 R] >> >> >>",
+            Pages,
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Filespec /F (part-1.pdf) /UF (part-1.pdf) >>");
+        using var signed = new PdfReader().Open(SignedFile());
+
+        var output = new MemoryStream();
+        var result = PageAssemblyWriter.Write(
+            [new(named, [0]), new(signed, [0])], output, null, default, Settings(PdfSignedPartPolicy.AttachOriginal));
+        using var written = new PdfReader().Open(output.ToArray());
+
+        var tree = written.Catalog!.GetDictionary(PdfName.Names)!.GetDictionary(PdfName.Get("EmbeddedFiles"))!.GetArray(PdfName.Names)!;
+        tree.Where(item => item is PdfString).Select(item => ((PdfString)item).ToText()).Should().Equal("part-1.pdf", "part-1.pdf~2");
+        ((PdfDictionary)tree.Resolved(1)).ContainsKey(PdfName.Get("AFRelationship")).Should().BeFalse("the base keeps its key");
+        var files = (PdfArray)written.Pages[(PdfPageIndex)1].Dictionary.Get(AF)!;
+        ((PdfReference)tree[3]).Id.Should().Be(((PdfReference)files[1]).Id, "the key renamed lists the original");
+        result.Report.Entries.Single(entry => entry.Code == PdfOperationCode.AttachmentKeyRenamed).Part.Should().Be(1);
     }
 
     [Fact]

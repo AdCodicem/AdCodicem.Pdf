@@ -265,6 +265,12 @@ internal sealed class StructuralKeys(PdfObjectCopier copier) : IDisposable
 
     private ObjectKey? HashStream(PdfStream stream)
     {
+        // An attachment the caller added is read once by the copy that writes it, never to be keyed.
+        if (stream.Data is AttachmentContent)
+        {
+            return null;
+        }
+
         var profile = TryDecodeProfile(stream, out var decoded);
         Tag((byte)(profile ? 'I' : 'S'));
 

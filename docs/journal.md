@@ -11,7 +11,7 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 
 - **Done.** `StructureMerge`, a `CatalogMerge` owning `/StructTreeRoot`, `/MarkInfo` and `/Lang`, first in the catalog
   table, and `StructurePart`, one per tagged part. `PdfStructurePolicy` (`Nest`, `Keep`, `Drop`) is public in the
-  abstractions, set through the internal `AssemblySettings` until slice 11's options; its shape is put to the maintainer.
+  abstractions, the shape the maintainer chose, set through the internal `AssemblySettings` until slice 11's options.
 - **Shape.** Several parts: a `Document` element over a `Part` per tagged part (its `/Lang` where it differs from the
   first part's), or over their top-level elements under `Keep`. One part, as an extraction: its tree's shape. The
   catalog's `/Lang` is the first part's; a part with no element written to carry its own is reported.
@@ -35,6 +35,31 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   equivalent, which a second agent agreed; it refuted a fourth (an object listed twice read again), which a test kills.
 - **Debt.** [#939] (keys of dictionaries nested direct in a copied value), [#944] (a document given as many parts walks
   its tree once per part, for slice 11), [#951].
+
+## 2026-12-14 — M06 slice 8: attachments and associated files ([#887])
+
+- **Done.** `PdfDocument.Attachments` (`IPdfAttachmentCollection`, in Abstractions) lists the files a document carries —
+  the `/EmbeddedFiles` tree's keys, then catalog `/AF` entries the tree does not hold, then page by page a page's `/AF`,
+  its `FileAttachment` annotations and annotations' `/AF` — and adds, replaces and removes them at each level as
+  pending changes, written at `Save` in either mode.
+- **Streamed.** A file added is a `Func<Stream>` opened once, at save, copied forward with an indirect `/Length`; its
+  `/Params /Size` and `/CheckSum` are filled after, from a managed MD5 (`Md5`, RFC 1321 vectors): browser WebAssembly
+  has no MD5, and an output must not depend on its platform. Reading gives a stored file, or a lone Flate filter with a
+  plain zlib header, through one 64 KB buffer, faults reported once a file; other chains decode whole under the
+  reader's guards. `AttachmentBenchmarks` measures both against the BCL and a whole decoding.
+- **Decisions** (cards to Clément, recommended options taken while they wait): the content is a `Func<Stream>` factory;
+  an annotation-level file is the `/AF` of an existing annotation. `PdfAssociatedFileRelationship.SchemaFile` stands for
+  `/Schema`, since the value-object generator owns the name `Schema`.
+- **Read as readers do.** Every key of the tree is listed, two keys to one file two attachments; a key met again keeps
+  its first value, as a search finds it, and what the walk leaves out is reported once a document
+  (`attachment.tree-entries-ignored`) — pikepdf keeps the last and pdfdetach both, so no choice agrees with every reader.
+- **Merged.** `AttachmentsMerge`, in the catalog table: every part's tree read before a page is copied, keys given in
+  part order and compared as text, as readers compare them, the files carried in the shared context (one object for a tree entry and an
+  `/AF` entry, or two parts' identical files), `/AF` unioned; a `/Collection` part's tree is slice 10's to report.
+  `Add` lets slice 10 put a signed part's original in the tree.
+- **Held.** `AttachmentTests`, `AttachmentMergeTests`, `Md5Tests`; `CorpusAttachmentTests` asserts `expect.attachments`
+  on every committed document and merges the twelve with files into one volume, every file surviving; the integration
+  suite holds level, names, relationship and bytes to pikepdf, and bytes to pdfdetach.
 
 ## 2026-12-14 — M06 slice 6: interactive forms merged ([#885])
 

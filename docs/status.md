@@ -81,9 +81,18 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     `PdfPageLayout`, `PdfReadingDirection`, `PdfPrintScaling`, `PdfDuplex`, read through `IPdfDocument`, set over the
     base's by `AssemblySettings`. Left for the slice: `/URI` (through slice 4's copy rewriters). Its debt:
     [#934] (a walk cut during a catalog merge's own reads), [#945] (a name tree's faults unreported).
-  - **Slice 8** ([#887]) in progress: the internal `NameTreeReader` (pairs in the tree's order, each indirect node or array once
-    by number, a key met again keeping its first value, what it left out counted) and `NameTreeWriter` (balanced, 32 pairs
-    or kids a node, `/Limits` on every node but the root, keys sorted by bytes), shared with slice 4's named destinations.
+  - **Slice 8** ([#887]) done, in its pull request: `IPdfDocument.Attachments` lists, reads, adds, replaces and removes
+    the files a document carries at its three levels — the `/EmbeddedFiles` tree and catalog `/AF`, a page's `/AF` and
+    `FileAttachment` annotations, an annotation's `/AF` —, a file's bytes read from the caller's `Func<Stream>` only as a
+    save writes them, its `/Size` and `/CheckSum` from a managed MD5 (RFC 1321; browser WebAssembly has none), and read
+    back a piece at a time, Flate inflated through one 64 KB buffer. A key met again in the tree, and what else its walk
+    leaves out, is reported (`attachment.tree-entries-ignored`); `/RF` is read as absent. `AttachmentsMerge` merges the
+    parts' trees, a colliding key given the first free suffix (`assembly.attachment-key-renamed`), and unions their
+    `/AF` (`assembly.associated-files-combined` past one part); a portfolio's files stay its own. `expect.attachments`
+    is asserted on every committed document; pikepdf and pdfdetach read the same files, byte for byte (checked locally
+    on 174 documents, pikepdf). `NameTreeReader` and `NameTreeWriter` ([#918]) are shared with slices 4 and 9.
+    `AttachmentBenchmarks` (short job): the managed MD5 takes 1.4 to 1.5 times the BCL's; a 4 MB file read streamed
+    allocates 64 KB in 3.7 ms, where decoding it whole allocates 15.7 MB in 7.2 ms.
   - **Slice 9** ([#888]) is done in its pull request: `StructureMerge` carries `/StructTreeRoot`, `/MarkInfo` and `/Lang`.
     Several parts give one `Document` element over a `Part` for each tagged part (`PdfStructurePolicy.Nest`, with its
     language where it differs from the first part's), or over their top-level elements (`Keep`); one part keeps its
@@ -103,7 +112,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     public for slice 11's options, decide before a byte is written; each signature value is left out of the copy and its
     field reported (`assembly.signature-not-carried`), a certification insisted on reported void; `AttachOriginal` attaches
     the part's file, its exact bytes, to its first page as a `/Source` associated file and lists it in `/EmbeddedFiles`
-    until slice 8's tree takes it. `Pages.Extract` refuses a certified document unless `AllowInvalidatingSignatures`.
+    through slice 8's `AttachmentsMerge`. `Pages.Extract` refuses a certified document unless `AllowInvalidatingSignatures`.
     `/DSS` and `/Legal` are dropped and reported, a portfolio's cover carried and its members counted. A later part's
     version need raises the output's, the part named in the report. pyHanko validates every attached original as intact
     and finds no signature in the merged volume; `pdfdetach` takes each original out byte for byte. Its debt is [#928]
