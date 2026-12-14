@@ -1167,6 +1167,81 @@ public class StructureMergeTests
     }
 
     [Fact]
+    public void An_array_of_elements_every_key_of_the_parent_tree_shares_is_read_once()
+    {
+        const int Count = 64_000;
+        var keys = new System.Text.StringBuilder();
+        var items = new System.Text.StringBuilder();
+
+        for (var key = 0; key < Count; key++)
+        {
+            _ = keys.Append(key).Append(" 7 0 R ");
+            _ = items.Append("6 0 R ");
+        }
+
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 5 0 R /MarkInfo << /Marked true >> >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R /StructParents 0 >>",
+            "",
+            $"<< /Type /StructTreeRoot /K 6 0 R /ParentTree << /Nums [{keys}] >> >>",
+            "<< /Type /StructElem /S /P /P 5 0 R /Pg 3 0 R /K 0 >>",
+            $"[{items}]");
+
+        var started = ThreadCpuTime.Used;
+        _ = document.Pages.Extract(new MemoryStream(), [(PdfPageIndex)0]);
+
+        // Read for each key, the array would cost the keys times its items: some 20 seconds here, against a fifth of one.
+        (ThreadCpuTime.Used - started).Should().BeLessThan(TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public void An_element_of_a_tree_the_catalog_no_longer_names_is_left_out()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 5 0 R /MarkInfo << /Marked true >> >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R /StructParents 0 >>",
+            "",
+            "<< /Type /StructTreeRoot /K 6 0 R /ParentTree << /Nums [0 [6 0 R] 1 [9 0 R 10 0 R]] >> >>",
+            "<< /Type /StructElem /S /P /P 5 0 R /Pg 3 0 R /K 0 >>",
+            "<< /Type /StructElem /S /Sect /P 8 0 R /K [9 0 R 10 0 R] >>",
+            "<< /Type /StructTreeRoot /K 7 0 R >>",
+            "<< /Type /StructElem /S /P /P 7 0 R /Pg 3 0 R /K 1 /ID (old) >>",
+            "<< /Type /StructElem /S /P /P 7 0 R /Pg 3 0 R /K 2 /ID (older) >>");
+
+        var output = new MemoryStream();
+        var result = document.Pages.Extract(output, [(PdfPageIndex)0]);
+        using var extracted = new PdfReader().Open(output.ToArray());
+
+        Root(extracted).ContainsKey(PdfName.Get("IDTree")).Should().BeFalse("the old tree's elements are not written, the second one climbed either");
+        ParentTreeEntries(extracted).Should().ContainSingle("no key the copy met names the old tree");
+        extracted.Trailer.GetInteger(PdfName.Size)!.Value.Should().BeLessThan(9, "nothing of the old tree is copied");
+        result.Report.Entries.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void An_element_outside_the_tree_that_names_the_root_as_its_parent_names_the_output_s_root()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 5 0 R /MarkInfo << /Marked true >> >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R /StructParents 0 >>",
+            "",
+            "<< /Type /StructTreeRoot /K 6 0 R /ParentTree << /Nums [0 [6 0 R 7 0 R]] >> >>",
+            "<< /Type /StructElem /S /P /P 5 0 R /Pg 3 0 R /K 0 >>",
+            "<< /Type /StructElem /S /Figure /P 5 0 R /Pg 3 0 R /K 1 >>");
+
+        var output = new MemoryStream();
+        _ = document.Pages.Extract(output, [(PdfPageIndex)0]);
+        using var extracted = new PdfReader().Open(output.ToArray());
+
+        var figure = (PdfDictionary)((PdfArray)ParentTreeEntries(extracted)[0].Resolve()!).Resolved(1);
+        figure.GetName(S)!.Value.Should().Be("Figure");
+        Ref(figure.GetRaw(P)).Should().Be(RootId(extracted), "its parent is required, and the root it named is the output's");
+    }
+
+    [Fact]
     public void A_structure_root_reached_through_a_chain_of_references_is_never_copied()
     {
         using var document = Open(

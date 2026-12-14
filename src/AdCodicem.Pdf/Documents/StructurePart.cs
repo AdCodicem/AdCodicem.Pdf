@@ -280,15 +280,17 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
         // Then the elements the parent tree names that the tree does not reach, each from its topmost ancestor the tree does
         // not reach either, once the tree has claimed its own.
         var candidates = new List<PdfObjectId>();
-        var finder = new DetachedFinder(this, candidates, visited, []);
+        var finder = new DetachedFinder(this, candidates, visited, [], []);
         NumberTree.Read(_root.GetRaw(ParentTree), ref finder);
         var climbed = new HashSet<PdfObjectId>();
+        var stale = new HashSet<PdfObjectId>();
+        var chain = new List<PdfObjectId>();
 
         foreach (var candidate in candidates)
         {
-            if (!visited.Contains(candidate) && IsElement(candidate))
+            if (!visited.Contains(candidate) && IsElement(candidate) && Topmost(candidate, visited, climbed, stale, chain) is var top && top != default)
             {
-                Detach(Topmost(candidate, visited, climbed), frames, pending, visited, arrays);
+                Detach(top, frames, pending, visited, arrays);
                 Detach(candidate, frames, pending, visited, arrays);
             }
         }
@@ -309,11 +311,22 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
 
     /// <summary>
     /// Gives the topmost element above <paramref name="id"/>, through <c>/P</c>, that no walk entered: each element is climbed
-    /// through once in the whole part, so that the climbs cost the elements, not the elements times their depth.
+    /// through once in the whole part, so that the climbs cost the elements, not the elements times their depth. Default
+    /// where the climb ends at a structure root other than the part's, or at an element an earlier climb found ends there:
+    /// the element is of a tree the catalog no longer names, which an earlier save left behind, and no content of the
+    /// document is its. <paramref name="stale"/> keeps those elements, and the root, for the climbs after.
     /// </summary>
-    private PdfObjectId Topmost(PdfObjectId id, HashSet<PdfObjectId> visited, HashSet<PdfObjectId> climbed)
+    private PdfObjectId Topmost(PdfObjectId id, HashSet<PdfObjectId> visited, HashSet<PdfObjectId> climbed, HashSet<PdfObjectId> stale, List<PdfObjectId> chain)
     {
+        if (stale.Contains(id))
+        {
+            return default;
+        }
+
         var top = id;
+        var foreign = false;
+        chain.Clear();
+        chain.Add(id);
         _ = climbed.Add(id);
 
         while (((PdfDictionary)_copier.Read(top)).GetRaw(P) is PdfReference parent)
@@ -321,15 +334,44 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
             _copier.Check();
             var above = parent.Id;
 
-            if (visited.Contains(above) || !climbed.Add(above) || !IsElement(above))
+            if (visited.Contains(above))
             {
                 break;
             }
 
+            if (stale.Contains(above))
+            {
+                foreign = true;
+                break;
+            }
+
+            if (!climbed.Add(above))
+            {
+                break;
+            }
+
+            if (!IsElement(above))
+            {
+                foreign = _copier.Read(above) is PdfDictionary other && other.GetName(PdfName.Type) == PdfName.StructTreeRoot;
+                chain.Add(above);
+                break;
+            }
+
+            chain.Add(above);
             top = above;
         }
 
-        return top;
+        if (!foreign)
+        {
+            return top;
+        }
+
+        foreach (var climbedThrough in chain)
+        {
+            _ = stale.Add(climbedThrough);
+        }
+
+        return default;
     }
 
     /// <summary>Tells whether object <paramref name="id"/> of the part is a structure element, as a kid is told one.</summary>
@@ -807,10 +849,11 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
         }
 
         var pending = new Stack<Writing>();
+        var parent = default(PdfObjectId);
 
         if (tops.Count > 0)
         {
-            var parent = Parent(out var language);
+            parent = Parent(out var language);
             LanguageCarried = _language is not null && !_merge.Single;
 
             for (var i = tops.Count - 1; i >= 0; i--)
@@ -838,7 +881,8 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
             }
         }
 
-        WriteDetached(pending, visited);
+        // An element outside the tree that names the root as its parent names where the part's top-level elements go.
+        WriteDetached(pending, visited, parent != default ? parent : _merge.Single ? _merge.Root : _merge.DocumentElement);
         WriteLeftOver();
     }
 
@@ -854,10 +898,10 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
 
     /// <summary>
     /// Writes the elements the parent tree alone names, that live, outside the tree as the source holds them — no parent
-    /// lists them —: each with its <c>/P</c> where it names an element written, and the part's language where it differs
-    /// from the output's.
+    /// lists them —: each with its <c>/P</c> where it names an element written, or <paramref name="top"/> where it names the
+    /// root, and the part's language where it differs from the output's.
     /// </summary>
-    private void WriteDetached(Stack<Writing> pending, HashSet<PdfObjectId> visited)
+    private void WriteDetached(Stack<Writing> pending, HashSet<PdfObjectId> visited, PdfObjectId top)
     {
         foreach (var id in _detached)
         {
@@ -866,7 +910,9 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
                 continue;
             }
 
-            var parent = ((PdfDictionary)_copier.Read(id)).GetRaw(P) is PdfReference { Id: var above } ? _elements.GetValueOrDefault(above) : default;
+            var parent = ((PdfDictionary)_copier.Read(id)).GetRaw(P) is PdfReference { Id: var above }
+                ? above == _rootId ? top : _elements.GetValueOrDefault(above)
+                : default;
             LanguageCarried |= _language is not null && !_merge.Single;
             pending.Push(new Writing(null, target, id, 0, parent, Top: true));
             WriteFrom(pending, visited, _merge.Single ? null : SharedLanguage());
@@ -1696,11 +1742,17 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
     private readonly record struct Writing(PdfDictionary? Direct, PdfObjectId Target, PdfObjectId Holder, int Ordinal, PdfObjectId Parent, bool Top);
 
     /// <summary>Lists each element the part's parent tree names that the tree does not reach, once, in the tree's order.</summary>
-    private readonly struct DetachedFinder(StructurePart part, List<PdfObjectId> candidates, HashSet<PdfObjectId> visited, HashSet<PdfObjectId> listed) : NumberTree.IVisitor
+    private readonly struct DetachedFinder(StructurePart part, List<PdfObjectId> candidates, HashSet<PdfObjectId> visited, HashSet<PdfObjectId> listed, HashSet<PdfObjectId> read) : NumberTree.IVisitor
     {
         public bool Visit(long key, PdfObject value)
         {
             part._copier.Check();
+
+            // An object entries share, as an array of elements keys share, is read once, whatever the number of keys.
+            if (value is PdfReference reference && !read.Add(reference.Target()))
+            {
+                return true;
+            }
 
             // An entry names an element, or an array of them — an object of its own, or written directly.
             if ((value is PdfReference { Id: var id } ? part._copier.Read(id) : value) is PdfArray items)
