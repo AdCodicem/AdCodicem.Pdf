@@ -212,11 +212,8 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
                 reported);
         }
 
-        if (analyzed.Tree is not { } tree)
-        {
-            return;
-        }
-
+        // Analyze walked the tree of every form it kept.
+        var tree = analyzed.Tree!;
         ReportChanges(analyzed, tree, output);
 
         if (!analyzed.Gives)
@@ -1182,11 +1179,7 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
             written.Set(Q, alignment);
         }
 
-        if (node.NewName is { } name)
-        {
-            written.Set(T, PdfString.FromText(name));
-        }
-
+        // No name is given: a field is parted only by a join, which renames none.
         var kids = new PdfArray(1 + (node.Joined?.Count ?? 0)) { PdfObjectCopier.Own(node.Target) };
 
         foreach (var joined in node.Joined ?? [])
