@@ -157,10 +157,26 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
         /// <summary>Gives the output's key for <paramref name="value"/>, the key as the source writes it.</summary>
         /// <returns>False to leave the key out of the object written.</returns>
         bool TryMapKey(PdfObject value, out int key);
+
+        /// <summary>Gets a value indicating whether object <paramref name="source"/> of the source is an element the merge writes.</summary>
+        bool Writes(PdfObjectId source);
     }
 
     /// <summary>Gets how many pages of the source that are not copied were referred to, each reference written as nothing.</summary>
     public int DroppedPageReferences => _droppedPages.Count;
+
+    /// <summary>
+    /// Gets or sets where the source's destinations land in the document written: with one, a link going nowhere is left out
+    /// of its page (<see cref="DestinationMap.FilterLinks"/>). The map rewrites what it names as one of
+    /// <see cref="Rewriters"/>.
+    /// </summary>
+    public DestinationMap? Destinations { get; set; }
+
+    /// <summary>
+    /// Gets the rewrites of the values the copier writes, applied in order (<see cref="ICopyRewriter"/>): to each page, each
+    /// object it reaches and each value carried, never to an object shared across the output.
+    /// </summary>
+    public List<ICopyRewriter> Rewriters { get; } = [];
 
     /// <summary>Gives a reference to object <paramref name="target"/> of the output, which the copier writes as it is.</summary>
     public static PdfReference Own(PdfObjectId target) => new(target, Written.Instance);
@@ -183,6 +199,13 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     /// </remarks>
     public void Premap(PdfObjectId source, PdfObjectId target) => _ = _targets.TryAdd(source, target);
 
+    /// <summary>
+    /// Gets a value indicating whether object <paramref name="source"/> of the source is a structure element the structure
+    /// merge writes (<see cref="UseStructureKeys"/>): a reference to it lands on the element written, not on a copy of the
+    /// tree it hangs from.
+    /// </summary>
+    public bool WritesElement(PdfObjectId source) => _structureKeys?.Writes(source) == true;
+
     /// <summary>Throws when the operation was canceled: a walk of the source's objects outside the copy checks so too.</summary>
     /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
     public void Check() => _monitor.Monitor.Check();
@@ -203,11 +226,12 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     /// <param name="target">The page's number, reserved.</param>
     /// <param name="page">The page.</param>
     /// <param name="parent">The node of the output's tree that holds it.</param>
+    /// <param name="index">The page's index in the document written.</param>
     /// <param name="buffer">The copy buffer.</param>
     /// <param name="associated">
     /// A file specification of the output to add to the page's associated files, <c>/AF</c>, after its own; default for none.
     /// </param>
-    public void WritePage(PdfObjectId target, PdfPage page, PdfObjectId parent, byte[] buffer, PdfObjectId associated = default)
+    public void WritePage(PdfObjectId target, PdfPage page, PdfObjectId parent, int index, byte[] buffer, PdfObjectId associated = default)
     {
         var written = Flattened(page.Dictionary, page.Values, Own(parent), copy: true);
         MapStructureKey(written, StructParents);
@@ -222,7 +246,21 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
         }
 
         _shared = false;
-        _writer.WriteObject(target, written, this, _objectStreams);
+
+        if (Destinations is { } destinations && written.GetRaw(PdfName.Annots) is { } annotations &&
+            destinations.FilterLinks(annotations, index) is { } kept)
+        {
+            if (kept is PdfNull)
+            {
+                _ = written.Remove(PdfName.Annots);
+            }
+            else
+            {
+                written.Set(PdfName.Annots, kept);
+            }
+        }
+
+        _writer.WriteObject(target, Rewritten(written), this, _objectStreams);
         Drain(buffer);
     }
 
@@ -289,15 +327,39 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     }
 
     /// <summary>
+    /// Writes <paramref name="value"/>, a dictionary or an array of the caller's that may hold references of the source and
+    /// of the output, as object <paramref name="target"/>, reserved, and every object it leads to.
+    /// </summary>
+    public void WriteObject(PdfObjectId target, PdfObject value, byte[] buffer)
+    {
+        _shared = false;
+        _writer.WriteObject(target, Rewritten(value), this, _objectStreams);
+        Drain(buffer);
+    }
+
+    /// <summary>
     /// Gives the structural key of <paramref name="value"/>, a direct value of the source, as <see cref="StructuralKeys"/>
     /// keys an object: what tells two values of two sources apart, or null when it holds what no key names.
     /// </summary>
     public ObjectKey? KeyOfValue(PdfObject value) => _keys.KeyOfValue(value);
 
     /// <summary>
+    /// Gives a reference to an object of its own that <paramref name="value"/>, a value the copier writes in place of one of
+    /// the source, is written as when the walk reaches it: what the source held once by reference is written once, however
+    /// many values refer to it.
+    /// </summary>
+    public PdfReference WriteOnce(PdfObject value)
+    {
+        var target = _writer.Reserve();
+        _queue.Enqueue(new Item(target, default, value, Shared: false));
+        return Own(target);
+    }
+
+    /// <summary>
     /// Gives <paramref name="value"/>, a value of the source, as the output holds it: each reference to an object of the
     /// source mapped to the object written in its place, a direct dictionary or array rebuilt around its mapped entries, a
-    /// scalar as it is. Every object it leads to is written by the time this returns.
+    /// scalar as it is. Every object it leads to is written by the time this returns. The copier's
+    /// rewrites (<see cref="Rewriters"/>) are applied to it first.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -319,6 +381,7 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     /// </param>
     public PdfObject Carry(PdfObject value, byte[] buffer, bool shared = false)
     {
+        value = Rewritten(value);
         _shared = shared;
         var carried = CarryValue(value);
         var pending = new Stack<(PdfObject Source, PdfObject Target)>();
@@ -604,28 +667,30 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
                     Debug.Assert(copy.IsCompleted, "A copy that does not flush awaits nothing.");
                     copy.GetAwaiter().GetResult();
                     break;
-                case PdfDictionary dictionary:
-                    if (!item.Shared && dictionary.GetRaw(AP) is { } appearances)
+                case PdfDictionary read:
+                    var rewritten = item.Shared ? read : (PdfDictionary)Rewritten(read);
+
+                    if (!item.Shared && rewritten.GetRaw(AP) is { } appearances)
                     {
                         // An annotation's appearances are resources of a kind: shared, where the annotation is not.
                         MapShared(appearances);
                         _shared = false;
                     }
 
-                    var replaced = Replaced(dictionary, item.Direct is null && _replaced.Remove(item.Source, out var given) ? given : null);
+                    var replaced = Replaced(rewritten, item.Direct is null && _replaced.Remove(item.Source, out var given) ? given : null);
 
                     if (replaced.Length > 0)
                     {
-                        _writer.WriteDictionary(item.Target, dictionary, replaced, this, _objectStreams);
+                        _writer.WriteDictionary(item.Target, rewritten, replaced, this, _objectStreams);
                     }
                     else
                     {
-                        _writer.WriteObject(item.Target, dictionary, this, _objectStreams);
+                        _writer.WriteObject(item.Target, rewritten, this, _objectStreams);
                     }
 
                     break;
                 default:
-                    _writer.WriteObject(item.Target, value, this, _objectStreams);
+                    _writer.WriteObject(item.Target, item.Shared ? value : Rewritten(value), this, _objectStreams);
                     break;
             }
         }
@@ -710,6 +775,17 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
         {
             _ = dictionary.Remove(name);
         }
+    }
+
+    /// <summary>Gives <paramref name="value"/> as the copier's rewrites leave it, each applied in turn.</summary>
+    private PdfObject Rewritten(PdfObject value)
+    {
+        for (var i = 0; i < Rewriters.Count; i++)
+        {
+            value = Rewriters[i].Rewrite(value);
+        }
+
+        return value;
     }
 
     /// <summary>Gives a number, in the shared context, to every object <paramref name="value"/> refers to, direct values walked.</summary>

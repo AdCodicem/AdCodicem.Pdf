@@ -108,7 +108,8 @@ public sealed class PdfAssembler : IPdfAssembler
     /// <param name="cancellationToken">Cancels the write, checked before each part is opened and each page is copied.</param>
     /// <returns>
     /// What the assembly changed beyond what was asked of it: each reference to a page not taken written as nothing, each key of
-    /// a part's catalog left out, each page the file lacked written blank; an entry about one part names it.
+    /// a part's catalog left out, each page the file lacked written blank, each link, outline item or named destination that
+    /// led to a page not taken, each named destination renamed; an entry about one part names it.
     /// </returns>
     /// <remarks>
     /// The pages follow one another in the plan's order, under a balanced page tree; the document information dictionary is the

@@ -30,14 +30,23 @@ says each one's meaning.
 
 ## Codes a copy of pages reports
 
-`PdfPageCollection.Extract` reports what the copy left out in its result's `Report`; a page index is then the page's in the
-document written.
+`PdfPageCollection.Extract`, and a merge of documents, report what the copy left out or changed in its result's `Report`; a
+page index is then the page's in the document written, and `Part` names the document a merge took it from, numbered from 0.
+A copy carries every bookmark and link whose destination it copied, onto its page in the document written; the entries
+below say what it could not carry.
 
 | Code | Raised when |
 |---|---|
 | `assembly.catalog-entry-dropped` | A key of the catalog is not carried by a copy of pages; one entry per key ([`CatalogEntryDropped`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_CatalogEntryDropped)) |
 | `assembly.page-reference-dropped` | Values copied referred to pages not copied, and now refer to nothing; the message counts the pages ([`PageReferenceDropped`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_PageReferenceDropped)) |
 | `assembly.thread-shortened` | Beads of an article lay on pages not copied: they left the article, which is not written when none was left ([`ThreadShortened`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ThreadShortened)) |
+| `assembly.link-removed` | A link on a page copied went to a page not copied, or to a named destination its document does not hold, and went ([`LinkRemoved`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_LinkRemoved)) |
+| `assembly.outline-destination-removed` | An outline item went to a page not copied, and an item below it stays: it stays, without a destination ([`OutlineDestinationRemoved`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_OutlineDestinationRemoved)) |
+| `assembly.outline-item-dropped` | An outline item went to a page not copied, or to none, and no item below it stays, or it is no dictionary or is written inside another: it went ([`OutlineItemDropped`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_OutlineItemDropped)) |
+| `assembly.named-destination-removed` | A named destination went to a page not copied, or is no destination, and went ([`NamedDestinationRemoved`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_NamedDestinationRemoved)) |
+| `assembly.destination-renamed` | A named destination of a merged document collided with one written before: it was renamed `~2`, `~3`…, and what names it follows ([`DestinationRenamed`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_DestinationRenamed)) |
+| `assembly.action-destination-removed` | Go-to actions other than links and outline items named a destination the document written does not hold: they go nowhere; one entry per document, counting them ([`ActionDestinationRemoved`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ActionDestinationRemoved)) |
+| `assembly.open-action-removed` | The first document opened at a page not copied: the document written opens at its first page ([`OpenActionRemoved`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_OpenActionRemoved)) |
 | `assembly.blank-page-written` | A page copied was a kid the file lacks, and was written blank ([`BlankPageWritten`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_BlankPageWritten)) |
 | `assembly.conformance-claim-removed` | The PDF/A or PDF/UA claim of the base's metadata does not hold for the output — a part claims otherwise, the output intents conflict or name two profiles, the merged layers break the standard's rules on optional content, a part or the output is not tagged where the claim asks for it, or the version written does not suit it —, and was removed ([`ConformanceClaimRemoved`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ConformanceClaimRemoved)) |
 | `assembly.active-content-carried` | The document's scripts (`/Names /JavaScript`) were carried as the part wrote them, never run; one entry per part that has some, the message counting them ([`ActiveContentCarried`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ActiveContentCarried)) |

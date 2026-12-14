@@ -69,9 +69,9 @@ public class ToolMergeTests
               "bytesWritten": {{new FileInfo(output).Length}},
               "report": [
                 {
-                  "code": "assembly.catalog-entry-dropped",
+                  "code": "assembly.named-destination-removed",
                   "part": 0,
-                  "message": "The catalog's /Dests is not carried by a copy of pages: it was left out."
+                  "message": "The named destination /chapter went to page 1 of its document, which was not copied: it was left out."
                 }
               ]
             }

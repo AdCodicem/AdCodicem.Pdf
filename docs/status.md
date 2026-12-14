@@ -53,6 +53,24 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     every part analyzed before a page is copied, readied and collected around the copy of its pages, the catalog written
     last —, and `PdfObjectCopier.Carry` gives a part's value as the output holds it. A key no merge carries is dropped
     and reported, a `/Names` dictionary key by key.
+  - **Slice 4** ([#883]) is done in its pull request: a copy or a merge of pages carries what leads into them
+    (`DestinationsMerge`). Each part's explicit destinations land through its page map, an index made the page it named;
+    the named destinations of every part's `/Dests` and `/Names /Dests` become one string name tree (`NameTreeWriter`),
+    the base keeping its keys and a later colliding one taking the smallest free `~n` (`NameKeys`), every link, go-to
+    action and outline item of its part following (`assembly.destination-renamed`). A name the document written does
+    not hold is never left to resolve elsewhere: a link goes (`assembly.link-removed`), an outline item loses its
+    destination while an item below it stays and goes otherwise (`assembly.outline-item-dropped`), any other go-to's
+    `/D` is written null (`assembly.action-destination-removed`). Outlines are placed `Keep`, `Nest` (under the part's
+    title) or `Drop`, walked from `/First` and `/Next` once with a visited set, `/Count` worked out again with its sign;
+    the base's `/OpenAction` is remapped. The internal `ICopyRewriter` lets a merge rewrite what a part's copier writes;
+    what many values share is looked up once and written once, through chains of references too. A structure
+    destination (`/SD`) and an item's element (`/SE`) stay where slice 9's merge writes their element, and go otherwise.
+    `GoToR` waits for M07, the public rename map for slice 11's plan. The three acceptance volumes
+    (`CorpusAssemblyTests`) keep every bookmark and link on its page shifted by its part's offset — 22, 0 and 180
+    bookmarks, 35, 24 and 80 internal links, 23 and 69 URI links, the course's quarter turns —, and the sixteen
+    colliding names of the report's three copies are renamed; pikepdf, which runs qpdf's check, and pdf.js resolve them
+    the same way (`DestinationRefereeTests`, `DestinationPdfJsRefereeTests` through the shared referee's `navigation`
+    command; checked locally with pikepdf 10.18 and pdfjs-dist 6.5.438).
   - **Slice 5** ([#884]) is done in its pull request ([#922]): `PdfDocument.Pages.Labels` reads `/PageLabels` into
     `PdfPageLabels` — ranges of `PdfPageLabelRange`, a style, a prefix, a start —, its keys bounded by the page count
     and its strings by the new guard `MaxPageLabelLength` (4,096, `limit.page-label`). An edit keeps each page's label
@@ -2315,6 +2333,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#880]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/880
 [#881]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/881
 [#882]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/882
+[#883]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/883
 [#891]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/891
 [#894]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/894
 [#909]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/909

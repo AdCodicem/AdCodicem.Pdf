@@ -60,6 +60,22 @@ public sealed class PdfJsReferee(PdfJsRefereeContainer container)
         return labels;
     }
 
+    /// <summary>
+    /// Reads where each document's bookmarks and links lead, as pdf.js resolves them: its outline depth first, each page's
+    /// links, and each page's rotation (<see cref="NavigationView.FromJson"/>).
+    /// </summary>
+    public async Task<IReadOnlyList<NavigationView>> NavigationAsync(params string[] paths)
+    {
+        var views = new List<NavigationView>(paths.Length);
+
+        foreach (var answer in await AnswerAsync("navigation", paths).ConfigureAwait(false))
+        {
+            views.Add(NavigationView.FromJson(answer));
+        }
+
+        return views;
+    }
+
     /// <summary>Runs a command of the script over documents: its answers, one per document, in the order given.</summary>
     public async Task<IReadOnlyList<JsonElement>> AnswerAsync(string command, params string[] paths)
     {

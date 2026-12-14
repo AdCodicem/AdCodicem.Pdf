@@ -40,4 +40,7 @@ internal static class PdfOperationCodes
     internal const string CertificationVoided = "assembly.certification-voided";
     internal const string SignatureMaterialDropped = "assembly.signature-material-dropped";
     internal const string PortfolioCoverOnly = "assembly.portfolio-cover-only";
+    internal const string DestinationRenamed = "assembly.destination-renamed";
+    internal const string OutlineItemDropped = "assembly.outline-item-dropped";
+    internal const string ActionDestinationRemoved = "assembly.action-destination-removed";
 }

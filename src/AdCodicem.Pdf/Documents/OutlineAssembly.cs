@@ -1,0 +1,460 @@
+using AdCodicem.Pdf.Objects;
+
+namespace AdCodicem.Pdf.Documents;
+
+/// <summary>
+/// The outline of a document made of parts (M06, *Destinations and outlines*): each part's items placed as its options say —
+/// at the top level, under an item carrying the part's title, or left out —, the items whose destination goes nowhere
+/// removed, and every <c>/Count</c> worked out again.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>The walk.</b> A part's items are read once, before any page is copied, from <c>/First</c> and <c>/Next</c> — never
+/// <c>/Parent</c>, <c>/Prev</c> or <c>/Last</c> —, with a stack of its own and a set of the items entered: an outline whose
+/// links loop, or that lists an item twice, ends, the item kept where it was met first. Each item is an object of its own,
+/// so the walk enters at most as many items as the file has objects, which the reader's index bounds.
+/// </para>
+/// <para>
+/// <b>What stays.</b> An item whose destination lands stays. One whose destination goes nowhere — a page not copied, a named
+/// destination its document lacks — stays without a destination while an item below it stays, and is removed otherwise; an
+/// item with no destination of its own is removed when every item below it was. Each is reported. The numbers of the items
+/// that stay are reserved once every part is read, so that an item links to the next part's without a second pass.
+/// </para>
+/// <para>
+/// <b>What is written.</b> An item keeps its title, its destination as the document written names it, its color
+/// (<c>/C</c>) and its style (<c>/F</c>), and is open or closed as its <c>/Count</c>'s sign said; <c>/Count</c> is worked out
+/// again from the items that stay. Its structure element (<c>/SE</c>) is kept where the structure merge writes it.
+/// </para>
+/// </remarks>
+internal sealed class OutlineAssembly
+{
+    private static readonly PdfName A = PdfName.Get("A");
+    private static readonly PdfName C = PdfName.Get("C");
+    private static readonly PdfName Dest = PdfName.Get("Dest");
+    private static readonly PdfName F = PdfName.Get("F");
+    private static readonly PdfName Last = PdfName.Get("Last");
+    private static readonly PdfName Next = PdfName.Get("Next");
+    private static readonly PdfName Prev = PdfName.Get("Prev");
+    private static readonly PdfName Se = PdfName.Get("SE");
+    private static readonly PdfName Title = PdfName.Get("Title");
+    private static readonly PdfName Xyz = PdfName.Get("XYZ");
+
+    /// <summary>The items, each part's in the order its walk met them; the first is the outline's root.</summary>
+    private readonly List<Item> _items = [new Item(default, -1)];
+
+    /// <summary>The range of <see cref="_items"/> each part's items fill, by part.</summary>
+    private readonly List<(int Start, int End)> _parts = [];
+
+    private PdfObjectId _root;
+
+    /// <summary>Reads the outline of <paramref name="part"/>, and decides what of it stays.</summary>
+    public void Analyze(in CatalogSource part, DestinationMap map, CatalogOutput output)
+    {
+        var start = _items.Count;
+
+        if (part.Outline == OutlinePlacement.Drop)
+        {
+            _parts.Add((start, start));
+            return;
+        }
+
+        var top = 0;
+
+        if (part.Outline == OutlinePlacement.Nest)
+        {
+            top = Add(new Item(default, 0) { Title = part.Title ?? string.Empty, FirstPage = part.Pages.Length > 0 ? part.FirstPage : -1 });
+        }
+
+        var first = part.Catalog.GetDictionary(PdfName.Outlines)?.GetRaw(PdfName.First);
+
+        if (first is PdfReference reference)
+        {
+            Walk(part.Document, reference, top, map, part.Reported, output);
+        }
+        else if (first is PdfDictionary)
+        {
+            ReportDirect(part.Reported, output);
+        }
+
+        Decide(start, part.Reported, output);
+        _parts.Add((start, _items.Count));
+    }
+
+    /// <summary>Links the items that stay to one another, works their counts out and reserves the root, once every part is read.</summary>
+    public void Link(CatalogOutput output)
+    {
+        for (var i = 1; i < _items.Count; i++)
+        {
+            var item = _items[i];
+
+            if (!item.Kept)
+            {
+                continue;
+            }
+
+            var parent = _items[item.Parent];
+
+            if (parent.KeptLast < 0)
+            {
+                parent.KeptFirst = i;
+            }
+            else
+            {
+                _items[parent.KeptLast].KeptNext = i;
+                item.KeptPrev = parent.KeptLast;
+            }
+
+            parent.KeptLast = i;
+        }
+
+        // Read backward, every item comes after the items below it: its count is whole when its parent adds it.
+        for (var i = _items.Count - 1; i >= 1; i--)
+        {
+            var item = _items[i];
+
+            if (item.Kept)
+            {
+                _items[item.Parent].Visible += 1 + (item.Open ? item.Visible : 0);
+            }
+        }
+
+        if (_items[0].KeptFirst >= 0)
+        {
+            _root = output.Writer.Reserve();
+        }
+    }
+
+    /// <summary>Writes the items of <paramref name="part"/> that stay, through its copier.</summary>
+    public void Write(in CatalogPart part, CatalogOutput output)
+    {
+        var (start, end) = _parts[part.Source.Index];
+        var map = part.Copier.Destinations!;
+
+        for (var i = start; i < end; i++)
+        {
+            var item = _items[i];
+
+            if (!item.Kept)
+            {
+                continue;
+            }
+
+            var source = item.Source.Number > 0 ? part.Copier.Read(item.Source) as PdfDictionary : null;
+            var written = new PdfDictionary(11);
+            written.Set(Title, item.Title is { } title ? PdfString.FromText(title) : source?.GetRaw(Title) ?? new PdfString(ReadOnlyMemory<byte>.Empty));
+            written.Set(PdfName.Parent, PdfObjectCopier.Own(item.Parent == 0 ? _root : _items[item.Parent].Target));
+            Link(written, Prev, item.KeptPrev);
+            Link(written, Next, item.KeptNext);
+            Link(written, PdfName.First, item.KeptFirst);
+            Link(written, Last, item.KeptLast);
+
+            if (item.Visible > 0)
+            {
+                written.Set(PdfName.Count, PdfInteger.Create(item.Open ? item.Visible : -item.Visible));
+            }
+
+            if (item.FirstPage >= 0)
+            {
+                written.Set(Dest, new PdfArray([PdfObjectCopier.Own(output.Tree.Page(item.FirstPage)), Xyz, PdfNull.Instance, PdfNull.Instance, PdfNull.Instance]));
+            }
+            else if (source is not null && item.Landing.Fate == DestinationFate.Kept)
+            {
+                if (source.GetRaw(Dest) is { } dest)
+                {
+                    // Resolved again: the named destinations were given their keys since the walk.
+                    written.Set(Dest, map.Replacement(dest) ?? dest);
+                }
+                else if (source.GetRaw(A) is { } action)
+                {
+                    written.Set(A, action);
+                }
+            }
+
+            if (source?.GetRaw(C) is { } color)
+            {
+                written.Set(C, color);
+            }
+
+            if (source?.GetRaw(F) is { } style)
+            {
+                written.Set(F, style);
+            }
+
+            if (source?.GetRaw(Se) is { } element && DestinationMap.Structured(part.Copier, element))
+            {
+                written.Set(Se, element);
+            }
+
+            part.Copier.WriteObject(item.Target, written, part.Buffer);
+        }
+    }
+
+    /// <summary>Writes the outline's root, once every part's items are written; null where no item stays.</summary>
+    public PdfObjectId? WriteRoot(CatalogOutput output)
+    {
+        var root = _items[0];
+
+        if (root.KeptFirst < 0)
+        {
+            return null;
+        }
+
+        var written = new PdfDictionary(4);
+        written.Set(PdfName.Type, PdfName.Outlines);
+        written.Set(PdfName.First, PdfObjectCopier.Own(_items[root.KeptFirst].Target));
+        written.Set(Last, PdfObjectCopier.Own(_items[root.KeptLast].Target));
+        written.Set(PdfName.Count, PdfInteger.Create(root.Visible));
+        output.Writer.WriteObject(_root, written, BalancedPageTree.OwnNumbers.Instance, output.ObjectStreams);
+        return _root;
+    }
+
+    private void Link(PdfDictionary written, PdfName key, int item)
+    {
+        if (item >= 0)
+        {
+            written.Set(key, PdfObjectCopier.Own(_items[item].Target));
+        }
+    }
+
+    /// <summary>Walks a part's items down from <paramref name="first"/>, each entered once.</summary>
+    private void Walk(PdfDocument document, PdfReference first, int top, DestinationMap map, int? reported, CatalogOutput output)
+    {
+        var visited = new HashSet<PdfObjectId>();
+        var counts = new Dictionary<PdfObjectId, bool>();
+        var pending = new Stack<(PdfObjectId Id, int Parent)>();
+        Push(pending, map.Chain, first, top);
+
+        while (pending.TryPop(out var next))
+        {
+            document.Reader.Monitor.Check();
+
+            if (!visited.Add(next.Id))
+            {
+                continue;
+            }
+
+            var read = document.GetObject(next.Id);
+
+            if (read is not PdfDictionary source)
+            {
+                // A reference to an object the file lacks is null (ISO 32000-1, 7.3.10): the list ends there. Anything else is
+                // an item that is no item, left out with what it leads to: a parent whose first item it was loses its items.
+                if (read is not PdfNull)
+                {
+                    _items[next.Parent].LostChildren = true;
+                    output.Report(
+                        PdfOperationCode.OutlineItemDropped,
+                        "An outline item is no dictionary: it was left out, with the items it leads to.",
+                        reported,
+                        id: next.Id);
+                }
+
+                continue;
+            }
+
+            var item = new Item(next.Id, next.Parent) { Open = Opens(source.GetRaw(PdfName.Count), counts, map.Chain) };
+
+            if (source.GetRaw(Dest) is { } dest)
+            {
+                item.HasDestination = true;
+                item.Landing = map.Resolve(dest);
+            }
+            else if (source.GetRaw(A) is { } action)
+            {
+                item.HasDestination = true;
+                item.Landing = map.ResolveAction(action);
+            }
+
+            var index = Add(item);
+
+            // The next item is pushed first, so that the items below this one come before it.
+            switch (source.GetRaw(Next))
+            {
+                case PdfReference sibling:
+                    Push(pending, map.Chain, sibling, next.Parent);
+                    break;
+                case PdfDictionary:
+                    ReportDirect(reported, output);
+                    break;
+            }
+
+            switch (source.GetRaw(PdfName.First))
+            {
+                case PdfReference child:
+                    Push(pending, map.Chain, child, index);
+                    break;
+                case PdfDictionary:
+                    // The items below it are left out: an item with no destination of its own goes with them.
+                    item.LostChildren = true;
+                    ReportDirect(reported, output);
+                    break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Pushes the item <paramref name="reference"/> reaches, under <paramref name="parent"/>, keyed by the object holding it:
+    /// none where its chain of references is cut, which reads as null, as a resolution reads it — the list ends there.
+    /// </summary>
+    private static void Push(Stack<(PdfObjectId Id, int Parent)> pending, ReferenceChain chain, PdfReference reference, int parent)
+    {
+        if (chain.Holder(reference) is { } holder)
+        {
+            pending.Push((holder, parent));
+        }
+        else
+        {
+            _ = chain.Value(reference, null);
+        }
+    }
+
+    /// <summary>
+    /// Gives whether an item whose <c>/Count</c> is <paramref name="count"/> is open: its count positive. One the source holds
+    /// as an object of its own is read once, however many items name it (<paramref name="counts"/>).
+    /// </summary>
+    private static bool Opens(PdfObject? count, Dictionary<PdfObjectId, bool> counts, ReferenceChain chain)
+    {
+        if (count is not PdfReference reference)
+        {
+            return count.AsInteger() > 0;
+        }
+
+        if (!chain.TryRecall(reference, counts, out var key, out var opens))
+        {
+            opens = chain.Value(reference, key).AsInteger() > 0;
+            ReferenceChain.Remember(reference, counts, key, opens);
+        }
+
+        return opens;
+    }
+
+    /// <summary>
+    /// Reports an item written inside another rather than as an object of its own, which ISO 32000-1 (Table 153) does not
+    /// allow: it is left out, with every item it leads to.
+    /// </summary>
+    private static void ReportDirect(int? reported, CatalogOutput output) =>
+        output.Report(
+            PdfOperationCode.OutlineItemDropped,
+            "An outline item was written inside another, not as an object of its own: it was left out, with the items it leads to.",
+            reported);
+
+    /// <summary>Decides which items of a part, from <paramref name="start"/>, stay, reports those that lose something, and reserves their numbers.</summary>
+    private void Decide(int start, int? reported, CatalogOutput output)
+    {
+        for (var i = _items.Count - 1; i >= start; i--)
+        {
+            var item = _items[i];
+            var lands = item.Landing.Fate == DestinationFate.Kept;
+
+            item.Kept = item.Source.Number == 0
+                ? item.FirstPage >= 0 || item.KeptChild
+                : lands ? item.HasDestination || (item.FirstChild < 0 && !item.LostChildren) || item.KeptChild : item.KeptChild;
+
+            if (item.Kept)
+            {
+                _items[item.Parent].KeptChild = true;
+            }
+        }
+
+        for (var i = start; i < _items.Count; i++)
+        {
+            var item = _items[i];
+
+            if (item.Source.Number == 0)
+            {
+                if (item.Kept)
+                {
+                    item.Target = output.Writer.Reserve();
+                }
+
+                continue;
+            }
+
+            var lands = item.Landing.Fate == DestinationFate.Kept;
+
+            if (item.Kept)
+            {
+                item.Target = output.Writer.Reserve();
+
+                if (!lands)
+                {
+                    output.Report(
+                        PdfOperationCode.OutlineDestinationRemoved,
+                        $"An outline item went {DestinationMap.Where(item.Landing)}: it stays, without a destination, for the items below it.",
+                        reported,
+                        id: item.Source);
+                }
+            }
+            else
+            {
+                output.Report(
+                    PdfOperationCode.OutlineItemDropped,
+                    lands
+                        ? "An outline item led to no page of its own, and every item below it was left out: it was left out."
+                        : $"An outline item went {DestinationMap.Where(item.Landing)}, and no item below it stays: it was left out.",
+                    reported,
+                    id: item.Source);
+            }
+        }
+    }
+
+    /// <summary>Adds <paramref name="item"/> as the last child of its parent, and gives its index.</summary>
+    private int Add(Item item)
+    {
+        var index = _items.Count;
+        _items.Add(item);
+        var parent = _items[item.Parent];
+
+        if (parent.LastChild < 0)
+        {
+            parent.FirstChild = index;
+        }
+
+        parent.LastChild = index;
+        return index;
+    }
+
+    /// <summary>An outline item: the root, a part's title item, or an item a part's outline holds.</summary>
+    private sealed class Item(PdfObjectId source, int parent)
+    {
+        /// <summary>Gets the item's object in its part; none for the root and a part's title item.</summary>
+        public PdfObjectId Source { get; } = source;
+
+        public int Parent { get; } = parent;
+
+        /// <summary>Gets or sets the title of a part's title item, which the caller gave.</summary>
+        public string? Title { get; init; }
+
+        /// <summary>Gets or sets the page of the output a part's title item leads to; -1 for none.</summary>
+        public int FirstPage { get; init; } = -1;
+
+        public bool Open { get; init; }
+
+        public bool HasDestination { get; set; }
+
+        /// <summary>Gets or sets whether items below it were left out as no items: written inside it, or no dictionary.</summary>
+        public bool LostChildren { get; set; }
+
+        public Landing Landing { get; set; } = new(DestinationFate.Kept, null, null, null);
+
+        public int FirstChild { get; set; } = -1;
+
+        public int LastChild { get; set; } = -1;
+
+        public bool Kept { get; set; }
+
+        public bool KeptChild { get; set; }
+
+        public int KeptFirst { get; set; } = -1;
+
+        public int KeptLast { get; set; } = -1;
+
+        public int KeptPrev { get; set; } = -1;
+
+        public int KeptNext { get; set; } = -1;
+
+        public int Visible { get; set; }
+
+        public PdfObjectId Target { get; set; }
+    }
+}

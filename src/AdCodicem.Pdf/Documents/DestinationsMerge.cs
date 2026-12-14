@@ -1,0 +1,321 @@
+using System.Globalization;
+using System.Text;
+using AdCodicem.Pdf.Objects;
+
+namespace AdCodicem.Pdf.Documents;
+
+/// <summary>
+/// The merge of what leads into the pages (M06, *Destinations and outlines*): the named destinations of the catalog's
+/// <c>/Dests</c> and of its <c>/Dests</c> name tree, merged into one name tree; the outline, each part's placed as its options
+/// say (<see cref="OutlineAssembly"/>); and the base's open action.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Analysis.</b> Each part's named destinations are read — the name tree's strings, then <c>/Dests</c>'s names, a key met
+/// twice kept at its first —, and each lands through the part's page map (<see cref="DestinationMap"/>): one whose page is not
+/// copied is left out and reported. Once every part is analyzed, every key kept is given the key it is written under
+/// (<see cref="NameKeys"/>): the base keeps its own, a later colliding key is renamed and reported, and every link, action and
+/// item naming it follows. A name object becomes a string, the key the name tree holds.
+/// </para>
+/// <para>
+/// <b>Copy.</b> Each part's copier is given its map, so that the links of its pages that go nowhere are left out and the
+/// destinations it copies are named as the document written names them. Once its pages are copied, its destinations' values
+/// and its outline items are written through it; the name tree, the outline's root and the open action are set last.
+/// </para>
+/// <para>
+/// The memory held is the plan's metadata: a key and the value carried for each named destination kept — a reference where the
+/// source wrote one, the small array it wrote otherwise —, and a few numbers for each outline item.
+/// </para>
+/// </remarks>
+internal sealed class DestinationsMerge : CatalogMerge
+{
+    private static readonly PdfName D = PdfName.Get("D");
+    private static readonly PdfName Sd = PdfName.Get("SD");
+    private static readonly PdfName OpenAction = PdfName.Get("OpenAction");
+
+    private readonly List<DestinationMap> _maps = [];
+    private readonly List<Candidate> _candidates = [];
+
+    /// <summary>The range of <see cref="_candidates"/> each part's named destinations fill, by part.</summary>
+    private readonly List<(int Start, int End)> _parts = [];
+    private readonly HashSet<string> _held = new(StringComparer.Ordinal);
+    private readonly List<(PdfString Key, PdfObject Value)> _tree = [];
+    private readonly OutlineAssembly _outlines = new();
+    private bool _given;
+    private PdfObject? _openAction;
+
+    /// <inheritdoc/>
+    public override bool Owns(PdfName key) => key == PdfName.Dests || key == PdfName.Outlines || key == OpenAction;
+
+    /// <inheritdoc/>
+    public override bool OwnsName(PdfName key) => key == PdfName.Dests;
+
+    /// <inheritdoc/>
+    public override void Analyze(in CatalogSource part, CatalogOutput output)
+    {
+        var document = part.Document;
+        var cuts = document.Reader.WalkCuts;
+        var list = document.Pages.Listed();
+        var pages = new Dictionary<PdfObjectId, PdfObjectId>();
+
+        for (var i = 0; i < part.Pages.Length; i++)
+        {
+            if (list[part.Pages[i]].Id is { Number: > 0 } id)
+            {
+                _ = pages.TryAdd(id, output.Tree.Page(part.FirstPage + i));
+            }
+        }
+
+        var map = new DestinationMap(document.Reader, list, pages, output.Entries, part.Reported);
+        _maps.Add(map);
+        var start = _candidates.Count;
+        var considered = new Dictionary<PdfObjectId, (bool Explicitly, Landing Landing)>();
+
+        if (part.Catalog.GetDictionary(PdfName.Names) is { } names && names.GetRaw(PdfName.Dests) is { } tree)
+        {
+            foreach (var (key, value) in NameTreeReader.Read(document, tree))
+            {
+                document.Reader.Monitor.Check();
+                Consider(part, map, key, DestinationMap.Key(key), value, considered, output);
+            }
+        }
+
+        if (part.Catalog.GetDictionary(PdfName.Dests) is { } dests)
+        {
+            foreach (var (key, value) in dests)
+            {
+                document.Reader.Monitor.Check();
+                Consider(part, map, key, key.Value, value, considered, output);
+            }
+        }
+
+        _parts.Add((start, _candidates.Count));
+
+        _outlines.Analyze(part, map, output);
+        DocumentRewriter.ThrowIfCut(document.Reader, cuts);
+    }
+
+    /// <inheritdoc/>
+    public override void Prepare(in CatalogPart part, CatalogOutput output)
+    {
+        if (!_given)
+        {
+            _given = true;
+            Give(output);
+            _outlines.Link(output);
+        }
+
+        _maps[part.Source.Index].Attach(part.Copier);
+    }
+
+    /// <inheritdoc/>
+    public override void Collect(in CatalogPart part, CatalogOutput output)
+    {
+        var source = part.Source;
+        var map = _maps[source.Index];
+        var (start, end) = _parts[source.Index];
+        var values = new Dictionary<PdfObjectId, PdfObject>();
+
+        for (var i = start; i < end; i++)
+        {
+            source.Document.Reader.Monitor.Check();
+            var candidate = _candidates[i];
+            _tree.Add((candidate.WrittenKey ?? candidate.Key, Value(candidate.Value, map, part, values)));
+        }
+
+        _outlines.Write(part, output);
+        OpenActionOf(part, map, output);
+
+        if (map.ActionsLost > 0)
+        {
+            output.Report(
+                PdfOperationCode.ActionDestinationRemoved,
+                $"{map.ActionsLost.ToString(CultureInfo.InvariantCulture)} {(map.ActionsLost == 1 ? "go-to action or link" : "go-to actions or links")} named a destination the document written does not hold: each goes nowhere.",
+                source.Reported);
+        }
+    }
+
+    /// <summary>Carries the base's open action, its destination remapped; another part's is left out and reported.</summary>
+    private void OpenActionOf(in CatalogPart part, DestinationMap map, CatalogOutput output)
+    {
+        var source = part.Source;
+
+        if (source.Catalog.GetRaw(OpenAction) is not { } openAction)
+        {
+            return;
+        }
+
+        if (!source.IsBase)
+        {
+            output.Report(PdfOperationCode.CatalogEntryDropped, "The catalog's /OpenAction is the base's alone: this part's was left out.", source.Reported);
+            return;
+        }
+
+        var action = openAction.Resolve() is PdfDictionary;
+        var landing = action ? map.ResolveAction(openAction) : map.Resolve(openAction);
+
+        if (landing.Fate == DestinationFate.Kept)
+        {
+            // An action is carried whole, its go-to's destination named as the document written names it as it is carried.
+            _openAction = part.Copier.Carry(action ? openAction : map.Replacement(openAction) ?? openAction, part.Buffer);
+        }
+        else
+        {
+            output.Report(
+                PdfOperationCode.OpenActionRemoved,
+                $"The document opened {DestinationMap.Where(landing)}: the document written opens at its first page.",
+                source.Reported);
+        }
+    }
+
+    /// <inheritdoc/>
+    public override void Write(CatalogOutput output)
+    {
+        if (_tree.Count > 0)
+        {
+            _tree.Sort(static (x, y) => NameTreeWriter.Compare(x.Key, y.Key));
+            var root = NameTreeWriter.Write(output.Writer, _tree, BalancedPageTree.OwnNumbers.Instance, output.ObjectStreams);
+            output.Names.Set(PdfName.Dests, PdfObjectCopier.Own(root));
+        }
+
+        if (_outlines.WriteRoot(output) is { } outline)
+        {
+            output.Catalog.Set(PdfName.Outlines, PdfObjectCopier.Own(outline));
+        }
+
+        if (_openAction is { } openAction and not PdfNull)
+        {
+            output.Catalog.Set(OpenAction, openAction);
+        }
+    }
+
+    /// <summary>
+    /// Takes in a named destination of a part, <paramref name="name"/> its key as the source holds it and
+    /// <paramref name="key"/> its bytes: kept where it lands, left out and reported where it does not. A value the source
+    /// holds as an object of its own, which many keys may name, is looked at once (<paramref name="considered"/>).
+    /// </summary>
+    private void Consider(
+        in CatalogSource part,
+        DestinationMap map,
+        PdfObject name,
+        string key,
+        PdfObject value,
+        Dictionary<PdfObjectId, (bool Explicitly, Landing Landing)> considered,
+        CatalogOutput output)
+    {
+        var nameObject = name is PdfName;
+        _ = _held.Add(key);
+        PdfObjectId? shared = null;
+
+        if (value is not PdfReference reference || !map.TryRecall(reference, considered, out shared, out var looked))
+        {
+            // The destination a value names by /D is looked at through the map, once however many values name it.
+            var read = value is PdfReference held ? map.Chain.Value(held, shared) : value;
+            var destination = read is PdfDictionary dictionary ? dictionary.GetRaw(D) : read;
+            var isExplicit = map.IsExplicit(destination);
+            looked = (isExplicit, isExplicit ? map.Resolve(destination) : new Landing(DestinationFate.Missing, null, null, null));
+
+            if (value is PdfReference kept)
+            {
+                ReferenceChain.Remember(kept, considered, shared, looked);
+            }
+        }
+
+        var (explicitly, landing) = looked;
+
+        if (landing.Fate == DestinationFate.Kept)
+        {
+            var written = name as PdfString ?? new PdfString(Encoding.Latin1.GetBytes(key));
+            map.Name(nameObject, key, written, null);
+            _candidates.Add(new Candidate(part.Index, part.Reported, name, key, written, value));
+            return;
+        }
+
+        map.Name(nameObject, key, null, landing.Page);
+        output.Report(
+            PdfOperationCode.NamedDestinationRemoved,
+            explicitly
+                ? $"The named destination {DestinationMap.Quote(name)} went {DestinationMap.Where(landing)}: it was left out."
+                : $"The named destination {DestinationMap.Quote(name)} is no destination: it was left out.",
+            part.Reported);
+    }
+
+    /// <summary>Gives every named destination kept the key it is written under, once every part is analyzed.</summary>
+    private void Give(CatalogOutput output)
+    {
+        var keys = new NameKeys(_held);
+
+        foreach (var candidate in _candidates)
+        {
+            var given = keys.Give(candidate.Text);
+
+            if (given != candidate.Text)
+            {
+                var renamed = new PdfString(Encoding.Latin1.GetBytes(given));
+                candidate.WrittenKey = renamed;
+                _maps[candidate.Part].Rename(candidate.Name is PdfName, candidate.Text, renamed);
+                output.Report(
+                    PdfOperationCode.DestinationRenamed,
+                    $"The named destination {DestinationMap.Quote(candidate.Name)} collides with one written before: it was renamed {DestinationMap.Quote(renamed)}, and what names it follows.",
+                    candidate.Reported);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gives the value a named destination kept is written as in the name tree, carried through its part's copier: one the
+    /// source holds as an object of its own written once, whatever number of keys name it (<paramref name="values"/>).
+    /// </summary>
+    private static PdfObject Value(PdfObject value, DestinationMap map, in CatalogPart part, Dictionary<PdfObjectId, PdfObject> values)
+    {
+        var reference = value as PdfReference;
+        PdfObjectId? shared = null;
+
+        if (reference is not null && map.TryRecall(reference, values, out shared, out var known))
+        {
+            return known;
+        }
+
+        PdfObject written;
+
+        // A direct destination may be written a level deeper than its source held it, in the tree's leaf: bounded, it nests no
+        // deeper than a destination does.
+        if ((reference is null ? value : map.Chain.Value(reference, shared)) is PdfDictionary dictionary)
+        {
+            var entry = new PdfDictionary(2);
+            entry.Set(D, DestinationMap.Bounded(map.Replacement(dictionary.GetRaw(D)!) ?? dictionary.GetRaw(D)!));
+
+            // A structure destination (PDF 2.0) is carried where its element is one the structure merge writes.
+            if (dictionary.GetRaw(Sd) is { } structure && DestinationMap.Structured(part.Copier, structure))
+            {
+                entry.Set(Sd, DestinationMap.Bounded(structure));
+            }
+
+            written = reference is null ? part.Copier.Carry(entry, part.Buffer) : PdfObjectCopier.Own(part.Copier.WriteDirect(entry, part.Buffer));
+        }
+        else
+        {
+            written = part.Copier.Carry(DestinationMap.Bounded(map.Replacement(value) ?? value), part.Buffer);
+        }
+
+        if (reference is not null)
+        {
+            ReferenceChain.Remember(reference, values, shared, written);
+        }
+
+        return written;
+    }
+
+    /// <summary>A named destination kept: its key as its part holds it, a name or a string, and its value.</summary>
+    /// <param name="Part">The part's index.</param>
+    /// <param name="Reported">The part's number in the report.</param>
+    /// <param name="Name">The key, a name of <c>/Dests</c> or a string of the name tree.</param>
+    /// <param name="Text">The key's bytes, a character each.</param>
+    /// <param name="Key">The key as the name tree holds it, a string.</param>
+    /// <param name="Value">The value, as its part holds it.</param>
+    private sealed record Candidate(int Part, int? Reported, PdfObject Name, string Text, PdfString Key, PdfObject Value)
+    {
+        /// <summary>Gets or sets the key the destination is renamed to, where it collides; null where it keeps its own.</summary>
+        public PdfString? WrittenKey { get; set; }
+    }
+}

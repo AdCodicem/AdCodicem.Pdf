@@ -500,13 +500,13 @@ public class CatalogMergeTests
     [Fact]
     public void A_key_another_row_names_is_dropped_until_its_merge_carries_it()
     {
-        using var document = Document("/Outlines << /Type /Outlines /Count 0 >> /Lang (fr)");
+        using var document = Document("/URI << /Base (https://example.com/) >> /Lang (fr)");
 
         var (result, merged) = Merge(document);
 
         using (merged)
         {
-            merged.Catalog!.ContainsKey(PdfName.Outlines).Should().BeFalse();
+            merged.Catalog!.ContainsKey(PdfName.Get("URI")).Should().BeFalse();
             merged.Catalog.GetText(PdfName.Lang).Should().Be("fr", "the structure's merge carries the base's language");
         }
 

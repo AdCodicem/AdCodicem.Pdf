@@ -131,10 +131,14 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// <remarks>
     /// The document written carries the pages, the labels they had (<see cref="Labels"/>), the document information
     /// dictionary and what the merges of the catalog carry of it (M06's catalog table): the layers, output intents, viewer
-    /// preferences, articles and metadata, and the name trees but the destinations and the attachments — the document's
-    /// scripts among them, carried as written, never run, and reported (<see cref="PdfOperationCodes.ActiveContentCarried"/>).
-    /// Each other key of the catalog — the outline, the destinations, the attachments, the form, the structure — is left out
-    /// and named in the result's
+    /// preferences, articles and metadata; the attachments; the logical structure, pruned of the elements whose content lies
+    /// on pages not extracted; the name trees — the document's scripts among them, carried as written, never run, and
+    /// reported (<see cref="PdfOperationCodes.ActiveContentCarried"/>) —; the interactive form, its fields with a widget on a
+    /// page extracted and those with no widget at all; and the outline items, named destinations and links whose page was
+    /// extracted, each opening its page in the new document, and the open action, what goes to a page not extracted left out
+    /// and reported (<see cref="PdfOperationCodes.LinkRemoved"/>, <see cref="PdfOperationCodes.OutlineItemDropped"/>,
+    /// <see cref="PdfOperationCodes.NamedDestinationRemoved"/>, <see cref="PdfOperationCodes.OpenActionRemoved"/>). A key of
+    /// the catalog no merge carries yet is left out and named in the result's
     /// <see cref="PdfSaveResult.Report"/> (<see cref="PdfOperationCodes.CatalogEntryDropped"/>), and a value that referred to a
     /// page not extracted is written as nothing (<see cref="PdfOperationCodes.PageReferenceDropped"/>).
     /// <para>

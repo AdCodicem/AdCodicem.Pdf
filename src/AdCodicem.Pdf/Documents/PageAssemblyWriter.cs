@@ -33,7 +33,11 @@ namespace AdCodicem.Pdf.Documents;
 internal static class PageAssemblyWriter
 {
     /// <summary>The pages of one document to copy, in order, counted from 0, and the part's title, if it has one.</summary>
-    internal readonly record struct Part(PdfDocument Document, int[] Pages, string? Title = null);
+    /// <param name="Document">The document.</param>
+    /// <param name="Pages">The pages, counted from 0, in the order they are written.</param>
+    /// <param name="Title">The part's title, which groups what it gives under one heading; null for none.</param>
+    /// <param name="Outline">Where the part's outline goes.</param>
+    internal readonly record struct Part(PdfDocument Document, int[] Pages, string? Title = null, OutlinePlacement Outline = OutlinePlacement.Keep);
 
     /// <summary>Writes the pages of <paramref name="parts"/>, in order, as a new document into <paramref name="output"/>.</summary>
     /// <exception cref="ArgumentException">
@@ -224,8 +228,8 @@ internal static class PageAssemblyWriter
 
         for (var p = 0; p < parts.Count; p++)
         {
-            var (document, pages, title) = parts[p];
-            sources[p] = new CatalogSource(p, several ? p : null, p == 0, document, document.Catalog ?? new PdfDictionary(0), pages, start, title);
+            var (document, pages, title, outline) = parts[p];
+            sources[p] = new CatalogSource(p, several ? p : null, p == 0, document, document.Catalog ?? new PdfDictionary(0), pages, start, title, outline);
             start += pages.Length;
             catalog.Analyze(sources[p]);
         }
@@ -241,7 +245,7 @@ internal static class PageAssemblyWriter
 
             for (var p = 0; p < parts.Count; p++)
             {
-                var (document, pages, _) = parts[p];
+                var (document, pages, _, _) = parts[p];
                 var list = document.Pages.Listed();
                 var map = new Dictionary<PdfObjectId, PdfObjectId>();
                 var all = new HashSet<PdfObjectId>();
@@ -310,7 +314,7 @@ internal static class PageAssemblyWriter
                     }
                     else
                     {
-                        copier.WritePage(target, page, tree.ParentOf(written), buffer, file);
+                        copier.WritePage(target, page, tree.ParentOf(written), written, buffer, file);
                     }
 
                     written++;
@@ -359,6 +363,12 @@ internal static class PageAssemblyWriter
         for (var p = 0; p < parts.Count; p++)
         {
             var needs = PdfVersionRequirements.Resolve(parts[p].Document, null, plan.NeedsPdf15, scratch, out _, out var why);
+
+            // The catalog's /Dests is carried as a name tree, which PDF 1.2 brought (ISO 32000-1, 12.3.2.3).
+            if (needs < 12 && parts[p].Document.Catalog?.GetRaw(PdfName.Dests) is not null)
+            {
+                (needs, why) = (12, "the catalog's /Dests, written as a name tree,");
+            }
 
             if (p == 0)
             {

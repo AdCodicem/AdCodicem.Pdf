@@ -24,4 +24,8 @@ internal sealed class DocumentObjectSource(PdfDocument document) : IPdfObjectSou
 
     /// <inheritdoc/>
     void IPdfReferenceChainObserver.ChainCut(PdfReference start) => ((IPdfReferenceChainObserver)Reader).ChainCut(start);
+
+    /// <inheritdoc/>
+    void IPdfReferenceChainObserver.ChainCut(PdfReference start, PdfObjectId loopsBackTo) =>
+        ((IPdfReferenceChainObserver)Reader).ChainCut(start, loopsBackTo);
 }

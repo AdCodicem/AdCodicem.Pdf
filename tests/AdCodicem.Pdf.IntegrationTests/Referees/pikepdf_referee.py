@@ -30,6 +30,9 @@ output, read by PikepdfReferee.cs. Nothing here is the library's code: it is qpd
                        type, relationship, whether it is associated, and the SHA-256 of the bytes qpdf decodes
     fields PATH        each field qpdf lists, those with a widget, in its order: its fully qualified name, and its type
                        and value as it inherits them, the value in qpdf's JSON (version 2)
+    navigation PATH... for each document, where its bookmarks and links lead: every outline item depth first, with its
+                       title, depth and the page it opens; every link annotation of every page, with the page it opens or
+                       the URI it follows; each page's /Rotate; and the problems qpdf's --check finds in it
 """
 
 import hashlib
@@ -605,6 +608,99 @@ def attachments(list_path):
     return {"documents": answers}
 
 
+def _named_destinations(pdf):
+    """The named destinations a document holds: name objects in the catalog's /Dests, strings in its name tree."""
+    names, strings = {}, {}
+    dests = pdf.Root.get("/Dests")
+    if isinstance(dests, pikepdf.Dictionary):
+        for key in dests.keys():
+            names[key] = dests[key]
+    tree = pdf.Root.get("/Names")
+    if isinstance(tree, pikepdf.Dictionary) and isinstance(tree.get("/Dests"), pikepdf.Dictionary):
+        for key, value in pikepdf.NameTree(tree.get("/Dests")).items():
+            strings.setdefault(key, value)
+    return names, strings
+
+
+def _page_of(destination, pages, names, strings):
+    """The page index a destination opens — explicit, named, or a dictionary's /D —, or None for none."""
+    for _ in range(4):
+        if is_null(destination):
+            return None
+        code = destination._type_code
+        if code == pikepdf.ObjectType.name_:
+            destination = names.get(str(destination))
+        elif code == pikepdf.ObjectType.string:
+            destination = strings.get(str(destination))
+        elif code == pikepdf.ObjectType.dictionary:
+            destination = destination.get("/D")
+        elif code == pikepdf.ObjectType.array:
+            if len(destination) == 0:
+                return None
+            target = destination[0]
+            if target._type_code == pikepdf.ObjectType.integer:
+                return int(target)
+            return pages.get(target.objgen) if target.is_indirect else None
+        else:
+            return None
+    return None
+
+
+def _go_to(action):
+    if isinstance(action, pikepdf.Dictionary) and action.get("/S") == pikepdf.Name.GoTo:
+        return action.get("/D")
+    return None
+
+
+def _navigation_of(path):
+    pdf, said = open_saying(path)
+    with pdf:
+        pages = {page.obj.objgen: index for index, page in enumerate(pdf.pages)}
+        names, strings = _named_destinations(pdf)
+        outline, visited, stack = [], set(), []
+        root = pdf.Root.get("/Outlines")
+        if isinstance(root, pikepdf.Dictionary) and not is_null(root.get("/First")):
+            stack.append((root.get("/First"), 0))
+        while stack:
+            item, depth = stack.pop()
+            if is_null(item) or not isinstance(item, pikepdf.Dictionary) or (item.is_indirect and item.objgen in visited):
+                continue
+            if item.is_indirect:
+                visited.add(item.objgen)
+            destination = item.get("/Dest")
+            if is_null(destination):
+                destination = _go_to(item.get("/A"))
+            outline.append({"title": _text(item.get("/Title")) or "", "depth": depth,
+                            "page": _page_of(destination, pages, names, strings)})
+            stack.append((item.get("/Next"), depth))
+            stack.append((item.get("/First"), depth + 1))
+        links, rotations = [], []
+        for page in pdf.pages:
+            rotate = _number(page.obj.get("/Rotate"))
+            rotations.append(int(rotate["value"]) if rotate else 0)
+            listed = []
+            annotations = page.obj.get("/Annots")
+            for annotation in annotations if isinstance(annotations, pikepdf.Array) else []:
+                if not isinstance(annotation, pikepdf.Dictionary) or annotation.get("/Subtype") != pikepdf.Name.Link:
+                    continue
+                action = annotation.get("/A")
+                if isinstance(action, pikepdf.Dictionary) and action.get("/S") == pikepdf.Name.URI:
+                    listed.append({"page": None, "uri": _text(action.get("/URI")) or ""})
+                    continue
+                destination = annotation.get("/Dest")
+                if is_null(destination):
+                    destination = _go_to(action)
+                listed.append({"page": _page_of(destination, pages, names, strings), "uri": None})
+            links.append(listed)
+        return {"outline": outline, "links": links, "rotations": rotations,
+                "problems": len(pdf.check_pdf_syntax()), "warnings": said + pdf.get_warnings()}
+
+
+def navigation(paths):
+    """Where each document's bookmarks and links lead, read by qpdf: what a merge must keep, shifted by its part's offset."""
+    return {"documents": [_navigation_of(path) for path in paths]}
+
+
 def main(arguments):
     command = arguments[0]
     if command == "isomorphic":
@@ -629,6 +725,8 @@ def main(arguments):
         answer = attachments(arguments[1])
     elif command == "fields":
         answer = fields(arguments[1])
+    elif command == "navigation":
+        answer = navigation(arguments[1:])
     else:
         raise SystemExit(f"unknown command {command}")
     json.dump(answer, sys.stdout)

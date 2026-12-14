@@ -1,0 +1,623 @@
+using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
+using System.Text;
+using AdCodicem.Pdf.IO;
+using AdCodicem.Pdf.Objects;
+
+namespace AdCodicem.Pdf.Documents;
+
+/// <summary>
+/// Where the destinations of one part of a document written from pages land (M06, *Destinations and outlines*): through the
+/// page map for an explicit destination, through the merged name tree for a named one.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>An explicit destination</b> names a page object: one copied is written as the page written in its place, which the
+/// part's copier does; one not copied makes the destination go nowhere. A destination that names its page by an index, which
+/// only a remote destination may, is written as a reference to the page the index named when that page is copied: read as an
+/// index in the document written, it would land on another part's page.
+/// </para>
+/// <para>
+/// <b>A named destination</b> is looked up in the part's own names, which the merge of the name trees filled
+/// (<see cref="DestinationsMerge"/>): a name object and a string are two keys, as the catalog's <c>/Dests</c> and the
+/// <c>/Dests</c> name tree hold them. Every name lands in the merged name tree as a string, renamed where it collided; one the
+/// part lacks, or whose page was not copied, goes nowhere — written as it was, it could name another part's destination.
+/// </para>
+/// <para>
+/// <b>What is rewritten.</b> A link annotation whose destination goes nowhere means nothing, and is taken out of its page's
+/// <c>/Annots</c> (<see cref="FilterLinks"/>). Every other value the copier writes has its go-to actions' <c>/D</c> and its links'
+/// <c>/Dest</c> written as the document written names them (<see cref="Rewrite"/>): a name renamed or made a string, an index
+/// made a page; a go-to action whose named destination goes nowhere has its <c>/D</c> written as null. An explicit destination
+/// whose page was not copied is left to the copier, which writes the page as nothing and counts it. A go-to's <c>/SD</c>
+/// stays where it names an element the structure merge writes (<see cref="Structured"/>), and is left out otherwise.
+/// </para>
+/// <para>
+/// <b>What a file cannot make grow.</b> A destination, a go-to action, a link and an <c>/Annots</c> array the source holds as
+/// an object of its own are looked up once, however many values refer to them, and through however many chains of
+/// references (<see cref="ReferenceChain"/>), and what one of them is rewritten as is written once, as an object of its own
+/// that each value refers to: the output, its depth and the work grow as the file does, never as the references times what
+/// they name. A reference already looked up is not read again, and a chain is followed through what was read of it before
+/// (<see cref="ReferenceChain"/>), so that a large object the reader's cache let go of is not parsed again for each value
+/// naming it. A destination named by a page index keeps its page, its type and four numbers,
+/// all a destination holds (ISO 32000-1, Table 151), and one written a level deeper than its source held it keeps no more
+/// (<see cref="Bounded"/>). A key is quoted in a message only when an entry is written, cut as a name's quote is
+/// (<see cref="Quote"/>).
+/// </para>
+/// </remarks>
+internal sealed class DestinationMap : ICopyRewriter
+{
+    private static readonly PdfName A = PdfName.Get("A");
+    private static readonly PdfName D = PdfName.Get("D");
+    private static readonly PdfName Dest = PdfName.Get("Dest");
+    private static readonly PdfName GoTo = PdfName.Get("GoTo");
+    private static readonly PdfName Link = PdfName.Get("Link");
+    private static readonly PdfName S = PdfName.Get("S");
+    private static readonly PdfName Sd = PdfName.Get("SD");
+
+    /// <summary>
+    /// The most values after its page a destination written with the page an index named keeps: its type and four
+    /// numbers, which <c>/FitR</c>'s rectangle fills (ISO 32000-1, Table 151). What follows no viewer reads.
+    /// </summary>
+    private const int MaxOperands = 5;
+
+    private readonly PdfFileReader _reader;
+    private readonly PageList _list;
+    private readonly IReadOnlyDictionary<PdfObjectId, PdfObjectId> _pages;
+    private readonly Dictionary<PdfObjectId, int> _indexes = [];
+    private readonly Dictionary<string, Named> _names = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Named> _strings = new(StringComparer.Ordinal);
+    private readonly List<PdfOperationEntry> _entries;
+    private readonly int? _part;
+    private readonly Stack<PdfObject> _walk = new();
+
+    // Each memo is keyed by the object a reference reaches through a chain of objects whose values are references, which a
+    // valid file never writes and a hostile one could give each referrer to miss it, and by the reference held
+    // (ReferenceChain).
+
+    /// <summary>Where each destination the source holds as an object of its own lands, once looked up.</summary>
+    private readonly Dictionary<PdfObjectId, Landing> _resolved = [];
+
+    /// <summary>Where each action the source holds as an object of its own leads, once looked up.</summary>
+    private readonly Dictionary<PdfObjectId, Landing> _actions = [];
+
+
+    /// <summary>Whether each destination the source holds as an object of its own is explicit, once looked at.</summary>
+    private readonly Dictionary<PdfObjectId, bool> _explicit = [];
+
+    /// <summary>
+    /// Where each link annotation the source holds as an object of its own leads, once looked up, with the object that holds
+    /// it, which a link reached through several references is reported as once.
+    /// </summary>
+    private readonly Dictionary<PdfObjectId, (Landing Landing, PdfObjectId Link)> _links = [];
+
+    /// <summary>What each <c>/Annots</c> array pages share is written as, once filtered: null when it is written as it is.</summary>
+    private readonly Dictionary<PdfObjectId, PdfObject?> _annotations = [];
+
+    /// <summary>The object each destination the source holds as an object of its own is written as, where it changes.</summary>
+    private readonly Dictionary<PdfObjectId, PdfReference> _written = [];
+
+    private PdfObjectCopier? _copier;
+
+    /// <summary>
+    /// Builds the map of a part whose pages are <paramref name="list"/>, of which those <paramref name="pages"/> holds are
+    /// copied, each to the page it names in the document written.
+    /// </summary>
+    /// <param name="reader">The reader of the part's document, whose monitor the walks check.</param>
+    /// <param name="list">The part's pages, as its document lists them.</param>
+    /// <param name="pages">The target of each page copied.</param>
+    /// <param name="entries">The report's entries, which the links removed are added to.</param>
+    /// <param name="part">The part's number in the report; null when the document written has one part.</param>
+    public DestinationMap(PdfFileReader reader, PageList list, IReadOnlyDictionary<PdfObjectId, PdfObjectId> pages, List<PdfOperationEntry> entries, int? part)
+    {
+        _reader = reader;
+        _list = list;
+        _pages = pages;
+        _entries = entries;
+        _part = part;
+
+        for (var i = 0; i < list.Count; i++)
+        {
+            if (list[i].Id.Number > 0)
+            {
+                _ = _indexes.TryAdd(list[i].Id, i);
+            }
+        }
+    }
+
+    /// <summary>Gets how many go-to actions copied had their named destination go nowhere, their <c>/D</c> written as null.</summary>
+    public int ActionsLost { get; private set; }
+
+    /// <summary>
+    /// Records where the part's named destination <paramref name="key"/> lands: under <paramref name="written"/> in the merged
+    /// name tree, or, with none, nowhere, its page <paramref name="page"/> not copied. A key recorded already keeps its first
+    /// landing, as a reader finds the first.
+    /// </summary>
+    /// <param name="nameObject">Whether the key is a name object, of the catalog's <c>/Dests</c>, rather than a string.</param>
+    /// <param name="key">The key's bytes, a character each.</param>
+    /// <param name="written">The key in the merged name tree; null when the destination is left out.</param>
+    /// <param name="page">The page, not copied, the destination left out went to.</param>
+    public void Name(bool nameObject, string key, PdfString? written, int? page) =>
+        _ = (nameObject ? _names : _strings).TryAdd(key, new Named(written, page));
+
+    /// <summary>
+    /// Records that the part's named destination <paramref name="key"/>, kept, is written under <paramref name="written"/>
+    /// in the merged name tree, once every part's keys are known.
+    /// </summary>
+    public void Rename(bool nameObject, string key, PdfString written)
+    {
+        (nameObject ? _names : _strings)[key] = new Named(written, null);
+
+        // A destination looked up before every key was given lands under the key given now.
+        _resolved.Clear();
+        _actions.Clear();
+    }
+
+    /// <summary>
+    /// Makes this map one of the rewrites of <paramref name="copier"/>, the copier of its part, which writes once what a
+    /// destination the source holds as an object of its own is rewritten as.
+    /// </summary>
+    public void Attach(PdfObjectCopier copier)
+    {
+        _copier = copier;
+        copier.Destinations = this;
+        copier.Rewriters.Add(this);
+    }
+
+    /// <summary>Gets the chains of references the copy of the part met, which every memo of the part's looks up through.</summary>
+    public ReferenceChain Chain { get; } = new();
+
+    /// <summary>
+    /// Recalls what <paramref name="memo"/>, a memo of the part's, holds for what <paramref name="reference"/> reaches, as
+    /// <see cref="ReferenceChain.TryRecall"/> does.
+    /// </summary>
+    public bool TryRecall<T>(PdfReference reference, Dictionary<PdfObjectId, T> memo, out PdfObjectId? key, [MaybeNullWhen(false)] out T value) =>
+        Chain.TryRecall(reference, memo, out key, out value);
+
+    /// <summary>
+    /// Gives whether <paramref name="destination"/> is an explicit destination, a non-empty array, rather than a name or
+    /// nothing: looked at once for one the source holds as an object of its own, however many values name it.
+    /// </summary>
+    public bool IsExplicit(PdfObject? destination)
+    {
+        if (destination is not PdfReference reference)
+        {
+            return destination is PdfArray { Count: > 0 };
+        }
+
+        if (!TryRecall(reference, _explicit, out var key, out var isExplicit))
+        {
+            isExplicit = Chain.Value(reference, key) is PdfArray { Count: > 0 };
+            ReferenceChain.Remember(reference, _explicit, key, isExplicit);
+        }
+
+        return isExplicit;
+    }
+
+    /// <summary>Gives where destination <paramref name="destination"/>, as a link, an action or an outline item holds it, lands.</summary>
+    public Landing Resolve(PdfObject? destination)
+    {
+        if (destination is not PdfReference reference)
+        {
+            return Land(destination);
+        }
+
+        if (!TryRecall(reference, _resolved, out var key, out var landing))
+        {
+            landing = Land(Chain.Value(reference, key));
+            ReferenceChain.Remember(reference, _resolved, key, landing);
+        }
+
+        return landing;
+    }
+
+    /// <summary>Gives where the destination of action <paramref name="action"/> lands: a go-to action's, or, for any other, its own place.</summary>
+    public Landing ResolveAction(PdfObject? action)
+    {
+        if (action is not PdfReference reference)
+        {
+            return LandAction(action);
+        }
+
+        if (!TryRecall(reference, _actions, out var key, out var landing))
+        {
+            landing = LandAction(Chain.Value(reference, key));
+            ReferenceChain.Remember(reference, _actions, key, landing);
+        }
+
+        return landing;
+    }
+
+    /// <summary>
+    /// Gives the <c>/Annots</c> of the page written <paramref name="page"/> without the links whose destination goes nowhere,
+    /// each reported: an array, a reference to the array written once for every page that shares it, or null — the
+    /// <see cref="PdfNull"/> instance — when no annotation stays; null when every annotation stays.
+    /// </summary>
+    /// <remarks>
+    /// A link the array lists twice is reported once. An array pages share is filtered once, and its links are reported on
+    /// the first page that holds it.
+    /// </remarks>
+    public PdfObject? FilterLinks(PdfObject annotations, int page)
+    {
+        if (annotations is not PdfReference reference)
+        {
+            return Filter(annotations, page);
+        }
+
+        if (!TryRecall(reference, _annotations, out var key, out var filtered))
+        {
+            filtered = Filter(Chain.Value(reference, key), page);
+
+            if (filtered is PdfArray kept)
+            {
+                Debug.Assert(_copier is not null, "Links are filtered as pages are copied, once the map is attached.");
+                filtered = _copier!.WriteOnce(kept);
+            }
+
+            ReferenceChain.Remember(reference, _annotations, key, filtered);
+        }
+
+        return filtered;
+    }
+
+    /// <summary>
+    /// Gives <paramref name="value"/>, or a copy of it in which every go-to action's <c>/D</c> and every link's <c>/Dest</c>
+    /// is written as the document written names its destination.
+    /// </summary>
+    /// <remarks>
+    /// The value is walked once, with a stack of its own: direct containers only, since each indirect object is given to this
+    /// method when the copier writes it. Nothing is copied unless something changes.
+    /// </remarks>
+    public PdfObject Rewrite(PdfObject value)
+    {
+        if (value is not (PdfDictionary or PdfArray) || !Walk(value, apply: false))
+        {
+            return value;
+        }
+
+        PdfObject copy = value is PdfDictionary dictionary ? dictionary.Clone() : ((PdfArray)value).Clone();
+        _ = Walk(copy, apply: true);
+        return copy;
+    }
+
+    /// <summary>
+    /// Gives the value destination <paramref name="destination"/> is written as, or null when it is written as it is: what
+    /// it lands as, written once as an object of its own where the source held it as one, or null where it goes nowhere.
+    /// </summary>
+    public PdfObject? Replacement(PdfObject destination)
+    {
+        var landing = Resolve(destination);
+
+        switch (landing.Fate)
+        {
+            case DestinationFate.Kept when landing.Written is { } written:
+                return destination is PdfReference reference ? Once(reference, written) : written;
+            case DestinationFate.Kept:
+                return null;
+
+            // The copier writes the page as nothing, and counts it.
+            case DestinationFate.PageObjectLeftOut:
+                return null;
+            default:
+                return PdfNull.Instance;
+        }
+    }
+
+    /// <summary>Says where a destination that goes nowhere went, for a report's message.</summary>
+    public static string Where(Landing landing) => landing switch
+    {
+        { Name: { } name, Page: { } page } => string.Create(
+            CultureInfo.InvariantCulture,
+            $"to the named destination {Quote(name)}, whose page {page} was not copied"),
+        { Fate: DestinationFate.Missing, Name: { } name } => $"to the named destination {Quote(name)}, which its document does not hold",
+        { Name: { } name } => $"to the named destination {Quote(name)}, which was left out",
+        { Page: { } page } => string.Create(CultureInfo.InvariantCulture, $"to page {page} of its document, which was not copied"),
+        _ => "to a page its document does not have",
+    };
+
+    /// <summary>
+    /// Quotes the key of a named destination, a name as a writer writes it, a string's bytes between parentheses as a
+    /// name's are written, each cut past <see cref="FileQuote.MaxBytes"/> bytes: a key is bytes, which viewers compare as
+    /// they are, and a message never grows with it.
+    /// </summary>
+    public static string Quote(PdfObject key) =>
+        key is PdfName name ? FileQuote.Name(name) : "(" + FileQuote.Keyword(((PdfString)key).Bytes.Span) + ")";
+
+    /// <summary>
+    /// Gets a value indicating whether <paramref name="value"/> — a structure destination (<c>/SD</c>), its element first, or an
+    /// outline item's element (<c>/SE</c>) — names a structure element <paramref name="copier"/>'s structure merge writes: only
+    /// then is it carried, the element written where the merge writes it.
+    /// </summary>
+    public static bool Structured(PdfObjectCopier copier, PdfObject value) => value switch
+    {
+        PdfReference element => copier.WritesElement(element.Id),
+        PdfArray { Count: > 0 } destination when destination[0] is PdfReference element => copier.WritesElement(element.Id),
+        _ => false,
+    };
+
+    /// <summary>Gives a string key's bytes, a character each: the form the maps hold keys in.</summary>
+    public static string Key(PdfString text) => Encoding.Latin1.GetString(text.Bytes.Span);
+
+    /// <summary>
+    /// Gives an explicit destination written deeper than its source held it — a value of a <c>/Dests</c> of its own, written
+    /// in the name tree's leaf —: as it is when it holds its page, its type and four numbers at most, all scalars, as every
+    /// destination does; otherwise cut to them, a container written as null, so that it nests no deeper than a destination.
+    /// </summary>
+    public static PdfObject Bounded(PdfObject destination)
+    {
+        if (destination is not PdfArray array)
+        {
+            return destination;
+        }
+
+        var bounded = array.Count <= MaxOperands + 1;
+
+        for (var at = 0; bounded && at < array.Count; at++)
+        {
+            bounded = array[at] is not (PdfDictionary or PdfArray or PdfStream);
+        }
+
+        if (bounded)
+        {
+            return array;
+        }
+
+        var cut = new PdfArray(MaxOperands + 1);
+
+        for (var at = 0; at < array.Count && at <= MaxOperands; at++)
+        {
+            cut.Add(Operand(array[at]));
+        }
+
+        return cut;
+    }
+
+    /// <summary>
+    /// Gives an element of a destination written anew: a container, which no destination holds, as null — copied, it would
+    /// nest the destination deeper than the source held it.
+    /// </summary>
+    private static PdfObject Operand(PdfObject element) => element is PdfDictionary or PdfArray or PdfStream ? PdfNull.Instance : element;
+
+    /// <summary>Gives where destination <paramref name="destination"/>, its value read, lands, looked up.</summary>
+    private Landing Land(PdfObject? destination) => destination switch
+    {
+        PdfArray { Count: > 0 } explicitly => Explicit(explicitly),
+        PdfName name => Look(_names, _strings, name.Value, name),
+        PdfString text => Look(_strings, _names, Key(text), text),
+        _ => Landing.AsItIs,
+    };
+
+    private Landing Explicit(PdfArray array)
+    {
+        switch (array[0])
+        {
+            case PdfReference page when _pages.ContainsKey(page.Id):
+                return Landing.AsItIs;
+            case PdfReference page when _indexes.TryGetValue(page.Id, out var index):
+                return new Landing(DestinationFate.PageObjectLeftOut, null, index, null);
+            case PdfInteger number when number.Value >= 0 && number.Value < _list.Count:
+                var index32 = (int)number.Value;
+
+                if (_list[index32].Id is { Number: > 0 } id && _pages.TryGetValue(id, out var target))
+                {
+                    var written = new PdfArray(Math.Min(array.Count, MaxOperands + 1));
+                    written.Add(PdfObjectCopier.Own(target));
+
+                    for (var at = 1; at < array.Count && at <= MaxOperands; at++)
+                    {
+                        written.Add(Operand(array[at]));
+                    }
+
+                    return new Landing(DestinationFate.Kept, written, null, null);
+                }
+
+                return new Landing(DestinationFate.PageLeftOut, null, index32, null);
+            case PdfInteger:
+                return new Landing(DestinationFate.Missing, null, null, null);
+            case PdfReference:
+                // An object the page tree does not list — a page a later revision took out of the tree, an object freed — is no
+                // page of the document: written, it would be a page no tree holds, which a viewer may take for the first.
+                return new Landing(DestinationFate.Missing, null, null, null);
+            default:
+                // A first element that is neither an object nor an index names no page a copy could lose: the destination is
+                // written as it is.
+                return Landing.AsItIs;
+        }
+    }
+
+    /// <summary>
+    /// Looks the named destination <paramref name="name"/>, whose key is <paramref name="key"/>, up among the keys of its
+    /// kind — the catalog's <c>/Dests</c> for a name, the name tree for a string — and, where they lack it, among the other
+    /// kind's, as viewers do.
+    /// </summary>
+    private static Landing Look(Dictionary<string, Named> keys, Dictionary<string, Named> others, string key, PdfObject name)
+    {
+        if (!keys.TryGetValue(key, out var named) && !others.TryGetValue(key, out named))
+        {
+            return new Landing(DestinationFate.Missing, null, null, name);
+        }
+
+        if (named.Written is not { } written)
+        {
+            return new Landing(DestinationFate.PageLeftOut, null, named.Page, name);
+        }
+
+        // A string unchanged is written as it is; a name, or a key renamed, as the merged tree's string.
+        return name is PdfString same && same.Bytes.Span.SequenceEqual(written.Bytes.Span)
+            ? Landing.AsItIs
+            : new Landing(DestinationFate.Kept, written, null, null);
+    }
+
+    /// <summary>Gives the reference to the object the destination the source holds as an object of its own is written as.</summary>
+    private PdfReference Once(PdfReference destination, PdfObject written)
+    {
+        if (!TryRecall(destination, _written, out var key, out var reference))
+        {
+            Debug.Assert(_copier is not null, "Destinations are rewritten as a part is copied, once the map is attached.");
+            reference = _copier!.WriteOnce(written);
+            ReferenceChain.Remember(destination, _written, key, reference);
+        }
+
+        return reference;
+    }
+
+    /// <summary>Gives <paramref name="annotations"/> without the links whose destination goes nowhere, as <see cref="FilterLinks"/> does.</summary>
+    private PdfObject? Filter(PdfObject annotations, int page)
+    {
+        if (annotations.AsArray() is not { } array)
+        {
+            return null;
+        }
+
+        List<PdfObject>? kept = null;
+        HashSet<PdfObjectId>? reported = null;
+
+        for (var at = 0; at < array.Count; at++)
+        {
+            _reader.Monitor.Check();
+            var element = array[at];
+            var (landing, link) = LinkOf(element);
+
+            if (landing.Fate == DestinationFate.Kept)
+            {
+                kept?.Add(element);
+                continue;
+            }
+
+            if (kept is null)
+            {
+                kept = new List<PdfObject>(array.Count);
+
+                for (var before = 0; before < at; before++)
+                {
+                    kept.Add(array[before]);
+                }
+            }
+
+            if (link is not { } id || (reported ??= []).Add(id))
+            {
+                _entries.Add(new PdfOperationEntry(
+                    PdfOperationCode.LinkRemoved,
+                    $"A link on page {page.ToString(CultureInfo.InvariantCulture)} went {Where(landing)}: it was left out.",
+                    (PdfPageIndex)page,
+                    link,
+                    _part));
+            }
+        }
+
+        return kept switch
+        {
+            null => null,
+            { Count: 0 } => PdfNull.Instance,
+            _ => new PdfArray(kept),
+        };
+    }
+
+    /// <summary>
+    /// Gives where annotation <paramref name="element"/> leads — a link's destination, or, for any other annotation, its own
+    /// place — and the object that holds it, null for one written in its array.
+    /// </summary>
+    private (Landing Landing, PdfObjectId? Link) LinkOf(PdfObject element)
+    {
+        if (element is not PdfReference reference)
+        {
+            return (LandLink(element), null);
+        }
+
+        if (!TryRecall(reference, _links, out var key, out var link))
+        {
+            link = (LandLink(Chain.Value(reference, key)), key ?? reference.Id);
+            ReferenceChain.Remember(reference, _links, key, link);
+        }
+
+        return link;
+    }
+
+    /// <summary>Gives where annotation <paramref name="element"/> leads, looked up.</summary>
+    private Landing LandLink(PdfObject element) =>
+        element.AsDictionary() is { } annotation && annotation.GetRaw(PdfName.Subtype) is PdfName subtype && subtype == Link
+            ? annotation.GetRaw(Dest) is { } dest ? Resolve(dest) : ResolveAction(annotation.GetRaw(A))
+            : Landing.AsItIs;
+
+    /// <summary>Gives where the destination of action <paramref name="action"/> lands, looked up.</summary>
+    private Landing LandAction(PdfObject? action) =>
+        action.AsDictionary() is { } dictionary && dictionary.GetRaw(S) is PdfName type && type == GoTo
+            ? Resolve(dictionary.GetRaw(D))
+            : Landing.AsItIs;
+
+    private bool Walk(PdfObject root, bool apply)
+    {
+        _walk.Clear();
+        _walk.Push(root);
+        var changed = false;
+
+        while (_walk.TryPop(out var current))
+        {
+            if (current is PdfArray array)
+            {
+                for (var at = array.Count - 1; at >= 0; at--)
+                {
+                    if (array[at] is PdfDictionary or PdfArray)
+                    {
+                        _walk.Push(array[at]);
+                    }
+                }
+
+                continue;
+            }
+
+            if (current is not PdfDictionary dictionary)
+            {
+                continue;
+            }
+
+            var key = dictionary.GetRaw(S) is PdfName type && type == GoTo ? D
+                : dictionary.GetRaw(PdfName.Subtype) is PdfName subtype && subtype == Link ? Dest
+                : null;
+
+            if (key is not null && dictionary.GetRaw(key) is { } destination && Replacement(destination) is { } replacement)
+            {
+                if (!apply)
+                {
+                    _walk.Clear();
+                    return true;
+                }
+
+                if (replacement is PdfNull)
+                {
+                    ActionsLost++;
+                }
+
+                dictionary.Set(key, replacement);
+                changed = true;
+            }
+
+            // A go-to's structure destination (PDF 2.0) naming no element the structure merge writes is left out: carried, it
+            // would draw the part's structure tree in through its element's /P, written where nothing reaches it.
+            if (key == D && dictionary.GetRaw(Sd) is { } structure && !Structured(_copier!, structure))
+            {
+                if (!apply)
+                {
+                    _walk.Clear();
+                    return true;
+                }
+
+                _ = dictionary.Remove(Sd);
+                changed = true;
+            }
+
+            foreach (var (_, entry) in dictionary)
+            {
+                if (entry is PdfDictionary or PdfArray)
+                {
+                    _walk.Push(entry);
+                }
+            }
+        }
+
+        return changed;
+    }
+
+    /// <summary>Where a named destination of the part lands: its key in the merged tree, or nowhere, its page not copied.</summary>
+    private readonly record struct Named(PdfString? Written, int? Page);
+}

@@ -1792,7 +1792,16 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
         NamesAnotherGeneration(id) ? ObjectPresence.Missing : GetPresence(id.Number);
 
     /// <inheritdoc/>
-    void IPdfReferenceChainObserver.ChainCut(PdfReference start)
+    void IPdfReferenceChainObserver.ChainCut(PdfReference start) => ReportChainCut(start, null);
+
+    /// <inheritdoc/>
+    void IPdfReferenceChainObserver.ChainCut(PdfReference start, PdfObjectId loopsBackTo) => ReportChainCut(start, loopsBackTo);
+
+    /// <summary>
+    /// Reports the chain of references from <paramref name="start"/> cut, described from <paramref name="known"/>, where it
+    /// loops back to as the caller followed it, or, where null, from the chain read again.
+    /// </summary>
+    private void ReportChainCut(PdfReference start, PdfObjectId? known)
     {
         // Noted only while the record has room, as the references under another generation are: once full, it counts what
         // it drops, no message written. The chain is described first: reading it again may throw, at a guard, or fill the
@@ -1806,7 +1815,13 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
 
         if (_diagnostics.Count < _diagnostics.Capacity)
         {
-            _ = IsChainCut(start.Id, out var loopsBackTo);
+            var loopsBackTo = known.GetValueOrDefault();
+
+            if (known is null)
+            {
+                _ = IsChainCut(start.Id, out loopsBackTo);
+            }
+
             message = string.Create(
                 CultureInfo.InvariantCulture,
                 $"A reference names object {start.Id.Number} {start.Id.Generation}, whose chain of references {DescribeChainCut(loopsBackTo)}: the reference reads as null.");

@@ -54,6 +54,8 @@ certified part is refused — `Write` throws `PdfSignatureInvalidationException`
 ## Read the report
 
 `Write` returns a `PdfOperationReport`: each reference to a page not taken written as nothing, each key of a part's
-catalog left out, each page the file lacked written blank, an entry about one part naming it in `Part`, counted from 0.
-[Assembly report codes](../reference/assembly-report-codes.md) lists the codes. The outline, the names, the form and the
-structure of the parts are carried as the slices of M06 bring them; until then each is left out and reported.
+catalog left out, each page the file lacked written blank, each link, outline item or named destination that led to a page
+not taken, each named destination renamed where two parts' collide, and the open action of a first page not taken; an
+entry about one part names it in `Part`, counted from 0. [Assembly report codes](../reference/assembly-report-codes.md)
+lists the codes. Each part's outline, named destinations and links come with its pages; the form and the structure are
+carried as the slices of M06 bring them, and until then left out and reported.

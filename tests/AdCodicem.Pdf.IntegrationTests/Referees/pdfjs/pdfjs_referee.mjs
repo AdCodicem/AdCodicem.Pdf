@@ -8,6 +8,9 @@
 //   optional-content  the default configuration pdf.js applies: name, creator, each group in /OCGs order with its name
 //                     and whether it is visible, and the order the layers panel shows, groups named, labels kept
 //   pagelabels        doc.getPageLabels() as it returns it: one label per page, or null when the document has none
+//   navigation        where the bookmarks and links lead: the outline depth first — title, depth, and the page its
+//                     destination opens through getDestination and getPageIndex —, each page's links (the page, or the
+//                     URL), and each page's rotation
 import { readFile } from "node:fs/promises";
 import { getDocument, VerbosityLevel } from "pdfjs-dist/legacy/build/pdf.mjs";
 
@@ -17,6 +20,7 @@ console.log = (...values) => console.error(...values);
 const commands = {
   "optional-content": optionalContent,
   pagelabels: pageLabels,
+  navigation,
 };
 
 async function optionalContent(document) {
@@ -63,6 +67,64 @@ function named(order, names) {
 
 async function pageLabels(document) {
   return { labels: await document.getPageLabels() };
+}
+
+async function navigation(document) {
+  // The page a destination opens, counted from 0: an explicit one's page object through getPageIndex, a named one first
+  // through getDestination; null for none, or for one pdf.js cannot resolve.
+  const pageOf = async (destination) => {
+    try {
+      const explicit = typeof destination === "string" ? await document.getDestination(destination) : destination;
+
+      if (!Array.isArray(explicit) || explicit.length === 0) {
+        return null;
+      }
+
+      const target = explicit[0];
+
+      if (Number.isInteger(target)) {
+        return target;
+      }
+
+      return target !== null && typeof target === "object" ? await document.getPageIndex(target) : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const outline = [];
+  const stack = ((await document.getOutline()) ?? []).map((item) => [item, 0]).reverse();
+
+  while (stack.length > 0) {
+    const [item, depth] = stack.pop();
+    outline.push({ title: item.title, depth, page: item.dest == null ? null : await pageOf(item.dest) });
+
+    for (let i = item.items.length - 1; i >= 0; i--) {
+      stack.push([item.items[i], depth + 1]);
+    }
+  }
+
+  const links = [];
+  const rotations = [];
+
+  for (let index = 1; index <= document.numPages; index++) {
+    const page = await document.getPage(index);
+    rotations.push(page.rotate);
+    const listed = [];
+
+    for (const annotation of await page.getAnnotations({ intent: "display" })) {
+      if (annotation.subtype !== "Link") {
+        continue;
+      }
+
+      const uri = annotation.unsafeUrl ?? annotation.url;
+      listed.push(uri ? { page: null, uri } : { page: annotation.dest == null ? null : await pageOf(annotation.dest), uri: null });
+    }
+
+    links.push(listed);
+  }
+
+  return { outline, links, rotations };
 }
 
 async function answer(command, file) {

@@ -261,7 +261,7 @@ public class PageCopyTests
             "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 10 10] >>",
             "<< /Type /Page /Parent 2 0 R /Annots [5 0 R 6 0 R] >>",
             "<< /Type /Page /Parent 2 0 R >>",
-            "<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] /P 3 0 R /Dest [4 0 R /Fit] >>",
+            "<< /Type /Annot /Subtype /Text /Rect [0 0 1 1] /P 3 0 R /A << /S /GoTo /D [4 0 R /Fit] >> >>",
             "<< /Type /Annot /Subtype /Widget /Rect [0 0 1 1] /P 3 0 R /Parent 7 0 R >>",
             "<< /FT /Tx /T (field) /Kids [6 0 R] >>");
 
@@ -270,9 +270,9 @@ public class PageCopyTests
         using var extracted = new PdfReader().Open(output.ToArray());
 
         var annotations = extracted.Pages[(PdfPageIndex)0].Dictionary.GetArray(PdfName.Annots)!;
-        var link = (PdfDictionary)annotations.Resolved(0);
-        ((PdfReference)link.GetRaw(PdfName.Get("P"))!).Id.Should().Be(extracted.Pages[(PdfPageIndex)0].Id!.Value, "/P names the page copied");
-        link.GetArray(PdfName.Get("Dest"))!.Resolved(0).Should().BeOfType<PdfNull>();
+        var note = (PdfDictionary)annotations.Resolved(0);
+        ((PdfReference)note.GetRaw(PdfName.Get("P"))!).Id.Should().Be(extracted.Pages[(PdfPageIndex)0].Id!.Value, "/P names the page copied");
+        note.GetDictionary(PdfName.Get("A"))!.GetArray(PdfName.Get("D"))!.Resolved(0).Should().BeOfType<PdfNull>();
         ((PdfDictionary)annotations.Resolved(1)).ContainsKey(PdfName.Parent).Should().BeFalse("a copy never follows /Parent");
         result.Report.Count(PdfOperationCode.PageReferenceDropped).Should().Be(1);
     }
@@ -281,16 +281,17 @@ public class PageCopyTests
     public void Every_key_of_the_catalog_no_merge_carries_is_reported_dropped()
     {
         using var document = Open(
-            "<< /Type /Catalog /Pages 2 0 R /Outlines 4 0 R /Lang (fr) /PageMode /UseOutlines >>",
+            "<< /Type /Catalog /Pages 2 0 R /Outlines 4 0 R /URI 5 0 R /Lang (fr) /PageMode /UseOutlines >>",
             "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>",
             "<< /Type /Page /Parent 2 0 R >>",
-            "<< /Type /Outlines /Count 0 >>");
+            "<< /Type /Outlines /Count 0 >>",
+            "<< /Base (https://example.com/) >>");
 
         var output = new MemoryStream();
         var result = document.Pages.Extract(output, Indexes(0));
         using var extracted = new PdfReader().Open(output.ToArray());
 
-        result.Report.Count(PdfOperationCode.CatalogEntryDropped).Should().Be(1);
+        result.Report.Count(PdfOperationCode.CatalogEntryDropped).Should().Be(1, "the URI base waits for its merge; an outline is carried, an empty one written as none");
         result.Report.Entries.Should().OnlyContain(entry => entry.Part == null);
         extracted.Catalog!.Count.Should().Be(4, "the catalog names its type, its pages, the base's page mode and its language");
     }
