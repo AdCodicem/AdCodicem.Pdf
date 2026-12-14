@@ -323,7 +323,7 @@ internal sealed class OptionalContentMerge : CatalogMerge
     }
 
     /// <summary>References to objects of the output, in the order met, each once.</summary>
-    private sealed class References : IEnumerable<PdfReference>
+    private sealed class References
     {
         private readonly List<PdfReference> _references = [];
         private readonly HashSet<PdfObjectId> _ids = [];
@@ -349,9 +349,5 @@ internal sealed class OptionalContentMerge : CatalogMerge
         public PdfArray ToArray() => new(_references);
 
         public List<PdfReference>.Enumerator GetEnumerator() => _references.GetEnumerator();
-
-        IEnumerator<PdfReference> IEnumerable<PdfReference>.GetEnumerator() => GetEnumerator();
-
-        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 }
