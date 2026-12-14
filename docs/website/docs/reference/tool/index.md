@@ -30,7 +30,9 @@ in UTF-8 with line feeds. A control character a file's text holds, such as an es
 | `repair` | `adpdf repair IN -o OUT [--mode MODE] [--allow-invalidating-signatures] [--json]` | Repairs the file as [`PdfRepairer`](../../guides/repairing-a-document.md) does and writes it to `OUT`, which may be `IN`. |
 | `pages` | `adpdf pages IN -o OUT ACTION PAGES [options] [--json]` | Edits the pages as [`PdfDocument.Pages`](../../guides/edit-pages.md) does and writes the result to `OUT`, which may be `IN`. `ACTION` is one of the actions below. |
 
-`merge` and `attachments` come with the rest of M06; `split`, `collate`, `images`, `outline` and `unpack` with M07.
+| `merge` | `adpdf merge -o OUT IN[:PAGES]... [--json]` | Makes one document of the parts, in the order given, as [`IPdfAssembler`](../../guides/assemble-documents.md) does: each part a file, whole or the pages `PAGES` names, and writes it to `OUT`, which may be one of the parts. |
+
+`attachments` comes with the rest of M06; `split`, `collate`, `images`, `outline` and `unpack` with M07.
 
 ### Options
 
@@ -43,6 +45,7 @@ in UTF-8 with line feeds. A control character a file's text holds, such as an es
 | `repair` | `-o`, `--output OUT` | The file to write. Required. It is written beside its final place and moved into it, so that a failure leaves it as it was. |
 | `repair` | `--mode MODE` | `conservative`, the default, an incremental update that leaves the original bytes as they are; or `rebuild`, a full rewrite. |
 | `repair` | `--allow-invalidating-signatures` | Writes a repair that voids a signature — a rebuild of a signed file, or a remedy a certification forbids —, which is otherwise refused with exit code 4. |
+| `merge` | `-o`, `--output OUT` | The file to write. Required. Always written beside its final place and moved into it once whole, so that a failure leaves it as it was. |
 | `pages` | `-o`, `--output OUT` | The file to write. Required. Written beside its final place and moved into it, as for `repair`. |
 | `pages` | `--degrees N` | `rotate` only: a multiple of 90, clockwise, or counterclockwise when negative. 90 by default. |
 | `pages` | `--to N` | `move` only, and required: the page number the pages are moved before, or the page count plus one to move them last. |
@@ -64,6 +67,11 @@ ambiguous, refuse it. M07 brings the full selection grammar.
 | `move` | Moves the pages named, in the order named, before page `--to`. |
 | `insert-blank` | Inserts a blank page before each page named; the page count plus one adds one at the end. |
 
+In `merge`, `IN:PAGES` takes the pages of `IN` that `PAGES` names, in that order, each once; an argument that names an
+existing file as it stands is that whole file, so that a path holding a colon is read as a path. The assembly reports
+what it left out of each part — a catalog entry a copy of pages does not carry, a conformance claim that no longer
+holds —, counted by code in the text and listed by part in the JSON.
+
 A removal drops every reference to the pages it takes out — links, outline destinations, named destinations, structure
 content, form widgets — and reports each as an entry of the save's report: the text counts them by code, the JSON lists
 them, with the codes [Assembly report codes](../assembly-report-codes.md) describes. A page tree an edit cannot change in
@@ -78,7 +86,7 @@ One table for every verb. A later verb uses it and never gives a code a second m
 | 0 | The verb did what it was asked, and found nothing at error severity. |
 | 1 | Findings at error severity: `validate` found one; `repair` left one it counts as a fault — one only a rebuild repairs, one that cannot be restored. |
 | 2 | Usage: an unknown verb or option, a missing argument, a value outside its set. |
-| 3 | The input could not be read: missing, not a PDF the reader can open, encrypted where the verb needs to decrypt it (`repair` and `pages`, until M16), or a page tree `pages` cannot edit in place. |
+| 3 | The input could not be read: missing, not a PDF the reader can open, encrypted where the verb needs to decrypt it (`repair`, `pages` and `merge`, until M16), a page tree `pages` cannot edit in place, or a part `merge` finds no page in. |
 | 4 | Refused by policy: a repair or a page edit that would void a signature, without `--allow-invalidating-signatures`. |
 | 5 | Undecided: nothing failed, and a verdict waits for a person, for missing material or for a check that could not run. No verb answers it yet. |
 | 6 | Done at a lower level than asked, as the caller allowed. No verb answers it yet. |
@@ -95,6 +103,7 @@ meaning: a reader ignores what it does not know. Each document ends with a line 
 | `info` | [`adpdf-info-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-info-1.json) |
 | `validate` | [`validation-report-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/validation-report-1.json), what `PdfValidationReport.WriteJson` writes ([Validation](../validation.md)) |
 | `repair` | [`adpdf-repair-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-repair-1.json), the [`PdfRepairReport`](../api/AdCodicem.Pdf.Repair.PdfRepairReport.md) |
+| `merge` | [`adpdf-merge-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-merge-1.json): each part's page counts, the file's size and the assembly's [`PdfOperationReport`](../api/AdCodicem.Pdf.Documents.PdfOperationReport.md) |
 | `pages` | [`adpdf-pages-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-pages-1.json): the edit, the save's numbers and its [`PdfOperationReport`](../api/AdCodicem.Pdf.Documents.PdfOperationReport.md) |
 
 An enumeration's member is written by its name in camel case: `PdfRepairRemedyKind.RebuildIndex` is `rebuildIndex`,

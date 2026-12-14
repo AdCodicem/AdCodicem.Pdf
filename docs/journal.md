@@ -42,6 +42,40 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   shared; the two fillings keep both values (`CorpusAssemblyTests`). pikepdf lists every field of both forms with its
   type and value (`FormMergeRefereeTests`, run locally with pikepdf 10.18.4 and qpdf 11.9).
 
+## 2026-12-14 — M06 slice 7: the remaining name trees ([#886])
+
+- **Done.** `NamesMerge` owns the trees of `/Names` no other slice does: `/AP`, `/Templates`, `/Pages`, `/Renditions`,
+  `/AlternatePresentations` and `/JavaScript` are merged by key, the base keeping its keys and a later colliding key
+  taking [#919]'s smallest free suffix, reported (`assembly.name-renamed`); `/IDS` and `/URLS` are unioned, a key kept
+  as the part met first gave it. A copy of pages carries its document's trees too.
+- **Scripts** are carried as written and never run (ADR 37); each part that has some is reported once, counting them
+  (`assembly.active-content-carried`). Only a script names these trees' entries by key, and none is rewritten.
+- **Reading.** Every part's trees merged by key are read in `Analyze` through [#918]'s walk, their keys alone kept, so
+  that a renamed key never lands on one a later part holds; each part's trees are read again when it is carried. An entry
+  whose value names nothing (a page not copied, an object missing) is left out, its key free for a later part.
+- **Proof.** `NamesMergeTests` (each tree, renames, unions, scripts, named and template pages, a balanced sorted tree);
+  `CorpusAssemblyTests` merges real `/AP` and `/JavaScript` trees, the base twice, every entry kept and each collision
+  reported.
+- **Review.** One round, nothing blocking: the pairs held from `Analyze` to `Collect` became keys alone; report messages
+  quote keys bounded; `Extract`'s documentation names what it now carries. Left: the walk's faults go unreported ([#945]).
+- **Mutation** (ADR 53): eleven mutants over which trees are read and held, the ownership filter, the union's kept keys,
+  an entry naming nothing, the scripts' count and an empty tree: all killed.
+- **Next**: `/URI` through slice 4's rewriters, typed viewer preferences.
+
+## 2026-12-14 — M06 slice 12: `adpdf merge` ([#891])
+
+- **Delivered.** `merge -o OUT IN[:PAGES]...` over slice 11's `IPdfAssembler` ([#940]): each part a file, whole or the
+  pages its suffix names in M06's ranges, turned into the library's `PdfPageRange` list (one range a run, so a backward
+  range gives one a page). A part's file is opened for its page count only when it has a suffix, and closed before the
+  next. An argument naming an existing file is that whole file, so a path holding a colon stays a path.
+- **Written whole or not at all.** The output is always written beside its place and moved in once complete; a failed
+  write leaves it as it was (`OutputFile`, which now deletes only what it wrote).
+- **Output.** The text counts the report by code; the JSON (`adpdf-merge-1.json`) gives each part's page counts and lists
+  the entries with their part. The report's writers are shared with `pages`.
+- **Proven** by `ToolMergeTests` and by `CorpusToolTests`, which joins the last page and the first of every writable
+  committed document (the three whose tree the reader cannot find answer 3); the AOT comparison runs `merge` too.
+- **Left.** `attachments` waits for slice 8 ([#887]); `--plan` waits for the assembly options' policies.
+
 ## 2026-12-14 — The assembly service's first shape ([#890])
 
 - **Done.** `IPdfAssembler` (abstractions) and `PdfAssembler`: `Analyze(parts)` opens each part given as a file or a stream
@@ -5084,6 +5118,7 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#880]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/880
 [#891]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/891
 [#893]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/893
+[#940]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/940
 [#892]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/892
 [#881]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/881
 [#882]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/882
@@ -5104,3 +5139,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#918]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/918
 [#919]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/919
 [#934]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/934
+[#945]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/945

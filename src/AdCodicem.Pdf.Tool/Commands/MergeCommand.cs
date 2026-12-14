@@ -1,0 +1,203 @@
+using System.Buffers;
+using System.Text.Json;
+using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.Documents;
+
+namespace AdCodicem.Pdf.Cli;
+
+/// <summary>
+/// <c>adpdf merge -o OUT IN[:PAGES]...</c>: M06's assembly service, each part a file and the pages it gives, analyzed and
+/// then written to a file beside the output, moved into place once whole.
+/// </summary>
+internal sealed class MergeCommand(IDocumentOpener opener, IPdfAssembler assembler) : IToolCommand
+{
+    /// <summary>The schema the JSON follows.</summary>
+    public const string SchemaUri = "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-merge-1.json";
+
+    private static readonly SearchValues<char> RangeCharacters = SearchValues.Create("0123456789z,-");
+
+    private static readonly ToolOption Output = new("--output", "-o", "OUT", "The file to write; it may be one of the parts.");
+
+    /// <inheritdoc/>
+    public string Name => "merge";
+
+    /// <inheritdoc/>
+    public string Summary => "Make one document of several, each whole or some of its pages.";
+
+    /// <inheritdoc/>
+    public string Synopsis => "merge -o OUT IN[:PAGES]...";
+
+    /// <inheritdoc/>
+    public IReadOnlyList<ToolOption> Options { get; } = [Output, ToolOption.Json];
+
+    /// <inheritdoc/>
+    public ToolExitCode Run(ToolArguments arguments, ToolConsole console, CancellationToken cancellationToken)
+    {
+        if (arguments.Positionals.Count == 0)
+        {
+            throw new ToolUsageException("Missing argument: IN, one or more.");
+        }
+
+        var output = arguments.Required(Output);
+        var inputs = new List<(string Path, PageRanges? Pages)>(arguments.Positionals.Count);
+
+        foreach (var argument in arguments.Positionals)
+        {
+            inputs.Add(Split(argument));
+        }
+
+        var parts = new List<PdfAssemblyPart>(inputs.Count);
+
+        foreach (var (path, pages) in inputs)
+        {
+            parts.Add(PdfAssemblyPart.FromFile(path, pages is null ? null : new PdfAssemblyPartOptions { Pages = RangesOf(path, pages) }));
+        }
+
+        var plan = Analyze(parts, cancellationToken);
+        var file = new OutputFile(output, beside: true);
+        PdfOperationReport report;
+        long bytes;
+
+        try
+        {
+            (report, bytes) = Write(plan, file, cancellationToken);
+        }
+        catch
+        {
+            file.Discard();
+            throw;
+        }
+
+        file.Commit();
+        var result = new MergeResult(plan, bytes, report);
+
+        if (arguments.Has(ToolOption.Json.Name))
+        {
+            console.WriteJson(result, WriteJson);
+        }
+        else
+        {
+            var noun = plan.Parts.Count == 1 ? "part" : "parts";
+            console.Out.WriteLine($"Merged {plan.Parts.Count} {noun} into {output.Printable()}: {plan.PageCount} pages, {bytes} bytes.");
+            console.Out.WriteCountsByCode(report);
+        }
+
+        return ToolExitCode.Success;
+    }
+
+    /// <summary>
+    /// Splits <c>IN:PAGES</c>: an argument that names a file as it stands is the whole file, so that a path holding a colon —
+    /// <c>C:\case\a.pdf</c> — is read as a path; otherwise the text after the last colon, when it is page ranges, gives the
+    /// pages.
+    /// </summary>
+    internal static (string Path, PageRanges? Pages) Split(string argument)
+    {
+        var colon = argument.LastIndexOf(':');
+
+        if (colon <= 0 || colon == argument.Length - 1 || File.Exists(argument) || !IsRanges(argument.AsSpan(colon + 1)))
+        {
+            return (argument, null);
+        }
+
+        return (argument[..colon], PageRanges.Parse(argument[(colon + 1)..]));
+    }
+
+    private static bool IsRanges(ReadOnlySpan<char> text) => !text.ContainsAnyExcept(RangeCharacters);
+
+    /// <summary>
+    /// The library's ranges for the pages <paramref name="pages"/> names in the file at <paramref name="path"/>, counted against
+    /// its pages: each run of pages that follow one another is one range, so that a range written backward gives one range a
+    /// page.
+    /// </summary>
+    private List<PdfPageRange> RangesOf(string path, PageRanges pages)
+    {
+        int count;
+
+        // The file is opened for its page count alone, and closed before the next: one part open at a time.
+        using (var document = opener.Open(path, allowEncrypted: false))
+        {
+            count = document.Pages.Count;
+        }
+
+        if (count == 0)
+        {
+            throw new ToolInputException($"{path}: the document has no page to take.");
+        }
+
+        var named = pages.Resolve(count, refuseRepeats: true);
+        var ranges = new List<PdfPageRange>();
+        var first = named[0];
+        var last = first;
+
+        for (var at = 1; at <= named.Count; at++)
+        {
+            if (at < named.Count && named[at] == last + 1)
+            {
+                last = named[at];
+                continue;
+            }
+
+            ranges.Add(new PdfPageRange((PdfPageIndex)first, (PdfPageIndex)last));
+
+            if (at < named.Count)
+            {
+                first = last = named[at];
+            }
+        }
+
+        return ranges;
+    }
+
+    private IPdfAssemblyPlan Analyze(List<PdfAssemblyPart> parts, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return assembler.Analyze(parts, cancellationToken: cancellationToken);
+        }
+        catch (PdfEncryptedException exception)
+        {
+            throw new ToolInputException($"{exception.Message} A part cannot be encrypted until M16.", exception);
+        }
+        catch (Exception exception) when (exception is PdfException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            throw new ToolInputException(exception.Message, exception);
+        }
+    }
+
+    private (PdfOperationReport Report, long Bytes) Write(IPdfAssemblyPlan plan, OutputFile file, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var stream = new FileStream(file.WritePath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            var report = assembler.Write(plan, stream, cancellationToken: cancellationToken);
+            return (report, stream.Length);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException or PdfWriteException)
+        {
+            throw new ToolOutputException($"{file.Output}: {exception.Message}", exception);
+        }
+    }
+
+    private static void WriteJson(Utf8JsonWriter writer, MergeResult result)
+    {
+        writer.WriteStartObject();
+        writer.WriteString("$schema", SchemaUri);
+        writer.WriteStartArray("parts");
+
+        foreach (var part in result.Plan.Parts)
+        {
+            writer.WriteStartObject();
+            writer.WriteNumber("sourcePages", part.SourcePageCount);
+            writer.WriteNumber("pages", part.PageCount);
+            writer.WriteEndObject();
+        }
+
+        writer.WriteEndArray();
+        writer.WriteNumber("pages", result.Plan.PageCount);
+        writer.WriteNumber("bytesWritten", result.BytesWritten);
+        writer.WriteOperationEntries("report", result.Report);
+        writer.WriteEndObject();
+    }
+
+    private sealed record MergeResult(IPdfAssemblyPlan Plan, long BytesWritten, PdfOperationReport Report);
+}
