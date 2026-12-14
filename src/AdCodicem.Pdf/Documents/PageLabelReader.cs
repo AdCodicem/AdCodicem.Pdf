@@ -11,7 +11,9 @@ namespace AdCodicem.Pdf.Documents;
 /// <remarks>
 /// The tree's keys within the pages are kept, the last value met for a key winning: at most one per page, however many the
 /// tree holds. Each range's longest label is weighed against <see cref="PdfReaderLimits.MaxPageLabelLength"/>, the first
-/// that passes it reported; not for an edit, which carries ranges and makes no label's text.
+/// that passes it reported; not for an edit, which carries ranges and makes no label's text. A prefix is decoded once for
+/// each object it is read from — its own string object, or the label dictionary it is written in —, and its ranges share
+/// it, so that many keys naming one long prefix cost one.
 /// </remarks>
 internal static class PageLabelReader
 {
@@ -43,10 +45,11 @@ internal static class PageLabelReader
         collector.Values.Keys.CopyTo(keys, 0);
         Array.Sort(keys);
         var ranges = new PdfPageLabelRange[keys.Length];
+        var prefixes = new Dictionary<int, string>(SeededComparer.Instance);
 
         for (var at = 0; at < keys.Length; at++)
         {
-            ranges[at] = Range(keys[at], collector.Values[keys[at]]);
+            ranges[at] = Range(keys[at], collector.Values[keys[at]], prefixes);
         }
 
         var guard = document.Reader.Guard;
@@ -74,17 +77,35 @@ internal static class PageLabelReader
     }
 
     /// <summary>Gives the range that the tree's value <paramref name="value"/> at page <paramref name="start"/> starts.</summary>
-    private static PdfPageLabelRange Range(int start, PdfObject value)
+    /// <param name="start">The range's first page.</param>
+    /// <param name="value">The tree's value, as the file writes it.</param>
+    /// <param name="prefixes">The prefixes decoded so far, by the object each was read from.</param>
+    private static PdfPageLabelRange Range(int start, PdfObject value, Dictionary<int, string> prefixes)
     {
         if (value.AsDictionary() is not { } label)
         {
-            return new PdfPageLabelRange((PdfPageIndex)start, PdfPageLabelStyle.None);
+            return PdfPageLabelRange.Unchecked((PdfPageIndex)start, PdfPageLabelStyle.None, string.Empty, 1);
         }
 
         var style = PageLabelBuilder.StyleOf(label.GetRaw(PageLabelBuilder.S).AsName());
-        var prefix = label.GetRaw(PageLabelBuilder.P).AsString()?.ToText();
         var first = label.GetRaw(PageLabelBuilder.St).AsInteger() is { } number && number >= 1 ? number : 1;
-        return new PdfPageLabelRange((PdfPageIndex)start, style, prefix, first);
+        var raw = label.GetRaw(PageLabelBuilder.P);
+
+        // The object the prefix is read from: its own, or the label dictionary's where it is written in one.
+        var holder = raw is PdfReference own ? own.Target().Number : value is PdfReference shared ? shared.Target().Number : -1;
+
+        if (holder < 0 || !prefixes.TryGetValue(holder, out var prefix))
+        {
+            // Decoded text holds no lone surrogate (PdfString.ToText), as a range's prefix must not.
+            prefix = raw.AsString()?.ToText() ?? string.Empty;
+
+            if (holder >= 0)
+            {
+                prefixes[holder] = prefix;
+            }
+        }
+
+        return PdfPageLabelRange.Unchecked((PdfPageIndex)start, style, prefix, first);
     }
 
     /// <summary>Keeps the tree's values at keys within the pages, the last met for a key.</summary>

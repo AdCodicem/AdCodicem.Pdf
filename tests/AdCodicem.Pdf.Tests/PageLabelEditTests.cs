@@ -135,6 +135,95 @@ public class PageLabelEditTests
         Added(document).Should().Be(0);
     }
 
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void A_long_prefix_many_ranges_give_is_written_once(PdfSaveMode mode)
+    {
+        // A hundred pages, each its own range — every one numbered 1 — behind one prefix of 64 KiB, object 5.
+        var text = new string('p', 64 * 1024);
+        var keys = new StringBuilder();
+
+        for (var key = 0; key < 100; key++)
+        {
+            keys.Append(key).Append(" << /S /D /P 5 0 R >> ");
+        }
+
+        using var document = PageLabelTests.Open(100, Catalog, $"<< /Nums [{keys}] >>", $"({text})");
+
+        document.Pages.RemoveAt((PdfPageIndex)0);
+
+        using var output = new MemoryStream();
+        _ = document.Save(output, new PdfSaveOptions { Mode = mode }, cancellationToken: TestContext.Current.CancellationToken);
+
+        // Once, the prefix is 64 KiB of the output; in each range, it was 6.4 MB.
+        output.Length.Should().BeLessThan(512 * 1024);
+        using var saved = new PdfReader().Open(output.ToArray(), cancellationToken: TestContext.Current.CancellationToken);
+        saved.Pages.Labels.Ranges.Should().HaveCount(99).And.OnlyContain(range => range.Prefix == text && range.FirstNumber == 1);
+    }
+
+    [Fact]
+    public void A_reorder_behind_a_long_prefix_reuses_the_one_object_it_shares()
+    {
+        // Fifty pages behind one direct prefix of 1 KiB, run backward: each page a range, the prefix shared by all.
+        const int pages = 50;
+        var text = new string('p', 1024);
+        using var document = PageLabelTests.Open(pages, Catalog, $"<< /Nums [0 << /S /D /P ({text}) >>] >>");
+
+        for (var turn = 1; turn < pages; turn++)
+        {
+            document.Pages.Move((PdfPageIndex)(pages - 1), (PdfPageIndex)(turn - 1));
+        }
+
+        Added(document).Should().Be(1, "every edit wrote the shared prefix in the number the edit before it gave it");
+        var tree = (PdfDictionary)((PdfDictionary)document.GetObject(1)).GetRaw(PdfName.Get("PageLabels"))!;
+        tree.GetArray(PdfName.Get("Nums"))!.Count.Should().Be(2 * pages);
+
+        using var saved = Reopen(document, PdfSaveMode.FullRewrite);
+        PageLabelTests.Labels(saved.Pages.Labels, pages).Should().Equal(
+            Enumerable.Range(1, pages).Reverse().Select(n => text + n.ToString(CultureInfo.InvariantCulture)));
+    }
+
+    [Fact]
+    public void Equal_prefixes_from_other_strings_share_a_range()
+    {
+        var builder = new PageLabelBuilder();
+
+        builder.Add(new PageLabel(PdfPageLabelStyle.Decimal, new string('x', 100), 1));
+        builder.Add(new PageLabel(PdfPageLabelStyle.Decimal, new string('x', 100), 2));
+        builder.Add(new PageLabel(PdfPageLabelStyle.Decimal, new string('y', 100), 3));
+        builder.Add(new PageLabel(PdfPageLabelStyle.Decimal, new string('y', 100), 4));
+
+        var ranges = builder.ToLabels().Ranges;
+        ranges.Should().HaveCount(2);
+        ranges[1].StartIndex.Should().Be((PdfPageIndex)2);
+    }
+
+    [Fact]
+    public void Removing_no_page_leaves_a_labeled_document_as_it_is()
+    {
+        using var document = PageLabelTests.Open(3, Catalog, "<< /Nums [0 << /S /D >> 7 << /S /A >>] >>");
+        var version = document.ChangeVersion;
+
+        document.Pages.RemoveAt();
+
+        document.ChangeVersion.Should().Be(version);
+    }
+
+    [Fact]
+    public void Removing_a_catalog_its_page_tree_lists_as_a_page_writes_no_labels()
+    {
+        // The page tree lists the catalog, object 1, as its first page: removing it leaves nothing to label.
+        var bytes = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /PageLabels 4 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [1 0 R 3 0 R] /Count 2 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>")
+            .WithObject(4, "<< /Nums [0 << /S /A >>] >>")
+            .BuildClassic(rootNumber: 1);
+        using var document = new PdfReader().Open(bytes, cancellationToken: TestContext.Current.CancellationToken);
+
+        FluentActions.Invoking(() => document.Pages.RemoveAt((PdfPageIndex)0)).Should().NotThrow();
+    }
+
     [Fact]
     public void An_edit_carries_labels_past_the_guard_without_weighing_them()
     {

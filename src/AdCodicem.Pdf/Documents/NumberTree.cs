@@ -32,8 +32,10 @@ internal static class NumberTree
     /// <summary>The most kids a node holds.</summary>
     public const int FanOut = 64;
 
+    /// <summary>A node's entries, keys and values in turn.</summary>
+    internal static readonly PdfName Nums = PdfName.Get("Nums");
+
     private static readonly PdfName Limits = PdfName.Get("Limits");
-    private static readonly PdfName Nums = PdfName.Get("Nums");
 
     /// <summary>Receives the entries of a tree, in the order the file writes them.</summary>
     internal interface IVisitor
@@ -43,12 +45,12 @@ internal static class NumberTree
         bool Visit(long key, PdfObject value);
     }
 
-    /// <summary>Places a node of a tree being built, other than the root.</summary>
+    /// <summary>Places a node of a tree being built, other than the root, or a value its entries share.</summary>
     internal interface ISink
     {
-        /// <summary>Places <paramref name="node"/> as an indirect object.</summary>
-        /// <returns>The reference a node above it holds.</returns>
-        PdfReference Add(PdfDictionary node);
+        /// <summary>Places <paramref name="value"/> as an indirect object.</summary>
+        /// <returns>The reference that what holds it writes.</returns>
+        PdfReference Add(PdfObject value);
     }
 
     /// <summary>One entry of a tree to build.</summary>

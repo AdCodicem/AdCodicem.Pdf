@@ -11,8 +11,9 @@ namespace AdCodicem.Pdf.Documents;
 /// <remarks>
 /// Under <see cref="PdfPageLabelPlan.Keep"/> and <see cref="PdfPageLabelPlan.PerPart"/>, each page's label is given in
 /// output order as the parts are analyzed, and compressed as it comes (<see cref="PageLabelBuilder"/>): memory follows the
-/// ranges written, never the pages. A part's labels are read once, through its document's own reading, under its guards.
-/// The tree is written once every page is, its nodes but the root as objects of their own, the root in the catalog.
+/// ranges written, never the pages. A part's labels are read as an edit reads them, unweighed against its reader's guard:
+/// the merge carries ranges, and makes no label's text. The tree is written once every page is, its nodes but the root as
+/// objects of their own, the root in the catalog.
 /// </remarks>
 internal sealed class PageLabelsMerge(PdfPageLabelPlan plan, IReadOnlyList<string> prefixes) : CatalogMerge
 {
@@ -92,10 +93,10 @@ internal sealed class PageLabelsMerge(PdfPageLabelPlan plan, IReadOnlyList<strin
     /// <summary>Writes each node of the tree but the root as an object of the output, as it is built: a node's kids before it.</summary>
     private sealed class Sink(CatalogOutput output) : NumberTree.ISink
     {
-        public PdfReference Add(PdfDictionary node)
+        public PdfReference Add(PdfObject value)
         {
             var id = output.Writer.Reserve();
-            output.Writer.WriteObject(id, node, BalancedPageTree.OwnNumbers.Instance, output.ObjectStreams);
+            output.Writer.WriteObject(id, value, BalancedPageTree.OwnNumbers.Instance, output.ObjectStreams);
             return new PdfReference(id);
         }
     }

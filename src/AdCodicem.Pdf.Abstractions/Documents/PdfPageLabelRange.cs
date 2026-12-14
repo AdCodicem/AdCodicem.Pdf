@@ -45,6 +45,22 @@ public sealed record PdfPageLabelRange
         FirstNumber = firstNumber;
     }
 
+    private PdfPageLabelRange(PdfPageIndex startIndex, PdfPageLabelStyle style, string prefix, long firstNumber, bool _)
+    {
+        StartIndex = startIndex;
+        Style = style;
+        Prefix = prefix;
+        FirstNumber = firstNumber;
+    }
+
+    /// <summary>
+    /// Makes a range of values already known to hold: a style the enumeration defines, a first number of 1 at least, and a
+    /// prefix the library decoded or took from another range, which holds no lone surrogate. A prefix is not read again, so
+    /// that ranges sharing a long one cost no more than one.
+    /// </summary>
+    internal static PdfPageLabelRange Unchecked(PdfPageIndex startIndex, PdfPageLabelStyle style, string prefix, long firstNumber) =>
+        new(startIndex, style, prefix, firstNumber, false);
+
     /// <summary>Gets the index of the range's first page.</summary>
     public PdfPageIndex StartIndex { get; }
 

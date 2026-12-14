@@ -150,6 +150,12 @@ public sealed class PdfPageCollection : IPdfPageCollection
             }
         }
 
+        if (order.Length == 0)
+        {
+            // Nothing to remove: the document stays as it is.
+            return;
+        }
+
         var removed = new Dictionary<int, int>(order.Length, SeededComparer.Instance);
         var pages = new PdfObjectId[order.Length];
         var editor = new PageTreeEditor(_document, list);

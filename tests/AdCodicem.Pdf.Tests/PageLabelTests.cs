@@ -312,6 +312,32 @@ public class PageLabelTests
         whole.GetLabel((PdfPageIndex)0).Should().Be(new string('a', 4094) + face, "the number, not the pair, is cut");
     }
 
+    [Theory]
+    [InlineData("<< /S /D /P 6 0 R >>")]
+    [InlineData("<< /S /D /P (shared-by-the-label) >>")]
+    public void A_prefix_many_keys_name_is_decoded_once(string label)
+    {
+        // Two hundred keys name object 5, one label; its prefix is object 6 or written in it, a string of 256 KiB.
+        var keys = new StringBuilder();
+
+        for (var key = 0; key < 200; key++)
+        {
+            keys.Append(key).Append(" 5 0 R ");
+        }
+
+        var text = new string('p', 256 * 1024);
+        using var document = Open(200, Catalog, $"<< /Nums [{keys}] >>", label.Replace("shared-by-the-label", text, StringComparison.Ordinal), $"({text})");
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        var ranges = document.Pages.Labels.Ranges;
+
+        ranges.Should().HaveCount(200);
+        ranges.Select(range => range.Prefix).Distinct(ReferenceEqualityComparer.Instance).Should().ContainSingle().Which.Should().Be(text);
+
+        // Once, the prefix takes 512 KB as text; decoded for each key, it took a hundred megabytes.
+        (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(8L * 1024 * 1024);
+    }
+
     [Fact]
     public void A_label_past_the_guard_throws_when_the_document_asks()
     {

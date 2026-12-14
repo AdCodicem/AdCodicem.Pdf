@@ -8,11 +8,12 @@ namespace AdCodicem.Pdf.Documents;
 /// </summary>
 /// <remarks>
 /// Labels for no page — every page removed, or a tree with no key within the pages — remove the catalog's key. Otherwise the
-/// tree's root is written in the catalog itself, so that an edit adds no object as long as the root holds every range;
-/// past <see cref="NumberTree.LeafSize"/> ranges, its nodes take the numbers the nodes an earlier edit added held, then new
-/// ones, and those an earlier edit added that no node needs any more are removed, so that edits made one after another
-/// leave no object no tree reaches. The nodes the file held stay where they are: an incremental update keeps the bytes it
-/// does not change, and a full rewrite writes only what the catalog reaches.
+/// tree's root is written in the catalog itself, so that an edit adds no object as long as the root holds every range and
+/// no long prefix is shared; the tree's other objects — nodes past <see cref="NumberTree.LeafSize"/> ranges, and the long
+/// prefixes several ranges share — take the numbers the objects an earlier edit added held, then new ones, and those an
+/// earlier edit added that the tree needs no more are removed, so that edits made one after another leave no object no tree
+/// reaches. The objects the file held stay where they are: an incremental update keeps the bytes it does not change, and a
+/// full rewrite writes only what the catalog reaches.
 /// </remarks>
 internal static class PageLabelEditor
 {
@@ -23,10 +24,17 @@ internal static class PageLabelEditor
     public static bool CanWrite(PdfDocument document) => CatalogId(document) is not null;
 
     /// <summary>Writes the labels <paramref name="builder"/> was given as <paramref name="document"/>'s.</summary>
-    /// <remarks>The caller checked <see cref="CanWrite"/> before changing anything.</remarks>
+    /// <remarks>
+    /// The caller checked <see cref="CanWrite"/> before changing anything. A catalog gone since — a page tree that listed it as
+    /// a page, the edit removing it — leaves nothing to label.
+    /// </remarks>
     public static void Write(PdfDocument document, PageLabelBuilder builder)
     {
-        var catalogId = CatalogId(document)!.Value;
+        if (CatalogId(document) is not { } catalogId)
+        {
+            return;
+        }
+
         var catalog = (PdfDictionary)document.GetObject(catalogId)!;
         var reusable = Added(document, catalog.GetRaw(PageLabelReader.PageLabels));
         var changed = catalog.Clone();
@@ -54,9 +62,9 @@ internal static class PageLabelEditor
             : null;
 
     /// <summary>
-    /// Gives the nodes below a tree's root, written directly, that the change set holds as objects it added: only what an
-    /// earlier edit wrote is followed — kids arrays written directly in the root and in the nodes it added —, so that the
-    /// work follows that tree, never what the file holds.
+    /// Gives the objects below a tree's root, written directly, that the change set holds as objects it added — nodes, and
+    /// prefixes several ranges share: only what an earlier edit wrote is followed — the kids and entries written directly in
+    /// the root and in the nodes it added —, so that the work follows that tree, never what the file holds.
     /// </summary>
     private static Queue<PdfObjectId> Added(PdfDocument document, PdfObject? root)
     {
@@ -73,39 +81,53 @@ internal static class PageLabelEditor
 
         while (pending.TryPop(out var node))
         {
-            if (node.GetRaw(PdfName.Kids) is not PdfArray kids)
+            if (node.GetRaw(NumberTree.Nums) is PdfArray pairs)
             {
-                continue;
+                for (var at = 1; at < pairs.Count; at += 2)
+                {
+                    if (pairs[at] is PdfDictionary label && IsAdded(label.GetRaw(PageLabelBuilder.P), out var prefix))
+                    {
+                        added.Enqueue(prefix);
+                    }
+                }
             }
 
-            foreach (var kid in kids)
+            if (node.GetRaw(PdfName.Kids) is PdfArray kids)
             {
-                // Only a node an edit added, which nothing but the tree it wrote refers to.
-                if (kid is PdfReference reference && visited.Add(reference.Id.Number) &&
-                    changes.TryGet(reference.Id.Number, out var change) && change.Kind == PdfChangeKind.Added &&
-                    change.Id == reference.Id && document.GetObject(reference.Id) is PdfDictionary child)
+                foreach (var kid in kids)
                 {
-                    added.Enqueue(reference.Id);
-                    pending.Push(child);
+                    if (IsAdded(kid, out var id) && document.GetObject(id) is PdfDictionary child)
+                    {
+                        added.Enqueue(id);
+                        pending.Push(child);
+                    }
                 }
             }
         }
 
         return added;
+
+        // Only an object an edit added, which nothing but the tree it wrote refers to, and once.
+        bool IsAdded(PdfObject? value, out PdfObjectId id)
+        {
+            id = value is PdfReference reference ? reference.Id : default;
+            return value is PdfReference && visited.Add(id.Number) && changes.TryGet(id.Number, out var change) &&
+                change.Kind == PdfChangeKind.Added && change.Id == id;
+        }
     }
 
     /// <summary>Places each node in a number an earlier edit's tree held, then in a new one.</summary>
     private sealed class Sink(PdfDocument document, Queue<PdfObjectId> reusable) : NumberTree.ISink
     {
-        public PdfReference Add(PdfDictionary node)
+        public PdfReference Add(PdfObject value)
         {
             if (reusable.TryDequeue(out var id))
             {
-                document.SetObject(id, node);
+                document.SetObject(id, value);
                 return document.ReferenceTo(id);
             }
 
-            return document.AddObject(node);
+            return document.AddObject(value);
         }
     }
 }

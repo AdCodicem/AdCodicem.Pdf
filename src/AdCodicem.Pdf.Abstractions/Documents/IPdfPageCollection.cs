@@ -26,9 +26,9 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// <remarks>
     /// <para>
     /// The tree is walked from its root, each node and each array of kids entered once, so that one whose kids loop ends and
-    /// one that shares its kids among many nodes is read once. Its keys past the last
-    /// page are ignored, and a key given twice keeps the value met last, as pdf.js reads them; <c>/Limits</c> is not read.
-    /// A value that is no dictionary reads as an empty label, an unknown <c>/S</c> as none, a <c>/St</c> less than 1 or
+    /// one that shares its kids among many nodes is read once; a prefix many keys name is decoded once. Its keys past the
+    /// last page are ignored, and a key given twice keeps the value met last, each node's entries read before its kids, left
+    /// to right; <c>/Limits</c> is not read. A value that is no dictionary reads as an empty label, an unknown <c>/S</c> as none, a <c>/St</c> less than 1 or
     /// missing as 1, a <c>/P</c> that is no string as no prefix; the validator reports each (M02).
     /// </para>
     /// <para>
