@@ -33,10 +33,14 @@ by git - and which the tests use when they are present.
     python3 build_corpus.py --damaged          rebuild only the damaged copies of other producers' documents and
                                                of the signed twin (M05), from the committed originals: needs qpdf
                                                and requirements.txt
+    python3 build_corpus.py --forms            rebuild only the two fillings of the subscription form (M06), from
+                                               the committed form, and record pikepdf's fields on every committed
+                                               document: needs qpdf and requirements.txt
 
 The referees are qpdf, whose `qpdf --check` is the verdict the integration tests hold every document to, and, from
 M04, pyHanko, pinned in requirements.txt: its count of revisions and, for each signature, the revision it closes, its
-coverage and the modification level of what follows (referee_signatures). No expectation comes from our own reader.
+coverage and the modification level of what follows (referee_signatures). From M06, qpdf through pikepdf names the
+form fields (record_form_fields). No expectation comes from our own reader.
 """
 
 from __future__ import annotations
@@ -1321,6 +1325,68 @@ def build_signed_documents(contract: Path, versions: dict[str, str]) -> list[dic
     return entries
 
 
+# ------------------------------------------------------------------------------------- filled forms (M06)
+
+FILLED_PREFIX = "documents/form/pyhanko-subscription-form-filled-"
+FILLING_DAY = datetime.datetime(2026, 12, 14, 9, 0, tzinfo=datetime.timezone.utc)
+
+# Two fillings of the subscription form with different, fictitious values, which a merge must keep both of: the name
+# the file takes, then each field's value, a check box's as whether it is checked.
+SUBSCRIPTION_FILLINGS = (
+    ("dupont", {"nom": "Dupont", "prenom": "Claire", "societe": "Atelier Dupont", "courriel": "claire.dupont@example.org",
+                "newsletter": True}),
+    ("martin", {"nom": "Martin", "prenom": "Louis", "societe": "Martin et Fils", "courriel": "louis.martin@example.net",
+                "newsletter": False}),
+)
+
+
+def check(writer, name: str, checked: bool) -> None:
+    """Checks or clears a check box as a viewer does: its value and its appearance state, its on state named /Yes."""
+    from pyhanko.pdf_utils import generic
+
+    reference = field_reference(writer, name)
+    field = reference.get_object()
+    state = generic.pdf_name("/Yes" if checked else "/Off")
+    field["/V"] = state
+    field["/AS"] = state
+    writer.mark_update(reference)
+
+
+def fill_subscription(source: Path, label: str, values: dict) -> bytes:
+    """The subscription form filled as a viewer fills it, in one incremental save: each value and its appearance."""
+    def change(writer) -> None:
+        for name, value in values.items():
+            if isinstance(value, bool):
+                check(writer, name, value)
+            else:
+                fill(writer, name, value)
+
+    return update(source.read_bytes(), label, FILLING_DAY, change)
+
+
+def build_filled_forms(form: Path, versions: dict[str, str]) -> list[dict]:
+    """Writes the fillings of the subscription form under documents/form/ and returns their manifest entries."""
+    import importlib.metadata
+
+    load_pyhanko()
+    pyhanko = f"pyHanko {importlib.metadata.version('pyHanko')}"
+    versions["pyhanko"] = pyhanko
+    entries = []
+    for label, values in SUBSCRIPTION_FILLINGS:
+        target = DOCUMENTS / "form" / f"pyhanko-subscription-form-filled-{label}.pdf"
+        target.write_bytes(fill_subscription(form, label, values))
+        expect = {"pages": page_count(target), "clean": True, "indexRebuilt": False, "requiredDiagnostics": []}
+        if qpdf_finds_size_wrong(target):
+            expect["findings"] = ["file.size-wrong"]
+        entries.append(make_entry(
+            target, title=f"The subscription form filled with fictitious values ({values['prenom']} {values['nom']})",
+            useCase="form", producer=f"{pyhanko}, over ReportLab's subscription form", origin="derived",
+            license="MIT (derived from our own document; the values are fictitious)",
+            derivedFrom=derivation(form, fill_subscription),
+            features=["acroform", "widget-annotations", "incremental-updates"], expect=expect))
+    return entries
+
+
 # ------------------------------------------------------------------------- damaged with a known original (M05)
 
 DAMAGED_PREFIX = "documents/damaged/"
@@ -1813,6 +1879,25 @@ def record_signatures(entry: dict, path: Path) -> None:
             disagreement["reason"] = reason
 
 
+def record_form_fields(entry: dict, path: Path) -> None:
+    """
+    Writes into the entry's expectation the fully qualified name of every field qpdf lists through pikepdf — the fields
+    that have a widget —, each once, in the order it lists them, opened with the document's password; none, and no
+    entry, where it lists none or cannot open the file (M06).
+    """
+    import pikepdf
+
+    expect = entry.setdefault("expect", {})
+    expect.pop("formFields", None)
+    try:
+        with pikepdf.open(path, password=expect.get("password") or "") as pdf:
+            names = list(dict.fromkeys(str(field.fully_qualified_name) for field in pdf.acroform.fields))
+    except (pikepdf.PdfError, pikepdf.PasswordError):
+        return
+    if names:
+        expect["formFields"] = names
+
+
 def read_manifest() -> dict:
     """
     The manifest as committed. It is the only record of the entries this script does not build, so a missing
@@ -1845,6 +1930,7 @@ def refresh_verdicts(entries: list[dict]) -> None:
             raise FileNotFoundError(f"{entry['file']} is in the manifest, but not in tests/corpus")
         entry.setdefault("expect", {})["refereeCheckSucceeds"] = referee_check_succeeds(path)
         record_signatures(entry, path)
+        record_form_fields(entry, path)
 
 
 def clear_generated_documents(kept: list[dict]) -> None:
@@ -1885,6 +1971,23 @@ def refresh_committed() -> int:
     manifest = read_manifest()
     refresh_verdicts([entry for entry in manifest["documents"] if not is_remote(entry)])
     write_manifest(manifest.get("producers", {}), manifest["documents"])
+    return 0
+
+
+def refresh_forms() -> int:
+    """
+    Rebuilds the two fillings of the subscription form alone (`--forms`), from the committed form, and records the
+    fields pikepdf lists on every committed document: no other verdict is heard again, and nothing else is rebuilt.
+    """
+    manifest = read_manifest()
+    documents = manifest["documents"]
+    versions = dict(manifest.get("producers", {}))
+    filled = build_filled_forms(DOCUMENTS / "form" / "reportlab-subscription-form.pdf", versions)
+    documents = replace_entries(documents, filled, lambda entry: is_ours(entry) and entry["file"].startswith(FILLED_PREFIX))
+    for entry in documents:
+        if not is_remote(entry):
+            record_form_fields(entry, ROOT / entry["file"])
+    write_manifest(versions, documents)
     return 0
 
 
@@ -1929,6 +2032,7 @@ def make_entry(path: Path, table: bool = False, **fields) -> dict:
     if isinstance(expect, dict) and "refereeCheckSucceeds" not in expect:
         expect["refereeCheckSucceeds"] = referee_check_succeeds(path)
     record_signatures(entry, path)
+    record_form_fields(entry, path)
     return entry
 
 
@@ -1986,6 +2090,8 @@ def main() -> int:
         return refresh_committed()
     if "--remote" in sys.argv[1:]:
         return refresh_remote()
+    if "--forms" in sys.argv[1:]:
+        return refresh_forms()
 
     manifest = read_manifest()
     kept = [entry for entry in manifest["documents"] if not is_ours(entry)]
@@ -2064,8 +2170,8 @@ def main() -> int:
     record(form, title="Interactive subscription form with text fields and a checkbox", useCase="form",
            producer=versions["reportlab"], origin="generated", license="MIT (our own source)",
            features=["acroform", "widget-annotations"],
-           expect={"pages": page_count(form), "clean": True, "indexRebuilt": False, "requiredDiagnostics": [],
-                   "formFields": ["nom", "prenom", "societe", "courriel", "newsletter"]})
+           expect={"pages": page_count(form), "clean": True, "indexRebuilt": False, "requiredDiagnostics": []})
+    entries.extend(build_filled_forms(form, versions))
 
     scan = DOCUMENTS / "scan" / "reportlab-scanned-receipt.pdf"
     build_reportlab_scan(scan)

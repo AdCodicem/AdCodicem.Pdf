@@ -51,15 +51,16 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     public static readonly PdfOperationCode StructureContentRemoved = Known(PdfOperationCodes.StructureContentRemoved);
 
     /// <summary>
-    /// A field lost a widget, which was on a page removed: the widget is taken out of the field's <c>/Kids</c>. The entry
-    /// names the widget.
+    /// A field lost a widget, which was on a page removed, or on a page of its part that pages copied did not take: the widget
+    /// is taken out of the field's <c>/Kids</c>. The entry names the widget.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode WidgetRemoved = Known(PdfOperationCodes.WidgetRemoved);
 
     /// <summary>
-    /// A field had all its widgets on pages removed: it is taken out of the form, from its parent's <c>/Kids</c> or the
-    /// interactive form's <c>/Fields</c>, and its value goes with it. The entry names the field.
+    /// A field had all its widgets on pages removed, or on pages of its part that pages copied did not take: it is taken out
+    /// of the form, from its parent's <c>/Kids</c> or the interactive form's <c>/Fields</c>, and its value goes with it. The
+    /// entry names the field, and the fields below it go with it unnamed.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode FieldRemoved = Known(PdfOperationCodes.FieldRemoved);
@@ -75,7 +76,8 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// A key of a part's catalog that the pages copied do not carry: it is left out of the document written. Every key but
     /// <c>/Type</c> and <c>/Pages</c> — and every key of a <c>/Names</c> dictionary, named <c>/Names /JavaScript</c> — that
     /// the merge does not carry is named once for each part that has it, the part numbered from 0 in
-    /// <see cref="PdfOperationEntry.Part"/>; a later version carries more of them.
+    /// <see cref="PdfOperationEntry.Part"/>; a later version carries more of them. A key of a part's interactive form that the
+    /// merge of forms does not know, past the first part's, is named so as well, as <c>/AcroForm /Key</c>.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode CatalogEntryDropped = Known(PdfOperationCodes.CatalogEntryDropped);
@@ -95,6 +97,40 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode BlankPageWritten = Known(PdfOperationCodes.BlankPageWritten);
+
+    /// <summary>
+    /// A field of a later part had a fully qualified name that collides with one of an earlier part — equal, or one the other
+    /// plus a <c>.</c> and a tail —, and the fields' collision policy is to rename: the later part's topmost field named on
+    /// the path took the smallest suffix <c>_2</c>, <c>_3</c>… that collides with no name of any part, so that the two keep
+    /// their own values. The message gives the old name and the new; the entry names the field renamed and its part.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode FieldRenamed = Known(PdfOperationCodes.FieldRenamed);
+
+    /// <summary>
+    /// A field of a later part had the fully qualified name of a field of an earlier part, of the same type, and the fields'
+    /// collision policy is to join them: its widgets became the earlier field's, and share its value, the later field's own
+    /// value lost. The message names the field; the entry names the later field and its part.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode FieldJoined = Known(PdfOperationCodes.FieldJoined);
+
+    /// <summary>
+    /// A part's interactive form asks viewers to regenerate its fields' appearances (<c>/NeedAppearances</c>), and the
+    /// document written holds fields of a part that does not: set on the document, the flag makes viewers regenerate every
+    /// field's appearance, those of the other parts too. One entry for each part that asks it.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode NeedAppearancesSet = Known(PdfOperationCodes.NeedAppearancesSet);
+
+    /// <summary>
+    /// A part's interactive form carried an XFA form (<c>/XFA</c>), which is removed: one template cannot describe the fields of
+    /// a volume, and two cannot stand together. The AcroForm fields of a hybrid form are kept; the pages of a dynamic form —
+    /// its catalog's <c>/NeedsRendering</c> true — are the placeholder its template would have replaced, copied as they are,
+    /// and the message says so. One entry for each part that has one.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode XfaRemoved = Known(PdfOperationCodes.XfaRemoved);
 
     /// <summary>Accepts segments separated by periods, each lowercase letters and digits joined by single hyphens.</summary>
     /// <param name="value">The code as written.</param>

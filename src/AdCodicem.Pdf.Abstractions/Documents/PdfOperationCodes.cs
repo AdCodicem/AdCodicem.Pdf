@@ -17,4 +17,8 @@ internal static class PdfOperationCodes
     internal const string CatalogEntryDropped = "assembly.catalog-entry-dropped";
     internal const string PageReferenceDropped = "assembly.page-reference-dropped";
     internal const string BlankPageWritten = "assembly.blank-page-written";
+    internal const string FieldRenamed = "assembly.field-renamed";
+    internal const string FieldJoined = "assembly.field-joined";
+    internal const string NeedAppearancesSet = "assembly.need-appearances-set";
+    internal const string XfaRemoved = "assembly.xfa-removed";
 }
