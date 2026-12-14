@@ -1,4 +1,5 @@
 using System.Globalization;
+using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
@@ -47,6 +48,21 @@ public class PageLabelMergeTests
 
         using var extracted = new PdfReader().Open(output.ToArray());
         PageLabelTests.Labels(extracted.Pages.Labels, 3).Should().Equal("aa", "II", "z");
+    }
+
+    [Fact]
+    public void Extraction_carries_labels_past_the_guard_without_weighing_them()
+    {
+        // Two billion in letters is a label of 76,923,077 characters: the extraction carries the range, never its text.
+        var options = PdfReaderOptions.Default with { ThrowOnLimit = true };
+        using var document = PageLabelTests.Open(2, options, Catalog, "<< /Nums [0 << /S /A /St 2000000000 >>] >>");
+        using var output = new MemoryStream();
+
+        _ = document.Pages.Extract(output, [(PdfPageIndex)1]);
+
+        document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCode.LimitPageLabel);
+        using var extracted = new PdfReader().Open(output.ToArray());
+        extracted.Pages.Labels.Ranges.Should().ContainSingle().Which.FirstNumber.Should().Be(2_000_000_001);
     }
 
     [Fact]

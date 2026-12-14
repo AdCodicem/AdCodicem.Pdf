@@ -339,6 +339,26 @@ public class PageLabelTests
     }
 
     [Theory]
+    [InlineData("[0 << /S /D /St 0 >>]", "1")]
+    [InlineData("[0 << /S /D /St -4 >>]", "1")]
+    [InlineData("[0 << /S /R >> 1]", "I", "II")]
+    public void A_start_below_1_counts_from_1_and_a_key_without_a_value_is_passed_over(string nums, params string[] expected)
+    {
+        using var document = Open(expected.Length, Catalog, $"<< /Nums {nums} >>");
+
+        Labels(document.Pages.Labels, expected.Length).Should().Equal(expected);
+    }
+
+    [Fact]
+    public void A_cut_at_one_character_keeps_no_half_of_a_pair()
+    {
+        var face = char.ConvertFromUtf32(0x1F600);
+
+        PdfPageLabels.Format(new PageLabel(PdfPageLabelStyle.None, face, 1), 1).Should().BeEmpty();
+        PdfPageLabels.Format(new PageLabel(PdfPageLabelStyle.None, face, 1), 2).Should().Be(face);
+    }
+
+    [Theory]
     [InlineData("[0 << /S /D /P 5 0 R >> 1 5 0 R]", "1", "aaa7")]
     [InlineData("[0 5 0 R 1 << /S /D /P 5 0 R >>]", "aaa7", "1")]
     public void A_prefix_that_names_a_label_is_none_whichever_is_read_first(string nums, string first, string second)

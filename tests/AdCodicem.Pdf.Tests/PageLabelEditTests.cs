@@ -117,6 +117,95 @@ public class PageLabelEditTests
     }
 
     [Fact]
+    public void A_removal_or_a_move_also_removes_a_tree_that_gives_no_page_a_label()
+    {
+        using var removed = PageLabelTests.Open(3, Catalog, "<< /Nums [5 << /S /A >>] >>");
+        using var moved = PageLabelTests.Open(3, Catalog, "<< /Nums [5 << /S /A >>] >>");
+
+        removed.Pages.RemoveAt((PdfPageIndex)0);
+        moved.Pages.Move((PdfPageIndex)0, (PdfPageIndex)2);
+
+        ((PdfDictionary)removed.GetObject(1)).ContainsKey(PdfName.Get("PageLabels")).Should().BeFalse();
+        ((PdfDictionary)moved.GetObject(1)).ContainsKey(PdfName.Get("PageLabels")).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(65, 1, false)]
+    [InlineData(65, 2, true)]
+    [InlineData(64, 2, false)]
+    public void A_prefix_is_shared_only_past_64_characters_and_by_more_than_one_range(int length, int ranges, bool shared)
+    {
+        // Each range numbered 1, behind a prefix of its own string, equal to the others'.
+        var builder = new PageLabelBuilder();
+
+        for (var range = 0; range < ranges; range++)
+        {
+            builder.Add(new PageLabel(PdfPageLabelStyle.Decimal, new string('p', length), 1));
+        }
+
+        var sink = new ListSink();
+        var root = PageLabelBuilder.Tree(builder.ToLabels().Ranges, sink);
+        var pairs = root.GetArray(PdfName.Get("Nums"))!;
+
+        sink.Added.Should().HaveCount(shared ? 1 : 0);
+
+        for (var at = 1; at < pairs.Count; at += 2)
+        {
+            ((PdfDictionary)pairs[at]).GetRaw(PdfName.Get("P")).Should().BeOfType(shared ? typeof(PdfReference) : typeof(PdfString));
+        }
+    }
+
+    [Fact]
+    public void An_edit_reuses_no_object_of_the_file_a_tree_written_in_the_catalog_names()
+    {
+        // The catalog writes its tree's root itself, and the caller changed the node it names, object 4.
+        using var document = PageLabelTests.Open(3, "<< /Type /Catalog /Pages 2 0 R /PageLabels << /Kids [4 0 R] >> >>", "<< /Nums [0 << /S /A >>] >>");
+        var label = new PdfDictionary(1);
+        label.Set(PdfName.Get("S"), PdfName.Get("r"));
+        var node = new PdfDictionary(1);
+        node.Set(PdfName.Get("Nums"), new PdfArray([PdfInteger.Zero, label]));
+        document.SetObject(new PdfObjectId(4), node);
+
+        document.Pages.RemoveAt((PdfPageIndex)0);
+
+        PageLabelTests.Labels(document.Pages.Labels, 2).Should().Equal("ii", "iii");
+        document.GetObject(4).Should().BeOfType<PdfDictionary>("the caller's object stays, though no tree names it now");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_edit_reuses_no_object_its_tree_names_under_another_generation(bool kid)
+    {
+        // The caller's own object, added under generation 0, which the catalog's tree names under generation 1: as a kid,
+        // or as a label's prefix.
+        using var document = PageLabelTests.Open(3, Catalog, "<< /Nums [0 << /S /A >>] >>");
+        var added = document.AddObject(kid ? new PdfDictionary() : PdfString.FromText("p-"));
+        var other = new PdfReference(new PdfObjectId(added.Id.Number, 1));
+        var catalog = ((PdfDictionary)document.GetObject(1)).Clone();
+        var root = new PdfDictionary(1);
+
+        if (kid)
+        {
+            root.Set(PdfName.Kids, new PdfArray([other]));
+        }
+        else
+        {
+            var label = new PdfDictionary(2);
+            label.Set(PdfName.Get("S"), PdfName.Get("A"));
+            label.Set(PdfName.Get("P"), other);
+            root.Set(PdfName.Get("Nums"), new PdfArray([PdfInteger.Zero, label]));
+        }
+
+        catalog.Set(PdfName.Get("PageLabels"), root);
+        document.SetObject(new PdfObjectId(1), catalog);
+
+        document.Pages.RemoveAt((PdfPageIndex)0);
+
+        document.GetObject(added.Id).Should().NotBeNull().And.NotBeOfType<PdfNull>();
+    }
+
+    [Fact]
     public void Removing_every_page_removes_the_labels_and_the_nodes_an_earlier_edit_added()
     {
         const int pages = 70;
@@ -494,6 +583,18 @@ public class PageLabelEditTests
         }
 
         return labels;
+    }
+
+    /// <summary>Places each object in a list, under numbers of its own.</summary>
+    private sealed class ListSink : NumberTree.ISink
+    {
+        public List<PdfObject> Added { get; } = [];
+
+        public PdfReference Add(PdfObject value)
+        {
+            Added.Add(value);
+            return new PdfReference(new PdfObjectId(1000 + Added.Count));
+        }
     }
 
     /// <summary>Counts the objects the change set added: the label tree's nodes, where no page was added.</summary>

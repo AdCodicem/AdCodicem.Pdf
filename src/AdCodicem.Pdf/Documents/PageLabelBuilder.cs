@@ -107,7 +107,7 @@ internal sealed class PageLabelBuilder
                 value.Set(S, style);
             }
 
-            if (range.Prefix.Length > SharedPrefixLength && uses[range.Prefix] > 1)
+            if (uses.GetValueOrDefault(range.Prefix) > 1)
             {
                 if (!placed.TryGetValue(range.Prefix, out var prefix))
                 {

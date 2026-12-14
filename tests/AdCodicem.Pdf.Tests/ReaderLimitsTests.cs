@@ -134,6 +134,7 @@ public class ReaderLimitsTests
         };
 
         limits.Should().Be(PdfReaderLimits.Unbounded);
+        limits.MaxPageLabelLength.Should().Be(PdfPageLabels.MaxStringLength, "a label is one string, and no string holds more");
     }
 
     [Fact]
