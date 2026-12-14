@@ -60,6 +60,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     every key no row names from the base. pdf.js joins the referees (`PdfJsRefereeContainer`, pinned with its lock), and
     holds the layers' visibility; qpdf's JSON holds the extensions. Left for the slice: the conformance-claim rule with
     veraPDF, `/URI`, `/Threads`, the `/Names` trees no other slice owns, typed viewer preferences.
+  - **Slice 8** ([#887]) in progress: the internal `NameTreeReader` (pairs in the tree's order, each indirect node or array once
+    by number, a key met again keeping its first value, what it left out counted) and `NameTreeWriter` (balanced, 32 pairs
+    or kids a node, `/Limits` on every node but the root, keys sorted by bytes), shared with slice 4's named destinations.
   - **Slice 12, the command-line tool** ([#891]), in progress. Merged ([#894]): `AdCodicem.Pdf.Tool` installs `adpdf`
     with `info`, `validate` and `repair`, `--json` against the published schemas `adpdf-info-1.json` and
     `adpdf-repair-1.json`, and the exit-code table, 7 added for an output not written. Its own argument parser, measured:
