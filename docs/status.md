@@ -85,8 +85,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     `StructurePart` walks each tree twice with explicit stacks, each element once. veraPDF's PDF/UA-1 profile passes the
     volume of the three PDF/UA-1 documents, slice 7's catalog included ([#921] closed), and fails on the IRS 1040 copied
     no rule its source passes. pikepdf reaches the volume's 1,605 marked-content identifiers once each, but the one a
-    source's orphan figure held (run locally; the Python container cannot reach its package index here). Debt: [#939],
-    [#944] (a document given as many parts walks its tree once per part, for slice 11).
+    source's orphan figure held (run locally; the Python container cannot reach its package index here). Reviewed in
+    seven rounds and mutated. Debt: [#939], [#944] (a document given as many parts walks its tree once per part, for
+    slice 11), [#951].
   - **Slice 11** ([#890]) begun, in its first pull request: `IPdfAssembler` and `PdfAssembler` — `Analyze` reads each
     part (a file, a stream a factory gives, or an open document; `PdfAssemblyPartOptions.Pages` takes `PdfPageRange`s) and
     returns an `IPdfAssemblyPlan`, `Write` writes it through `PageAssemblyWriter` and returns its `PdfOperationReport`;
@@ -2288,5 +2289,6 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#921]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/921
 [#939]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/939
 [#944]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/944
+[#951]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/951
 [#914]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/914
 [#915]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/915

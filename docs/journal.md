@@ -9,28 +9,31 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 
 ## 2026-12-14 — M06 slice 9: the logical structure of a merge ([#888])
 
-- **Done.** `StructureMerge`, a `CatalogMerge` owning `/StructTreeRoot`, `/MarkInfo` and `/Lang`, and `StructurePart`, one
-  per tagged part. `PdfStructurePolicy` (`Nest`, `Keep`, `Drop`) is public in the abstractions, set through the internal
-  `AssemblySettings` until slice 11's options; its shape is put to the maintainer.
-- **Shape.** Several parts: a `Document` element over a `Part` per tagged part (its title, its `/Lang` where it differs
-  from the first part's, an empty one where it has none), or over their top-level elements under `Keep`, each given the
-  part's language. One part, as an extraction: its tree's shape. The catalog's `/Lang` is the first part's; `/MarkInfo`
-  is marked, `/Suspects` and `/UserProperties` where a part has them.
-- **Two walks.** Before the pages, which elements live — content kept, a live kid, or no kid on no page left out —, each
-  given its number ahead, so that `/StructParent` references remap and pruned ones resolve to nothing; after the pages,
-  the writing, pre-order. Both with explicit stacks and a visited set; a kid met again, the root, or a value that is
-  neither is left out and counted. An element all of whose kids are broken is one with none.
-- **Keys.** The copier asks the part for each `/StructParents` and `/StructParent` it copies (`IStructureKeys`): keys are
-  given in the order met, one run for the volume, so that a form XObject copied for two parts has a key in each. The
-  parent tree is rebuilt with slice 5's `NumberTree`, the first value of a duplicated key kept.
-- **Collisions.** A role map entry mapping otherwise than an earlier part's, a plain type an earlier part maps, and in a
-  volume a standard type a part remaps, are renamed `_2`, `_3`… to a fixpoint, each type once; classes compared by
-  structural key; identifiers renamed in the ID tree (slice 8's `NameTreeWriter`) and in table `/Headers`. The suffix
-  cursors are the merge's, one per kind, so that n renames cost n tries.
-- **Measured.** veraPDF's PDF/UA-1 profile on the three PDF/UA-1 documents merged fails no structure rule; 7.1-8 and 7.1-10
-  wait for slice 7's `/Metadata` and `/ViewerPreferences` ([#921]). pikepdf: 1,605 identifiers, each the parts reached
-  reached once. The size test of slice 3 drops the structure, which no part shares (about 32 KB a report).
-- **Debt.** [#921].
+- **Done.** `StructureMerge`, a `CatalogMerge` owning `/StructTreeRoot`, `/MarkInfo` and `/Lang`, first in the catalog
+  table, and `StructurePart`, one per tagged part. `PdfStructurePolicy` (`Nest`, `Keep`, `Drop`) is public in the
+  abstractions, set through the internal `AssemblySettings` until slice 11's options; its shape is put to the maintainer.
+- **Shape.** Several parts: a `Document` element over a `Part` per tagged part (its `/Lang` where it differs from the
+  first part's), or over their top-level elements under `Keep`. One part, as an extraction: its tree's shape. The
+  catalog's `/Lang` is the first part's; a part with no element written to carry its own is reported.
+- **Two walks.** Before the pages, which elements live, each given its number ahead so that `/StructParent` references
+  remap; after the pages, the writing. Explicit stacks and visited sets; a kid met again, a page, the root or a value that
+  is neither element nor content is left out and counted. Elements the parent tree names that the tree does not reach
+  (LiveCycle's `Form` elements over widgets) are walked from their topmost unreached ancestor and written outside the
+  tree; those whose `/P` chain ends at an old `/StructTreeRoot` an earlier save left behind (the I-9 form) are not.
+- **Keys and collisions.** The copier asks the part for each `/StructParents` and `/StructParent` it copies, keys given in
+  the order met. Role map, class map and identifiers renamed where they collide, each reported; a type mapped to itself
+  and a standard type whose mappings loop back mean themselves; classes compared as the part writes them.
+- **Measured.** veraPDF's PDF/UA-1 profile passes the volume of the three PDF/UA-1 documents, slice 7's catalog included
+  ([#921] closed); the IRS 1040 copied fails no rule its source passes. pikepdf reaches the volume's 1,605 marked-content
+  identifiers once each, but one a source's orphan figure held.
+- **Review** (ADR 54): seven rounds. Rounds 4 to 6 found the identity role maps of OpenOffice and Mustang files, classes
+  compared before their headers were renamed, the parent tree's detached elements, a shared array reread per key, and an
+  old tree's elements written; round 7 had no blocker and no major, its three minors filed as [#951].
+- **Mutation** (ADR 53): 103 mutants over the walks, the climbs, the finder, renames and the copier's keys. 61 killed
+  first; 22 tests then killed 38 more, cancellation checks counted per key, climb step, role-map entry and class. Four
+  equivalent, checked by a second agent.
+- **Debt.** [#939] (keys of dictionaries nested direct in a copied value), [#944] (a document given as many parts walks
+  its tree once per part, for slice 11), [#951].
 
 ## 2026-12-14 — M06 slice 7: the remaining name trees ([#886])
 
@@ -5121,6 +5124,9 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#904]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/904
 [#888]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/888
 [#921]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/921
+[#939]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/939
+[#944]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/944
+[#951]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/951
 [#914]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/914
 [#915]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/915
 [#918]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/918
