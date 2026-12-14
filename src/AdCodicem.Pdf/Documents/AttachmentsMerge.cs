@@ -1,4 +1,5 @@
 using System.Globalization;
+using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Documents;
@@ -39,7 +40,7 @@ internal sealed class AttachmentsMerge : CatalogMerge
     private static readonly PdfName EmbeddedFiles = PdfName.Get("EmbeddedFiles");
 
     /// <summary>Each part's tree, as read before any page is copied, by part index.</summary>
-    private readonly Dictionary<int, List<(PdfString Key, PdfObject Value)>> _trees = [];
+    private readonly Dictionary<int, List<(PdfString Key, PdfObject Value)>> _trees = new(SeededComparer.Instance);
 
     /// <summary>
     /// The entries carried, each with its part, in the order they came: a part's tree in its order, the entries added in theirs.
