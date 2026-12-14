@@ -43,4 +43,10 @@ public enum PdfProgressStage
     /// (<see cref="Repair.IPdfRepairer"/>).
     /// </summary>
     Repairing,
+
+    /// <summary>
+    /// Analyzing the parts of an assembly before a byte is written (<see cref="IPdfAssembler.Analyze"/>), one unit a
+    /// page, their number unknown until the last part is read.
+    /// </summary>
+    Analyzing,
 }

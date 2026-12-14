@@ -13,6 +13,13 @@ namespace AdCodicem.Pdf.DependencyInjection
 }
 namespace AdCodicem.Pdf.Documents
 {
+    public sealed class PdfAssembler : AdCodicem.Pdf.Documents.IPdfAssembler
+    {
+        public PdfAssembler(AdCodicem.Pdf.Documents.PdfAssemblyOptions? options = null) { }
+        public AdCodicem.Pdf.Documents.PdfAssemblyOptions Options { get; }
+        public AdCodicem.Pdf.Documents.IPdfAssemblyPlan Analyze(System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Documents.PdfAssemblyPart> parts, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default) { }
+        public AdCodicem.Pdf.Documents.PdfOperationReport Write(AdCodicem.Pdf.Documents.IPdfAssemblyPlan plan, System.IO.Stream output, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default) { }
+    }
     public sealed class PdfDocument : AdCodicem.Pdf.Documents.IPdfDocument, System.IDisposable
     {
         public AdCodicem.Pdf.Objects.PdfDictionary? Catalog { get; }
