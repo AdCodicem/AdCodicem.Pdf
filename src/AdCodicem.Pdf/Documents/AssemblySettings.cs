@@ -20,6 +20,15 @@ internal sealed record AssemblySettings
     /// </summary>
     public IReadOnlyList<string?>? FieldGroupNames { get; init; }
 
+    /// <summary>Gets the viewer preferences that replace the base's, each one set; null to keep the base's as they are.</summary>
+    public PdfViewerPreferences? ViewerPreferences { get; init; }
+
+    /// <summary>Gets the page mode that replaces the base's; null to keep the base's.</summary>
+    public PdfPageMode? PageMode { get; init; }
+
+    /// <summary>Gets the page layout that replaces the base's; null to keep the base's.</summary>
+    public PdfPageLayout? PageLayout { get; init; }
+
     /// <summary>Gets what a part whose signature fields hold signatures becomes: carried unsigned by default.</summary>
     public PdfSignedPartPolicy SignedParts { get; init; }
 

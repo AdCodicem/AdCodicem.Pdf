@@ -29,9 +29,12 @@ namespace AdCodicem.Pdf.Documents
         public bool IsReadOnly { get; }
         public int ObjectCount { get; }
         public System.Collections.Generic.IEnumerable<int> ObjectNumbers { get; }
+        public AdCodicem.Pdf.Documents.PdfPageLayout? PageLayout { get; }
+        public AdCodicem.Pdf.Documents.PdfPageMode? PageMode { get; }
         public AdCodicem.Pdf.Documents.PdfPageCollection Pages { get; }
         public AdCodicem.Pdf.Objects.PdfDictionary Trailer { get; }
         public AdCodicem.Pdf.Documents.PdfVersion? Version { get; }
+        public AdCodicem.Pdf.Documents.PdfViewerPreferences ViewerPreferences { get; }
         public bool WasRepaired { get; }
         public AdCodicem.Pdf.Objects.PdfReference AddObject(AdCodicem.Pdf.Objects.PdfObject value) { }
         public AdCodicem.Pdf.Documents.PdfSignatureChanges ClassifyChanges(AdCodicem.Pdf.Documents.PdfSignatureInfo signature, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default) { }

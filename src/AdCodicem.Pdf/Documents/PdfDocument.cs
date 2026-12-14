@@ -121,6 +121,17 @@ public sealed partial class PdfDocument : IPdfDocument
     public PdfDictionary? Info => Trailer.GetDictionary(PdfName.Info);
 
     /// <inheritdoc/>
+    public PdfViewerPreferences ViewerPreferences => ViewerPreferencesEntries.Read(Catalog.GetDictionary(ViewerPreferencesEntries.Key));
+
+    /// <inheritdoc/>
+    public PdfPageMode? PageMode =>
+        Catalog.GetName(ViewerPreferencesEntries.PageModeKey) is { } name && PdfPageMode.TryCreate(name.Value, out var mode) ? mode : null;
+
+    /// <inheritdoc/>
+    public PdfPageLayout? PageLayout =>
+        Catalog.GetName(ViewerPreferencesEntries.PageLayoutKey) is { } name && PdfPageLayout.TryCreate(name.Value, out var layout) ? layout : null;
+
+    /// <inheritdoc/>
     public PdfVersion? Version
     {
         get

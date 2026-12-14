@@ -42,6 +42,27 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   shared; the two fillings keep both values (`CorpusAssemblyTests`). pikepdf lists every field of both forms with its
   type and value (`FormMergeRefereeTests`, run locally with pikepdf 10.18.4 and qpdf 11.9).
 
+## 2026-12-14 — M06 slice 7: typed viewer preferences ([#886])
+
+- **Done.** `PdfViewerPreferences`, an immutable record of the preferences ISO 32000 defines (`/HideToolbar` to
+  `/Enforce`), and five open value objects for the names among them: `PdfPageMode`, `PdfPageLayout`,
+  `PdfReadingDirection`, `PdfPrintScaling`, `PdfDuplex` — the names ISO 32000 defines known, any other a name's bytes
+  up to 127, read and written as it is. `IPdfDocument` reads them: `ViewerPreferences`, `PageMode`, `PageLayout`.
+- **Reading** takes each key on its own: a value of another kind reads as null; `/PrintPageRange` keeps the pairs that
+  name pages, counted from 0; deprecated and unknown keys are not typed.
+- **Merging.** `AssemblySettings` gives the caller's preferences, page mode and layout, which slice 11 fills from its
+  options; each one set replaces the base's, the base's other keys kept and what it replaces never carried. The base's
+  dictionary is carried key by key so that they can be set over it; preferences of another kind are carried as they
+  are unless the caller gives some.
+- **Shape.** The maintainer's card (value objects, closed enums, or setters on the document) was unanswered: this is the
+  recommended option, value objects read on the document and written by the assembly.
+- **Proof.** `ViewerPreferencesTests`; `CorpusAssemblyTests` reads seven real files' preferences as pikepdf lists them
+  and sets a case file's over them, Word's object of its own and Chromium's `/Type` kept.
+- **Review.** One round, nothing blocking: record equality compares the lists; numbers past what a page index holds
+  read as nothing; `/Enforce` refuses a name that is no bytes; replaced objects are no longer written orphaned.
+- **Mutation** (ADR 53): twenty-four mutants over the reader's bounds, the record's guards, the name rule and the
+  merge's branches: all killed, one only by the order of reading (a pair refused before its second number resolves).
+
 ## 2026-12-14 — M06 slice 10: signed, certified and portfolio parts; the version ([#889])
 
 - **Done.** A copy of pages carries no signature: `PartSignatures` finds a part's signatures through M04's
