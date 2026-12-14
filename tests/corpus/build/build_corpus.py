@@ -37,7 +37,8 @@ by git - and which the tests use when they are present.
                                                the committed form, and record pikepdf's fields on every committed
                                                document: needs qpdf and requirements.txt
 
-The referees are qpdf, whose `qpdf --check` is the verdict the integration tests hold every document to, and, from
+The referees are qpdf, whose `qpdf --check` is the verdict the integration tests hold every document to and whose
+`--json` gives each page's label (M06, record_page_labels), and, from
 M04, pyHanko, pinned in requirements.txt: its count of revisions and, for each signature, the revision it closes, its
 coverage and the modification level of what follows (referee_signatures). From M06, qpdf through pikepdf names the
 form fields (record_form_fields). No expectation comes from our own reader.
@@ -1535,6 +1536,85 @@ def referee_check_succeeds(path: Path) -> bool:
     return completed.returncode == 0
 
 
+# The digits of a roman numeral below a thousand, by place: units, tens, hundreds.
+ROMAN_PLACES = (
+    ("", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX"),
+    ("", "X", "XX", "XXX", "XL", "L", "LX", "LXX", "LXXX", "XC"),
+    ("", "C", "CC", "CCC", "CD", "D", "DC", "DCC", "DCCC", "CM"),
+)
+
+
+def roman(number: int) -> str:
+    """A roman numeral; past 3,999, `M` repeated, as pdf.js writes it."""
+    thousands, rest = divmod(number, 1000)
+    return "M" * thousands + ROMAN_PLACES[2][rest // 100] + ROMAN_PLACES[1][rest // 10 % 10] + ROMAN_PLACES[0][rest % 10]
+
+
+def letters(number: int) -> str:
+    """A to Z, then AA to ZZ, then AAA: the letter repeated, not counted in base 26 (ISO 32000-1, table 159)."""
+    count, index = divmod(number - 1, 26)
+    return chr(ord("A") + index) * (count + 1)
+
+
+def qpdf_text(value: str) -> str:
+    """
+    A text string as qpdf's JSON writes it: `u:` and the text, decoded from the encoding the file wrote it in. A string qpdf
+    writes as bytes (`b:`) is no text, and no expectation is guessed from it.
+    """
+    if not value.startswith("u:"):
+        raise ValueError(f"qpdf gives a page label prefix as bytes, not text: {value}")
+    return value[2:]
+
+
+def page_label(label: dict | None) -> str:
+    """
+    The label of a page from the dictionary qpdf's `--json` gives it: its range's prefix, then the page's number in the
+    range's style, `/St` holding the number qpdf has already counted to; no dictionary, or no style, gives no number.
+    """
+    if label is None:
+        return ""
+    prefix = qpdf_text(label["/P"]) if "/P" in label else ""
+    style = label.get("/S")
+    number = label.get("/St", 1)
+    if style == "/D":
+        return prefix + str(number)
+    if style in ("/R", "/r"):
+        numeral = roman(number)
+        return prefix + (numeral.lower() if style == "/r" else numeral)
+    if style in ("/A", "/a"):
+        letter = letters(number)
+        return prefix + (letter.lower() if style == "/a" else letter)
+    return prefix
+
+
+def referee_page_labels(path: Path, password: str | None) -> list[str] | None:
+    """
+    The label of each page, in page order, from `qpdf --json` (M06): none where the document has no `/PageLabels` tree, or
+    where qpdf cannot read the file at all.
+    """
+    command = ["qpdf", "--json", "--json-key=pages", "--json-key=pagelabels"]
+    if password:
+        command.append(f"--password={password}")
+    completed = subprocess.run(command + [str(path)], capture_output=True, text=True, timeout=300, check=False)
+    # 3 is qpdf's exit status for warnings: a damaged file it recovered still has pages to label.
+    if completed.returncode not in (0, 3):
+        return None
+    answer = json.loads(completed.stdout)
+    if not answer.get("pagelabels"):
+        return None
+    return [page_label(page.get("label")) for page in answer["pages"]]
+
+
+def record_page_labels(entry: dict, path: Path) -> None:
+    """Writes qpdf's labels into the entry's expectation, replacing what an earlier run wrote, or removing it."""
+    expect = entry.setdefault("expect", {})
+    labels = referee_page_labels(path, expect.get("password"))
+    if labels is None:
+        expect.pop("pageLabels", None)
+    else:
+        expect["pageLabels"] = labels
+
+
 # What pyHanko's revisions and signatures are called in the manifest, and why the library's differ where they do. The
 # disagreements are computed from pyHanko's own sections and the file's %%EOF markers, never from our reader.
 LINEARIZED_PAIR = (
@@ -1921,14 +2001,15 @@ def is_remote(entry: dict) -> bool:
 
 def refresh_verdicts(entries: list[dict]) -> None:
     """
-    Gives each document the referees' verdicts: qpdf's, recorded by the same command the integration tests run, and
-    pyHanko's revisions and signatures.
+    Gives each document the referees' verdicts: qpdf's, recorded by the same command the integration tests run, and its
+    page labels, and pyHanko's revisions and signatures.
     """
     for entry in entries:
         path = ROOT / entry["file"]
         if not path.exists():
             raise FileNotFoundError(f"{entry['file']} is in the manifest, but not in tests/corpus")
         entry.setdefault("expect", {})["refereeCheckSucceeds"] = referee_check_succeeds(path)
+        record_page_labels(entry, path)
         record_signatures(entry, path)
         record_form_fields(entry, path)
 
@@ -2031,6 +2112,7 @@ def make_entry(path: Path, table: bool = False, **fields) -> dict:
     expect = entry.get("expect")
     if isinstance(expect, dict) and "refereeCheckSucceeds" not in expect:
         expect["refereeCheckSucceeds"] = referee_check_succeeds(path)
+    record_page_labels(entry, path)
     record_signatures(entry, path)
     record_form_fields(entry, path)
     return entry

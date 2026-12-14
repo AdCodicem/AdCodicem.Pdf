@@ -53,6 +53,15 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     every part analyzed before a page is copied, readied and collected around the copy of its pages, the catalog written
     last —, and `PdfObjectCopier.Carry` gives a part's value as the output holds it. A key no merge carries is dropped
     and reported, a `/Names` dictionary key by key.
+  - **Slice 5** ([#884]) is done in its pull request ([#922]): `PdfDocument.Pages.Labels` reads `/PageLabels` into
+    `PdfPageLabels` — ranges of `PdfPageLabelRange`, a style, a prefix, a start —, its keys bounded by the page count
+    and its strings by the new guard `MaxPageLabelLength` (4,096, `limit.page-label`). An edit keeps each page's label
+    with it, an inserted page continuing the label before it. `PageLabelsMerge`, in the table, labels a
+    merged document by `PdfPageLabelPlan`: `Keep` each part's own labels (none written when no part has any),
+    `Continuous`, `PerPart` with a prefix a part, or `Explicit` ranges checked against the pages at analysis. The
+    manifest records qpdf's labels (`expect.pageLabels`) for the 32 committed documents that carry some; the reader
+    agrees on each, edited or not, and qpdf and pdf.js label the merged sets as each plan asks (`PageLabelRefereeTests`,
+    `PageLabelPdfJsRefereeTests`). Its debt is [#935].
   - **Slice 6, forms** ([#885]) is done in its pull request: `AcroFormMerge` carries each part's form — the fields with
     a widget on a page copied, the rest pruned and reported —, renames a later part's colliding field to the smallest
     free `_n` (nest, join and refuse internal until slice 11), unites `/DR` and rewrites `/DA` where a font is renamed,
@@ -2322,6 +2331,9 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#945]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/945
 [#890]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/890
 [#906]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/906
+[#884]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/884
+[#935]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/935
+[#922]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/922
 [#888]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/888
 [#921]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/921
 [#939]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/939

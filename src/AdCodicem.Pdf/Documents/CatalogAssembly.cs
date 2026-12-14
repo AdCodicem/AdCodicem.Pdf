@@ -29,6 +29,7 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
         [
             new StructureMerge(settings.Structure),
             new ExtensionsMerge(),
+            new PageLabelsMerge(settings.PageLabels, settings.PageLabelPrefixes),
             new AcroFormMerge(settings),
             layers,
             intents,
