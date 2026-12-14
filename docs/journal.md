@@ -32,6 +32,19 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   on every committed document and merges the twelve with files into one volume, every file surviving; the integration
   suite holds level, names, relationship and bytes to pikepdf, and bytes to pdfdetach.
 
+## 2026-12-14 — The assembly service's first shape ([#890])
+
+- **Done.** `IPdfAssembler` (abstractions) and `PdfAssembler`: `Analyze(parts)` opens each part given as a file or a stream
+  under `PdfAssemblyOptions.ReaderOptions`, counts its pages, resolves `PdfAssemblyPartOptions.Pages` (ranges of
+  `PdfPageRange`, in the order given) and closes it; `Write(plan, output)` opens them again, refuses a part whose page
+  count changed, and writes through `PageAssemblyWriter` under `PdfAssemblyOptions.SaveOptions` (never incremental).
+  Parts and pages are counted from 0 in messages; a part with no page, a page missing or named twice is refused at
+  `Analyze`, a sum of ranges past the document's count before an array is sized by it.
+- **Namespace.** The types live in `AdCodicem.Pdf.Documents`, beside the slices' policies: a namespace
+  `AdCodicem.Pdf.Assembly` hides `System.Reflection.Assembly` from every type under `AdCodicem.Pdf`.
+- **Left for the slice's next pull requests**, once slices 4 to 10 merge: their policies in the options, one part open at
+  a time while writing, per-part reader diagnostics, `WriteAsync`, the report's JSON, benchmarks and the memory test.
+
 ## 2026-12-14 — M06 slice 7: articles and the conformance-claim rule ([#886])
 
 - **Articles.** `ThreadsMerge` walks each part's article ring from `/F` along `/N`, each bead once, and writes the beads

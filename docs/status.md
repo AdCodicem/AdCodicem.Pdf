@@ -80,6 +80,12 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     on 174 documents, pikepdf). `NameTreeReader` and `NameTreeWriter` ([#918]) are shared with slices 4 and 9.
     `AttachmentBenchmarks` (short job): the managed MD5 takes 1.4 to 1.5 times the BCL's; a 4 MB file read streamed
     allocates 64 KB in 3.7 ms, where decoding it whole allocates 15.7 MB in 7.2 ms.
+  - **Slice 11** ([#890]) begun, in its first pull request: `IPdfAssembler` and `PdfAssembler` — `Analyze` reads each
+    part (a file, a stream a factory gives, or an open document; `PdfAssemblyPartOptions.Pages` takes `PdfPageRange`s) and
+    returns an `IPdfAssemblyPlan`, `Write` writes it through `PageAssemblyWriter` and returns its `PdfOperationReport`;
+    progress under the new `PdfProgressStage.Analyzing`, then `Writing`. Still to come, once slices 4 to 10 merge: their
+    policies in `PdfAssemblyOptions`, one part open at a time while writing (every part is open for the whole write
+    yet), per-part reader diagnostics, `WriteAsync`, the report's JSON, `AssemblyBenchmarks` and the memory test.
   - **Slice 12, the command-line tool** ([#891]), in progress. Merged ([#894]): `AdCodicem.Pdf.Tool` installs `adpdf`
     with `info`, `validate` and `repair`, `--json` against the published schemas `adpdf-info-1.json` and
     `adpdf-repair-1.json`, and the exit-code table, 7 added for an output not written. Its own argument parser, measured:
