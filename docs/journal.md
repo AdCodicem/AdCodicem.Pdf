@@ -20,6 +20,22 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   inherited box and rotation kept, a reference to a node written as nothing, no object reported dropped; a rotation
   keeps the shape; a tree left irregular keeps it), and `PageEditRefereeTests`, which now judges the fresh tree.
 
+## 2026-12-14 — The slowest memory walks sampled less often ([#915])
+
+- **Asked.** The maintainer's second step: the slowest budget tests made lighter where a measurement allows.
+- **Measured.** The two walks of #312 forced a full collection every 16 reads, 2,350 and 1,058 times, for 59 and 27
+  seconds on the `timing` job's last run. What they keep grows as they go and stays kept: sampled every 64 or 256
+  reads, each finds the most live one every 16 finds, within half a megabyte (11.5 to 11.8 MB, 16.5 to 18.7 MB).
+- **Mutants.** Each defense the two tests hold removed in turn — the dictionaries let go past the reader's cache, an
+  array kept to a chain of filters' steps, parameters kept to what a step reads —: at 256 reads, as at 16, its test
+  fails, holding 32, 31 and 29 MB against budgets of 16 and 20.
+- **Done.** Both sample every 256 reads. Locally, the class runs in 89 seconds instead of 144, the two walks in 16 and 7
+  instead of 35 and 14.5.
+- **Left out.** A sample that skips its collection when what the last one found plus what was allocated since stays
+  within the most found is exact, and spared 16 to 29 % of the collections at one sample every 16 reads; at 256 it
+  spares under 5 % of the class's, too little for the code it adds. The Arlington walk of 1,000 pages, now the class's
+  second slowest (13 seconds), samples every 4 reads; no mutant was run to space it, so it stays.
+
 ## 2026-12-14 — The timing collection in a job of its own ([#914])
 
 - **Asked.** The maintainer asked why unit tests took so long, and chose a job of their own for the budget tests first,
