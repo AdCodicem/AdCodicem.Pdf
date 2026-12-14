@@ -714,9 +714,23 @@ namespace AdCodicem.Pdf.Documents
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode SignatureNotCarried;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode StructureClassRenamed;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode StructureContentRemoved;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode StructureDropped;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode StructureIdRenamed;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode StructurePruned;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode StructureRepaired;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode StructureTypeRenamed;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode ThreadShortened;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode UntaggedPart;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode UsageRightsRemoved;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
@@ -1379,6 +1393,12 @@ namespace AdCodicem.Pdf.Documents
         CarryUnsigned = 0,
         AttachOriginal = 1,
         Refuse = 2,
+    }
+    public enum PdfStructurePolicy
+    {
+        Nest = 0,
+        Keep = 1,
+        Drop = 2,
     }
     [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<string>(Description="A version of PDF: a digit, a period and a digit.", MaxLength=3, MinLength=3, Unicode=false)]
     [System.ComponentModel.TypeConverter(typeof(AdCodicem.Pdf.Documents.PdfVersion.ValueTypeConverter))]

@@ -279,14 +279,15 @@ internal static class PageAssemblyWriter
                 using var copier = new PdfObjectCopier(document, monitor, writer, plan.ObjectStreams, map, all, structural, index);
                 var associated = signatures.Prepare(document, copier, writer);
                 var firstPage = written;
+                var part = new CatalogPart(sources[p], copier, buffer);
+                catalog.Prepare(part);
 
+                // After the merges prepared the part, which map the objects a value must not lead the copy to — a structure
+                // element, which an /Info that names one would otherwise copy with the tree above it.
                 if (p == 0 && document.Info is { } info)
                 {
                     infoId = copier.WriteDirect(info, buffer);
                 }
-
-                var part = new CatalogPart(sources[p], copier, buffer);
-                catalog.Prepare(part);
 
                 foreach (var source in pages)
                 {

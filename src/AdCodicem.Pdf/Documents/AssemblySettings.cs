@@ -19,6 +19,12 @@ internal sealed record AssemblySettings
     /// </summary>
     public IReadOnlyList<string> PageLabelPrefixes { get; init; } = [];
 
+    /// <summary>
+    /// Gets what becomes of the parts' logical structure (<see cref="StructureMerge"/>): by default, each tagged part's under a
+    /// <c>Part</c> element of the <c>Document</c> element.
+    /// </summary>
+    public PdfStructurePolicy Structure { get; init; }
+
     /// <summary>Gets what a merge does with form fields of two parts whose names collide: rename, by default.</summary>
     public PdfFieldCollisionPolicy FieldCollision { get; init; }
 
