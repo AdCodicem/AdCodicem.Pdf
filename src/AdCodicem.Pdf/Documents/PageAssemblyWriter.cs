@@ -216,6 +216,9 @@ internal static class PageAssemblyWriter
         built.Catalog.Set(PdfName.Pages, PdfObjectCopier.Own(tree.Root));
 
         var catalog = new CatalogAssembly(built, merges);
+
+        // The parts' originals, where they are attached, are listed in the embedded files' tree that merge writes.
+        var attachments = Array.Find(merges, static merge => merge is AttachmentsMerge) as AttachmentsMerge;
         var sources = new CatalogSource[parts.Count];
         var start = 0;
 
@@ -312,13 +315,12 @@ internal static class PageAssemblyWriter
                     written++;
                 }
 
-                signatures.Finish(document, p, several ? p : null, firstPage, built, buffer);
+                signatures.Finish(document, p, several ? p : null, firstPage, built, buffer, attachments);
                 catalog.Collect(part);
                 Report(entries, copier, several ? p : null);
             }
 
             tree.WriteNodes(writer, plan.ObjectStreams);
-            signatures.Name(built);
             writer.WriteObject(catalogId, catalog.Write(), BalancedPageTree.OwnNumbers.Instance, plan.ObjectStreams);
             monitor.Monitor.End(written);
         }

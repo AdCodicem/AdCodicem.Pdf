@@ -20,7 +20,9 @@ public enum PdfSignedPartPolicy
     /// <summary>
     /// As <see cref="CarryUnsigned"/>, and the part's original file, byte for byte, is attached to the first page the part
     /// contributes, as a page-level associated file with <c>/AFRelationship /Source</c>, so that its signatures can still be
-    /// verified from the document written, and travel with the part's pages.
+    /// verified from the document written, and travel with the part's pages. The document's embedded files list it too, under
+    /// the file's name — a second original of that name followed by <c> (2)</c> —, a key a part's own embedded files hold
+    /// renamed as theirs are (<see cref="PdfOperationCode.AttachmentKeyRenamed"/>).
     /// </summary>
     AttachOriginal,
 

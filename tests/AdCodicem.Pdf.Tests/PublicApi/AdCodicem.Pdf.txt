@@ -20,8 +20,20 @@ namespace AdCodicem.Pdf.Documents
         public AdCodicem.Pdf.Documents.IPdfAssemblyPlan Analyze(System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Documents.PdfAssemblyPart> parts, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default) { }
         public AdCodicem.Pdf.Documents.PdfOperationReport Write(AdCodicem.Pdf.Documents.IPdfAssemblyPlan plan, System.IO.Stream output, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default) { }
     }
+    public sealed class PdfAttachmentCollection : AdCodicem.Pdf.Documents.IPdfAttachmentCollection, System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Documents.PdfAttachment>, System.Collections.Generic.IReadOnlyCollection<AdCodicem.Pdf.Documents.PdfAttachment>, System.Collections.IEnumerable
+    {
+        public int Count { get; }
+        public AdCodicem.Pdf.Documents.PdfAttachment Add(AdCodicem.Pdf.Documents.PdfAttachmentSpec spec) { }
+        public AdCodicem.Pdf.Documents.PdfAttachment Add(AdCodicem.Pdf.Documents.PdfPageIndex page, AdCodicem.Pdf.Documents.PdfAttachmentSpec spec) { }
+        public AdCodicem.Pdf.Documents.PdfAttachment Add(AdCodicem.Pdf.Objects.PdfObjectId annotation, AdCodicem.Pdf.Documents.PdfAttachmentSpec spec) { }
+        public AdCodicem.Pdf.Documents.PdfAttachment? Find(string key) { }
+        public System.Collections.Generic.IEnumerator<AdCodicem.Pdf.Documents.PdfAttachment> GetEnumerator() { }
+        public void Remove(AdCodicem.Pdf.Documents.PdfAttachment attachment) { }
+        public AdCodicem.Pdf.Documents.PdfAttachment Replace(AdCodicem.Pdf.Documents.PdfAttachment attachment, AdCodicem.Pdf.Documents.PdfAttachmentSpec spec) { }
+    }
     public sealed class PdfDocument : AdCodicem.Pdf.Documents.IPdfDocument, System.IDisposable
     {
+        public AdCodicem.Pdf.Documents.PdfAttachmentCollection Attachments { get; }
         public AdCodicem.Pdf.Objects.PdfDictionary? Catalog { get; }
         public AdCodicem.Pdf.Diagnostics.PdfDiagnostics Diagnostics { get; }
         public AdCodicem.Pdf.Objects.PdfDictionary? Info { get; }

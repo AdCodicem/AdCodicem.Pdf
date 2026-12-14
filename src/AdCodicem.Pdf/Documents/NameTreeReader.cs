@@ -162,7 +162,8 @@ internal static class NameTreeReader
 
     /// <summary>
     /// Follows <paramref name="raw"/> to the value it names, each object of the chain entered once and no more than
-    /// <see cref="PdfReference.MaxChainLength"/> of them: false where one was entered already, null past the last.
+    /// <see cref="PdfReference.MaxChainLength"/> of them: false where one was entered already, null past the last, the chain
+    /// cut reported (<see cref="Diagnostics.PdfDiagnosticCode.ObjectReferenceChainCut"/>).
     /// </summary>
     private static bool Enter(PdfDocument document, PdfObject raw, HashSet<PdfObjectId> numbers, out PdfObject resolved)
     {
@@ -180,7 +181,7 @@ internal static class NameTreeReader
 
         if (resolved is PdfReference)
         {
-            resolved = PdfNull.Instance;
+            resolved = raw.Resolve();
         }
 
         return true;

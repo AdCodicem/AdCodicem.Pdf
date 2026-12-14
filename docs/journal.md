@@ -7,6 +7,31 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-14 — M06 slice 8: attachments and associated files ([#887])
+
+- **Done.** `PdfDocument.Attachments` (`IPdfAttachmentCollection`, in Abstractions) lists the files a document carries —
+  the `/EmbeddedFiles` tree's keys, then catalog `/AF` entries the tree does not hold, then page by page a page's `/AF`,
+  its `FileAttachment` annotations and annotations' `/AF` — and adds, replaces and removes them at each level as
+  pending changes, written at `Save` in either mode.
+- **Streamed.** A file added is a `Func<Stream>` opened once, at save, copied forward with an indirect `/Length`; its
+  `/Params /Size` and `/CheckSum` are filled after, from a managed MD5 (`Md5`, RFC 1321 vectors): browser WebAssembly
+  has no MD5, and an output must not depend on its platform. Reading gives a stored file, or a lone Flate filter with a
+  plain zlib header, through one 64 KB buffer, faults reported once a file; other chains decode whole under the
+  reader's guards. `AttachmentBenchmarks` measures both against the BCL and a whole decoding.
+- **Decisions** (cards to Clément, recommended options taken while they wait): the content is a `Func<Stream>` factory;
+  an annotation-level file is the `/AF` of an existing annotation. `PdfAssociatedFileRelationship.SchemaFile` stands for
+  `/Schema`, since the value-object generator owns the name `Schema`.
+- **Read as readers do.** Every key of the tree is listed, two keys to one file two attachments; a key met again keeps
+  its first value, as a search finds it, and what the walk leaves out is reported once a document
+  (`attachment.tree-entries-ignored`) — pikepdf keeps the last and pdfdetach both, so no choice agrees with every reader.
+- **Merged.** `AttachmentsMerge`, in the catalog table: every part's tree read before a page is copied, keys given in
+  part order and compared as text, as readers compare them, the files carried in the shared context (one object for a tree entry and an
+  `/AF` entry, or two parts' identical files), `/AF` unioned; a `/Collection` part's tree is slice 10's to report.
+  `Add` lets slice 10 put a signed part's original in the tree.
+- **Held.** `AttachmentTests`, `AttachmentMergeTests`, `Md5Tests`; `CorpusAttachmentTests` asserts `expect.attachments`
+  on every committed document and merges the twelve with files into one volume, every file surviving; the integration
+  suite holds level, names, relationship and bytes to pikepdf, and bytes to pdfdetach.
+
 ## 2026-12-14 — M06 slice 6: interactive forms merged ([#885])
 
 - **Done.** `AcroFormMerge`, the first `CatalogMerge` of the table, carries every part's `/AcroForm` into the output:
