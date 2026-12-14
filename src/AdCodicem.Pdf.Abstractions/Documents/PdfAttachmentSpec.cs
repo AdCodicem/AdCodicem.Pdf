@@ -4,14 +4,15 @@ namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
 /// A file to attach to a document (M06, *Attachments and associated files*): its name, where its bytes come from, and what
-/// its file specification says of it. Immutable.
+/// its file specification says of it. Immutable; a stream it is given stays the caller's, which each read moves.
 /// </summary>
 /// <remarks>
 /// <para>
 /// The bytes are not read when the attachment is added: <see cref="Content"/> is called by each save that writes the
 /// attachment, its stream read forward once, compressed with Flate as it is read unless <see cref="Compress"/> is false, and
 /// disposed of; the size and the MD5 checksum are counted on the way and written after the data. The document holds no copy
-/// of the bytes, and a document saved twice calls <see cref="Content"/> twice. A full rewrite gives the bytes to the output as
+/// of the bytes, and a document saved twice calls <see cref="Content"/> twice; a stream may be given in place of a
+/// callback (<see cref="PdfAttachmentSpec(string, Stream)"/>). A full rewrite gives the bytes to the output as
 /// they are read; an incremental update holds the revision it writes until it is committed, so that a failure leaves the
 /// output untouched, and with it the file as written, compressed or not: a large file is saved with a full rewrite.
 /// </para>
@@ -40,10 +41,37 @@ public sealed record PdfAttachmentSpec
         Content = content;
     }
 
+    /// <summary>
+    /// Initializes an attachment named <paramref name="fileName"/>, whose bytes <paramref name="content"/> holds from the
+    /// position it stands at now.
+    /// </summary>
+    /// <param name="fileName">The file's name, written as the file specification's <c>/UF</c> and <c>/F</c>.</param>
+    /// <param name="content">
+    /// The file's bytes, from the position the stream stands at now, read forward by each save that writes them — and by a
+    /// read of the attachment before one —, and never disposed of by the library: the caller keeps the stream open until the
+    /// document's last save has ended, and disposes of it after; an incremental update writes the file even once it was
+    /// removed or replaced. A stream that seeks is sought back to that position for each read;
+    /// one that does not is read once, a second read throwing <see cref="InvalidOperationException"/>, as a read of a stream
+    /// disposed of or closed does: a document saved more than once from a stream that does not seek takes a callback
+    /// (<see cref="PdfAttachmentSpec(string, Func{Stream})"/>).
+    /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="fileName"/> or <paramref name="content"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="fileName"/> is empty, or holds a lone surrogate, which no text string encodes; or
+    /// <paramref name="content"/> does not read.
+    /// </exception>
+    public PdfAttachmentSpec(string fileName, Stream content)
+        : this(fileName, Lend(content))
+    {
+    }
+
     /// <summary>Gets the file's name, written as the file specification's <c>/UF</c> and <c>/F</c>.</summary>
     public string FileName { get; }
 
-    /// <summary>Gets what opens the file's bytes, called by each save that writes them.</summary>
+    /// <summary>
+    /// Gets what opens the file's bytes, called by each save that writes them: the callback given, or, for a stream given, one
+    /// that reads it as <see cref="PdfAttachmentSpec(string, Stream)"/> says, behind a view whose disposal leaves it open.
+    /// </summary>
     public Func<Stream> Content { get; }
 
     /// <summary>
@@ -115,6 +143,19 @@ public sealed record PdfAttachmentSpec
     /// already compressed — a ZIP archive, a JPEG image — gains nothing and costs the time of compressing it.
     /// </summary>
     public bool Compress { get; init; } = true;
+
+    /// <summary>Gives the callback that lends <paramref name="content"/>, once checked.</summary>
+    private static Func<Stream> Lend(Stream content)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+
+        if (!content.CanRead)
+        {
+            throw new ArgumentException("The attachment's stream does not read.", nameof(content));
+        }
+
+        return new LentStreamContent(content).Open;
+    }
 
     /// <summary>Tells whether <paramref name="value"/> is a type and a subtype, as RFC 6838 names them.</summary>
     private static bool IsMediaType(string value)

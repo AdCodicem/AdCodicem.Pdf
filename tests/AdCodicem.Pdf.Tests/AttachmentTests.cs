@@ -932,12 +932,316 @@ public sealed class AttachmentTests
         FluentActions.Invoking(first.OpenRead).Should().Throw<ObjectDisposedException>();
     }
 
+    [Theory]
+    [MemberData(nameof(Saves))]
+    public void A_stream_given_is_read_by_the_save_from_where_it_stands_and_left_open(PdfSaveMode mode, PdfObjectStreamMode objectStreams)
+    {
+        using var document = Open(Catalog, Pages, Page);
+        using var content = new MemoryStream(Encoding.UTF8.GetBytes("skipped:<invoice/>"));
+        content.Position = "skipped:".Length;
+
+        _ = document.Attachments.Add(new PdfAttachmentSpec("invoice.xml", content));
+
+        using var saved = Reopen(document, mode, objectStreams);
+        Text(saved.Attachments.Single()).Should().Be("<invoice/>");
+        content.CanRead.Should().BeTrue("the stream is the caller's, to dispose of");
+        content.Position.Should().Be(content.Length, "the save read it to its end");
+    }
+
+    [Fact]
+    public void A_stream_that_seeks_is_read_again_from_its_first_position_by_each_read_after_the_first()
+    {
+        using var document = Open(Catalog, Pages, Page);
+        using var content = new MemoryStream(Encoding.UTF8.GetBytes("--terms"));
+        content.Position = 2;
+
+        var added = document.Attachments.Add(new PdfAttachmentSpec("terms.txt", content));
+
+        Text(added).Should().Be("terms", "a read before a save reads the caller's bytes");
+        using var first = Reopen(document, PdfSaveMode.FullRewrite);
+        using var second = Reopen(document, PdfSaveMode.Incremental);
+        Text(first.Attachments.Single()).Should().Be("terms");
+        Text(second.Attachments.Single()).Should().Be("terms");
+    }
+
+    [Fact]
+    public void A_stream_that_does_not_seek_is_read_once_and_a_second_read_is_refused()
+    {
+        using var document = Open(Catalog, Pages, Page);
+        _ = document.Attachments.Add(new PdfAttachmentSpec("once.txt", new ForwardOnlyStream(Encoding.UTF8.GetBytes("once"))));
+
+        using (var saved = Reopen(document, PdfSaveMode.FullRewrite))
+        {
+            Text(saved.Attachments.Single()).Should().Be("once");
+        }
+
+        FluentActions.Invoking(() => Reopen(document, PdfSaveMode.FullRewrite)).Should().Throw<InvalidOperationException>()
+            .WithMessage("The attachment's stream was read already*Func<Stream>*");
+    }
+
+    [Fact]
+    public async Task The_stream_a_given_stream_is_read_through_reads_forward_and_leaves_it_open()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var content = new MemoryStream([1, 2, 3, 4, 5, 6]);
+        var spec = new PdfAttachmentSpec("data.bin", content);
+        var buffer = new byte[2];
+
+        using (var view = spec.Content())
+        {
+            view.CanRead.Should().BeTrue();
+            view.CanSeek.Should().BeFalse();
+            view.CanWrite.Should().BeFalse();
+            view.Read(buffer, 0, 1).Should().Be(1);
+            view.Read(buffer.AsSpan(1)).Should().Be(1);
+            buffer.Should().Equal(1, 2);
+            (await view.ReadAsync(buffer.AsMemory(0, 1), token)).Should().Be(1);
+#pragma warning disable CA1835 // The view's array overload is reached on purpose: a caller of Content may use it.
+            (await view.ReadAsync(buffer, 1, 1, token)).Should().Be(1);
+#pragma warning restore CA1835
+            buffer.Should().Equal(3, 4);
+            view.Flush();
+            FluentActions.Invoking(() => view.Length).Should().Throw<NotSupportedException>();
+            FluentActions.Invoking(() => view.Position).Should().Throw<NotSupportedException>();
+            FluentActions.Invoking(() => view.Position = 0).Should().Throw<NotSupportedException>();
+            FluentActions.Invoking(() => view.Seek(0, SeekOrigin.Begin)).Should().Throw<NotSupportedException>();
+            FluentActions.Invoking(() => view.SetLength(0)).Should().Throw<NotSupportedException>();
+            FluentActions.Invoking(() => view.Write(buffer, 0, 1)).Should().Throw<NotSupportedException>();
+        }
+
+        content.CanRead.Should().BeTrue("disposing of the view leaves the caller's stream open");
+        using var again = spec.Content();
+        again.Read(buffer).Should().Be(2);
+        buffer.Should().Equal(1, 2);
+    }
+
+    [Fact]
+    public void A_stream_given_is_read_from_where_it_stood_when_given_however_the_caller_moved_it_since()
+    {
+        using var document = Open(Catalog, Pages, Page);
+        using var content = new MemoryStream(Encoding.UTF8.GetBytes("<a/><b/>"));
+        content.Position = 4;
+        var spec = new PdfAttachmentSpec("b.xml", content);
+        content.Position = content.Length;
+
+        _ = document.Attachments.Add(spec);
+        _ = document.Attachments.Add((PdfPageIndex)0, spec);
+
+        using var saved = Reopen(document, PdfSaveMode.FullRewrite);
+        saved.Attachments.Select(Text).Should().Equal("<b/>", "<b/>");
+    }
+
+    [Fact]
+    public async Task A_stream_given_is_read_by_an_asynchronous_save_and_again_by_one_after_a_failed_save()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var document = Open(Catalog, Pages, Page);
+        using var content = new MemoryStream(Encoding.UTF8.GetBytes("retried"));
+        _ = document.Attachments.Add(new PdfAttachmentSpec("retried.txt", content));
+
+        await FluentActions.Awaiting(async () => await document.SaveAsync(new FailingStream(), cancellationToken: token))
+            .Should().ThrowAsync<IOException>();
+
+        using var output = new MemoryStream();
+        _ = await document.SaveAsync(output, cancellationToken: token);
+        using var saved = new PdfReader().Open(output.ToArray(), cancellationToken: token);
+        Text(saved.Attachments.Single()).Should().Be("retried");
+    }
+
+    [Fact]
+    public void A_stream_disposed_of_before_the_save_is_refused_as_such()
+    {
+        using var document = Open(Catalog, Pages, Page);
+        var content = new MemoryStream(Encoding.UTF8.GetBytes("gone"));
+        _ = document.Attachments.Add(new PdfAttachmentSpec("gone.txt", content));
+        content.Dispose();
+
+        FluentActions.Invoking(() => Reopen(document, PdfSaveMode.FullRewrite)).Should().Throw<InvalidOperationException>()
+            .WithMessage("The attachment's stream no longer reads*");
+    }
+
+    [Theory]
+    [MemberData(nameof(Saves))]
+    public void A_file_pinned_on_a_page_is_a_file_attachment_annotation_over_its_area(PdfSaveMode mode, PdfObjectStreamMode objectStreams)
+    {
+        using var document = Open(Catalog, Pages, "<< /Type /Page /Parent 2 0 R /Annots [4 0 R] >>", "<< /Type /Annot /Subtype /Text /Rect [0 0 5 5] >>");
+        var bytes = Encoding.UTF8.GetBytes("1;2;3");
+
+        var pinned = document.Attachments.Add(
+            (PdfPageIndex)0,
+            new PdfRectangle(30.5, 40, 10, 20),
+            new PdfAttachmentSpec("figures.csv", () => new MemoryStream(bytes)) { Description = "The figures", MimeType = "text/csv" });
+
+        pinned.Level.Should().Be(PdfAttachmentLevel.Page);
+        pinned.Page.Should().Be((PdfPageIndex)0);
+        pinned.IsAssociated.Should().BeFalse("an annotation's file is not an associated file");
+
+        using var saved = Reopen(document, mode, objectStreams);
+        var attachment = saved.Attachments.Single();
+        attachment.Level.Should().Be(PdfAttachmentLevel.Page);
+        attachment.FileName.Should().Be("figures.csv");
+        attachment.MimeType.Should().Be("text/csv");
+        Read(attachment).Should().Equal(bytes);
+        var annotations = saved.Pages[(PdfPageIndex)0].Dictionary.GetArray(PdfName.Annots)!;
+        annotations.Count.Should().Be(2, "the page's own annotation stays");
+        var annotation = (PdfDictionary)annotations.Resolved(1);
+        annotation.GetName(PdfName.Subtype).Should().Be(PdfName.Get("FileAttachment"));
+        annotation.GetName(PdfName.Type).Should().Be(PdfName.Get("Annot"));
+        var rect = annotation.GetArray(PdfName.Get("Rect"))!;
+        Enumerable.Range(0, 4).Select(i => rect[i].ToString()).Should().Equal("10", "20", "30.5", "40");
+        annotation.Get(PdfName.Get("Contents")).Should().BeOfType<PdfString>().Which.ToText().Should().Be("The figures");
+        annotation.ContainsKey(PdfName.Get("AP")).Should().BeFalse("the library draws no appearance before M11");
+        ((PdfReference)annotation.GetRaw(PdfName.Get("FS"))!).Id.Should().Be(attachment.Id!.Value);
+    }
+
+    [Fact]
+    public void A_file_pinned_without_a_description_is_described_by_its_name_and_relates_only_in_its_specification()
+    {
+        using var document = Open(Catalog, Pages, "<< /Type /Page /Parent 2 0 R /Annots 4 0 R >>", "[]");
+
+        _ = document.Attachments.Add(
+            (PdfPageIndex)0, new PdfRectangle(0, 0, 20, 20), Spec("source.txt", "s") with { Relationship = PdfAssociatedFileRelationship.Source });
+
+        using var saved = Reopen(document, PdfSaveMode.FullRewrite);
+        var page = saved.Pages[(PdfPageIndex)0].Dictionary;
+        page.ContainsKey(PdfName.Get("AF")).Should().BeFalse();
+        var annotation = (PdfDictionary)page.GetArray(PdfName.Annots)!.Resolved(0);
+        annotation.Get(PdfName.Get("Contents")).Should().BeOfType<PdfString>().Which.ToText().Should().Be("source.txt");
+        var attachment = saved.Attachments.Single();
+        attachment.Relationship.Should().Be(PdfAssociatedFileRelationship.Source);
+        attachment.IsAssociated.Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_file_pinned_on_a_page_whose_annotations_another_page_shares_is_pinned_on_that_page_alone()
+    {
+        using var document = Open(
+            Catalog,
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 200 200] >>",
+            "<< /Type /Page /Parent 2 0 R /Annots 5 0 R >>",
+            "<< /Type /Page /Parent 2 0 R /Annots 5 0 R >>",
+            "[]");
+
+        var pinned = document.Attachments.Add((PdfPageIndex)1, new PdfRectangle(0, 0, 20, 20), Spec("second.txt", "2"));
+
+        pinned.Page.Should().Be((PdfPageIndex)1);
+        using var saved = Reopen(document, PdfSaveMode.Incremental);
+        saved.Pages[(PdfPageIndex)0].Dictionary.GetArray(PdfName.Annots)!.Count.Should().Be(0);
+        saved.Pages[(PdfPageIndex)1].Dictionary.GetArray(PdfName.Annots)!.Count.Should().Be(1);
+        saved.Attachments.Single().Page.Should().Be((PdfPageIndex)1);
+    }
+
+    [Fact]
+    public void A_pinned_file_replaced_gives_its_annotation_the_new_file_s_description()
+    {
+        using var document = Open(Catalog, Pages, Page);
+        var pinned = document.Attachments.Add((PdfPageIndex)0, new PdfRectangle(0, 0, 20, 20), Spec("x.txt", "x"));
+
+        _ = document.Attachments.Replace(pinned, Spec("y.txt", "y"));
+
+        using var saved = Reopen(document, PdfSaveMode.FullRewrite);
+        var annotation = (PdfDictionary)saved.Pages[(PdfPageIndex)0].Dictionary.GetArray(PdfName.Annots)!.Resolved(0);
+        annotation.Get(PdfName.Get("Contents")).Should().BeOfType<PdfString>().Which.ToText().Should().Be("y.txt");
+        Text(saved.Attachments.Single()).Should().Be("y");
+    }
+
+    [Theory]
+    [InlineData("/Contents (Reviewer: see the signed copy) /RC (<p>Reviewer: see the signed copy</p>)", null, "Reviewer: see the signed copy", true)]
+    [InlineData("/Contents (Reviewer: see the signed copy) /RC (<p>Reviewer: see the signed copy</p>)", "The signed copy", "The signed copy", false)]
+    [InlineData("/Contents (note.txt)", null, "y.txt", false)]
+    [InlineData("/Contents (The old notes)", null, "y.txt", false)]
+    [InlineData("", null, "y.txt", false)]
+    [InlineData("/Contents 5", null, "5", false)]
+    public void A_file_annotation_replaced_keeps_the_text_an_author_wrote_unless_a_description_replaces_it(
+        string text, string? description, string contents, bool richTextKept)
+    {
+        using var document = Open(
+            Catalog,
+            Pages,
+            "<< /Type /Page /Parent 2 0 R /Annots [4 0 R] >>",
+            $"<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] {text} /FS << /Type /Filespec /F (note.txt) /Desc (The old notes) >> >>");
+
+        _ = document.Attachments.Replace(document.Attachments.Single(), Spec("y.txt", "y") with { Description = description });
+
+        using var saved = Reopen(document, PdfSaveMode.Incremental);
+        var annotation = (PdfDictionary)saved.GetObject(4);
+        var written = annotation.Get(PdfName.Get("Contents")) switch
+        {
+            PdfString held => held.ToText(),
+            PdfInteger held => held.Value.ToString(CultureInfo.InvariantCulture),
+            _ => null,
+        };
+        written.Should().Be(contents);
+        annotation.ContainsKey(PdfName.Get("RC")).Should().Be(richTextKept);
+        Text(saved.Attachments.Single()).Should().Be("y");
+    }
+
+    [Theory]
+    [InlineData(20, 20, true)]
+    [InlineData(0, 20, true)]
+    [InlineData(20, 0, true)]
+    [InlineData(0, 0, false)]
+    public void A_file_is_pinned_on_a_document_of_pdf_2_0_only_over_a_point(double width, double height, bool refused)
+    {
+        using var document = Open("<< /Type /Catalog /Pages 2 0 R /Version /2.0 >>", Pages, Page);
+        var pin = () => document.Attachments.Add((PdfPageIndex)0, new PdfRectangle(10, 10, 10 + width, 10 + height), Spec("a.txt", "a"));
+
+        if (refused)
+        {
+            pin.Should().Throw<InvalidOperationException>().WithMessage("The document is PDF 2.0, which asks every annotation over an area*");
+        }
+        else
+        {
+            pin().Level.Should().Be(PdfAttachmentLevel.Page);
+        }
+    }
+
+    [Fact]
+    public void A_file_pinned_and_removed_takes_its_annotation_with_it()
+    {
+        using var document = Open(Catalog, Pages, Page);
+        var pinned = document.Attachments.Add((PdfPageIndex)0, new PdfRectangle(0, 0, 20, 20), Spec("gone.txt", "g"));
+
+        document.Attachments.Remove(pinned);
+
+        document.Attachments.Should().BeEmpty();
+        using var saved = Reopen(document, PdfSaveMode.FullRewrite);
+        saved.Pages[(PdfPageIndex)0].Dictionary.ContainsKey(PdfName.Annots).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("pdfaid:part=\"3\" pdfaid:conformance=\"B\"", "PDF/A-3")]
+    [InlineData("pdfuaid:part=\"1\"", "PDF/UA-1")]
+    public void A_file_is_not_pinned_on_a_document_that_claims_what_an_annotation_without_appearance_breaks(string claim, string named)
+    {
+        var packet = Encoding.UTF8.GetBytes($"""
+            <?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
+            <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+            <rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" xmlns:pdfuaid="http://www.aiim.org/pdfua/ns/id/" {claim}/>
+            </rdf:RDF></x:xmpmeta>
+            <?xpacket end="w"?>
+            """);
+        var builder = Builder("<< /Type /Catalog /Pages 2 0 R /Metadata 4 0 R >>", Pages, Page);
+        builder.Stream(4, "/Type /Metadata /Subtype /XML", packet);
+        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1), cancellationToken: TestContext.Current.CancellationToken);
+        var version = document.ChangeVersion;
+
+        FluentActions.Invoking(() => document.Attachments.Add((PdfPageIndex)0, new PdfRectangle(0, 0, 20, 20), Spec("a.txt", "a")))
+            .Should().Throw<InvalidOperationException>().WithMessage($"The document claims {named}*Add(page, spec)*where the document admits associated files*");
+
+        document.ChangeVersion.Should().Be(version, "nothing changed");
+        _ = document.Attachments.Add((PdfPageIndex)0, Spec("a.txt", "a")).Level.Should().Be(PdfAttachmentLevel.Page);
+    }
+
     [Fact]
     public void A_specification_refuses_what_a_file_cannot_hold()
     {
         FluentActions.Invoking(() => new PdfAttachmentSpec(string.Empty, () => Stream.Null)).Should().Throw<ArgumentException>();
         FluentActions.Invoking(() => new PdfAttachmentSpec("\ud800", () => Stream.Null)).Should().Throw<ArgumentException>();
-        FluentActions.Invoking(() => new PdfAttachmentSpec("a", null!)).Should().Throw<ArgumentNullException>();
+        FluentActions.Invoking(() => new PdfAttachmentSpec("a", (Func<Stream>)null!)).Should().Throw<ArgumentNullException>();
+        FluentActions.Invoking(() => new PdfAttachmentSpec("a", (Stream)null!)).Should().Throw<ArgumentNullException>();
+        FluentActions.Invoking(() => new PdfAttachmentSpec("a", new WriteOnlyStream(Stream.Null))).Should().Throw<ArgumentException>()
+            .WithParameterName("content");
         FluentActions.Invoking(() => Spec("a", "a") with { Key = string.Empty }).Should().Throw<ArgumentException>();
 
         foreach (var invalid in (string[])["text", "/xml", "text/", "text/x ml", "-a/b", "a/" + new string('b', 128)])
@@ -1278,6 +1582,39 @@ public sealed class AttachmentTests
         public override void SetLength(long value) => throw new NotSupportedException();
 
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    /// <summary>A stream that refuses every write, as a full disk would.</summary>
+    private sealed class FailingStream : Stream
+    {
+        public override bool CanRead => false;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => true;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new IOException("The disk is full.");
+
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) =>
+            ValueTask.FromException(new IOException("The disk is full."));
     }
 
     /// <summary>A stream that writes into another and neither reads nor seeks.</summary>

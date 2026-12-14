@@ -81,7 +81,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     `PdfPageLayout`, `PdfReadingDirection`, `PdfPrintScaling`, `PdfDuplex`, read through `IPdfDocument`, set over the
     base's by `AssemblySettings`. Left for the slice: `/URI` (through slice 4's copy rewriters). Its debt:
     [#934] (a walk cut during a catalog merge's own reads), [#945] (a name tree's faults unreported).
-  - **Slice 8** ([#887]) done, in its pull request: `IPdfDocument.Attachments` lists, reads, adds, replaces and removes
+  - **Slice 8** ([#887]) merged ([#943]): `IPdfDocument.Attachments` lists, reads, adds, replaces and removes
     the files a document carries at its three levels — the `/EmbeddedFiles` tree and catalog `/AF`, a page's `/AF` and
     `FileAttachment` annotations, an annotation's `/AF` —, a file's bytes read from the caller's `Func<Stream>` only as a
     save writes them, its `/Size` and `/CheckSum` from a managed MD5 (RFC 1321; browser WebAssembly has none), and read
@@ -93,6 +93,11 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     on 174 documents, pikepdf). `NameTreeReader` and `NameTreeWriter` ([#918]) are shared with slices 4 and 9.
     `AttachmentBenchmarks` (short job): the managed MD5 takes 1.4 to 1.5 times the BCL's; a 4 MB file read streamed
     allocates 64 KB in 3.7 ms, where decoding it whole allocates 15.7 MB in 7.2 ms.
+    Then, on Clément's two answers, in a follow-up pull request: a file's content is a `Func<Stream>` or a `Stream` the
+    caller holds, read from where it stood when given and left open, sought back for each read, a second read refused
+    where it does not seek; and a file is pinned on a page as a `FileAttachment` annotation, without appearance until
+    M11, refused on a document that claims PDF/A or PDF/UA, or that is PDF 2.0 and the area more than a point. Debts:
+    [#956], [#957], [#958], [#959].
   - **Slice 10** ([#889]) is done in its pull request: no signature survives a copy of pages. `PdfSignedPartPolicy`
     (`CarryUnsigned` by default, `AttachOriginal`, `Refuse`) and `PdfCertifiedPartPolicy` (`Refuse` by default, `Insist`),
     public for slice 11's options, decide before a byte is written; each signature value is left out of the copy and its
@@ -2305,7 +2310,12 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#918]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/918
 [#919]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/919
 [#934]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/934
+[#943]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/943
 [#945]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/945
+[#956]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/956
+[#957]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/957
+[#958]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/958
+[#959]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/959
 [#890]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/890
 [#906]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/906
 [#914]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/914

@@ -11,8 +11,10 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
 {
     private static readonly PdfName AF = PdfName.Get("AF");
     private static readonly PdfName AFRelationship = PdfName.Get("AFRelationship");
+    private static readonly PdfName Annot = PdfName.Get("Annot");
     private static readonly PdfName Annots = PdfName.Annots;
     private static readonly PdfName CheckSum = PdfName.Get("CheckSum");
+    private static readonly PdfName Contents = PdfName.Get("Contents");
     private static readonly PdfName CreationDate = PdfName.Get("CreationDate");
     private static readonly PdfName Desc = PdfName.Get("Desc");
     private static readonly PdfName Dos = PdfName.Get("DOS");
@@ -26,6 +28,8 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
     private static readonly PdfName Mac = PdfName.Get("Mac");
     private static readonly PdfName ModDate = PdfName.Get("ModDate");
     private static readonly PdfName Params = PdfName.Get("Params");
+    private static readonly PdfName Rect = PdfName.Get("Rect");
+    private static readonly PdfName RC = PdfName.Get("RC");
     private static readonly PdfName RF = PdfName.Get("RF");
     private static readonly PdfName UF = PdfName.Get("UF");
     private static readonly PdfName Unix = PdfName.Get("Unix");
@@ -110,19 +114,49 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
     public PdfAttachment Add(PdfPageIndex page, PdfAttachmentSpec spec)
     {
         ArgumentNullException.ThrowIfNull(spec);
-        var held = _document.Pages[page];
-
-        if (held.Id is not { } id || _document.GetObject(id) is not PdfDictionary)
-        {
-            throw new InvalidOperationException(string.Create(
-                CultureInfo.InvariantCulture,
-                $"Page {page} is no page object of its own, and holds no file: repair the document's page tree first."));
-        }
+        var id = PageId(page);
 
         return Edit(() =>
         {
             var file = WriteFile(spec, spec.Relationship ?? PdfAssociatedFileRelationship.Unspecified);
             EditArray(new Place(id), AF, array => array.Add(file));
+            return Listed(file.Id, PdfAttachmentLevel.Page);
+        });
+    }
+
+    /// <inheritdoc/>
+    public PdfAttachment Add(PdfPageIndex page, PdfRectangle area, PdfAttachmentSpec spec)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        var id = PageId(page);
+
+        // An annotation without appearance breaks what PDF 2.0, PDF/A and PDF/UA ask of it: refused before anything changes.
+        if (Unpinnable(area) is { } reason)
+        {
+            throw new InvalidOperationException(
+                $"The document {reason}: a FileAttachment annotation pinned now would break it. Add(page, spec) associates the file with the page instead, where the document admits associated files.");
+        }
+
+        return Edit(() =>
+        {
+            var file = WriteFile(spec, spec.Relationship);
+            var annotation = new PdfDictionary(5);
+            annotation.Set(PdfName.Type, Annot);
+            annotation.Set(PdfName.Subtype, FileAttachment);
+            annotation.Set(Rect, new PdfArray([
+                PdfPageCollection.Number(area.Left), PdfPageCollection.Number(area.Bottom), PdfPageCollection.Number(area.Right), PdfPageCollection.Number(area.Top)]));
+            annotation.Set(FS, file);
+            annotation.Set(Contents, Describe(spec));
+            var added = _document.AddObject(annotation);
+
+            // The page's own /Annots, written in it: an array another page shares would put the annotation on that page too.
+            EditHolder(new Place(id), held =>
+            {
+                var annotations = held.GetArray(Annots)?.Clone() ?? new PdfArray(1);
+                annotations.Add(added);
+                held.Set(Annots, annotations);
+            });
+
             return Listed(file.Id, PdfAttachmentLevel.Page);
         });
     }
@@ -180,7 +214,17 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
             else if (listed.Level == PdfAttachmentLevel.Page)
             {
                 // A FileAttachment annotation: its object, or the page's /Annots that holds it directly.
-                EditHolder(listed.Annotation is { } annotation ? new Place(annotation) : place, held => held.Set(FS, file));
+                EditHolder(listed.Annotation is { } annotation ? new Place(annotation) : place, held =>
+                {
+                    held.Set(FS, file);
+
+                    // The text the library writes follows the file; an author's stays, unless a description takes its place.
+                    if (spec.Description is not null || Describes(held, listed))
+                    {
+                        held.Set(Contents, Describe(spec));
+                        _ = held.Remove(RC);
+                    }
+                });
             }
 
             return Listed(file.Id, listed.Level);
@@ -341,6 +385,50 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
         return elsewhere ?? throw new InvalidOperationException("The attachment written is not listed: the document's structure keeps it out of reach.");
     }
 
+    /// <summary>
+    /// Says what a <c>FileAttachment</c> annotation over <paramref name="area"/>, without appearance, would break — the version
+    /// of PDF the document declares, or what its metadata claims —, or gives null where it breaks nothing.
+    /// </summary>
+    private string? Unpinnable(PdfRectangle area)
+    {
+        var catalog = Catalog();
+
+        if (PdfAClaim.Part(catalog) is > 0 and var a)
+        {
+            return string.Create(
+                CultureInfo.InvariantCulture,
+                $"claims PDF/A-{a}, which asks every annotation for an appearance, or forbids this one, and the library draws none before M11");
+        }
+
+        if (PdfAClaim.Part(catalog, PdfAClaim.PdfUANamespace) is > 0 and var u)
+        {
+            return string.Create(
+                CultureInfo.InvariantCulture,
+                $"claims PDF/UA-{u}, which asks every annotation for a place in the logical structure, and the library gives none to one it adds");
+        }
+
+        // ISO 32000-2 (12.5.2) spares an annotation whose rectangle is a point.
+        return _document.Version is { } version && version.CompareTo(PdfVersion.Pdf20) >= 0 && (area.Width > 0 || area.Height > 0)
+            ? $"is PDF {version}, which asks every annotation over an area for an appearance, and the library draws none before M11"
+            : null;
+    }
+
+    /// <summary>The identifier of page <paramref name="page"/>'s object, which an edit at the page's level writes.</summary>
+    /// <exception cref="InvalidOperationException">The page is no page object of its own.</exception>
+    private PdfObjectId PageId(PdfPageIndex page)
+    {
+        var held = _document.Pages[page];
+
+        if (held.Id is not { } id || _document.GetObject(id) is not PdfDictionary)
+        {
+            throw new InvalidOperationException(string.Create(
+                CultureInfo.InvariantCulture,
+                $"Page {page} is no page object of its own, and holds no file: repair the document's page tree first."));
+        }
+
+        return id;
+    }
+
     /// <summary>The catalog's identifier, which an edit at the document's level writes; refused when the trailer holds it directly.</summary>
     private PdfObjectId CatalogId() =>
         _document.Trailer.GetRaw(PdfName.Root) is PdfReference root && _document.GetObject(root.Id) is PdfDictionary
@@ -468,6 +556,20 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
 
         return _document.AddObject(specification);
     }
+
+    /// <summary>The text a <c>FileAttachment</c> annotation gives its file: the file's description, or its name.</summary>
+    private static PdfString Describe(PdfAttachmentSpec spec) => PdfString.FromText(spec.Description ?? spec.FileName);
+
+    /// <summary>
+    /// Says whether <paramref name="annotation"/>'s <c>/Contents</c> is what <see cref="Describe"/> wrote for
+    /// <paramref name="file"/> — its description or its name — or is missing: text an author wrote is neither.
+    /// </summary>
+    private static bool Describes(PdfDictionary annotation, PdfAttachment file) => annotation[Contents] switch
+    {
+        null => true,
+        PdfString text => text.ToText() is var written && (written == file.Description || written == file.FileName),
+        _ => false,
+    };
 
     /// <summary>Writes a date as ISO 32000 writes one, to the second, with its offset.</summary>
     private static PdfString Date(DateTimeOffset date)
