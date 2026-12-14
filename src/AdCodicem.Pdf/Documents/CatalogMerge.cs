@@ -9,10 +9,11 @@ namespace AdCodicem.Pdf.Documents;
 /// <remarks>
 /// <para>
 /// A merge is built for one write, so it may hold the options it was given and what it collects from each part. The
-/// assembly (<see cref="CatalogAssembly"/>) calls it in four phases: <see cref="Analyze"/> for every part before a page is
+/// assembly (<see cref="CatalogAssembly"/>) calls it in five phases: <see cref="Analyze"/> for every part before a page is
 /// copied; then, part by part, <see cref="Prepare"/> once the part's copier is built and before its pages are copied, and
-/// <see cref="Collect"/> once they are, its copier still open; and <see cref="Write"/> once, after the last part, when it
-/// sets its keys on the output's catalog.
+/// <see cref="Collect"/> once they are, its copier still open; <see cref="Write"/> once, after the last part, when it
+/// sets its keys on the output's catalog; and <see cref="Finish"/> once every merge has written, for a merge whose keys
+/// depend on what the others wrote.
 /// </para>
 /// <para>
 /// Every key of a part's catalog — and of its <c>/Names</c> — that no merge owns is left out and reported by the assembly:
@@ -47,6 +48,14 @@ internal abstract class CatalogMerge
 
     /// <summary>Sets the merge's keys on <see cref="CatalogOutput.Catalog"/> or <see cref="CatalogOutput.Names"/>, after every part.</summary>
     public virtual void Write(CatalogOutput output)
+    {
+    }
+
+    /// <summary>
+    /// Sets the merge's keys that depend on the rest of the output's catalog, once every merge has written: the
+    /// conformance claims, which hold only while the structure and the output intents the others wrote allow them.
+    /// </summary>
+    public virtual void Finish(CatalogOutput output)
     {
     }
 }

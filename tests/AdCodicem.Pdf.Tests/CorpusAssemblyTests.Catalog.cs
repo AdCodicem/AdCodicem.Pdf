@@ -4,12 +4,12 @@ using AdCodicem.Pdf.Objects;
 namespace AdCodicem.Pdf.Tests;
 
 /// <summary>
-/// M06's acceptance on the corpus. This part holds the seventh slice's rows: layers, output intents and extensions, merged
-/// from real documents.
+/// M06's acceptance on the corpus. This part holds the seventh slice's rows: layers, output intents, extensions and
+/// conformance claims, merged from real documents.
 /// </summary>
 /// <remarks>
-/// Each slice writes its rows in a part of its own, so that slices written side by side do not share a file. What pdf.js and
-/// qpdf say of the volumes is the integration suite's.
+/// Each slice writes its rows in a part of its own, so that slices written side by side do not share a file. What pdf.js,
+/// qpdf and veraPDF say of the volumes is the integration suite's.
 /// </remarks>
 public partial class CorpusAssemblyTests
 {
@@ -107,6 +107,58 @@ public partial class CorpusAssemblyTests
 
         result.Report.Count(PdfOperationCode.OutputIntentConflict).Should().Be(conflict ? 1 : 0);
     }
+
+    [Theory]
+    [InlineData("vendor/pdf-association/pdflib-pps-kraxi-pdfa2a-pdfua1-invoice.pdf", "vendor/eu-publications/pdflib-oj-exchange-rates-greek.pdf", null)]
+    [InlineData("vendor/eu-publications/pdflib-oj-exchange-rates-greek.pdf", "vendor/eu-publications/3heights-eu-consolidated-regulation-2026.pdf", null)]
+    [InlineData("vendor/verapdf/pdfa1b-annotations-pass.pdf", "vendor/verapdf/pdfa2b-content-pass.pdf", "The PDF/A-1b claim was removed: part 1 claims PDF/A-2b.")]
+    [InlineData("vendor/zugferd/mustang-zugferd2-en16931-invoice.pdf", "vendor/zugferd/mustang-zugferd1-basic-invoice.pdf", "The PDF/A-3u claim was removed: the output intents conflict.")]
+    [InlineData("vendor/opf-format-corpus/pdfmaker9-word-distiller-pdfa1b-test-document.pdf", "vendor/opf-format-corpus/acrobat11-image-conversion-pdfa1b-image.pdf", "")]
+    [InlineData("vendor/docentric/fop-factur-x-visualization.pdf", "vendor/docentric/fop-factur-x-visualization.pdf", "")]
+    public void Conformance_claims_are_kept_only_while_they_stay_true(string first, string second, string? removed)
+    {
+        using var one = new PdfReader().Open(Corpus.PathOf(first));
+        using var two = first == second ? null : new PdfReader().Open(Corpus.PathOf(second));
+        var claims = ClaimsOf(one);
+        var others = ClaimsOf(two ?? one);
+
+        var (result, merged) = Merge([one, two ?? one], null);
+        var entries = result.Report.Entries.Where(entry => entry.Code == PdfOperationCode.ConformanceClaimRemoved).ToList();
+
+        using (merged)
+        {
+            var kept = ClaimsOf(merged);
+
+            // A claim kept is the base's, and one every part makes; a claim removed is reported, each by an entry of its own.
+            if (kept.PdfA is not null)
+            {
+                kept.PdfA.Should().Be(claims.PdfA).And.Be(others.PdfA);
+                result.Report.Count(PdfOperationCode.OutputIntentConflict).Should().Be(0);
+            }
+
+            if (kept.PdfUA is not null)
+            {
+                kept.PdfUA.Should().Be(claims.PdfUA).And.Be(others.PdfUA);
+            }
+
+            entries.Should().HaveCount((kept.PdfA != claims.PdfA ? 1 : 0) + (kept.PdfUA != claims.PdfUA ? 1 : 0));
+            entries.Should().AllSatisfy(entry => entry.Message.Should().Match(message =>
+                (claims.PdfA != null && message.Contains(claims.PdfA)) || (claims.PdfUA != null && message.Contains(claims.PdfUA))));
+        }
+
+        // Where the outcome does not wait on the structure's merge, it is the one written.
+        if (removed is not null)
+        {
+            entries.Select(entry => entry.Message).Should().Equal(removed.Length == 0 ? [] : [removed]);
+        }
+    }
+
+    /// <summary>The claims of a document's packet, none where it has none or it does not parse.</summary>
+    private static ConformanceClaims ClaimsOf(PdfDocument document) =>
+        document.Catalog!.Get(PdfName.Metadata) is PdfStream metadata
+            && Metadata.XmpPacketReader.Read(Pdf.IO.Filters.PdfFilterPipeline.Decode(metadata, null).Span, out _) is { } packet
+            ? ConformanceClaims.Of(packet)
+            : ConformanceClaims.None;
 
     /// <summary>The names of the groups a document gives, those its default configuration turns off, and whether it orders them.</summary>
     private static (List<string?> Groups, List<string?> Off, bool Ordered) Layers(PdfDocument document)
