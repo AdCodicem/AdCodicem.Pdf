@@ -7,6 +7,34 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-14 — M06 slice 5: page labels ([#884])
+
+- **Done.** `PdfDocument.Pages.Labels` reads the catalog's `/PageLabels` number tree into `PdfPageLabels`: ranges of
+  `PdfPageLabelRange` (first page, `PdfPageLabelStyle`, prefix, start), and `GetLabel(page)` formats a page's label as
+  ISO 32000-1 12.4.2 says — letters past Z doubling, roman numerals past 3,999 repeating M as pdf.js writes them.
+- **Read.** The tree's walk (`NumberTree`, shared with slice 9) keeps a visited set and an explicit stack bounded by
+  `MaxNestingDepth`; a key outside the pages is passed over, the last value for a key wins, a value that is no
+  dictionary or names no style labels its pages with no number, a `/St` below 1 counts from 1; a tree without key 0
+  leaves the pages before its first key unlabeled. A label longer than the new guard `MaxPageLabelLength` (4,096
+  characters, `limit.page-label`) is cut there, the first range reaching it reported.
+- **Edits.** `RemoveAt`, `Move` and `InsertBlank` keep each page's label with the page: the ranges are rebuilt from the
+  labels in their new order (a run of pages continuing one another stays one range), an inserted page continues the
+  label before it, the first page inserted gets none. `Extract` keeps the labels of the pages it writes.
+- **Merged.** `PageLabelsMerge`, the first merge of `CatalogAssembly.Table`, labels a document made of parts by its
+  `PdfPageLabelPlan` (`AssemblySettings.PageLabels`, filled by slice 11 from `PdfAssemblyOptions`): `Keep` gives a part
+  without labels its output page numbers and writes no tree when no part had any; `Continuous` writes one decimal range;
+  `PerPart` restarts at 1 a part with `PageLabelPrefixes`' prefix; `Explicit` writes the ranges given, the pages before
+  the first unlabeled, and refuses at analysis a range past the last page. The tree is written balanced, 64 a leaf.
+- **Corpus.** `build_corpus.py` records qpdf's labels (`--json`, `pages[].label`) as `expect.pageLabels` for the 32
+  committed documents that carry some; `CorpusPageLabelTests` reads each as qpdf does, before and after edits.
+- **Referees.** `PageLabelRefereeTests` holds qpdf to the manifest, to edited documents and to merged sets under each
+  plan; pdf.js agreed with qpdf on the same sets, checked locally, and joins the integration suite once slice 7's
+  referee ([#923]) is merged.
+- **Held.** `PageLabelTests`, `PageLabelEditTests` (an FsCheck property over edit sequences against a model of its own),
+  `PageLabelMergeTests`, `CorpusAssemblyTests.Page_labels_follow_their_pages` and
+  `Continuous_pagination_shows_the_labels_asked_for` over the four documents M06 names.
+- **Left.** Splitting a range in the middle of a page's run (M07, as the milestone says).
+
 ## 2026-12-13 — M06: the catalog of a merge, assembled by merges ([#886])
 
 - **Done.** The structure slices 4 to 10 carry their catalog keys through, agreed with their threads before any of them
@@ -4931,3 +4959,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#897]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/897
 [#901]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/901
 [#904]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/904
+[#884]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/884
+[#923]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/923

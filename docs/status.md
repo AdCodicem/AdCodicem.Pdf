@@ -51,6 +51,14 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     every part analyzed before a page is copied, readied and collected around the copy of its pages, the catalog written
     last —, and `PdfObjectCopier.Carry` gives a part's value as the output holds it. No merge is in the table yet: every
     key but `/Pages` is still dropped and reported, a `/Names` dictionary key by key.
+  - **Slice 5** ([#884]) is done in its pull request ([#922]): `PdfDocument.Pages.Labels` reads `/PageLabels` into
+    `PdfPageLabels` — ranges of `PdfPageLabelRange`, a style, a prefix, a start —, its keys bounded by the page count
+    and its strings by the new guard `MaxPageLabelLength` (4,096, `limit.page-label`). An edit keeps each page's label
+    with it, an inserted page continuing the label before it. `PageLabelsMerge`, the table's first merge, labels a
+    merged document by `PdfPageLabelPlan`: `Keep` each part's own labels (none written when no part has any),
+    `Continuous`, `PerPart` with a prefix a part, or `Explicit` ranges checked against the pages at analysis. The
+    manifest records qpdf's labels (`expect.pageLabels`) for the 32 committed documents that carry some; the reader
+    agrees on each, edited or not, and qpdf and pdf.js agree on merged sets (`PageLabelRefereeTests`, checked locally).
   - **Slice 12, the command-line tool** ([#891]), in progress. Merged ([#894]): `AdCodicem.Pdf.Tool` installs `adpdf`
     with `info`, `validate` and `repair`, `--json` against the published schemas `adpdf-info-1.json` and
     `adpdf-repair-1.json`, and the exit-code table, 7 added for an output not written. Its own argument parser, measured:
@@ -2230,3 +2238,5 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#887]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/887
 [#890]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/890
 [#906]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/906
+[#884]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/884
+[#922]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/922
