@@ -23,7 +23,7 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   label before it, the first page inserted gets none. A tree left labeling no page is removed; a catalog an edit could not
   write the labels back in refuses the edit before any change. Edits and merges carry ranges unweighed by the guard,
   compare prefixes by instance, and write a long prefix several ranges give once. `Extract` keeps the pages' labels.
-- **Merged.** `PageLabelsMerge`, the first merge of `CatalogAssembly.Table`, labels a document made of parts by its
+- **Merged.** `PageLabelsMerge`, after `ExtensionsMerge` in `CatalogAssembly.Table`, labels a document made of parts by its
   `PdfPageLabelPlan` (`AssemblySettings.PageLabels`, filled by slice 11 from `PdfAssemblyOptions`): `Keep` gives a part
   without labels its output page numbers and writes no tree when no part had any; `Continuous` writes one decimal range;
   `PerPart` restarts at 1 a part with `PageLabelPrefixes`' prefix; `Explicit` writes the ranges given, the pages before
@@ -31,12 +31,15 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Corpus.** `build_corpus.py` records qpdf's labels (`--json`, `pages[].label`) as `expect.pageLabels` for the 32
   committed documents that carry some; `CorpusPageLabelTests` reads each as qpdf does, before and after edits.
 - **Referees.** `PageLabelRefereeTests` holds qpdf to the manifest, to edited documents and to merged sets under each
-  plan; pdf.js agreed with qpdf on the same sets, checked locally, and joins the integration suite once slice 7's
-  referee ([#923]) is merged.
+  plan; `PageLabelPdfJsRefereeTests`, on slice 7's pdf.js referee ([#923]), holds pdf.js to the manifest and to the
+  same merged sets, so the two agree on them.
 - **Held.** `PageLabelTests`, `PageLabelEditTests` (an FsCheck property over edit sequences against a model of its own),
   `PageLabelMergeTests`, `CorpusAssemblyTests.Page_labels_follow_their_pages` and
-  `Continuous_pagination_shows_the_labels_asked_for` over the four documents M06 names.
-- **Left.** Splitting a range in the middle of a page's run (M07, as the milestone says).
+  `Continuous_pagination_shows_the_labels_asked_for` over the four documents M06 names; `NumberTreeTests` over shared
+  and looping nodes. Three review rounds (two blockers fixed: a walk quadratic in shared kids, prefix memory following
+  ranges times length); 50 mutants over the defenses, 48 killed, 2 equivalent (the roman window has slack).
+- **Left.** Splitting a range in the middle of a page's run (M07, as the milestone says); an edit failing at
+  `AddObject` after the page tree changed ([#935]).
 
 ## 2026-12-14 — M06 slice 7: layers, output intents, extensions and the keys no other slice owns ([#886])
 
@@ -5049,6 +5052,7 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#901]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/901
 [#904]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/904
 [#884]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/884
+[#935]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/935
 [#923]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/923
 [#914]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/914
 [#915]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/915

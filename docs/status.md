@@ -60,7 +60,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     merged document by `PdfPageLabelPlan`: `Keep` each part's own labels (none written when no part has any),
     `Continuous`, `PerPart` with a prefix a part, or `Explicit` ranges checked against the pages at analysis. The
     manifest records qpdf's labels (`expect.pageLabels`) for the 32 committed documents that carry some; the reader
-    agrees on each, edited or not, and qpdf and pdf.js agree on merged sets (`PageLabelRefereeTests`, checked locally).
+    agrees on each, edited or not, and qpdf and pdf.js label the merged sets as each plan asks (`PageLabelRefereeTests`,
+    `PageLabelPdfJsRefereeTests`). Its debt is [#935].
   - **Slice 7, the rest of the catalog** ([#886]), in progress. Merged into the table: layers (groups unioned and never
     shared, `/D`'s `ON`, `OFF` and `Locked` unioned with `/BaseState /OFF` turned into `OFF`, each part's `/Order` under
     its title, `/RBGroups`, `/AS` by event and category, `/Configs`), output intents (one per subtype, profiles compared
@@ -2260,6 +2261,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#890]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/890
 [#906]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/906
 [#884]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/884
+[#935]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/935
 [#922]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/922
 [#914]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/914
 [#915]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/915

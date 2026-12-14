@@ -69,6 +69,56 @@ public class NumberTreeTests
         Read(bodies, pages: 50).Should().Be(50);
     }
 
+    [Fact]
+    public void A_tree_past_what_one_node_holds_is_built_with_a_level_between_the_root_and_the_leaves()
+    {
+        // 65 leaves, one past what a node holds: two nodes between the root and the leaves, the second holding one leaf.
+        const int count = (NumberTree.LeafSize * NumberTree.FanOut) + 1;
+        using var document = PageLabelTests.Open(1, "<< /Type /Catalog /Pages 2 0 R >>");
+        var entries = new NumberTree.Entry[count];
+
+        for (var at = 0; at < count; at++)
+        {
+            entries[at] = new NumberTree.Entry(at * 2L, PdfInteger.Create(at));
+        }
+
+        var root = NumberTree.Build(entries, new DocumentSink(document));
+
+        root.GetRaw(PdfName.Get("Limits")).Should().BeNull("the root carries no /Limits");
+        var nodes = root.GetArray(PdfName.Kids)!;
+        nodes.Count.Should().Be(2);
+        Limits(nodes[0]).Should().Equal(0L, ((NumberTree.LeafSize * NumberTree.FanOut) - 1) * 2L);
+        Limits(nodes[1]).Should().Equal((count - 1) * 2L, (count - 1) * 2L);
+        nodes[0].AsDictionary().GetArray(PdfName.Kids)!.Count.Should().Be(NumberTree.FanOut);
+        nodes[1].AsDictionary().GetArray(PdfName.Kids)!.Count.Should().Be(1);
+
+        var collector = new Collector([]);
+        NumberTree.Read(root, ref collector);
+        collector.Entries.Should().Equal(entries, "the tree gives back every entry, in key order");
+    }
+
+    [Fact]
+    public void No_tree_gives_no_entry()
+    {
+        var counter = new Counter();
+        NumberTree.Read(null, ref counter);
+        counter.Count.Should().Be(0);
+    }
+
+    [Fact]
+    public void A_visitor_that_stops_ends_the_walk_at_once()
+    {
+        // The root's own entries, then a kid's: the visitor stops at the first, and neither the second nor the kid is read.
+        using var document = PageLabelTests.Open(
+            3, Catalog, "<< /Nums [0 << /S /D >> 1 << /S /r >>] /Kids [5 0 R] >>", "<< /Nums [2 << /S /A >>] >>");
+        var collector = new Collector([], Stop: 1);
+        NumberTree.Read(document.Catalog!.GetRaw(PageLabels), ref collector);
+        collector.Entries.Select(entry => entry.Key).Should().Equal(0L);
+    }
+
+    private static long[] Limits(PdfObject node) =>
+        [.. node.AsDictionary().GetArray(PdfName.Get("Limits"))!.Select(limit => limit.AsInteger()!.Value)];
+
     /// <summary>Reads the label tree of the document <paramref name="bodies"/> make, within a memory budget.</summary>
     /// <returns>How many entries the walk gave.</returns>
     private static int Read(List<string> bodies, int pages = 1)
@@ -95,6 +145,21 @@ public class NumberTreeTests
         }
 
         return kids.Append(']').ToString();
+    }
+
+    private sealed class DocumentSink(PdfDocument document) : NumberTree.ISink
+    {
+        public PdfReference Add(PdfObject value) => document.AddObject(value);
+    }
+
+    /// <summary>Collects the entries a walk gives, and stops it once it holds <see cref="Stop"/>, where it is not 0.</summary>
+    private readonly record struct Collector(List<NumberTree.Entry> Entries, int Stop = 0) : NumberTree.IVisitor
+    {
+        public bool Visit(long key, PdfObject value)
+        {
+            Entries.Add(new NumberTree.Entry(key, value));
+            return Entries.Count != Stop;
+        }
     }
 
     private struct Counter : NumberTree.IVisitor

@@ -465,7 +465,7 @@ public class PageLabelEditTests
             // Fewest: no range's first page continues the page before it.
             for (var at = 1; at < ranges.Count; at++)
             {
-                if (labels[(int)ranges[at].StartIndex].Continues(labels[(int)ranges[at].StartIndex - 1]))
+                if (Continues(labels[(int)ranges[at].StartIndex], labels[(int)ranges[at].StartIndex - 1]))
                 {
                     return false;
                 }
@@ -586,6 +586,13 @@ public class PageLabelEditTests
     }
 
     /// <summary>Places each object in a list, under numbers of its own.</summary>
+    /// <summary>Whether a range whose last page is labeled <paramref name="previous"/> labels the page after it
+    /// <paramref name="label"/>: the same style and prefix, and the next number where the style writes one.</summary>
+    private static bool Continues(PageLabel label, PageLabel previous) =>
+        label.Style == previous.Style
+        && string.Equals(label.Prefix, previous.Prefix, StringComparison.Ordinal)
+        && (label.Style == PdfPageLabelStyle.None || (previous.Number < long.MaxValue && label.Number == previous.Number + 1));
+
     private sealed class ListSink : NumberTree.ISink
     {
         public List<PdfObject> Added { get; } = [];

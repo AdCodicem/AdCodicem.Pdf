@@ -18,13 +18,4 @@ internal readonly record struct PageLabel(PdfPageLabelStyle Style, string Prefix
     /// </summary>
     public PageLabel After(long offset) =>
         Style == PdfPageLabelStyle.None ? this : this with { Number = Number > long.MaxValue - offset ? long.MaxValue : Number + offset };
-
-    /// <summary>
-    /// Gets a value indicating whether a range whose last page is labeled <paramref name="previous"/> labels the page after it
-    /// so: the same style and prefix, and the next number where the style writes one.
-    /// </summary>
-    public bool Continues(PageLabel previous) =>
-        Style == previous.Style
-        && string.Equals(Prefix, previous.Prefix, StringComparison.Ordinal)
-        && (Style == PdfPageLabelStyle.None || (previous.Number < long.MaxValue && Number == previous.Number + 1));
 }

@@ -10,7 +10,7 @@ namespace AdCodicem.Pdf.Documents;
 /// <remarks>
 /// <para>
 /// A page starts a range unless it continues the page before it — the same style and prefix, and the next number where the
-/// style writes one (<see cref="PageLabel.Continues"/>): since a range's labels follow from its first, a page that continues
+/// style writes one: since a range's labels follow from its first, a page that continues
 /// the one before it can always share its range, and one that does not never can, so the ranges are the fewest. The first
 /// page starts one, so the tree written always has a key 0, as ISO 32000-1 (12.4.2) requires. A sequence no range can
 /// express, numbers running down after a reorder, costs a range a page. Memory follows the ranges, not the pages.
@@ -55,7 +55,7 @@ internal sealed class PageLabelBuilder
     {
         label = label with { Prefix = Canonical(label.Prefix) };
 
-        // The same as PageLabel.Continues, the prefixes compared by instance now that equal ones share one.
+        // Prefixes compared by instance: equal ones share one.
         var continues = Count > 0
             && label.Style == _last.Style
             && ReferenceEquals(label.Prefix, _last.Prefix)
