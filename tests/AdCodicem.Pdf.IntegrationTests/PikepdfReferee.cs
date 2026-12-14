@@ -132,6 +132,27 @@ public sealed class PikepdfReferee(PythonRefereeContainer container)
             Strings(root.GetProperty("twice")), Strings(root.GetProperty("warnings")));
     }
 
+    /// <summary>
+    /// Lists the fields qpdf's form helper finds — each field that has a widget —, in its order: the fully qualified name,
+    /// the type and the value each inherits, the value in qpdf's JSON (version 2) as text, null where there is none; and
+    /// what qpdf repaired to read the document.
+    /// </summary>
+    public async Task<(IReadOnlyList<(string Name, string Type, string? Value)> Fields, IReadOnlyList<string> Warnings)> FieldsAsync(string path)
+    {
+        using var answer = await RunAsync("fields", container.Map(path)).ConfigureAwait(false);
+        var root = answer.RootElement;
+        var fields = new List<(string, string, string?)>();
+
+        foreach (var field in root.GetProperty("fields").EnumerateArray())
+        {
+            var value = field.GetProperty("value");
+            fields.Add((field.GetProperty("name").GetString()!, field.GetProperty("type").GetString()!,
+                value.ValueKind == JsonValueKind.Null ? null : value.GetRawText()));
+        }
+
+        return (fields, Strings(root.GetProperty("warnings")));
+    }
+
     private static List<int> Numbers(JsonElement array)
     {
         var numbers = new List<int>();

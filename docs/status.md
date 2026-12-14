@@ -53,6 +53,14 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     every part analyzed before a page is copied, readied and collected around the copy of its pages, the catalog written
     last —, and `PdfObjectCopier.Carry` gives a part's value as the output holds it. A key no merge carries is dropped
     and reported, a `/Names` dictionary key by key.
+  - **Slice 6, forms** ([#885]) is done in its pull request: `AcroFormMerge` carries each part's form — the fields with
+    a widget on a page copied, the rest pruned and reported —, renames a later part's colliding field to the smallest
+    free `_n` (nest, join and refuse internal until slice 11), unites `/DR` and rewrites `/DA` where a font is renamed,
+    sets `/NeedAppearances`, `/SigFlags` and `/CO`, removes `/XFA`. `expect.formFields` on 43 committed documents; the
+    two Cerfa forms merge into 426 names, pikepdf agreeing field by field; two fillings of the subscription form keep
+    both values. Debt: the `Join` path before slice 11 ([#929]), `/DR` nested direct to the parser's depth ([#930]);
+    found beside it, a shared `/Annots` walked per page in page removal ([#936]), a large page tree node parsed again
+    for each page that inherits from it ([#937]).
   - **Slice 7, the rest of the catalog** ([#886]), in progress. Merged into the table: layers (groups unioned and never
     shared, `/D`'s `ON`, `OFF` and `Locked` unioned with `/BaseState /OFF` turned into `OFF`, each part's `/Order` under
     its title, `/RBGroups`, `/AS` by event and category, `/Configs`), output intents (one per subtype, profiles compared
@@ -69,7 +77,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     Then the `/Names` trees no other slice owns, on [#918]'s and [#919]'s seams: `/AP`, `/Templates`, `/Pages`,
     `/Renditions`, `/AlternatePresentations` and `/JavaScript` merged by key, a later colliding key renamed
     (`assembly.name-renamed`), scripts carried, never run, and reported (`assembly.active-content-carried`); `/IDS` and
-    `/URLS` unioned. Left for the slice: `/URI` (through slice 4's copy rewriters), typed viewer preferences. Its debt:
+    `/URLS` unioned. Then typed viewer preferences: `PdfViewerPreferences` and the open value objects `PdfPageMode`,
+    `PdfPageLayout`, `PdfReadingDirection`, `PdfPrintScaling`, `PdfDuplex`, read through `IPdfDocument`, set over the
+    base's by `AssemblySettings`. Left for the slice: `/URI` (through slice 4's copy rewriters). Its debt:
     [#934] (a walk cut during a catalog merge's own reads), [#945] (a name tree's faults unreported).
   - **Slice 8** ([#887]) in progress: the internal `NameTreeReader` (pairs in the tree's order, each indirect node or array once
     by number, a key met again keeping its first value, what it left out counted) and `NameTreeWriter` (balanced, 32 pairs
@@ -88,6 +98,16 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     source's orphan figure held (run locally; the Python container cannot reach its package index here). Reviewed in
     seven rounds and mutated. Debt: [#939], [#944] (a document given as many parts walks its tree once per part, for
     slice 11), [#951].
+  - **Slice 10** ([#889]) is done in its pull request: no signature survives a copy of pages. `PdfSignedPartPolicy`
+    (`CarryUnsigned` by default, `AttachOriginal`, `Refuse`) and `PdfCertifiedPartPolicy` (`Refuse` by default, `Insist`),
+    public for slice 11's options, decide before a byte is written; each signature value is left out of the copy and its
+    field reported (`assembly.signature-not-carried`), a certification insisted on reported void; `AttachOriginal` attaches
+    the part's file, its exact bytes, to its first page as a `/Source` associated file and lists it in `/EmbeddedFiles`
+    until slice 8's tree takes it. `Pages.Extract` refuses a certified document unless `AllowInvalidatingSignatures`.
+    `/DSS` and `/Legal` are dropped and reported, a portfolio's cover carried and its members counted. A later part's
+    version need raises the output's, the part named in the report. pyHanko validates every attached original as intact
+    and finds no signature in the merged volume; `pdfdetach` takes each original out byte for byte. Its debt is [#928]
+    (a signed widget the form does not reach keeps its value) and [#925], under M07.
   - **Slice 11** ([#890]) begun, in its first pull request: `IPdfAssembler` and `PdfAssembler` — `Analyze` reads each
     part (a file, a stream a factory gives, or an open document; `PdfAssemblyPartOptions.Pages` takes `PdfPageRange`s) and
     returns an `IPdfAssemblyPlan`, `Write` writes it through `PageAssemblyWriter` and returns its `PdfOperationReport`;
@@ -2277,8 +2297,16 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#909]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/909
 [#892]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/892
 [#903]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/903
+[#885]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/885
+[#929]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/929
+[#930]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/930
+[#936]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/936
+[#937]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/937
 [#886]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/886
 [#887]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/887
+[#889]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/889
+[#925]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/925
+[#928]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/928
 [#918]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/918
 [#919]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/919
 [#934]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/934

@@ -29,6 +29,7 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
         [
             new StructureMerge(settings.Structure),
             new ExtensionsMerge(),
+            new AcroFormMerge(settings),
             layers,
             intents,
             new ViewerPreferencesMerge(),
@@ -38,6 +39,7 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
             new RequirementsMerge(),
             new MetadataMerge(intents, layers),
             new NamesMerge(),
+            new SignatureMaterialMerge(),
             new RemainingKeysMerge(),
         ];
     }
@@ -61,13 +63,19 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
     }
 
     /// <summary>
-    /// Lets every merge carry what it keeps of <paramref name="part"/>, then reports each key of its catalog that none owns.
+    /// Lets every merge carry what it keeps of <paramref name="part"/>, then complete it, then reports each key of its catalog
+    /// that none owns.
     /// </summary>
     public void Collect(in CatalogPart part)
     {
         foreach (var merge in merges)
         {
             merge.Collect(part, output);
+        }
+
+        foreach (var merge in merges)
+        {
+            merge.Complete(part, output);
         }
 
         var source = part.Source;

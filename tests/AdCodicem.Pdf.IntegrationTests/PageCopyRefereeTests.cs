@@ -110,8 +110,10 @@ public class PageCopyRefereeTests(RefereeContainer referee, RefereeOutput output
             return null;
         }
 
+        // The pages are compared, not the signatures: a certified document is extracted all the same.
         var written = new MemoryStream();
-        _ = document.Pages.Extract(written, [.. Enumerable.Range(start, count).Select(index => (PdfPageIndex)index)]);
+        _ = document.Pages.Extract(
+            written, [.. Enumerable.Range(start, count).Select(index => (PdfPageIndex)index)], new PdfSaveOptions { AllowInvalidatingSignatures = true });
         return new PdfReader(options).Open(written.ToArray());
     }
 }

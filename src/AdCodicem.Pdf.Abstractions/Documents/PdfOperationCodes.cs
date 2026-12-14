@@ -24,10 +24,18 @@ internal static class PdfOperationCodes
     internal const string StructureTypeRenamed = "assembly.structure-type-renamed";
     internal const string StructureClassRenamed = "assembly.structure-class-renamed";
     internal const string StructureIdRenamed = "assembly.structure-id-renamed";
+    internal const string FieldRenamed = "assembly.field-renamed";
+    internal const string FieldJoined = "assembly.field-joined";
+    internal const string NeedAppearancesSet = "assembly.need-appearances-set";
+    internal const string XfaRemoved = "assembly.xfa-removed";
     internal const string OutputIntentConflict = "assembly.output-intent-conflict";
     internal const string UsageRightsRemoved = "assembly.usage-rights-removed";
     internal const string DocumentActionDropped = "assembly.document-action-dropped";
     internal const string ConformanceClaimRemoved = "assembly.conformance-claim-removed";
     internal const string NameRenamed = "assembly.name-renamed";
     internal const string ActiveContentCarried = "assembly.active-content-carried";
+    internal const string SignatureNotCarried = "assembly.signature-not-carried";
+    internal const string CertificationVoided = "assembly.certification-voided";
+    internal const string SignatureMaterialDropped = "assembly.signature-material-dropped";
+    internal const string PortfolioCoverOnly = "assembly.portfolio-cover-only";
 }

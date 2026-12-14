@@ -358,7 +358,7 @@ public partial class StructureMergeTests
     }
 
     [Fact]
-    public void An_object_a_later_row_of_the_catalog_copies_takes_no_key_of_the_parent_tree()
+    public void An_object_a_later_row_of_the_catalog_copies_keeps_its_key_into_the_parent_tree()
     {
         using var document = Open(
             "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 5 0 R /MarkInfo << /Marked true >> /Names << /Templates << /Names [(form) 7 0 R] >> >> >>",
@@ -374,8 +374,10 @@ public partial class StructureMergeTests
         using var extracted = new PdfReader().Open(output.ToArray());
 
         var template = (PdfDictionary)NameTreeReader.Read(extracted, extracted.Catalog!.GetDictionary(PdfName.Names)!.GetRaw(PdfName.Get("Templates")))[0].Value.Resolve()!;
-        template.ContainsKey(StructParents).Should().BeFalse("the parent tree is written once the part's pages are");
-        ParentTreeEntries(extracted).Should().ContainSingle();
+        var entries = ParentTreeEntries(extracted);
+        entries.Should().HaveCount(2, "the parent tree is written once every row of the catalog copied the part");
+        var element = (PdfDictionary)((PdfArray)entries[template.GetInteger(StructParents)!.Value].Resolve()!).Resolved(0);
+        element.GetName(S)!.Value.Should().Be("P");
     }
 
     [Fact]

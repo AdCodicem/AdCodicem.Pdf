@@ -165,7 +165,11 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
     }
 
     /// <inheritdoc/>
-    public override void Collect(in CatalogPart part, CatalogOutput output)
+    /// <remarks>
+    /// The part's structure is written once every merge collected the part, so that each object copied — a field's widget
+    /// written by the form's merge, a template page — has its key into the parent tree.
+    /// </remarks>
+    public override void Complete(in CatalogPart part, CatalogOutput output)
     {
         var source = part.Source;
         var catalog = source.Catalog;

@@ -111,4 +111,58 @@ public sealed class PyHankoReferee(PythonRefereeContainer container)
 
         return levels;
     }
+
+    /// <summary>
+    /// Gives each embedded signature's field, whether its digest matches the bytes it covers (<c>intact</c>) and whether its
+    /// signature value checks against its certificate (<c>valid</c>), in the file's order, trust left aside: a document time
+    /// stamp is validated as one.
+    /// </summary>
+    public async Task<IReadOnlyList<(string Field, bool Intact, bool Valid)>> IntegrityAsync(string path)
+    {
+        var (exitCode, stdout, stderr) = await container.RunScriptAsync("pyhanko_referee.py", "integrity", container.Map(path)).ConfigureAwait(false);
+
+        if (exitCode != 0)
+        {
+            throw new InvalidOperationException($"pyHanko could not validate the signatures of {path}:\n{stderr}");
+        }
+
+        using var answer = JsonDocument.Parse(stdout);
+        return Integrity(answer.RootElement.GetProperty("signatures"));
+    }
+
+    /// <summary>
+    /// Gives each file of the document's <c>/EmbeddedFiles</c> name tree, as pikepdf takes it out, by name: its length and
+    /// the integrity of each signature it embeds, as <see cref="IntegrityAsync"/> gives it.
+    /// </summary>
+    public async Task<IReadOnlyList<(string Name, long Length, IReadOnlyList<(string Field, bool Intact, bool Valid)> Signatures)>> AttachedAsync(string path)
+    {
+        var (exitCode, stdout, stderr) = await container.RunScriptAsync("pyhanko_referee.py", "attached", container.Map(path)).ConfigureAwait(false);
+
+        if (exitCode != 0)
+        {
+            throw new InvalidOperationException($"pyHanko could not validate the files attached to {path}:\n{stderr}");
+        }
+
+        using var answer = JsonDocument.Parse(stdout);
+        var attached = new List<(string Name, long Length, IReadOnlyList<(string Field, bool Intact, bool Valid)> Signatures)>();
+
+        foreach (var file in answer.RootElement.GetProperty("attachments").EnumerateArray())
+        {
+            attached.Add((file.GetProperty("name").GetString()!, file.GetProperty("length").GetInt64(), Integrity(file.GetProperty("signatures"))));
+        }
+
+        return attached;
+    }
+
+    private static List<(string Field, bool Intact, bool Valid)> Integrity(JsonElement signatures)
+    {
+        var found = new List<(string Field, bool Intact, bool Valid)>();
+
+        foreach (var signature in signatures.EnumerateArray())
+        {
+            found.Add((signature.GetProperty("field").GetString()!, signature.GetProperty("intact").GetBoolean(), signature.GetProperty("valid").GetBoolean()));
+        }
+
+        return found;
+    }
 }

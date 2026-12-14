@@ -2,7 +2,8 @@ namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
 /// What a document made of parts is written under beyond the save's options (M06): the policies of the catalog's merges,
-/// which the assembly service fills from its options and its plan. Extraction writes under <see cref="Default"/>.
+/// which the assembly service fills from its options and its plan. Extraction, and the assembly service until its options
+/// carry the policies, write under <see cref="For"/>'s.
 /// </summary>
 internal sealed record AssemblySettings
 {
@@ -14,4 +15,36 @@ internal sealed record AssemblySettings
     /// <c>Part</c> element of the <c>Document</c> element.
     /// </summary>
     public PdfStructurePolicy Structure { get; init; }
+
+    /// <summary>Gets what a merge does with form fields of two parts whose names collide: rename, by default.</summary>
+    public PdfFieldCollisionPolicy FieldCollision { get; init; }
+
+    /// <summary>
+    /// Gets the name of the field each part's fields go under when <see cref="FieldCollision"/> is
+    /// <see cref="PdfFieldCollisionPolicy.Nest"/>, by the part's index; <c>part-1</c>, <c>part-2</c>… where it is null, or
+    /// where a part has none.
+    /// </summary>
+    public IReadOnlyList<string?>? FieldGroupNames { get; init; }
+
+    /// <summary>Gets the viewer preferences that replace the base's, each one set; null to keep the base's as they are.</summary>
+    public PdfViewerPreferences? ViewerPreferences { get; init; }
+
+    /// <summary>Gets the page mode that replaces the base's; null to keep the base's.</summary>
+    public PdfPageMode? PageMode { get; init; }
+
+    /// <summary>Gets the page layout that replaces the base's; null to keep the base's.</summary>
+    public PdfPageLayout? PageLayout { get; init; }
+
+    /// <summary>Gets what a part whose signature fields hold signatures becomes: carried unsigned by default.</summary>
+    public PdfSignedPartPolicy SignedParts { get; init; }
+
+    /// <summary>Gets what a certified part becomes: refused by default.</summary>
+    public PdfCertifiedPartPolicy CertifiedParts { get; init; }
+
+    /// <summary>
+    /// Gives the settings of a copy of pages under <paramref name="options"/>: the defaults, a certified part copied when
+    /// <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is set, as a page edit saved on it would be.
+    /// </summary>
+    public static AssemblySettings For(PdfSaveOptions? options) =>
+        options is { AllowInvalidatingSignatures: true } ? Default with { CertifiedParts = PdfCertifiedPartPolicy.Insist } : Default;
 }
