@@ -45,6 +45,7 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     private static readonly PdfName StructParents = PdfName.Get("StructParents");
     private static readonly PdfName Ocg = PdfName.Get("OCG");
     private static readonly PdfName Ocmd = PdfName.Get("OCMD");
+    private static readonly PdfName AF = PdfName.Get("AF");
 
     private readonly PdfDocument _document;
     private readonly PdfFileReader _reader;
@@ -73,6 +74,12 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
 
     /// <summary>The null objects written for references to nothing an array holds, one for each object named.</summary>
     private readonly Dictionary<PdfObjectId, PdfObjectId> _nulls = [];
+
+    /// <summary>The objects of the source every reference to which is written as nothing (<see cref="Omit"/>).</summary>
+    private readonly HashSet<PdfObjectId> _omitted = [];
+
+    /// <summary>The entries replaced in dictionaries of the source when they are written (<see cref="Replace"/>).</summary>
+    private readonly Dictionary<PdfObjectId, Dictionary<PdfName, PdfObject?>> _replaced = [];
 
     private readonly Queue<Item> _queue = new();
     private readonly Stack<PdfObject> _walk = new();
@@ -132,9 +139,13 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     /// <param name="page">The page.</param>
     /// <param name="parent">The node of the output's tree that holds it.</param>
     /// <param name="buffer">The copy buffer.</param>
-    public void WritePage(PdfObjectId target, PdfPage page, PdfObjectId parent, byte[] buffer)
+    /// <param name="associated">
+    /// A file specification of the output to add to the page's associated files, <c>/AF</c>, after its own; default for none.
+    /// </param>
+    public void WritePage(PdfObjectId target, PdfPage page, PdfObjectId parent, byte[] buffer, PdfObjectId associated = default)
     {
         var written = Flattened(page.Dictionary, page.Values, Own(parent), copy: true);
+        Associate(written, associated);
 
         if (written.GetRaw(PdfName.Resources) is { } resources)
         {
@@ -146,15 +157,45 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
         Drain(buffer);
     }
 
-    /// <summary>Writes a blank page of US Letter size with no resources as object <paramref name="target"/>.</summary>
-    public void WriteBlank(PdfObjectId target, PdfObjectId parent)
+    /// <summary>
+    /// Writes a blank page of US Letter size with no resources as object <paramref name="target"/>, with
+    /// <paramref name="associated"/>, when set, as its one associated file (<see cref="WritePage"/>).
+    /// </summary>
+    public void WriteBlank(PdfObjectId target, PdfObjectId parent, PdfObjectId associated = default)
     {
-        var written = new PdfDictionary(4);
+        var written = new PdfDictionary(5);
         written.Set(PdfName.Type, PdfName.Page);
         written.Set(PdfName.Parent, Own(parent));
         written.Set(PdfName.MediaBox, Letter());
         written.Set(PdfName.Resources, new PdfDictionary(0));
+        Associate(written, associated);
         _writer.WriteObject(target, written, this, _objectStreams);
+    }
+
+    /// <summary>
+    /// Has every reference to object <paramref name="source"/> of the source written as nothing — left out of a dictionary,
+    /// null in an array —, wherever the copy meets one: a value no copy may carry, such as a signature dictionary. Called before
+    /// the pages are copied, so that no reference to it was mapped already.
+    /// </summary>
+    public void Omit(PdfObjectId source) => _omitted.Add(source);
+
+    /// <summary>
+    /// Has the entry <paramref name="key"/> of dictionary <paramref name="source"/> of the source written as
+    /// <paramref name="value"/> when the copy writes that dictionary, or left out when <paramref name="value"/> is null — its
+    /// other entries copied as they are. The value is written as a value of the source is, its references mapped by the
+    /// copier: one built with <see cref="Own"/> names an object of the output. Not for a page, which
+    /// <see cref="WritePage"/> writes, nor a stream. Called before the pages are copied; a later call for the same key
+    /// replaces the earlier.
+    /// </summary>
+    public void Replace(PdfObjectId source, PdfName key, PdfObject? value)
+    {
+        if (!_replaced.TryGetValue(source, out var entries))
+        {
+            entries = [];
+            _replaced.Add(source, entries);
+        }
+
+        entries[key] = value;
     }
 
     /// <summary>
@@ -354,6 +395,12 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     /// <inheritdoc/>
     public bool TryMap(PdfObjectId id, out PdfObjectId mapped)
     {
+        if (_omitted.Contains(id))
+        {
+            mapped = default;
+            return false;
+        }
+
         if (_pages.TryGetValue(id, out mapped))
         {
             return true;
@@ -450,7 +497,11 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
                         _shared = false;
                     }
 
-                    if (dictionary.ContainsKey(PdfName.Parent))
+                    if (item.Direct is null && _replaced.TryGetValue(item.Source, out var replaced))
+                    {
+                        _writer.WriteObject(item.Target, Replaced(dictionary, replaced), this, _objectStreams);
+                    }
+                    else if (dictionary.ContainsKey(PdfName.Parent))
                     {
                         _writer.WriteDictionary(item.Target, dictionary, [new(PdfName.Parent, null)], this, _objectStreams);
                     }
@@ -497,6 +548,62 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
                     break;
             }
         }
+    }
+
+    /// <summary>
+    /// Gives <paramref name="dictionary"/> with the entries of <paramref name="replaced"/> in place of its own, and without
+    /// <c>/Parent</c> unless one of them sets it: a dictionary of its own, its values the source's.
+    /// </summary>
+    private static PdfDictionary Replaced(PdfDictionary dictionary, Dictionary<PdfName, PdfObject?> replaced)
+    {
+        var written = new PdfDictionary(dictionary.Count + replaced.Count);
+
+        foreach (var (key, value) in dictionary)
+        {
+            if (key != PdfName.Parent && !replaced.ContainsKey(key))
+            {
+                written.Set(key, value);
+            }
+        }
+
+        foreach (var (key, value) in replaced)
+        {
+            if (value is not null)
+            {
+                written.Set(key, value);
+            }
+        }
+
+        return written;
+    }
+
+    /// <summary>
+    /// Adds the file specification <paramref name="associated"/> of the output, when set, after the associated files
+    /// <paramref name="page"/> has of its own: its <c>/AF</c>, an array or a reference to one, read through the copier.
+    /// </summary>
+    private void Associate(PdfDictionary page, PdfObjectId associated)
+    {
+        if (associated == default)
+        {
+            return;
+        }
+
+        var own = page.GetRaw(AF) switch
+        {
+            PdfReference reference when OfSource(reference) => Read(reference.Id) as PdfArray,
+            PdfArray array => array,
+            _ => null,
+        };
+
+        var files = new PdfArray((own?.Count ?? 0) + 1);
+
+        for (var i = 0; i < (own?.Count ?? 0); i++)
+        {
+            files.Add(own![i]);
+        }
+
+        files.Add(Own(associated));
+        page.Set(AF, files);
     }
 
     /// <summary>

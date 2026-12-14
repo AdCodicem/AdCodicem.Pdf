@@ -124,7 +124,7 @@ internal sealed class AttachmentsMerge : CatalogMerge
     /// <summary>
     /// Adds a file specification the output holds already to the tree, under <paramref name="key"/>, ranked after the keys of
     /// part <paramref name="part"/>'s tree: renamed and reported as theirs are when it collides. Called before this merge
-    /// writes: from the collection of a part, or the write of a merge the table places before this one.
+    /// writes, as the parts are copied: the signed-part policy lists so each original it attaches.
     /// </summary>
     /// <param name="part">The part the file belongs to, counted from 0.</param>
     /// <param name="reported">The part a report entry names: null where the document has one.</param>

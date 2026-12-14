@@ -83,6 +83,16 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     on 174 documents, pikepdf). `NameTreeReader` and `NameTreeWriter` ([#918]) are shared with slices 4 and 9.
     `AttachmentBenchmarks` (short job): the managed MD5 takes 1.4 to 1.5 times the BCL's; a 4 MB file read streamed
     allocates 64 KB in 3.7 ms, where decoding it whole allocates 15.7 MB in 7.2 ms.
+  - **Slice 10** ([#889]) is done in its pull request: no signature survives a copy of pages. `PdfSignedPartPolicy`
+    (`CarryUnsigned` by default, `AttachOriginal`, `Refuse`) and `PdfCertifiedPartPolicy` (`Refuse` by default, `Insist`),
+    public for slice 11's options, decide before a byte is written; each signature value is left out of the copy and its
+    field reported (`assembly.signature-not-carried`), a certification insisted on reported void; `AttachOriginal` attaches
+    the part's file, its exact bytes, to its first page as a `/Source` associated file and lists it in `/EmbeddedFiles`
+    through slice 8's `AttachmentsMerge`. `Pages.Extract` refuses a certified document unless `AllowInvalidatingSignatures`.
+    `/DSS` and `/Legal` are dropped and reported, a portfolio's cover carried and its members counted. A later part's
+    version need raises the output's, the part named in the report. pyHanko validates every attached original as intact
+    and finds no signature in the merged volume; `pdfdetach` takes each original out byte for byte. Its debt is [#928]
+    (a signed widget the form does not reach keeps its value) and [#925], under M07.
   - **Slice 11** ([#890]) begun, in its first pull request: `IPdfAssembler` and `PdfAssembler` — `Analyze` reads each
     part (a file, a stream a factory gives, or an open document; `PdfAssemblyPartOptions.Pages` takes `PdfPageRange`s) and
     returns an `IPdfAssemblyPlan`, `Write` writes it through `PageAssemblyWriter` and returns its `PdfOperationReport`;
@@ -2274,6 +2284,9 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#903]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/903
 [#886]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/886
 [#887]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/887
+[#889]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/889
+[#925]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/925
+[#928]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/928
 [#918]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/918
 [#919]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/919
 [#934]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/934

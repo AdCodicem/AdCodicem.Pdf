@@ -131,7 +131,8 @@ public class CorpusToolTests
             count = source.Pages.Count;
         }
 
-        var run = ToolRun.Of("merge", "-o", output, path + ":z", path + ":1", "--json");
+        // A certified document's pages are merged as the caller allows: its certification is voided and reported.
+        var run = ToolRun.Of("merge", "-o", output, path + ":z", path + ":1", "--allow-invalidating-signatures", "--json");
 
         if (count == 0)
         {
