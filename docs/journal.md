@@ -7,6 +7,41 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-14 — M06 slice 7: articles and the conformance-claim rule ([#886])
+
+- **Articles.** `ThreadsMerge` carries each part's `/Threads`: an article's ring is walked from `/F` along `/N`, each bead
+  once, and the beads on pages copied are written anew in a ring of their own, the first naming the article; an article
+  that lost beads is reported, one with none left is left out (`assembly.thread-shortened`).
+  `PdfObjectCopier.TryMapPage` maps a page without counting a page not copied as a dropped reference.
+- **Claims.** `MetadataMerge` carries the base's `/Metadata`. Its PDF/A and PDF/UA claims (`XmpPacket.Claims`, read by
+  `XmpPacketReader` for the two identification schemas) are kept when every part makes the same, part and level; for
+  PDF/A, when the output intents did not conflict (`OutputIntentsMerge.ConflictPart`); for PDF/UA and level `a`, when
+  every part and the output are tagged; and when the version written suits them (PDF/A-1 to 3 and PDF/UA-1 not in 2.0).
+  A claim that does not hold is cut out of the packet, all its schema's properties, and reported
+  (`assembly.conformance-claim-removed`, new). A packet that does not decode whole or parse is a part's that breaks the
+  claim, or a base's left out where `PdfAClaim`'s scan, now able to read `pdfuaid` too, finds a claim in it.
+- **A fifth phase.** `CatalogMerge.Finish` runs once every merge has written, since a claim depends on the structure and
+  the intents the others wrote; `CatalogOutput.Version` gives the version written.
+- **Memory.** A base packet that claims nothing is carried as it is; one that claims is decoded once, in `Analyze`, held
+  with its parse until `Finish` and written unfiltered, as PDF/A asks: a packet's weight beside the heaviest page, for
+  one decode instead of two.
+- **Proof.** `ConformanceClaimMergeTests`, `ThreadsMergeTests`; `CorpusAssemblyTests.Conformance_claims_are_kept_only_while_they_stay_true`
+  on the milestone's pairs and four of agreeing parts; `ConformanceClaimRefereeTests` puts every output to veraPDF, which,
+  run locally from its installer (Docker Hub refuses this container), upholds each claim kept: PDF/A-1b, 2b, 3b and 4.
+  Until slice 9 carries the structure, a level `a` or PDF/UA claim is removed: the output carries none.
+- **Mutation** (ADR 53): eighteen mutants over the articles' source checks and visited sets, the bead walk, the copier's
+  page map, the packet's decode flags, guard and parse checks: fourteen killed, tests added for references the caller
+  wrote, a stream-length cut, cut filter parameters, a hidden end whose Flate data runs out, a checksum fault past the
+  diagnostics' capacity. Two survivors were real: the decode's faults read only the entries kept, so a warning past the
+  capacity went unseen (`Faulted` now counts those dropped); and under a walk cut the base's packet could decode
+  otherwise in `Finish` than in `Analyze` — it is now decoded once, and the walk cut is [#934]. Two are equivalent:
+  `undecoded` dropped (each path that sets it records a warning), the conformance loss dropped (no filter records one).
+- **PR A's coverage.** Layer entries of the wrong kind, a conflicting intent with no condition identifier, a profile the
+  caller referenced, `PdfDeveloperExtensions.Of([])`; the layer references' enumerable interface, which nothing used, is
+  gone.
+- **Next in the slice**: `/URI` through slice 4's copy rewriters, the `/Names` trees no other slice owns after [#918] and
+  [#919], typed viewer preferences once their shape is decided.
+
 ## 2026-12-14 — M06 slice 7: layers, output intents, extensions and the keys no other slice owns ([#886])
 
 - **Done.** Eight merges fill `CatalogAssembly.Table`: `ExtensionsMerge`, `OptionalContentMerge`, `OutputIntentsMerge`,
@@ -5019,3 +5054,6 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#904]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/904
 [#914]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/914
 [#915]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/915
+[#918]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/918
+[#919]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/919
+[#934]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/934

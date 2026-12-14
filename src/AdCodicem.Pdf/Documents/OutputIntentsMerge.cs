@@ -35,6 +35,9 @@ internal sealed class OutputIntentsMerge : CatalogMerge
     /// <summary>Gets a value indicating whether two parts gave one subtype different intents.</summary>
     public bool Conflicted { get; private set; }
 
+    /// <summary>Gets the first part whose intent conflicted with the one kept, as the report names it.</summary>
+    public int? ConflictPart { get; private set; }
+
     /// <inheritdoc/>
     public override bool Owns(PdfName key) => key == PdfName.OutputIntents;
 
@@ -66,6 +69,7 @@ internal sealed class OutputIntentsMerge : CatalogMerge
 
                 if (!same)
                 {
+                    ConflictPart = Conflicted ? ConflictPart : part.Source.Reported;
                     Conflicted = true;
                     output.Report(
                         PdfOperationCode.OutputIntentConflict,

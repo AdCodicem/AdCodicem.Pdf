@@ -120,6 +120,17 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     [KnownValue]
     public static readonly PdfOperationCode DocumentActionDropped = Known(PdfOperationCodes.DocumentActionDropped);
 
+    /// <summary>
+    /// The PDF/A or the PDF/UA claim of the base's metadata does not hold for the output, and was removed from it: a part
+    /// claims another part or level of the standard, or none, or its metadata does not parse; the output intents conflict
+    /// (PDF/A); a part, or the output, carries no logical structure where the claim asks for one (PDF/A level <c>a</c>,
+    /// PDF/UA); or the version written is not the one the standard's part is based on. Where the base's packet does not parse,
+    /// so that its claim can neither be checked nor taken out, the metadata is left out. One entry for each claim removed,
+    /// naming it, its reason and the part that broke it, if one did.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode ConformanceClaimRemoved = Known(PdfOperationCodes.ConformanceClaimRemoved);
+
     /// <summary>Accepts segments separated by periods, each lowercase letters and digits joined by single hyphens.</summary>
     /// <param name="value">The code as written.</param>
     /// <returns>Success, or an invalid-format failure.</returns>

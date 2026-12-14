@@ -136,6 +136,53 @@ public class ThreadsMergeTests
         result.Report.Entries.Should().OnlyContain(entry => entry.Code == PdfOperationCode.ThreadShortened);
     }
 
+    [Theory]
+    [InlineData("article")]
+    [InlineData("next bead")]
+    [InlineData("page")]
+    public void A_reference_the_caller_wrote_names_no_article_bead_or_page(string where)
+    {
+        using var document = Articles("[6 0 R]", Ring);
+
+        // A reference the caller built reads no object of the file: it names nothing, though its number is one of the file's.
+        switch (where)
+        {
+            case "article":
+                var catalog = document.Catalog!.Clone();
+                catalog.Set(Threads, new PdfArray(new PdfObject[] { new PdfReference(new PdfObjectId(6)) }));
+                document.SetObject(new PdfObjectId(1), catalog);
+                break;
+            case "next bead":
+                var second = ((PdfDictionary)document.GetObject(new PdfObjectId(8))).Clone();
+                second.Set(PdfName.N, new PdfReference(new PdfObjectId(9)));
+                document.SetObject(new PdfObjectId(8), second);
+                break;
+            default:
+                var bead = ((PdfDictionary)document.GetObject(new PdfObjectId(8))).Clone();
+                bead.Set(P, new PdfReference(new PdfObjectId(4)));
+                document.SetObject(new PdfObjectId(8), bead);
+                break;
+        }
+
+        var (result, merged) = Write(new PageAssemblyWriter.Part(document, [0, 1, 2]));
+
+        using (merged)
+        {
+            var threads = merged.Catalog!.GetArray(Threads);
+
+            if (where == "article")
+            {
+                threads.Should().BeNull("the caller's reference names no article");
+            }
+            else
+            {
+                Beads((PdfDictionary)threads!.Resolved(0)).Select(bead => Page(merged, bead)).Should().Equal(where == "page" ? [0, 2] : [0, 1]);
+            }
+        }
+
+        result.Report.Entries.Should().HaveCount(where == "page" ? 1 : 0);
+    }
+
     /// <summary>The beads of an article of the output, from its first along <c>/N</c>, each once.</summary>
     private static List<PdfDictionary> Beads(PdfDictionary thread)
     {

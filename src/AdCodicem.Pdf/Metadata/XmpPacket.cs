@@ -4,7 +4,7 @@ namespace AdCodicem.Pdf.Metadata;
 
 /// <summary>
 /// What <see cref="XmpPacketReader"/> read of a metadata stream's packet: its text, where a description can be inserted, and
-/// the nine properties of <see cref="XmpProperty"/> it holds, each value and each place.
+/// the nine properties of <see cref="XmpProperty"/> it holds, each value and each place, and its conformance claims.
 /// </summary>
 internal sealed class XmpPacket
 {
@@ -13,6 +13,7 @@ internal sealed class XmpPacket
     private readonly List<XmpSpan>[] _spans = new List<XmpSpan>[XmpPropertyInfo.All.Count];
     private readonly IReadOnlyList<XmpLanguageItem>?[] _languages = new IReadOnlyList<XmpLanguageItem>?[XmpPropertyInfo.All.Count];
     private readonly int[] _itemCounts = new int[XmpPropertyInfo.All.Count];
+    private readonly List<XmpClaim> _claims = [];
 
     internal XmpPacket(string text, Encoding encoding, bool byteOrderMark)
     {
@@ -61,6 +62,15 @@ internal sealed class XmpPacket
 
     /// <summary>Gets the count of items of <paramref name="property"/>'s array where it was first met: zero where it was not read as an array.</summary>
     public int ItemCountOf(XmpProperty property) => _itemCounts[(int)property];
+
+    /// <summary>
+    /// Gets the properties of the PDF/A and PDF/UA identification schemas the packet's descriptions hold — <c>pdfaid:part</c>,
+    /// <c>pdfaid:conformance</c>, <c>pdfuaid:part</c> and the others —, each value and each place, in the order of the text.
+    /// </summary>
+    public IReadOnlyList<XmpClaim> Claims => _claims;
+
+    /// <summary>Records a property of an identification schema, met where <see cref="XmpClaim.Span"/> says.</summary>
+    internal void RecordClaim(XmpClaim claim) => _claims.Add(claim);
 
     /// <summary>Records <paramref name="property"/> met at <paramref name="span"/>, its value <paramref name="value"/> or null for one not read.</summary>
     internal void Record(XmpProperty property, string? value, XmpSpan span)
