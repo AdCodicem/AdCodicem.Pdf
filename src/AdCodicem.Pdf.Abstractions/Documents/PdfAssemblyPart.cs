@@ -1,0 +1,79 @@
+
+namespace AdCodicem.Pdf.Documents;
+
+/// <summary>
+/// One part of a document made of parts (<see cref="IPdfAssembler"/>): where its pages come from — a file, a stream a factory
+/// gives, or a document the caller keeps open — and what is taken of it (<see cref="PdfAssemblyPartOptions"/>).
+/// </summary>
+/// <remarks>
+/// Immutable. A file or a stream is opened when the assembler reads the part, under <see cref="PdfAssemblyOptions.ReaderOptions"/>,
+/// and closed once the analysis, or the write, is done with it. A document the caller gives is read where it stands, and left
+/// open; it is the caller's to keep unchanged between the analysis and the write.
+/// </remarks>
+public sealed class PdfAssemblyPart
+{
+    private PdfAssemblyPart(PdfAssemblyPartSource source, string? path, Func<Stream>? openStream, IPdfDocument? document, PdfAssemblyPartOptions? options)
+    {
+        Source = source;
+        Path = path;
+        OpenStream = openStream;
+        Document = document;
+        Options = options ?? PdfAssemblyPartOptions.Default;
+    }
+
+    /// <summary>Gets where the part's pages come from.</summary>
+    public PdfAssemblyPartSource Source { get; }
+
+    /// <summary>Gets the file the part reads, where <see cref="Source"/> is <see cref="PdfAssemblyPartSource.File"/>; otherwise null.</summary>
+    public string? Path { get; }
+
+    /// <summary>
+    /// Gets the factory of the stream the part reads, where <see cref="Source"/> is <see cref="PdfAssemblyPartSource.Stream"/>;
+    /// otherwise null. It is called each time the part is read — once by the analysis, once by the write —, and each stream
+    /// it gives is disposed once read.
+    /// </summary>
+    public Func<Stream>? OpenStream { get; }
+
+    /// <summary>
+    /// Gets the document the part reads, where <see cref="Source"/> is <see cref="PdfAssemblyPartSource.Document"/>; otherwise
+    /// null.
+    /// </summary>
+    public IPdfDocument? Document { get; }
+
+    /// <summary>Gets what is taken of the part.</summary>
+    public PdfAssemblyPartOptions Options { get; }
+
+    /// <summary>Gives a part that reads the file at <paramref name="path"/>.</summary>
+    /// <param name="path">The file.</param>
+    /// <param name="options">What is taken of it; every page, in order, when null.</param>
+    /// <returns>The part.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="path"/> is empty.</exception>
+    public static PdfAssemblyPart FromFile(string path, PdfAssemblyPartOptions? options = null)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        return new(PdfAssemblyPartSource.File, path, null, null, options);
+    }
+
+    /// <summary>Gives a part that reads the streams <paramref name="openStream"/> gives.</summary>
+    /// <param name="openStream">Gives a readable, seekable stream of the part's file each time it is called.</param>
+    /// <param name="options">What is taken of it; every page, in order, when null.</param>
+    /// <returns>The part.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="openStream"/> is null.</exception>
+    public static PdfAssemblyPart FromStream(Func<Stream> openStream, PdfAssemblyPartOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(openStream);
+        return new(PdfAssemblyPartSource.Stream, null, openStream, null, options);
+    }
+
+    /// <summary>Gives a part that reads <paramref name="document"/>, which the caller keeps open.</summary>
+    /// <param name="document">A document a reader of this library opened, with no edit pending.</param>
+    /// <param name="options">What is taken of it; every page, in order, when null.</param>
+    /// <returns>The part.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="document"/> is null.</exception>
+    public static PdfAssemblyPart FromDocument(IPdfDocument document, PdfAssemblyPartOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        return new(PdfAssemblyPartSource.Document, null, null, document, options);
+    }
+}
