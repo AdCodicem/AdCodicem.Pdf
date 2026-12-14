@@ -53,6 +53,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     every part analyzed before a page is copied, readied and collected around the copy of its pages, the catalog written
     last —, and `PdfObjectCopier.Carry` gives a part's value as the output holds it. No merge is in the table yet: every
     key but `/Pages` is still dropped and reported, a `/Names` dictionary key by key.
+  - **Slice 8** ([#887]) in progress: the internal `NameTreeReader` (pairs in the tree's order, each indirect node or array once
+    by number, a key met again keeping its first value, what it left out counted) and `NameTreeWriter` (balanced, 32 pairs
+    or kids a node, `/Limits` on every node but the root, keys sorted by bytes), shared with slice 4's named destinations.
   - **Slice 12, the command-line tool** ([#891]), in progress. Merged ([#894]): `AdCodicem.Pdf.Tool` installs `adpdf`
     with `info`, `validate` and `repair`, `--json` against the published schemas `adpdf-info-1.json` and
     `adpdf-repair-1.json`, and the exit-code table, 7 added for an output not written. Its own argument parser, measured:
