@@ -151,7 +151,7 @@ internal static class SignatureDescriber
     /// The kind of a signature: a certification when <c>/Perms /DocMDP</c> names it, usage rights when <c>/Perms /UR3</c> or
     /// <c>/UR</c> does, a document time stamp when its dictionary says so by its type or its subfilter, an approval otherwise.
     /// </summary>
-    private static PdfSignatureKind KindOf(FoundSignature signature, PdfDictionary dictionary, PdfName? subFilter)
+    internal static PdfSignatureKind KindOf(FoundSignature signature, PdfDictionary dictionary, PdfName? subFilter)
     {
         if (signature.IsDocMdp)
         {

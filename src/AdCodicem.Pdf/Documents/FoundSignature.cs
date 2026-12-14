@@ -35,6 +35,9 @@ internal sealed class FoundSignature(
     /// <summary>Gets the reference that names the dictionary, or null for a direct one.</summary>
     public PdfReference? Reference => reference;
 
+    /// <summary>Gets the field it was found at, when that field is indirect; null otherwise.</summary>
+    public PdfReference? Holder => holder;
+
     /// <summary>Gets the partial names of the field it was found at and of those above it, the nearest first; null for none.</summary>
     public FieldNameLink? Name => name;
 

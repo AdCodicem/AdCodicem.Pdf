@@ -106,6 +106,16 @@ meets, such as level `a` on a document whose structure is not carried, is taken 
 destinations, the attachments, the form and the structure are left out yet. Each of these is named in `result.Report` ([Assembly report codes](../reference/assembly-report-codes.md)),
 and a link to a page not extracted goes nowhere.
 
+Pages extracted from a signed document are new bytes, which no signature covers: each signature field is carried without
+its signature, and named in the report. A certified document's pages are not extracted unless `AllowInvalidatingSignatures`
+is set, which carries them the same way and reports the certification void:
+
+```csharp
+var result = document.Pages.Extract(output, [(PdfPageIndex)0], new PdfSaveOptions { AllowInvalidatingSignatures = true });
+```
+
+[Assembly report codes](../reference/assembly-report-codes.md) lists what each entry of the report means.
+
 ## When a tree cannot be edited in place
 
 A tree that lists a page or a node twice, holds a kid that is no page, or writes a page inside its node's array cannot be
