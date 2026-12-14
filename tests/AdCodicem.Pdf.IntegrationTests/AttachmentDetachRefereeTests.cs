@@ -5,8 +5,8 @@ using AdCodicem.Pdf.Documents;
 namespace AdCodicem.Pdf.IntegrationTests;
 
 /// <summary>
-/// M06's eighth slice held to poppler: the bytes of every file pdfdetach saves from a committed document, or from a document
-/// the library wrote with files at each level, are the bytes the library reads, file for file.
+/// M06's eighth slice held to poppler: the bytes of every file pdfdetach saves from a committed document whose manifest names
+/// files, or from a document the library wrote with files at each level, are the bytes the library reads, file for file.
 /// </summary>
 /// <remarks>
 /// pdfdetach sees the <c>/EmbeddedFiles</c> name tree and the pages' <c>FileAttachment</c> annotations, not the files an

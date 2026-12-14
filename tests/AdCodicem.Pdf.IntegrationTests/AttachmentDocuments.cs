@@ -14,9 +14,14 @@ namespace AdCodicem.Pdf.IntegrationTests;
 /// </summary>
 internal static class AttachmentDocuments
 {
-    /// <summary>The committed documents whose files can be listed: encrypted ones wait for M16.</summary>
+    /// <summary>
+    /// The committed documents whose manifest names files, encrypted ones waiting for M16. That every other document lists
+    /// none, as the manifest says, <c>CorpusAttachmentTests</c> holds without a referee: the step's time bound is the project's
+    /// CPU budget.
+    /// </summary>
     public static IReadOnlyList<string> Committed =>
-        Corpus.PathsWhere(document => document.Origin != "remote" && document.Expect.CatalogRecoverable && !document.Expect.Encrypted);
+        Corpus.PathsWhere(document => document.Origin != "remote" && document.Expect.Attachments is { Length: > 0 }
+            && document.Expect.CatalogRecoverable && !document.Expect.Encrypted);
 
     /// <summary>
     /// Writes the documents the library makes into the output directory, their names starting with <paramref name="prefix"/>

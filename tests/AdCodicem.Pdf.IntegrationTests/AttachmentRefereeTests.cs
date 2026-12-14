@@ -6,8 +6,8 @@ using AdCodicem.Pdf.Documents;
 namespace AdCodicem.Pdf.IntegrationTests;
 
 /// <summary>
-/// M06's eighth slice held to pikepdf: every committed document, and every document the library writes with files at each
-/// level, lists the files pikepdf lists, in the same order, at the same level, under the same key and name, with the same
+/// M06's eighth slice held to pikepdf: every committed document whose manifest names files, and every document the
+/// library writes with files at each level, lists the files pikepdf lists, in the same order, at the same level, under the same key and name, with the same
 /// MIME type and relationship, and reads each file's bytes as qpdf decodes them.
 /// </summary>
 /// <remarks>
