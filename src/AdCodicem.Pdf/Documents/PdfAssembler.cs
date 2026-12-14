@@ -1,6 +1,7 @@
 using System.Globalization;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.IO;
+using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Documents;
 
@@ -37,14 +38,14 @@ public sealed class PdfAssembler : IPdfAssembler
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="parts"/> is null, or holds a null part.</exception>
     /// <exception cref="ArgumentException">
-    /// No part is given; a part takes no page — its document has none —, or names one page twice; a part's document is not one
-    /// <see cref="PdfReader"/> opened.
+    /// No part is given; a part takes no page — its document has none —, names one page twice, or takes a page object its page
+    /// tree lists twice; a part's document is not one <see cref="PdfReader"/> opened.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">A part names a page its document does not have.</exception>
     /// <exception cref="InvalidOperationException">A part's stream factory gave no stream.</exception>
     /// <exception cref="ObjectDisposedException">A part's document was disposed.</exception>
     /// <exception cref="PdfFormatException">A part's file holds no object.</exception>
-    /// <exception cref="PdfEncryptedException">A part's file is encrypted.</exception>
+    /// <exception cref="PdfEncryptedException">A part's document is encrypted.</exception>
     /// <exception cref="PdfLimitExceededException">A read reached one of the reader's limits, which throw.</exception>
     /// <exception cref="IOException">A part's file cannot be read.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
@@ -73,8 +74,15 @@ public sealed class PdfAssembler : IPdfAssembler
             {
                 var document = opened.Document;
                 document.ThrowIfDisposed();
+
+                if (document.IsEncrypted)
+                {
+                    throw new PdfEncryptedException(Text($"Part {p} is encrypted: copying its pages needs the file key to write its strings and streams back, which the library cannot use yet."));
+                }
+
                 var count = document.Pages.Count;
                 pages[p] = Select(part.Options.Pages, count, p, nameof(parts));
+                Distinct(document, pages[p], p, nameof(parts));
                 plans[p] = new PdfAssemblyPartPlan(part, count, pages[p].Length);
                 total = checked(total + pages[p].Length);
                 monitor.Advance(total);
@@ -104,13 +112,13 @@ public sealed class PdfAssembler : IPdfAssembler
     /// <remarks>
     /// The pages follow one another in the plan's order, under a balanced page tree; the document information dictionary is the
     /// first part's. The same parts and options write the same bytes. The parts given as files or streams are open for the
-    /// whole of the write.
+    /// whole of the write — a part given as a stream held in memory meanwhile (<see cref="PdfAssemblyPart.FromStream"/>) —,
+    /// one handle each.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="plan"/> or <paramref name="output"/> is null.</exception>
     /// <exception cref="ArgumentException">
     /// <paramref name="plan"/> is not one a <see cref="PdfAssembler"/> made; <paramref name="output"/> does not write; a part's
-    /// document no longer has the pages the plan counted; or <see cref="PdfAssemblyOptions.SaveOptions"/> ask for object
-    /// streams with a classic table.
+    /// document no longer has the pages the plan counted, or no longer gives them as the plan found them.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// A part's stream factory gave no stream; or another operation runs on a part's document.
@@ -156,14 +164,20 @@ public sealed class PdfAssembler : IPdfAssembler
                 parts[p] = new PageAssemblyWriter.Part(document, own.Pages[p]);
             }
 
-            return PageAssemblyWriter.Write(parts, output, Options.SaveOptions, new OperationMonitor(progress, cancellationToken)).Report;
+            try
+            {
+                return PageAssemblyWriter.Write(parts, output, Options.SaveOptions, new OperationMonitor(progress, cancellationToken)).Report;
+            }
+            catch (ArgumentException exception) when (exception.ParamName == "indexes")
+            {
+                // The pages are checked again against the trees as the settled indexes give them: a part read differently
+                // since its analysis is the plan's fault, not the writer's.
+                throw new ArgumentException(Text($"A part no longer gives the pages the plan found: {exception.Message}"), nameof(plan), exception);
+            }
         }
         finally
         {
-            foreach (var part in opened)
-            {
-                part.Dispose();
-            }
+            Dispose(opened, 0);
         }
     }
 
@@ -228,6 +242,43 @@ public sealed class PdfAssembler : IPdfAssembler
         return pages;
     }
 
+    /// <summary>
+    /// Refuses <paramref name="pages"/> where they take one page object twice, which a tree that lists it twice gives two indexes:
+    /// copied once each, the two would share their content.
+    /// </summary>
+    internal static void Distinct(PdfDocument document, int[] pages, int part, string parameter)
+    {
+        var list = document.Pages.Listed();
+        var objects = new HashSet<PdfObjectId>();
+
+        foreach (var page in pages)
+        {
+            if (list[page].Id is { Number: > 0 } id && !objects.Add(id))
+            {
+                throw new ArgumentException(
+                    Text($"Part {part} takes page {page}, a page object its tree lists twice, taken already under another index: copied twice from one part, it would share its content with itself. Give the document as two parts instead."),
+                    parameter);
+            }
+        }
+    }
+
+    /// <summary>Disposes every part of <paramref name="opened"/> from <paramref name="from"/>, each though one before throws.</summary>
+    private static void Dispose(List<Opened> opened, int from)
+    {
+        for (var i = from; i < opened.Count; i++)
+        {
+            try
+            {
+                opened[i].Dispose();
+            }
+            catch when (i + 1 < opened.Count)
+            {
+                Dispose(opened, i + 1);
+                throw;
+            }
+        }
+    }
+
     /// <summary>Gives the document <paramref name="part"/> reads, opening it where the part names a file or a stream.</summary>
     private Opened Open(PdfAssemblyPart part, CancellationToken cancellationToken)
     {
@@ -267,12 +318,17 @@ public sealed class PdfAssembler : IPdfAssembler
     {
         public void Dispose()
         {
-            if (Owned)
+            try
             {
-                Document.Dispose();
+                if (Owned)
+                {
+                    Document.Dispose();
+                }
             }
-
-            Stream?.Dispose();
+            finally
+            {
+                Stream?.Dispose();
+            }
         }
     }
 }

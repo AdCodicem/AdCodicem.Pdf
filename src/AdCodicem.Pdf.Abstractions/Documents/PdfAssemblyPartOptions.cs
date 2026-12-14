@@ -31,7 +31,7 @@ public sealed record PdfAssemblyPartOptions
                 throw new ArgumentException("No range is given: a part takes one page at least; leave Pages null for every page.", nameof(Pages));
             }
 
-            field = ranges;
+            field = Array.AsReadOnly(ranges);
         }
     }
 }

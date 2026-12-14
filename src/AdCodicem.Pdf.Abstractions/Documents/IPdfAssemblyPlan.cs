@@ -5,8 +5,9 @@ namespace AdCodicem.Pdf.Documents;
 /// <see cref="IPdfAssembler.Write"/>.
 /// </summary>
 /// <remarks>
-/// A plan is immutable. It applies to the parts as they stood when it was made: a file changed, or a document edited, since
-/// makes it stale, and the write refuses a part whose pages no longer match.
+/// A plan is immutable. It applies to the parts as they stood when it was made, and is the caller's to keep in step with them:
+/// the write refuses a part whose page count changed since, and writes a file replaced by another of as many pages under the
+/// ranges the plan resolved.
 /// </remarks>
 public interface IPdfAssemblyPlan
 {

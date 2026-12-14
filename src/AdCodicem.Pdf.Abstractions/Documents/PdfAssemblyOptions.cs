@@ -25,7 +25,10 @@ public sealed record PdfAssemblyOptions
     /// <see cref="PdfSaveOptions.Mode"/> is <see cref="PdfSaveMode.FullRewrite"/>.
     /// </summary>
     /// <exception cref="ArgumentNullException">The value is null.</exception>
-    /// <exception cref="ArgumentException">The value asks for <see cref="PdfSaveMode.Incremental"/>.</exception>
+    /// <exception cref="ArgumentException">
+    /// The value asks for <see cref="PdfSaveMode.Incremental"/>, or for object streams with a classic table, which cannot locate
+    /// them.
+    /// </exception>
     public PdfSaveOptions SaveOptions
     {
         get;
@@ -36,6 +39,11 @@ public sealed record PdfAssemblyOptions
             if (value.Mode == PdfSaveMode.Incremental)
             {
                 throw new ArgumentException("PdfSaveOptions.Mode is Incremental: a document made of parts is a new one, which has no file to update.", nameof(SaveOptions));
+            }
+
+            if (value.ObjectStreams == PdfObjectStreamMode.Generate && value.CrossReference == PdfCrossReferenceFormat.Table)
+            {
+                throw new ArgumentException("PdfSaveOptions.ObjectStreams is Generate and PdfSaveOptions.CrossReference is Table: a classic table cannot say where in an object stream an object is.", nameof(SaveOptions));
             }
 
             field = value;

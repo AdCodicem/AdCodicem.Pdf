@@ -36,6 +36,7 @@ public class PdfAssemblerTests
             plan.PageCount.Should().Be(7);
             plan.Parts.Select(p => (p.SourcePageCount, p.PageCount)).Should().Equal((3, 3), (2, 1), (4, 3));
             plan.Parts[1].Part.Should().BeSameAs(parts[1]);
+            plan.Parts.Should().NotBeAssignableTo<PdfAssemblyPartPlan[]>("a plan is immutable");
             streams.Should().ContainSingle().Which.Disposed.Should().BeTrue("the analysis closes what it opened");
 
             using var merged = Write(plan);
@@ -224,6 +225,11 @@ public class PdfAssemblerTests
         incremental.Should().Throw<ArgumentException>().WithParameterName("SaveOptions");
         FluentNull(() => new PdfAssemblyOptions { SaveOptions = null! }, "SaveOptions");
         FluentNull(() => new PdfAssemblyOptions { ReaderOptions = null! }, "ReaderOptions");
+
+        var classic = () => new PdfAssemblyOptions { SaveOptions = new PdfSaveOptions { ObjectStreams = PdfObjectStreamMode.Generate, CrossReference = PdfCrossReferenceFormat.Table } };
+        classic.Should().Throw<ArgumentException>().WithParameterName("SaveOptions");
+        _ = new PdfAssemblyOptions { SaveOptions = new PdfSaveOptions { ObjectStreams = PdfObjectStreamMode.Generate } };
+        _ = new PdfAssemblyOptions { SaveOptions = new PdfSaveOptions { CrossReference = PdfCrossReferenceFormat.Table } };
     }
 
     [Fact]
@@ -234,6 +240,7 @@ public class PdfAssemblerTests
         ranges.Add(PdfPageRange.Of((PdfPageIndex)3));
 
         options.Pages.Should().Equal(PdfPageRange.Of((PdfPageIndex)2));
+        options.Pages.Should().NotBeAssignableTo<PdfPageRange[]>("a caller cannot change the ranges through a cast");
         PdfAssemblyPartOptions.Default.Pages.Should().BeNull();
         new PdfAssemblyPartOptions { Pages = null }.Pages.Should().BeNull();
 
@@ -273,6 +280,89 @@ public class PdfAssemblerTests
 
         var reversed = () => new PdfPageRange((PdfPageIndex)3, (PdfPageIndex)2);
         reversed.Should().Throw<ArgumentOutOfRangeException>().WithParameterName("last");
+
+        var widest = new PdfPageRange((PdfPageIndex)0, (PdfPageIndex)(int.MaxValue - 1));
+        widest.Count.Should().Be(int.MaxValue);
+        var past = () => new PdfPageRange((PdfPageIndex)0, (PdfPageIndex)int.MaxValue);
+        past.Should().Throw<ArgumentOutOfRangeException>().WithParameterName("last");
+    }
+
+    [Fact]
+    public void A_page_object_the_tree_lists_twice_is_refused_before_a_byte_is_written()
+    {
+        using var document = new PdfReader().Open(new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R 3 0 R] /Count 2 /MediaBox [0 0 10 10] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R >>")
+            .BuildClassic(rootNumber: 1));
+
+        var all = () => _assembler.Analyze([PdfAssemblyPart.FromDocument(document)]);
+        all.Should().Throw<ArgumentException>().WithMessage("Part 0 takes page 1, a page object its tree lists twice*").WithParameterName("parts");
+
+        var plan = _assembler.Analyze([PdfAssemblyPart.FromDocument(document, new PdfAssemblyPartOptions { Pages = [PdfPageRange.Of((PdfPageIndex)1)] })]);
+        plan.PageCount.Should().Be(1, "one index of the page object is taken once");
+    }
+
+    [Fact]
+    public void An_encrypted_part_is_refused_by_the_analysis()
+    {
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnEncrypted = false }).Open(Encrypted());
+
+        var act = () => _assembler.Analyze([PdfAssemblyPart.FromDocument(document)]);
+
+        act.Should().Throw<PdfEncryptedException>().WithMessage("Part 0 is encrypted*");
+    }
+
+    [Fact]
+    public void A_file_part_that_changed_since_its_analysis_is_refused_and_closed()
+    {
+        var path = System.IO.Path.GetTempFileName();
+
+        try
+        {
+            File.WriteAllBytes(path, Bytes(3, 'a'));
+            var plan = _assembler.Analyze([PdfAssemblyPart.FromFile(path)]);
+            File.WriteAllBytes(path, Bytes(2, 'a'));
+
+            var act = () => _assembler.Write(plan, new MemoryStream());
+
+            act.Should().Throw<ArgumentException>().WithMessage("Part 0 has 2 pages, and the plan counted 3*");
+            File.Delete(path);
+            File.Exists(path).Should().BeFalse("the file the write opened was closed");
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void A_write_that_fails_on_a_part_closes_those_it_opened()
+    {
+        var streams = new List<TrackingStream>();
+        var calls = 0;
+        var plan = _assembler.Analyze(
+        [
+            PdfAssemblyPart.FromStream(() => Track(streams, Bytes(1, 'a'))),
+            PdfAssemblyPart.FromStream(() => ++calls == 1 ? new MemoryStream(Bytes(1, 'b')) : null!),
+        ]);
+        streams.Clear();
+
+        var act = () => _assembler.Write(plan, new MemoryStream());
+
+        act.Should().Throw<InvalidOperationException>();
+        streams.Should().ContainSingle().Which.Disposed.Should().BeTrue();
+    }
+
+    [Fact]
+    public void A_write_whose_output_does_not_write_is_refused()
+    {
+        using var document = new PdfReader().Open(Bytes(1, 'a'));
+        var plan = _assembler.Analyze([PdfAssemblyPart.FromDocument(document)]);
+
+        var act = () => _assembler.Write(plan, new MemoryStream([], writable: false));
+
+        act.Should().Throw<ArgumentException>().WithParameterName("output");
     }
 
     private Func<IPdfAssemblyPlan> Analyzing(PdfDocument document, params PdfPageRange[] ranges) =>
