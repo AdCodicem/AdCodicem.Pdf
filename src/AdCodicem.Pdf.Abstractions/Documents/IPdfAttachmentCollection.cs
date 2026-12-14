@@ -1,0 +1,112 @@
+namespace AdCodicem.Pdf.Documents;
+
+/// <summary>
+/// The files a document carries, at every level (M06, *Attachments and associated files*): the document's
+/// <c>/EmbeddedFiles</c> name tree and its <c>/AF</c>, each page's <c>/AF</c> and <c>FileAttachment</c> annotations, and each
+/// annotation's <c>/AF</c>, in that order — the tree's in its keys' order, then the catalog's <c>/AF</c> not in the tree, then
+/// page by page.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The attachments are listed when first asked for, and again once the document has changed. An edit waits in the document's
+/// change set, as every edit does, and is written by the next save, as a full rewrite or an incremental update; it gives the
+/// attachment as the document now lists it. The bytes of an attachment added are read only by a save
+/// (<see cref="PdfAttachmentSpec.Content"/>).
+/// </para>
+/// <para>
+/// An edit at the document's level writes the <c>/EmbeddedFiles</c> name tree anew, balanced, its keys sorted by their bytes:
+/// a pair the file's tree held twice, or under a key that is no string, is not carried. An attachment removed leaves the
+/// document only once nothing else names its file specification; a full rewrite then leaves its bytes out.
+/// </para>
+/// </remarks>
+public interface IPdfAttachmentCollection : IReadOnlyCollection<PdfAttachment>
+{
+    /// <summary>Gets the attachment the document's <c>/EmbeddedFiles</c> name tree holds under <paramref name="key"/>; null for none.</summary>
+    /// <param name="key">The key, as text.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="key"/> is null.</exception>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    PdfAttachment? Find(string key);
+
+    /// <summary>
+    /// Attaches a file to the document: in its <c>/EmbeddedFiles</c> name tree under <see cref="PdfAttachmentSpec.Key"/>, and
+    /// in its catalog's <c>/AF</c> when <see cref="PdfAttachmentSpec.Relationship"/> is set.
+    /// </summary>
+    /// <param name="spec">The file.</param>
+    /// <returns>The attachment, as the document now lists it.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="spec"/> is null.</exception>
+    /// <exception cref="ArgumentException">The key names an attachment already, and <see cref="PdfAttachmentSpec.Collision"/> refuses it.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The document is read-only, or its trailer holds its catalog directly, where no edit can reach it: repair it first.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    PdfAttachment Add(PdfAttachmentSpec spec);
+
+    /// <summary>Associates a file with a page: in the page's <c>/AF</c>.</summary>
+    /// <param name="page">The page.</param>
+    /// <param name="spec">The file; its <see cref="PdfAttachmentSpec.Key"/> is not read.</param>
+    /// <returns>
+    /// The attachment, as the document now lists it: at the first holder that names the page's <c>/AF</c>, for an array of
+    /// its own several name.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="spec"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="page"/> is not a page of the document.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The document is read-only, or the page is no page object of its own: repair the page tree first. Also, the edit
+    /// undone, when the page's <c>/AF</c> is an array a page names as its annotations, where no listing reads the file.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    PdfAttachment Add(PdfPageIndex page, PdfAttachmentSpec spec);
+
+    /// <summary>Associates a file with an annotation: in the annotation's <c>/AF</c>.</summary>
+    /// <param name="annotation">The annotation's object, which a page's <c>/Annots</c> lists.</param>
+    /// <param name="spec">The file; its <see cref="PdfAttachmentSpec.Key"/> is not read.</param>
+    /// <returns>
+    /// The attachment, as the document now lists it: at the first holder that names the annotation's <c>/AF</c>, for an
+    /// array of its own several name.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="spec"/> is null.</exception>
+    /// <exception cref="ArgumentException">No page's <c>/Annots</c> lists <paramref name="annotation"/>.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The document is read-only. Also, the edit undone, when the annotation's <c>/AF</c> is an array a page names as its
+    /// annotations, where no listing reads the file.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    PdfAttachment Add(Objects.PdfObjectId annotation, PdfAttachmentSpec spec);
+
+    /// <summary>
+    /// Puts another file in an attachment's place: under its key, at its place in an <c>/AF</c> array, or as its
+    /// <c>FileAttachment</c> annotation's file. The key stays the attachment's; <see cref="PdfAttachmentSpec.Key"/> and
+    /// <see cref="PdfAttachmentSpec.Collision"/> are not read.
+    /// </summary>
+    /// <param name="attachment">
+    /// The attachment, as this collection listed it: one of a listing made before an edit is found again by its level, its
+    /// owner, its key and its file specification — the same object, or, for one written directly, the same name and embedded
+    /// file in the same holder —, the one at the same index preferred where two are alike.
+    /// </param>
+    /// <param name="spec">The file put in its place.</param>
+    /// <returns>The attachment, as the document now lists it.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="attachment"/> or <paramref name="spec"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="attachment"/> was listed by another document, or the document no longer lists it.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">The document is read-only.</exception>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    PdfAttachment Replace(PdfAttachment attachment, PdfAttachmentSpec spec);
+
+    /// <summary>
+    /// Removes an attachment from where it is held: its key from the name tree and its file from the catalog's <c>/AF</c>, its
+    /// file from a page's or an annotation's <c>/AF</c>, or its <c>FileAttachment</c> annotation from its page.
+    /// </summary>
+    /// <param name="attachment">
+    /// The attachment, as this collection listed it: one of a listing made before an edit is found again by its level, its
+    /// owner, its key and its file specification — the same object, or, for one written directly, the same name and embedded
+    /// file in the same holder —, the one at the same index preferred where two are alike.
+    /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="attachment"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="attachment"/> was listed by another document, or the document no longer lists it.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">The document is read-only.</exception>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    void Remove(PdfAttachment attachment);
+}

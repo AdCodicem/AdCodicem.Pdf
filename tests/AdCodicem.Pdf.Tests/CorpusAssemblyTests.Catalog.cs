@@ -185,6 +185,51 @@ public partial class CorpusAssemblyTests
             "every tree of these parts' /Names has its merge");
     }
 
+    [Theory]
+    [InlineData("vendor/jasper-modular/openpdf-jasperreports-financial-statement.pdf", null, null, "PrintScaling=AppDefault")]
+    [InlineData("vendor/opf-format-corpus/indesign-cs-puppet-guild-event-flyer.pdf", null, null, "Direction=L2R")]
+    [InlineData("vendor/opf-format-corpus/pdfmaker9-word-distiller-embedded-quattro-pro-spreadsheet.pdf", "UseAttachments", "OneColumn", "")]
+    [InlineData("vendor/fr-licence-ouverte/libreoffice-cerfa-13983-form.pdf", null, "SinglePage", "DisplayDocTitle=True")]
+    [InlineData("vendor/eu-publications/pdflib-oj-exchange-rates-greek.pdf", "UseOutlines", null, "DisplayDocTitle=True")]
+    [InlineData("documents/invoice/word-invoice-fr.pdf", null, null, "DisplayDocTitle=True")]
+    [InlineData("documents/invoice/chromium-invoice-fr.pdf", null, null, "DisplayDocTitle=True")]
+    public void Viewer_preferences_are_read_as_written_and_a_case_file_s_set_over_them(string file, string? mode, string? layout, string preferences)
+    {
+        using var document = new PdfReader().Open(Corpus.PathOf(file));
+
+        // As pikepdf lists them.
+        (document.PageMode?.Value).Should().Be(mode);
+        (document.PageLayout?.Value).Should().Be(layout);
+        Given(document.ViewerPreferences).Should().Be(preferences);
+
+        // A case file opens on its bookmarks, its title shown (M06, *Viewer preferences and open action*).
+        var settings = new AssemblySettings
+        {
+            ViewerPreferences = new PdfViewerPreferences { DisplayDocTitle = true },
+            PageMode = PdfPageMode.UseOutlines,
+        };
+        var output = new MemoryStream();
+        PageAssemblyWriter.Write([new PageAssemblyWriter.Part(document, [0])], output, null, default, settings);
+        using var merged = new PdfReader().Open(output.ToArray());
+
+        merged.PageMode.Should().Be(PdfPageMode.UseOutlines);
+        (merged.PageLayout?.Value).Should().Be(layout);
+        merged.ViewerPreferences.Should().Be(document.ViewerPreferences with { DisplayDocTitle = true });
+
+        // Word writes the preferences as an object of their own, Chromium with a /Type: every key is kept.
+        var written = merged.Catalog!.GetDictionary(PdfName.Get("ViewerPreferences"))!;
+        if (document.Catalog!.GetDictionary(PdfName.Get("ViewerPreferences")) is { } source)
+        {
+            written.Keys.Should().Contain(source.Keys);
+        }
+    }
+
+    /// <summary>The preferences given, each <c>Name=value</c>, in the order the type declares them.</summary>
+    private static string Given(PdfViewerPreferences preferences) =>
+        string.Join(' ', typeof(PdfViewerPreferences).GetProperties()
+            .Where(property => property.GetMethod!.IsStatic is false && property.GetValue(preferences) is not null)
+            .Select(property => $"{property.Name}={property.GetValue(preferences)}"));
+
     /// <summary>The keys of a document's tree <paramref name="tree"/> of <c>/Names</c>, each a character per byte.</summary>
     private static List<string> KeysOf(PdfDocument document, PdfName tree) =>
         [.. NameTreeReader.Read(document, document.Catalog!.GetDictionary(PdfName.Names)!.GetRaw(tree)).Select(pair => System.Text.Encoding.Latin1.GetString(pair.Key.Bytes.Span))];

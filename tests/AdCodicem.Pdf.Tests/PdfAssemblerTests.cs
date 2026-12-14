@@ -54,6 +54,23 @@ public class PdfAssemblerTests
     }
 
     [Fact]
+    public void A_certified_part_is_written_only_where_the_save_options_allow_voiding_its_certification()
+    {
+        var certified = PdfAssemblyPart.FromFile(Corpus.PathOf("documents/signed/pyhanko-contract-certified-p2-annotated.pdf"));
+        var refusing = _assembler.Analyze([certified]);
+        var output = new MemoryStream();
+
+        FluentActions.Invoking(() => _assembler.Write(refusing, output)).Should().Throw<PdfSignatureInvalidationException>();
+        output.Length.Should().Be(0, "nothing is written");
+
+        var insisting = new PdfAssembler(new PdfAssemblyOptions { SaveOptions = new PdfSaveOptions { AllowInvalidatingSignatures = true } });
+        var report = insisting.Write(insisting.Analyze([certified]), output);
+
+        report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.CertificationVoided);
+        report.Entries.Should().Contain(entry => entry.Code == PdfOperationCode.SignatureNotCarried);
+    }
+
+    [Fact]
     public void The_same_parts_write_the_same_bytes()
     {
         using var first = new PdfReader().Open(Bytes(5, 'a'));

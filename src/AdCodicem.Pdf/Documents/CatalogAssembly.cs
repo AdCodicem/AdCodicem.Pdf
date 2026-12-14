@@ -25,6 +25,7 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
         return
         [
             new ExtensionsMerge(),
+            new AcroFormMerge(settings),
             layers,
             intents,
             new ViewerPreferencesMerge(),
@@ -32,8 +33,10 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
             new ThreadsMerge(),
             new PermsMerge(),
             new RequirementsMerge(),
+            new AttachmentsMerge(),
             new MetadataMerge(intents, layers),
             new NamesMerge(),
+            new SignatureMaterialMerge(),
             new RemainingKeysMerge(),
         ];
     }

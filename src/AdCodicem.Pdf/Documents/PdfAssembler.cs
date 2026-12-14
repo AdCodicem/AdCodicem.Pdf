@@ -167,7 +167,7 @@ public sealed class PdfAssembler : IPdfAssembler
 
             try
             {
-                return PageAssemblyWriter.Write(parts, output, Options.SaveOptions, new OperationMonitor(progress, cancellationToken)).Report;
+                return PageAssemblyWriter.Write(parts, output, Options.SaveOptions, new OperationMonitor(progress, cancellationToken), AssemblySettings.For(Options.SaveOptions)).Report;
             }
             catch (ArgumentException exception) when (exception.ParamName == "indexes")
             {

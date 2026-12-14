@@ -263,6 +263,13 @@ anchor or any cryptography:
   test-side model give the library's answer either way — null where a disagreement says the signature closes no revision
   or leaves nothing to compare.
 
+**Attachments (M06).** `attachments` lists the files a document carries as pikepdf lists them, at every level: a file's
+key in the `/EmbeddedFiles` name tree, or, for a file held elsewhere — the catalog's or a page's `/AF`, a `FileAttachment`
+annotation, an annotation's `/AF` —, its file name, `/UF` over `/F`; each name once. Left out, the document carries none:
+the unit suite's `CorpusAttachmentTests` holds every committed document to it, and the integration suite holds each file's
+level, key, name, MIME type, relationship and bytes to pikepdf's `attachments` command and to `pdfdetach`
+(`AttachmentRefereeTests`, `AttachmentDetachRefereeTests`).
+
 **The signed variants (M04)** live under `documents/signed/`, each a recorded transformation of `build_corpus.py` that its
 `derivedFrom` names: the signed twin of our contract, approved; certifications followed by changes — at P=2 a field
 filled and a countersignature, at P=1 a security store and a document time stamp, a comment under P=2 and under P=3, a
@@ -300,6 +307,16 @@ pikepdf still counts — left out where it counts none, the page tree's root los
 `requiredDiagnostics`, `indexRebuilt` and `findings` are what the damage left in the bytes, written beside the source
 where they differ from the invoice's, and pyHanko's verdicts are recorded like any other entry's.
 `build_corpus.py --damaged` rebuilds them, from the committed originals alone, byte for byte.
+
+**Form fields and the fillings of one form (M06).** `formFields` is the fully qualified name of every field qpdf's form
+helper lists through pikepdf — each field that has a widget —, once each, in its order: `build_corpus.py` records it on
+every committed entry (`--committed-only`), every fetched remote one (`--remote`) and every document it builds, opened with
+the entry's password, and leaves it out where qpdf lists no field or cannot open the file. `CorpusFormTests` holds the names
+the merge of forms gives to it, an encrypted document's waiting for M16. The two fillings of ReportLab's subscription form,
+`pyhanko-subscription-form-filled-dupont.pdf` and `-martin.pdf`, are that form with different, fictitious values in every
+field, each written as a viewer fills it — the value, a new appearance, the check box's state — in one incremental save by
+pyHanko, whose clock and random draws are fixed; `build_corpus.py --forms` rebuilds them from the committed form, byte for
+byte, and records the fields of every committed document, hearing no other verdict again.
 
 `derivedFrom` names, for each variant `build_corpus.py` derives, the source document — an entry of the manifest — and
 the function of the script that makes it (`damage_truncate`, `derive_linearized`), where a producer string once said
