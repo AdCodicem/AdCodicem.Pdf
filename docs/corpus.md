@@ -357,6 +357,7 @@ set, as in CI, a referee that cannot start fails it.
 | `RefereeContainer` | qpdf; poppler's `pdfinfo`, `pdftotext`, `pdffonts` and `pdfsig` (NSS, an empty database, `-nocert`); MuPDF's `mutool` | Alpine 3.21's packages, a stable branch | `PopplerReferee`, `PdfsigReferee`, `MutoolReferee`, and `RunAsync` for qpdf |
 | `PythonRefereeContainer` | pikepdf, pyHanko | `Referees/requirements.txt`: every package at an exact version, built wheels only, over Alpine 3.21's Python | `PikepdfReferee`, `PyHankoReferee` |
 | `VeraPdfContainer` | veraPDF | The consortium's `verapdf/cli` image, by tag and digest | `VeraPdfReferee` |
+| `PdfJsRefereeContainer` | pdf.js (`pdfjs-dist` under Node) | `Referees/pdfjs/package.json` at an exact version and its lock, `npm ci` without scripts or the optional canvas binding, over Alpine 3.21's Node | `PdfJsReferee` |
 
 Each helper returns a typed answer: pikepdf's graph isomorphism between two documents — walked from the trailer's
 `/Root`, `/Info` and `/Encrypt`, streams compared by their stored bytes without `/Length`, with what qpdf repaired in
@@ -364,7 +365,9 @@ each to read it, since a file whose offsets are wrong is rebuilt into the same g
 extension level, the XMP properties and an object's value; pyHanko's coverage of each signature; `pdfsig`'s verdict and
 signed ranges; the version `mutool info` and `pdfinfo` read; `pdfinfo`'s page count and `pdftotext`'s text, each with
 what poppler or MuPDF printed on standard error about the file to give it (`RefereeAnswer`), since both answer on a file
-whose table they rebuilt with exit code 0; veraPDF's verdict on the PDF/A claim. Their answers on the committed
+whose table they rebuilt with exit code 0; veraPDF's verdict on the PDF/A claim; what pdf.js shows a viewer's user —
+the default visibility and tree of the layers, the page labels —, one JSON line per document for a whole list at once,
+since starting Node costs more than reading a small file. Their answers on the committed
 originals M03's round trips start from are pinned by `PikepdfRefereeTests`, `PyHankoRefereeTests`,
 `PdfsigRefereeTests`, `MutoolRefereeTests`, `PopplerRefereeTests` and `VeraPdfRefereeTests`, so that a slice comparing its output with its input compares against a known baseline; the
 isomorphism is itself held to qpdf's own rewrite of each document, and to small files that differ where it must look.

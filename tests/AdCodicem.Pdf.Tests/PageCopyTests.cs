@@ -278,10 +278,10 @@ public class PageCopyTests
     }
 
     [Fact]
-    public void Every_key_of_the_catalog_but_its_pages_is_reported_dropped()
+    public void Every_key_of_the_catalog_no_merge_carries_is_reported_dropped()
     {
         using var document = Open(
-            "<< /Type /Catalog /Pages 2 0 R /Outlines 4 0 R /PageMode /UseOutlines >>",
+            "<< /Type /Catalog /Pages 2 0 R /Outlines 4 0 R /Lang (fr) /PageMode /UseOutlines >>",
             "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>",
             "<< /Type /Page /Parent 2 0 R >>",
             "<< /Type /Outlines /Count 0 >>");
@@ -292,7 +292,7 @@ public class PageCopyTests
 
         result.Report.Count(PdfOperationCode.CatalogEntryDropped).Should().Be(2);
         result.Report.Entries.Should().OnlyContain(entry => entry.Part == null);
-        extracted.Catalog!.Count.Should().Be(2, "the catalog names its type and its pages");
+        extracted.Catalog!.Count.Should().Be(3, "the catalog names its type, its pages and the base's page mode");
     }
 
     [Fact]
@@ -654,6 +654,101 @@ public class PageCopyTests
         using var extracted = Extract(document, 0, 1);
 
         ProfileId(extracted, 0).Should().NotBe(ProfileId(extracted, 1), "the first is not decoded to be keyed");
+    }
+
+    [Fact]
+    public void A_profile_at_the_bound_is_decoded_to_be_keyed()
+    {
+        var profile = new byte[StructuralKeys.MaxProfileLength];
+        var builder = Builder(
+            Catalog,
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R /Resources << /ColorSpace << /C [/ICCBased 5 0 R] >> >> >>",
+            "<< /Type /Page /Parent 2 0 R /Resources << /ColorSpace << /C [/ICCBased 6 0 R] >> >> >>");
+        builder.Stream(5, "/N 3", profile);
+        builder.Stream(6, "/N 3 /Filter /FlateDecode", Deflate(profile));
+        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
+
+        using var extracted = Extract(document, 0, 1);
+
+        ProfileId(extracted, 0).Should().Be(ProfileId(extracted, 1), "a profile of the bound's length is decoded");
+    }
+
+    [Fact]
+    public void A_profile_whose_decoding_a_guard_stops_is_keyed_as_encoded()
+    {
+        var profile = Encoding.ASCII.GetBytes(new string('p', 200));
+        var builder = Builder(
+            Catalog,
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R /Resources << /ColorSpace << /C [/ICCBased 5 0 R] >> >> >>",
+            "<< /Type /Page /Parent 2 0 R /Resources << /ColorSpace << /C [/ICCBased 6 0 R] >> >> >>");
+        builder.Stream(5, "/N 3 /Filter /FlateDecode", Deflate(profile));
+        builder.Stream(6, "/N 3 /Filter [/FlateDecode]", Deflate(profile));
+        var options = new PdfReaderOptions { ThrowOnLimit = true, Limits = new PdfReaderLimits { MaxDecodedStreamLength = 100 } };
+        using var document = new PdfReader(options).Open(builder.BuildClassic(rootNumber: 1));
+
+        using var extracted = Extract(document, 0, 1);
+
+        ProfileId(extracted, 0).Should().NotBe(ProfileId(extracted, 1), "neither is decoded whole, and they are written apart");
+    }
+
+    [Fact]
+    public void A_profile_a_bound_cuts_short_is_keyed_as_encoded()
+    {
+        var profile = Encoding.ASCII.GetBytes(new string('p', 200));
+        var builder = Builder(
+            Catalog,
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R /Resources << /ColorSpace << /C [/ICCBased 5 0 R] >> >> >>",
+            "<< /Type /Page /Parent 2 0 R /Resources << /ColorSpace << /C [/ICCBased 6 0 R] >> >> >>");
+        builder.Stream(5, "/N 3 /Filter /FlateDecode", Deflate(profile));
+        builder.Stream(6, "/N 3 /Filter [/FlateDecode]", Deflate(profile));
+        var options = new PdfReaderOptions { Limits = new PdfReaderLimits { MaxDecodedStreamLength = 100 } };
+        using var document = new PdfReader(options).Open(builder.BuildClassic(rootNumber: 1));
+
+        using var extracted = Extract(document, 0, 1);
+
+        ProfileId(extracted, 0).Should().NotBe(ProfileId(extracted, 1), "what a bound cut short is not a profile's bytes");
+    }
+
+    [Fact]
+    public void A_profile_whose_filters_a_bound_stops_is_keyed_as_encoded()
+    {
+        // Two Flate filters and a bound of one: the first decodes, the second is left, and what comes back is the data
+        // the second filter would decode — which the second page's profile holds as its own, unfiltered.
+        var once = Deflate(Encoding.ASCII.GetBytes(new string('p', 200)));
+        var builder = Builder(
+            Catalog,
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R /Resources << /ColorSpace << /C [/ICCBased 5 0 R] >> >> >>",
+            "<< /Type /Page /Parent 2 0 R /Resources << /ColorSpace << /C [/ICCBased 6 0 R] >> >> >>");
+        builder.Stream(5, "/N 3 /Filter [/FlateDecode /FlateDecode]", Deflate(once));
+        builder.Stream(6, "/N 3", once);
+        var options = new PdfReaderOptions { Limits = new PdfReaderLimits { MaxFilterChainLength = 1 } };
+        using var document = new PdfReader(options).Open(builder.BuildClassic(rootNumber: 1));
+
+        using var extracted = Extract(document, 0, 1);
+
+        ProfileId(extracted, 0).Should().NotBe(ProfileId(extracted, 1), "data a filter was left to decode is not a profile's bytes");
+    }
+
+    [Fact]
+    public void A_profile_under_a_filter_the_reader_does_not_decode_is_keyed_as_encoded()
+    {
+        var profile = Encoding.ASCII.GetBytes(new string('p', 200));
+        var builder = Builder(
+            Catalog,
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R /Resources << /ColorSpace << /C [/ICCBased 5 0 R] >> >> >>",
+            "<< /Type /Page /Parent 2 0 R /Resources << /ColorSpace << /C [/ICCBased 6 0 R] >> >> >>");
+        builder.Stream(5, "/N 3 /Filter /Unknown", profile);
+        builder.Stream(6, "/N 3", profile);
+        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
+
+        using var extracted = Extract(document, 0, 1);
+
+        ProfileId(extracted, 0).Should().NotBe(ProfileId(extracted, 1), "data left encoded is not a profile's bytes");
     }
 
     [Fact]

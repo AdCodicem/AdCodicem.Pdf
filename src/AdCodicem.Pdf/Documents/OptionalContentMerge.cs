@@ -1,0 +1,357 @@
+using AdCodicem.Pdf.Objects;
+
+namespace AdCodicem.Pdf.Documents;
+
+/// <summary>
+/// Merges the parts' optional content (<c>/OCProperties</c>; M06, *Catalog structures*): every layer kept as itself, with
+/// the visibility its part gave it.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Groups.</b> The groups (<c>/OCGs</c>) and membership dictionaries are unioned, never shared: two groups of two parts
+/// under one <c>/Name</c> are two layers (<see cref="PdfObjectCopier.Shareable"/>). A group the page content names and the
+/// one <c>/OCGs</c> lists are the same object of the output, the part's copier mapping both.
+/// </para>
+/// <para>
+/// <b>The default configuration.</b> In <c>/D</c>, <c>/ON</c>, <c>/OFF</c> and <c>/Locked</c> are unioned; a part whose
+/// configuration starts its groups off (<c>/BaseState /OFF</c>) gives <c>/OFF</c> every group it lists but does not turn
+/// on, since the output's starts them on. <c>/Order</c> keeps each part's tree: under the part's title where it has one and
+/// the output has several parts, its items at the top level otherwise. <c>/RBGroups</c> are concatenated; <c>/AS</c> is
+/// merged by event and category, the groups of one usage application unioned; <c>/Intent</c> is the union of the parts'.
+/// <c>/Name</c>, <c>/Creator</c> and <c>/ListMode</c> are the base's.
+/// </para>
+/// <para>
+/// <b>Other configurations.</b> <c>/Configs</c> are concatenated, each as its part wrote it.
+/// </para>
+/// </remarks>
+internal sealed class OptionalContentMerge : CatalogMerge
+{
+    private static readonly PdfName OCProperties = PdfName.Get("OCProperties");
+    private static readonly PdfName OCGs = PdfName.Get("OCGs");
+    private static readonly PdfName D = PdfName.Get("D");
+    private static readonly PdfName On = PdfName.Get("ON");
+    private static readonly PdfName Off = PdfName.Get("OFF");
+    private static readonly PdfName Locked = PdfName.Get("Locked");
+    private static readonly PdfName Order = PdfName.Get("Order");
+    private static readonly PdfName RBGroups = PdfName.Get("RBGroups");
+    private static readonly PdfName AS = PdfName.Get("AS");
+    private static readonly PdfName Intent = PdfName.Get("Intent");
+    private static readonly PdfName BaseState = PdfName.Get("BaseState");
+    private static readonly PdfName Configs = PdfName.Get("Configs");
+    private static readonly PdfName Event = PdfName.Get("Event");
+    private static readonly PdfName Category = PdfName.Get("Category");
+    private static readonly PdfName View = PdfName.Get("View");
+    private static readonly PdfName All = PdfName.Get("All");
+
+    /// <summary>The keys of <c>/D</c> taken from the base alone.</summary>
+    private static readonly PdfName[] BaseKeys = [PdfName.Get("Name"), PdfName.Get("Creator"), PdfName.Get("ListMode")];
+
+    private readonly References _groups = new();
+    private readonly References _on = new();
+    private readonly References _off = new();
+    private readonly References _locked = new();
+    private readonly PdfArray _order = new();
+    private readonly PdfArray _radioButtons = new();
+    private readonly PdfArray _configs = new();
+    private readonly List<PdfName> _intents = [];
+
+    /// <summary>The usage applications, in the order met, and the place of each event and category among them.</summary>
+    private readonly List<(PdfDictionary Application, References Groups)> _usage = [];
+    private readonly Dictionary<string, int> _usageIndex = new(StringComparer.Ordinal);
+
+    private readonly PdfDictionary _base = new();
+    private bool _seen;
+
+    /// <inheritdoc/>
+    public override bool Owns(PdfName key) => key == OCProperties;
+
+    /// <inheritdoc/>
+    public override void Collect(in CatalogPart part, CatalogOutput output)
+    {
+        if (part.Source.Catalog.GetDictionary(OCProperties) is not { } properties)
+        {
+            return;
+        }
+
+        _seen = true;
+        var copier = part.Copier;
+        var buffer = part.Buffer;
+        var groups = new References();
+        Add(groups, copier.Carry(properties.GetRaw(OCGs) ?? new PdfArray(0), buffer));
+        _groups.AddRange(groups);
+
+        if (properties.GetDictionary(D) is { } configuration)
+        {
+            var on = new References();
+            Add(on, copier.Carry(configuration.GetRaw(On) ?? new PdfArray(0), buffer));
+            _on.AddRange(on);
+            Add(_off, copier.Carry(configuration.GetRaw(Off) ?? new PdfArray(0), buffer));
+            Add(_locked, copier.Carry(configuration.GetRaw(Locked) ?? new PdfArray(0), buffer));
+
+            if (configuration.GetName(BaseState) == Off)
+            {
+                foreach (var group in groups)
+                {
+                    if (!on.Contains(group))
+                    {
+                        _off.Add(group);
+                    }
+                }
+            }
+
+            AddOrder(part.Source, output, copier.Carry(configuration.GetRaw(Order) ?? new PdfArray(0), buffer));
+            AddArrays(_radioButtons, copier.Carry(configuration.GetRaw(RBGroups) ?? new PdfArray(0), buffer));
+            AddUsage(copier.Carry(configuration.GetRaw(AS) ?? new PdfArray(0), buffer));
+            AddIntents(configuration.Get(Intent));
+
+            if (part.Source.IsBase)
+            {
+                foreach (var key in BaseKeys)
+                {
+                    if (configuration.GetRaw(key) is { } value)
+                    {
+                        _base.Set(key, copier.Carry(value, buffer));
+                    }
+                }
+            }
+        }
+        else
+        {
+            AddIntents(null);
+        }
+
+        if (properties.GetArray(Configs) is { } configurations)
+        {
+            AddArrays(_configs, copier.Carry(configurations, buffer), flatten: false);
+        }
+    }
+
+    /// <inheritdoc/>
+    public override void Write(CatalogOutput output)
+    {
+        if (!_seen)
+        {
+            return;
+        }
+
+        var configuration = new PdfDictionary();
+
+        foreach (var (key, value) in _base)
+        {
+            configuration.Set(key, value);
+        }
+
+        Set(configuration, On, _on.ToArray());
+        Set(configuration, Off, _off.ToArray());
+        Set(configuration, Locked, _locked.ToArray());
+        Set(configuration, Order, _order);
+        Set(configuration, RBGroups, _radioButtons);
+
+        if (_usage.Count > 0)
+        {
+            var usage = new PdfArray(_usage.Count);
+
+            foreach (var (application, groups) in _usage)
+            {
+                application.Set(OCGs, groups.ToArray());
+                usage.Add(application);
+            }
+
+            configuration.Set(AS, usage);
+        }
+
+        if (_intents.Contains(All))
+        {
+            configuration.Set(Intent, All);
+        }
+        else if (_intents.Count > 1)
+        {
+            configuration.Set(Intent, new PdfArray(_intents));
+        }
+        else if (_intents.Count == 1 && _intents[0] != View)
+        {
+            configuration.Set(Intent, _intents[0]);
+        }
+
+        var properties = new PdfDictionary(3);
+        properties.Set(OCGs, _groups.ToArray());
+        properties.Set(D, configuration);
+        Set(properties, Configs, _configs);
+        output.Catalog.Set(OCProperties, properties);
+    }
+
+    /// <summary>Adds the references an array carried holds, a group named twice once.</summary>
+    private static void Add(References into, PdfObject carried)
+    {
+        if (carried is not PdfArray array)
+        {
+            return;
+        }
+
+        foreach (var item in array)
+        {
+            if (item is PdfReference reference)
+            {
+                into.Add(reference);
+            }
+        }
+    }
+
+    /// <summary>Adds each element of an array carried: each array it holds where <paramref name="flatten"/>, else each element.</summary>
+    private static void AddArrays(PdfArray into, PdfObject carried, bool flatten = true)
+    {
+        if (carried is not PdfArray array)
+        {
+            return;
+        }
+
+        foreach (var item in array)
+        {
+            if (!flatten || item is PdfArray)
+            {
+                into.Add(item);
+            }
+        }
+    }
+
+    /// <summary>Adds a part's <c>/Order</c>: under its title where the output has several parts and it has one.</summary>
+    private void AddOrder(in CatalogSource part, CatalogOutput output, PdfObject carried)
+    {
+        if (carried is not PdfArray { Count: > 0 } order)
+        {
+            return;
+        }
+
+        if (part.Reported is not null && part.Title is { Length: > 0 } title)
+        {
+            var labeled = new PdfArray(order.Count + 1);
+            labeled.Add(PdfString.FromText(title));
+
+            foreach (var item in order)
+            {
+                labeled.Add(item);
+            }
+
+            _order.Add(labeled);
+            return;
+        }
+
+        foreach (var item in order)
+        {
+            _order.Add(item);
+        }
+    }
+
+    /// <summary>Merges a part's usage applications into those met, by event and category.</summary>
+    private void AddUsage(PdfObject carried)
+    {
+        if (carried is not PdfArray applications)
+        {
+            return;
+        }
+
+        foreach (var item in applications)
+        {
+            if (item is not PdfDictionary application || application.GetName(Event) is not { } @event)
+            {
+                continue;
+            }
+
+            var key = @event.Value;
+
+            if (application.GetRaw(Category) is PdfArray categories)
+            {
+                foreach (var category in categories)
+                {
+                    key += category is PdfName name ? " " + name.Value : " ?";
+                }
+            }
+
+            var groups = new References();
+            Add(groups, application.GetRaw(OCGs) ?? new PdfArray(0));
+
+            if (_usageIndex.TryGetValue(key, out var index))
+            {
+                _usage[index].Groups.AddRange(groups);
+            }
+            else
+            {
+                _usageIndex.Add(key, _usage.Count);
+                _usage.Add((application, groups));
+            }
+        }
+    }
+
+    /// <summary>Adds the intents of a part's default configuration: <c>/View</c> where it names none.</summary>
+    private void AddIntents(PdfObject? intent)
+    {
+        switch (intent)
+        {
+            case PdfName name:
+                AddIntent(name);
+                break;
+            case PdfArray names:
+                foreach (var item in names)
+                {
+                    if (item.Resolve() is PdfName named)
+                    {
+                        AddIntent(named);
+                    }
+                }
+
+                break;
+            default:
+                AddIntent(View);
+                break;
+        }
+    }
+
+    private void AddIntent(PdfName name)
+    {
+        if (!_intents.Contains(name))
+        {
+            _intents.Add(name);
+        }
+    }
+
+    private static void Set(PdfDictionary dictionary, PdfName key, PdfArray value)
+    {
+        if (value.Count > 0)
+        {
+            dictionary.Set(key, value);
+        }
+    }
+
+    /// <summary>References to objects of the output, in the order met, each once.</summary>
+    private sealed class References : IEnumerable<PdfReference>
+    {
+        private readonly List<PdfReference> _references = [];
+        private readonly HashSet<PdfObjectId> _ids = [];
+
+        public void Add(PdfReference reference)
+        {
+            if (_ids.Add(reference.Id))
+            {
+                _references.Add(reference);
+            }
+        }
+
+        public void AddRange(References references)
+        {
+            foreach (var reference in references._references)
+            {
+                Add(reference);
+            }
+        }
+
+        public bool Contains(PdfReference reference) => _ids.Contains(reference.Id);
+
+        public PdfArray ToArray() => new(_references);
+
+        public List<PdfReference>.Enumerator GetEnumerator() => _references.GetEnumerator();
+
+        IEnumerator<PdfReference> IEnumerable<PdfReference>.GetEnumerator() => GetEnumerator();
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+}

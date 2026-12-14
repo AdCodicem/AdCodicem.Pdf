@@ -49,8 +49,17 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   - **Slices 4 to 10** run side by side since 2026-12-13, each in its own thread, over one structure agreed between them
     ([#886]): `CatalogAssembly` builds the output's catalog from `CatalogMerge`s, one per family of keys of the table —
     every part analyzed before a page is copied, readied and collected around the copy of its pages, the catalog written
-    last —, and `PdfObjectCopier.Carry` gives a part's value as the output holds it. No merge is in the table yet: every
-    key but `/Pages` is still dropped and reported, a `/Names` dictionary key by key.
+    last —, and `PdfObjectCopier.Carry` gives a part's value as the output holds it. A key no merge carries is dropped
+    and reported, a `/Names` dictionary key by key.
+  - **Slice 7, the rest of the catalog** ([#886]), in progress. Merged into the table: layers (groups unioned and never
+    shared, `/D`'s `ON`, `OFF` and `Locked` unioned with `/BaseState /OFF` turned into `OFF`, each part's `/Order` under
+    its title, `/RBGroups`, `/AS` by event and category, `/Configs`), output intents (one per subtype, profiles compared
+    on their decoded bytes, `assembly.output-intent-conflict`), `/Extensions` (highest level per prefix), `/Perms` (usage
+    rights removed, `assembly.usage-rights-removed`; DocMDP left to slice 10), the base's `/AA`
+    (`assembly.document-action-dropped` for the others), viewer preferences, page mode and layout, `/Requirements`, and
+    every key no row names from the base. pdf.js joins the referees (`PdfJsRefereeContainer`, pinned with its lock), and
+    holds the layers' visibility; qpdf's JSON holds the extensions. Left for the slice: the conformance-claim rule with
+    veraPDF, `/URI`, `/Threads`, the `/Names` trees no other slice owns, typed viewer preferences.
   - **Slice 12, the command-line tool** ([#891]), in progress. Merged ([#894]): `AdCodicem.Pdf.Tool` installs `adpdf`
     with `info`, `validate` and `repair`, `--json` against the published schemas `adpdf-info-1.json` and
     `adpdf-repair-1.json`, and the exit-code table, 7 added for an output not written. Its own argument parser, measured:

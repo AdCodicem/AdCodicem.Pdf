@@ -1,0 +1,561 @@
+using System.IO.Compression;
+using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Objects;
+
+namespace AdCodicem.Pdf.Tests;
+
+/// <summary>
+/// M06's seventh slice, row by row of the catalog table: extensions, layers, output intents, permissions, document actions,
+/// viewer preferences, requirements and every remaining key are carried, merged or dropped exactly as written, each drop
+/// with its report entry.
+/// </summary>
+public class CatalogMergeTests
+{
+    private const string Tree = "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>";
+    private const string Page = "<< /Type /Page /Parent 2 0 R >>";
+
+    private static readonly PdfName OCProperties = PdfName.Get("OCProperties");
+    private static readonly PdfName OCGs = PdfName.Get("OCGs");
+    private static readonly PdfName D = PdfName.Get("D");
+
+    [Fact]
+    public void Extensions_are_unioned_by_prefix_at_the_highest_level()
+    {
+        using var first = Document("/Extensions << /ADBE << /BaseVersion /1.7 /ExtensionLevel 3 >> >>");
+        using var second = Document("/Extensions << /ADBE << /BaseVersion /1.7 /ExtensionLevel 8 /URL 4 0 R >> /XYZ << /BaseVersion /1.6 /ExtensionLevel 1 >> >>", "(https://example.org)");
+
+        var (result, merged) = Merge(first, second);
+
+        using (merged)
+        {
+            var extensions = merged.Catalog!.GetDictionary(PdfName.Get("Extensions"))!;
+            var adobe = extensions.GetDictionary(PdfName.Get("ADBE"))!;
+            adobe.GetInteger(PdfName.Get("ExtensionLevel")).Should().Be(8);
+            adobe.GetText(PdfName.Get("URL")).Should().Be("https://example.org", "a reference the extension holds is carried");
+            extensions.GetDictionary(PdfName.Get("XYZ"))!.GetInteger(PdfName.Get("ExtensionLevel")).Should().Be(1);
+        }
+
+        result.Report.Entries.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Extensions_named_in_the_array_form_keep_every_level()
+    {
+        using var first = Document("/Extensions << /ISO_ [<< /BaseVersion /2.0 /ExtensionLevel 32001 >>] >>");
+        using var second = Document("/Extensions << /ISO_ << /BaseVersion /2.0 /ExtensionLevel 32002 >> >>");
+
+        var (_, merged) = Merge(first, second);
+
+        using (merged)
+        {
+            var levels = merged.Catalog!.GetDictionary(PdfName.Get("Extensions"))!.GetArray(PdfName.Get("ISO_"))!;
+            levels.Select(level => ((PdfDictionary)level).GetInteger(PdfName.Get("ExtensionLevel"))).Should().Equal(32001L, 32002L);
+            merged.Version.Should().Be(PdfVersion.Pdf20);
+        }
+    }
+
+    [Fact]
+    public void Layers_named_alike_in_two_parts_stay_two_layers_with_their_visibility()
+    {
+        using var first = Layered("/D << /OFF [4 0 R] /Order [4 0 R] /Name (First) >>");
+        using var second = Layered("/D << /Order [4 0 R] /Name (Second) >>");
+
+        var (result, merged) = Merge(first, second);
+
+        using (merged)
+        {
+            var properties = merged.Catalog!.GetDictionary(OCProperties)!;
+            var groups = properties.GetArray(OCGs)!;
+            groups.Count.Should().Be(2, "two layers named alike are two layers");
+            var firstGroup = ((PdfReference)groups[0]).Id;
+            var secondGroup = ((PdfReference)groups[1]).Id;
+            firstGroup.Should().NotBe(secondGroup);
+            LayerOfPage(merged, 0).Should().Be(firstGroup, "the content names the group the catalog lists");
+            LayerOfPage(merged, 1).Should().Be(secondGroup);
+
+            var configuration = properties.GetDictionary(D)!;
+            Ids(configuration.GetArray(PdfName.Get("OFF"))).Should().Equal(firstGroup);
+            Ids(configuration.GetArray(PdfName.Get("Order"))).Should().Equal(firstGroup, secondGroup);
+            configuration.GetText(PdfName.Get("Name")).Should().Be("First", "the name is the base's");
+        }
+
+        result.Report.Entries.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_group_a_part_lists_twice_is_listed_once()
+    {
+        using var first = Layered("/D << >>");
+        using var second = Document(
+            "/OCProperties << /OCGs [4 0 R 4 0 R] /D << /OFF [4 0 R 4 0 R] >> >>",
+            "<< /Type /OCG /Name (Twice) >>");
+
+        var (_, merged) = Merge(first, second);
+
+        using (merged)
+        {
+            var properties = merged.Catalog!.GetDictionary(OCProperties)!;
+            var groups = Ids(properties.GetArray(OCGs));
+            groups.Should().HaveCount(2).And.OnlyHaveUniqueItems();
+            Ids(properties.GetDictionary(D)!.GetArray(PdfName.Get("OFF"))).Should().Equal(groups[1]);
+        }
+    }
+
+    [Fact]
+    public void A_part_whose_groups_start_off_keeps_them_off_but_those_it_turns_on()
+    {
+        using var first = Layered("/D << >>");
+        using var second = Document(
+            "/OCProperties << /OCGs [4 0 R 5 0 R] /D << /BaseState /OFF /ON [5 0 R] /Locked [5 0 R] /Intent [/View /Design] >> >>",
+            "<< /Type /OCG /Name (Off) >>",
+            "<< /Type /OCG /Name (On) >>");
+
+        var (_, merged) = Merge(first, second);
+
+        using (merged)
+        {
+            var properties = merged.Catalog!.GetDictionary(OCProperties)!;
+            var groups = Ids(properties.GetArray(OCGs));
+            var configuration = properties.GetDictionary(D)!;
+            configuration.ContainsKey(PdfName.Get("BaseState")).Should().BeFalse("the output starts its groups on");
+            Ids(configuration.GetArray(PdfName.Get("OFF"))).Should().Equal(groups[1]);
+            Ids(configuration.GetArray(PdfName.Get("ON"))).Should().Equal(groups[2]);
+            Ids(configuration.GetArray(PdfName.Get("Locked"))).Should().Equal(groups[2]);
+            configuration.GetArray(PdfName.Get("Intent"))!.Select(name => ((PdfName)name).Value).Should().Equal("View", "Design");
+        }
+    }
+
+    [Fact]
+    public void Each_part_s_layer_tree_is_grouped_under_its_title()
+    {
+        using var first = Layered("/D << /Order [4 0 R] >>");
+        using var second = Layered("/D << /Order [4 0 R] >>");
+        using var third = Layered("/D << /Order [4 0 R] >>");
+
+        var (_, merged) = MergeParts([new(first, [0], "Contract"), new(second, [0], "Appendix"), new(third, [0])]);
+
+        using (merged)
+        {
+            var properties = merged.Catalog!.GetDictionary(OCProperties)!;
+            var groups = Ids(properties.GetArray(OCGs));
+            var order = properties.GetDictionary(D)!.GetArray(PdfName.Get("Order"))!;
+            order.Count.Should().Be(3);
+            ((PdfArray)order[0])[0].Should().BeOfType<PdfString>().Which.ToText().Should().Be("Contract");
+            ((PdfReference)((PdfArray)order[0])[1]).Id.Should().Be(groups[0]);
+            ((PdfArray)order[1])[0].Should().BeOfType<PdfString>().Which.ToText().Should().Be("Appendix");
+            ((PdfReference)order[2]).Id.Should().Be(groups[2], "a part with no title gives its items at the top level");
+        }
+    }
+
+    [Fact]
+    public void A_single_part_keeps_its_layer_tree_as_it_is_whatever_its_title()
+    {
+        using var document = Layered("/D << /Order [4 0 R] >>");
+
+        var (_, merged) = MergeParts([new(document, [0], "Alone")]);
+
+        using (merged)
+        {
+            var order = merged.Catalog!.GetDictionary(OCProperties)!.GetDictionary(D)!.GetArray(PdfName.Get("Order"))!;
+            order.Count.Should().Be(1);
+            order[0].Should().BeOfType<PdfReference>();
+        }
+    }
+
+    [Fact]
+    public void Radio_button_groups_usage_and_configurations_are_merged()
+    {
+        using var first = Document(
+            "/OCProperties << /OCGs [4 0 R] /D << /RBGroups [[4 0 R]] /AS [<< /Event /View /Category [/Zoom] /OCGs [4 0 R] >> 7] /Intent /All >>"
+            + " /Configs [<< /Name (Print) >>] >>",
+            "<< /Type /OCG /Name (A) >>");
+        using var second = Document(
+            "/OCProperties << /OCGs [4 0 R] /D << /RBGroups [[4 0 R] /Bad] /AS [<< /Event /View /Category [/Zoom] /OCGs [4 0 R] >> << /Event /Print /Category [/Print] /OCGs [4 0 R] >> << /OCGs [4 0 R] >>] >>"
+            + " /Configs [<< /Name (Other) >>] >>",
+            "<< /Type /OCG /Name (B) >>");
+
+        var (_, merged) = Merge(first, second);
+
+        using (merged)
+        {
+            var properties = merged.Catalog!.GetDictionary(OCProperties)!;
+            var groups = Ids(properties.GetArray(OCGs));
+            var configuration = properties.GetDictionary(D)!;
+            configuration.GetArray(PdfName.Get("RBGroups"))!.Count.Should().Be(2, "only arrays are radio-button groups");
+
+            var usage = configuration.GetArray(PdfName.Get("AS"))!;
+            usage.Count.Should().Be(2, "the two parts' viewing by zoom is one application");
+            Ids(((PdfDictionary)usage[0]).GetArray(OCGs)).Should().Equal(groups[0], groups[1]);
+            Ids(((PdfDictionary)usage[1]).GetArray(OCGs)).Should().Equal(groups[1]);
+
+            configuration.GetName(PdfName.Get("Intent"))!.Value.Should().Be("All");
+            properties.GetArray(PdfName.Get("Configs"))!.Count.Should().Be(2);
+        }
+    }
+
+    [Fact]
+    public void A_part_without_a_default_configuration_still_gives_the_output_one()
+    {
+        using var document = Document("/OCProperties << /OCGs [4 0 R 9 0 R] >>", "<< /Type /OCG /Name (A) >>");
+
+        var (_, merged) = Merge(document);
+
+        using (merged)
+        {
+            var properties = merged.Catalog!.GetDictionary(OCProperties)!;
+            properties.GetArray(OCGs)!.Count.Should().Be(1, "a group the file lacks is nothing");
+            properties.GetDictionary(D)!.Count.Should().Be(0, "every group starts on, viewed");
+        }
+    }
+
+    [Fact]
+    public void A_document_with_no_layers_gives_the_output_none()
+    {
+        using var document = Document(string.Empty);
+
+        var (_, merged) = Merge(document);
+
+        using (merged)
+        {
+            merged.Catalog!.ContainsKey(OCProperties).Should().BeFalse();
+        }
+    }
+
+    [Fact]
+    public void An_output_intent_whose_profile_is_equal_once_decoded_is_written_once()
+    {
+        var profile = "profile bytes, the same in both"u8.ToArray();
+        using var first = Intents("[4 0 R]", Intent("GTS_PDFA1", "sRGB", "5 0 R"), Profile(profile, compressed: false));
+        using var second = Intents("[4 0 R]", Intent("GTS_PDFA1", "sRGB IEC61966-2.1", "5 0 R"), Profile(profile, compressed: true));
+
+        var (result, merged) = Merge(first, second);
+
+        using (merged)
+        {
+            var intents = merged.Catalog!.GetArray(PdfName.OutputIntents)!;
+            intents.Count.Should().Be(1);
+            ((PdfDictionary)intents.Resolved(0)).GetText(PdfName.Get("OutputConditionIdentifier")).Should().Be("sRGB", "the base's is kept");
+        }
+
+        result.Report.Entries.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Two_different_profiles_for_one_subtype_are_a_conflict_and_the_base_s_is_kept()
+    {
+        using var first = Intents("[4 0 R]", Intent("GTS_PDFA1", "Adobe RGB", "5 0 R"), Profile("adobe"u8.ToArray(), compressed: false));
+        using var second = Intents("[4 0 R 6 0 R]", Intent("GTS_PDFA1", "Apple RGB", "5 0 R"), Profile("apple"u8.ToArray(), compressed: false), Intent("GTS_PDFX", "FOGRA39", null));
+
+        var (result, merged) = Merge(first, second);
+
+        using (merged)
+        {
+            var intents = merged.Catalog!.GetArray(PdfName.OutputIntents)!;
+            intents.Select(intent => ((PdfDictionary)intent.Resolve()).GetName(PdfName.Get("S"))!.Value).Should().Equal("GTS_PDFA1", "GTS_PDFX");
+            ((PdfDictionary)intents.Resolved(0)).GetText(PdfName.Get("OutputConditionIdentifier")).Should().Be("Adobe RGB");
+        }
+
+        var entry = result.Report.Entries.Should().ContainSingle().Which;
+        entry.Code.Should().Be(PdfOperationCode.OutputIntentConflict);
+        entry.Part.Should().Be(1);
+        entry.Message.Should().Contain("/GTS_PDFA1").And.Contain("Apple RGB");
+    }
+
+    [Theory]
+    [InlineData("/N 3 /Range [0 1 0 1 0 1]", "/N 3", false)]
+    [InlineData("/N 3 /Filter /FlateDecode", "/N 3 /Filter /FlateDecode", false)]
+    [InlineData("/N 3 /Filter /FlateDecode", "/N 4 /Filter /FlateDecode", true)]
+    public void A_profile_is_compared_on_its_decoded_bytes_or_as_written_where_it_does_not_decode(string first, string second, bool conflict)
+    {
+        // Not a zlib stream: under /FlateDecode the profile does not decode, and is compared with its dictionary as written.
+        var bytes = "profile bytes, the same in both"u8.ToArray();
+        using var one = Intents("[4 0 R]", Intent("GTS_PDFA1", "sRGB", "5 0 R"), (first, bytes));
+        using var two = Intents("[4 0 R]", Intent("GTS_PDFA1", "sRGB", "5 0 R"), (second, bytes));
+
+        var (result, merged) = Merge(one, two);
+
+        merged.Dispose();
+        result.Report.Count(PdfOperationCode.OutputIntentConflict).Should().Be(conflict ? 1 : 0);
+    }
+
+    [Theory]
+    [InlineData("<< /N 3 >>", false)]
+    [InlineData("<< /N 4 >>", true)]
+    public void A_profile_that_is_no_stream_is_compared_by_its_structure(string second, bool conflict)
+    {
+        using var one = Intents("[4 0 R]", Intent("GTS_PDFA1", "sRGB", "5 0 R"), "<< /N 3 >>");
+        using var two = Intents("[4 0 R]", Intent("GTS_PDFA1", "sRGB", "5 0 R"), second);
+
+        var (result, merged) = Merge(one, two);
+
+        merged.Dispose();
+        result.Report.Count(PdfOperationCode.OutputIntentConflict).Should().Be(conflict ? 1 : 0);
+    }
+
+    [Theory]
+    [InlineData("FOGRA39", "FOGRA39", false)]
+    [InlineData("FOGRA39", "FOGRA51", true)]
+    public void Intents_naming_no_profile_compare_their_condition_identifiers(string first, string second, bool conflict)
+    {
+        using var one = Intents("[4 0 R]", Intent("GTS_PDFX", first, null));
+        using var two = Intents("[4 0 R 5 0 R]", Intent("GTS_PDFX", second, null), "7");
+
+        var (result, merged) = Merge(one, two);
+
+        merged.Dispose();
+        result.Report.Count(PdfOperationCode.OutputIntentConflict).Should().Be(conflict ? 1 : 0);
+    }
+
+    [Fact]
+    public void An_intent_with_a_profile_and_one_without_conflict()
+    {
+        using var one = Intents("[4 0 R]", Intent("GTS_PDFX", "FOGRA39", "5 0 R"), Profile("cmyk"u8.ToArray(), compressed: false));
+        using var two = Intents("[<< /Type /OutputIntent /OutputConditionIdentifier (FOGRA39) >> 4 0 R]", Intent("GTS_PDFX", "FOGRA39", null));
+
+        var (result, merged) = Merge(one, two);
+
+        using (merged)
+        {
+            merged.Catalog!.GetArray(PdfName.OutputIntents)!.Count.Should().Be(2, "an intent naming no subtype is filed apart");
+        }
+
+        result.Report.Count(PdfOperationCode.OutputIntentConflict).Should().Be(1);
+    }
+
+    [Fact]
+    public void Usage_rights_are_removed_and_reported_and_a_certification_is_left_to_its_policy()
+    {
+        using var rights = Document("/Perms << /UR3 4 0 R /DocMDP 4 0 R /Other 7 >>", "<< /Type /Sig >>");
+
+        var (result, merged) = Merge(rights);
+
+        using (merged)
+        {
+            merged.Catalog!.ContainsKey(PdfName.Get("Perms")).Should().BeFalse();
+        }
+
+        result.Report.Entries.Select(entry => entry.Code).Should().BeEquivalentTo([PdfOperationCode.CatalogEntryDropped, PdfOperationCode.UsageRightsRemoved]);
+        result.Report.Entries.Should().Contain(entry => entry.Message.Contains("/Perms /Other", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_older_usage_rights_are_removed_too()
+    {
+        using var rights = Document("/Perms << /UR 4 0 R >>", "<< /Type /Sig >>");
+
+        var (result, merged) = Merge(rights);
+
+        merged.Dispose();
+        var entry = result.Report.Entries.Should().ContainSingle().Which;
+        entry.Code.Should().Be(PdfOperationCode.UsageRightsRemoved);
+        entry.Message.Should().Contain("(/Perms /UR)");
+    }
+
+    [Fact]
+    public void The_base_s_document_actions_are_kept_and_the_others_reported()
+    {
+        using var first = Document("/AA << /WC 4 0 R >>", "<< /S /JavaScript /JS (app.alert(1);) >>");
+        using var second = Document("/AA << /WP << /S /JavaScript /JS (print) >> >>");
+
+        var (result, merged) = Merge(first, second);
+
+        using (merged)
+        {
+            merged.Catalog!.GetDictionary(PdfName.Get("AA"))!.GetDictionary(PdfName.Get("WC"))!.GetText(PdfName.Get("JS")).Should().Be("app.alert(1);");
+        }
+
+        var entry = result.Report.Entries.Should().ContainSingle().Which;
+        entry.Code.Should().Be(PdfOperationCode.DocumentActionDropped);
+        entry.Part.Should().Be(1);
+    }
+
+    [Fact]
+    public void Document_actions_that_name_nothing_are_not_written()
+    {
+        using var document = Document("/AA 9 0 R");
+
+        var (_, merged) = Merge(document);
+
+        using (merged)
+        {
+            merged.Catalog!.ContainsKey(PdfName.Get("AA")).Should().BeFalse();
+        }
+    }
+
+    [Fact]
+    public void The_base_s_viewer_preferences_page_mode_and_layout_are_kept_with_every_key()
+    {
+        using var first = Document("/ViewerPreferences << /DisplayDocTitle true /Private 7 >> /PageMode /UseOutlines /PageLayout 9 0 R");
+        using var second = Document("/ViewerPreferences << /HideToolbar true >> /PageMode /FullScreen /PageLayout /TwoPageLeft");
+
+        var (result, merged) = Merge(first, second);
+
+        using (merged)
+        {
+            var catalog = merged.Catalog!;
+            var preferences = catalog.GetDictionary(PdfName.Get("ViewerPreferences"))!;
+            preferences.GetBoolean(PdfName.Get("DisplayDocTitle"), false).Should().BeTrue();
+            preferences.GetInteger(PdfName.Get("Private")).Should().Be(7, "a key the library does not know is kept");
+            preferences.ContainsKey(PdfName.Get("HideToolbar")).Should().BeFalse("the other part's are not the output's");
+            catalog.GetName(PdfName.Get("PageMode"))!.Value.Should().Be("UseOutlines");
+            catalog.ContainsKey(PdfName.Get("PageLayout")).Should().BeFalse("the base's names nothing");
+        }
+
+        result.Report.Entries.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Requirements_are_unioned_one_for_each_type()
+    {
+        using var first = Document("/Requirements [<< /Type /Requirement /S /EnableJavaScripts /V 4 0 R >> 7]", "(first)");
+        using var second = Document("/Requirements [<< /Type /Requirement /S /EnableJavaScripts >> << /Type /Requirement /S /Other >> << /Type /Requirement >>]");
+
+        var (_, merged) = Merge(first, second);
+
+        using (merged)
+        {
+            var requirements = merged.Catalog!.GetArray(PdfName.Get("Requirements"))!;
+            requirements.Select(requirement => ((PdfDictionary)requirement).GetName(PdfName.Get("S"))!.Value).Should().Equal("EnableJavaScripts", "Other");
+            ((PdfDictionary)requirements[0]).GetText(PdfName.Get("V")).Should().Be("first", "the first met is kept");
+        }
+    }
+
+    [Fact]
+    public void A_key_no_row_names_is_the_base_s_and_each_other_part_s_is_reported()
+    {
+        using var first = Document("/PieceInfo << /App << /Private 4 0 R >> >> /NeedsRendering true /Gone 9 0 R", "(data)");
+        using var second = Document("/PieceInfo << /App << >> >> /SpiderInfo << >>");
+
+        var (result, merged) = Merge(first, second);
+
+        using (merged)
+        {
+            var catalog = merged.Catalog!;
+            catalog.GetDictionary(PdfName.Get("PieceInfo"))!.GetDictionary(PdfName.Get("App"))!.GetText(PdfName.Get("Private")).Should().Be("data");
+            catalog.GetBoolean(PdfName.Get("NeedsRendering"), false).Should().BeTrue();
+            catalog.ContainsKey(PdfName.Get("SpiderInfo")).Should().BeFalse();
+            catalog.ContainsKey(PdfName.Get("Gone")).Should().BeFalse("a reference to nothing is not written");
+        }
+
+        result.Report.Entries.Should().HaveCount(2).And.OnlyContain(entry => entry.Code == PdfOperationCode.CatalogEntryDropped && entry.Part == 1);
+    }
+
+    [Fact]
+    public void A_key_another_row_names_is_dropped_until_its_merge_carries_it()
+    {
+        using var document = Document("/Outlines << /Type /Outlines /Count 0 >> /Lang (fr)");
+
+        var (result, merged) = Merge(document);
+
+        using (merged)
+        {
+            merged.Catalog!.ContainsKey(PdfName.Outlines).Should().BeFalse();
+        }
+
+        result.Report.Count(PdfOperationCode.CatalogEntryDropped).Should().Be(2);
+    }
+
+    private static List<PdfObjectId> Ids(PdfArray? array) => [.. array!.Select(item => ((PdfReference)item).Id)];
+
+    private static PdfObjectId LayerOfPage(PdfDocument document, int page) =>
+        ((PdfReference)document.Pages[(PdfPageIndex)page].Resources!.GetDictionary(PdfName.Get("Properties"))!.GetRaw(PdfName.Get("L"))!).Id;
+
+    /// <summary>A one-page document whose page shows its content under one group, named <c>Watermark</c>, as object 4.</summary>
+    private static PdfDocument Layered(string configuration)
+    {
+        var builder = new TestPdfBuilder();
+        builder.WithObject(1, $"<< /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs [4 0 R] {configuration} >> >>");
+        builder.WithObject(2, Tree);
+        builder.WithObject(3, "<< /Type /Page /Parent 2 0 R /Resources << /Properties << /L 4 0 R >> >> >>");
+        builder.WithObject(4, "<< /Type /OCG /Name (Watermark) >>");
+        return new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
+    }
+
+    private static string Intent(string subtype, string identifier, string? profile) =>
+        $"<< /Type /OutputIntent /S /{subtype} /OutputConditionIdentifier ({identifier}){(profile is null ? string.Empty : $" /DestOutputProfile {profile}")} >>";
+
+    private static (string Entries, byte[] Data) Profile(byte[] bytes, bool compressed)
+    {
+        if (!compressed)
+        {
+            return ("/N 3", bytes);
+        }
+
+        using var output = new MemoryStream();
+
+        using (var zlib = new ZLibStream(output, CompressionLevel.Optimal, leaveOpen: true))
+        {
+            zlib.Write(bytes);
+        }
+
+        return ("/N 3 /Filter /FlateDecode", output.ToArray());
+    }
+
+    private static PdfDocument Intents(string intents, string intent, (string Entries, byte[] Data) profile, string? other = null)
+    {
+        var builder = new TestPdfBuilder();
+        builder.WithObject(1, $"<< /Type /Catalog /Pages 2 0 R /OutputIntents {intents} >>");
+        builder.WithObject(2, Tree);
+        builder.WithObject(3, Page);
+        builder.WithObject(4, intent);
+        builder.Stream(5, profile.Entries, profile.Data);
+
+        if (other is not null)
+        {
+            builder.WithObject(6, other);
+        }
+
+        return new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
+    }
+
+    private static PdfDocument Intents(string intents, string intent, string? other = null)
+    {
+        var builder = new TestPdfBuilder();
+        builder.WithObject(1, $"<< /Type /Catalog /Pages 2 0 R /OutputIntents {intents} >>");
+        builder.WithObject(2, Tree);
+        builder.WithObject(3, Page);
+        builder.WithObject(4, intent);
+
+        if (other is not null)
+        {
+            builder.WithObject(5, other);
+        }
+
+        return new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
+    }
+
+    /// <summary>A one-page document whose catalog holds <paramref name="entries"/>, objects 4 and on given in order.</summary>
+    private static PdfDocument Document(string entries, params string[] objects)
+    {
+        var builder = new TestPdfBuilder();
+        builder.WithObject(1, $"<< /Type /Catalog /Pages 2 0 R {entries} >>");
+        builder.WithObject(2, Tree);
+        builder.WithObject(3, Page);
+
+        for (var i = 0; i < objects.Length; i++)
+        {
+            builder.WithObject(4 + i, objects[i]);
+        }
+
+        return new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
+    }
+
+    private static (PdfSaveResult Result, PdfDocument Merged) Merge(params PdfDocument[] documents)
+    {
+        var parts = new PageAssemblyWriter.Part[documents.Length];
+
+        for (var i = 0; i < documents.Length; i++)
+        {
+            parts[i] = new(documents[i], [0]);
+        }
+
+        return MergeParts(parts);
+    }
+
+    private static (PdfSaveResult Result, PdfDocument Merged) MergeParts(PageAssemblyWriter.Part[] parts)
+    {
+        var output = new MemoryStream();
+        var result = PageAssemblyWriter.Write(parts, output, null, default);
+        return (result, new PdfReader().Open(output.ToArray()));
+    }
+}
