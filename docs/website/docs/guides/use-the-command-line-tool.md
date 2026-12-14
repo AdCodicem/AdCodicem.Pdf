@@ -83,3 +83,13 @@ Pages are numbered from 1, `z` is the last. `select` keeps the pages named in th
 a document. A removal reports what pointed at the pages removed — links, bookmarks, named destinations — counted by code;
 `--json` lists each. On a signed file, add `--incremental`: the edit is appended and the signed bytes stay as they are.
 [The adpdf command](../reference/tool/index.md) lists every action and option.
+
+## Make one file of several
+
+```bash
+adpdf merge -o case-file.pdf cover.pdf contract.pdf:1-4 annexes.pdf invoice.pdf:z
+```
+
+The parts follow one another in the order given; `:PAGES` after a file takes only those pages, in that order. The text
+says how many pages the file has and counts what the assembly left out of the parts, by code; `--json` lists each entry
+with the part it comes from. The output may be one of the parts: it is replaced only once written whole.
