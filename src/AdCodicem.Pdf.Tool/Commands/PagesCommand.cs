@@ -367,28 +367,7 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
         var mode = result.Saved.Mode == PdfSaveMode.Incremental ? "incremental update" : "full rewrite";
         writer.WriteLine($"{verb} {result.Named} {blank}{noun} into {output.Printable()}: {result.After} pages, {mode}, {result.Saved.BytesWritten} bytes.");
 
-        // A removal reports each reference it dropped, hundreds on a long document: the text counts them by code, in the
-        // order the codes come; the JSON lists every entry.
-        var codes = new List<PdfOperationCode>();
-        var counts = new Dictionary<PdfOperationCode, int>();
-
-        foreach (var entry in result.Saved.Report.Entries)
-        {
-            if (counts.TryGetValue(entry.Code, out var count))
-            {
-                counts[entry.Code] = count + 1;
-            }
-            else
-            {
-                codes.Add(entry.Code);
-                counts.Add(entry.Code, 1);
-            }
-        }
-
-        foreach (var code in codes)
-        {
-            writer.WriteLine($"  {code}: {counts[code]}");
-        }
+        writer.WriteCountsByCode(result.Saved.Report);
     }
 
     private static void WriteJson(Utf8JsonWriter writer, PagesResult result)
@@ -404,28 +383,7 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
         writer.WriteString("mode", result.Saved.Mode.ToCamelCase());
         writer.WriteString("version", result.Saved.Version.Value);
         writer.WriteNumber("bytesWritten", result.Saved.BytesWritten);
-        writer.WriteStartArray("report");
-
-        foreach (var entry in result.Saved.Report.Entries)
-        {
-            writer.WriteStartObject();
-            writer.WriteString("code", entry.Code.Value);
-
-            if (entry.PageIndex is { } page)
-            {
-                writer.WriteNumber("pageIndex", page);
-            }
-
-            if (entry.ObjectId is { } id)
-            {
-                writer.WriteObjectId("object", id);
-            }
-
-            writer.WriteString("message", entry.Message);
-            writer.WriteEndObject();
-        }
-
-        writer.WriteEndArray();
+        writer.WriteOperationEntries("report", result.Saved.Report);
         writer.WriteDiagnostics("diagnostics", result.Saved.Diagnostics);
         writer.WriteEndObject();
     }

@@ -4,8 +4,8 @@ using AdCodicem.Pdf.Objects;
 namespace AdCodicem.Pdf.Tests;
 
 /// <summary>
-/// M06's acceptance on the corpus. This part holds the seventh slice's rows: layers, output intents, extensions and
-/// conformance claims, merged from real documents.
+/// M06's acceptance on the corpus. This part holds the seventh slice's rows: layers, output intents, extensions, conformance
+/// claims and the name trees no other slice owns, merged from real documents.
 /// </summary>
 /// <remarks>
 /// Each slice writes its rows in a part of its own, so that slices written side by side do not share a file. What pdf.js,
@@ -152,6 +152,87 @@ public partial class CorpusAssemblyTests
             entries.Select(entry => entry.Message).Should().Equal(removed.Length == 0 ? [] : [removed]);
         }
     }
+
+    [Theory]
+    [InlineData("vendor/opf-format-corpus/reader10-openoffice32-annotated-object-streams.pdf", "vendor/opf-format-corpus/pdfmaker10-word-file-attachment-annotation.pdf", "AP")]
+    [InlineData("vendor/fr-licence-ouverte/pdfmaker-acrobat-cerfa-12156-form.pdf", "vendor/us-federal/omniform-usda-rd1924-5-hidden-widgets.pdf", "JavaScript")]
+    public void Name_trees_are_merged_the_base_keeping_its_keys_and_later_collisions_renamed(string first, string second, string tree)
+    {
+        using var one = new PdfReader().Open(Corpus.PathOf(first));
+        using var two = new PdfReader().Open(Corpus.PathOf(second));
+        var name = PdfName.Get(tree);
+
+        // The base comes again last: each of its keys collides once.
+        List<PdfDocument> documents = [one, two, one];
+        var keys = documents.Select(document => KeysOf(document, name)).ToList();
+        var given = new HashSet<string>(keys[0], StringComparer.Ordinal);
+        var collisions = keys.Skip(1).SelectMany(part => part).Count(key => !given.Add(key));
+
+        var (result, merged) = Merge(documents, null);
+
+        using (merged)
+        {
+            var written = KeysOf(merged, name);
+            written.Should().OnlyHaveUniqueItems().And.HaveCount(keys.Sum(part => part.Count), "no entry of any part is lost");
+            written.Should().Contain(keys[0], "the base keeps its keys");
+        }
+
+        collisions.Should().BePositive();
+        result.Report.Count(PdfOperationCode.NameRenamed).Should().Be(collisions);
+        result.Report.Count(PdfOperationCode.ActiveContentCarried).Should().Be(tree == "JavaScript" ? 3 : 0);
+        result.Report.Entries.Should().NotContain(
+            entry => entry.Code == PdfOperationCode.CatalogEntryDropped && entry.Message.Contains("/Names", StringComparison.Ordinal),
+            "every tree of these parts' /Names has its merge");
+    }
+
+    [Theory]
+    [InlineData("vendor/jasper-modular/openpdf-jasperreports-financial-statement.pdf", null, null, "PrintScaling=AppDefault")]
+    [InlineData("vendor/opf-format-corpus/indesign-cs-puppet-guild-event-flyer.pdf", null, null, "Direction=L2R")]
+    [InlineData("vendor/opf-format-corpus/pdfmaker9-word-distiller-embedded-quattro-pro-spreadsheet.pdf", "UseAttachments", "OneColumn", "")]
+    [InlineData("vendor/fr-licence-ouverte/libreoffice-cerfa-13983-form.pdf", null, "SinglePage", "DisplayDocTitle=True")]
+    [InlineData("vendor/eu-publications/pdflib-oj-exchange-rates-greek.pdf", "UseOutlines", null, "DisplayDocTitle=True")]
+    [InlineData("documents/invoice/word-invoice-fr.pdf", null, null, "DisplayDocTitle=True")]
+    [InlineData("documents/invoice/chromium-invoice-fr.pdf", null, null, "DisplayDocTitle=True")]
+    public void Viewer_preferences_are_read_as_written_and_a_case_file_s_set_over_them(string file, string? mode, string? layout, string preferences)
+    {
+        using var document = new PdfReader().Open(Corpus.PathOf(file));
+
+        // As pikepdf lists them.
+        (document.PageMode?.Value).Should().Be(mode);
+        (document.PageLayout?.Value).Should().Be(layout);
+        Given(document.ViewerPreferences).Should().Be(preferences);
+
+        // A case file opens on its bookmarks, its title shown (M06, *Viewer preferences and open action*).
+        var settings = new AssemblySettings
+        {
+            ViewerPreferences = new PdfViewerPreferences { DisplayDocTitle = true },
+            PageMode = PdfPageMode.UseOutlines,
+        };
+        var output = new MemoryStream();
+        PageAssemblyWriter.Write([new PageAssemblyWriter.Part(document, [0])], output, null, default, settings);
+        using var merged = new PdfReader().Open(output.ToArray());
+
+        merged.PageMode.Should().Be(PdfPageMode.UseOutlines);
+        (merged.PageLayout?.Value).Should().Be(layout);
+        merged.ViewerPreferences.Should().Be(document.ViewerPreferences with { DisplayDocTitle = true });
+
+        // Word writes the preferences as an object of their own, Chromium with a /Type: every key is kept.
+        var written = merged.Catalog!.GetDictionary(PdfName.Get("ViewerPreferences"))!;
+        if (document.Catalog!.GetDictionary(PdfName.Get("ViewerPreferences")) is { } source)
+        {
+            written.Keys.Should().Contain(source.Keys);
+        }
+    }
+
+    /// <summary>The preferences given, each <c>Name=value</c>, in the order the type declares them.</summary>
+    private static string Given(PdfViewerPreferences preferences) =>
+        string.Join(' ', typeof(PdfViewerPreferences).GetProperties()
+            .Where(property => property.GetMethod!.IsStatic is false && property.GetValue(preferences) is not null)
+            .Select(property => $"{property.Name}={property.GetValue(preferences)}"));
+
+    /// <summary>The keys of a document's tree <paramref name="tree"/> of <c>/Names</c>, each a character per byte.</summary>
+    private static List<string> KeysOf(PdfDocument document, PdfName tree) =>
+        [.. NameTreeReader.Read(document, document.Catalog!.GetDictionary(PdfName.Names)!.GetRaw(tree)).Select(pair => System.Text.Encoding.Latin1.GetString(pair.Key.Bytes.Span))];
 
     /// <summary>The claims of a document's packet, none where it has none or it does not parse.</summary>
     private static ConformanceClaims ClaimsOf(PdfDocument document) =>

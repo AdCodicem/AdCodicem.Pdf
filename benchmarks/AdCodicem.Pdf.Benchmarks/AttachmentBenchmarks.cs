@@ -1,0 +1,88 @@
+using System.Security.Cryptography;
+using System.Text;
+using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.IO;
+using AdCodicem.Pdf.Objects;
+using BenchmarkDotNet.Attributes;
+
+namespace AdCodicem.Pdf.Benchmarks;
+
+/// <summary>
+/// Measures what an embedded file costs (M06, #887): the managed MD5 a save computes for its <c>/CheckSum</c>, against the
+/// BCL's; and reading a Flate-compressed file, streamed through one buffer, against decoding it whole.
+/// </summary>
+/// <remarks>
+/// The managed MD5 exists for browser WebAssembly, which has no MD5, and for an output that does not depend on its platform:
+/// its cost is the price of that, and must stay within a few times the BCL's. The streamed read allocates its 64 KB buffer and
+/// the inflater, whatever the file's size; the whole decoding allocates the file.
+/// </remarks>
+[MemoryDiagnoser]
+[System.Diagnostics.CodeAnalysis.SuppressMessage(
+    "Security",
+    "CA5351:Do Not Use Broken Cryptographic Algorithms",
+    Justification = "The BCL's MD5 is the baseline the managed one is measured against; /CheckSum is a checksum, not security.")]
+public class AttachmentBenchmarks
+{
+    private byte[] _data = null!;
+    private PdfDocument _document = null!;
+    private PdfAttachment _attachment = null!;
+    private readonly byte[] _buffer = new byte[81920];
+
+    [Params(64 * 1024, 4 * 1024 * 1024)]
+    public int Length { get; set; }
+
+    [GlobalSetup]
+    public void Setup()
+    {
+        // Text that compresses as an invoice's XML does: repeated structure, varying figures.
+        var text = new StringBuilder(Length + 64);
+
+        for (var line = 0; text.Length < Length; line++)
+        {
+            _ = text.Append("<Line><Id>").Append(line).Append("</Id><Amount>").Append(line * 37 % 1000).Append(".00</Amount></Line>\n");
+        }
+
+        _data = Encoding.ASCII.GetBytes(text.ToString(0, Length));
+
+        using var source = new PdfReader().Open(Encoding.ASCII.GetBytes(
+            "%PDF-1.7\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >> endobj\n"
+            + "3 0 obj << /Type /Page /Parent 2 0 R >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n"));
+        var data = _data;
+        _ = source.Attachments.Add(new PdfAttachmentSpec("data.xml", () => new MemoryStream(data)) { MimeType = "text/xml" });
+        using var output = new MemoryStream();
+        _ = source.Save(output, PdfSaveOptions.Default);
+        _document = new PdfReader().Open(output.ToArray());
+        _attachment = _document.Attachments.First();
+    }
+
+    [GlobalCleanup]
+    public void Cleanup() => _document.Dispose();
+
+    [Benchmark(Baseline = true)]
+    public byte[] Md5OfTheBcl() => MD5.HashData(_data);
+
+    [Benchmark]
+    public byte[] ManagedMd5() => Md5.Hash(_data);
+
+    [Benchmark]
+    public long FileReadStreamed()
+    {
+        using var stream = _attachment.OpenRead();
+        long total = 0;
+        int read;
+
+        while ((read = stream.Read(_buffer)) > 0)
+        {
+            total += read;
+        }
+
+        return total;
+    }
+
+    [Benchmark]
+    public int FileDecodedWhole() => _attachment.FileSpecification.GetDictionary(PdfName.Get("EF"))!
+        .GetRaw(PdfName.Get("F"))!.Resolve() is PdfStream stream
+        ? stream.Decode(new PdfDiagnostics()).Length
+        : 0;
+}

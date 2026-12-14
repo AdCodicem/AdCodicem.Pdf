@@ -91,7 +91,12 @@ public sealed class PdfPageCollection : IPdfPageCollection
             throw new ArgumentException("No page is named: a document written needs one at least.", nameof(indexes));
         }
 
-        return PageAssemblyWriter.Write([new PageAssemblyWriter.Part(_document, Numbers(indexes))], output, options, new OperationMonitor(progress, cancellationToken));
+        return PageAssemblyWriter.Write(
+            [new PageAssemblyWriter.Part(_document, Numbers(indexes))],
+            output,
+            options,
+            new OperationMonitor(progress, cancellationToken),
+            AssemblySettings.For(options));
     }
 
     /// <summary>Gives the list of pages, walked again when the document changed since it was walked.</summary>

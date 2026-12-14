@@ -982,6 +982,23 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     [KnownValue]
     public static readonly PdfDiagnosticCode PagesRepeatsCut = Known(PdfDiagnosticCodes.PagesRepeatsCut);
 
+    /// <summary>
+    /// A file specification an attachment is read from gives related files (<c>/RF</c>, ISO 32000-1, 7.11.4.2): the resource
+    /// forks of Mac OS files, which the attachments read as absent (<see cref="Documents.IPdfDocument.Attachments"/>), the
+    /// file's data alone being its bytes. Information, with no position, reported once for each file specification.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode AttachmentRelatedFilesIgnored = Known(PdfDiagnosticCodes.AttachmentRelatedFilesIgnored);
+
+    /// <summary>
+    /// The embedded files' name tree (<c>/Names /EmbeddedFiles</c>) holds entries the attachments leave out: a key met again,
+    /// whose later values a search through the tree never finds, a pair whose key is no string, or a node met again or that is
+    /// no dictionary. The files they name are not listed (<see cref="Documents.IPdfDocument.Attachments"/>) nor carried by a
+    /// merge, and a change to the tree writes them no more. Warning, with no position, reported once for each document.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode AttachmentTreeEntriesIgnored = Known(PdfDiagnosticCodes.AttachmentTreeEntriesIgnored);
+
     /// <summary>Gets whether the code is one of the <c>limit.*</c> codes, under which a guard reached is reported.</summary>
     internal bool IsLimit => Value.StartsWith("limit.", StringComparison.Ordinal);
 

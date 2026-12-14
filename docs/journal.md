@@ -41,6 +41,161 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Left.** Splitting a range in the middle of a page's run (M07, as the milestone says); an edit failing at
   `AddObject` after the page tree changed ([#935]).
 
+## 2026-12-14 — M06 slice 8: attachments and associated files ([#887])
+
+- **Done.** `PdfDocument.Attachments` (`IPdfAttachmentCollection`, in Abstractions) lists the files a document carries —
+  the `/EmbeddedFiles` tree's keys, then catalog `/AF` entries the tree does not hold, then page by page a page's `/AF`,
+  its `FileAttachment` annotations and annotations' `/AF` — and adds, replaces and removes them at each level as
+  pending changes, written at `Save` in either mode.
+- **Streamed.** A file added is a `Func<Stream>` opened once, at save, copied forward with an indirect `/Length`; its
+  `/Params /Size` and `/CheckSum` are filled after, from a managed MD5 (`Md5`, RFC 1321 vectors): browser WebAssembly
+  has no MD5, and an output must not depend on its platform. Reading gives a stored file, or a lone Flate filter with a
+  plain zlib header, through one 64 KB buffer, faults reported once a file; other chains decode whole under the
+  reader's guards. `AttachmentBenchmarks` measures both against the BCL and a whole decoding.
+- **Decisions** (cards to Clément, recommended options taken while they wait): the content is a `Func<Stream>` factory;
+  an annotation-level file is the `/AF` of an existing annotation. `PdfAssociatedFileRelationship.SchemaFile` stands for
+  `/Schema`, since the value-object generator owns the name `Schema`.
+- **Read as readers do.** Every key of the tree is listed, two keys to one file two attachments; a key met again keeps
+  its first value, as a search finds it, and what the walk leaves out is reported once a document
+  (`attachment.tree-entries-ignored`) — pikepdf keeps the last and pdfdetach both, so no choice agrees with every reader.
+- **Merged.** `AttachmentsMerge`, in the catalog table: every part's tree read before a page is copied, keys given in
+  part order and compared as text, as readers compare them, the files carried in the shared context (one object for a tree entry and an
+  `/AF` entry, or two parts' identical files), `/AF` unioned; a `/Collection` part's tree is slice 10's to report.
+  `Add` lets slice 10 put a signed part's original in the tree.
+- **Held.** `AttachmentTests`, `AttachmentMergeTests`, `Md5Tests`; `CorpusAttachmentTests` asserts `expect.attachments`
+  on every committed document and merges the twelve with files into one volume, every file surviving; the integration
+  suite holds level, names, relationship and bytes to pikepdf, and bytes to pdfdetach.
+
+## 2026-12-14 — M06 slice 6: interactive forms merged ([#885])
+
+- **Done.** `AcroFormMerge`, the first `CatalogMerge` of the table, carries every part's `/AcroForm` into the output:
+  the fields with a widget on a page copied, under their fully qualified names compared as decoded text, the others
+  pruned and reported (`assembly.widget-removed`, `assembly.field-removed`). `PdfPageCollection.Extract` carries a form
+  now too.
+- **Collisions.** A name equal to an earlier part's, or one of them the other plus a period and more, collides. Four
+  policies, internal until the assembly's options (slice 11): rename (default) to the smallest `_2`, `_3`… that no part's
+  field takes, put on the name's first piece; nest each part under a field of its own; join equal names of one type, a
+  field merged with its widget parted into the two; refuse. `assembly.field-renamed`, `assembly.field-joined`.
+- **Defaults.** `/DR` is the union of the parts', an equal resource shared, a different one of the same name renamed and
+  every `/DA` naming it rewritten (`DefaultAppearance`, which rewrites the font operand of `Tf` alone); a later part's
+  form-level `/DA` and `/Q`, where they differ from the first's, go onto its top fields that lack them.
+  `/NeedAppearances` is set when a part asks it, reported where another does not; `/SigFlags` is 1 when a signature field
+  is carried, never AppendOnly; `/CO` is concatenated, fields left out dropped; `/XFA` is removed and reported.
+- **Copier.** `PdfObjectCopier` gains `Reserve` and `WriteReserved` (the merge numbers a field and writes it), `Replace`
+  (an entry written otherwise, `/Parent` given back where the merge gives it) and `Omit` (agreed with slice 10).
+- **Hostile trees.** `FormFieldTree` walks `/Fields` and `/Kids` over a stack, each object once and each `/Kids` array
+  read once, pages, page tree nodes, the catalog and the form never fields; direct entries are reported, a quoted name is
+  cut to 32 levels and 256 characters, its end kept; the numbers are reserved once the policy has run.
+- **Review (ADR 54).** Round 1 found a parted field losing its `/AA` triggers and `/DA`, `/Q` 0 not pushed down, and
+  work that followed fields rather than file bytes: a shared `/Kids`, `/Annots`, `/T` or `/DA`, a name of many periods,
+  a `/DR` of unknown categories. Each is now read and written once — names compared by first piece, a shared string
+  written as one object —, held by a test. Rounds 2 and 3 found the memos keyed by the first reference of a chain, and
+  the object a chain ends at read again whenever the reader's cache let it go: `ChainEnds` reads each link and each end
+  once. Left as debt: the `Join` path before slice 11 exposes it ([#929]), `/DR` values nested direct to the parser's
+  depth ([#930]), and two shapes outside the slice, a shared `/Annots` walked per page in page removal ([#936]) and a
+  large page tree node parsed again for each page that inherits from it ([#937]).
+- **Corpus.** `expect.formFields`, pikepdf's fields, on 43 committed documents (`build_corpus.py --forms`,
+  `record_form_fields`); `CorpusFormTests` holds the merge's names to it, the four encrypted forms waiting for M16. The two
+  fillings of the subscription form are derived by pyHanko, already pinned, rather than pypdf.
+- **Held.** The two Cerfa forms merge into 426 distinct names, the four colliding renamed `_3` (`_2` is taken), `/Helv`
+  shared; the two fillings keep both values (`CorpusAssemblyTests`). pikepdf lists every field of both forms with its
+  type and value (`FormMergeRefereeTests`, run locally with pikepdf 10.18.4 and qpdf 11.9).
+
+## 2026-12-14 — M06 slice 7: typed viewer preferences ([#886])
+
+- **Done.** `PdfViewerPreferences`, an immutable record of the preferences ISO 32000 defines (`/HideToolbar` to
+  `/Enforce`), and five open value objects for the names among them: `PdfPageMode`, `PdfPageLayout`,
+  `PdfReadingDirection`, `PdfPrintScaling`, `PdfDuplex` — the names ISO 32000 defines known, any other a name's bytes
+  up to 127, read and written as it is. `IPdfDocument` reads them: `ViewerPreferences`, `PageMode`, `PageLayout`.
+- **Reading** takes each key on its own: a value of another kind reads as null; `/PrintPageRange` keeps the pairs that
+  name pages, counted from 0; deprecated and unknown keys are not typed.
+- **Merging.** `AssemblySettings` gives the caller's preferences, page mode and layout, which slice 11 fills from its
+  options; each one set replaces the base's, the base's other keys kept and what it replaces never carried. The base's
+  dictionary is carried key by key so that they can be set over it; preferences of another kind are carried as they
+  are unless the caller gives some.
+- **Shape.** The maintainer's card (value objects, closed enums, or setters on the document) was unanswered: this is the
+  recommended option, value objects read on the document and written by the assembly.
+- **Proof.** `ViewerPreferencesTests`; `CorpusAssemblyTests` reads seven real files' preferences as pikepdf lists them
+  and sets a case file's over them, Word's object of its own and Chromium's `/Type` kept.
+- **Review.** One round, nothing blocking: record equality compares the lists; numbers past what a page index holds
+  read as nothing; `/Enforce` refuses a name that is no bytes; replaced objects are no longer written orphaned.
+- **Mutation** (ADR 53): twenty-four mutants over the reader's bounds, the record's guards, the name rule and the
+  merge's branches: all killed, one only by the order of reading (a pair refused before its second number resolves).
+
+## 2026-12-14 — M06 slice 10: signed, certified and portfolio parts; the version ([#889])
+
+- **Done.** A copy of pages carries no signature: `PartSignatures` finds a part's signatures through M04's
+  `SignatureFinder` before a byte is written, `PartSignaturePolicy` applies the two policies, and the copier leaves out
+  each value — `PdfObjectCopier.Omit` for one written as an object of its own, wherever it is referred to, `Replace` for a
+  field holding one direct. The policies are public enums in the abstractions, `PdfSignedPartPolicy` and
+  `PdfCertifiedPartPolicy`, set in the internal `AssemblySettings` until slice 11's `PdfAssemblyOptions` fills them.
+- **Decided.** A certified document is refused by default, `Pages.Extract` included, and copied under
+  `AllowInvalidatingSignatures`, which an extraction maps to `Insist` as a page edit's save does — the maintainer was
+  asked, the recommended option followed meanwhile. A placeholder, signing no bytes, makes no part signed or certified.
+- **`AttachOriginal`** writes the part's source bytes once a document, stored and never compressed, as a `/Source`
+  associated file after the first page's own `/AF`, named after the file, and lists it in `/EmbeddedFiles`, since poppler
+  lists no page-level `/AF`; slice 8's `AttachmentsMerge.Add` takes that listing over.
+- **Catalog.** `SignatureMaterialMerge` owns `/DSS`, `/Legal` and `/Collection`: the first two dropped and reported
+  (`assembly.signature-material-dropped`), a portfolio's cover carried and its members counted, its name tree walked
+  with a stack and a visited set (`assembly.portfolio-cover-only`). `/Perms` is slice 7's.
+- **Version.** The output's version follows the highest need of all the parts, ADR 40, and its report names the part
+  and the cause; carrying it into the plan's report is slice 11's.
+- **Referees.** pyHanko (`integrity`, `attached`) validates each attached original as intact — the certified GPO title,
+  the twice-signed Acrobat file, the Legilux B-LTA with its time stamp, DocuSign — and finds no signature in the
+  merged volume; `pdfdetach` takes each original out byte for byte, `pdfsig` finds every field unsigned.
+- **Left.** A signature value written direct in a field itself written direct cannot be left out; it is reported as
+  left in ([#925]); a signed widget the form does not reach keeps its value ([#928]), M06 debt found by the review.
+- **Mutation.** Nineteen mutants over the defenses; four survivors were killed by tests — a source one byte short, the
+  original's copy and the members' walk each checking the token, a range of an odd count — and one classed equivalent:
+  a count bound of 3 instead of 4 differs at an odd count only, which the parity test refuses.
+
+## 2026-12-14 — M06 slice 7: the remaining name trees ([#886])
+
+- **Done.** `NamesMerge` owns the trees of `/Names` no other slice does: `/AP`, `/Templates`, `/Pages`, `/Renditions`,
+  `/AlternatePresentations` and `/JavaScript` are merged by key, the base keeping its keys and a later colliding key
+  taking [#919]'s smallest free suffix, reported (`assembly.name-renamed`); `/IDS` and `/URLS` are unioned, a key kept
+  as the part met first gave it. A copy of pages carries its document's trees too.
+- **Scripts** are carried as written and never run (ADR 37); each part that has some is reported once, counting them
+  (`assembly.active-content-carried`). Only a script names these trees' entries by key, and none is rewritten.
+- **Reading.** Every part's trees merged by key are read in `Analyze` through [#918]'s walk, their keys alone kept, so
+  that a renamed key never lands on one a later part holds; each part's trees are read again when it is carried. An entry
+  whose value names nothing (a page not copied, an object missing) is left out, its key free for a later part.
+- **Proof.** `NamesMergeTests` (each tree, renames, unions, scripts, named and template pages, a balanced sorted tree);
+  `CorpusAssemblyTests` merges real `/AP` and `/JavaScript` trees, the base twice, every entry kept and each collision
+  reported.
+- **Review.** One round, nothing blocking: the pairs held from `Analyze` to `Collect` became keys alone; report messages
+  quote keys bounded; `Extract`'s documentation names what it now carries. Left: the walk's faults go unreported ([#945]).
+- **Mutation** (ADR 53): eleven mutants over which trees are read and held, the ownership filter, the union's kept keys,
+  an entry naming nothing, the scripts' count and an empty tree: all killed.
+- **Next**: `/URI` through slice 4's rewriters, typed viewer preferences.
+
+## 2026-12-14 — M06 slice 12: `adpdf merge` ([#891])
+
+- **Delivered.** `merge -o OUT IN[:PAGES]...` over slice 11's `IPdfAssembler` ([#940]): each part a file, whole or the
+  pages its suffix names in M06's ranges, turned into the library's `PdfPageRange` list (one range a run, so a backward
+  range gives one a page). A part's file is opened for its page count only when it has a suffix, and closed before the
+  next. An argument naming an existing file is that whole file, so a path holding a colon stays a path.
+- **Written whole or not at all.** The output is always written beside its place and moved in once complete; a failed
+  write leaves it as it was (`OutputFile`, which now deletes only what it wrote).
+- **Output.** The text counts the report by code; the JSON (`adpdf-merge-1.json`) gives each part's page counts and lists
+  the entries with their part. The report's writers are shared with `pages`.
+- **Proven** by `ToolMergeTests` and by `CorpusToolTests`, which joins the last page and the first of every writable
+  committed document (the three whose tree the reader cannot find answer 3); the AOT comparison runs `merge` too.
+- **Left.** `attachments` waits for slice 8 ([#887]); `--plan` waits for the assembly options' policies.
+
+## 2026-12-14 — The assembly service's first shape ([#890])
+
+- **Done.** `IPdfAssembler` (abstractions) and `PdfAssembler`: `Analyze(parts)` opens each part given as a file or a stream
+  under `PdfAssemblyOptions.ReaderOptions`, counts its pages, resolves `PdfAssemblyPartOptions.Pages` (ranges of
+  `PdfPageRange`, in the order given) and closes it; `Write(plan, output)` opens them again, refuses a part whose page
+  count changed, and writes through `PageAssemblyWriter` under `PdfAssemblyOptions.SaveOptions` (never incremental).
+  Parts and pages are counted from 0 in messages; a part with no page, a page missing or named twice is refused at
+  `Analyze`, a sum of ranges past the document's count before an array is sized by it.
+- **Namespace.** The types live in `AdCodicem.Pdf.Documents`, beside the slices' policies: a namespace
+  `AdCodicem.Pdf.Assembly` hides `System.Reflection.Assembly` from every type under `AdCodicem.Pdf`.
+- **Left for the slice's next pull requests**, once slices 4 to 10 merge: their policies in the options, one part open at
+  a time while writing, per-part reader diagnostics, `WriteAsync`, the report's JSON, benchmarks and the memory test.
+
 ## 2026-12-14 — M06 slice 7: articles and the conformance-claim rule ([#886])
 
 - **Articles.** `ThreadsMerge` walks each part's article ring from `/F` along `/N`, each bead once, and writes the beads
@@ -5070,6 +5225,7 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#880]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/880
 [#891]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/891
 [#893]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/893
+[#940]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/940
 [#892]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/892
 [#881]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/881
 [#882]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/882
@@ -5083,8 +5239,17 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#884]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/884
 [#935]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/935
 [#923]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/923
+[#885]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/885
+[#929]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/929
+[#930]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/930
+[#936]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/936
+[#937]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/937
 [#914]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/914
 [#915]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/915
+[#889]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/889
+[#925]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/925
+[#928]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/928
 [#918]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/918
 [#919]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/919
 [#934]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/934
+[#945]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/945

@@ -16,6 +16,7 @@ public class CorpusToolTests
     private static readonly Lazy<JsonSchema> InfoSchema = new(() => LoadSchema("adpdf-info-1.json"));
     private static readonly Lazy<JsonSchema> RepairSchema = new(() => LoadSchema("adpdf-repair-1.json"));
     private static readonly Lazy<JsonSchema> PagesSchema = new(() => LoadSchema("adpdf-pages-1.json"));
+    private static readonly Lazy<JsonSchema> MergeSchema = new(() => LoadSchema("adpdf-merge-1.json"));
 
     public static TheoryData<string> AllDocuments => [.. Corpus.Paths];
 
@@ -116,9 +117,45 @@ public class CorpusToolTests
     }
 
     [Theory]
+    [MemberData(nameof(WritableDocuments))]
+    public void Merge_joins_the_last_page_and_the_first_of_every_document_it_can_read(string file)
+    {
+        using var directory = new TempDirectory();
+        var output = Path.Combine(directory.Path, "merged.pdf");
+        var path = Corpus.PathOf(file);
+
+        int count;
+
+        using (var source = new PdfReader().Open(path))
+        {
+            count = source.Pages.Count;
+        }
+
+        // A certified document's pages are merged as the caller allows: its certification is voided and reported.
+        var run = ToolRun.Of("merge", "-o", output, path + ":z", path + ":1", "--allow-invalidating-signatures", "--json");
+
+        if (count == 0)
+        {
+            // A file whose tree the reader could not find gives no page to take.
+            run.ExitCode.Should().Be(ToolExitCode.Unreadable, $"{file}: {run.Error}");
+            run.Error.Should().EndWith("the document has no page to take.\n", file);
+            return;
+        }
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, $"{file}: {run.Error}");
+        using var json = JsonDocument.Parse(run.Output);
+        Evaluate(MergeSchema.Value, json, file);
+        json.RootElement.GetProperty("bytesWritten").GetInt64().Should().Be(new FileInfo(output).Length, file);
+
+        using var merged = new PdfReader().Open(output);
+        merged.Pages.Count.Should().Be(2, file);
+    }
+
+    [Theory]
     [InlineData("adpdf-info-1.json", InfoCommand.SchemaUri)]
     [InlineData("adpdf-repair-1.json", RepairCommand.SchemaUri)]
     [InlineData("adpdf-pages-1.json", PagesCommand.SchemaUri)]
+    [InlineData("adpdf-merge-1.json", MergeCommand.SchemaUri)]
     public void The_schemas_are_draft_2020_12_schemas_published_where_the_json_says(string name, string uri)
     {
         using var schema = JsonDocument.Parse(File.ReadAllText(SchemaPath(name)));

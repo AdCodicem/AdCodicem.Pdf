@@ -124,10 +124,22 @@ Each page keeps what it inherited, and everything it leads to — content, fonts
 are encoded; a resource two pages share in equal copies is written once. Each page keeps its label, and the new document
 is given labels only where the document had some. The new document carries the pages, their labels, the document
 information and the metadata, with the layers, output intents, viewer preferences and articles of the catalog — an
-article keeps the beads on the pages extracted. A PDF/A or PDF/UA claim the copy no longer meets, such as level `a` on a
-document whose structure is not carried, is taken out of the metadata. The outline, the names, the form, the structure
-are left out yet. Each of these is named in `result.Report` ([Assembly report codes](../reference/assembly-report-codes.md)),
+article keeps the beads on the pages extracted —, its name trees but the destinations and the attachments — the
+document's scripts among them, carried as written, never run, and reported —, and the interactive form: the fields with a
+widget on a page extracted and those with no widget at all. A PDF/A or PDF/UA claim the copy no longer meets, such as level
+`a` on a document whose structure is not carried, is taken out of the metadata. The outline, the destinations, the
+attachments and the structure are left out yet. Each of these, and each widget or field left out, is named in `result.Report` ([Assembly report codes](../reference/assembly-report-codes.md)),
 and a link to a page not extracted goes nowhere.
+
+Pages extracted from a signed document are new bytes, which no signature covers: each signature field is carried without
+its signature, and named in the report. A certified document's pages are not extracted unless `AllowInvalidatingSignatures`
+is set, which carries them the same way and reports the certification void:
+
+```csharp
+var result = document.Pages.Extract(output, [(PdfPageIndex)0], new PdfSaveOptions { AllowInvalidatingSignatures = true });
+```
+
+[Assembly report codes](../reference/assembly-report-codes.md) lists what each entry of the report means.
 
 ## When a tree cannot be edited in place
 

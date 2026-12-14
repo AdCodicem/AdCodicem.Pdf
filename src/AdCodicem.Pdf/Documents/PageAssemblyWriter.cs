@@ -25,6 +25,10 @@ namespace AdCodicem.Pdf.Documents;
 /// its copier still open; the catalog is written last. A key no merge owns is left out and reported, under
 /// <see cref="PdfOperationCode.CatalogEntryDropped"/>. The document information dictionary is the first part's.
 /// </para>
+/// <para>
+/// No signature survives into the document written (<see cref="PartSignaturePolicy"/>): the parts' signatures are found
+/// before the header is written, a part its policy refuses refused then, and every signature value left out of the copy.
+/// </para>
 /// </remarks>
 internal static class PageAssemblyWriter
 {
@@ -39,6 +43,9 @@ internal static class PageAssemblyWriter
     /// <exception cref="ArgumentOutOfRangeException">A part names a page its document does not have.</exception>
     /// <exception cref="ObjectDisposedException">A document was disposed.</exception>
     /// <exception cref="PdfEncryptedException">A document is encrypted.</exception>
+    /// <exception cref="PdfSignatureInvalidationException">
+    /// A part is certified, or signed, and <paramref name="settings"/>' policy for it refuses it: nothing was written.
+    /// </exception>
     /// <exception cref="PdfWriteException">An object holds a value no file holds.</exception>
     /// <exception cref="PdfLimitExceededException">A read the copy made was cut by a guard.</exception>
     /// <exception cref="IOException">A source ended before a stream's data: the file changed since it was read.</exception>
@@ -48,7 +55,7 @@ internal static class PageAssemblyWriter
     /// <param name="output">The stream the document is written to.</param>
     /// <param name="options">The save's options; the defaults where null.</param>
     /// <param name="monitor">The operation's progress and cancellation.</param>
-    /// <param name="settings">The policies of the catalog's merges; the defaults where null.</param>
+    /// <param name="settings">The policies of the catalog's merges and of the parts' signatures; the defaults where null.</param>
     /// <param name="merges">The merges of the catalog; the table's own (<see cref="CatalogAssembly.Table"/>) where null.</param>
     public static PdfSaveResult Write(
         IReadOnlyList<Part> parts,
@@ -126,7 +133,10 @@ internal static class PageAssemblyWriter
             }
 
             settings ??= AssemblySettings.Default;
-            return WriteStarted(parts, output, options, total, settings, merges ?? CatalogAssembly.Table(settings));
+
+            // A part its policy refuses is refused before the header, the first bytes written.
+            var signatures = PartSignaturePolicy.Check(parts, settings);
+            return WriteStarted(parts, output, options, total, settings, merges ?? CatalogAssembly.Table(settings), signatures);
         }
         finally
         {
@@ -181,7 +191,8 @@ internal static class PageAssemblyWriter
         PdfSaveOptions options,
         int total,
         AssemblySettings settings,
-        CatalogMerge[] merges)
+        CatalogMerge[] merges,
+        PartSignaturePolicy signatures)
     {
         var first = parts[0].Document;
         var monitor = first.Reader;
@@ -205,6 +216,9 @@ internal static class PageAssemblyWriter
         built.Catalog.Set(PdfName.Pages, PdfObjectCopier.Own(tree.Root));
 
         var catalog = new CatalogAssembly(built, merges);
+
+        // The parts' originals, where they are attached, are listed in the embedded files' tree that merge writes.
+        var attachments = Array.Find(merges, static merge => merge is AttachmentsMerge) as AttachmentsMerge;
         var sources = new CatalogSource[parts.Count];
         var start = 0;
 
@@ -263,6 +277,8 @@ internal static class PageAssemblyWriter
                 }
 
                 using var copier = new PdfObjectCopier(document, monitor, writer, plan.ObjectStreams, map, all, structural, index);
+                var associated = signatures.Prepare(document, copier, writer);
+                var firstPage = written;
 
                 if (p == 0 && document.Info is { } info)
                 {
@@ -278,9 +294,12 @@ internal static class PageAssemblyWriter
                     var page = document.Pages[(PdfPageIndex)source];
                     var target = tree.Page(written);
 
+                    // The part's original, where it is attached, is an associated file of the part's first page.
+                    var file = written == firstPage ? associated : default;
+
                     if (page.IsStandIn)
                     {
-                        copier.WriteBlank(target, tree.ParentOf(written));
+                        copier.WriteBlank(target, tree.ParentOf(written), file);
                         entries.Add(new PdfOperationEntry(
                             PdfOperationCode.BlankPageWritten,
                             string.Create(CultureInfo.InvariantCulture, $"Page {source} is a kid the page tree names that the file lacks, or that is no page: page {written} was written blank, of US Letter size."),
@@ -290,12 +309,13 @@ internal static class PageAssemblyWriter
                     }
                     else
                     {
-                        copier.WritePage(target, page, tree.ParentOf(written), buffer);
+                        copier.WritePage(target, page, tree.ParentOf(written), buffer, file);
                     }
 
                     written++;
                 }
 
+                signatures.Finish(document, p, several ? p : null, firstPage, built, buffer, attachments);
                 catalog.Collect(part);
                 Report(entries, copier, several ? p : null);
             }
@@ -323,24 +343,38 @@ internal static class PageAssemblyWriter
     }
 
     /// <summary>
-    /// Gives the version written: the highest any part needs — its own, and what the cross-reference plan asks —, or the
-    /// caller's choice, raised to that where it is lower and reported so.
+    /// Gives the version written (ADR 40): the caller's choice, or else what the base — the first part — needs, raised to the
+    /// highest any part needs — the version it declares, its developer extensions, what the cross-reference plan asks — where
+    /// that is later, and the raise reported, naming the part and what needs it.
     /// </summary>
     private static int Version(IReadOnlyList<Part> parts, PdfSaveOptions options, CrossReferencePlan plan, PdfDiagnostics diagnostics)
     {
         var minimum = 10;
+        var needing = 0;
+        var cause = string.Empty;
         var scratch = new PdfDiagnostics();
+        var baseNeeds = 0;
 
-        foreach (var part in parts)
+        for (var p = 0; p < parts.Count; p++)
         {
-            minimum = Math.Max(minimum, PdfVersionRequirements.Resolve(part.Document, null, plan.NeedsPdf15, scratch));
+            var needs = PdfVersionRequirements.Resolve(parts[p].Document, null, plan.NeedsPdf15, scratch, out _, out var why);
+
+            if (p == 0)
+            {
+                baseNeeds = needs;
+            }
+
+            if (needs > minimum)
+            {
+                (minimum, needing, cause) = (needs, p, why);
+            }
         }
 
         var target = options.Version switch
         {
             PdfOutputVersion.Pdf17 => 17,
             PdfOutputVersion.Pdf20 => 20,
-            _ => minimum,
+            _ => baseNeeds,
         };
 
         if (minimum <= target)
@@ -348,10 +382,11 @@ internal static class PageAssemblyWriter
             return target;
         }
 
+        var where = parts.Count > 1 ? string.Create(CultureInfo.InvariantCulture, $"in part {needing}, ") : string.Empty;
         diagnostics.Add(
             PdfDiagnosticSeverity.Information,
             PdfDiagnosticCode.WriteVersionRaised,
-            $"The version written was raised from {PdfVersionRequirements.Format(target)} to {PdfVersionRequirements.Format(minimum)}: a document whose pages were copied needs it.");
+            $"The version written was raised from {PdfVersionRequirements.Format(target)} to {PdfVersionRequirements.Format(minimum)}: {where}{cause} needs it.");
         return minimum;
     }
 

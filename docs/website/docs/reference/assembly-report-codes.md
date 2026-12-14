@@ -40,6 +40,7 @@ document written.
 | `assembly.thread-shortened` | Beads of an article lay on pages not copied: they left the article, which is not written when none was left ([`ThreadShortened`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ThreadShortened)) |
 | `assembly.blank-page-written` | A page copied was a kid the file lacks, and was written blank ([`BlankPageWritten`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_BlankPageWritten)) |
 | `assembly.conformance-claim-removed` | The PDF/A or PDF/UA claim of the base's metadata does not hold for the output — a part claims otherwise, the output intents conflict or name two profiles, the merged layers break the standard's rules on optional content, a part or the output is not tagged where the claim asks for it, or the version written does not suit it —, and was removed ([`ConformanceClaimRemoved`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ConformanceClaimRemoved)) |
+| `assembly.active-content-carried` | The document's scripts (`/Names /JavaScript`) were carried as the part wrote them, never run; one entry per part that has some, the message counting them ([`ActiveContentCarried`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ActiveContentCarried)) |
 
 ## Codes a merge reports
 
@@ -51,3 +52,38 @@ catalogs; an entry's `Part` is then the index of the document it concerns among 
 | `assembly.output-intent-conflict` | Two parts give an output intent of one subtype with different profiles: the base's is kept, the other left out ([`OutputIntentConflict`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_OutputIntentConflict)) |
 | `assembly.usage-rights-removed` | A part grants usage rights, which no merge keeps valid ([`UsageRightsRemoved`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_UsageRightsRemoved)) |
 | `assembly.document-action-dropped` | A part other than the base has document actions: the base's alone are kept ([`DocumentActionDropped`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_DocumentActionDropped)) |
+| `assembly.attachment-key-renamed` | A part's embedded file is held under a key a part before it holds: it takes the first free suffix, its file name untouched ([`AttachmentKeyRenamed`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_AttachmentKeyRenamed)) |
+| `assembly.associated-files-combined` | More than one part has document-level associated files, which the output's catalog lists together ([`AssociatedFilesCombined`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_AssociatedFilesCombined)) |
+| `assembly.name-renamed` | A key of a part's `/Names` tree — `/AP`, `/Templates`, `/Pages`, `/Renditions`, `/AlternatePresentations` or `/JavaScript` — collided with one kept, and was renamed with the smallest free suffix `~2`, `~3`…; one entry per key ([`NameRenamed`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_NameRenamed)) |
+
+## Codes a merge of forms reports
+
+A copy of pages carries the interactive form of each document it copies from: the fields with a widget on a page copied and
+those with no widget at all, under the names they had. Where two documents' fields collide — one name equal to another, or one
+the other plus a period and more; a topmost field whose own name holds a period, which no valid file writes, collides with every
+name of the same first piece —, the later document's field is renamed. Each entry names the part the field came from.
+
+| Code | Raised when |
+|---|---|
+| `assembly.widget-removed` | A field's widget lay on a page of its document that the copy did not take ([`WidgetRemoved`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_WidgetRemoved)) |
+| `assembly.field-removed` | A field had no widget on a page copied, and went with its value ([`FieldRemoved`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_FieldRemoved)) |
+| `assembly.field-renamed` | A field's name collided with a field of an earlier document, and the field took the smallest suffix `_2`, `_3`… no document's field has ([`FieldRenamed`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_FieldRenamed)) |
+| `assembly.field-joined` | A field joined an earlier document's field of the same name, sharing its value ([`FieldJoined`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_FieldJoined)) |
+| `assembly.need-appearances-set` | A document asked viewers to regenerate its fields' appearances, which the output asks of every document's fields ([`NeedAppearancesSet`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_NeedAppearancesSet)) |
+| `assembly.xfa-removed` | A document's form held an XFA form, which went; its AcroForm fields stay ([`XfaRemoved`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_XfaRemoved)) |
+| `assembly.catalog-entry-dropped` | A key of a later document's form that the merge does not know, named `/AcroForm /Key`; or a document's `/AcroForm` that is no dictionary ([`CatalogEntryDropped`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_CatalogEntryDropped)) |
+
+## Codes a copy of signed, certified or portfolio pages reports
+
+No signature survives into a document written from copied pages, which is new bytes, and none is claimed to. What a
+signed or certified part becomes follows [`PdfSignedPartPolicy`](api/AdCodicem.Pdf.Documents.PdfSignedPartPolicy.md) and
+[`PdfCertifiedPartPolicy`](api/AdCodicem.Pdf.Documents.PdfCertifiedPartPolicy.md); an extraction carries signed pages
+unsigned, and copies a certified document's only when
+[`PdfSaveOptions.AllowInvalidatingSignatures`](api/AdCodicem.Pdf.Documents.PdfSaveOptions.md) is set.
+
+| Code | Raised when |
+|---|---|
+| `assembly.signature-not-carried` | A signature field of a part held a value, which the copy leaves out; one entry per field ([`SignatureNotCarried`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_SignatureNotCarried)) |
+| `assembly.certification-voided` | A certified part was copied because the caller insisted: its certification does not survive ([`CertificationVoided`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_CertificationVoided)) |
+| `assembly.signature-material-dropped` | The catalog's `/DSS` or `/Legal` belonged to signatures no longer carried, and was left out ([`SignatureMaterialDropped`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_SignatureMaterialDropped)) |
+| `assembly.portfolio-cover-only` | A part was a portfolio: its cover pages are carried, its members not unpacked ([`PortfolioCoverOnly`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_PortfolioCoverOnly)) |

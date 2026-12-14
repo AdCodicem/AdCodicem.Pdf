@@ -20,7 +20,15 @@ output, read by PikepdfReferee.cs. Nothing here is the library's code: it is qpd
                        object and keys
     rewrite SRC DST    qpdf's own full rewrite of SRC into DST, objects renumbered and streams copied as stored: a writer
                        we did not write, whose output the isomorphism must accept where qpdf changes nothing
+    attachments LIST   for each document LIST names, one path a line, the files it carries at every level, in the order
+                       the library lists them: the /EmbeddedFiles name tree's, the catalog's /AF not in it, then page by
+                       page its /AF, its FileAttachment annotations and their /AF; each with its key, file name, MIME
+                       type, relationship, whether it is associated, and the SHA-256 of the bytes qpdf decodes
+    fields PATH        each field qpdf lists, those with a widget, in its order: its fully qualified name, and its type
+                       and value as it inherits them, the value in qpdf's JSON (version 2)
 """
+
+import hashlib
 
 import json
 import os
@@ -283,6 +291,21 @@ def pages(path):
         return {"pages": listed, "warnings": said + pdf.get_warnings()}
 
 
+def fields(path):
+    """Each field qpdf's form helper lists — a field with a widget —, its name, type and value as it inherits them."""
+    pdf, said = open_saying(path)
+    with pdf:
+        listed = []
+        for field in pdf.acroform.fields:
+            value = field.value
+            listed.append({
+                "name": str(field.fully_qualified_name),
+                "type": str(field.field_type),
+                "value": None if is_null(value) else json.loads(value.to_json(dereference=True)),
+            })
+        return {"fields": listed, "warnings": said + pdf.get_warnings()}
+
+
 def _value(value):
     """An object's value in qpdf's JSON, references inside it as `n g R`; a scalar pikepdf hands back as Python, typed."""
     if isinstance(value, pikepdf.Object):
@@ -352,6 +375,123 @@ def differences(older_path, newer_path, password=""):
         return {"differing": sorted(differing), "freed": sorted(freed), "hidden": hidden, "warnings": warnings}
 
 
+def _text(value):
+    """A text string as text, or None for a value that is none."""
+    if is_null(value) or not isinstance(value, pikepdf.String):
+        return None
+    return str(value)
+
+
+def _file_entry(spec, level, page, key, associated):
+    """One attachment: what its file specification says, and the SHA-256 of its bytes as qpdf decodes them."""
+    name = None
+    for entry in ("/UF", "/F", "/Unix", "/Mac", "/DOS"):
+        name = _text(spec.get(entry))
+        if name is not None:
+            break
+    embedded = spec.get("/EF")
+    stream = None
+    if isinstance(embedded, pikepdf.Dictionary):
+        for entry in ("/F", "/UF"):
+            candidate = embedded.get(entry)
+            if isinstance(candidate, pikepdf.Stream):
+                stream = candidate
+                break
+    mime = None
+    digest = None
+    if stream is not None:
+        subtype = stream.get("/Subtype")
+        mime = str(subtype)[1:] if isinstance(subtype, pikepdf.Name) else None
+        digest = hashlib.sha256(stream.read_bytes()).hexdigest()
+    relationship = spec.get("/AFRelationship")
+    return {
+        "level": level,
+        "page": page,
+        "key": key,
+        "fileName": name if name is not None else (key or ""),
+        "mimeType": mime,
+        "relationship": str(relationship)[1:] if isinstance(relationship, pikepdf.Name) else None,
+        "associated": associated,
+        "sha256": digest,
+    }
+
+
+def _af(holder):
+    """The file specifications an /AF array lists, each once."""
+    listed = []
+    seen = set()
+    array = holder.get("/AF")
+    if not isinstance(array, pikepdf.Array):
+        return listed
+    for item in array:
+        if not isinstance(item, pikepdf.Dictionary):
+            continue
+        identity = item.objgen if item.is_indirect else id(item)
+        if identity not in seen:
+            seen.add(identity)
+            listed.append(item)
+    return listed
+
+
+def _identity(spec):
+    return spec.objgen if spec.is_indirect else ("direct", spec.unparse())
+
+
+def attachments_of(path):
+    """The files a document carries, at every level, as qpdf reads them."""
+    pdf, said = open_saying(path)
+    with pdf:
+        listed = []
+        root = pdf.Root
+        catalog_af = _af(root)
+        associated = {_identity(spec) for spec in catalog_af}
+        keyed = set()
+        names = root.get("/Names")
+        if isinstance(names, pikepdf.Dictionary) and isinstance(names.get("/EmbeddedFiles"), pikepdf.Dictionary):
+            tree = pikepdf.NameTree(names.EmbeddedFiles)
+            for key in tree.keys():
+                spec = tree[key]
+                if not isinstance(spec, pikepdf.Dictionary):
+                    continue
+                keyed.add(_identity(spec))
+                listed.append(_file_entry(spec, "Document", None, str(key), _identity(spec) in associated))
+        for spec in catalog_af:
+            if _identity(spec) not in keyed:
+                listed.append(_file_entry(spec, "Document", None, None, True))
+        for index, page in enumerate(pdf.pages):
+            obj = page.obj
+            for spec in _af(obj):
+                listed.append(_file_entry(spec, "Page", index, None, True))
+            annotations = obj.get("/Annots")
+            if not isinstance(annotations, pikepdf.Array):
+                continue
+            for annotation in annotations:
+                if not isinstance(annotation, pikepdf.Dictionary):
+                    continue
+                spec = annotation.get("/FS")
+                if annotation.get("/Subtype") == pikepdf.Name.FileAttachment and isinstance(spec, pikepdf.Dictionary):
+                    listed.append(_file_entry(spec, "Page", index, None, False))
+                for spec in _af(annotation):
+                    listed.append(_file_entry(spec, "Annotation", index, None, True))
+        return {"attachments": listed, "warnings": said + pdf.get_warnings()}
+
+
+def attachments(list_path):
+    """The attachments of each document a list file names, one path a line: one run of the container for them all."""
+    answers = {}
+    with open(list_path, encoding="utf-8") as listed:
+        for line in listed:
+            path = line.strip()
+            if not path:
+                continue
+            try:
+                answers[path] = attachments_of(path)
+            except pikepdf.PdfError as error:
+                # A document qpdf cannot open, or whose pages it cannot list, the referee cannot judge.
+                answers[path] = {"error": str(error)}
+    return {"documents": answers}
+
+
 def main(arguments):
     command = arguments[0]
     if command == "isomorphic":
@@ -370,6 +510,10 @@ def main(arguments):
         answer = pages(arguments[1])
     elif command == "rewrite":
         answer = rewrite(arguments[1], arguments[2])
+    elif command == "attachments":
+        answer = attachments(arguments[1])
+    elif command == "fields":
+        answer = fields(arguments[1])
     else:
         raise SystemExit(f"unknown command {command}")
     json.dump(answer, sys.stdout)

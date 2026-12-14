@@ -1,0 +1,1313 @@
+using System.Collections;
+using System.Globalization;
+using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text;
+using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Objects;
+using FsCheck;
+using FsCheck.Fluent;
+
+namespace AdCodicem.Pdf.Tests;
+
+/// <summary>
+/// M06's eighth slice, on one document: <see cref="PdfAttachmentCollection"/> lists, reads, adds, replaces and removes the
+/// files a document carries at each level, the bytes of a file added read from the caller's stream only as a save writes them.
+/// </summary>
+[System.Diagnostics.CodeAnalysis.SuppressMessage(
+    "Security",
+    "CA5351:Do Not Use Broken Cryptographic Algorithms",
+    Justification = "The BCL's MD5 is the reference /CheckSum is checked against; /CheckSum is a checksum, not security.")]
+public sealed class AttachmentTests
+{
+    private const string Catalog = "<< /Type /Catalog /Pages 2 0 R >>";
+    private const string Pages = "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>";
+    private const string Page = "<< /Type /Page /Parent 2 0 R >>";
+
+    private static readonly DateTimeOffset Created = new(2024, 1, 2, 3, 4, 5, TimeSpan.FromHours(1));
+
+    public static TheoryData<PdfSaveMode, PdfObjectStreamMode> Saves => new()
+    {
+        { PdfSaveMode.FullRewrite, PdfObjectStreamMode.Never },
+        { PdfSaveMode.FullRewrite, PdfObjectStreamMode.Generate },
+        { PdfSaveMode.Incremental, PdfObjectStreamMode.Never },
+    };
+
+    private static Config Settings => Config.QuickThrowOnFailure.WithMaxTest(40).WithReplay(0x5EED_8887UL, 0x9E37_79B9_7F4A_7C15UL).WithQuietOnSuccess(true);
+
+    [Theory]
+    [MemberData(nameof(Saves))]
+    public void A_file_added_to_the_document_is_written_with_its_size_checksum_and_names(PdfSaveMode mode, PdfObjectStreamMode objectStreams)
+    {
+        using var document = Open(Catalog, Pages, Page);
+        var bytes = Encoding.UTF8.GetBytes("<invoice>déjà</invoice>");
+
+        var added = document.Attachments.Add(new PdfAttachmentSpec("factur-x.xml", () => new MemoryStream(bytes))
+        {
+            MimeType = "text/xml",
+            Description = "Factur-X invoice",
+            Relationship = PdfAssociatedFileRelationship.Alternative,
+            CreationDate = Created,
+            ModificationDate = Created.AddDays(1),
+        });
+
+        added.Level.Should().Be(PdfAttachmentLevel.Document);
+        added.Key.Should().Be("factur-x.xml");
+        added.IsAssociated.Should().BeTrue("a relationship lists the file in the catalog's /AF");
+        Read(added).Should().Equal(bytes, "before a save, the caller's bytes are read");
+
+        using var saved = Reopen(document, mode, objectStreams);
+        var attachment = saved.Attachments.Should().ContainSingle().Subject;
+        attachment.Key.Should().Be("factur-x.xml");
+        attachment.FileName.Should().Be("factur-x.xml");
+        attachment.Description.Should().Be("Factur-X invoice");
+        attachment.MimeType.Should().Be("text/xml");
+        attachment.Relationship.Should().Be(PdfAssociatedFileRelationship.Alternative);
+        attachment.IsAssociated.Should().BeTrue();
+        attachment.Size.Should().Be(bytes.Length);
+        attachment.CheckSum.ToArray().Should().Equal(MD5.HashData(bytes));
+        attachment.CreationDate.Should().Be(Created);
+        attachment.ModificationDate.Should().Be(Created.AddDays(1));
+        attachment.HasContent.Should().BeTrue();
+        Read(attachment).Should().Equal(bytes);
+
+        var specification = attachment.FileSpecification;
+        specification.GetName(PdfName.Type).Should().Be(PdfName.Get("Filespec"));
+        var stream = specification.GetDictionary(PdfName.Get("EF"))!.GetRaw(PdfName.Get("F")).AsStream()!;
+        stream.Dictionary.GetName(PdfName.Subtype)!.Value.Should().Be("text/xml");
+        stream.Dictionary.GetName(PdfName.Filter).Should().Be(PdfName.FlateDecode);
+        saved.Catalog!.GetRaw(PdfName.Get("AF")).AsArray().Should().ContainSingle();
+    }
+
+    [Fact]
+    public void A_file_stored_without_compression_reads_back_as_it_is()
+    {
+        using var document = Open(Catalog, Pages, Page);
+        var bytes = Enumerable.Range(0, 200_000).Select(i => (byte)(i * 13)).ToArray();
+
+        _ = document.Attachments.Add(new PdfAttachmentSpec("data.bin", () => new MemoryStream(bytes)) { Compress = false });
+
+        using var saved = Reopen(document, PdfSaveMode.FullRewrite);
+        var attachment = saved.Attachments.Should().ContainSingle().Subject;
+        attachment.IsAssociated.Should().BeFalse("no relationship keeps the file in /EmbeddedFiles alone");
+        attachment.Relationship.Should().BeNull();
+        attachment.FileSpecification.GetDictionary(PdfName.Get("EF"))!.GetRaw(PdfName.Get("F")).AsStream()!
+            .Dictionary.ContainsKey(PdfName.Filter).Should().BeFalse();
+        Read(attachment).Should().Equal(bytes);
+    }
+
+    [Theory]
+    [MemberData(nameof(Saves))]
+    public void A_file_added_to_a_page_is_associated_with_it(PdfSaveMode mode, PdfObjectStreamMode objectStreams)
+    {
+        using var document = Open(Catalog, Pages, Page);
+
+        var added = document.Attachments.Add((PdfPageIndex)0, Spec("chart.xlsx", "figures"));
+
+        added.Level.Should().Be(PdfAttachmentLevel.Page);
+        added.Page.Should().Be((PdfPageIndex)0);
+        added.Relationship.Should().Be(PdfAssociatedFileRelationship.Unspecified, "a page's file is always associated");
+
+        using var saved = Reopen(document, mode, objectStreams);
+        var attachment = saved.Attachments.Should().ContainSingle().Subject;
+        attachment.Level.Should().Be(PdfAttachmentLevel.Page);
+        attachment.Key.Should().BeNull();
+        attachment.IsAssociated.Should().BeTrue();
+        Text(attachment).Should().Be("figures");
+        saved.Pages[(PdfPageIndex)0].Dictionary.GetRaw(PdfName.Get("AF")).AsArray().Should().ContainSingle();
+    }
+
+    [Theory]
+    [MemberData(nameof(Saves))]
+    public void A_file_added_to_an_annotation_is_associated_with_it(PdfSaveMode mode, PdfObjectStreamMode objectStreams)
+    {
+        using var document = Open(
+            Catalog,
+            Pages,
+            "<< /Type /Page /Parent 2 0 R /Annots [4 0 R] >>",
+            "<< /Type /Annot /Subtype /Text /Rect [0 0 10 10] >>");
+
+        var added = document.Attachments.Add(new PdfObjectId(4, 0), Spec("note.txt", "a note") with { });
+
+        added.Level.Should().Be(PdfAttachmentLevel.Annotation);
+        added.Annotation.Should().Be(new PdfObjectId(4, 0));
+
+        using var saved = Reopen(document, mode, objectStreams);
+        var attachment = saved.Attachments.Should().ContainSingle().Subject;
+        attachment.Level.Should().Be(PdfAttachmentLevel.Annotation);
+        attachment.Page.Should().Be((PdfPageIndex)0);
+        attachment.Annotation.Should().NotBeNull();
+        Text(attachment).Should().Be("a note");
+    }
+
+    [Fact]
+    public void An_object_no_page_lists_is_refused_as_an_annotation()
+    {
+        using var document = Open(Catalog, Pages, Page, "<< /Type /Annot /Subtype /Text >>");
+
+        FluentActions.Invoking(() => document.Attachments.Add(new PdfObjectId(4, 0), Spec("a.txt", "a")))
+            .Should().Throw<ArgumentException>();
+        FluentActions.Invoking(() => document.Attachments.Add(new PdfObjectId(9, 0), Spec("a.txt", "a")))
+            .Should().Throw<ArgumentException>();
+        document.Attachments.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Every_level_is_listed_in_the_order_of_the_document()
+    {
+        using var document = Open(Listing());
+
+        var attachments = document.Attachments.ToList();
+
+        attachments.Select(attachment => (attachment.Level, attachment.FileName, attachment.IsAssociated)).Should().Equal(
+            (PdfAttachmentLevel.Document, "tree.xml", false),
+            (PdfAttachmentLevel.Document, "factur-x.xml", true),
+            (PdfAttachmentLevel.Page, "page.txt", true),
+            (PdfAttachmentLevel.Page, "pinned.txt", false),
+            (PdfAttachmentLevel.Annotation, "annotated.txt", true),
+            (PdfAttachmentLevel.Page, "direct.txt", false));
+        attachments[0].Key.Should().Be("a-key");
+        attachments[1].Key.Should().BeNull("the /AF entry names another file specification than the tree");
+        attachments[1].Relationship.Should().Be(PdfAssociatedFileRelationship.Alternative);
+        attachments[3].Annotation.Should().Be(new PdfObjectId(12, 0));
+        attachments[5].Id.Should().BeNull("the file specification is written directly in its annotation");
+        attachments[5].Annotation.Should().BeNull("the annotation is written directly in /Annots");
+        attachments.Select(Text).Should().Equal("tree", "invoice", "page", "pinned", "annotated", "direct");
+        document.Attachments.Count.Should().Be(6);
+        document.Attachments.Find("a-key").Should().BeSameAs(attachments[0]);
+        document.Attachments.Find("tree.xml").Should().BeNull("a key, not a file name, finds an attachment");
+    }
+
+    [Fact]
+    public void Names_dates_and_sizes_are_read_as_the_file_gives_them()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [(a) 4 0 R (b) 6 0 R (c) 8 0 R (d) 10 0 R] >> >> >>",
+            Pages,
+            Page,
+            "<< /Type /Filespec /F (dos.txt) /EF << /F 5 0 R >> /AFRelationship /Custom >>",
+            Data("/Params << /Size -1 /CreationDate (D:2024) /ModDate (D:20240231) >>", "a"),
+            "<< /Type /Filespec /UF <FEFF00E9> /F (e) /EF << /UF 7 0 R >> >>",
+            Data("/Params << /Size 99999999999 /CreationDate (D:20240102030405Z) /ModDate (not a date) >>", "b"),
+            "<< /Type /Filespec /Unix (unix.txt) >>",
+            "null",
+            "<< /Type /Filespec >>",
+            "null");
+
+        var attachments = document.Attachments.ToList();
+
+        attachments.Select(attachment => attachment.FileName).Should().Equal("dos.txt", "é", "unix.txt", "d");
+        attachments[0].Relationship.Should().Be(PdfAssociatedFileRelationship.Create("Custom"), "a second-class name reads as itself");
+        attachments[0].Size.Should().BeNull("a negative size is none");
+        attachments[0].CreationDate.Should().Be(new DateTimeOffset(2024, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        attachments[0].ModificationDate.Should().BeNull("February has no 31st");
+        attachments[1].Size.Should().Be(99999999999, "the size is what /Params declares, never used to read");
+        attachments[1].CreationDate.Should().Be(new DateTimeOffset(2024, 1, 2, 3, 4, 5, TimeSpan.Zero));
+        attachments[1].ModificationDate.Should().BeNull();
+        Text(attachments[1]).Should().Be("b", "/UF holds the stream when /F does not");
+        attachments[2].HasContent.Should().BeFalse();
+        attachments[2].MimeType.Should().BeNull();
+        attachments[2].CheckSum.IsEmpty.Should().BeTrue();
+        FluentActions.Invoking(attachments[2].OpenRead).Should().Throw<InvalidOperationException>();
+        attachments[2].ToString().Should().Contain("unix.txt");
+    }
+
+    [Fact]
+    public void Related_files_are_read_as_absent_and_reported_once()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [(a) 4 0 R] >> >> /AF [4 0 R] >>",
+            Pages,
+            Page,
+            "<< /Type /Filespec /F (mac.txt) /RF << /F [(fork) 5 0 R] >> /EF << /F 5 0 R >> >>",
+            Data(string.Empty, "data"));
+
+        _ = document.Attachments.Count;
+        _ = document.Attachments.Add(Spec("other.txt", "x"));
+        _ = document.Attachments.Count;
+
+        document.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCode.AttachmentRelatedFilesIgnored)
+            .Should().ContainSingle().Which.Message.Should().Contain("mac.txt");
+    }
+
+    [Fact]
+    public void A_name_tree_tens_of_thousands_of_nodes_deep_with_a_loop_is_listed_without_recursion()
+    {
+        // Objects 4 to 20,003 each name the next as their one kid, and the last names the first again; the leaf at the end
+        // of the chain is never reached, and a key at every node names one file.
+        const int Depth = 20_000;
+        var builder = Builder(
+            "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles 4 0 R >> >>",
+            Pages,
+            Page);
+
+        for (var number = 4; number < 4 + Depth; number++)
+        {
+            var next = number + 1 < 4 + Depth ? number + 1 : 4;
+            builder.WithObject(number, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"<< /Kids [{next} 0 R] /Names [(k{number:D6}) {4 + Depth} 0 R] >>"));
+        }
+
+        builder.WithObject(4 + Depth, "<< /Type /Filespec /F (deep.txt) >>");
+        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1), cancellationToken: TestContext.Current.CancellationToken);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var attachments = document.Attachments.ToList();
+        watch.Stop();
+
+        attachments.Should().HaveCount(Depth, "each node's key names the file specification");
+        attachments[0].Key.Should().Be("k020003", "a node's kids come before its own pairs");
+        watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(10));
+        (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(Depth * 2_000L, "a node costs what reading it costs");
+        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.AttachmentTreeEntriesIgnored)
+            .Which.Message.Should().Contain("1 node(s) met again");
+    }
+
+    [Fact]
+    public void A_key_met_again_lists_the_file_first_met_and_what_the_tree_leaves_out_is_reported_once()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [(a) 4 0 R (a) 5 0 R /b 5 0 R (c)] >> >> >>",
+            Pages,
+            Page,
+            "<< /Type /Filespec /F (one.txt) /UF (one.txt) >>",
+            "<< /Type /Filespec /F (two.txt) /UF (two.txt) >>");
+
+        document.Attachments.Select(attachment => (attachment.Key, attachment.FileName)).Should().Equal(("a", "one.txt"));
+        document.Attachments.Find("a")!.FileName.Should().Be("one.txt", "a search through the tree finds the first");
+        _ = document.Attachments.Add(Spec("d.txt", "d"));
+
+        var reported = document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.AttachmentTreeEntriesIgnored).Which;
+        reported.Severity.Should().Be(PdfDiagnosticSeverity.Warning);
+        reported.Message.Should().Contain("1 key(s) met again, 2 pair(s) whose key is no string and 0 node(s)");
+        using var saved = Reopen(document, PdfSaveMode.Incremental);
+        saved.Attachments.Select(attachment => attachment.Key).Should().Equal("a", "d.txt");
+        saved.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCode.AttachmentTreeEntriesIgnored, "the tree was written anew");
+    }
+
+    [Fact]
+    public void A_key_held_already_is_refused_or_renamed_as_the_caller_chooses()
+    {
+        using var document = Open(Catalog, Pages, Page);
+        _ = document.Attachments.Add(Spec("a.txt", "first"));
+        _ = document.Attachments.Add(Spec("b.txt", "second") with { Key = "a.txt~2" });
+
+        FluentActions.Invoking(() => document.Attachments.Add(Spec("a.txt", "again")))
+            .Should().Throw<ArgumentException>().WithMessage("*a.txt*");
+
+        var renamed = document.Attachments.Add(Spec("a.txt", "again") with { Collision = PdfAttachmentCollision.Rename });
+
+        renamed.Key.Should().Be("a.txt~3", "the first free suffix");
+        renamed.FileName.Should().Be("a.txt", "the file keeps its name");
+        using var saved = Reopen(document, PdfSaveMode.FullRewrite);
+        saved.Attachments.Select(attachment => attachment.Key).Should().Equal("a.txt", "a.txt~2", "a.txt~3");
+    }
+
+    [Fact]
+    public void Keys_stay_sorted_by_their_bytes_in_a_tree_of_many_nodes()
+    {
+        using var document = Open(Catalog, Pages, Page);
+
+        for (var i = 99; i >= 0; i--)
+        {
+            _ = document.Attachments.Add(Spec(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"file{i:D3}.txt"), "x"));
+        }
+
+        using var saved = Reopen(document, PdfSaveMode.Incremental);
+        saved.Attachments.Select(attachment => attachment.Key).Should().BeInAscendingOrder(StringComparer.Ordinal).And.HaveCount(100);
+        var root = saved.Catalog!.GetDictionary(PdfName.Names)!.GetDictionary(PdfName.Get("EmbeddedFiles"))!;
+        root.ContainsKey(PdfName.Get("Kids")).Should().BeTrue("a hundred keys take more than one leaf");
+    }
+
+    [Theory]
+    [MemberData(nameof(Saves))]
+    public void A_file_replaced_keeps_its_place_and_takes_the_new_bytes(PdfSaveMode mode, PdfObjectStreamMode objectStreams)
+    {
+        using var document = Open(Listing());
+        var listed = document.Attachments.ToList();
+
+        _ = document.Attachments.Replace(listed[0], Spec("tree-2.xml", "tree 2"));
+        _ = document.Attachments.Replace(listed[1], Spec("factur-x.xml", "invoice 2"));
+        _ = document.Attachments.Replace(listed[2], Spec("page-2.txt", "page 2"));
+        _ = document.Attachments.Replace(listed[3], Spec("pinned-2.txt", "pinned 2"));
+        _ = document.Attachments.Replace(listed[4], Spec("annotated-2.txt", "annotated 2"));
+        var direct = document.Attachments.Replace(listed[5], Spec("direct-2.txt", "direct 2"));
+
+        direct.Level.Should().Be(PdfAttachmentLevel.Page);
+        using var saved = Reopen(document, mode, objectStreams);
+        var attachments = saved.Attachments.ToList();
+        attachments.Select(attachment => (attachment.Level, attachment.FileName, attachment.IsAssociated)).Should().Equal(
+            (PdfAttachmentLevel.Document, "tree-2.xml", false),
+            (PdfAttachmentLevel.Document, "factur-x.xml", true),
+            (PdfAttachmentLevel.Page, "page-2.txt", true),
+            (PdfAttachmentLevel.Page, "pinned-2.txt", false),
+            (PdfAttachmentLevel.Annotation, "annotated-2.txt", true),
+            (PdfAttachmentLevel.Page, "direct-2.txt", false));
+        attachments[0].Key.Should().Be("a-key", "a replaced file keeps its key");
+        attachments[1].Relationship.Should().Be(PdfAssociatedFileRelationship.Alternative, "a replaced file keeps its relationship");
+        attachments.Select(Text).Should().Equal("tree 2", "invoice 2", "page 2", "pinned 2", "annotated 2", "direct 2");
+    }
+
+    [Theory]
+    [MemberData(nameof(Saves))]
+    public void A_file_removed_leaves_the_others(PdfSaveMode mode, PdfObjectStreamMode objectStreams)
+    {
+        using var document = Open(Listing());
+
+        foreach (var index in (int[])[5, 4, 3, 1])
+        {
+            document.Attachments.Remove(document.Attachments.ToList()[index]);
+        }
+
+        using var saved = Reopen(document, mode, objectStreams);
+        saved.Attachments.Select(attachment => attachment.FileName).Should().Equal("tree.xml", "page.txt");
+        saved.Pages[(PdfPageIndex)0].Dictionary.GetRaw(PdfName.Annots).AsArray().Should().ContainSingle("the file annotations are gone");
+    }
+
+    [Fact]
+    public void The_last_file_removed_takes_the_tree_with_it()
+    {
+        using var document = Open(Catalog, Pages, Page);
+        var added = document.Attachments.Add(Spec("a.txt", "a"));
+        var other = document.Attachments.Add(Spec("b.txt", "b"));
+        var page = document.Attachments.Add((PdfPageIndex)0, Spec("p.txt", "p"));
+
+        document.Attachments.Remove(added);
+        document.Attachments.Remove(other);
+        document.Attachments.Remove(page);
+
+        document.Attachments.Should().BeEmpty();
+        document.Catalog!.ContainsKey(PdfName.Names).Should().BeFalse();
+        document.Pages[(PdfPageIndex)0].Dictionary.ContainsKey(PdfName.Get("AF")).Should().BeFalse("an array emptied goes with its key");
+    }
+
+    [Fact]
+    public void A_tree_in_an_object_of_its_own_is_edited_there()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /Names 4 0 R /AF 5 0 R >>",
+            Pages,
+            Page,
+            "<< /Dests << /Names [] >> >>",
+            "[]");
+
+        _ = document.Attachments.Add(Spec("a.txt", "a") with { Relationship = PdfAssociatedFileRelationship.Data });
+
+        ((PdfDictionary)document.GetObject(4)).ContainsKey(PdfName.Get("Dests")).Should().BeTrue("the other trees stay");
+        ((PdfArray)document.GetObject(5)).Should().ContainSingle();
+        document.Attachments.Remove(document.Attachments.Single());
+        ((PdfDictionary)document.GetObject(4)).ContainsKey(PdfName.Get("EmbeddedFiles")).Should().BeFalse();
+    }
+
+    [Fact]
+    public void An_attachment_of_an_earlier_listing_is_found_again_and_one_removed_is_refused()
+    {
+        using var document = Open(Listing());
+        var stale = document.Attachments.First();
+        _ = document.Attachments.Add(Spec("new.txt", "new"));
+
+        document.Attachments.Remove(stale);
+
+        FluentActions.Invoking(() => document.Attachments.Remove(stale)).Should().Throw<ArgumentException>();
+        using var other = Open(Listing());
+        FluentActions.Invoking(() => document.Attachments.Replace(other.Attachments.ElementAt(5), Spec("x", "x")))
+            .Should().Throw<ArgumentException>().WithMessage("*another document*");
+    }
+
+    [Fact]
+    public void The_bytes_are_read_from_the_callers_stream_only_as_a_save_writes_them()
+    {
+        using var document = Open(Catalog, Pages, Page);
+        var opened = 0;
+        var source = new byte[300_000];
+        Random.Shared.NextBytes(source);
+
+        _ = document.Attachments.Add(new PdfAttachmentSpec("once.bin", () =>
+        {
+            opened++;
+            return new ForwardOnlyStream(source);
+        }));
+
+        opened.Should().Be(0, "adding reads nothing");
+        using var first = Reopen(document, PdfSaveMode.FullRewrite);
+        opened.Should().Be(1, "a save reads the stream once");
+        using var second = Reopen(document, PdfSaveMode.Incremental);
+        opened.Should().Be(2, "each save reads it again");
+        Read(first.Attachments.Single()).Should().Equal(source);
+        Read(second.Attachments.Single()).Should().Equal(source);
+    }
+
+    [Fact]
+    public async Task An_asynchronous_save_into_a_stream_that_does_not_seek_reads_the_bytes_as_it_writes()
+    {
+        using var document = Open(Catalog, Pages, Page);
+        var source = new byte[400_000];
+        Random.Shared.NextBytes(source);
+        _ = document.Attachments.Add(new PdfAttachmentSpec("async.bin", () => new ForwardOnlyStream(source)));
+
+        using var output = new MemoryStream();
+        await using (var forward = new WriteOnlyStream(output))
+        {
+            _ = await document.SaveAsync(forward, cancellationToken: TestContext.Current.CancellationToken);
+        }
+
+        using var saved = new PdfReader().Open(output.ToArray(), cancellationToken: TestContext.Current.CancellationToken);
+        Read(saved.Attachments.Single()).Should().Equal(source);
+        saved.Attachments.Single().CheckSum.ToArray().Should().Equal(MD5.HashData(source));
+    }
+
+    [Fact]
+    public void A_large_file_is_written_and_read_without_being_held()
+    {
+        const int Length = 48 * 1024 * 1024;
+        var path = Path.Combine(Path.GetTempPath(), $"attachment-{Guid.NewGuid():N}.pdf");
+
+        try
+        {
+            using (var document = Open(Catalog, Pages, Page))
+            {
+                _ = document.Attachments.Add(new PdfAttachmentSpec("large.bin", () => new PatternStream(Length)) { Compress = false });
+                var before = GC.GetAllocatedBytesForCurrentThread();
+                _ = document.Save(path, cancellationToken: TestContext.Current.CancellationToken);
+                (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(Length / 8, "the save holds a buffer, not the file");
+            }
+
+            using var saved = new PdfReader().Open(path, cancellationToken: TestContext.Current.CancellationToken);
+            var attachment = saved.Attachments.Single();
+            attachment.Size.Should().Be(Length);
+            var start = GC.GetAllocatedBytesForCurrentThread();
+            using var read = attachment.OpenRead();
+            using var expected = new PatternStream(Length);
+            Same(read, expected).Should().BeTrue();
+            (GC.GetAllocatedBytesForCurrentThread() - start).Should().BeLessThan(Length / 8, "the read holds a buffer, not the file");
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void Any_bytes_added_read_back_as_they_were_written()
+    {
+        var cases = Gen.Zip(ArbMap.Default.ArbFor<byte[]>().Generator, ArbMap.Default.ArbFor<bool>().Generator);
+
+        Check.One(Settings, Prop.ForAll(cases.ToArbitrary(), pair =>
+        {
+            var (bytes, compress) = pair;
+            using var document = Open(Catalog, Pages, Page);
+            _ = document.Attachments.Add(new PdfAttachmentSpec("any.bin", () => new MemoryStream(bytes)) { Compress = compress });
+
+            using var saved = Reopen(document, PdfSaveMode.FullRewrite);
+            var attachment = saved.Attachments.Single();
+            return Read(attachment).AsSpan().SequenceEqual(bytes) && attachment.Size == bytes.Length
+                && attachment.CheckSum.Span.SequenceEqual(MD5.HashData(bytes));
+        }));
+    }
+
+    [Fact]
+    public void Files_added_and_copied_out_before_a_save_keep_their_own_sizes_and_checksums()
+    {
+        using var document = Open(Catalog, Pages, Page);
+        var opened = 0;
+        _ = document.Attachments.Add(Counted("a.txt", "four"));
+        _ = document.Attachments.Add(Counted("b.txt", "twelve bytes"));
+        _ = document.Attachments.Add((PdfPageIndex)0, Counted("c.txt", "seven b"));
+
+        using var output = new MemoryStream();
+        _ = document.Pages.Extract(output, [(PdfPageIndex)0], cancellationToken: TestContext.Current.CancellationToken);
+        opened.Should().Be(3, "the copy reads each file once, as it writes it");
+
+        using var extracted = new PdfReader().Open(output.ToArray(), cancellationToken: TestContext.Current.CancellationToken);
+        var files = extracted.Attachments.ToList();
+        files.Select(file => (file.FileName, file.Size, Text(file))).Should().Equal(
+            ("a.txt", 4L, "four"), ("b.txt", 12L, "twelve bytes"), ("c.txt", 7L, "seven b"));
+        foreach (var file in files)
+        {
+            file.CheckSum.ToArray().Should().Equal(MD5.HashData(Read(file)), "each file's parameters are its own");
+        }
+
+        PdfAttachmentSpec Counted(string name, string text) => new(name, () =>
+        {
+            opened++;
+            return new MemoryStream(Encoding.UTF8.GetBytes(text));
+        });
+    }
+
+    [Fact]
+    public void A_copy_reads_each_file_added_once_though_its_parameters_were_taken_out()
+    {
+        using var document = Open(Catalog, Pages, Page);
+        var opened = 0;
+        var added = new List<PdfAttachment>();
+
+        foreach (var name in (ReadOnlySpan<string>)["a.txt", "b.txt"])
+        {
+            added.Add(document.Attachments.Add(new PdfAttachmentSpec(name, () =>
+            {
+                opened++;
+                return new MemoryStream("same"u8.ToArray());
+            })));
+        }
+
+        // Without its parameters, nothing keeps a file's stream from being keyed but its being added.
+        foreach (var file in added)
+        {
+            var data = (PdfReference)file.FileSpecification.GetDictionary(PdfName.Get("EF"))!.GetRaw(PdfName.Get("F"))!;
+            _ = ((PdfStream)document.GetObject(data.Id)).Dictionary.Remove(PdfName.Get("Params"));
+        }
+
+        using var output = new MemoryStream();
+        _ = document.Pages.Extract(output, [(PdfPageIndex)0], cancellationToken: TestContext.Current.CancellationToken);
+
+        opened.Should().Be(2, "the copy reads each file once, as it writes it, and keys none");
+        using var extracted = new PdfReader().Open(output.ToArray(), cancellationToken: TestContext.Current.CancellationToken);
+        extracted.Attachments.Select(Text).Should().Equal("same", "same");
+    }
+
+    [Fact]
+    public void An_array_of_annotations_or_files_many_pages_share_is_listed_once()
+    {
+        // 500 pages each name object 4 as their /Annots and object 6 as their /AF; object 4 names one file annotation 500 times.
+        const int Count = 500;
+        var kids = string.Join(' ', Enumerable.Range(10, Count).Select(number => string.Create(CultureInfo.InvariantCulture, $"{number} 0 R")));
+        var builder = Builder(
+            Catalog,
+            $"<< /Type /Pages /Kids [{kids}] /Count {Count} /MediaBox [0 0 200 200] >>",
+            "null",
+            "[" + string.Join(' ', Enumerable.Repeat("5 0 R", Count)) + "]",
+            "<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS << /Type /Filespec /F (note.txt) >> >>",
+            "[7 0 R 7 0 R]",
+            "<< /Type /Filespec /F (page.txt) >>");
+
+        for (var number = 10; number < 10 + Count; number++)
+        {
+            builder.WithObject(number, "<< /Type /Page /Parent 2 0 R /Annots 4 0 R /AF 6 0 R >>");
+        }
+
+        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1), cancellationToken: TestContext.Current.CancellationToken);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        var files = document.Attachments.ToList();
+
+        files.Select(file => (file.FileName, file.Page)).Should().Equal(("page.txt", (PdfPageIndex)0), ("note.txt", (PdfPageIndex)0));
+        (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(Count * 2_000L, "each array is walked once, not once a page");
+        FluentActions.Invoking(() => document.Attachments.Add(new PdfObjectId(5, 0), Spec("more.txt", "m"))).Should().NotThrow();
+    }
+
+    [Fact]
+    public void A_page_the_page_tree_names_many_times_is_walked_once()
+    {
+        // The page tree names page 3 Count times; its /AF and /Annots, written in it, hold Count files and file annotations.
+        const int Count = 1_000;
+        var files = string.Concat(Enumerable.Repeat("<< /Type /Filespec /F (page.txt) >>", Count));
+        var notes = string.Concat(Enumerable.Repeat(
+            "<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS << /Type /Filespec /F (note.txt) >> >>", Count));
+        var builder = Builder(
+            Catalog,
+            $"<< /Type /Pages /Kids [{string.Concat(Enumerable.Repeat("3 0 R ", Count))}] /Count {Count} /MediaBox [0 0 200 200] >>",
+            $"<< /Type /Page /Parent 2 0 R /AF [{files}] /Annots [{notes} 5 0 R] >>",
+            "null",
+            "<< /Type /Annot /Subtype /Text /Rect [0 0 10 10] >>");
+
+        // Objects enough for the page tree to give each repeat a page.
+        for (var number = 10; number < 10 + Count; number++)
+        {
+            builder.WithObject(number, "null");
+        }
+
+        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1), cancellationToken: TestContext.Current.CancellationToken);
+        document.Pages.Count.Should().Be(Count);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        var listed = document.Attachments.ToList();
+
+        listed.Should().HaveCount(2 * Count).And.OnlyContain(file => file.Page == (PdfPageIndex)0);
+        (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(Count * 4_000L, "the page is walked once, not once a time the tree names it");
+        document.Attachments.Add(new PdfObjectId(5, 0), Spec("more.txt", "m")).Level.Should().Be(PdfAttachmentLevel.Annotation);
+    }
+
+    [Fact]
+    public void A_file_added_to_an_array_another_holder_names_first_is_given_as_listed_there()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /AF 5 0 R >>",
+            Pages,
+            "<< /Type /Page /Parent 2 0 R /AF 5 0 R /Annots [4 0 R] >>",
+            "<< /Type /Annot /Subtype /Text /Rect [0 0 10 10] /AF 5 0 R >>",
+            "[6 0 R]",
+            "<< /Type /Filespec /F (shared.txt) >>");
+
+        document.Attachments.Add(new PdfObjectId(4, 0), Spec("annotated.txt", "a")).Level.Should().Be(PdfAttachmentLevel.Document);
+        document.Attachments.Add((PdfPageIndex)0, Spec("paged.txt", "p")).Level.Should().Be(PdfAttachmentLevel.Document);
+
+        using var saved = Reopen(document, PdfSaveMode.FullRewrite);
+        saved.Attachments.Select(file => (file.Level, file.FileName)).Should().Equal(
+            (PdfAttachmentLevel.Document, "shared.txt"),
+            (PdfAttachmentLevel.Document, "annotated.txt"),
+            (PdfAttachmentLevel.Document, "paged.txt"));
+    }
+
+    [Fact]
+    public void Of_two_files_written_directly_under_one_name_only_the_one_edited_changes()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /AF [<< /Type /Filespec /F (a.xml) /EF << /F 4 0 R >> >> << /Type /Filespec /F (a.xml) /EF << /F 5 0 R >> >> << /Type /Filespec /F (a.xml) /EF << /F 6 0 R >> >>] >>",
+            Pages,
+            Page,
+            Data("/Type /EmbeddedFile", "one"),
+            Data("/Type /EmbeddedFile", "two"),
+            Data("/Type /EmbeddedFile", "six"));
+        var listed = document.Attachments.ToList();
+
+        document.Attachments.Remove(listed[1]);
+        document.Attachments.Select(Text).Should().Equal("one", "six");
+
+        // A file of the listing made before the edit is found again though its index moved.
+        _ = document.Attachments.Replace(listed[2], Spec("b.xml", "new"));
+        document.Attachments.Select(Text).Should().Equal("one", "new");
+    }
+
+    [Fact]
+    public void Every_file_annotation_of_one_listing_is_found_as_the_ones_before_it_go()
+    {
+        using var document = Open(
+            Catalog,
+            Pages,
+            "<< /Type /Page /Parent 2 0 R /Annots [4 0 R 5 0 R] >>",
+            "<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS << /Type /Filespec /F (one.txt) >> >>",
+            "<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS << /Type /Filespec /F (two.txt) >> >>");
+
+        foreach (var file in document.Attachments.ToList())
+        {
+            document.Attachments.Remove(file);
+        }
+
+        document.Attachments.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Of_two_annotations_written_directly_that_name_one_file_only_the_one_edited_goes()
+    {
+        using var document = Open(
+            Catalog,
+            Pages,
+            "<< /Type /Page /Parent 2 0 R /Annots [<< /Subtype /FileAttachment /T (first) /Rect [0 0 10 10] /FS 4 0 R >> << /Subtype /FileAttachment /T (second) /Rect [0 0 10 10] /FS 4 0 R >>] >>",
+            "<< /Type /Filespec /F (shared.txt) >>");
+        var listed = document.Attachments.ToList();
+        _ = document.Attachments.Add(Spec("other.txt", "o"));
+
+        document.Attachments.Remove(listed[1]);
+
+        var annotations = document.Pages[(PdfPageIndex)0].Dictionary.GetArray(PdfName.Annots)!;
+        annotations.Should().ContainSingle();
+        ((PdfDictionary)annotations.Resolved(0)).GetRaw(PdfName.Get("T")).AsString()!.ToText().Should().Be("first");
+    }
+
+    [Fact]
+    public void A_file_written_in_an_array_a_page_names_as_its_annotations_is_refused_and_undone()
+    {
+        using var document = Open(
+            Catalog,
+            Pages,
+            "<< /Type /Page /Parent 2 0 R /Annots 5 0 R >>",
+            "<< /Type /Annot /Subtype /Text /Rect [0 0 10 10] /AF 5 0 R >>",
+            "[4 0 R]");
+
+        FluentActions.Invoking(() => document.Attachments.Add(new PdfObjectId(4, 0), Spec("lost.txt", "l")))
+            .Should().Throw<InvalidOperationException>();
+
+        document.GetObject(new PdfObjectId(5, 0)).Should().BeOfType<PdfArray>().Which.Should().ContainSingle();
+        document.Attachments.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Of_two_files_written_directly_under_keys_that_read_alike_only_the_one_edited_changes()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [(a) << /Type /Filespec /F (x.txt) /EF << /F 4 0 R >> >> <FEFF0061> << /Type /Filespec /F (x.txt) /EF << /F 5 0 R >> >>] >> >> >>",
+            Pages,
+            Page,
+            Data("/Type /EmbeddedFile", "one"),
+            Data("/Type /EmbeddedFile", "two"));
+        var listed = document.Attachments.ToList();
+
+        _ = document.Attachments.Replace(listed[1], Spec("y.txt", "new"));
+        document.Attachments.Select(Text).Should().Equal("one", "new");
+
+        document.Attachments.Remove(listed[0]);
+        document.Attachments.Select(Text).Should().Equal("new");
+    }
+
+    [Fact]
+    public void Arrays_and_annotations_reached_through_chains_of_references_are_edited_where_they_are()
+    {
+        using var document = Open(
+            Catalog,
+            Pages,
+            "<< /Type /Page /Parent 2 0 R /Annots 4 0 R /AF 8 0 R >>",
+            "5 0 R",
+            "[6 0 R << /Type /Annot /Subtype /Text /Rect [0 0 10 10] /AF [<< /Type /Filespec /F (direct.txt) >>] >>]",
+            "7 0 R",
+            "<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS << /Type /Filespec /F (note.txt) >> /AF [10 0 R] >>",
+            "9 0 R",
+            "[<< /Type /Filespec /F (page.txt) >>]",
+            "<< /Type /Filespec /F (annotated.txt) >>");
+
+        document.Attachments.Select(file => (file.Level, file.FileName, file.Annotation)).Should().Equal(
+            (PdfAttachmentLevel.Page, "page.txt", (PdfObjectId?)null),
+            (PdfAttachmentLevel.Page, "note.txt", new PdfObjectId(7, 0)),
+            (PdfAttachmentLevel.Annotation, "annotated.txt", new PdfObjectId(7, 0)),
+            (PdfAttachmentLevel.Annotation, "direct.txt", null));
+
+        _ = document.Attachments.Replace(document.Attachments.ToList()[2], Spec("annotated2.txt", "a"));
+        _ = document.Attachments.Replace(document.Attachments.ToList()[3], Spec("direct2.txt", "d"));
+        document.Attachments.Remove(document.Attachments.ToList()[1]);
+        _ = document.Attachments.Add((PdfPageIndex)0, Spec("added.txt", "x"));
+
+        using var saved = Reopen(document, PdfSaveMode.Incremental);
+        saved.Attachments.Select(file => file.FileName).Should().Equal("page.txt", "added.txt", "direct2.txt");
+    }
+
+    [Theory]
+    [InlineData("<< /Type /Catalog /Pages 2 0 R /AF [<< /Type /Filespec /F (direct.txt) >> 4 0 R] >>", PdfAttachmentLevel.Document)]
+    [InlineData("<< /Type /Catalog /Pages 2 0 R >>", PdfAttachmentLevel.Page)]
+    public void A_file_written_directly_in_an_af_array_is_replaced_and_removed(string catalog, PdfAttachmentLevel level)
+    {
+        using var document = Open(
+            catalog,
+            Pages,
+            "<< /Type /Page /Parent 2 0 R /AF [<< /Type /Filespec /F (direct.txt) >> 4 0 R] >>",
+            "<< /Type /Filespec /F (other.txt) >>");
+
+        var direct = document.Attachments.First(file => file.Level == level && file.FileName == "direct.txt");
+        var replaced = document.Attachments.Replace(direct, Spec("new.txt", "n"));
+        replaced.Level.Should().Be(level);
+        document.Attachments.Where(file => file.Level == level).Select(file => file.FileName).Should().Equal("new.txt", "other.txt");
+
+        document.Attachments.Remove(document.Attachments.First(file => file.Level == level && file.FileName == "other.txt"));
+        using var saved = Reopen(document, PdfSaveMode.FullRewrite);
+        saved.Attachments.Where(file => file.Level == level).Select(file => file.FileName).Should().Equal("new.txt");
+    }
+
+    [Fact]
+    public void Of_two_keys_that_read_alike_only_the_one_edited_changes()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [(a.txt) 4 0 R <FEFF0061002E007400780074> 5 0 R] >> >> >>",
+            Pages,
+            Page,
+            "<< /Type /Filespec /F (one.txt) >>",
+            "<< /Type /Filespec /F (two.txt) >>");
+
+        document.Attachments.Select(file => (file.Key, file.FileName)).Should().Equal(("a.txt", "one.txt"), ("a.txt", "two.txt"));
+        document.Attachments.Remove(document.Attachments.ToList()[1]);
+        _ = document.Attachments.Replace(document.Attachments.Single(), Spec("three.txt", "3"));
+
+        using var saved = Reopen(document, PdfSaveMode.FullRewrite);
+        saved.Attachments.Select(file => (file.Key, file.FileName)).Should().Equal(("a.txt", "three.txt"));
+    }
+
+    [Fact]
+    public void A_callback_that_gives_no_readable_stream_fails_the_save()
+    {
+        using var nothing = Open(Catalog, Pages, Page);
+        _ = nothing.Attachments.Add(new PdfAttachmentSpec("none.bin", () => null!));
+        using var unreadable = Open(Catalog, Pages, Page);
+        _ = unreadable.Attachments.Add(new PdfAttachmentSpec("closed.bin", () => new WriteOnlyStream(new MemoryStream())));
+
+        FluentActions.Invoking(() => nothing.Save(new MemoryStream(), cancellationToken: TestContext.Current.CancellationToken))
+            .Should().Throw<InvalidOperationException>();
+        FluentActions.Invoking(() => unreadable.Save(new MemoryStream(), cancellationToken: TestContext.Current.CancellationToken))
+            .Should().Throw<InvalidOperationException>();
+        FluentActions.Invoking(() => unreadable.Attachments.Single().OpenRead()).Should().Throw<InvalidOperationException>();
+    }
+
+    [Fact]
+    public void A_page_copied_out_takes_its_files_along()
+    {
+        using var document = Open(Catalog, Pages, Page);
+        _ = document.Attachments.Add((PdfPageIndex)0, Spec("page.txt", "carried"));
+
+        using var output = new MemoryStream();
+        _ = document.Pages.Extract(output, [(PdfPageIndex)0], cancellationToken: TestContext.Current.CancellationToken);
+
+        using var extracted = new PdfReader().Open(output.ToArray(), cancellationToken: TestContext.Current.CancellationToken);
+        var attachment = extracted.Attachments.Single();
+        Text(attachment).Should().Be("carried");
+        attachment.Size.Should().Be(7);
+    }
+
+    [Fact]
+    public void Flate_data_is_inflated_as_it_is_read_and_its_faults_reported()
+    {
+        var bytes = Enumerable.Range(0, 100_000).Select(i => (byte)(i % 251)).ToArray();
+        var compressed = Compress(bytes);
+        var wrongChecksum = (byte[])compressed.Clone();
+        wrongChecksum[^1] ^= 0xFF;
+        var truncated = compressed.AsSpan(0, compressed.Length / 2).ToArray();
+        var corrupt = (byte[])compressed.Clone();
+        corrupt[2] = 0xFF;
+
+        Inflated(compressed, out var whole).Should().Equal(bytes);
+        whole.Should().BeEmpty();
+        Inflated(wrongChecksum, out var mismatch).Should().Equal(bytes, "every byte decoded is given");
+        mismatch.Should().ContainSingle().Which.Should().Be(PdfDiagnosticCode.FilterChecksumMismatch);
+        Inflated(compressed.AsSpan(0, compressed.Length - 2).ToArray(), out var cut).Should().Equal(bytes, "the checksum's first bytes agree");
+        cut.Should().BeEmpty();
+        Inflated([.. compressed, (byte)'\r', (byte)'\n'], out var trailing).Should().Equal(bytes, "what follows the checksum is no data");
+        trailing.Should().BeEmpty();
+        Inflated(truncated, out var lost).Length.Should().BeLessThan(bytes.Length);
+        lost.Should().ContainSingle().Which.Should().Be(PdfDiagnosticCode.FilterFailed);
+        Inflated(corrupt, out var failed).Length.Should().BeLessThan(bytes.Length);
+        failed.Should().ContainSingle().Which.Should().Be(PdfDiagnosticCode.FilterFailed);
+    }
+
+    [Theory]
+    [InlineData("/Filter /ASCIIHexDecode", "68656C6C6F>")]
+    [InlineData("/Filter [/FlateDecode] /DecodeParms << /Predictor 1 >>", null)]
+    [InlineData("/Filter [/FlateDecode /FlateDecode]", null)]
+    [InlineData("/Filter /FlateDecode /DecodeParms << /Predictor 12 /Columns 5 >>", null)]
+    public void Data_of_other_filters_is_decoded_whole(string filter, string? data)
+    {
+        var content = data is null ? Compress("hello"u8.ToArray()) : Encoding.ASCII.GetBytes(data);
+
+        if (filter.Contains("/Predictor 12", StringComparison.Ordinal))
+        {
+            // One row of five bytes, its PNG filter None.
+            content = Compress([0, .. "hello"u8]);
+        }
+
+        if (filter.EndsWith("/FlateDecode /FlateDecode]", StringComparison.Ordinal))
+        {
+            content = Compress(Compress("hello"u8.ToArray()));
+        }
+
+        var builder = Builder(
+            "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [(a) 4 0 R] >> >> >>",
+            Pages,
+            Page,
+            "<< /Type /Filespec /F (a) /EF << /F 5 0 R >> >>");
+        builder.Stream(5, filter, content);
+        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1), cancellationToken: TestContext.Current.CancellationToken);
+
+        Text(document.Attachments.Single()).Should().Be("hello");
+    }
+
+    [Fact]
+    public void Flate_data_without_a_plain_header_is_decoded_whole()
+    {
+        var raw = Compress("hello"u8.ToArray())[2..];
+        var builder = Builder(
+            "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [(a) 4 0 R] >> >> >>",
+            Pages,
+            Page,
+            "<< /Type /Filespec /F (a) /EF << /F 5 0 R >> >>");
+        builder.Stream(5, "/Filter /FlateDecode", raw);
+        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1), cancellationToken: TestContext.Current.CancellationToken);
+
+        Text(document.Attachments.Single()).Should().Be("hello", "the pipeline reads raw deflate as other readers do");
+    }
+
+    [Fact]
+    public void An_encrypted_document_is_refused()
+    {
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnEncrypted = false }).Open(Corpus.PathOf("documents/secured/qpdf-invoice-aes256.pdf"));
+
+        FluentActions.Invoking(() => document.Attachments.Count).Should().Throw<PdfEncryptedException>();
+        FluentActions.Invoking(() => document.Attachments.Add(Spec("a", "a"))).Should().Throw<PdfEncryptedException>();
+    }
+
+    [Fact]
+    public void A_disposed_document_is_refused()
+    {
+        var document = Open(Listing());
+        var attachments = document.Attachments;
+        var first = attachments.First();
+        document.Dispose();
+
+        FluentActions.Invoking(() => document.Attachments).Should().Throw<ObjectDisposedException>();
+        FluentActions.Invoking(() => attachments.Count).Should().Throw<ObjectDisposedException>();
+        FluentActions.Invoking(first.OpenRead).Should().Throw<ObjectDisposedException>();
+    }
+
+    [Fact]
+    public void A_specification_refuses_what_a_file_cannot_hold()
+    {
+        FluentActions.Invoking(() => new PdfAttachmentSpec(string.Empty, () => Stream.Null)).Should().Throw<ArgumentException>();
+        FluentActions.Invoking(() => new PdfAttachmentSpec("\ud800", () => Stream.Null)).Should().Throw<ArgumentException>();
+        FluentActions.Invoking(() => new PdfAttachmentSpec("a", null!)).Should().Throw<ArgumentNullException>();
+        FluentActions.Invoking(() => Spec("a", "a") with { Key = string.Empty }).Should().Throw<ArgumentException>();
+
+        foreach (var invalid in (string[])["text", "/xml", "text/", "text/x ml", "-a/b", "a/" + new string('b', 128)])
+        {
+            FluentActions.Invoking(() => Spec("a", "a") with { MimeType = invalid }).Should().Throw<ArgumentException>(invalid);
+        }
+
+        (Spec("a", "a") with { MimeType = "application/vnd.ms-excel.sheet.macroEnabled.12" }).MimeType.Should().NotBeNull();
+        PdfAssociatedFileRelationship.TryCreate(string.Empty, out _).Should().BeFalse();
+        PdfAssociatedFileRelationship.TryCreate("A\0", out _).Should().BeFalse();
+        PdfAssociatedFileRelationship.SchemaFile.Value.Should().Be("Schema");
+    }
+
+    [Fact]
+    public void A_page_that_is_no_object_of_its_own_is_refused()
+    {
+        using var document = Open("<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [<< /Type /Page >>] /Count 1 >>");
+
+        FluentActions.Invoking(() => document.Attachments.Add((PdfPageIndex)0, Spec("a", "a"))).Should().Throw<InvalidOperationException>();
+    }
+
+    [Fact]
+    public void A_catalog_the_trailer_holds_directly_is_refused()
+    {
+        var builder = Builder("null", Pages, Page, "<< /Type /Filespec /F (a.txt) >>");
+        using var document = new PdfReader().Open(
+            builder.BuildClassic(rootNumber: 1, trailerEntries: "/Root << /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [(a) 4 0 R] >> >> >>"),
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        document.Attachments.Should().BeEmpty("no edit reaches a catalog the trailer holds directly, so none of its files is listed");
+        FluentActions.Invoking(() => document.Attachments.Add(Spec("a", "a"))).Should().Throw<InvalidOperationException>();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_stream_a_file_is_read_through_reads_forward_only(bool flate)
+    {
+        var builder = Builder(
+            "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [(a) 4 0 R] >> >> >>",
+            Pages,
+            Page,
+            "<< /Type /Filespec /F (a) /EF << /F 5 0 R >> >>");
+        builder.Stream(5, flate ? "/Filter /FlateDecode" : string.Empty, flate ? Compress("hello"u8.ToArray()) : "hello"u8.ToArray());
+        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1), cancellationToken: TestContext.Current.CancellationToken);
+        using var stream = document.Attachments.Single().OpenRead();
+
+        (stream.CanRead, stream.CanSeek, stream.CanWrite).Should().Be((true, false, false));
+        stream.Read([]).Should().Be(0);
+        var buffer = new byte[8];
+        stream.Read(buffer, 1, 7).Should().Be(5);
+        buffer.AsSpan(1, 5).ToArray().Should().Equal("hello"u8.ToArray());
+        stream.Flush();
+        FluentActions.Invoking(() => stream.Length).Should().Throw<NotSupportedException>();
+        FluentActions.Invoking(() => stream.Position).Should().Throw<NotSupportedException>();
+        FluentActions.Invoking(() => stream.Position = 0).Should().Throw<NotSupportedException>();
+        FluentActions.Invoking(() => stream.Seek(0, SeekOrigin.Begin)).Should().Throw<NotSupportedException>();
+        FluentActions.Invoking(() => stream.SetLength(0)).Should().Throw<NotSupportedException>();
+        FluentActions.Invoking(() => stream.Write([1], 0, 1)).Should().Throw<NotSupportedException>();
+    }
+
+    [Fact]
+    public void Flate_data_cut_short_is_reported_once_however_many_times_it_is_read()
+    {
+        var truncated = Compress(Enumerable.Range(0, 100_000).Select(i => (byte)(i % 251)).ToArray()).AsSpan(0, 400).ToArray();
+        var builder = Builder(
+            "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [(a) 4 0 R] >> >> >>",
+            Pages,
+            Page,
+            "<< /Type /Filespec /F (a) /EF << /F 5 0 R >> >>");
+        builder.Stream(5, "/Filter /FlateDecode", truncated);
+        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1), cancellationToken: TestContext.Current.CancellationToken);
+
+        var first = Read(document.Attachments.Single());
+        var second = Read(document.Attachments.Single());
+
+        second.Should().Equal(first);
+        document.Diagnostics.Count(diagnostic => diagnostic.Code == PdfDiagnosticCode.FilterFailed).Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_data_of_a_file_added_read_whole_before_a_save_is_its_encoded_bytes_and_fills_its_parameters(bool compress)
+    {
+        using var document = Open(Catalog, Pages, Page);
+        var added = document.Attachments.Add(new PdfAttachmentSpec("a.txt", () => new MemoryStream("hello"u8.ToArray())) { Compress = compress });
+        var data = (PdfReference)added.FileSpecification.GetDictionary(PdfName.Get("EF"))!.GetRaw(PdfName.Get("F"))!;
+        var stream = (PdfStream)document.GetObject(data.Id);
+
+        var bytes = stream.Data.GetBytes().ToArray();
+
+        stream.Data.Length.Should().Be(bytes.Length);
+        (compress ? Inflate(bytes) : bytes).Should().Equal("hello"u8.ToArray());
+        var parameters = stream.Dictionary.GetDictionary(PdfName.Get("Params"))!;
+        parameters.GetRaw(PdfName.Size).AsInteger().Should().Be(5);
+        parameters.GetRaw(PdfName.Get("CheckSum")).AsString()!.Bytes.ToArray().Should().Equal(MD5.HashData("hello"u8.ToArray()));
+
+        static byte[] Inflate(byte[] encoded)
+        {
+            using var inflated = new MemoryStream();
+            using (var zlib = new ZLibStream(new MemoryStream(encoded), CompressionMode.Decompress))
+            {
+                zlib.CopyTo(inflated);
+            }
+
+            return inflated.ToArray();
+        }
+    }
+
+    [Fact]
+    public void The_collection_enumerates_as_any_sequence_and_through_the_documents_interface()
+    {
+        using var document = Open(Listing());
+
+        ((IEnumerable)document.Attachments).Cast<PdfAttachment>().Should().Equal(document.Attachments);
+        ((IPdfDocument)document).Attachments.Should().BeSameAs(document.Attachments);
+    }
+
+    [Fact]
+    public void A_relationship_the_caller_gives_is_written_at_every_level()
+    {
+        using var document = Open(
+            Catalog,
+            Pages,
+            "<< /Type /Page /Parent 2 0 R /Annots [4 0 R] >>",
+            "<< /Type /Annot /Subtype /Text /Rect [0 0 10 10] >>");
+        var data = PdfAssociatedFileRelationship.Data;
+
+        var paged = document.Attachments.Add((PdfPageIndex)0, Spec("p.txt", "p") with { Relationship = data });
+        var annotated = document.Attachments.Add(new PdfObjectId(4, 0), Spec("a.txt", "a") with { Relationship = data });
+        var replaced = document.Attachments.Replace(paged, Spec("r.txt", "r") with { Relationship = PdfAssociatedFileRelationship.Source });
+
+        (paged.Relationship, annotated.Relationship, replaced.Relationship).Should().Be((data, data, PdfAssociatedFileRelationship.Source));
+    }
+
+    /// <summary>
+    /// A document whose files are held at every level: a tree key and a different <c>/AF</c> entry, a page's <c>/AF</c>, a
+    /// file annotation, an annotation's <c>/AF</c>, and a file annotation written directly with its file.
+    /// </summary>
+    private static string[] Listing() =>
+    [
+        "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [(a-key) 4 0 R] >> >> /AF [6 0 R 6 0 R] >>",
+        Pages,
+        "<< /Type /Page /Parent 2 0 R /AF [8 0 R] /Annots [12 0 R 13 0 R << /Type /Annot /Subtype /FileAttachment /FS << /Type /Filespec /F (direct.txt) /EF << /F 16 0 R >> >> >>] >>",
+        "<< /Type /Filespec /F (tree.xml) /EF << /F 5 0 R >> >>",
+        Data(string.Empty, "tree"),
+        "<< /Type /Filespec /UF (factur-x.xml) /F (factur-x.xml) /AFRelationship /Alternative /EF << /F 7 0 R >> >>",
+        Data(string.Empty, "invoice"),
+        "<< /Type /Filespec /F (page.txt) /EF << /F 9 0 R >> >>",
+        Data(string.Empty, "page"),
+        "<< /Type /Filespec /F (pinned.txt) /EF << /F 11 0 R >> >>",
+        Data(string.Empty, "pinned"),
+        "<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS 10 0 R >>",
+        "<< /Type /Annot /Subtype /Text /Rect [0 0 10 10] /AF [14 0 R] >>",
+        "<< /Type /Filespec /F (annotated.txt) /EF << /F 15 0 R >> >>",
+        Data(string.Empty, "annotated"),
+        Data(string.Empty, "direct"),
+    ];
+
+    private static PdfAttachmentSpec Spec(string name, string text)
+    {
+        var bytes = Encoding.UTF8.GetBytes(text);
+        return new PdfAttachmentSpec(name, () => new MemoryStream(bytes));
+    }
+
+    private static string Data(string entries, string data) => $"<< {entries} /Length {data.Length} >>\nstream\n{data}\nendstream";
+
+    private static byte[] Read(PdfAttachment attachment)
+    {
+        using var stream = attachment.OpenRead();
+        using var copy = new MemoryStream();
+        stream.CopyTo(copy);
+        return copy.ToArray();
+    }
+
+    private static string Text(PdfAttachment attachment) => Encoding.UTF8.GetString(Read(attachment));
+
+    private static byte[] Compress(byte[] bytes)
+    {
+        using var output = new MemoryStream();
+
+        using (var compressor = new ZLibStream(output, CompressionLevel.Optimal, leaveOpen: true))
+        {
+            compressor.Write(bytes);
+        }
+
+        return output.ToArray();
+    }
+
+    private static byte[] Inflated(byte[] data, out List<PdfDiagnosticCode> reported)
+    {
+        var builder = Builder(
+            "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [(a) 4 0 R] >> >> >>",
+            Pages,
+            Page,
+            "<< /Type /Filespec /F (a) /EF << /F 5 0 R >> >>");
+        builder.Stream(5, "/Filter /FlateDecode", data);
+        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1), cancellationToken: TestContext.Current.CancellationToken);
+        var bytes = Read(document.Attachments.Single());
+        reported = [.. document.Diagnostics.Where(diagnostic => diagnostic.Code.Value.StartsWith("filter.", StringComparison.Ordinal)).Select(diagnostic => diagnostic.Code)];
+        return bytes;
+    }
+
+    private static bool Same(Stream left, Stream right)
+    {
+        var a = new byte[65536];
+        var b = new byte[65536];
+
+        while (true)
+        {
+            var read = left.ReadAtLeast(a, a.Length, throwOnEndOfStream: false);
+
+            if (right.ReadAtLeast(b, read, throwOnEndOfStream: false) != read || !a.AsSpan(0, read).SequenceEqual(b.AsSpan(0, read)))
+            {
+                return false;
+            }
+
+            if (read < a.Length)
+            {
+                return right.Read(b) == 0;
+            }
+        }
+    }
+
+    private static PdfDocument Reopen(PdfDocument document, PdfSaveMode mode, PdfObjectStreamMode objectStreams = PdfObjectStreamMode.Never)
+    {
+        using var output = new MemoryStream();
+        var options = new PdfSaveOptions
+        {
+            Mode = mode,
+            ObjectStreams = objectStreams,
+            CrossReference = objectStreams == PdfObjectStreamMode.Generate ? PdfCrossReferenceFormat.Stream : PdfCrossReferenceFormat.Auto,
+        };
+        _ = document.Save(output, options, cancellationToken: TestContext.Current.CancellationToken);
+        return new PdfReader().Open(output.ToArray(), cancellationToken: TestContext.Current.CancellationToken);
+    }
+
+    private static TestPdfBuilder Builder(params string[] bodies)
+    {
+        var builder = new TestPdfBuilder();
+
+        for (var index = 0; index < bodies.Length; index++)
+        {
+            builder.WithObject(index + 1, bodies[index]);
+        }
+
+        return builder;
+    }
+
+    private static PdfDocument Open(params string[] bodies) =>
+        new PdfReader().Open(Builder(bodies).BuildClassic(rootNumber: 1), cancellationToken: TestContext.Current.CancellationToken);
+
+    /// <summary>The caller's bytes, read forward only: it does not seek, and refuses to be read once it has ended.</summary>
+    private sealed class ForwardOnlyStream(byte[] bytes) : Stream
+    {
+        private int _position;
+        private bool _ended;
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+
+        public override int Read(Span<byte> buffer)
+        {
+            if (_ended)
+            {
+                throw new InvalidOperationException("The source was read to its end once already.");
+            }
+
+            var length = Math.Min(buffer.Length, bytes.Length - _position);
+            bytes.AsSpan(_position, length).CopyTo(buffer);
+            _position += length;
+            _ended = length == 0 && buffer.Length > 0;
+            return length;
+        }
+
+        public override void Flush() => throw new NotSupportedException();
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    /// <summary><paramref name="length"/> bytes made as they are read, never held.</summary>
+    private sealed class PatternStream(long length) : Stream
+    {
+        private long _position;
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => length;
+
+        public override long Position
+        {
+            get => _position;
+            set => throw new NotSupportedException();
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+
+        public override int Read(Span<byte> buffer)
+        {
+            var count = (int)Math.Min(buffer.Length, length - _position);
+
+            for (var i = 0; i < count; i++)
+            {
+                var at = _position + i;
+                buffer[i] = (byte)((at * 31) ^ (at >> 11));
+            }
+
+            _position += count;
+            return count;
+        }
+
+        public override void Flush() => throw new NotSupportedException();
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    /// <summary>A stream that writes into another and neither reads nor seeks.</summary>
+    private sealed class WriteOnlyStream(Stream inner) : Stream
+    {
+        public override bool CanRead => false;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => true;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override void Flush() => inner.Flush();
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => inner.Write(buffer, offset, count);
+
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) =>
+            inner.WriteAsync(buffer, cancellationToken);
+    }
+}

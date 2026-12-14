@@ -161,6 +161,13 @@ public interface IPdfDocument : IDisposable
     IPdfPageCollection Pages { get; }
 
     /// <summary>
+    /// Gets the files the document carries, at every level: its <c>/EmbeddedFiles</c> and <c>/AF</c>, each page's, each
+    /// annotation's (M06). Attaching, replacing and removing a file waits in the change set until the next save.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    IPdfAttachmentCollection Attachments { get; }
+
+    /// <summary>
     /// Gets a value indicating whether the document is a revision's read-only view (<see cref="IPdfRevision.Open"/>):
     /// <see cref="SetObject"/>, <see cref="AddObject"/>, <see cref="RemoveObject"/> and <see cref="SetInfo"/> then throw
     /// <see cref="InvalidOperationException"/>, since an update of an old revision would fork the history.
@@ -639,6 +646,41 @@ public interface IPdfDocument : IDisposable
     /// A save is under way, and the read came before its <c>SaveAsync</c>'s task completed (<see cref="SaveAsync(Stream, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/>).
     /// </exception>
     PdfDictionary? Info { get; }
+
+    /// <summary>
+    /// Gets how the document asks a viewer to present it and its print dialog to start: its catalog's
+    /// <c>/ViewerPreferences</c>, typed; <see cref="PdfViewerPreferences.None"/> when it gives none.
+    /// </summary>
+    /// <remarks>Read from the <see cref="Catalog"/> given now, at each call.</remarks>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// A save is under way, and the read came before its <c>SaveAsync</c>'s task completed (<see cref="SaveAsync(Stream, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/>).
+    /// </exception>
+    PdfViewerPreferences ViewerPreferences { get; }
+
+    /// <summary>
+    /// Gets how the document asks a viewer to open it — the panel shown beside its pages, or full screen: its catalog's
+    /// <c>/PageMode</c>; null when it gives none, or a value that is no name or that no <see cref="PdfPageMode"/> holds, a
+    /// viewer then opening as <see cref="PdfPageMode.UseNone"/> asks.
+    /// </summary>
+    /// <remarks>Read from the <see cref="Catalog"/> given now, at each call.</remarks>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// A save is under way, and the read came before its <c>SaveAsync</c>'s task completed (<see cref="SaveAsync(Stream, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/>).
+    /// </exception>
+    PdfPageMode? PageMode { get; }
+
+    /// <summary>
+    /// Gets how the document asks a viewer to lay its pages out when it opens: its catalog's <c>/PageLayout</c>; null when it
+    /// gives none, or a value that is no name or that no <see cref="PdfPageLayout"/> holds, a viewer then laying them out as
+    /// <see cref="PdfPageLayout.SinglePage"/> asks.
+    /// </summary>
+    /// <remarks>Read from the <see cref="Catalog"/> given now, at each call.</remarks>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// A save is under way, and the read came before its <c>SaveAsync</c>'s task completed (<see cref="SaveAsync(Stream, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/>).
+    /// </exception>
+    PdfPageLayout? PageLayout { get; }
 
     /// <summary>
     /// Gets the version of PDF the document declares, such as <c>1.7</c>: its header's, or its catalog's

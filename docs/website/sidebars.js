@@ -35,6 +35,8 @@ const sidebars = {
         'guides/revisions',
         'guides/repairing-a-document',
         'guides/edit-pages',
+        'guides/attachments',
+        'guides/assemble-documents',
         'guides/installing-the-tool',
         'guides/use-the-command-line-tool',
         'guides/substitute-the-services-in-tests',

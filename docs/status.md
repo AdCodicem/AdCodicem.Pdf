@@ -62,6 +62,14 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     manifest records qpdf's labels (`expect.pageLabels`) for the 32 committed documents that carry some; the reader
     agrees on each, edited or not, and qpdf and pdf.js label the merged sets as each plan asks (`PageLabelRefereeTests`,
     `PageLabelPdfJsRefereeTests`). Its debt is [#935].
+  - **Slice 6, forms** ([#885]) is done in its pull request: `AcroFormMerge` carries each part's form — the fields with
+    a widget on a page copied, the rest pruned and reported —, renames a later part's colliding field to the smallest
+    free `_n` (nest, join and refuse internal until slice 11), unites `/DR` and rewrites `/DA` where a font is renamed,
+    sets `/NeedAppearances`, `/SigFlags` and `/CO`, removes `/XFA`. `expect.formFields` on 43 committed documents; the
+    two Cerfa forms merge into 426 names, pikepdf agreeing field by field; two fillings of the subscription form keep
+    both values. Debt: the `Join` path before slice 11 ([#929]), `/DR` nested direct to the parser's depth ([#930]);
+    found beside it, a shared `/Annots` walked per page in page removal ([#936]), a large page tree node parsed again
+    for each page that inherits from it ([#937]).
   - **Slice 7, the rest of the catalog** ([#886]), in progress. Merged into the table: layers (groups unioned and never
     shared, `/D`'s `ON`, `OFF` and `Locked` unioned with `/BaseState /OFF` turned into `OFF`, each part's `/Order` under
     its title, `/RBGroups`, `/AS` by event and category, `/Configs`), output intents (one per subtype, profiles compared
@@ -75,19 +83,49 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     merged layers keep the rules on optional content every part kept, the parts and the output are tagged where the claim
     asks for it and the version suits it, otherwise taken out of the packet and reported
     (`assembly.conformance-claim-removed`); veraPDF upholds every claim kept on the corpus (`ConformanceClaimRefereeTests`).
-    Left for the slice: `/URI` (through slice 4's copy rewriters), the `/Names` trees no other slice owns (on [#918]'s
-    and [#919]'s seams), typed viewer preferences. Its debt: [#934] (a walk cut during a catalog merge's own reads).
-  - **Slice 8** ([#887]) in progress: the internal `NameTreeReader` (pairs in the tree's order, each indirect node or array once
-    by number, a key met again keeping its first value, what it left out counted) and `NameTreeWriter` (balanced, 32 pairs
-    or kids a node, `/Limits` on every node but the root, keys sorted by bytes), shared with slice 4's named destinations.
+    Then the `/Names` trees no other slice owns, on [#918]'s and [#919]'s seams: `/AP`, `/Templates`, `/Pages`,
+    `/Renditions`, `/AlternatePresentations` and `/JavaScript` merged by key, a later colliding key renamed
+    (`assembly.name-renamed`), scripts carried, never run, and reported (`assembly.active-content-carried`); `/IDS` and
+    `/URLS` unioned. Then typed viewer preferences: `PdfViewerPreferences` and the open value objects `PdfPageMode`,
+    `PdfPageLayout`, `PdfReadingDirection`, `PdfPrintScaling`, `PdfDuplex`, read through `IPdfDocument`, set over the
+    base's by `AssemblySettings`. Left for the slice: `/URI` (through slice 4's copy rewriters). Its debt:
+    [#934] (a walk cut during a catalog merge's own reads), [#945] (a name tree's faults unreported).
+  - **Slice 8** ([#887]) done, in its pull request: `IPdfDocument.Attachments` lists, reads, adds, replaces and removes
+    the files a document carries at its three levels — the `/EmbeddedFiles` tree and catalog `/AF`, a page's `/AF` and
+    `FileAttachment` annotations, an annotation's `/AF` —, a file's bytes read from the caller's `Func<Stream>` only as a
+    save writes them, its `/Size` and `/CheckSum` from a managed MD5 (RFC 1321; browser WebAssembly has none), and read
+    back a piece at a time, Flate inflated through one 64 KB buffer. A key met again in the tree, and what else its walk
+    leaves out, is reported (`attachment.tree-entries-ignored`); `/RF` is read as absent. `AttachmentsMerge` merges the
+    parts' trees, a colliding key given the first free suffix (`assembly.attachment-key-renamed`), and unions their
+    `/AF` (`assembly.associated-files-combined` past one part); a portfolio's files stay its own. `expect.attachments`
+    is asserted on every committed document; pikepdf and pdfdetach read the same files, byte for byte (checked locally
+    on 174 documents, pikepdf). `NameTreeReader` and `NameTreeWriter` ([#918]) are shared with slices 4 and 9.
+    `AttachmentBenchmarks` (short job): the managed MD5 takes 1.4 to 1.5 times the BCL's; a 4 MB file read streamed
+    allocates 64 KB in 3.7 ms, where decoding it whole allocates 15.7 MB in 7.2 ms.
+  - **Slice 10** ([#889]) is done in its pull request: no signature survives a copy of pages. `PdfSignedPartPolicy`
+    (`CarryUnsigned` by default, `AttachOriginal`, `Refuse`) and `PdfCertifiedPartPolicy` (`Refuse` by default, `Insist`),
+    public for slice 11's options, decide before a byte is written; each signature value is left out of the copy and its
+    field reported (`assembly.signature-not-carried`), a certification insisted on reported void; `AttachOriginal` attaches
+    the part's file, its exact bytes, to its first page as a `/Source` associated file and lists it in `/EmbeddedFiles`
+    through slice 8's `AttachmentsMerge`. `Pages.Extract` refuses a certified document unless `AllowInvalidatingSignatures`.
+    `/DSS` and `/Legal` are dropped and reported, a portfolio's cover carried and its members counted. A later part's
+    version need raises the output's, the part named in the report. pyHanko validates every attached original as intact
+    and finds no signature in the merged volume; `pdfdetach` takes each original out byte for byte. Its debt is [#928]
+    (a signed widget the form does not reach keeps its value) and [#925], under M07.
+  - **Slice 11** ([#890]) begun, in its first pull request: `IPdfAssembler` and `PdfAssembler` — `Analyze` reads each
+    part (a file, a stream a factory gives, or an open document; `PdfAssemblyPartOptions.Pages` takes `PdfPageRange`s) and
+    returns an `IPdfAssemblyPlan`, `Write` writes it through `PageAssemblyWriter` and returns its `PdfOperationReport`;
+    progress under the new `PdfProgressStage.Analyzing`, then `Writing`. Still to come, once slices 4 to 10 merge: their
+    policies in `PdfAssemblyOptions`, one part open at a time while writing (every part is open for the whole write
+    yet), per-part reader diagnostics, `WriteAsync`, the report's JSON, `AssemblyBenchmarks` and the memory test.
   - **Slice 12, the command-line tool** ([#891]), in progress. Merged ([#894]): `AdCodicem.Pdf.Tool` installs `adpdf`
     with `info`, `validate` and `repair`, `--json` against the published schemas `adpdf-info-1.json` and
     `adpdf-repair-1.json`, and the exit-code table, 7 added for an output not written. Its own argument parser, measured:
     the AOT binary weighs 9.79 MB, System.CommandLine would add 0.7 MB. `ci.yml`'s `tool` job builds the AOT binary for
-    `linux-x64`, `win-x64` and `osx-arm64` and holds the Linux one to the .NET tool over the corpus. On
-    `claude/adpdf-pages-179718728713697`: `pages` (`select`, `remove`, `rotate`, `move`, `insert-blank`, M06's page ranges
-    `1-3,7,z`) over slice 2's `PdfDocument.Pages`, its JSON `adpdf-pages-1.json`. `merge` and `attachments` wait for
-    slices 11 and 8 ([#890], [#887]).
+    `linux-x64`, `win-x64` and `osx-arm64` and holds the Linux one to the .NET tool over the corpus.  `pages`
+    (`select`, `remove`, `rotate`, `move`, `insert-blank`, M06's page ranges `1-3,7,z`) merged ([#909]). `merge -o OUT
+    IN[:PAGES]...` over slice 11's `IPdfAssembler`, its JSON `adpdf-merge-1.json`, on its own branch. `attachments` waits
+    for slice 8 ([#887]).
 - **Nightly fuzzing** (2026-12-12): night 90 found a crash of the change classification on a form whose `/Fields` names a
   field under a generation it does not carry, fixed in `ChangeClassifier.CompareField` ([#906]). Nights 88 to 90 took 43
   to 47 minutes where earlier nights took 7 to 26, and night 89 was canceled at the job's 60-minute bound: the Flate
@@ -2260,13 +2298,23 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#882]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/882
 [#891]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/891
 [#894]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/894
+[#909]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/909
 [#892]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/892
 [#903]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/903
+[#885]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/885
+[#929]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/929
+[#930]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/930
+[#936]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/936
+[#937]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/937
 [#886]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/886
 [#887]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/887
+[#889]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/889
+[#925]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/925
+[#928]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/928
 [#918]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/918
 [#919]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/919
 [#934]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/934
+[#945]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/945
 [#890]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/890
 [#906]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/906
 [#884]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/884
@@ -2274,3 +2322,4 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#922]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/922
 [#914]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/914
 [#915]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/915
+[#918]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/918

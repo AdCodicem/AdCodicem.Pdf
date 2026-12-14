@@ -1,5 +1,6 @@
 using System.Text.Json;
 using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Cli;
@@ -35,6 +36,41 @@ internal static class Utf8JsonWriterExtensions
                 }
 
                 writer.WriteString("message", diagnostic.Message);
+                writer.WriteEndObject();
+            }
+
+            writer.WriteEndArray();
+        }
+
+        /// <summary>
+        /// Writes the entries of an operation's report, in their order: the code, the part an assembly read it from and the
+        /// page, both counted from 0, the object, and the message.
+        /// </summary>
+        public void WriteOperationEntries(string name, PdfOperationReport report)
+        {
+            writer.WriteStartArray(name);
+
+            foreach (var entry in report.Entries)
+            {
+                writer.WriteStartObject();
+                writer.WriteString("code", entry.Code.Value);
+
+                if (entry.Part is { } part)
+                {
+                    writer.WriteNumber("part", part);
+                }
+
+                if (entry.PageIndex is { } page)
+                {
+                    writer.WriteNumber("pageIndex", page);
+                }
+
+                if (entry.ObjectId is { } id)
+                {
+                    writer.WriteObjectId("object", id);
+                }
+
+                writer.WriteString("message", entry.Message);
                 writer.WriteEndObject();
             }
 

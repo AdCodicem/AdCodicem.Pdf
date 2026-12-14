@@ -359,7 +359,9 @@
               "revision.end-not-found",
               "revision.trailing-bytes",
               "revision.unattributed-bytes",
-              "pages.repeats-cut"
+              "pages.repeats-cut",
+              "attachment.related-files-ignored",
+              "attachment.tree-entries-ignored"
             ]
           },
           "uniqueItems": true
@@ -481,7 +483,7 @@
         },
         "attachments": {
           "type": "array",
-          "description": "Embedded files the document carries, at every level (asserted from M06; extracted by M15).",
+          "description": "Embedded files the document carries, at every level, as pikepdf lists them: a file's key in the /EmbeddedFiles name tree, or its file name (/UF over /F) for a file held elsewhere — the catalog's or a page's /AF, a FileAttachment annotation, an annotation's /AF —, each name once (asserted from M06; extracted by M15).",
           "items": {
             "type": "string",
             "minLength": 1
