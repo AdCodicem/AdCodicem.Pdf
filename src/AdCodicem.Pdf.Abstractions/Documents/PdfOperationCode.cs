@@ -16,28 +16,38 @@ namespace AdCodicem.Pdf.Documents;
 public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
 {
     /// <summary>
-    /// A link annotation on a page that stays went to a page removed: the link means nothing, and is removed from its page's
-    /// <c>/Annots</c>. The entry names the page the link was on and the annotation.
+    /// A link annotation on a page that stays went to a page removed, or, on a page copied, to a page not copied, to an object
+    /// its page tree does not list, or to a named destination its document does not hold: the link means nothing, and is
+    /// removed from its page's <c>/Annots</c>. The entry names the page the link was on — in the document written, for a
+    /// copy — and the annotation. A copy reports a link its page's <c>/Annots</c> lists twice once, and a link of an
+    /// <c>/Annots</c> that pages share once, on the first page copied that holds it.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode LinkRemoved = Known(PdfOperationCodes.LinkRemoved);
 
     /// <summary>
-    /// An outline item went to a page removed: it keeps its title, its place and its children, and loses its destination
-    /// (<c>/Dest</c>, or a go-to <c>/A</c>). The entry names the item.
+    /// An outline item went to a page removed, or, in a copy, to a page not copied, to an object its page tree does not list
+    /// or to a named destination its document does not hold, and an item below it stays: it keeps its title, its place and
+    /// its children, and loses its destination (<c>/Dest</c>, or a go-to <c>/A</c>). The entry names the item. A copy removes
+    /// the item instead when no item below it stays (<see cref="OutlineItemDropped"/>).
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode OutlineDestinationRemoved = Known(PdfOperationCodes.OutlineDestinationRemoved);
 
     /// <summary>
     /// A named destination — a key of the catalog's <c>/Dests</c> or of the <c>/Dests</c> name tree — went to a page
-    /// removed: the key is removed, and a link or an item naming it then goes nowhere, as a viewer reads a name it lacks. The
-    /// message names the key.
+    /// removed, or, in a copy, to a page not copied or to an object its page tree does not list, or is no destination: the
+    /// key is removed, and a link or an item naming it then goes nowhere, as a viewer reads a name it lacks. The message
+    /// names the key.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode NamedDestinationRemoved = Known(PdfOperationCodes.NamedDestinationRemoved);
 
-    /// <summary>The document's open action went to a page removed: the catalog's <c>/OpenAction</c> is removed.</summary>
+    /// <summary>
+    /// The document's open action went to a page removed, or, in a copy, to a page not copied, to an object its page tree
+    /// does not list or to a named destination its document does not hold: the catalog's <c>/OpenAction</c> is removed, and
+    /// the document opens at its first page.
+    /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode OpenActionRemoved = Known(PdfOperationCodes.OpenActionRemoved);
 
@@ -307,6 +317,37 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode PortfolioCoverOnly = Known(PdfOperationCodes.PortfolioCoverOnly);
+
+    /// <summary>
+    /// A named destination of a part collides with one a part before it gave the merged name tree — or, in one part, a name
+    /// of the catalog's <c>/Dests</c> with a string of the <c>/Dests</c> name tree —: it is written under the key with the
+    /// smallest suffix <c>~2</c>, <c>~3</c>… that collides with nothing, and every link, action and outline item of its part
+    /// naming it names the new key. The base keeps its keys. The message names the key and the key it is written under.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode DestinationRenamed = Known(PdfOperationCodes.DestinationRenamed);
+
+    /// <summary>
+    /// In a copy, an outline item went to a page not copied, to an object its page tree does not list or to a named
+    /// destination its document does not hold, or led to no page of its own, and no item below it stays: it is left out of
+    /// the outline. The entry names the item. An item that is no dictionary is left out with every item it leads to, in an
+    /// entry naming the object; so is one written inside another rather than as an object of its own, which ISO 32000-1 does
+    /// not allow, in an entry that names none. A reference to an object the file lacks, or whose chain of references is
+    /// cut, reads as null: it ends its list, with no entry.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode OutlineItemDropped = Known(PdfOperationCodes.OutlineItemDropped);
+
+    /// <summary>
+    /// In a copy, go-to actions other than a link's and an outline item's — a widget's, an additional action, the next
+    /// action of a chain —, or links reached elsewhere than a page's <c>/Annots</c>, named a destination the document written
+    /// does not hold: a named destination left out or its document lacks, a page by an index not copied or past its last
+    /// page, or an object its page tree does not list. Their destination is written as null, so that a name cannot land on another part's
+    /// destination; each goes nowhere. One entry for each part, counting them. A destination naming a page object not copied
+    /// keeps its place, the page written as nothing (<see cref="PageReferenceDropped"/>).
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode ActionDestinationRemoved = Known(PdfOperationCodes.ActionDestinationRemoved);
 
     /// <summary>Accepts segments separated by periods, each lowercase letters and digits joined by single hyphens.</summary>
     /// <param name="value">The code as written.</param>

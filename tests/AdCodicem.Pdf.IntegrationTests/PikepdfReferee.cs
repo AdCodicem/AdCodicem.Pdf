@@ -153,6 +153,32 @@ public sealed class PikepdfReferee(PythonRefereeContainer container)
         return (fields, Strings(root.GetProperty("warnings")));
     }
 
+    /// <summary>
+    /// Reads where each document's bookmarks and links lead, as qpdf resolves them — explicit destinations, names in the
+    /// catalog's <c>/Dests</c> and strings in its name tree —, with each page's rotation, how many problems qpdf's
+    /// <c>--check</c> finds in it, and what qpdf repaired to read it. One run of the referee reads them all.
+    /// </summary>
+    public async Task<IReadOnlyList<(NavigationView View, int Problems, IReadOnlyList<string> Warnings)>> NavigationAsync(params IReadOnlyList<string> paths)
+    {
+        var arguments = new string[paths.Count + 1];
+        arguments[0] = "navigation";
+
+        for (var index = 0; index < paths.Count; index++)
+        {
+            arguments[index + 1] = container.Map(paths[index]);
+        }
+
+        using var answer = await RunAsync(arguments).ConfigureAwait(false);
+        var documents = new List<(NavigationView, int, IReadOnlyList<string>)>();
+
+        foreach (var document in answer.RootElement.GetProperty("documents").EnumerateArray())
+        {
+            documents.Add((NavigationView.FromJson(document), document.GetProperty("problems").GetInt32(), Strings(document.GetProperty("warnings"))));
+        }
+
+        return documents;
+    }
+
     private static List<int> Numbers(JsonElement array)
     {
         var numbers = new List<int>();

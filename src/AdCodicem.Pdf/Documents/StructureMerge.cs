@@ -421,5 +421,7 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
             key = 0;
             return false;
         }
+
+        public bool Writes(PdfObjectId source) => false;
     }
 }

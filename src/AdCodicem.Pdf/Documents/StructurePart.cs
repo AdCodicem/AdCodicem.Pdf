@@ -204,6 +204,9 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
     }
 
     /// <inheritdoc/>
+    public bool Writes(PdfObjectId source) => _elements.ContainsKey(source);
+
+    /// <inheritdoc/>
     public bool TryMapKey(PdfObject value, out int key)
     {
         key = 0;

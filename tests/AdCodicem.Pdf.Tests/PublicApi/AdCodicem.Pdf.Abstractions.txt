@@ -672,6 +672,8 @@ namespace AdCodicem.Pdf.Documents
     public readonly struct PdfOperationCode : AdCodicem.ValueObjects.IValueObject, AdCodicem.ValueObjects.IValueObjectValidator<string>, AdCodicem.ValueObjects.IValueObject<string>, AdCodicem.ValueObjects.IValueObject<AdCodicem.Pdf.Documents.PdfOperationCode, string>, System.IComparable, System.IComparable<AdCodicem.Pdf.Documents.PdfOperationCode>, System.IEquatable<AdCodicem.Pdf.Documents.PdfOperationCode>, System.IFormattable, System.IParsable<AdCodicem.Pdf.Documents.PdfOperationCode>, System.ISpanFormattable, System.ISpanParsable<AdCodicem.Pdf.Documents.PdfOperationCode>
     {
         [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode ActionDestinationRemoved;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode ActiveContentCarried;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode AssociatedFilesCombined;
@@ -685,6 +687,8 @@ namespace AdCodicem.Pdf.Documents
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode CertificationVoided;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode ConformanceClaimRemoved;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode DestinationRenamed;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode DocumentActionDropped;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
@@ -705,6 +709,8 @@ namespace AdCodicem.Pdf.Documents
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode OpenActionRemoved;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode OutlineDestinationRemoved;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode OutlineItemDropped;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode OutputIntentConflict;
         [AdCodicem.ValueObjects.Annotations.KnownValue]

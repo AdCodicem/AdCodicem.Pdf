@@ -9,4 +9,11 @@ internal interface IPdfReferenceChainObserver
 {
     /// <summary>Tells that the chain of references from <paramref name="start"/> was cut, and read as null.</summary>
     void ChainCut(PdfReference start);
+
+    /// <summary>
+    /// Tells that the chain of references from <paramref name="start"/> was cut, and read as null, where the caller followed it
+    /// already: it loops back to <paramref name="loopsBackTo"/>, or, numbered 0, leads on past the references a resolution
+    /// follows. An observer that would read the chain again to describe it need not.
+    /// </summary>
+    void ChainCut(PdfReference start, PdfObjectId loopsBackTo);
 }
