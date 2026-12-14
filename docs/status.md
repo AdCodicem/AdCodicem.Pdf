@@ -115,8 +115,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     the AOT binary weighs 9.79 MB, System.CommandLine would add 0.7 MB. `ci.yml`'s `tool` job builds the AOT binary for
     `linux-x64`, `win-x64` and `osx-arm64` and holds the Linux one to the .NET tool over the corpus.  `pages`
     (`select`, `remove`, `rotate`, `move`, `insert-blank`, M06's page ranges `1-3,7,z`) merged ([#909]). `merge -o OUT
-    IN[:PAGES]...` over slice 11's `IPdfAssembler`, its JSON `adpdf-merge-1.json`, on its own branch. `attachments` waits
-    for slice 8 ([#887]).
+    IN[:PAGES]...` over slice 11's `IPdfAssembler`, its JSON `adpdf-merge-1.json`, merged ([#947]). `attachments FILE
+    list|extract|add|remove` over slice 8's `PdfDocument.Attachments`, its JSON `adpdf-attachments-1.json`, on its own
+    branch. Left: `info`'s M06 members (pages, labels, outline, fields, attachments, claims) and `merge --plan`.
 - **Nightly fuzzing** (2026-12-12): night 90 found a crash of the change classification on a form whose `/Fields` names a
   field under a generation it does not carry, fixed in `ChangeClassifier.CompareField` ([#906]). Nights 88 to 90 took 43
   to 47 minutes where earlier nights took 7 to 26, and night 89 was canceled at the job's 60-minute bound: the Flate
@@ -2290,6 +2291,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#891]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/891
 [#894]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/894
 [#909]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/909
+[#947]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/947
 [#892]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/892
 [#903]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/903
 [#885]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/885

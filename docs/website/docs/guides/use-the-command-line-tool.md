@@ -1,12 +1,12 @@
 ---
 title: Use the command-line tool
-description: Describe a received PDF, validate it in a script, and repair it, reading the exit code and the JSON.
+description: Describe a received PDF, validate it in a script, repair it, edit its pages, merge files and take out or attach files, reading the exit code and the JSON.
 ---
 
 # Use the command-line tool
 
-This guide puts `adpdf` to the three tasks it has today: looking at a file, deciding in a script whether
-to accept it, and repairing it. [The adpdf command](../reference/tool/index.md) lists every option, exit code and schema.
+This guide puts `adpdf` to the tasks it has today: looking at a file, deciding in a script whether
+to accept it, repairing it, editing its pages, merging files, and taking out or attaching files. [The adpdf command](../reference/tool/index.md) lists every option, exit code and schema.
 
 [Install the tool](installing-the-tool.md) first; `adpdf --version` says it is there.
 
@@ -95,3 +95,18 @@ says how many pages the file has and counts what the assembly left out of the pa
 with the part it comes from. The output may be one of the parts: it is replaced only once written whole. A signed part
 is merged without its signatures, each reported; a certified part is refused unless you add
 `--allow-invalidating-signatures`.
+
+## Take out or attach files
+
+```bash
+adpdf attachments invoice.pdf list
+adpdf attachments invoice.pdf extract -o invoice-files
+adpdf attachments invoice.pdf add factur-x.xml --mime text/xml --relationship Alternative -o invoice.pdf
+adpdf attachments invoice.pdf remove 2 -o invoice.pdf
+```
+
+`list` numbers the files the document carries — the document's, a page's, an annotation's —; `extract` and `remove`
+take those numbers, `extract` every file without one. A file is written out under the last segment of its name, made safe
+for the file system, and never over a file that exists. `--relationship` associates an attached file with the document,
+as a Factur-X invoice's XML must be; `--page N` attaches it to a page instead. On a signed file, add `--incremental` to
+keep the signatures; [The adpdf command](../reference/tool/index.md) lists every option.

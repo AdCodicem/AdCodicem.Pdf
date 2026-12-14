@@ -7,6 +7,24 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-14 — M06 slice 12: `adpdf attachments` ([#891])
+
+- **Done.** `adpdf attachments FILE list|extract|add|remove` over slice 8's `PdfDocument.Attachments`: `list` numbers
+  every file at every level in the collection's order, `extract [N...] -o DIR` writes them out, `add PATH... -o OUT`
+  attaches files to the document (`--key`, `--rename`, `--mime`, `--description`, `--relationship`) or to a page
+  (`--page`), `remove N... -o OUT` takes them out; edits save as a full rewrite or with `--incremental`, and
+  `--allow-invalidating-signatures` as `pages` has it. JSON `adpdf-attachments-1.json`, one schema for the four actions.
+- **Numbers, not keys.** A key belongs to the name tree alone; a page's or an annotation's file has none, and two keys
+  may name one file. The numbers `list` gives are the one selector every level shares.
+- **Hostile names.** `extract` writes under the last segment of the file's name, every character a file system refuses
+  replaced, a Windows device name prefixed, cut to 200 characters; two files of one name get `name~2.ext`; a name the
+  directory holds already stops the run before any file is written (exit 7). The JSON gives the name written, not a
+  path, so that no output depends on where it ran. A threat-model row holds it.
+- **No guess.** The tool sets no media type nor date of its own: `--mime` gives the type, and the same inputs give the
+  same bytes.
+- **Left for slice 12:** `info`'s M06 members (pages, labels, outline, fields, attachments, claims) and `merge --plan`,
+  which waits for `PdfAssemblyOptions` to carry the policies.
+
 ## 2026-12-14 — M06 slice 8: attachments and associated files ([#887])
 
 - **Done.** `PdfDocument.Attachments` (`IPdfAttachmentCollection`, in Abstractions) lists the files a document carries —

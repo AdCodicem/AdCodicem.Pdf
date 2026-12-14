@@ -15,16 +15,18 @@ trap 'rm -rf "$work"' EXIT
 
 compared=0
 while IFS= read -r -d '' file; do
-  for verb in info validate repair pages merge; do
+  for verb in info validate repair pages merge attachments; do
     extra=()
     [[ "$verb" == repair ]] && extra=(-o "$work/aot.pdf")
     [[ "$verb" == pages ]] && extra=(-o "$work/aot.pdf" select "z,1" --incremental)
     [[ "$verb" == merge ]] && extra=(-o "$work/aot.pdf" "$file:1")
+    [[ "$verb" == attachments ]] && extra=(list)
     set +e
     "$aot" "$verb" "$file" --json "${extra[@]}" >"$work/aot.out" 2>"$work/aot.err"; aot_code=$?
     [[ "$verb" == repair ]] && extra=(-o "$work/dll.pdf")
     [[ "$verb" == pages ]] && extra=(-o "$work/dll.pdf" select "z,1" --incremental)
     [[ "$verb" == merge ]] && extra=(-o "$work/dll.pdf" "$file:1")
+    [[ "$verb" == attachments ]] && extra=(list)
     dotnet "$dll" "$verb" "$file" --json "${extra[@]}" >"$work/dll.out" 2>"$work/dll.err"; dll_code=$?
     set -e
     if [[ "$aot_code" != "$dll_code" ]] || ! cmp -s "$work/aot.out" "$work/dll.out" || ! cmp -s "$work/aot.err" "$work/dll.err"; then
