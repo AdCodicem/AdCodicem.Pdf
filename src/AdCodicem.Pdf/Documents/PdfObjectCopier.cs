@@ -341,6 +341,14 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     }
 
     /// <summary>
+    /// Gives the key of the color profile <paramref name="reference"/> names, on its decoded bytes alone
+    /// (<see cref="StructuralKeys.ProfileKeyOf"/>), with which a merge tells two parts' profiles equal before carrying either;
+    /// null where it has none, or names no object of the source.
+    /// </summary>
+    /// <exception cref="PdfLimitExceededException">A read was cut by a guard.</exception>
+    public ObjectKey? ProfileKeyOf(PdfReference reference) => OfSource(reference) ? _keys.ProfileKeyOf(reference.Id) : null;
+
+    /// <summary>
     /// Whether <paramref name="reference"/> reads an object of the source: one a key can name. A reference of the caller's
     /// with no source names nothing, and one into another document is refused when it is written.
     /// </summary>

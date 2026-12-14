@@ -148,8 +148,7 @@ public class SignedPartTests
         result.Report.Entries.Select(entry => (entry.Code, entry.Message)).Should().Equal(
             (PdfOperationCode.CertificationVoided, "The part was certified by the signature field 4 0 R: the certification does not survive the copy of its pages, as PdfCertifiedPartPolicy.Insist allowed."),
             (PdfOperationCode.SignatureNotCarried, "The signature field 4 0 R (Signature1) held the certification, which the copy leaves out."),
-            (PdfOperationCode.CatalogEntryDropped, "The catalog's /AcroForm is not carried by a copy of pages: it was left out."),
-            (PdfOperationCode.CatalogEntryDropped, "The catalog's /Perms is not carried by a copy of pages: it was left out."));
+            (PdfOperationCode.CatalogEntryDropped, "The catalog's /AcroForm is not carried by a copy of pages: it was left out."));
         result.Report.Entries[0].ObjectId.Should().Be(new PdfObjectId(4));
     }
 

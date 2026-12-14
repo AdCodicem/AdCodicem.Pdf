@@ -97,6 +97,29 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     public static readonly PdfOperationCode BlankPageWritten = Known(PdfOperationCodes.BlankPageWritten);
 
     /// <summary>
+    /// Two parts of a merge give an output intent of one subtype — <c>/GTS_PDFA1</c>, <c>/GTS_PDFX</c> — with different
+    /// destination profiles, compared on their decoded bytes, or with different condition identifiers where neither names a
+    /// profile: the intent met first, the base's, is kept, the other left out. A conformance claim the output intents
+    /// conflict on is not kept. One entry for each intent left out, naming its subtype and its part.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode OutputIntentConflict = Known(PdfOperationCodes.OutputIntentConflict);
+
+    /// <summary>
+    /// A part's catalog grants usage rights (<c>/Perms /UR3</c>, or the older <c>/UR</c>): a signature over the document
+    /// as its author wrote it, which no merge keeps valid, so the rights are removed. One entry for each part that has them.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode UsageRightsRemoved = Known(PdfOperationCodes.UsageRightsRemoved);
+
+    /// <summary>
+    /// A part other than the base has document actions (<c>/AA</c>: before closing, saving or printing): the output keeps
+    /// the base's alone, and this part's are left out. One entry for each part that has them.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode DocumentActionDropped = Known(PdfOperationCodes.DocumentActionDropped);
+
+    /// <summary>
     /// A signature field of a part held a value — an approval signature, a document time stamp, or a certification the caller
     /// insisted on copying —: the value, the signature dictionary, is left out of the copy, since it covered the bytes of a
     /// file the document written is not; a page copied that holds the field's widget carries the field and its appearance

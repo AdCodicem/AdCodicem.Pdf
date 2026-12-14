@@ -102,7 +102,7 @@ written out in [`docs/architecture.md`](docs/architecture.md).
 - **The repository's own automation** reaches nuget.org (publishing, and the API baseline package validation
   downloads), Codecov, the OpenSSF Scorecard API, the remote corpus's publishers and its copy, and, for the integration
   tests' referees and for the remote corpus's referee verdicts `remote-corpus.yml` records on demand, Docker Hub (the
-  `alpine` and `verapdf/cli` images), Alpine's package mirrors and PyPI.
+  `alpine` and `verapdf/cli` images), Alpine's package mirrors, PyPI and npm.
 
 ## Related repositories
 
@@ -151,8 +151,11 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   aiohttp and its companions, packaging and frozenlist (Apache-2.0), typing_extensions and aiohappyeyeballs (PSF-2.0),
   the rest MIT —, at the exact versions
   `tests/AdCodicem.Pdf.IntegrationTests/Referees/requirements.txt` pins, as built wheels from PyPI; veraPDF (GPL-3.0 or
-  MPL-2.0) in the consortium's `verapdf/cli` image, pinned by digest. Renovate updates the requirements file, and the
-  image's tag and digest through a regex manager that `RenovateTests` holds to each place they are written.
+  MPL-2.0) in the consortium's `verapdf/cli` image, pinned by digest; pdf.js's `pdfjs-dist` (Apache-2.0) under Alpine's
+  Node (MIT), at the exact version `Referees/pdfjs/package.json` pins and as its lock names every file, installed by
+  `npm ci` without scripts and without its optional canvas binding. Renovate updates the requirements file and the
+  package's pin and lock, and the image's tag and digest through a regex manager that `RenovateTests` holds to each
+  place they are written.
 - **The corpus build** (`tests/corpus/build/build_corpus.py`), run by a maintainer or by `remote-corpus.yml`'s
   `referee-verdicts` job in `alpine:3.21`, is never linked, packed or distributed: its producers and referees —
   ReportLab (BSD-3-Clause), pikepdf, Pillow and pyHanko with the packages they share with the integration referees,
