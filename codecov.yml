@@ -1,5 +1,14 @@
 # What Codecov requires of a pull request, settled with the maintainer (#115). Coverage is a signal, not a goal:
 # a defensive branch stays whether or not a test reaches it, and code goes only when no input can reach it.
+# Two uploads make one commit's coverage: `build`'s, every unit test but the timing collection, and `timing`'s, that
+# collection alone (ci.yml). Codecov merges them, and judges and comments once both have arrived, so that a pull request
+# is never held to the coverage of half its tests.
+codecov:
+  notify:
+    after_n_builds: 2
+comment:
+  after_n_builds: 2
+
 coverage:
   status:
     # The project's coverage may drop by at most half a point against the base commit.
