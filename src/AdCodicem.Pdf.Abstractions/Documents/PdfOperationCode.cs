@@ -73,7 +73,8 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
 
     /// <summary>
     /// A key of a part's catalog that the pages copied do not carry: it is left out of the document written. Every key but
-    /// <c>/Type</c> and <c>/Pages</c> is named once for each part that has it, the part numbered from 0 in
+    /// <c>/Type</c> and <c>/Pages</c> — and every key of a <c>/Names</c> dictionary, named <c>/Names /JavaScript</c> — that
+    /// the merge does not carry is named once for each part that has it, the part numbered from 0 in
     /// <see cref="PdfOperationEntry.Part"/>; a later version carries more of them.
     /// </summary>
     [KnownValue]
