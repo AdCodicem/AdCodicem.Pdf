@@ -30,8 +30,9 @@ jobs:
     name: Build and unit tests
     runs-on: ubuntu-latest
     # 18 to 25 minutes on a hosted runner until 2026-12-13, when the timing collection, 15 of the unit tests' 20 minutes,
-    # left for a job of its own (`timing`, below). The same code once ran its unit tests 36 minutes before the job's
-    # timeout cancelled it; the step's log now shows which tests were still active (below).
+    # left for a job of its own (`timing`, below): 9 minutes since, five times less than the bound. The same code once
+    # ran its unit tests 36 minutes before the job's timeout cancelled it; the step's log now shows which tests were still
+    # active (below).
     timeout-minutes: 45
     permissions:
       contents: read
@@ -172,7 +173,8 @@ jobs:
   # sizes of an input or the memory live at once while it reads one, which run alone. In `build` they ran after every
   # other test, by themselves, for 15 of the step's 20 minutes; here, on a runner of their own, beside it, and in a
   # process that holds nothing the rest of the suite left behind. Under the same coverage as `build`, whose report
-  # Codecov merges with this one: some guards' lines only these tests reach.
+  # Codecov merges with this one: some guards' lines only these tests reach. 9.5 minutes on 2026-12-14, its tests 7 of
+  # them; its bound, three times that, is below the 45 minutes the collection ran under inside `build`.
   timing:
     name: Timing and memory tests
     runs-on: ubuntu-latest
