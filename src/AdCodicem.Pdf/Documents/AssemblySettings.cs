@@ -8,4 +8,10 @@ internal sealed record AssemblySettings
 {
     /// <summary>Gets the settings every policy takes by default under.</summary>
     public static AssemblySettings Default { get; } = new();
+
+    /// <summary>
+    /// Gets what becomes of the parts' logical structure (<see cref="StructureMerge"/>): by default, each tagged part's under a
+    /// <c>Part</c> element of the <c>Document</c> element.
+    /// </summary>
+    public PdfStructurePolicy Structure { get; init; }
 }

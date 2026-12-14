@@ -20,6 +20,10 @@ output, read by PikepdfReferee.cs. Nothing here is the library's code: it is qpd
                        object and keys
     rewrite SRC DST    qpdf's own full rewrite of SRC into DST, objects renumbered and streams copied as stored: a writer
                        we did not write, whose output the isomorphism must accept where qpdf changes nothing
+    marked-content PATH
+                       every marked-content identifier of the pages' content streams and of the form XObjects they paint,
+                       followed to the element the parent tree names for it, and whether the structure tree, walked from
+                       its root, reaches it from that element, once
 """
 
 import json
@@ -352,6 +356,115 @@ def differences(older_path, newer_path, password=""):
         return {"differing": sorted(differing), "freed": sorted(freed), "hidden": hidden, "warnings": warnings}
 
 
+def _parent_tree(root):
+    """The parent tree's entries, key to value, its kids walked once each."""
+    entries, pending, seen = {}, [root.get("/ParentTree")], set()
+    while pending:
+        node = pending.pop()
+        if is_null(node) or not isinstance(node, pikepdf.Dictionary):
+            continue
+        if node.is_indirect:
+            if node.objgen in seen:
+                continue
+            seen.add(node.objgen)
+        nums = node.get("/Nums")
+        if isinstance(nums, pikepdf.Array):
+            for i in range(0, len(nums) - 1, 2):
+                entries.setdefault(int(nums[i]), nums[i + 1])
+        kids = node.get("/Kids")
+        if isinstance(kids, pikepdf.Array):
+            pending.extend(kids)
+    return entries
+
+
+def _reached(root):
+    """Each (holder, MCID) the structure tree reaches, with the elements it is reached from, in a walk of its root.
+
+    A holder is a page, or the form XObject an MCR's /Stm names; an element is its object number and generation, or None
+    when it is written directly in its parent, which no parent tree can name.
+    """
+    reached, pending, seen = {}, [(root.get("/K"), None, None)], set()
+    while pending:
+        value, element, page = pending.pop()
+        if is_null(value):
+            continue
+        if isinstance(value, pikepdf.Array):
+            pending.extend((kid, element, page) for kid in reversed(list(value)))
+            continue
+        if value._type_code == pikepdf.ObjectType.integer:
+            if page is not None:
+                reached.setdefault((page, int(value)), []).append(element)
+            continue
+        if not isinstance(value, pikepdf.Dictionary):
+            continue
+        kind = value.get("/Type")
+        if kind == pikepdf.Name("/MCR"):
+            named = value.get("/Stm") if "/Stm" in value else value.get("/Pg")
+            holder = named.objgen if isinstance(named, pikepdf.Object) and named.is_indirect else page
+            if holder is not None and "/MCID" in value:
+                reached.setdefault((holder, int(value.MCID)), []).append(element)
+            continue
+        if kind == pikepdf.Name("/OBJR"):
+            continue
+        if value.is_indirect:
+            if value.objgen in seen:
+                continue
+            seen.add(value.objgen)
+        own = value.get("/Pg")
+        pending.append((value.get("/K"), value.objgen if value.is_indirect else None,
+                        own.objgen if isinstance(own, pikepdf.Dictionary) and own.is_indirect else page))
+    return reached
+
+
+def _marks(stream, resources, holder, visiting, found):
+    """The MCIDs a content stream marks, with their holder: a form XObject with /StructParents holds its own."""
+    for operands, operator in pikepdf.parse_content_stream(stream):
+        name = str(operator)
+        if name in ("BDC", "DP") and len(operands) == 2:
+            properties = operands[1]
+            if isinstance(properties, pikepdf.Name) and isinstance(resources, pikepdf.Dictionary):
+                properties = resources.get("/Properties", pikepdf.Dictionary()).get(properties)
+            if isinstance(properties, pikepdf.Dictionary) and "/MCID" in properties:
+                found.append((holder, int(properties.MCID)))
+        elif name == "Do" and isinstance(resources, pikepdf.Dictionary):
+            xobject = resources.get("/XObject", pikepdf.Dictionary()).get(operands[0])
+            if isinstance(xobject, pikepdf.Stream) and xobject.get("/Subtype") == pikepdf.Name("/Form") \
+                    and xobject.objgen not in visiting:
+                own = xobject.objgen if "/StructParents" in xobject else holder
+                _marks(xobject, xobject.get("/Resources", resources), own, visiting | {xobject.objgen}, found)
+
+
+def marked_content(path):
+    """Every MCID the content streams mark, followed to its element through the parent tree, then to the tree's walk."""
+    pdf, said = open_saying(path)
+    with pdf:
+        root = pdf.Root.get("/StructTreeRoot")
+        if not isinstance(root, pikepdf.Dictionary):
+            return {"marked": 0, "unnamed": [], "unreached": [], "twice": [], "warnings": said + pdf.get_warnings()}
+        tree = _parent_tree(root)
+        reached = _reached(root)
+        marked, unnamed, unreached, twice = 0, [], [], []
+        for page in pdf.pages:
+            found = []
+            _marks(page.obj, page.obj.get("/Resources"), page.obj.objgen, frozenset(), found)
+            for holder, mcid in found:
+                marked += 1
+                where = f"{holder[0]} {holder[1]} R, MCID {mcid}"
+                owner = page.obj if holder == page.obj.objgen else pdf.get_object(holder)
+                key = owner.get("/StructParents")
+                value = tree.get(int(key)) if key is not None else None
+                if not isinstance(value, pikepdf.Array) or mcid >= len(value) or is_null(value[mcid]):
+                    unnamed.append(where)
+                    continue
+                elements = reached.get((holder, mcid), [])
+                if len(elements) > 1:
+                    twice.append(where)
+                if value[mcid].objgen not in elements:
+                    unreached.append(where)
+        return {"marked": marked, "unnamed": unnamed, "unreached": unreached, "twice": twice,
+                "warnings": said + pdf.get_warnings()}
+
+
 def main(arguments):
     command = arguments[0]
     if command == "isomorphic":
@@ -370,6 +483,8 @@ def main(arguments):
         answer = pages(arguments[1])
     elif command == "rewrite":
         answer = rewrite(arguments[1], arguments[2])
+    elif command == "marked-content":
+        answer = marked_content(arguments[1])
     else:
         raise SystemExit(f"unknown command {command}")
     json.dump(answer, sys.stdout)

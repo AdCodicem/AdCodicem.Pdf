@@ -7,6 +7,31 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-14 — M06 slice 9: the logical structure of a merge ([#888])
+
+- **Done.** `StructureMerge`, a `CatalogMerge` owning `/StructTreeRoot`, `/MarkInfo` and `/Lang`, and `StructurePart`, one
+  per tagged part. `PdfStructurePolicy` (`Nest`, `Keep`, `Drop`) is public in the abstractions, set through the internal
+  `AssemblySettings` until slice 11's options; its shape is put to the maintainer.
+- **Shape.** Several parts: a `Document` element over a `Part` per tagged part (its title, its `/Lang` where it differs
+  from the first part's, an empty one where it has none), or over their top-level elements under `Keep`, each given the
+  part's language. One part, as an extraction: its tree's shape. The catalog's `/Lang` is the first part's; `/MarkInfo`
+  is marked, `/Suspects` and `/UserProperties` where a part has them.
+- **Two walks.** Before the pages, which elements live — content kept, a live kid, or no kid on no page left out —, each
+  given its number ahead, so that `/StructParent` references remap and pruned ones resolve to nothing; after the pages,
+  the writing, pre-order. Both with explicit stacks and a visited set; a kid met again, the root, or a value that is
+  neither is left out and counted. An element all of whose kids are broken is one with none.
+- **Keys.** The copier asks the part for each `/StructParents` and `/StructParent` it copies (`IStructureKeys`): keys are
+  given in the order met, one run for the volume, so that a form XObject copied for two parts has a key in each. The
+  parent tree is rebuilt with slice 5's `NumberTree`, the first value of a duplicated key kept.
+- **Collisions.** A role map entry mapping otherwise than an earlier part's, a plain type an earlier part maps, and in a
+  volume a standard type a part remaps, are renamed `_2`, `_3`… to a fixpoint, each type once; classes compared by
+  structural key; identifiers renamed in the ID tree (slice 8's `NameTreeWriter`) and in table `/Headers`. The suffix
+  cursors are the merge's, one per kind, so that n renames cost n tries.
+- **Measured.** veraPDF's PDF/UA-1 profile on the three PDF/UA-1 documents merged fails no structure rule; 7.1-8 and 7.1-10
+  wait for slice 7's `/Metadata` and `/ViewerPreferences` ([#921]). pikepdf: 1,605 identifiers, each the parts reached
+  reached once. The size test of slice 3 drops the structure, which no part shares (about 32 KB a report).
+- **Debt.** [#921].
+
 ## 2026-12-13 — M06: the catalog of a merge, assembled by merges ([#886])
 
 - **Done.** The structure slices 4 to 10 carry their catalog keys through, agreed with their threads before any of them
@@ -4931,3 +4956,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#897]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/897
 [#901]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/901
 [#904]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/904
+[#888]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/888
+[#921]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/921

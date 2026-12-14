@@ -299,7 +299,7 @@ public class PageCopyTests
     public void The_parts_of_a_merge_are_named_in_its_report()
     {
         using var first = Open(
-            "<< /Type /Catalog /Pages 2 0 R /Lang (fr) >>",
+            "<< /Type /Catalog /Pages 2 0 R /PieceInfo << >> >>",
             "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>",
             "<< /Type /Page /Parent 2 0 R >>");
         using var second = Pages(1);

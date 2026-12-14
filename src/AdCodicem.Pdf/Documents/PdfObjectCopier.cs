@@ -36,6 +36,14 @@ namespace AdCodicem.Pdf.Documents;
 /// <c>/StructParents</c> are never shared: a later edit of content must not change two pages at once, a layer is an
 /// identity, and a structure key belongs to one part's parent tree.
 /// </para>
+/// <para>
+/// <b>Structure keys.</b> The structure merge (<see cref="StructureMerge"/>) premaps the elements of a part's structure that
+/// live to the numbers it reserved for them (<see cref="Premap"/>), and excludes those it pruned (<see cref="Exclude"/>), before
+/// the first page: a reference copied to an element resolves to the element written, or to nothing. The keys a copied page,
+/// annotation or XObject holds into the parent tree — <c>/StructParents</c>, <c>/StructParent</c> — are given anew through
+/// its <see cref="IStructureKeys"/> (<see cref="UseStructureKeys"/>), or left out where it maps none; with none given, they
+/// are copied as they are.
+/// </para>
 /// </remarks>
 internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
 {
@@ -118,11 +126,54 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     /// <summary>The pages of the source not copied that a value copied referred to.</summary>
     private readonly HashSet<PdfObjectId> _droppedPages = [];
 
+    /// <summary>The entries a dictionary copied is written with in place of its own.</summary>
+    private readonly KeyValuePair<PdfName, PdfObject?>[] _replaced = new KeyValuePair<PdfName, PdfObject?>[3];
+
+    /// <summary>What gives the keys into the output's parent tree; null to copy them as they are.</summary>
+    private IStructureKeys? _structureKeys;
+
+    /// <summary>
+    /// Gives each key into the source's parent tree that an object copied carries — a page's <c>/StructParents</c>, an
+    /// annotation's or an XObject's <c>/StructParent</c> or <c>/StructParents</c> — the key the output's parent tree holds
+    /// in its place (M06, slice 9).
+    /// </summary>
+    internal interface IStructureKeys
+    {
+        /// <summary>Gives the output's key for <paramref name="value"/>, the key as the source writes it.</summary>
+        /// <returns>False to leave the key out of the object written.</returns>
+        bool TryMapKey(PdfObject value, out int key);
+    }
+
     /// <summary>Gets how many pages of the source that are not copied were referred to, each reference written as nothing.</summary>
     public int DroppedPageReferences => _droppedPages.Count;
 
     /// <summary>Gives a reference to object <paramref name="target"/> of the output, which the copier writes as it is.</summary>
     public static PdfReference Own(PdfObjectId target) => new(target, Written.Instance);
+
+    /// <summary>
+    /// Has the keys into the parent tree that the objects copied from now on carry given by <paramref name="keys"/>: mapped
+    /// to the output's, or left out.
+    /// </summary>
+    public void UseStructureKeys(IStructureKeys keys) => _structureKeys = keys;
+
+    /// <summary>
+    /// Gives object <paramref name="source"/> of the source the number <paramref name="target"/>, which the caller writes:
+    /// a reference to it is written as a reference to that number, and the copier never writes the object itself.
+    /// </summary>
+    /// <remarks>
+    /// A structure element is mapped so before a page is copied (M06, slice 9): a value that points at one — a structure
+    /// destination, a reference of another element — then never leads the copy up its <c>/P</c> into the tree.
+    /// </remarks>
+    public void Premap(PdfObjectId source, PdfObjectId target) => _targets.Add(source, target);
+
+    /// <summary>Gives the page of the output that page <paramref name="source"/> of the source is copied as, if it is.</summary>
+    public bool TryGetPage(PdfObjectId source, out PdfObjectId target) => _pages.TryGetValue(source, out target);
+
+    /// <summary>Gets a value indicating whether object <paramref name="source"/> is a page of the source, copied or not.</summary>
+    public bool IsPage(PdfObjectId source) => _allPages.Contains(source);
+
+    /// <summary>Has a reference to object <paramref name="source"/> of the source written as a reference to nothing.</summary>
+    public void Exclude(PdfObjectId source) => _ = _structural.Add(source);
 
     /// <summary>
     /// Writes page <paramref name="page"/> of the source as object <paramref name="target"/> under node
@@ -155,6 +206,7 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
         Inherit(written, PdfName.Rotate, values.Rotate);
         Inherit(written, PdfName.Resources, values.Resources ?? new PdfDictionary(0));
         written.Set(PdfName.Parent, Own(parent));
+        MapStructureKey(written, StructParents);
 
         if (written.GetRaw(PdfName.Resources) is { } resources)
         {
@@ -183,10 +235,25 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     public PdfObjectId WriteDirect(PdfObject value, byte[] buffer)
     {
         var target = _writer.Reserve();
-        _queue.Enqueue(new Item(target, default, value, Shared: false));
-        Drain(buffer);
+        WriteAt(target, value, buffer);
         return target;
     }
+
+    /// <summary>
+    /// Writes <paramref name="value"/>, a value of the caller's that holds references of the source or of the output, as
+    /// object <paramref name="target"/>, reserved, and every object it leads to.
+    /// </summary>
+    public void WriteAt(PdfObjectId target, PdfObject value, byte[] buffer)
+    {
+        _queue.Enqueue(new Item(target, default, value, Shared: false));
+        Drain(buffer);
+    }
+
+    /// <summary>
+    /// Gives the structural key of <paramref name="value"/>, a direct value of the source, as <see cref="StructuralKeys"/>
+    /// keys an object: what tells two values of two sources apart, or null when it holds what no key names.
+    /// </summary>
+    public ObjectKey? KeyOfValue(PdfObject value) => _keys.KeyOfValue(value);
 
     /// <summary>
     /// Gives <paramref name="value"/>, a value of the source, as the output holds it: each reference to an object of the
@@ -438,6 +505,22 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
             switch (value)
             {
                 case PdfStream stream:
+                    if (_structureKeys is not null &&
+                        (stream.Dictionary.ContainsKey(StructParent) || stream.Dictionary.ContainsKey(StructParents)))
+                    {
+                        // An XObject's keys into the parent tree: written with the output's, on a dictionary of its own.
+                        var dictionary = new PdfDictionary(stream.Dictionary.Count);
+
+                        foreach (var (key, entry) in stream.Dictionary)
+                        {
+                            dictionary.Set(key, entry);
+                        }
+
+                        MapStructureKey(dictionary, StructParent);
+                        MapStructureKey(dictionary, StructParents);
+                        stream = new PdfStream(dictionary, stream.Data);
+                    }
+
                     var copy = StreamCopy.Write(_writer, _monitor, item.Target, stream, buffer, this, flush: false, default);
                     Debug.Assert(copy.IsCompleted, "A copy that does not flush awaits nothing.");
                     copy.GetAwaiter().GetResult();
@@ -450,9 +533,11 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
                         _shared = false;
                     }
 
-                    if (dictionary.ContainsKey(PdfName.Parent))
+                    var replaced = Replaced(dictionary);
+
+                    if (replaced > 0)
                     {
-                        _writer.WriteDictionary(item.Target, dictionary, [new(PdfName.Parent, null)], this, _objectStreams);
+                        _writer.WriteDictionary(item.Target, dictionary, _replaced.AsSpan(0, replaced), this, _objectStreams);
                     }
                     else
                     {
@@ -464,6 +549,54 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
                     _writer.WriteObject(item.Target, value, this, _objectStreams);
                     break;
             }
+        }
+    }
+
+    /// <summary>
+    /// Fills <see cref="_replaced"/> with what <paramref name="dictionary"/> is written with in place of its own entries:
+    /// no <c>/Parent</c>, and its keys into the parent tree mapped or left out.
+    /// </summary>
+    /// <returns>How many entries are replaced.</returns>
+    private int Replaced(PdfDictionary dictionary)
+    {
+        var count = 0;
+
+        if (dictionary.ContainsKey(PdfName.Parent))
+        {
+            _replaced[count++] = new(PdfName.Parent, null);
+        }
+
+        if (_structureKeys is not null)
+        {
+            if (dictionary.GetRaw(StructParent) is { } single)
+            {
+                _replaced[count++] = new(StructParent, _structureKeys.TryMapKey(single, out var key) ? PdfInteger.Create(key) : null);
+            }
+
+            if (dictionary.GetRaw(StructParents) is { } several)
+            {
+                _replaced[count++] = new(StructParents, _structureKeys.TryMapKey(several, out var key) ? PdfInteger.Create(key) : null);
+            }
+        }
+
+        return count;
+    }
+
+    /// <summary>Writes in <paramref name="dictionary"/>, its own, the output's key in place of its <paramref name="name"/>, or none.</summary>
+    private void MapStructureKey(PdfDictionary dictionary, PdfName name)
+    {
+        if (_structureKeys is null || dictionary.GetRaw(name) is not { } value)
+        {
+            return;
+        }
+
+        if (_structureKeys.TryMapKey(value, out var key))
+        {
+            dictionary.Set(name, PdfInteger.Create(key));
+        }
+        else
+        {
+            _ = dictionary.Remove(name);
         }
     }
 

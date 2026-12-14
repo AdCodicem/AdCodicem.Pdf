@@ -16,4 +16,6 @@ namespace AdCodicem.Pdf.Documents;
 /// <param name="Catalog">The part's catalog, empty where the document has none.</param>
 /// <param name="Pages">The pages of the document the part gives, counted from 0, in the order they are written.</param>
 /// <param name="FirstPage">The page of the output the part's first page is written as, counted from 0.</param>
-internal readonly record struct CatalogSource(int Index, int? Reported, bool IsBase, PdfDocument Document, PdfDictionary Catalog, int[] Pages, int FirstPage);
+/// <param name="Title">The part's title, which its bookmark and its <c>Part</c> structure element carry; null for none.</param>
+internal readonly record struct CatalogSource(
+    int Index, int? Reported, bool IsBase, PdfDocument Document, PdfDictionary Catalog, int[] Pages, int FirstPage, string? Title = null);

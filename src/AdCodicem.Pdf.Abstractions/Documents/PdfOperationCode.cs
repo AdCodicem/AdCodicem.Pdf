@@ -96,6 +96,63 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     [KnownValue]
     public static readonly PdfOperationCode BlankPageWritten = Known(PdfOperationCodes.BlankPageWritten);
 
+    /// <summary>
+    /// A part has no logical structure in a document where another part has one: its content is outside the structure
+    /// written, which stays marked (<c>/MarkInfo /Marked true</c>) for the rest, and no claim that needs a tagged document —
+    /// PDF/UA, PDF/A level a — holds for the volume. One entry for each such part.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode UntaggedPart = Known(PdfOperationCodes.UntaggedPart);
+
+    /// <summary>
+    /// A part's logical structure was left out, as <see cref="PdfStructurePolicy.Drop"/> asks: its structure tree, its
+    /// <c>/MarkInfo</c>, and the keys its pages, annotations and XObjects held into the tree. One entry for each tagged part.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode StructureDropped = Known(PdfOperationCodes.StructureDropped);
+
+    /// <summary>
+    /// Structure elements of a part held content only on pages the part does not give: they are left out of the structure
+    /// written, as are the marked-content identifiers and the references to marked content or objects on those pages that
+    /// elements kept held. One entry for each part, counting both.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode StructurePruned = Known(PdfOperationCodes.StructurePruned);
+
+    /// <summary>
+    /// A part's structure tree listed, as an element's kid, an element met already — under another parent, or above
+    /// itself — or what is neither an element nor content: each is left out, an element written once, under the parent that
+    /// lists it first as the walk goes down — each element's kids taken before any of them is entered. An element all of
+    /// whose kids are left out is kept as one with none. One entry for each part, counting them.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode StructureRepaired = Known(PdfOperationCodes.StructureRepaired);
+
+    /// <summary>
+    /// A structure type of a part means another thing in an earlier part — the role map maps it to another type, or the
+    /// earlier part uses it as it is —, or is a standard type the part's role map maps, which in a document of several parts
+    /// would change it for every part: it is renamed with the smallest suffix <c>_2</c>, <c>_3</c>… that names nothing
+    /// else, in the role map and in the part's elements' <c>/S</c>. The message names both.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode StructureTypeRenamed = Known(PdfOperationCodes.StructureTypeRenamed);
+
+    /// <summary>
+    /// An attribute class of a part means another thing in an earlier part — the class map gives it other attributes, or
+    /// the earlier part names it undefined —: it is renamed with the smallest free suffix <c>_2</c>, <c>_3</c>…, in the class
+    /// map and in the part's elements' <c>/C</c>. The message names both.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode StructureClassRenamed = Known(PdfOperationCodes.StructureClassRenamed);
+
+    /// <summary>
+    /// A structure element's identifier (<c>/ID</c>) was held already, by an earlier part's element or an earlier element
+    /// of its part: it is renamed with the smallest free suffix <c>_2</c>, <c>_3</c>…, in the ID tree and, for an earlier
+    /// part's, in the <c>/Headers</c> of the part's table cells. The message names both.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode StructureIdRenamed = Known(PdfOperationCodes.StructureIdRenamed);
+
     /// <summary>Accepts segments separated by periods, each lowercase letters and digits joined by single hyphens.</summary>
     /// <param name="value">The code as written.</param>
     /// <returns>Success, or an invalid-format failure.</returns>

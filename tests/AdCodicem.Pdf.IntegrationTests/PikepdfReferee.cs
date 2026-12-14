@@ -118,6 +118,20 @@ public sealed class PikepdfReferee(PythonRefereeContainer container)
         return (Numbers(root.GetProperty("differing")), Numbers(root.GetProperty("freed")), root.GetProperty("hidden").GetInt32(), Strings(root.GetProperty("warnings")));
     }
 
+    /// <summary>
+    /// Follows every marked-content identifier of a document's pages, and of the form XObjects they paint, to the element its
+    /// holder's parent tree entry names, and says which the structure tree, walked from its root, does not reach from that
+    /// element, or reaches twice.
+    /// </summary>
+    public async Task<PikepdfMarkedContent> MarkedContentAsync(string path)
+    {
+        using var answer = await RunAsync("marked-content", container.Map(path)).ConfigureAwait(false);
+        var root = answer.RootElement;
+        return new PikepdfMarkedContent(
+            root.GetProperty("marked").GetInt32(), Strings(root.GetProperty("unnamed")), Strings(root.GetProperty("unreached")),
+            Strings(root.GetProperty("twice")), Strings(root.GetProperty("warnings")));
+    }
+
     private static List<int> Numbers(JsonElement array)
     {
         var numbers = new List<int>();

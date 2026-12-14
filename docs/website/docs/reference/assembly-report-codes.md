@@ -38,3 +38,18 @@ document written.
 | `assembly.catalog-entry-dropped` | A key of the catalog is not carried by a copy of pages; one entry per key ([`CatalogEntryDropped`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_CatalogEntryDropped)) |
 | `assembly.page-reference-dropped` | Values copied referred to pages not copied, and now refer to nothing; the message counts the pages ([`PageReferenceDropped`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_PageReferenceDropped)) |
 | `assembly.blank-page-written` | A page copied was a kid the file lacks, and was written blank ([`BlankPageWritten`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_BlankPageWritten)) |
+
+## Codes a merge's logical structure reports
+
+A copy of pages, from one document or from several, carries the logical structure of each tagged part, as
+[`PdfStructurePolicy`](api/AdCodicem.Pdf.Documents.PdfStructurePolicy.md) says, and reports what it left out or renamed.
+
+| Code | Raised when |
+|---|---|
+| `assembly.untagged-part` | A part has no logical structure in a document where another part has one; one entry per such part ([`UntaggedPart`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_UntaggedPart)) |
+| `assembly.structure-dropped` | A tagged part's structure was left out, as the policy `Drop` asks; one entry per tagged part ([`StructureDropped`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_StructureDropped)) |
+| `assembly.structure-pruned` | Elements of a part, and content they marked, lay only on pages the part does not give, and were left out; one entry per part, counting both ([`StructurePruned`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_StructurePruned)) |
+| `assembly.structure-repaired` | A part's structure tree listed an element twice, above itself, or a kid that is neither an element nor content; one entry per part, counting them ([`StructureRepaired`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_StructureRepaired)) |
+| `assembly.structure-type-renamed` | A structure type meant another thing in an earlier part, or was a standard type the part remapped, and was renamed ([`StructureTypeRenamed`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_StructureTypeRenamed)) |
+| `assembly.structure-class-renamed` | An attribute class meant another thing in an earlier part, and was renamed ([`StructureClassRenamed`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_StructureClassRenamed)) |
+| `assembly.structure-id-renamed` | A structure element's identifier was held already, and was renamed, with the table headers naming it ([`StructureIdRenamed`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_StructureIdRenamed)) |

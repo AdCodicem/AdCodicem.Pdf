@@ -61,8 +61,11 @@ public class CorpusPageCopyTests
 
         try
         {
+            // The reports' logical structure, which no two parts share, is left out: what is measured is what they share.
             var output = new MemoryStream();
-            _ = PageAssemblyWriter.Write([.. documents.Select(document => new PageAssemblyWriter.Part(document, [.. Enumerable.Range(0, document.Pages.Count)]))], output, null, default);
+            _ = PageAssemblyWriter.Write(
+                [.. documents.Select(document => new PageAssemblyWriter.Part(document, [.. Enumerable.Range(0, document.Pages.Count)]))], output, null, default,
+                new AssemblySettings { Structure = PdfStructurePolicy.Drop });
             using var merged = new PdfReader().Open(output.ToArray());
             var inputs = files.Sum(file => new FileInfo(Corpus.PathOf(file)).Length);
 

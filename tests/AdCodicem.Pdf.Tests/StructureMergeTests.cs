@@ -1,0 +1,707 @@
+using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Objects;
+
+namespace AdCodicem.Pdf.Tests;
+
+/// <summary>
+/// M06's ninth slice: the logical structure of the parts of a document made of several — a <c>Document</c> element over a
+/// <c>Part</c> for each tagged part, the parent tree's keys given anew, role map, class map and identifiers renamed where
+/// they collide, each part's language kept, what lay only on pages left out pruned, untagged parts reported, and the policy
+/// that drops it all.
+/// </summary>
+public class StructureMergeTests
+{
+    private static readonly PdfName K = PdfName.Get("K");
+    private static readonly PdfName P = PdfName.Get("P");
+    private static readonly PdfName Pg = PdfName.Get("Pg");
+    private static readonly PdfName S = PdfName.Get("S");
+    private static readonly PdfName ParentTree = PdfName.Get("ParentTree");
+    private static readonly PdfName StructParents = PdfName.Get("StructParents");
+    private static readonly PdfName StructParent = PdfName.Get("StructParent");
+
+    [Fact]
+    public void Each_tagged_part_goes_under_a_Part_element_of_one_Document_element()
+    {
+        using var first = Tagged("en");
+        using var second = Tagged("en");
+
+        var (result, merged) = Merge(PdfStructurePolicy.Nest, new(first, [0, 1]), new(second, [0, 1]));
+
+        using (merged)
+        {
+            var root = Root(merged);
+            var document = Resolve(root.GetRaw(K));
+            document.GetName(S)!.Value.Should().Be("Document");
+            Ref(document.GetRaw(P)).Should().Be(RootId(merged));
+            var parts = document.GetArray(K)!;
+            parts.Count.Should().Be(2);
+
+            for (var p = 0; p < 2; p++)
+            {
+                var part = (PdfDictionary)parts.Resolved(p);
+                part.GetName(S)!.Value.Should().Be("Part");
+                part.ContainsKey(PdfName.Lang).Should().BeFalse("the part's language is the document's");
+                var own = (PdfDictionary)part.GetArray(K)!.Resolved(0);
+                own.GetName(S)!.Value.Should().Be("Document", "the part's own top-level element is kept as it is");
+                Ref(own.GetRaw(P)).Should().Be(((PdfReference)parts[p]).Id);
+
+                for (var i = 0; i < 2; i++)
+                {
+                    var paragraph = (PdfDictionary)own.GetArray(K)!.Resolved(i);
+                    Ref(paragraph.GetRaw(Pg)).Should().Be(merged.Pages[(PdfPageIndex)((2 * p) + i)].Id!.Value);
+                    Ref(paragraph.GetRaw(P)).Should().Be(((PdfReference)part.GetArray(K)![0]).Id);
+                }
+            }
+
+            root.GetInteger(PdfName.Get("ParentTreeNextKey")).Should().Be(4);
+            merged.Catalog!.GetDictionary(PdfName.MarkInfo)!.GetBoolean(PdfName.Get("Marked"), false).Should().BeTrue();
+            merged.Catalog.GetText(PdfName.Lang).Should().Be("en");
+        }
+
+        result.Report.Entries.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Every_page_finds_its_elements_through_its_new_key_in_the_parent_tree()
+    {
+        using var first = Tagged("en");
+        using var second = Tagged("en");
+
+        var (_, merged) = Merge(PdfStructurePolicy.Nest, new(first, [1, 0]), new(second, [0]));
+
+        using (merged)
+        {
+            var keys = new List<long>();
+            var entries = ParentTreeEntries(merged);
+
+            for (var i = 0; i < merged.Pages.Count; i++)
+            {
+                var page = merged.Pages[(PdfPageIndex)i];
+                var key = page.Dictionary.GetInteger(StructParents)!.Value;
+                keys.Add(key);
+                var elements = (PdfArray)entries[key].Resolve()!;
+                var element = (PdfDictionary)elements.Resolved(0);
+                Ref(element.GetRaw(Pg)).Should().Be(page.Id!.Value, "the element the page's marked content 0 belongs to names the page");
+            }
+
+            keys.Should().OnlyHaveUniqueItems();
+            keys.Should().BeEquivalentTo([0L, 1L, 2L], "keys are given in the order the copy meets them, one run across the volume");
+        }
+    }
+
+    [Fact]
+    public void Keep_puts_each_part_s_top_level_elements_directly_under_the_Document_element()
+    {
+        using var first = Tagged("en");
+        using var second = Tagged("de-DE");
+
+        var (_, merged) = Merge(PdfStructurePolicy.Keep, new(first, [0]), new(second, [0]));
+
+        using (merged)
+        {
+            var document = Resolve(Root(merged).GetRaw(K));
+            var tops = document.GetArray(K)!;
+            tops.Count.Should().Be(2);
+            ((PdfDictionary)tops.Resolved(0)).GetName(S)!.Value.Should().Be("Document");
+            ((PdfDictionary)tops.Resolved(0)).ContainsKey(PdfName.Lang).Should().BeFalse();
+            ((PdfDictionary)tops.Resolved(1)).GetText(PdfName.Lang).Should().Be("de-DE", "the second part's language differs");
+            Ref(((PdfDictionary)tops.Resolved(1)).GetRaw(P)).Should().Be(((PdfReference)Root(merged).GetRaw(K)!).Id);
+        }
+    }
+
+    [Fact]
+    public void A_part_whose_language_differs_gives_it_to_its_Part_element()
+    {
+        using var first = Tagged("en");
+        using var second = Tagged("de-DE");
+        using var third = Tagged(null);
+
+        var (_, merged) = Merge(PdfStructurePolicy.Nest, new(first, [0]), new(second, [0]), new(third, [0]), new(first, [1]));
+
+        using (merged)
+        {
+            var parts = Resolve(Root(merged).GetRaw(K)).GetArray(K)!;
+            ((PdfDictionary)parts.Resolved(0)).ContainsKey(PdfName.Lang).Should().BeFalse();
+            ((PdfDictionary)parts.Resolved(1)).GetText(PdfName.Lang).Should().Be("de-DE");
+            ((PdfDictionary)parts.Resolved(2)).GetText(PdfName.Lang).Should().BeEmpty("a part with no language is one of unknown language, not the base's");
+            ((PdfDictionary)parts.Resolved(3)).ContainsKey(PdfName.Lang).Should().BeFalse();
+        }
+    }
+
+    [Fact]
+    public void Pages_extracted_from_one_document_keep_its_structure_s_shape()
+    {
+        using var document = Tagged("en");
+
+        var output = new MemoryStream();
+        var result = document.Pages.Extract(output, [(PdfPageIndex)1]);
+        using var extracted = new PdfReader().Open(output.ToArray());
+
+        var top = Top(extracted);
+        top.GetName(S)!.Value.Should().Be("Document", "no Document element is added over the source's own");
+        Ref(top.GetRaw(P)).Should().Be(RootId(extracted));
+        var kept = top.GetArray(K)!;
+        kept.Count.Should().Be(1, "the paragraph on the page left out is pruned");
+        Ref(((PdfDictionary)kept.Resolved(0)).GetRaw(Pg)).Should().Be(extracted.Pages[(PdfPageIndex)0].Id!.Value);
+        result.Report.Entries.Should().ContainSingle().Which.Code.Should().Be(PdfOperationCode.StructurePruned);
+        result.Report.Entries[0].Message.Should().StartWith("1 structure element(s) and 1 content item(s)");
+    }
+
+    [Fact]
+    public void An_element_keeps_only_its_content_on_the_pages_the_part_gives()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 5 0 R /MarkInfo << /Marked true >> >>",
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R /StructParents 0 /Annots [9 0 R 10 0 R] >>",
+            "<< /Type /Page /Parent 2 0 R /StructParents 1 /Annots [11 0 R] >>",
+            "<< /Type /StructTreeRoot /K [6 0 R 8 0 R 12 0 R] /ParentTree 7 0 R >>",
+            "<< /Type /StructElem /S /Sect /P 5 0 R /Pg 3 0 R /K [0 << /Type /MCR /Pg 4 0 R /MCID 0 >> << /Type /OBJR /Obj 11 0 R >> << /Type /OBJR /Obj 9 0 R >> 1] >>",
+            "<< /Nums [0 [6 0 R 6 0 R] 1 [6 0 R] 2 6 0 R 3 6 0 R 4 8 0 R] >>",
+            "<< /Type /StructElem /S /Link /P 5 0 R /K << /Type /OBJR /Obj 10 0 R /Pg 3 0 R >> /Ref [6 0 R 12 0 R] >>",
+            "<< /Type /Annot /Subtype /Square /Rect [0 0 1 1] /P 3 0 R /StructParent 2 >>",
+            "<< /Type /Annot /Subtype /Square /Rect [0 0 1 1] /P 3 0 R /StructParent 4 >>",
+            "<< /Type /Annot /Subtype /Square /Rect [0 0 1 1] /P 4 0 R /StructParent 3 >>",
+            "<< /Type /StructElem /S /P /P 5 0 R /Pg 4 0 R /K 0 >>");
+
+        var output = new MemoryStream();
+        var result = document.Pages.Extract(output, [(PdfPageIndex)0]);
+        using var extracted = new PdfReader().Open(output.ToArray());
+
+        var tops = Root(extracted).GetArray(K)!;
+        tops.Count.Should().Be(2);
+        var section = (PdfDictionary)tops.Resolved(0);
+        var kids = section.GetArray(K)!;
+        kids.Count.Should().Be(3, "the marked content and the annotation on the page left out are taken out");
+        kids[0].Should().Be(PdfInteger.Create(0));
+        ((PdfDictionary)kids.Resolved(1)).GetName(PdfName.Type)!.Value.Should().Be("OBJR");
+        kids[2].Should().Be(PdfInteger.Create(1));
+        var link = (PdfDictionary)tops.Resolved(1);
+        link.GetArray(PdfName.Get("Ref"))!.Count.Should().Be(1, "the element referred to that lay on the page left out is pruned");
+        var annotation = (PdfDictionary)extracted.Pages[(PdfPageIndex)0].Dictionary.GetArray(PdfName.Annots)!.Resolved(0);
+        var entries = ParentTreeEntries(extracted);
+        Ref(entries[annotation.GetInteger(StructParent)!.Value]).Should().Be(((PdfReference)tops[0]).Id);
+        result.Report.Entries.Should().ContainSingle().Which.Message.Should().StartWith("1 structure element(s) and 3 content item(s)");
+    }
+
+    [Fact]
+    public void An_element_whose_content_is_all_on_pages_left_out_is_pruned_with_its_parents_that_hold_nothing_else()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 5 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R /StructParents 0 >>",
+            "<< /Type /Page /Parent 2 0 R /StructParents 1 >>",
+            "<< /Type /StructTreeRoot /K [6 0 R 9 0 R] >>",
+            "<< /Type /StructElem /S /Table /P 5 0 R /K [7 0 R] >>",
+            "<< /Type /StructElem /S /TR /P 6 0 R /K [8 0 R] >>",
+            "<< /Type /StructElem /S /TD /P 7 0 R /Pg 4 0 R /K 0 >>",
+            "<< /Type /StructElem /S /Artifact /P 5 0 R /Pg 4 0 R >>");
+
+        var output = new MemoryStream();
+        var result = document.Pages.Extract(output, [(PdfPageIndex)0]);
+        using var extracted = new PdfReader().Open(output.ToArray());
+
+        Root(extracted).ContainsKey(K).Should().BeFalse("every element lay on the page left out");
+        result.Report.Entries.Should().ContainSingle().Which.Message.Should().StartWith("4 structure element(s) and 1 content item(s)");
+    }
+
+    [Fact]
+    public void An_XObject_with_StructParents_reached_from_two_parts_is_copied_for_each_with_a_key_of_its_own()
+    {
+        var builder = Builder(
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 5 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R /StructParents 0 /Resources << /XObject << /X 4 0 R >> >> >>",
+            string.Empty,
+            "<< /Type /StructTreeRoot /K 6 0 R /ParentTree << /Nums [0 [6 0 R] 1 [7 0 R]] >> >>",
+            "<< /Type /StructElem /S /Sect /P 5 0 R /Pg 3 0 R /K [0 7 0 R] >>",
+            "<< /Type /StructElem /S /Figure /P 6 0 R /Pg 3 0 R /K << /Type /MCR /MCID 0 /Stm 4 0 R >> >>");
+        builder.Stream(4, "/Type /XObject /Subtype /Form /BBox [0 0 1 1] /StructParents 1", "/P <</MCID 0>> BDC EMC");
+        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
+
+        var (_, merged) = Merge(PdfStructurePolicy.Nest, new(document, [0]), new(document, [0]));
+
+        using (merged)
+        {
+            var first = Form(merged, 0);
+            var second = Form(merged, 1);
+            first.Id.Should().NotBe(second.Id);
+            var entries = ParentTreeEntries(merged);
+            var firstFigure = ((PdfArray)entries[first.Key].Resolve()!)[0];
+            var secondFigure = ((PdfArray)entries[second.Key].Resolve()!)[0];
+            Ref(firstFigure).Should().NotBe(Ref(secondFigure), "each part's copy of the XObject belongs to that part's elements");
+            var stm = ((PdfDictionary)((PdfDictionary)firstFigure.Resolve()!).GetRaw(K)!.Resolve()!).GetRaw(PdfName.Get("Stm"));
+            Ref(stm).Should().Be(first.Id);
+        }
+
+        static (PdfObjectId Id, long Key) Form(PdfDocument merged, int page)
+        {
+            var reference = (PdfReference)merged.Pages[(PdfPageIndex)page].Resources!.GetDictionary(PdfName.XObject)!.GetRaw(PdfName.Get("X"))!;
+            return (reference.Id, ((PdfStream)reference.Resolve()!).Dictionary.GetInteger(StructParents)!.Value);
+        }
+    }
+
+    [Fact]
+    public void A_type_mapped_otherwise_by_an_earlier_part_is_renamed_in_the_role_map_and_the_elements()
+    {
+        using var first = Tagged("en", "/RoleMap << /Heading1 /H1 /Body /P >>", "/Heading1");
+        using var second = Tagged("en", "/RoleMap << /Heading1 /H2 /Body /P >>", "/Heading1");
+
+        var (result, merged) = Merge(PdfStructurePolicy.Nest, new(first, [0]), new(second, [0]));
+
+        using (merged)
+        {
+            var roleMap = Root(merged).GetDictionary(PdfName.Get("RoleMap"))!;
+            roleMap.GetName(PdfName.Get("Heading1"))!.Value.Should().Be("H1");
+            roleMap.GetName(PdfName.Get("Heading1_2"))!.Value.Should().Be("H2");
+            roleMap.GetName(PdfName.Get("Body"))!.Value.Should().Be("P");
+            roleMap.Count.Should().Be(3);
+            Paragraph(merged, 0).GetName(S)!.Value.Should().Be("Heading1");
+            Paragraph(merged, 1).GetName(S)!.Value.Should().Be("Heading1_2");
+        }
+
+        var renamed = result.Report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.StructureTypeRenamed).Which;
+        renamed.Message.Should().Contain("/Heading1 means another thing").And.Contain("/Heading1_2");
+        renamed.Part.Should().Be(1);
+    }
+
+    [Fact]
+    public void A_rename_that_changes_what_another_type_maps_to_renames_that_type_too()
+    {
+        using var first = Tagged("en", "/RoleMap << /Quote2 /Inner /Inner /P >>", "/Quote2");
+        using var second = Tagged("en", "/RoleMap << /Quote2 /Inner /Inner /Span >>", "/Quote2");
+
+        var (result, merged) = Merge(PdfStructurePolicy.Nest, new(first, [0]), new(second, [0]));
+
+        using (merged)
+        {
+            var roleMap = Root(merged).GetDictionary(PdfName.Get("RoleMap"))!;
+            roleMap.GetName(PdfName.Get("Inner_2"))!.Value.Should().Be("Span");
+            roleMap.GetName(PdfName.Get("Quote2_2"))!.Value.Should().Be("Inner_2");
+            Paragraph(merged, 1).GetName(S)!.Value.Should().Be("Quote2_2");
+        }
+
+        result.Report.Count(PdfOperationCode.StructureTypeRenamed).Should().Be(2);
+    }
+
+    [Fact]
+    public void A_type_used_as_it_is_by_one_part_and_mapped_by_another_is_renamed_where_its_meaning_would_change()
+    {
+        using var plain = Tagged("en", null, "/Callout");
+        using var mapped = Tagged("en", "/RoleMap << /Callout /Note /P /Span >>", "/Callout");
+
+        var (result, merged) = Merge(PdfStructurePolicy.Nest, new(plain, [0]), new(mapped, [0]), new(plain, [1]));
+
+        using (merged)
+        {
+            var roleMap = Root(merged).GetDictionary(PdfName.Get("RoleMap"))!;
+            roleMap.ContainsKey(PdfName.Get("Callout")).Should().BeFalse("the first part means it as it is");
+            roleMap.GetName(PdfName.Get("Callout_2"))!.Value.Should().Be("Note");
+            roleMap.GetName(PdfName.Get("P_2"))!.Value.Should().Be("Span", "a standard type the part remaps is its own");
+            Paragraph(merged, 1).GetName(S)!.Value.Should().Be("Callout_2");
+            Paragraph(merged, 2).GetName(S)!.Value.Should().Be("Callout", "a part after a mapping means its custom type as it is");
+        }
+
+        result.Report.Count(PdfOperationCode.StructureTypeRenamed).Should().Be(2);
+    }
+
+    [Fact]
+    public void A_role_map_that_loops_is_renamed_once_a_type()
+    {
+        using var first = Tagged("en", "/RoleMap << /A /P /B /P >>", "/A");
+        using var second = Tagged("en", "/RoleMap << /A /B /B /A >>", "/A");
+
+        var (result, merged) = Merge(PdfStructurePolicy.Nest, new(first, [0, 1]), new(second, [0, 1]));
+
+        using (merged)
+        {
+            var roleMap = Root(merged).GetDictionary(PdfName.Get("RoleMap"))!;
+            roleMap.GetName(PdfName.Get("A_2"))!.Value.Should().Be("B_2");
+            roleMap.GetName(PdfName.Get("B_2"))!.Value.Should().Be("A_2");
+            Paragraph(merged, 2).GetName(S)!.Value.Should().Be("A_2");
+        }
+
+        result.Report.Count(PdfOperationCode.StructureTypeRenamed).Should().Be(2);
+    }
+
+    [Fact]
+    public void A_standard_type_one_document_maps_keeps_its_name_when_its_pages_are_extracted()
+    {
+        using var document = Tagged("en", "/RoleMap << /P /Span >>");
+
+        var output = new MemoryStream();
+        var result = document.Pages.Extract(output, [(PdfPageIndex)0, (PdfPageIndex)1]);
+        using var extracted = new PdfReader().Open(output.ToArray());
+
+        Root(extracted).GetDictionary(PdfName.Get("RoleMap"))!.GetName(PdfName.Get("P"))!.Value.Should().Be("Span", "no other part means it");
+        Paragraph(extracted, 0).GetName(S)!.Value.Should().Be("P");
+        result.Report.Entries.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_class_defined_otherwise_by_an_earlier_part_is_renamed_and_an_equal_one_is_shared()
+    {
+        using var first = Tagged("en", "/ClassMap << /Box << /O /Layout /Padding 2 >> /Same << /O /Layout /Color [0 0 1] >> >>", "/P", "/C [/Box /Same]");
+        using var second = Tagged("en", "/ClassMap << /Box << /O /Layout /Padding 3 >> /Same << /O /Layout /Color [0 0 1] >> >>", "/P", "/C [/Box 1 /Same]");
+
+        var (result, merged) = Merge(PdfStructurePolicy.Nest, new(first, [0]), new(second, [0]));
+
+        using (merged)
+        {
+            var classMap = Root(merged).GetDictionary(PdfName.Get("ClassMap"))!;
+            classMap.Count.Should().Be(3);
+            classMap.GetDictionary(PdfName.Get("Box_2"))!.GetInteger(PdfName.Get("Padding")).Should().Be(3);
+            var classes = Paragraph(merged, 1).GetArray(PdfName.Get("C"))!;
+            ((PdfName)classes[0]).Value.Should().Be("Box_2");
+            classes[1].Should().Be(PdfInteger.Create(1), "a revision number stays");
+            ((PdfName)classes[2]).Value.Should().Be("Same");
+        }
+
+        result.Report.Count(PdfOperationCode.StructureClassRenamed).Should().Be(1);
+    }
+
+    [Fact]
+    public void An_identifier_an_earlier_part_holds_is_renamed_in_the_ID_tree_and_in_the_headers_that_name_it()
+    {
+        using var first = Tagged("en", null, "/TH", "/ID (h1)");
+        using var second = Tagged("en", null, "/TH", "/ID (h1) /A << /O /Table /Headers [(h1) (other)] >>");
+
+        var (result, merged) = Merge(PdfStructurePolicy.Nest, new(first, [0, 1]), new(second, [0]));
+
+        using (merged)
+        {
+            Paragraph(merged, 0).GetRaw(PdfName.Get("ID")).AsText().Should().Be("h1");
+            Paragraph(merged, 1).GetRaw(PdfName.Get("ID")).AsText().Should().Be("h1_2", "two elements of the first part hold it");
+            Paragraph(merged, 2).GetRaw(PdfName.Get("ID")).AsText().Should().Be("h1_3");
+            var headers = Paragraph(merged, 2).GetDictionary(PdfName.Get("A"))!.GetArray(PdfName.Get("Headers"))!;
+            headers[0].AsText().Should().Be("h1_3", "the part's own h1 is renamed");
+            headers[1].AsText().Should().Be("other");
+            var tree = Root(merged).GetDictionary(PdfName.Get("IDTree"))!.GetArray(PdfName.Names)!;
+            Enumerable.Range(0, tree.Count / 2).Select(i => tree[2 * i].AsText()).Should().Equal("h1", "h1_2", "h1_3");
+        }
+
+        result.Report.Count(PdfOperationCode.StructureIdRenamed).Should().Be(2);
+    }
+
+    [Fact]
+    public void An_untagged_part_in_a_tagged_volume_is_reported_and_loses_its_keys_into_a_parent_tree()
+    {
+        using var tagged = Tagged("en");
+        using var untagged = Open(
+            "<< /Type /Catalog /Pages 2 0 R /MarkInfo << /Marked true >> >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R /StructParents 0 >>");
+
+        var (result, merged) = Merge(PdfStructurePolicy.Nest, new(tagged, [0, 1]), new(untagged, [0]));
+
+        using (merged)
+        {
+            merged.Pages[(PdfPageIndex)2].Dictionary.ContainsKey(StructParents).Should().BeFalse();
+            merged.Catalog!.GetDictionary(PdfName.MarkInfo)!.GetBoolean(PdfName.Get("Marked"), false).Should().BeTrue();
+            Resolve(Root(merged).GetRaw(K)).GetArray(K)!.Count.Should().Be(1);
+        }
+
+        result.Report.Entries.Should().ContainSingle().Which.Code.Should().Be(PdfOperationCode.UntaggedPart);
+        result.Report.Entries[0].Part.Should().Be(1);
+    }
+
+    [Fact]
+    public void A_volume_with_no_tagged_part_carries_no_mark_and_says_so()
+    {
+        using var untagged = Open(
+            "<< /Type /Catalog /Pages 2 0 R /MarkInfo << /Marked false >> /Lang (fr) >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R /StructParents 0 >>");
+
+        var output = new MemoryStream();
+        var result = untagged.Pages.Extract(output, [(PdfPageIndex)0]);
+        using var extracted = new PdfReader().Open(output.ToArray());
+
+        extracted.Catalog!.ContainsKey(PdfName.MarkInfo).Should().BeFalse();
+        extracted.Catalog.ContainsKey(PdfName.StructTreeRoot).Should().BeFalse();
+        extracted.Catalog.GetText(PdfName.Lang).Should().Be("fr");
+        extracted.Pages[(PdfPageIndex)0].Dictionary.ContainsKey(StructParents).Should().BeFalse();
+        result.Report.Entries.Should().ContainSingle().Which.Code.Should().Be(PdfOperationCode.CatalogEntryDropped);
+    }
+
+    [Fact]
+    public void Drop_leaves_the_structure_out_and_reports_each_tagged_part()
+    {
+        using var first = Tagged("en");
+        using var second = Tagged("de-DE");
+
+        var (result, merged) = Merge(PdfStructurePolicy.Drop, new(first, [0]), new(second, [1]));
+
+        using (merged)
+        {
+            merged.Catalog!.ContainsKey(PdfName.StructTreeRoot).Should().BeFalse();
+            merged.Catalog.ContainsKey(PdfName.MarkInfo).Should().BeFalse();
+            merged.Catalog.GetText(PdfName.Lang).Should().Be("en", "the document's language is not the structure's");
+            merged.Pages[(PdfPageIndex)0].Dictionary.ContainsKey(StructParents).Should().BeFalse();
+            merged.Pages[(PdfPageIndex)1].Dictionary.ContainsKey(StructParents).Should().BeFalse();
+        }
+
+        result.Report.Entries.Select(entry => (entry.Code, entry.Part)).Should().Equal((PdfOperationCode.StructureDropped, 0), (PdfOperationCode.StructureDropped, 1));
+    }
+
+    [Fact]
+    public void An_element_listed_twice_or_above_itself_is_written_once_and_reported()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 4 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R /StructParents 0 >>",
+            "<< /Type /StructTreeRoot /K [5 0 R 6 0 R 4 0 R 0] >>",
+            "<< /Type /StructElem /S /Sect /P 4 0 R /K [6 0 R 5 0 R (text)] >>",
+            "<< /Type /StructElem /S /P /P 5 0 R /Pg 3 0 R /K 0 >>");
+
+        var output = new MemoryStream();
+        var result = document.Pages.Extract(output, [(PdfPageIndex)0]);
+        using var extracted = new PdfReader().Open(output.ToArray());
+
+        var tops = Root(extracted).GetArray(K)!;
+        tops.Count.Should().Be(2, "an element goes where it is listed first, its parent's kids listed before its own");
+        var section = Top(extracted);
+        section.GetName(S)!.Value.Should().Be("Sect");
+        section.ContainsKey(K).Should().BeFalse("each of its kids is broken");
+        Ref(Top(extracted, 1).GetRaw(P)).Should().Be(RootId(extracted));
+        result.Report.Entries.Should().ContainSingle().Which.Code.Should().Be(PdfOperationCode.StructureRepaired);
+        result.Report.Entries[0].Message.Should().Contain("listed 5 kid(s)");
+    }
+
+    [Fact]
+    public void An_element_written_directly_inside_another_is_given_an_object_of_its_own()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 4 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R 6 0 R] /Count 2 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R /StructParents 0 >>",
+            "<< /Type /StructTreeRoot /K << /S /Sect /K [<< /S /P /Pg 3 0 R /K 0 >> << /S /P /Pg 6 0 R /K 0 >> << /S /Div /K << /S /Span /Pg 3 0 R /K 1 >> >>] >> >>",
+            string.Empty,
+            "<< /Type /Page /Parent 2 0 R /StructParents 1 >>");
+
+        var output = new MemoryStream();
+        var result = document.Pages.Extract(output, [(PdfPageIndex)0]);
+        using var extracted = new PdfReader().Open(output.ToArray());
+
+        var section = Top(extracted);
+        section.GetName(S)!.Value.Should().Be("Sect");
+        var kids = section.GetArray(K)!;
+        kids.Count.Should().Be(2);
+        kids.Should().AllBeOfType<PdfReference>();
+        var span = Resolve(((PdfDictionary)kids.Resolved(1)).GetRaw(K));
+        span.GetName(S)!.Value.Should().Be("Span");
+        Ref(span.GetRaw(P)).Should().Be(((PdfReference)kids[1]).Id);
+        result.Report.Count(PdfOperationCode.StructurePruned).Should().Be(1);
+    }
+
+    [Fact]
+    public void A_deep_chain_of_elements_is_walked_without_recursion()
+    {
+        const int depth = 20_000;
+        var builder = new TestPdfBuilder();
+        builder.WithObject(1, "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 4 0 R >>");
+        builder.WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>");
+        builder.WithObject(3, "<< /Type /Page /Parent 2 0 R /StructParents 0 >>");
+        builder.WithObject(4, "<< /Type /StructTreeRoot /K 5 0 R >>");
+
+        for (var i = 0; i < depth; i++)
+        {
+            var number = 5 + i;
+            builder.WithObject(number, i < depth - 1 ? $"<< /S /Div /K {number + 1} 0 R >>" : "<< /S /P /Pg 3 0 R /K 0 >>");
+        }
+
+        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
+
+        var output = new MemoryStream();
+        var result = document.Pages.Extract(output, [(PdfPageIndex)0]);
+
+        result.Report.Entries.Should().BeEmpty();
+        using var extracted = new PdfReader().Open(output.ToArray());
+        extracted.ObjectCount.Should().BeGreaterThan(depth);
+    }
+
+    [Fact]
+    public void A_parent_tree_whose_kids_loop_ends()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 4 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R /StructParents 7 >>",
+            "<< /Type /StructTreeRoot /K 5 0 R /ParentTree 6 0 R >>",
+            "<< /Type /StructElem /S /P /P 4 0 R /Pg 3 0 R /K 0 >>",
+            "<< /Kids [6 0 R 8 0 R] >>",
+            string.Empty,
+            "<< /Nums [7 [5 0 R] 7 [4 0 R]] /Kids [6 0 R] >>");
+
+        var output = new MemoryStream();
+        _ = document.Pages.Extract(output, [(PdfPageIndex)0]);
+        using var extracted = new PdfReader().Open(output.ToArray());
+
+        var key = extracted.Pages[(PdfPageIndex)0].Dictionary.GetInteger(StructParents)!.Value;
+        key.Should().Be(0);
+        var entries = ParentTreeEntries(extracted);
+        entries.Should().ContainSingle();
+        Ref(((PdfArray)entries[0].Resolve()!)[0]).Should().Be(Ref(Root(extracted).GetArray(K)![0]), "the first value of a key duplicated wins");
+    }
+
+    [Fact]
+    public void A_key_that_is_no_integer_is_left_out()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 4 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R /StructParents /Zero >>",
+            "<< /Type /StructTreeRoot >>");
+
+        var output = new MemoryStream();
+        _ = document.Pages.Extract(output, [(PdfPageIndex)0]);
+        using var extracted = new PdfReader().Open(output.ToArray());
+
+        extracted.Pages[(PdfPageIndex)0].Dictionary.ContainsKey(StructParents).Should().BeFalse();
+        Root(extracted).GetInteger(PdfName.Get("ParentTreeNextKey")).Should().Be(0);
+    }
+
+    [Fact]
+    public void The_roots_namespaces_lexicons_and_associated_files_are_concatenated()
+    {
+        using var first = Tagged("en", "/Namespaces [<< /Type /Namespace /NS (http://iso.org/pdf2/ssn) >>] /AF [<< /Type /Filespec /F (a.xml) >>]", "/P");
+        using var second = Tagged("en", "/Namespaces [<< /Type /Namespace /NS (http://iso.org/pdf2/ssn) >>] /PronunciationLexicon [<< /Type /Filespec /F (l.pls) >>]", "/P");
+
+        var (_, merged) = Merge(PdfStructurePolicy.Nest, new(first, [0]), new(second, [0]));
+
+        using (merged)
+        {
+            var root = Root(merged);
+            root.GetArray(PdfName.Get("Namespaces"))!.Count.Should().Be(2);
+            root.GetArray(PdfName.Get("AF"))!.Count.Should().Be(1);
+            root.GetArray(PdfName.Get("PronunciationLexicon"))!.Count.Should().Be(1);
+        }
+    }
+
+    [Fact]
+    public void Suspects_and_user_properties_are_marked_where_a_part_marks_them()
+    {
+        using var first = Tagged("en");
+        using var second = Open(
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 4 0 R /MarkInfo << /Marked true /Suspects true /UserProperties true >> >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /StructTreeRoot >>");
+
+        var (_, merged) = Merge(PdfStructurePolicy.Nest, new(first, [0]), new(second, [0]));
+
+        using (merged)
+        {
+            var marks = merged.Catalog!.GetDictionary(PdfName.MarkInfo)!;
+            marks.GetBoolean(PdfName.Get("Suspects"), false).Should().BeTrue();
+            marks.GetBoolean(PdfName.Get("UserProperties"), false).Should().BeTrue();
+        }
+    }
+
+    [Fact]
+    public void The_same_parts_give_the_same_bytes()
+    {
+        using var first = Tagged("en", "/RoleMap << /Heading1 /H1 >>", "/Heading1", "/ID (x)");
+        using var second = Tagged("de", "/RoleMap << /Heading1 /H2 >>", "/Heading1", "/ID (x)");
+
+        var once = Write(PdfStructurePolicy.Nest, new(first, [0, 1]), new(second, [1, 0]));
+        var twice = Write(PdfStructurePolicy.Nest, new(first, [0, 1]), new(second, [1, 0]));
+
+        once.Should().Equal(twice);
+    }
+
+    /// <summary>
+    /// A tagged document of two pages: a top-level element of type <c>Document</c> holding one element on each page, of type
+    /// <paramref name="type"/> with <paramref name="entries"/>, each marking content 0 of its page.
+    /// </summary>
+    private static PdfDocument Tagged(string? language, string? root = null, string type = "/P", string entries = "")
+    {
+        var lang = language is null ? string.Empty : $"/Lang ({language})";
+        return Open(
+            $"<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 5 0 R /MarkInfo << /Marked true >> {lang} >>",
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R /StructParents 0 >>",
+            "<< /Type /Page /Parent 2 0 R /StructParents 1 >>",
+            $"<< /Type /StructTreeRoot /K 6 0 R /ParentTree 9 0 R /ParentTreeNextKey 2 {root} >>",
+            "<< /Type /StructElem /S /Document /P 5 0 R /K [7 0 R 8 0 R] >>",
+            $"<< /Type /StructElem /S {type} /P 6 0 R /Pg 3 0 R /K 0 {entries} >>",
+            $"<< /Type /StructElem /S {type} /P 6 0 R /Pg 4 0 R /K 0 {entries} >>",
+            "<< /Nums [0 [7 0 R] 1 [8 0 R]] >>");
+    }
+
+    /// <summary>The element marking content 0 of page <paramref name="page"/> of a volume of <see cref="Tagged"/> parts.</summary>
+    private static PdfDictionary Paragraph(PdfDocument merged, int page)
+    {
+        var key = merged.Pages[(PdfPageIndex)page].Dictionary.GetInteger(StructParents)!.Value;
+        return (PdfDictionary)((PdfArray)ParentTreeEntries(merged)[key].Resolve()!).Resolved(0);
+    }
+
+    private static Dictionary<long, PdfObject> ParentTreeEntries(PdfDocument document)
+    {
+        var entries = new Dictionary<long, PdfObject>();
+        var pending = new Stack<PdfDictionary>();
+        pending.Push(Root(document).GetDictionary(ParentTree)!);
+
+        while (pending.TryPop(out var node))
+        {
+            if (node.GetArray(PdfName.Get("Nums")) is { } nums)
+            {
+                for (var i = 0; i + 1 < nums.Count; i += 2)
+                {
+                    entries[nums[i].AsInteger()!.Value] = nums[i + 1];
+                }
+            }
+
+            foreach (var kid in node.GetArray(PdfName.Kids) ?? new PdfArray())
+            {
+                pending.Push(kid.AsDictionary()!);
+            }
+        }
+
+        return entries;
+    }
+
+    /// <summary>The top-level element at <paramref name="index"/> of a document of one part, whose shape stays the source's.</summary>
+    private static PdfDictionary Top(PdfDocument document, int index = 0) => (PdfDictionary)Root(document).GetArray(K)!.Resolved(index);
+
+    private static PdfDictionary Root(PdfDocument document) => document.Catalog!.GetDictionary(PdfName.StructTreeRoot)!;
+
+    private static PdfObjectId RootId(PdfDocument document) => ((PdfReference)document.Catalog!.GetRaw(PdfName.StructTreeRoot)!).Id;
+
+    private static PdfDictionary Resolve(PdfObject? value) => (PdfDictionary)value!.Resolve()!;
+
+    private static PdfObjectId Ref(PdfObject? value) => ((PdfReference)value!).Id;
+
+    private static (PdfSaveResult Result, PdfDocument Merged) Merge(PdfStructurePolicy policy, params PageAssemblyWriter.Part[] parts)
+    {
+        var output = new MemoryStream();
+        var result = PageAssemblyWriter.Write(parts, output, null, default, new AssemblySettings { Structure = policy });
+        return (result, new PdfReader().Open(output.ToArray()));
+    }
+
+    private static byte[] Write(PdfStructurePolicy policy, params PageAssemblyWriter.Part[] parts)
+    {
+        var output = new MemoryStream();
+        _ = PageAssemblyWriter.Write(parts, output, null, default, new AssemblySettings { Structure = policy });
+        return output.ToArray();
+    }
+
+    private static TestPdfBuilder Builder(params string[] bodies)
+    {
+        var builder = new TestPdfBuilder();
+
+        for (var index = 0; index < bodies.Length; index++)
+        {
+            if (bodies[index].Length > 0)
+            {
+                builder.WithObject(index + 1, bodies[index]);
+            }
+        }
+
+        return builder;
+    }
+
+    private static PdfDocument Open(params string[] bodies) => new PdfReader().Open(Builder(bodies).BuildClassic(rootNumber: 1));
+}

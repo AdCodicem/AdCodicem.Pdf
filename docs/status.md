@@ -51,6 +51,17 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     every part analyzed before a page is copied, readied and collected around the copy of its pages, the catalog written
     last —, and `PdfObjectCopier.Carry` gives a part's value as the output holds it. No merge is in the table yet: every
     key but `/Pages` is still dropped and reported, a `/Names` dictionary key by key.
+  - **Slice 9** ([#888]) is done in its pull request: `StructureMerge` carries `/StructTreeRoot`, `/MarkInfo` and `/Lang`.
+    Several parts give one `Document` element over a `Part` for each tagged part (`PdfStructurePolicy.Nest`, its title and
+    its language where it differs from the first part's), or over their top-level elements (`Keep`); one part keeps its
+    tree's shape; `Drop` leaves it out. The parent tree's keys are given anew in the order the copy meets them, a form
+    XObject copied for two parts keyed in each; role map, class map and identifiers renamed where they collide (a standard
+    type a part remaps too, in a volume), each reported; elements whose content lies only on pages left out pruned; an
+    untagged part reported. `StructurePart` walks each tree twice with explicit stacks, each element once. veraPDF's
+    PDF/UA-1 profile finds no structure rule failed on the volume of the three PDF/UA-1 documents; it fails 7.1-8 and
+    7.1-10 (`/Metadata`, `/ViewerPreferences`) until slice 7 carries them ([#921]). pikepdf reaches its 1,605
+    marked-content identifiers once each, but the one a source's orphan figure held (run locally; the Python container
+    cannot reach its package index here).
   - **Slice 12, the command-line tool** ([#891]), in progress. Merged ([#894]): `AdCodicem.Pdf.Tool` installs `adpdf`
     with `info`, `validate` and `repair`, `--json` against the published schemas `adpdf-info-1.json` and
     `adpdf-repair-1.json`, and the exit-code table, 7 added for an output not written. Its own argument parser, measured:
@@ -2230,3 +2241,5 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#887]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/887
 [#890]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/890
 [#906]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/906
+[#888]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/888
+[#921]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/921

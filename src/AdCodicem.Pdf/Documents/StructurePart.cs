@@ -1,0 +1,1196 @@
+using System.Globalization;
+using System.Text;
+using AdCodicem.Pdf.IO;
+using AdCodicem.Pdf.Objects;
+
+namespace AdCodicem.Pdf.Documents;
+
+/// <summary>
+/// Copies the logical structure of one tagged part into the structure of a document made of parts (M06, slice 9): its
+/// elements pruned of what lay only on pages the part does not give, its keys into the parent tree given anew, its types,
+/// classes and identifiers renamed where an earlier part means another thing by them.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Two walks.</b> Before a page is copied (<see cref="Prepare"/>), the tree is walked down from the root, each element
+/// once, its liveness worked out on the way up: an element lives when it holds content on a page the part gives, or on no
+/// page the copy can name, or an element that lives, or when it holds nothing and names no page left out. Each element that
+/// lives is given its number then, which the copier maps references to it to (<see cref="PdfObjectCopier.Premap"/>), and
+/// each that does not, and the root, map to nothing: a value of a page that points into the tree never leads the copy up
+/// its <c>/P</c>. Once the pages are copied (<see cref="Collect"/>), the tree is walked down again in the same order, each
+/// element that lives written under the parent that met it first, its <c>/P</c>, <c>/K</c> and <c>/Pg</c> rewritten; the
+/// parent tree's entries the copy met keys for are written last, each element pruned in them read as null.
+/// </para>
+/// <para>
+/// <b>Bounds.</b> Each walk enters an indirect element once, by number — a tree that loops, or lists an element under two
+/// parents, ends after as many elements as the file has objects —, and an element written directly inside another is
+/// bounded by the parser's nesting depth. The stacks are explicit, never recursion. Renaming searches each name's suffixes
+/// from the last one it took, so that a part whose elements all carry one identifier costs one step an element.
+/// </para>
+/// </remarks>
+internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
+{
+    private static readonly PdfName A = PdfName.Get("A");
+    private static readonly PdfName AF = PdfName.Get("AF");
+    private static readonly PdfName C = PdfName.Get("C");
+    private static readonly PdfName ClassMap = PdfName.Get("ClassMap");
+    private static readonly PdfName Headers = PdfName.Get("Headers");
+    private static readonly PdfName ID = PdfName.Get("ID");
+    private static readonly PdfName K = PdfName.Get("K");
+    private static readonly PdfName MarkedContentReference = PdfName.Get("MCR");
+    private static readonly PdfName Namespaces = PdfName.Get("Namespaces");
+    private static readonly PdfName NS = PdfName.Get("NS");
+    private static readonly PdfName O = PdfName.Get("O");
+    private static readonly PdfName Obj = PdfName.Get("Obj");
+    private static readonly PdfName ObjectReference = PdfName.Get("OBJR");
+    private static readonly PdfName P = PdfName.Get("P");
+    private static readonly PdfName ParentTree = PdfName.Get("ParentTree");
+    private static readonly PdfName PartType = PdfName.Get("Part");
+    private static readonly PdfName Pg = PdfName.Get("Pg");
+    private static readonly PdfName PronunciationLexicon = PdfName.Get("PronunciationLexicon");
+    private static readonly PdfName Ref = PdfName.Get("Ref");
+    private static readonly PdfName RoleMap = PdfName.Get("RoleMap");
+    private static readonly PdfName S = PdfName.Get("S");
+    private static readonly PdfName StructElem = PdfName.Get("StructElem");
+    private static readonly PdfName T = PdfName.Get("T");
+    private static readonly PdfName Table = PdfName.Get("Table");
+
+    /// <summary>
+    /// The standard structure types of ISO 32000-1 (14.8.4) — the namespace of an element that names none (ISO 32000-2,
+    /// 14.8.6), PDF 2.0's own types being standard only under its namespace. A part that means one of them as itself keeps
+    /// it, though an earlier part maps it, as no conforming file maps one (PDF/UA-1, 7.1); a part that maps one, in a
+    /// document of several parts, has it renamed, so that its mapping holds for it alone.
+    /// </summary>
+    private static readonly HashSet<string> StandardTypes = new(StringComparer.Ordinal)
+    {
+        "Document", "Part", "Art", "Sect", "Div", "BlockQuote", "Caption", "TOC", "TOCI", "Index", "NonStruct", "Private", "P",
+        "H", "H1", "H2", "H3", "H4", "H5", "H6", "L", "LI", "Lbl", "LBody", "Table", "TR", "TH", "TD", "THead", "TBody", "TFoot",
+        "Span", "Quote", "Note", "Reference", "BibEntry", "Code", "Link", "Annot", "Ruby", "RB", "RT", "RP", "Warichu", "WT",
+        "WP", "Figure", "Formula", "Form",
+    };
+
+    private readonly StructureMerge _merge;
+    private readonly CatalogSource _source;
+    private readonly PdfObjectCopier _copier;
+    private readonly CatalogOutput _output;
+    private readonly byte[] _buffer;
+    private readonly PdfDictionary _root;
+    private readonly PdfObjectId _rootId;
+
+    /// <summary>The number given to each indirect element that lives.</summary>
+    private readonly Dictionary<PdfObjectId, PdfObjectId> _elements = [];
+
+    /// <summary>The number given to each element written directly inside another that lives: by its holder and its path.</summary>
+    private readonly Dictionary<(PdfObjectId Holder, string Path), PdfObjectId> _directs = [];
+
+    /// <summary>The output's key for each key into the parent tree the copy met.</summary>
+    private readonly Dictionary<long, int> _keys = new(SeededComparer.Instance);
+
+    /// <summary>The structure types of the elements that live and name no namespace, the classes they name, their identifiers.</summary>
+    private readonly HashSet<string> _types = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _classes = new(StringComparer.Ordinal);
+    private readonly List<string> _identifiers = [];
+    private readonly HashSet<string> _ownIdentifiers = new(StringComparer.Ordinal);
+
+    private readonly Dictionary<string, string> _typeRenames = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _classRenames = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _idRenames = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _chosenTypes = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _chosenClasses = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _chosenIdentifiers = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ObjectKey?> _classKeys = new(StringComparer.Ordinal);
+    private readonly HashSet<PdfObjectId> _written = [];
+    private readonly List<PdfObject> _scratch = [];
+    private readonly Func<string, bool> _typeTaken;
+    private readonly Func<string, bool> _classTaken;
+    private readonly Func<string, bool> _identifierTaken;
+
+    private Dictionary<string, string>? _roleMap;
+    private Dictionary<string, PdfObject>? _classMap;
+    private PdfObject? _language;
+    private PdfObjectId _part;
+    private int _prunedElements;
+    private int _prunedItems;
+    private int _repaired;
+
+    /// <summary>Builds the copy of <paramref name="part"/>'s structure into <paramref name="merge"/>'s.</summary>
+    public StructurePart(StructureMerge merge, in CatalogPart part, CatalogOutput output)
+    {
+        _merge = merge;
+        _source = part.Source;
+        _copier = part.Copier;
+        _buffer = part.Buffer;
+        _output = output;
+        var raw = _source.Catalog.GetRaw(PdfName.StructTreeRoot);
+        _rootId = raw is PdfReference reference ? reference.Id : default;
+        _root = raw.AsDictionary()!;
+        _typeTaken = TypeTaken;
+        _classTaken = ClassTaken;
+        _identifierTaken = IdentifierTaken;
+    }
+
+    /// <summary>Where a structure element names its content: a page the part gives, one it leaves out, or none the copy names.</summary>
+    private enum Place
+    {
+        None,
+        Kept,
+        Excluded,
+        Unknown,
+    }
+
+    /// <inheritdoc/>
+    public bool TryMapKey(PdfObject value, out int key)
+    {
+        key = 0;
+
+        if (value.AsInteger() is not { } source)
+        {
+            return false;
+        }
+
+        if (!_keys.TryGetValue(source, out key))
+        {
+            key = _merge.TakeKey();
+            _keys.Add(source, key);
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Walks the tree before the part's pages are copied: works out which elements live, gives them their numbers, and the
+    /// renames the part's types, classes and identifiers take.
+    /// </summary>
+    public void Prepare()
+    {
+        if (_rootId != default)
+        {
+            _copier.Exclude(_rootId);
+        }
+
+        Liveness();
+        RenameTypes();
+        RenameClasses();
+        RenameIdentifiers();
+    }
+
+    /// <summary>Writes the part's structure once its pages are copied, and reports what it left out or renamed.</summary>
+    public void Collect()
+    {
+        _language = Language();
+        WriteElements();
+        CarryRoot();
+        WriteParentTree();
+        Report();
+    }
+
+    // ---- The first walk: liveness ----
+
+    private void Liveness()
+    {
+        var visited = new HashSet<PdfObjectId>();
+
+        if (_rootId != default)
+        {
+            _ = visited.Add(_rootId);
+        }
+
+        var frames = new List<Frame>();
+        var pending = new Stack<Pending>();
+        PushKids(_root, new Frame(default, string.Empty, default, Place.None, -1, null), -1, visited, pending, frames, root: true);
+
+        while (pending.Count > 0)
+        {
+            var item = pending.Pop();
+
+            if (item.Exit)
+            {
+                Leave(frames, item.Frame);
+                continue;
+            }
+
+            var element = item.Element!;
+            var place = PlaceOf(element.GetRaw(Pg), out _);
+            frames.Add(new Frame(item.Id, item.Path, item.Holder, place, item.Frame, element));
+            var index = frames.Count - 1;
+            pending.Push(new Pending(null, default, default, string.Empty, index, Exit: true));
+            PushKids(element, frames[index], index, visited, pending, frames, root: false);
+        }
+    }
+
+    /// <summary>
+    /// Classifies the kids of <paramref name="element"/>: content that stays marks the frame live, content left out is
+    /// counted, an element is pushed to be entered — an indirect one only the first time it is met.
+    /// </summary>
+    private void PushKids(PdfDictionary element, Frame frame, int index, HashSet<PdfObjectId> visited, Stack<Pending> pending, List<Frame> frames, bool root)
+    {
+        var start = pending.Count;
+        var hasKids = false;
+        var lives = false;
+        var at = 0;
+
+        // An element whose kids are all broken is one with no kids: it lives as one does.
+        foreach (var kid in Kids(element))
+        {
+            switch (Classify(kid, frame.Place, root, out var dictionary))
+            {
+                case Kind.Content:
+                    hasKids = true;
+                    lives = true;
+                    break;
+                case Kind.ContentLeftOut:
+                    hasKids = true;
+                    _prunedItems++;
+                    break;
+                case Kind.Element:
+                    var id = IdOf(kid);
+
+                    if (id != default && !visited.Add(id))
+                    {
+                        _repaired++;
+                        break;
+                    }
+
+                    hasKids = true;
+                    var (holder, path) = id != default ? (id, string.Empty) : (frame.Holder, Child(frame.Path, at));
+                    pending.Push(new Pending(dictionary, id, holder, path, index, Exit: false));
+                    break;
+                default:
+                    _repaired++;
+                    break;
+            }
+
+            at++;
+        }
+
+        // Pushed in the order met, entered from the last: reversed, the first kid is entered first.
+        Reverse(pending, start);
+
+        if (index >= 0)
+        {
+            var current = frames[index];
+            frames[index] = current with { Lives = current.Lives || lives, Empty = !hasKids };
+        }
+    }
+
+    /// <summary>Leaves the frame at the top: gives the element its number when it lives, and tells its parent.</summary>
+    private void Leave(List<Frame> frames, int index)
+    {
+        var frame = frames[index];
+        frames.RemoveAt(index);
+        var lives = frame.Lives || (frame.Empty && frame.Place != Place.Excluded);
+
+        if (!lives)
+        {
+            _prunedElements++;
+
+            if (frame.Id != default)
+            {
+                _copier.Exclude(frame.Id);
+            }
+
+            return;
+        }
+
+        var target = _output.Writer.Reserve();
+
+        if (frame.Id != default)
+        {
+            _elements.Add(frame.Id, target);
+            _copier.Premap(frame.Id, target);
+        }
+        else
+        {
+            _directs.Add((frame.Holder, frame.Path), target);
+        }
+
+        Note(frame.Element!);
+
+        if (frame.Parent >= 0)
+        {
+            frames[frame.Parent] = frames[frame.Parent] with { Lives = true };
+        }
+    }
+
+    /// <summary>Notes the type, classes and identifier an element that lives names.</summary>
+    private void Note(PdfDictionary element)
+    {
+        if (element.GetName(S) is { } type && !element.ContainsKey(NS))
+        {
+            _ = _types.Add(type.Value);
+        }
+
+        foreach (var name in ClassNames(element.GetRaw(C)))
+        {
+            _ = _classes.Add(name.Value);
+        }
+
+        if (element.GetRaw(ID).AsString() is { } identifier)
+        {
+            var text = Encoding.Latin1.GetString(identifier.Bytes.Span);
+
+            if (_ownIdentifiers.Add(text))
+            {
+                _identifiers.Add(text);
+            }
+        }
+    }
+
+    // ---- Renames ----
+
+    /// <summary>
+    /// Works out which of the part's structure types the output means another thing by, and renames them: a type the part
+    /// maps to another value than an earlier part, or than itself where an earlier part means it plainly; a standard type the
+    /// part maps, in a document of several parts; a custom type the part means plainly that an earlier part maps. A rename changes the value the part's other types map to, which may
+    /// make them collide in turn: they are looked at again, each type renamed once at most.
+    /// </summary>
+    private void RenameTypes()
+    {
+        var map = _root.GetDictionary(RoleMap);
+        _roleMap = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        if (map is not null)
+        {
+            foreach (var (key, value) in map)
+            {
+                if (value.AsName() is { } name)
+                {
+                    _roleMap[key.Value] = name.Value;
+                }
+            }
+        }
+
+        // The types whose mapping names a type, for the collisions a rename of it makes.
+        var mappedTo = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+
+        foreach (var (type, value) in _roleMap)
+        {
+            if (!mappedTo.TryGetValue(value, out var types))
+            {
+                mappedTo[value] = types = [];
+            }
+
+            types.Add(type);
+        }
+
+        var work = new Queue<string>(_roleMap.Keys);
+
+        foreach (var type in _types)
+        {
+            if (!_roleMap.ContainsKey(type) && !StandardTypes.Contains(type) && _merge.RoleMapWritten.ContainsKey(type))
+            {
+                Rename(type);
+            }
+        }
+
+        while (work.TryDequeue(out var type))
+        {
+            if (_typeRenames.ContainsKey(type))
+            {
+                continue;
+            }
+
+            var value = Renamed(_roleMap[type], _typeRenames);
+
+            // A standard type mapped in the role map of a document of several parts would change it for every part.
+            var collides = _merge.RoleMapWritten.TryGetValue(type, out var written)
+                ? written != value
+                : _merge.PlainTypes.Contains(type) || (!_merge.Single && StandardTypes.Contains(type));
+
+            if (collides)
+            {
+                Rename(type);
+
+                foreach (var mapping in mappedTo.GetValueOrDefault(type) ?? [])
+                {
+                    work.Enqueue(mapping);
+                }
+            }
+        }
+
+        // The union: the part's mappings under their names, then what the part means plainly.
+        foreach (var (type, value) in _roleMap)
+        {
+            _ = _merge.RoleMapWritten.TryAdd(Renamed(type, _typeRenames), Renamed(value, _typeRenames));
+        }
+
+        foreach (var (_, value) in _roleMap)
+        {
+            Plain(Renamed(value, _typeRenames));
+        }
+
+        foreach (var type in _types)
+        {
+            Plain(Renamed(type, _typeRenames));
+        }
+
+        void Rename(string type)
+        {
+            var fresh = StructureMerge.Fresh(type, _merge.TypeSuffixes, _typeTaken);
+            _ = _chosenTypes.Add(fresh);
+            _typeRenames[type] = fresh;
+            var why = StandardTypes.Contains(type) ? "is standard, and the part maps it otherwise" : "means another thing in an earlier part";
+            _output.Report(
+                PdfOperationCode.StructureTypeRenamed,
+                $"The structure type /{type} {why}: it was renamed /{fresh}, in the role map and in the part's elements.",
+                _source.Reported);
+        }
+
+        void Plain(string type)
+        {
+            if (!_merge.RoleMapWritten.ContainsKey(type))
+            {
+                _ = _merge.PlainTypes.Add(type);
+            }
+        }
+    }
+
+    private bool TypeTaken(string candidate) =>
+        _merge.RoleMapWritten.ContainsKey(candidate) || _merge.PlainTypes.Contains(candidate) || _roleMap!.ContainsKey(candidate) ||
+        _types.Contains(candidate) || StandardTypes.Contains(candidate) || _chosenTypes.Contains(candidate);
+
+    /// <summary>
+    /// Works out which of the part's classes the output means another thing by, and renames them: a class the part defines
+    /// otherwise than an earlier part, or that an earlier part names undefined; a class the part names undefined that an
+    /// earlier part defines.
+    /// </summary>
+    private void RenameClasses()
+    {
+        _classMap = new Dictionary<string, PdfObject>(StringComparer.Ordinal);
+
+        if (_root.GetDictionary(ClassMap) is { } map)
+        {
+            foreach (var (key, value) in map)
+            {
+                _classMap[key.Value] = value;
+            }
+        }
+
+        foreach (var (name, value) in _classMap)
+        {
+            var key = _copier.KeyOfValue(value);
+            _classKeys[name] = key;
+            var collides = _merge.ClassMapWritten.TryGetValue(name, out var written)
+                ? written.Key is not { } known || key is not { } own || known != own
+                : _merge.PlainClasses.Contains(name);
+
+            if (collides)
+            {
+                RenameClass(name);
+            }
+        }
+
+        foreach (var name in _classes)
+        {
+            if (!_classMap.ContainsKey(name) && _merge.ClassMapWritten.ContainsKey(name))
+            {
+                RenameClass(name);
+            }
+        }
+    }
+
+    private void RenameClass(string name)
+    {
+        var fresh = StructureMerge.Fresh(name, _merge.ClassSuffixes, _classTaken);
+        _ = _chosenClasses.Add(fresh);
+        _classRenames[name] = fresh;
+        _output.Report(
+            PdfOperationCode.StructureClassRenamed,
+            $"The attribute class /{name} means another thing in an earlier part: it was renamed /{fresh}, in the class map and in the part's elements.",
+            _source.Reported);
+    }
+
+    private bool ClassTaken(string candidate) =>
+        _merge.ClassMapWritten.ContainsKey(candidate) || _merge.PlainClasses.Contains(candidate) || _classMap!.ContainsKey(candidate) ||
+        _classes.Contains(candidate) || _chosenClasses.Contains(candidate);
+
+    /// <summary>Renames each identifier of the part an earlier part's element holds already.</summary>
+    private void RenameIdentifiers()
+    {
+        foreach (var identifier in _identifiers)
+        {
+            if (_merge.Identifiers.ContainsKey(identifier))
+            {
+                var fresh = StructureMerge.Fresh(identifier, _merge.IdentifierSuffixes, _identifierTaken);
+                _ = _chosenIdentifiers.Add(fresh);
+                _idRenames[identifier] = fresh;
+                ReportIdentifier(identifier, fresh, "an earlier part's element holds it");
+            }
+        }
+    }
+
+    private bool IdentifierTaken(string candidate) =>
+        _merge.Identifiers.ContainsKey(candidate) || _ownIdentifiers.Contains(candidate) || _chosenIdentifiers.Contains(candidate);
+
+    private void ReportIdentifier(string identifier, string fresh, string why) =>
+        _output.Report(
+            PdfOperationCode.StructureIdRenamed,
+            $"The structure element identifier ({Printable(identifier)}) was renamed ({Printable(fresh)}): {why}.",
+            _source.Reported);
+
+    // ---- The second walk: writing ----
+
+    /// <summary>The element the part's top-level elements go under, and the language they take where they name none.</summary>
+    private PdfObjectId Parent(out PdfObject? language)
+    {
+        language = null;
+
+        if (_merge.Single)
+        {
+            return _merge.Root;
+        }
+
+        if (_merge.Policy == PdfStructurePolicy.Keep)
+        {
+            language = _language;
+            return _merge.DocumentElement;
+        }
+
+        return _part = _output.Writer.Reserve();
+    }
+
+    private void WriteElements()
+    {
+        var visited = new HashSet<PdfObjectId>();
+
+        if (_rootId != default)
+        {
+            _ = visited.Add(_rootId);
+        }
+
+        var tops = new List<Writing>();
+        var at = 0;
+
+        foreach (var kid in Kids(_root))
+        {
+            if (Classify(kid, Place.None, root: true, out var element) == Kind.Element && Target(kid, default, string.Empty, at, visited) is { } target)
+            {
+                tops.Add(new Writing(element!, target.Id, target.Holder, target.Path, default, Top: true));
+            }
+
+            at++;
+        }
+
+        if (tops.Count == 0)
+        {
+            return;
+        }
+
+        var parent = Parent(out var language);
+        var pending = new Stack<Writing>();
+
+        for (var i = tops.Count - 1; i >= 0; i--)
+        {
+            pending.Push(tops[i] with { Parent = parent });
+        }
+
+        if (_part != default)
+        {
+            _merge.TopElements.Add(_part);
+        }
+        else
+        {
+            foreach (var top in tops)
+            {
+                _merge.TopElements.Add(top.Target);
+            }
+        }
+
+        while (pending.TryPop(out var item))
+        {
+            WriteElement(item, item.Top ? language : null, visited, pending);
+        }
+
+        if (_part != default)
+        {
+            WritePart(tops, parent);
+        }
+
+        WriteLeftOver();
+    }
+
+    /// <summary>
+    /// Writes as null each element given a number that the second walk did not reach — which no tree reaches, as both walks
+    /// meet each element first under the same parent —, so that no number reserved stays unwritten.
+    /// </summary>
+    private void WriteLeftOver()
+    {
+        foreach (var (_, target) in _elements)
+        {
+            if (!_written.Contains(target))
+            {
+                _output.Writer.WriteObject(target, PdfNull.Instance, null, _output.ObjectStreams);
+            }
+        }
+
+        foreach (var (_, target) in _directs)
+        {
+            if (!_written.Contains(target))
+            {
+                _output.Writer.WriteObject(target, PdfNull.Instance, null, _output.ObjectStreams);
+            }
+        }
+    }
+
+    private void WritePart(List<Writing> tops, PdfObjectId part)
+    {
+        var element = new PdfDictionary(6);
+        element.Set(PdfName.Type, StructElem);
+        element.Set(S, PartType);
+        element.Set(P, PdfObjectCopier.Own(_merge.DocumentElement));
+
+        if (_source.Title is { } title)
+        {
+            element.Set(T, PdfString.FromText(title));
+        }
+
+        if (_language is not null)
+        {
+            element.Set(PdfName.Lang, _language);
+        }
+
+        var kids = new PdfArray(tops.Count);
+
+        foreach (var top in tops)
+        {
+            kids.Add(PdfObjectCopier.Own(top.Target));
+        }
+
+        element.Set(K, kids);
+        _copier.WriteAt(part, element, _buffer);
+    }
+
+    /// <summary>
+    /// Writes one element: its kids that stay, under it; its page through the page map; its type, classes and identifier
+    /// renamed; the elements below pushed to be written.
+    /// </summary>
+    private void WriteElement(Writing item, PdfObject? language, HashSet<PdfObjectId> visited, Stack<Writing> pending)
+    {
+        var element = item.Element;
+        var place = PlaceOf(element.GetRaw(Pg), out var page);
+        var kidsRaw = element.GetRaw(K);
+        var kept = new PdfArray();
+        var start = pending.Count;
+        var at = 0;
+
+        foreach (var kid in Kids(element))
+        {
+            switch (Classify(kid, place, root: false, out var child))
+            {
+                case Kind.Content:
+                    kept.Add(kid);
+                    break;
+                case Kind.Element when Target(kid, item.Holder, item.Path, at, visited) is { } target:
+                    kept.Add(PdfObjectCopier.Own(target.Id));
+                    pending.Push(new Writing(child!, target.Id, target.Holder, target.Path, item.Target, Top: false));
+                    break;
+            }
+
+            at++;
+        }
+
+        Reverse(pending, start);
+        var written = new PdfDictionary(element.Count + 2);
+
+        foreach (var (key, value) in element)
+        {
+            written.Set(key, value);
+        }
+
+        written.Set(P, PdfObjectCopier.Own(item.Parent));
+
+        if (kept.Count == 0)
+        {
+            _ = written.Remove(K);
+        }
+        else
+        {
+            written.Set(K, kept.Count == 1 && kidsRaw.Resolved() is not PdfArray ? kept[0] : kept);
+        }
+
+        if (place == Place.Kept)
+        {
+            written.Set(Pg, PdfObjectCopier.Own(page));
+        }
+        else
+        {
+            _ = written.Remove(Pg);
+        }
+
+        if (!element.ContainsKey(NS) && element.GetName(S) is { } type && _typeRenames.TryGetValue(type.Value, out var renamed))
+        {
+            written.Set(S, PdfName.Get(renamed));
+        }
+
+        if (_classRenames.Count > 0 && element.GetRaw(C) is { } classes)
+        {
+            written.Set(C, RenameClasses(classes));
+        }
+
+        Identify(written, element, item.Target);
+
+        if (_idRenames.Count > 0 && element.GetRaw(A) is { } attributes)
+        {
+            written.Set(A, RenameHeaders(attributes));
+        }
+
+        if (element.GetRaw(Ref).AsArray() is { } references)
+        {
+            // Other elements, by reference: those that live.
+            var living = new PdfArray(references.Count);
+
+            foreach (var reference in references)
+            {
+                if (reference is PdfReference { Id: var id } && _elements.TryGetValue(id, out var target))
+                {
+                    living.Add(PdfObjectCopier.Own(target));
+                }
+            }
+
+            written.Set(Ref, living);
+        }
+
+        if (language is not null && !element.ContainsKey(PdfName.Lang))
+        {
+            written.Set(PdfName.Lang, language);
+        }
+
+        _ = _written.Add(item.Target);
+        _copier.WriteAt(item.Target, written, _buffer);
+    }
+
+    /// <summary>Gives the element its identifier, renamed where an earlier part, or an earlier element of the part, holds it.</summary>
+    private void Identify(PdfDictionary written, PdfDictionary element, PdfObjectId target)
+    {
+        if (element.GetRaw(ID).AsString() is not { } raw)
+        {
+            return;
+        }
+
+        var identifier = Encoding.Latin1.GetString(raw.Bytes.Span);
+        var renamed = _idRenames.TryGetValue(identifier, out var final);
+        final ??= identifier;
+
+        if (_merge.Identifiers.ContainsKey(final))
+        {
+            // Two elements of the part hold one identifier: the second takes one of its own.
+            var fresh = StructureMerge.Fresh(identifier, _merge.IdentifierSuffixes, _identifierTaken);
+            _ = _chosenIdentifiers.Add(fresh);
+            ReportIdentifier(identifier, fresh, "an earlier element of the part holds it");
+            final = fresh;
+            renamed = true;
+        }
+
+        _merge.Identifiers.Add(final, target);
+
+        if (renamed)
+        {
+            written.Set(ID, new PdfString(Encoding.Latin1.GetBytes(final)));
+        }
+    }
+
+    /// <summary>Gives <c>/C</c> with each class the part renamed under its new name.</summary>
+    private PdfObject RenameClasses(PdfObject classes)
+    {
+        switch (classes.Resolved())
+        {
+            case PdfName name:
+                return _classRenames.TryGetValue(name.Value, out var renamed) ? PdfName.Get(renamed) : name;
+            case PdfArray array:
+                var written = new PdfArray(array.Count);
+
+                foreach (var item in array)
+                {
+                    written.Add(item.Resolved() is PdfName each && _classRenames.TryGetValue(each.Value, out var renamedEach) ? PdfName.Get(renamedEach) : item);
+                }
+
+                return written;
+            default:
+                return classes;
+        }
+    }
+
+    /// <summary>
+    /// Gives <c>/A</c> with each table attribute object's <c>/Headers</c> naming the identifiers the part renamed under their
+    /// new names: an attribute object that changes is written directly in the element.
+    /// </summary>
+    private PdfObject RenameHeaders(PdfObject attributes)
+    {
+        switch (attributes.Resolved())
+        {
+            case PdfDictionary dictionary:
+                return RenameHeaders(dictionary) ?? attributes;
+            case PdfArray array:
+                PdfArray? written = null;
+
+                for (var i = 0; i < array.Count; i++)
+                {
+                    if (array[i].Resolved() is PdfDictionary each && RenameHeaders(each) is { } renamed)
+                    {
+                        written ??= new PdfArray(array);
+                        written.Set(i, renamed);
+                    }
+                }
+
+                return written ?? attributes;
+            default:
+                return attributes;
+        }
+    }
+
+    private PdfDictionary? RenameHeaders(PdfDictionary attribute)
+    {
+        if (attribute.GetName(O) != Table || attribute.GetArray(Headers) is not { } headers)
+        {
+            return null;
+        }
+
+        PdfArray? renamed = null;
+
+        for (var i = 0; i < headers.Count; i++)
+        {
+            if (headers[i].Resolved() is PdfString header && _idRenames.TryGetValue(Encoding.Latin1.GetString(header.Bytes.Span), out var fresh))
+            {
+                renamed ??= new PdfArray(headers);
+                renamed.Set(i, new PdfString(Encoding.Latin1.GetBytes(fresh)));
+            }
+        }
+
+        if (renamed is null)
+        {
+            return null;
+        }
+
+        var written = new PdfDictionary(attribute.Count);
+
+        foreach (var (key, value) in attribute)
+        {
+            written.Set(key, value);
+        }
+
+        written.Set(Headers, renamed);
+        return written;
+    }
+
+    /// <summary>
+    /// Gives the number of the element <paramref name="kid"/> names when it lives and is met here first: an indirect one by
+    /// its own number, one written directly by its holder and its path.
+    /// </summary>
+    private (PdfObjectId Id, PdfObjectId Holder, string Path)? Target(PdfObject kid, PdfObjectId holder, string path, int at, HashSet<PdfObjectId> visited)
+    {
+        var id = IdOf(kid);
+
+        if (id != default)
+        {
+            return _elements.TryGetValue(id, out var target) && visited.Add(id) ? (target, id, string.Empty) : null;
+        }
+
+        var child = Child(path, at);
+        return _directs.TryGetValue((holder, child), out var direct) ? (direct, holder, child) : null;
+    }
+
+    // ---- The rest of the root, and the parent tree ----
+
+    /// <summary>Carries the classes the part defines, and its root's namespaces, lexicons and associated files.</summary>
+    private void CarryRoot()
+    {
+        foreach (var (name, value) in _classMap!)
+        {
+            var renamed = _classRenames.GetValueOrDefault(name, name);
+
+            if (!_merge.ClassMapWritten.ContainsKey(renamed))
+            {
+                _merge.ClassMapWritten.Add(renamed, (_classKeys[name], _copier.Carry(value, _buffer)));
+            }
+        }
+
+        foreach (var name in _classes)
+        {
+            var renamed = _classRenames.GetValueOrDefault(name, name);
+
+            if (!_merge.ClassMapWritten.ContainsKey(renamed))
+            {
+                _ = _merge.PlainClasses.Add(renamed);
+            }
+        }
+
+        Concatenate(Namespaces, _merge.NamespacesWritten);
+        Concatenate(PronunciationLexicon, _merge.Lexicons);
+        Concatenate(AF, _merge.AssociatedFiles);
+    }
+
+    private void Concatenate(PdfName key, PdfArray into)
+    {
+        if (_root.GetArray(key) is not { } items)
+        {
+            return;
+        }
+
+        foreach (var item in items)
+        {
+            var carried = _copier.Carry(item, _buffer);
+
+            if (carried is not PdfNull)
+            {
+                into.Add(carried);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Writes the entries of the part's parent tree whose keys the copy met, under the output's keys: an element that lives
+    /// as its number, one pruned as null; an entry whose element is pruned is left out.
+    /// </summary>
+    private void WriteParentTree()
+    {
+        var entries = new List<NumberTree.Entry>();
+        var visitor = new ParentTreeVisitor(this, entries, new HashSet<int>(SeededComparer.Instance));
+        NumberTree.Read(_root.GetRaw(ParentTree), ref visitor);
+        entries.Sort(static (left, right) => left.Key.CompareTo(right.Key));
+        _merge.ParentTreeEntries.AddRange(entries);
+    }
+
+    private void ParentEntry(long key, PdfObject raw, List<NumberTree.Entry> entries, HashSet<int> written)
+    {
+        if (!_keys.TryGetValue(key, out var mapped) || !written.Add(mapped))
+        {
+            return;
+        }
+
+        var value = raw is PdfReference reference ? _copier.Read(reference.Id) : raw;
+
+        if (value is PdfArray items)
+        {
+            var array = new PdfArray(items.Count);
+
+            foreach (var item in items)
+            {
+                array.Add(item is PdfReference { Id: var id } && _elements.TryGetValue(id, out var target) ? PdfObjectCopier.Own(target) : PdfNull.Instance);
+            }
+
+            var arrayId = _output.Writer.Reserve();
+            _output.Writer.WriteObject(arrayId, array, BalancedPageTree.OwnNumbers.Instance, _output.ObjectStreams);
+            entries.Add(new NumberTree.Entry(mapped, PdfObjectCopier.Own(arrayId)));
+        }
+        else if (raw is PdfReference { Id: var elementId } && _elements.TryGetValue(elementId, out var element))
+        {
+            entries.Add(new NumberTree.Entry(mapped, PdfObjectCopier.Own(element)));
+        }
+    }
+
+    // ---- Language and the report ----
+
+    /// <summary>
+    /// Gives the language the part's top-level elements take: its own where it differs from the output's, the empty string
+    /// — an unknown language — where it has none and the output has one; null where they agree.
+    /// </summary>
+    private PdfObject? Language()
+    {
+        var raw = _source.Catalog.GetRaw(PdfName.Lang);
+        var own = raw.AsText();
+
+        if (string.Equals(own, _merge.Language, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        return raw is null ? new PdfString(ReadOnlyMemory<byte>.Empty) : _copier.Carry(raw, _buffer);
+    }
+
+    private void Report()
+    {
+        if (_prunedElements > 0 || _prunedItems > 0)
+        {
+            _output.Report(
+                PdfOperationCode.StructurePruned,
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{_prunedElements} structure element(s) and {_prunedItems} content item(s) of the part lay only on pages it does not give: they were left out of the structure written."),
+                _source.Reported);
+        }
+
+        if (_repaired > 0)
+        {
+            _output.Report(
+                PdfOperationCode.StructureRepaired,
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The part's structure tree listed {_repaired} kid(s) that were an element met already — under another parent, or above itself — or neither an element nor content: each was left out, an element written once, under the parent met first."),
+                _source.Reported);
+        }
+    }
+
+    // ---- Shared by both walks ----
+
+    private enum Kind
+    {
+        Content,
+        ContentLeftOut,
+        Element,
+        Other,
+    }
+
+    /// <summary>
+    /// Classifies <paramref name="kid"/> of an element whose page is <paramref name="place"/>: content that stays — a marked
+    /// content identifier, a marked-content or object reference on a page the part gives or on none the copy names —, content
+    /// on a page left out, an element, or what is none of them. The root's kids are elements only.
+    /// </summary>
+    private Kind Classify(PdfObject kid, Place place, bool root, out PdfDictionary? element)
+    {
+        var value = kid is PdfReference reference ? _copier.Read(reference.Id) : kid;
+        element = value as PdfDictionary;
+
+        switch (value)
+        {
+            case PdfInteger when !root:
+                return place == Place.Excluded ? Kind.ContentLeftOut : Kind.Content;
+            case PdfDictionary dictionary when dictionary.GetName(PdfName.Type) == MarkedContentReference:
+                return root ? Kind.Other : Lives(PlaceOf(dictionary.GetRaw(Pg), out _), place);
+            case PdfDictionary dictionary when dictionary.GetName(PdfName.Type) == ObjectReference:
+                return root ? Kind.Other : Lives(ObjectPlace(dictionary), place);
+            case PdfDictionary:
+                return Kind.Element;
+            default:
+                return Kind.Other;
+        }
+
+        static Kind Lives(Place own, Place element) =>
+            (own == Place.None ? element : own) == Place.Excluded ? Kind.ContentLeftOut : Kind.Content;
+    }
+
+    /// <summary>The page an object reference names: its own <c>/Pg</c>, or the page its object, an annotation, says it is on.</summary>
+    private Place ObjectPlace(PdfDictionary reference)
+    {
+        var own = PlaceOf(reference.GetRaw(Pg), out _);
+
+        if (own != Place.None || reference.GetRaw(Obj) is not PdfReference target)
+        {
+            return own;
+        }
+
+        return _copier.Read(target.Id) is PdfDictionary annotation && annotation.GetRaw(P) is PdfReference page
+            ? PlaceOf(page, out _)
+            : Place.None;
+    }
+
+    private Place PlaceOf(PdfObject? raw, out PdfObjectId target)
+    {
+        target = default;
+
+        return raw switch
+        {
+            null => Place.None,
+            PdfReference reference when _copier.TryGetPage(reference.Id, out target) => Place.Kept,
+            PdfReference reference when _copier.IsPage(reference.Id) => Place.Excluded,
+            _ => Place.Unknown,
+        };
+    }
+
+    private static PdfObjectId IdOf(PdfObject kid) => kid is PdfReference reference ? reference.Id : default;
+
+    /// <summary>
+    /// The kids of an element as it writes them: an array's items, or the one value it gives instead; in a list each call
+    /// fills anew, read before the next.
+    /// </summary>
+    private List<PdfObject> Kids(PdfDictionary element)
+    {
+        _scratch.Clear();
+        var raw = element.GetRaw(K);
+
+        switch (raw is PdfReference reference ? _copier.Read(reference.Id) : raw)
+        {
+            case PdfArray array:
+                _scratch.AddRange(array);
+                break;
+            case null or PdfNull:
+                break;
+            default:
+                _scratch.Add(raw!);
+                break;
+        }
+
+        return _scratch;
+    }
+
+    private static string Child(string path, int at) => string.Create(CultureInfo.InvariantCulture, $"{path}/{at}");
+
+    private static void Reverse<TItem>(Stack<TItem> stack, int start)
+    {
+        var count = stack.Count - start;
+
+        if (count < 2)
+        {
+            return;
+        }
+
+        var items = new TItem[count];
+
+        for (var i = 0; i < count; i++)
+        {
+            items[i] = stack.Pop();
+        }
+
+        foreach (var item in items)
+        {
+            stack.Push(item);
+        }
+    }
+
+    private static string Renamed(string name, Dictionary<string, string> renames) => renames.GetValueOrDefault(name, name);
+
+    private static string Printable(string identifier)
+    {
+        var builder = new StringBuilder(identifier.Length);
+
+        foreach (var character in identifier)
+        {
+            _ = character is >= ' ' and <= '~' ? builder.Append(character) : builder.Append(CultureInfo.InvariantCulture, $"#{(int)character:X2}");
+        }
+
+        return builder.ToString();
+    }
+
+    private static IEnumerable<PdfName> ClassNames(PdfObject? classes)
+    {
+        switch (classes.Resolved())
+        {
+            case PdfName name:
+                yield return name;
+                break;
+            case PdfArray array:
+                foreach (var item in array)
+                {
+                    if (item.Resolved() is PdfName each)
+                    {
+                        yield return each;
+                    }
+                }
+
+                break;
+        }
+    }
+
+    /// <summary>An element of the first walk being entered, or the mark that its kids are done.</summary>
+    private readonly record struct Pending(PdfDictionary? Element, PdfObjectId Id, PdfObjectId Holder, string Path, int Frame, bool Exit);
+
+    /// <summary>An element of the first walk whose kids are being walked.</summary>
+    private readonly record struct Frame(PdfObjectId Id, string Path, PdfObjectId Holder, Place Place, int Parent, PdfDictionary? Element)
+    {
+        public bool Lives { get; init; }
+
+        public bool Empty { get; init; }
+    }
+
+    /// <summary>An element of the second walk to write: its number and its parent's.</summary>
+    private readonly record struct Writing(PdfDictionary Element, PdfObjectId Target, PdfObjectId Holder, string Path, PdfObjectId Parent, bool Top);
+
+    /// <summary>Hands the entries of the part's parent tree to <see cref="ParentEntry"/>.</summary>
+    private readonly struct ParentTreeVisitor(StructurePart part, List<NumberTree.Entry> entries, HashSet<int> written) : NumberTree.IVisitor
+    {
+        public bool Visit(long key, PdfObject value)
+        {
+            part.ParentEntry(key, value, entries, written);
+            return true;
+        }
+    }
+}
