@@ -105,6 +105,68 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     public static readonly PdfOperationCode BlankPageWritten = Known(PdfOperationCodes.BlankPageWritten);
 
     /// <summary>
+    /// A part has no logical structure in a document where another part has one: its content is outside the structure
+    /// written, which stays marked (<c>/MarkInfo /Marked true</c>) for the rest, and no claim that needs a tagged document —
+    /// PDF/UA, PDF/A level a — holds for the volume. One entry for each such part.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode UntaggedPart = Known(PdfOperationCodes.UntaggedPart);
+
+    /// <summary>
+    /// A part's logical structure was left out, as <see cref="PdfStructurePolicy.Drop"/> asks: its structure tree, its
+    /// <c>/MarkInfo</c>, and the keys its pages, annotations and XObjects held into the tree. One entry for each tagged part.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode StructureDropped = Known(PdfOperationCodes.StructureDropped);
+
+    /// <summary>
+    /// Structure elements of a part held content only on pages the part does not give: they are left out of the structure
+    /// written, as are the marked-content identifiers and the references to marked content or objects on those pages that
+    /// elements kept held. One entry for each part, counting both.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode StructurePruned = Known(PdfOperationCodes.StructurePruned);
+
+    /// <summary>
+    /// A part's structure tree listed, as an element's kid, an element met already — under another parent, or above
+    /// itself — or what is neither an element nor content, or gave an element, as its kids, an array that is an object of
+    /// its own another element lists already: each is left out, an element written once, under the parent that lists it
+    /// first as the walk goes down — each element's kids taken before any of them is entered —, an array's kids under the
+    /// element that names it first. An element all of whose kids are left out is kept as one with none. An element that held
+    /// an identifier (<c>/ID</c>) an earlier element of the part holds loses it, as an identifier names one element (ISO
+    /// 32000-1, 14.7.2). One entry for each part, counting both.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode StructureRepaired = Known(PdfOperationCodes.StructureRepaired);
+
+    /// <summary>
+    /// A structure type of a part means another thing in an earlier part — the role map maps it to another type, or the
+    /// earlier part uses it as it is —, or is a standard type the part's role map maps, which in a document of several parts
+    /// would change it for every part: it is renamed with the smallest suffix <c>_2</c>, <c>_3</c>… that names nothing
+    /// else, in the role map and in the part's elements' <c>/S</c>. The message names both.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode StructureTypeRenamed = Known(PdfOperationCodes.StructureTypeRenamed);
+
+    /// <summary>
+    /// An attribute class of a part means another thing in an earlier part: the part's class map gives it other attributes
+    /// than the earlier part's — compared as each part writes them, so that table headers one of them renamed or left out
+    /// make them differ —, or gives it attributes where the earlier part names it undefined, or the part names it undefined
+    /// where the earlier part's class map gives it attributes. It is renamed with the smallest free suffix <c>_2</c>,
+    /// <c>_3</c>…, in the class map and in the part's elements' <c>/C</c>. The message names both.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode StructureClassRenamed = Known(PdfOperationCodes.StructureClassRenamed);
+
+    /// <summary>
+    /// A structure element's identifier (<c>/ID</c>) was held already by an earlier part's element: it is renamed with the
+    /// smallest free suffix <c>_2</c>, <c>_3</c>…, in the ID tree and in the <c>/Headers</c> of the part's table cells. One
+    /// entry for each identifier; the message names both, a longer one than 64 characters by its first 48 and its last 16.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode StructureIdRenamed = Known(PdfOperationCodes.StructureIdRenamed);
+
+    /// <summary>
     /// A field of a later part had a fully qualified name that collides with one of an earlier part — equal, or one the other
     /// plus a <c>.</c> and a tail —, and the fields' collision policy is to rename: the later part's topmost field named on
     /// the path took the smallest suffix <c>_2</c>, <c>_3</c>… that collides with no name of any part, so that the two keep

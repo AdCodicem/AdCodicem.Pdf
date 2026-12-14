@@ -507,9 +507,10 @@ public class CatalogMergeTests
         using (merged)
         {
             merged.Catalog!.ContainsKey(PdfName.Outlines).Should().BeFalse();
+            merged.Catalog.GetText(PdfName.Lang).Should().Be("fr", "the structure's merge carries the base's language");
         }
 
-        result.Report.Count(PdfOperationCode.CatalogEntryDropped).Should().Be(2);
+        result.Report.Count(PdfOperationCode.CatalogEntryDropped).Should().Be(1);
     }
 
     private static List<PdfObjectId> Ids(PdfArray? array) => [.. array!.Select(item => ((PdfReference)item).Id)];
