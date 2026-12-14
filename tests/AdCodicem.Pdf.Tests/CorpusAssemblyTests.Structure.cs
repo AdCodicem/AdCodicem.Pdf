@@ -54,7 +54,10 @@ public partial class CorpusAssemblyTests
             }
 
             result.Report.Contains(PdfOperationCode.StructurePruned).Should().BeFalse("every page is given");
-            result.Report.Contains(PdfOperationCode.StructureRepaired).Should().BeFalse("the trees are sound");
+            // The German chapter's parent tree names figures of an article its tree does not reach, which lists one figure
+            // the tree holds elsewhere too: written once, under the tree's element.
+            result.Report.Entries.Where(entry => entry.Code == PdfOperationCode.StructureRepaired).Should().ContainSingle()
+                .Which.Should().Match<PdfOperationEntry>(entry => entry.Part == 1 && entry.Message.Contains("listed 1 kid(s)"));
         }
         finally
         {
@@ -91,6 +94,60 @@ public partial class CorpusAssemblyTests
                 at = next;
             }
         }
+    }
+
+    [Fact]
+    public void Widgets_whose_Form_elements_the_tree_does_not_reach_keep_them_through_a_merge()
+    {
+        using var form = new PdfReader().Open(Corpus.PathOf("vendor/us-federal/livecycle-irs-1040-2022-xfa-ur3.pdf"));
+        var pages = Enumerable.Range(0, form.Pages.Count).ToArray();
+        var output = new MemoryStream();
+        _ = PageAssemblyWriter.Write([new(form, pages), new(form, pages)], output, null, default);
+        using var merged = new PdfReader().Open(output.ToArray());
+
+        var held = WidgetsInForms(form);
+        held.Should().BeGreaterThan(0, "LiveCycle names each widget's Form element in the parent tree alone");
+        WidgetsInForms(merged).Should().Be(2 * held, "each part's widgets keep their Form element");
+    }
+
+    /// <summary>Counts the widgets whose <c>/StructParent</c> names, through the parent tree, a <c>Form</c> element.</summary>
+    private static int WidgetsInForms(PdfDocument document)
+    {
+        var entries = new Dictionary<long, PdfObject>();
+        var pending = new Stack<PdfDictionary>();
+        pending.Push(document.Catalog!.GetDictionary(PdfName.StructTreeRoot)!.GetDictionary(PdfName.Get("ParentTree"))!);
+
+        while (pending.TryPop(out var node))
+        {
+            var nums = node.GetArray(PdfName.Get("Nums")) ?? new PdfArray();
+
+            for (var i = 0; i + 1 < nums.Count; i += 2)
+            {
+                entries[nums[i].AsInteger()!.Value] = nums[i + 1];
+            }
+
+            foreach (var kid in node.GetArray(PdfName.Kids) ?? new PdfArray())
+            {
+                pending.Push(kid.AsDictionary()!);
+            }
+        }
+
+        var count = 0;
+
+        for (var page = 0; page < document.Pages.Count; page++)
+        {
+            foreach (var item in document.Pages[(PdfPageIndex)page].Dictionary.GetArray(PdfName.Annots) ?? new PdfArray())
+            {
+                if (item.AsDictionary() is { } annotation && annotation.GetName(PdfName.Get("Subtype"))?.Value == "Widget"
+                    && annotation.GetInteger(PdfName.Get("StructParent")) is { } key && entries.TryGetValue(key, out var value)
+                    && value.AsDictionary()?.GetName(PdfName.Get("S"))?.Value == "Form")
+                {
+                    count++;
+                }
+            }
+        }
+
+        return count;
     }
 
     /// <summary>

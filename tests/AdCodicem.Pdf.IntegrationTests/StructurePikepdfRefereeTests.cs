@@ -6,8 +6,8 @@ namespace AdCodicem.Pdf.IntegrationTests;
 /// reached once in the volume, from the element the volume's parent tree names.
 /// </summary>
 /// <remarks>
-/// An identifier a part's tree did not reach stays unreached: the German chapter's parent tree names, for one, a figure no
-/// element holds, which the merge leaves out with the rest of what the tree does not reach, its entry written as null.
+/// An identifier a part's tree did not reach stays unreached, its element kept: the German chapter's parent tree names, for
+/// one, a figure no element of its tree holds, which the merge writes outside the tree as the chapter holds it.
 /// </remarks>
 [Collection(PythonRefereeCollection.Name)]
 public class StructurePikepdfRefereeTests(PythonRefereeContainer referee, RefereeOutput output)
@@ -20,12 +20,12 @@ public class StructurePikepdfRefereeTests(PythonRefereeContainer referee, Refere
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
         var volume = output.PathOf("tagged-volume-walk.pdf");
         TaggedVolume.Write(volume);
-        var (marked, lost) = (0, 0);
+        var (marked, unnamed, unreached) = (0, 0, 0);
 
         foreach (var file in TaggedVolume.Files)
         {
             var part = await _pikepdf.MarkedContentAsync(file);
-            (marked, lost) = (marked + part.Marked, lost + part.Unnamed.Count + part.Unreached.Count);
+            (marked, unnamed, unreached) = (marked + part.Marked, unnamed + part.Unnamed.Count, unreached + part.Unreached.Count);
             part.Twice.Should().BeEmpty(file);
         }
 
@@ -33,8 +33,8 @@ public class StructurePikepdfRefereeTests(PythonRefereeContainer referee, Refere
 
         merged.Warnings.Should().BeEmpty();
         merged.Marked.Should().Be(marked, "every page's content is copied");
-        merged.Unreached.Should().BeEmpty("the volume's parent tree names only elements its tree reaches");
-        merged.Unnamed.Count.Should().Be(lost, $"what a part's tree reached, the volume's reaches: {string.Join("; ", merged.Unnamed)}");
+        merged.Unnamed.Count.Should().Be(unnamed, $"what a part's parent tree named, the volume's names: {string.Join("; ", merged.Unnamed)}");
+        merged.Unreached.Count.Should().Be(unreached, $"what a part's tree reached, the volume's reaches: {string.Join("; ", merged.Unreached)}");
         merged.Twice.Should().BeEmpty();
     }
 }

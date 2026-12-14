@@ -19,7 +19,10 @@ namespace AdCodicem.Pdf.Documents;
 /// each that does not, and the root, map to nothing: a value of a page that points into the tree never leads the copy up
 /// its <c>/P</c>. Once the pages are copied (<see cref="Collect"/>), the tree is walked down again in the same order, each
 /// element that lives written under the parent that met it first, its <c>/P</c>, <c>/K</c> and <c>/Pg</c> rewritten; the
-/// parent tree's entries the copy met keys for are written last, each element pruned in them read as null.
+/// parent tree's entries the copy met keys for are written last, each element pruned in them read as null. An element the
+/// parent tree names that the tree does not reach — as LiveCycle writes a widget's <c>Form</c> element — is walked by
+/// both, after the tree, from its topmost ancestor the tree does not reach either, and written as the source holds it,
+/// outside the tree, so that the content and the annotations it holds keep their element.
 /// </para>
 /// <para>
 /// <b>Bounds.</b> Each walk enters an indirect element once, by number — a tree that loops, or lists an element under two
@@ -37,7 +40,8 @@ namespace AdCodicem.Pdf.Documents;
 /// read, rewritten and written once, by the object a chain of references ends at, and a name, interned, is looked up by
 /// instance, so that neither the time nor the output grows with the elements or items that share one, however long it is;
 /// a second element holding one identifier loses it rather than taking a copy. Renaming searches each name's suffixes from
-/// the last one it took, so that n collisions cost n tries; a message prints a name's or identifier's first 64 characters.
+/// the last one it took, so that n collisions cost n tries; a message prints 64 characters of a name or an identifier at
+/// most, its first 48 and its last 16.
 /// </para>
 /// </remarks>
 internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
@@ -80,8 +84,9 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
         "WP", "Figure", "Formula", "Form",
     };
 
-    /// <summary>The most characters of a name or an identifier a message prints.</summary>
+    /// <summary>The most characters of a name or an identifier a message prints, and how many of them are its last.</summary>
     private const int PrintedLength = 64;
+    private const int PrintedEnd = 16;
 
     private readonly StructureMerge _merge;
     private readonly CatalogSource _source;
@@ -122,6 +127,13 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
     /// </summary>
     private readonly Dictionary<string, (ObjectKey? Key, PdfObject Written)> _classesDefined = new(StringComparer.Ordinal);
     private readonly HashSet<PdfObjectId> _written = [];
+
+    /// <summary>
+    /// The elements the parent tree names that the tree does not reach, as roots of their own, in the order the first walk
+    /// entered them: written outside the tree, as the source holds them, so that the content and annotations they hold keep
+    /// their element.
+    /// </summary>
+    private readonly List<PdfObjectId> _detached = [];
 
     /// <summary>The elements, by holder and ordinal (<see cref="Slot.Place"/>), whose array of kids the first walk met under another element first.</summary>
     private readonly HashSet<long> _refused = new(SeededComparer.Instance);
@@ -263,7 +275,69 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
         var frames = new List<Frame>();
         var pending = new Stack<Pending>();
         _ = PushKids(_root, new Frame(default, default, 0, default, Place.None, -1, null), root: true, -1, visited, arrays, pending);
+        Drain(frames, pending, visited, arrays);
 
+        // Then the elements the parent tree names that the tree does not reach, each from its topmost ancestor the tree does
+        // not reach either, once the tree has claimed its own.
+        var candidates = new List<PdfObjectId>();
+        var finder = new DetachedFinder(this, candidates, visited, []);
+        NumberTree.Read(_root.GetRaw(ParentTree), ref finder);
+        var climbed = new HashSet<PdfObjectId>();
+
+        foreach (var candidate in candidates)
+        {
+            if (!visited.Contains(candidate) && IsElement(candidate))
+            {
+                Detach(Topmost(candidate, visited, climbed), frames, pending, visited, arrays);
+                Detach(candidate, frames, pending, visited, arrays);
+            }
+        }
+    }
+
+    /// <summary>Walks <paramref name="id"/>, an element no walk entered yet, as a root of its own, held outside the tree.</summary>
+    private void Detach(PdfObjectId id, List<Frame> frames, Stack<Pending> pending, HashSet<PdfObjectId> visited, HashSet<PdfObjectId> arrays)
+    {
+        if (!visited.Add(id))
+        {
+            return;
+        }
+
+        _detached.Add(id);
+        pending.Push(new Pending(null, id, default, -1, Exit: false));
+        Drain(frames, pending, visited, arrays);
+    }
+
+    /// <summary>
+    /// Gives the topmost element above <paramref name="id"/>, through <c>/P</c>, that no walk entered: each element is climbed
+    /// through once in the whole part, so that the climbs cost the elements, not the elements times their depth.
+    /// </summary>
+    private PdfObjectId Topmost(PdfObjectId id, HashSet<PdfObjectId> visited, HashSet<PdfObjectId> climbed)
+    {
+        var top = id;
+        _ = climbed.Add(id);
+
+        while (((PdfDictionary)_copier.Read(top)).GetRaw(P) is PdfReference parent)
+        {
+            _copier.Check();
+            var above = parent.Id;
+
+            if (visited.Contains(above) || !climbed.Add(above) || !IsElement(above))
+            {
+                break;
+            }
+
+            top = above;
+        }
+
+        return top;
+    }
+
+    /// <summary>Tells whether object <paramref name="id"/> of the part is a structure element, as a kid is told one.</summary>
+    private bool IsElement(PdfObjectId id) => _copier.Read(id) is PdfDictionary element && Structural(element) && !_copier.IsPage(id);
+
+    /// <summary>Takes the elements on <paramref name="pending"/> and those below them, each through its liveness.</summary>
+    private void Drain(List<Frame> frames, Stack<Pending> pending, HashSet<PdfObjectId> visited, HashSet<PdfObjectId> arrays)
+    {
         while (pending.TryPop(out var item))
         {
             _copier.Check();
@@ -690,12 +764,26 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
 
         if (_merge.Policy == PdfStructurePolicy.Keep)
         {
-            // Each top-level element takes it: a value of its own is written once and referred to.
-            language = _language is null or PdfReference ? _language : PdfObjectCopier.Own(_copier.WriteDirect(_language, _buffer));
+            language = SharedLanguage();
             return _merge.DocumentElement;
         }
 
         return _part = _output.Writer.Reserve();
+    }
+
+    /// <summary>
+    /// Gives the part's language as the elements that take it share it — each top-level element under
+    /// <see cref="PdfStructurePolicy.Keep"/>, each element held outside the tree —: a direct value written once, as an
+    /// object of its own, and referred to.
+    /// </summary>
+    private PdfObject? SharedLanguage()
+    {
+        if (_language is not null and not PdfReference)
+        {
+            _language = PdfObjectCopier.Own(_copier.WriteDirect(_language, _buffer));
+        }
+
+        return _language;
     }
 
     private void WriteElements()
@@ -718,44 +806,71 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
             }
         }
 
-        if (tops.Count == 0)
-        {
-            return;
-        }
-
-        var parent = Parent(out var language);
-        LanguageCarried = _language is not null && !_merge.Single;
         var pending = new Stack<Writing>();
 
-        for (var i = tops.Count - 1; i >= 0; i--)
+        if (tops.Count > 0)
         {
-            pending.Push(tops[i] with { Parent = parent, Top = true });
-        }
+            var parent = Parent(out var language);
+            LanguageCarried = _language is not null && !_merge.Single;
 
-        if (_part != default)
-        {
-            _merge.TopElements.Add(_part);
-        }
-        else
-        {
-            foreach (var top in tops)
+            for (var i = tops.Count - 1; i >= 0; i--)
             {
-                _merge.TopElements.Add(top.Target);
+                pending.Push(tops[i] with { Parent = parent, Top = true });
+            }
+
+            if (_part != default)
+            {
+                _merge.TopElements.Add(_part);
+            }
+            else
+            {
+                foreach (var top in tops)
+                {
+                    _merge.TopElements.Add(top.Target);
+                }
+            }
+
+            WriteFrom(pending, visited, language);
+
+            if (_part != default)
+            {
+                WritePart(tops, parent);
             }
         }
 
+        WriteDetached(pending, visited);
+        WriteLeftOver();
+    }
+
+    /// <summary>Writes the elements on <paramref name="pending"/> and those below them; a top-level one takes <paramref name="language"/>.</summary>
+    private void WriteFrom(Stack<Writing> pending, HashSet<PdfObjectId> visited, PdfObject? language)
+    {
         while (pending.TryPop(out var item))
         {
             _copier.Check();
             WriteElement(item, item.Top ? language : null, visited, pending);
         }
+    }
 
-        if (_part != default)
+    /// <summary>
+    /// Writes the elements the parent tree alone names, that live, outside the tree as the source holds them — no parent
+    /// lists them —: each with its <c>/P</c> where it names an element written, and the part's language where it differs
+    /// from the output's.
+    /// </summary>
+    private void WriteDetached(Stack<Writing> pending, HashSet<PdfObjectId> visited)
+    {
+        foreach (var id in _detached)
         {
-            WritePart(tops, parent);
-        }
+            if (!_elements.TryGetValue(id, out var target) || !visited.Add(id))
+            {
+                continue;
+            }
 
-        WriteLeftOver();
+            var parent = ((PdfDictionary)_copier.Read(id)).GetRaw(P) is PdfReference { Id: var above } ? _elements.GetValueOrDefault(above) : default;
+            LanguageCarried |= _language is not null && !_merge.Single;
+            pending.Push(new Writing(null, target, id, 0, parent, Top: true));
+            WriteFrom(pending, visited, _merge.Single ? null : SharedLanguage());
+        }
     }
 
     /// <summary>
@@ -846,7 +961,14 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
             written.Set(key, value);
         }
 
-        written.Set(P, PdfObjectCopier.Own(item.Parent));
+        if (item.Parent == default)
+        {
+            _ = written.Remove(P);
+        }
+        else
+        {
+            written.Set(P, PdfObjectCopier.Own(item.Parent));
+        }
 
         if (kept.Count == 0)
         {
@@ -1373,7 +1495,7 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
                 return root ? Kind.Other : Lives(PlaceOf(dictionary.GetRaw(Pg), out _), place);
             case PdfDictionary dictionary when dictionary.GetName(PdfName.Type) == ObjectReference:
                 return root ? Kind.Other : Lives(ObjectPlace(dictionary), place);
-            case PdfDictionary dictionary when dictionary.GetName(PdfName.Type) is { } type ? type != StructElem : !dictionary.ContainsKey(S):
+            case PdfDictionary dictionary when !Structural(dictionary):
                 // A page, a node of a tree, the catalog or a root is no element: copied as one, it would carry what it leads to.
                 // Each names another type, or, untyped, no structure type, which an element always does.
                 return Kind.Other;
@@ -1386,6 +1508,13 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
         static Kind Lives(Place own, Place element) =>
             (own == Place.None ? element : own) == Place.Excluded ? Kind.ContentLeftOut : Kind.Content;
     }
+
+    /// <summary>
+    /// Tells whether <paramref name="dictionary"/> may be a structure element: of type <c>/StructElem</c>, or of none and
+    /// naming a structure type, as an element always does.
+    /// </summary>
+    private static bool Structural(PdfDictionary dictionary) =>
+        dictionary.GetName(PdfName.Type) is { } type ? type == StructElem : dictionary.ContainsKey(S);
 
     /// <summary>The page an object reference names: its own <c>/Pg</c>, or the page its object, an annotation, says it is on.</summary>
     private Place ObjectPlace(PdfDictionary reference)
@@ -1477,21 +1606,32 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
 
     /// <summary>
     /// Gives <paramref name="identifier"/>, a name or an identifier, as a message prints it: its bytes outside printable ASCII
-    /// as <c>#XX</c>, and no more than <see cref="PrintedLength"/> of them, so that a report grows with what was renamed, not
-    /// with its length.
+    /// as <c>#XX</c>, and no more than <see cref="PrintedLength"/> of them — a longer one's first and last, around an
+    /// ellipsis, so that a renamed one shows its suffix —, so that a report grows with what was renamed, not with its length.
     /// </summary>
     private static string Printable(string identifier)
     {
-        var length = Math.Min(identifier.Length, PrintedLength);
-        var builder = new StringBuilder(length + 3);
+        var builder = new StringBuilder(PrintedLength + 3);
 
-        for (var i = 0; i < length; i++)
+        if (identifier.Length <= PrintedLength)
         {
-            var character = identifier[i];
-            _ = character is >= ' ' and <= '~' ? builder.Append(character) : builder.Append(CultureInfo.InvariantCulture, $"#{(int)character:X2}");
+            Append(builder, identifier);
+        }
+        else
+        {
+            Append(builder, identifier.AsSpan(0, PrintedLength - PrintedEnd));
+            Append(builder.Append("..."), identifier.AsSpan(identifier.Length - PrintedEnd));
         }
 
-        return identifier.Length > PrintedLength ? builder.Append("...").ToString() : builder.ToString();
+        return builder.ToString();
+
+        static void Append(StringBuilder builder, ReadOnlySpan<char> text)
+        {
+            foreach (var character in text)
+            {
+                _ = character is >= ' ' and <= '~' ? builder.Append(character) : builder.Append(CultureInfo.InvariantCulture, $"#{(int)character:X2}");
+            }
+        }
     }
 
     private static IEnumerable<PdfName> ClassNames(PdfObject? classes)
@@ -1554,6 +1694,39 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
     /// ordinal in its holder, its number and its parent's.
     /// </summary>
     private readonly record struct Writing(PdfDictionary? Direct, PdfObjectId Target, PdfObjectId Holder, int Ordinal, PdfObjectId Parent, bool Top);
+
+    /// <summary>Lists each element the part's parent tree names that the tree does not reach, once, in the tree's order.</summary>
+    private readonly struct DetachedFinder(StructurePart part, List<PdfObjectId> candidates, HashSet<PdfObjectId> visited, HashSet<PdfObjectId> listed) : NumberTree.IVisitor
+    {
+        public bool Visit(long key, PdfObject value)
+        {
+            part._copier.Check();
+
+            // An entry names an element, or an array of them — an object of its own, or written directly.
+            if ((value is PdfReference { Id: var id } ? part._copier.Read(id) : value) is PdfArray items)
+            {
+                foreach (var item in items)
+                {
+                    List(item);
+                }
+            }
+            else
+            {
+                List(value);
+            }
+
+            return true;
+        }
+
+        private void List(PdfObject item)
+        {
+            // By the number written, as the walks enter an element.
+            if (item is PdfReference { Id: var id } && !visited.Contains(id) && listed.Add(id))
+            {
+                candidates.Add(id);
+            }
+        }
+    }
 
     /// <summary>Hands the entries of the part's parent tree to <see cref="ParentEntry"/>.</summary>
     private readonly struct ParentTreeVisitor(StructurePart part, List<NumberTree.Entry> entries, HashSet<int> written) : NumberTree.IVisitor

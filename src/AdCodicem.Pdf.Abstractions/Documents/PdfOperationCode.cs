@@ -142,9 +142,11 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     public static readonly PdfOperationCode StructureTypeRenamed = Known(PdfOperationCodes.StructureTypeRenamed);
 
     /// <summary>
-    /// An attribute class of a part means another thing in an earlier part — the class map gives it other attributes, or
-    /// the earlier part names it undefined —: it is renamed with the smallest free suffix <c>_2</c>, <c>_3</c>…, in the class
-    /// map and in the part's elements' <c>/C</c>. The message names both.
+    /// An attribute class of a part means another thing in an earlier part: the part's class map gives it other attributes
+    /// than the earlier part's — compared as each part writes them, so that table headers one of them renamed or left out
+    /// make them differ —, or gives it attributes where the earlier part names it undefined, or the part names it undefined
+    /// where the earlier part's class map gives it attributes. It is renamed with the smallest free suffix <c>_2</c>,
+    /// <c>_3</c>…, in the class map and in the part's elements' <c>/C</c>. The message names both.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode StructureClassRenamed = Known(PdfOperationCodes.StructureClassRenamed);
@@ -152,7 +154,7 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// <summary>
     /// A structure element's identifier (<c>/ID</c>) was held already by an earlier part's element: it is renamed with the
     /// smallest free suffix <c>_2</c>, <c>_3</c>…, in the ID tree and in the <c>/Headers</c> of the part's table cells. One
-    /// entry for each identifier; the message names both, each cut at 64 characters.
+    /// entry for each identifier; the message names both, a longer one than 64 characters by its first 48 and its last 16.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode StructureIdRenamed = Known(PdfOperationCodes.StructureIdRenamed);

@@ -388,7 +388,7 @@ public class StructureMergeTests
     }
 
     [Fact]
-    public void A_renamed_identifier_is_printed_cut_to_its_first_characters()
+    public void A_renamed_identifier_is_printed_cut_to_its_first_and_last_characters()
     {
         var identifier = new string('i', 100);
         using var first = Tagged("en", null, "/P", $"/ID ({identifier})");
@@ -398,7 +398,8 @@ public class StructureMergeTests
         merged.Dispose();
 
         var message = result.Report.Entries.Single(entry => entry.Code == PdfOperationCode.StructureIdRenamed).Message;
-        message.Should().Contain($"({new string('i', 64)}...)").And.NotContain(new string('i', 65));
+        message.Should().Contain($"({new string('i', 48)}...{new string('i', 16)})").And.NotContain(new string('i', 49));
+        message.Should().Contain($"({new string('i', 48)}...{new string('i', 14)}_2)", "the suffix shows");
     }
 
     [Fact]
@@ -1084,6 +1085,85 @@ public class StructureMergeTests
 
         Root(extracted).GetArray(K)!.Should().ContainSingle("a node of a number tree is no element");
         result.Report.Entries.Should().ContainSingle().Which.Code.Should().Be(PdfOperationCode.StructureRepaired);
+    }
+
+    [Fact]
+    public void An_element_the_parent_tree_alone_names_is_written_outside_the_tree_and_keeps_its_annotation()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 5 0 R /MarkInfo << /Marked true >> >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R /StructParents 0 /Annots [8 0 R] >>",
+            "",
+            "<< /Type /StructTreeRoot /K 6 0 R /ParentTree << /Nums [0 [6 0 R] 1 7 0 R] >> /ParentTreeNextKey 2 >>",
+            "<< /Type /StructElem /S /P /P 5 0 R /Pg 3 0 R /K 0 >>",
+            "<< /Type /StructElem /S /Form /K << /Type /OBJR /Obj 8 0 R /Pg 3 0 R >> >>",
+            "<< /Type /Annot /Subtype /Widget /Rect [0 0 5 5] /P 3 0 R /StructParent 1 >>");
+
+        var output = new MemoryStream();
+        var result = document.Pages.Extract(output, [(PdfPageIndex)0]);
+        using var extracted = new PdfReader().Open(output.ToArray());
+
+        var widget = (PdfDictionary)extracted.Pages[(PdfPageIndex)0].Dictionary.GetArray(PdfName.Annots)!.Resolved(0);
+        var form = Resolve(ParentTreeEntries(extracted)[widget.GetInteger(StructParent)!.Value]);
+        form.GetName(S)!.Value.Should().Be("Form", "the widget keeps its element");
+        Ref(form.GetDictionary(K)!.GetRaw(PdfName.Get("Obj"))).Should().Be(Ref(extracted.Pages[(PdfPageIndex)0].Dictionary.GetArray(PdfName.Annots)![0]));
+        form.ContainsKey(P).Should().BeFalse("no element lists it, as in the source");
+        Root(extracted).GetArray(K)!.Should().ContainSingle("the tree is the source's");
+        Top(extracted).GetName(S)!.Value.Should().Be("P");
+        result.Report.Entries.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void An_element_the_parent_tree_alone_names_is_written_under_the_ancestors_the_tree_does_not_reach_either()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 5 0 R /MarkInfo << /Marked true >> >>",
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R /StructParents 0 >>",
+            "<< /Type /Page /Parent 2 0 R /StructParents 1 >>",
+            "<< /Type /StructTreeRoot /K 6 0 R /ParentTree << /Nums [0 [6 0 R 8 0 R] 1 [9 0 R]] >> /ParentTreeNextKey 2 >>",
+            "<< /Type /StructElem /S /P /P 5 0 R /Pg 3 0 R /K 0 >>",
+            "<< /Type /StructElem /S /Art /K [8 0 R 9 0 R] >>",
+            "<< /Type /StructElem /S /Figure /P 7 0 R /Pg 3 0 R /K 1 >>",
+            "<< /Type /StructElem /S /Figure /P 7 0 R /Pg 4 0 R /K 0 >>");
+
+        var output = new MemoryStream();
+        var result = document.Pages.Extract(output, [(PdfPageIndex)0]);
+        using var extracted = new PdfReader().Open(output.ToArray());
+
+        var key = extracted.Pages[(PdfPageIndex)0].Dictionary.GetInteger(StructParents)!.Value;
+        var figure = (PdfDictionary)((PdfArray)ParentTreeEntries(extracted)[key].Resolve()!).Resolved(1);
+        figure.GetName(S)!.Value.Should().Be("Figure");
+        var article = Resolve(figure.GetRaw(P));
+        article.GetName(S)!.Value.Should().Be("Art", "the figure stays under its article, which the tree does not reach");
+        article.GetArray(K)!.Should().ContainSingle("the other figure lay on the page left out");
+        article.ContainsKey(P).Should().BeFalse();
+        result.Report.Entries.Should().ContainSingle().Which.Code.Should().Be(PdfOperationCode.StructurePruned);
+    }
+
+    [Fact]
+    public void An_element_the_parent_tree_alone_names_takes_its_part_s_language()
+    {
+        using var first = Tagged("en");
+        using var second = Open(
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 5 0 R /MarkInfo << /Marked true >> /Lang (de) >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R /StructParents 0 >>",
+            "",
+            "<< /Type /StructTreeRoot /K [] /ParentTree << /Nums [0 [6 0 R]] >> /ParentTreeNextKey 1 >>",
+            "<< /Type /StructElem /S /P /Pg 3 0 R /K 0 >>");
+
+        var (result, merged) = Merge(PdfStructurePolicy.Nest, new(first, [0]), new(second, [0]));
+
+        using (merged)
+        {
+            var paragraph = Paragraph(merged, 1);
+            paragraph.GetText(PdfName.Lang).Should().Be("de", "no Part element holds it to carry the part's language");
+            paragraph.ContainsKey(P).Should().BeFalse();
+            Resolve(Root(merged).GetRaw(K)).GetArray(K)!.Should().ContainSingle("only the first part's tree reaches an element");
+            result.Report.Contains(PdfOperationCode.CatalogEntryDropped).Should().BeFalse("an element carries the language");
+        }
     }
 
     [Fact]
