@@ -17,4 +17,8 @@ internal static class PdfOperationCodes
     internal const string CatalogEntryDropped = "assembly.catalog-entry-dropped";
     internal const string PageReferenceDropped = "assembly.page-reference-dropped";
     internal const string BlankPageWritten = "assembly.blank-page-written";
+    internal const string SignatureNotCarried = "assembly.signature-not-carried";
+    internal const string CertificationVoided = "assembly.certification-voided";
+    internal const string SignatureMaterialDropped = "assembly.signature-material-dropped";
+    internal const string PortfolioCoverOnly = "assembly.portfolio-cover-only";
 }

@@ -7,6 +7,30 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-14 — M06 slice 10: signed, certified and portfolio parts; the version ([#889])
+
+- **Done.** A copy of pages carries no signature: `PartSignatures` finds a part's signatures through M04's
+  `SignatureFinder` before a byte is written, `PartSignaturePolicy` applies the two policies, and the copier leaves out
+  each value — `PdfObjectCopier.Omit` for one written as an object of its own, wherever it is referred to, `Replace` for a
+  field holding one direct. The policies are public enums in the abstractions, `PdfSignedPartPolicy` and
+  `PdfCertifiedPartPolicy`, set in the internal `AssemblySettings` until slice 11's `PdfAssemblyOptions` fills them.
+- **Decided.** A certified document is refused by default, `Pages.Extract` included, and copied under
+  `AllowInvalidatingSignatures`, which an extraction maps to `Insist` as a page edit's save does — the maintainer was
+  asked, the recommended option followed meanwhile. A placeholder, signing no bytes, makes no part signed or certified.
+- **`AttachOriginal`** writes the part's source bytes once a document, stored and never compressed, as a `/Source`
+  associated file after the first page's own `/AF`, named after the file, and lists it in `/EmbeddedFiles`, since poppler
+  lists no page-level `/AF`; slice 8's `EmbeddedFilesMerge.Add` takes that listing over.
+- **Catalog.** `SignatureMaterialMerge` owns `/DSS`, `/Legal` and `/Collection`: the first two dropped and reported
+  (`assembly.signature-material-dropped`), a portfolio's cover carried and its members counted, its name tree walked
+  with a stack and a visited set (`assembly.portfolio-cover-only`). `/Perms` is slice 7's.
+- **Version.** The output's version follows the highest need of all the parts, ADR 40, and its report names the part
+  and the cause; carrying it into the plan's report is slice 11's.
+- **Referees.** pyHanko (`integrity`, `attached`) validates each attached original as intact — the certified GPO title,
+  the twice-signed Acrobat file, the Legilux B-LTA with its time stamp, DocuSign — and finds no signature in the
+  merged volume; `pdfdetach` takes each original out byte for byte, `pdfsig` finds none.
+- **Left.** A signature value written direct in a field itself written direct cannot be left out; it is reported as
+  left in, filed as debt.
+
 ## 2026-12-13 — M06: the catalog of a merge, assembled by merges ([#886])
 
 - **Done.** The structure slices 4 to 10 carry their catalog keys through, agreed with their threads before any of them
@@ -4926,6 +4950,7 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#882]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/882
 [#903]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/903
 [#886]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/886
+[#889]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/889
 [#887]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/887
 [#890]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/890
 [#897]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/897

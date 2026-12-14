@@ -76,13 +76,29 @@ internal static class PdfVersionRequirements
     /// <param name="diagnostics">The save's own record.</param>
     /// <param name="declared">The version the document declares, ten times its value.</param>
     /// <returns>The version written, ten times its value.</returns>
-    public static int Resolve(PdfDocument document, PdfOutputVersion? choice, bool crossReferenceStreams, PdfDiagnostics diagnostics, out int declared)
+    public static int Resolve(PdfDocument document, PdfOutputVersion? choice, bool crossReferenceStreams, PdfDiagnostics diagnostics, out int declared) =>
+        Resolve(document, choice, crossReferenceStreams, diagnostics, out declared, out _);
+
+    /// <summary>
+    /// Works out the version a save of <paramref name="document"/> writes, as
+    /// <see cref="Resolve(PdfDocument, PdfOutputVersion?, bool, PdfDiagnostics, out int)"/> does, and gives what the minimum is
+    /// for, as a message words it: what a document made of parts names when another part's needs raise its version.
+    /// </summary>
+    /// <param name="document">The document saved.</param>
+    /// <param name="choice">The caller's choice, or null for the version the document declares.</param>
+    /// <param name="crossReferenceStreams">Whether the save writes a cross-reference stream or object streams.</param>
+    /// <param name="diagnostics">The save's own record.</param>
+    /// <param name="declared">The version the document declares, ten times its value.</param>
+    /// <param name="cause">What needs the minimum: <c>the version the document declares, 1.7,</c>, say.</param>
+    /// <returns>The version written, ten times its value.</returns>
+    public static int Resolve(
+        PdfDocument document, PdfOutputVersion? choice, bool crossReferenceStreams, PdfDiagnostics diagnostics, out int declared, out string cause)
     {
         var catalog = document.Catalog;
         var floor = Declared(document.Version?.Value, catalog, diagnostics);
         declared = floor;
         var minimum = floor;
-        var cause = $"the version the document declares, {Format(floor)},";
+        cause = $"the version the document declares, {Format(floor)},";
 
         foreach (var extension in PdfDeveloperExtensions.Read(catalog.GetDictionary(ExtensionsKey)).Extensions)
         {

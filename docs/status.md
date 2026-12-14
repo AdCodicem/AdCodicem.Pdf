@@ -51,6 +51,15 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     every part analyzed before a page is copied, readied and collected around the copy of its pages, the catalog written
     last —, and `PdfObjectCopier.Carry` gives a part's value as the output holds it. No merge is in the table yet: every
     key but `/Pages` is still dropped and reported, a `/Names` dictionary key by key.
+  - **Slice 10** ([#889]) is done in its pull request: no signature survives a copy of pages. `PdfSignedPartPolicy`
+    (`CarryUnsigned` by default, `AttachOriginal`, `Refuse`) and `PdfCertifiedPartPolicy` (`Refuse` by default, `Insist`),
+    public for slice 11's options, decide before a byte is written; each signature value is left out of the copy and its
+    field reported (`assembly.signature-not-carried`), a certification insisted on reported void; `AttachOriginal` attaches
+    the part's file, its exact bytes, to its first page as a `/Source` associated file and lists it in `/EmbeddedFiles`
+    until slice 8's tree takes it. `Pages.Extract` refuses a certified document unless `AllowInvalidatingSignatures`.
+    `/DSS` and `/Legal` are dropped and reported, a portfolio's cover carried and its members counted. A later part's
+    version need raises the output's, the part named in the report. pyHanko validates every attached original as intact
+    and finds no signature in the merged volume; `pdfdetach` takes each original out byte for byte.
   - **Slice 12, the command-line tool** ([#891]), in progress. Merged ([#894]): `AdCodicem.Pdf.Tool` installs `adpdf`
     with `info`, `validate` and `repair`, `--json` against the published schemas `adpdf-info-1.json` and
     `adpdf-repair-1.json`, and the exit-code table, 7 added for an output not written. Its own argument parser, measured:
@@ -2228,5 +2237,6 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#903]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/903
 [#886]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/886
 [#887]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/887
+[#889]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/889
 [#890]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/890
 [#906]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/906

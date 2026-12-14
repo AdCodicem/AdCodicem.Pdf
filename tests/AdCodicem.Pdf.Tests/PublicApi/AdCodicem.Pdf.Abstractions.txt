@@ -330,6 +330,11 @@ namespace AdCodicem.Pdf.Documents
         long TrailingBytes { get; }
         AdCodicem.Pdf.Documents.PdfRevisionDiff Compare(AdCodicem.Pdf.Documents.IPdfRevision older, AdCodicem.Pdf.Documents.IPdfRevision newer, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default);
     }
+    public enum PdfCertifiedPartPolicy
+    {
+        Refuse = 0,
+        Insist = 1,
+    }
     public enum PdfChangeClass
     {
         Unchanged = 0,
@@ -425,6 +430,8 @@ namespace AdCodicem.Pdf.Documents
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode CatalogEntryDropped;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode CertificationVoided;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode FieldRemoved;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode LinkRemoved;
@@ -436,6 +443,12 @@ namespace AdCodicem.Pdf.Documents
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode OutlineDestinationRemoved;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode PageReferenceDropped;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode PortfolioCoverOnly;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode SignatureMaterialDropped;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode SignatureNotCarried;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode StructureContentRemoved;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
@@ -796,6 +809,12 @@ namespace AdCodicem.Pdf.Documents
         public bool LockDisagrees { get; }
         public AdCodicem.Pdf.Documents.PdfFieldLock? ReferenceLock { get; }
         public AdCodicem.Pdf.Objects.PdfDictionary? UsageRights { get; }
+    }
+    public enum PdfSignedPartPolicy
+    {
+        CarryUnsigned = 0,
+        AttachOriginal = 1,
+        Refuse = 2,
     }
     [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<string>(Description="A version of PDF: a digit, a period and a digit.", MaxLength=3, MinLength=3, Unicode=false)]
     [System.ComponentModel.TypeConverter(typeof(AdCodicem.Pdf.Documents.PdfVersion.ValueTypeConverter))]

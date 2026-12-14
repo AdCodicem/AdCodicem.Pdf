@@ -96,6 +96,16 @@ are encoded; a resource two pages share in equal copies is written once. The new
 document information, and nothing else of the catalog yet: the outline, the names, the form, the structure are left out,
 each named in `result.Report`, and a link to a page not extracted goes nowhere.
 
+Pages extracted from a signed document are new bytes, which no signature covers: each signature field is carried without
+its signature, and named in the report. A certified document's pages are not extracted unless `AllowInvalidatingSignatures`
+is set, which carries them the same way and reports the certification void:
+
+```csharp
+var result = document.Pages.Extract(output, [(PdfPageIndex)0], new PdfSaveOptions { AllowInvalidatingSignatures = true });
+```
+
+[Assembly report codes](../reference/assembly-report-codes.md) lists what each entry of the report means.
+
 ## When a tree cannot be edited in place
 
 A tree that lists a page or a node twice, holds a kid that is no page, or writes a page inside its node's array cannot be

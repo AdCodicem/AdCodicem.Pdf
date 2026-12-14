@@ -1,0 +1,451 @@
+using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.IO;
+using AdCodicem.Pdf.Objects;
+
+namespace AdCodicem.Pdf.Tests;
+
+/// <summary>
+/// M06's tenth slice: no signature survives into a document made of copied pages — each value left out and reported —, a
+/// certified part is refused unless the caller insists, a signed part refused or attached as its original as the caller
+/// asks, signature material and a portfolio's members reported, and the version raised across parts.
+/// </summary>
+public class SignedPartTests
+{
+    private const string Pages = "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>";
+    private const string Page = "<< /Type /Page /Parent 2 0 R /Annots [4 0 R] >>";
+    private const string Widget = "<< /Type /Annot /Subtype /Widget /FT /Sig /T (Signature1) /V 5 0 R /P 3 0 R /Rect [0 0 1 1] /AP << /N 6 0 R >> >>";
+    private const string Signature = "<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached /ByteRange [0 10 20 30] /Contents <00> >>";
+    private const string Certification =
+        "<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached /ByteRange [0 10 20 30] /Contents <00> /Reference [<< /TransformMethod /DocMDP /TransformParams << /P 1 >> >>] >>";
+
+    private static readonly PdfName V = PdfName.Get("V");
+    private static readonly PdfName AF = PdfName.Get("AF");
+    private static readonly PdfName EF = PdfName.Get("EF");
+
+    [Fact]
+    public void A_signature_field_is_copied_without_its_value_and_reported_by_its_name()
+    {
+        using var document = Signed();
+
+        var output = new MemoryStream();
+        var result = document.Pages.Extract(output, [(PdfPageIndex)0]);
+        using var extracted = new PdfReader().Open(output.ToArray());
+
+        var widget = Annotation(extracted, 0, 0);
+        widget.ContainsKey(V).Should().BeFalse("the value covered the bytes of another file");
+        widget.GetName(PdfName.Get("FT")).Should().Be(PdfName.Get("Sig"));
+        widget.GetDictionary(PdfName.Get("AP")).Should().NotBeNull("the appearance is kept");
+        SignatureDictionaries(extracted).Should().Be(0);
+        var entry = result.Report.Entries.Single(entry => entry.Code == PdfOperationCode.SignatureNotCarried);
+        entry.Message.Should().Be("The signature field 4 0 R (Signature1) held an approval signature: the field is carried without it.");
+        entry.ObjectId.Should().Be(new PdfObjectId(4));
+        entry.Part.Should().BeNull();
+    }
+
+    [Fact]
+    public void A_signature_value_another_field_names_too_is_left_out_there_as_well()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R 7 0 R] >> >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R /Annots [4 0 R 7 0 R] /Extra [5 0 R] >>",
+            Widget,
+            Signature,
+            "<< /Length 0 >>\nstream\n\nendstream",
+            "<< /Type /Annot /Subtype /Widget /FT /Sig /T (Signature2) /V 5 0 R /P 3 0 R /Rect [0 0 1 1] >>");
+
+        using var extracted = Extract(document);
+
+        Annotation(extracted, 0, 0).ContainsKey(V).Should().BeFalse();
+        Annotation(extracted, 0, 1).ContainsKey(V).Should().BeFalse("every reference to the value is left out, not only its field's");
+        SignatureDictionaries(extracted).Should().Be(0);
+        ((PdfArray)extracted.Pages[(PdfPageIndex)0].Dictionary.Get(PdfName.Get("Extra"))!).Resolved(0).Should().Be(PdfNull.Instance, "an array keeps its place, as null");
+    }
+
+    [Fact]
+    public void A_signature_value_written_direct_in_its_field_is_left_out()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>",
+            Pages,
+            Page,
+            $"<< /Type /Annot /Subtype /Widget /FT /Sig /T (Direct) /V {Signature} /P 3 0 R /Rect [0 0 1 1] >>");
+
+        var output = new MemoryStream();
+        var result = document.Pages.Extract(output, [(PdfPageIndex)0]);
+        using var extracted = new PdfReader().Open(output.ToArray());
+
+        Annotation(extracted, 0, 0).ContainsKey(V).Should().BeFalse();
+        Annotation(extracted, 0, 0).Get(PdfName.Get("T")).Should().BeOfType<PdfString>().Which.ToText().Should().Be("Direct");
+        result.Report.Count(PdfOperationCode.SignatureNotCarried).Should().Be(1);
+    }
+
+    [Fact]
+    public void A_signature_value_written_direct_in_a_field_written_direct_is_reported_as_left_in()
+    {
+        using var document = Open(
+            $"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [<< /FT /Sig /T (Loose) /V {Signature} >>] >> >>",
+            Pages,
+            "<< /Type /Page /Parent 2 0 R >>");
+
+        var result = document.Pages.Extract(new MemoryStream(), [(PdfPageIndex)0]);
+
+        result.Report.Entries.Single(entry => entry.Code == PdfOperationCode.SignatureNotCarried).Message.Should().Be(
+            "A signature field written direct (Loose) held an approval signature, written direct in a field itself written direct, which ISO 32000 forbids: the copy could not leave it out, and it covers none of the bytes written.");
+    }
+
+    [Fact]
+    public void A_placeholder_is_left_out_without_making_its_part_signed()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>",
+            Pages,
+            Page,
+            Widget,
+            "<< /Type /Sig /Filter /Adobe.PPKLite /Contents <00> >>");
+
+        var output = new MemoryStream();
+        var result = PageAssemblyWriter.Write([new(document, [0])], output, null, default, Settings(PdfSignedPartPolicy.Refuse));
+        using var written = new PdfReader().Open(output.ToArray());
+
+        Annotation(written, 0, 0).ContainsKey(V).Should().BeFalse();
+        result.Report.Entries.Single(entry => entry.Code == PdfOperationCode.SignatureNotCarried).Message.Should().Be("The signature field 4 0 R (Signature1) held an approval signature not signed yet: the field is carried without it.");
+    }
+
+    [Fact]
+    public void A_certified_document_is_refused_before_a_byte_is_written()
+    {
+        using var document = Certified();
+        var output = new MemoryStream();
+
+        var refusal = FluentActions.Invoking(() => document.Pages.Extract(output, [(PdfPageIndex)0])).Should().Throw<PdfSignatureInvalidationException>().Which;
+
+        refusal.Permission.Should().Be(PdfSignaturePermissionKind.DocMdp);
+        refusal.FieldName.Should().Be("Signature1");
+        refusal.Message.Should().StartWith("The pages of the document are certified — the signature field 4 0 R is the signature its /Perms /DocMDP names —");
+        output.Length.Should().Be(0);
+        document.Reader.WalkDepth.Should().Be(0, "the refusal ends the walk and the operation");
+
+        var merge = FluentActions.Invoking(() => PageAssemblyWriter.Write([new(Signed(), [0]), new(document, [0])], output, null, default))
+            .Should().Throw<PdfSignatureInvalidationException>().Which;
+        merge.Message.Should().StartWith("The pages of part 1 are certified");
+        output.Length.Should().Be(0);
+    }
+
+    [Fact]
+    public void A_certified_document_insisted_on_is_copied_and_its_certification_reported_voided()
+    {
+        using var document = Certified();
+
+        var output = new MemoryStream();
+        var result = document.Pages.Extract(output, [(PdfPageIndex)0], new PdfSaveOptions { AllowInvalidatingSignatures = true });
+        using var extracted = new PdfReader().Open(output.ToArray());
+
+        SignatureDictionaries(extracted).Should().Be(0);
+        result.Report.Entries.Select(entry => (entry.Code, entry.Message)).Should().Equal(
+            (PdfOperationCode.CertificationVoided, "The part was certified by the signature field 4 0 R: the certification does not survive the copy of its pages, as PdfCertifiedPartPolicy.Insist allowed."),
+            (PdfOperationCode.SignatureNotCarried, "The signature field 4 0 R (Signature1) held the certification: the field is carried without it."),
+            (PdfOperationCode.CatalogEntryDropped, "The catalog's /AcroForm is not carried by a copy of pages: it was left out."),
+            (PdfOperationCode.CatalogEntryDropped, "The catalog's /Perms is not carried by a copy of pages: it was left out."));
+        result.Report.Entries[0].ObjectId.Should().Be(new PdfObjectId(4));
+    }
+
+    [Fact]
+    public void A_signed_part_is_refused_under_the_refuse_policy_and_a_certified_one_insisted_on_too()
+    {
+        using var signed = Signed();
+        using var certified = Certified();
+        var output = new MemoryStream();
+
+        var refusal = FluentActions.Invoking(() => PageAssemblyWriter.Write([new(signed, [0])], output, null, default, Settings(PdfSignedPartPolicy.Refuse)))
+            .Should().Throw<PdfSignatureInvalidationException>().Which;
+        var insisted = FluentActions.Invoking(() => PageAssemblyWriter.Write(
+                [new(certified, [0])], output, null, default, Settings(PdfSignedPartPolicy.Refuse, PdfCertifiedPartPolicy.Insist)))
+            .Should().Throw<PdfSignatureInvalidationException>().Which;
+
+        refusal.Message.Should().Be("The pages of the document are signed — the signature field 4 0 R holds a signature —, and a copy of them carries no signature: the policy for signed parts, PdfSignedPartPolicy.Refuse, refuses it.");
+        refusal.FieldName.Should().Be("Signature1");
+        refusal.Permission.Should().BeNull();
+        insisted.Permission.Should().BeNull("insisted on, a certification is a signature like another");
+        output.Length.Should().Be(0);
+    }
+
+    [Fact]
+    public void Under_attach_original_the_part_s_file_is_attached_to_its_first_page_and_named()
+    {
+        var file = SignedFile();
+        using var unsigned = Open("<< /Type /Catalog /Pages 2 0 R >>", Pages, "<< /Type /Page /Parent 2 0 R >>");
+        using var signed = new PdfReader().Open(file);
+
+        var output = new MemoryStream();
+        var result = PageAssemblyWriter.Write(
+            [new(unsigned, [0]), new(signed, [0, 1])], output, null, default, Settings(PdfSignedPartPolicy.AttachOriginal));
+        using var written = new PdfReader().Open(output.ToArray());
+
+        written.Pages[(PdfPageIndex)0].Dictionary.ContainsKey(AF).Should().BeFalse();
+        written.Pages[(PdfPageIndex)2].Dictionary.ContainsKey(AF).Should().BeFalse("only the part's first page names it");
+        var files = (PdfArray)written.Pages[(PdfPageIndex)1].Dictionary.Get(AF)!;
+        files.Count.Should().Be(2, "the page's own associated file comes first");
+        ((PdfDictionary)files.Resolved(0)).Get(PdfName.Get("UF")).Should().BeOfType<PdfString>().Which.ToText().Should().Be("own.xml");
+        var specification = (PdfDictionary)files.Resolved(1);
+        specification.GetName(PdfName.Get("AFRelationship")).Should().Be(PdfName.Get("Source"));
+        specification.Get(PdfName.Get("UF")).Should().BeOfType<PdfString>().Which.ToText().Should().Be("part-2.pdf");
+        specification.Get(PdfName.Get("F")).Should().BeOfType<PdfString>().Which.ToText().Should().Be("part-2.pdf");
+        var original = (PdfStream)specification.GetDictionary(EF)!.Get(PdfName.Get("F"))!;
+        original.GetRawBytes().ToArray().Should().Equal(file, "the original is the file, byte for byte");
+        original.Dictionary.GetName(PdfName.Subtype).Should().Be(PdfName.Get("application/pdf"));
+        original.Dictionary.GetDictionary(PdfName.Get("Params"))!.GetInteger(PdfName.Get("Size")).Should().Be(file.Length);
+        original.Dictionary.ContainsKey(PdfName.Get("Filter")).Should().BeFalse("the evidence is the exact bytes");
+        var tree = written.Catalog!.GetDictionary(PdfName.Names)!.GetDictionary(PdfName.Get("EmbeddedFiles"))!.GetArray(PdfName.Names)!;
+        tree[0].Should().BeOfType<PdfString>().Which.ToText().Should().Be("part-2.pdf");
+        ((PdfReference)tree[1]).Id.Should().Be(((PdfReference)files[1]).Id);
+        result.Report.Entries.Single(entry => entry.Code == PdfOperationCode.SignatureNotCarried).Message.Should().Be(
+            "The signature field 4 0 R (Signature1) held an approval signature: the field is carried without it, and the part's original file, which the signature covers, is attached to page 1 as an associated file.");
+        result.Report.Entries.Single(entry => entry.Code == PdfOperationCode.SignatureNotCarried).Part.Should().Be(1);
+    }
+
+    [Fact]
+    public void A_document_given_in_two_parts_has_its_original_written_once_and_unsigned_parts_none()
+    {
+        using var signed = new PdfReader().Open(SignedFile());
+        using var unsigned = Open("<< /Type /Catalog /Pages 2 0 R >>", Pages, "<< /Type /Page /Parent 2 0 R >>");
+
+        var output = new MemoryStream();
+        var result = PageAssemblyWriter.Write(
+            [new(signed, [1]), new(unsigned, [0]), new(signed, [0])], output, null, default, Settings(PdfSignedPartPolicy.AttachOriginal));
+        using var written = new PdfReader().Open(output.ToArray());
+
+        var first = (PdfArray)written.Pages[(PdfPageIndex)0].Dictionary.Get(AF)!;
+        var third = (PdfArray)written.Pages[(PdfPageIndex)2].Dictionary.Get(AF)!;
+        ((PdfReference)first[0]).Id.Should().Be(((PdfReference)third[1]).Id);
+        written.Pages[(PdfPageIndex)1].Dictionary.ContainsKey(AF).Should().BeFalse();
+        written.Catalog!.GetDictionary(PdfName.Names)!.GetDictionary(PdfName.Get("EmbeddedFiles"))!.GetArray(PdfName.Names)!.Count.Should().Be(2);
+        result.Report.Count(PdfOperationCode.SignatureNotCarried).Should().Be(2, "each part of the signed document says so");
+    }
+
+    [Fact]
+    public void The_original_of_a_document_read_from_a_file_is_named_after_it_and_a_blank_first_page_names_it_too()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+
+        try
+        {
+            var builder = new TestPdfBuilder()
+                .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>")
+                .WithObject(2, "<< /Type /Pages /Kids [9 0 R 3 0 R] /Count 2 /MediaBox [0 0 10 10] >>")
+                .WithObject(3, Page)
+                .WithObject(4, Widget)
+                .WithObject(5, Signature);
+            var path = Path.Combine(directory.FullName, "contrat-signé.pdf");
+            File.WriteAllBytes(path, builder.BuildClassic(rootNumber: 1));
+            using var document = new PdfReader().Open(path);
+            document.Pages[(PdfPageIndex)0].IsStandIn.Should().BeTrue();
+
+            var output = new MemoryStream();
+            _ = PageAssemblyWriter.Write([new(document, [0, 1]), new(document, [1])], output, null, default, Settings(PdfSignedPartPolicy.AttachOriginal));
+            using var written = new PdfReader().Open(output.ToArray());
+
+            var specification = (PdfDictionary)((PdfArray)written.Pages[(PdfPageIndex)0].Dictionary.Get(AF)!).Resolved(0);
+            specification.Get(PdfName.Get("UF")).Should().BeOfType<PdfString>().Which.ToText().Should().Be("contrat-signé.pdf");
+            specification.Get(PdfName.Get("F")).Should().BeOfType<PdfString>().Which.ToText().Should().Be("contrat-sign_.pdf");
+            specification.Get(PdfName.Get("Desc")).Should().BeOfType<PdfString>().Which.ToText().Should().Be("The original file of part 0, whose signatures cover its bytes.");
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void A_document_time_stamp_is_named_for_what_it_is()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>",
+            Pages,
+            Page,
+            Widget,
+            "<< /Type /DocTimeStamp /SubFilter /ETSI.RFC3161 /ByteRange [0 10 20 30] /Contents <00> >>");
+
+        var result = document.Pages.Extract(new MemoryStream(), [(PdfPageIndex)0]);
+
+        result.Report.Entries.Single(entry => entry.Code == PdfOperationCode.SignatureNotCarried).Message.Should().Contain("held a document time stamp:");
+    }
+
+    [Fact]
+    public void Signature_material_is_reported_as_such_and_not_as_an_unknown_key()
+    {
+        using var document = Open("<< /Type /Catalog /Pages 2 0 R /DSS << /Certs [] >> /Legal << >> >>", Pages, "<< /Type /Page /Parent 2 0 R >>");
+
+        var result = document.Pages.Extract(new MemoryStream(), [(PdfPageIndex)0]);
+
+        result.Report.Entries.Select(entry => (entry.Code, entry.Message)).Should().Equal(
+            (PdfOperationCode.SignatureMaterialDropped, "The catalog's /DSS belongs to signatures the document written does not carry: it was left out."),
+            (PdfOperationCode.SignatureMaterialDropped, "The catalog's /Legal belongs to signatures the document written does not carry: it was left out."));
+    }
+
+    [Fact]
+    public void A_portfolio_contributes_its_pages_and_counts_its_members_once_each()
+    {
+        // The tree's root has a direct kid and two indirect ones; 8 names the root again, and 7 twice: each node counts once.
+        using var portfolio = Open(
+            "<< /Type /Catalog /Pages 2 0 R /Collection << /View /D >> /Names << /EmbeddedFiles 6 0 R >> >>",
+            Pages,
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Filespec /F (a) >>",
+            "<< /Type /Filespec /F (b) >>",
+            "<< /Kids [<< /Names [(a) 4 0 R] >> 7 0 R 8 0 R 7 0 R] >>",
+            "<< /Names [(b) 5 0 R (c) 5 0 R] >>",
+            "<< /Kids [6 0 R 9 0 R] /Names [(d) 4 0 R (e)] >>",
+            "(no node)");
+        using var empty = Open("<< /Type /Catalog /Pages 2 0 R /Collection << >> >>", Pages, "<< /Type /Page /Parent 2 0 R >>");
+
+        var output = new MemoryStream();
+        var result = PageAssemblyWriter.Write([new(portfolio, [0]), new(empty, [0])], output, null, default);
+        using var written = new PdfReader().Open(output.ToArray());
+
+        written.Pages.Count.Should().Be(2);
+        written.Catalog!.ContainsKey(PdfName.Get("Collection")).Should().BeFalse();
+        var entries = result.Report.Entries.Where(entry => entry.Code == PdfOperationCode.PortfolioCoverOnly).ToList();
+        entries.Select(entry => (entry.Message, entry.Part)).Should().Equal(
+            ("The part is a portfolio: its pages, the cover a viewer shows in its place, are carried; its 4 members are not unpacked, and its /Collection was left out.", 0),
+            ("The part is a portfolio: its pages, the cover a viewer shows in its place, are carried; its 0 members are not unpacked, and its /Collection was left out.", 1));
+        result.Report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.CatalogEntryDropped, "its /Names is not this merge's");
+    }
+
+    [Fact]
+    public void A_portfolio_of_one_member_says_so()
+    {
+        using var portfolio = Open(
+            "<< /Type /Catalog /Pages 2 0 R /Collection << >> /Names << /EmbeddedFiles << /Names [(a) 4 0 R] >> >> >>",
+            Pages,
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Filespec /F (a) >>");
+
+        var result = portfolio.Pages.Extract(new MemoryStream(), [(PdfPageIndex)0]);
+
+        result.Report.Entries.Should().Contain(entry => entry.Code == PdfOperationCode.PortfolioCoverOnly && entry.Message.Contains("its 1 member is not unpacked", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_later_part_needing_a_later_version_raises_the_base_s_and_is_named()
+    {
+        using var older = new PdfReader().Open(new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>").WithObject(2, Pages).WithObject(3, "<< /Type /Page /Parent 2 0 R >>")
+            .BuildClassic(rootNumber: 1, version: "1.4"));
+        using var newer = new PdfReader().Open(new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>").WithObject(2, Pages).WithObject(3, "<< /Type /Page /Parent 2 0 R >>")
+            .BuildClassic(rootNumber: 1, version: "2.0"));
+
+        var raised = PageAssemblyWriter.Write([new(older, [0]), new(newer, [0])], new MemoryStream(), null, default);
+        var kept = PageAssemblyWriter.Write([new(newer, [0]), new(older, [0])], new MemoryStream(), null, default);
+        var alone = older.Pages.Extract(new MemoryStream(), [(PdfPageIndex)0]);
+
+        raised.Version.Should().Be(PdfVersion.Create("2.0"));
+        raised.Diagnostics.Single(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteVersionRaised).Message.Should().Be(
+            "The version written was raised from 1.4 to 2.0: in part 1, the version the document declares, 2.0, needs it.");
+        kept.Version.Should().Be(PdfVersion.Create("2.0"));
+        kept.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteVersionRaised, "the base needs it already");
+        alone.Version.Should().Be(PdfVersion.Create("1.4"));
+        alone.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteVersionRaised);
+    }
+
+    [Fact]
+    public void A_canceled_assembly_of_signed_parts_ends_every_operation_at_each_of_its_checks()
+    {
+        using var signed = new PdfReader().Open(SignedFile());
+        using var portfolio = Open(
+            "<< /Type /Catalog /Pages 2 0 R /Collection << >> /Names << /EmbeddedFiles << /Names [(a) 4 0 R] >> >> >>",
+            Pages,
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Filespec /F (a) >>");
+        var settings = Settings(PdfSignedPartPolicy.AttachOriginal);
+
+        for (var cancelAt = 1L; ; cancelAt++)
+        {
+            try
+            {
+                _ = PageAssemblyWriter.Write([new(signed, [0]), new(portfolio, [0])], new MemoryStream(), null, new OperationMonitor(null, default, cancelAt), settings);
+                cancelAt.Should().BeGreaterThan(5, "the walks, the copy and the original each check the token");
+                break;
+            }
+            catch (OperationCanceledException)
+            {
+                signed.Reader.WalkDepth.Should().Be(0);
+                portfolio.Reader.WalkDepth.Should().Be(0);
+            }
+        }
+
+        PageAssemblyWriter.Write([new(signed, [0])], new MemoryStream(), null, default, settings).Report.IsEmpty.Should().BeFalse();
+    }
+
+    private static AssemblySettings Settings(PdfSignedPartPolicy signed, PdfCertifiedPartPolicy certified = PdfCertifiedPartPolicy.Refuse) =>
+        AssemblySettings.Default with { SignedParts = signed, CertifiedParts = certified };
+
+    /// <summary>A document of one page signed by an approval signature in a widget that is its field.</summary>
+    private static PdfDocument Signed() => Open(
+        "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] /SigFlags 3 >> >>",
+        Pages,
+        Page,
+        Widget,
+        Signature,
+        "<< /Length 0 >>\nstream\n\nendstream");
+
+    /// <summary>A document of one page certified by the signature its widget's field holds.</summary>
+    private static PdfDocument Certified() => Open(
+        "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] /SigFlags 3 >> /Perms << /DocMDP 5 0 R >> >>",
+        Pages,
+        Page,
+        Widget,
+        Certification,
+        "<< /Length 0 >>\nstream\n\nendstream");
+
+    /// <summary>A file of two pages, signed on the first, which has an associated file of its own.</summary>
+    private static byte[] SignedFile() => new TestPdfBuilder()
+        .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>")
+        .WithObject(2, "<< /Type /Pages /Kids [3 0 R 7 0 R] /Count 2 /MediaBox [0 0 10 10] >>")
+        .WithObject(3, "<< /Type /Page /Parent 2 0 R /Annots [4 0 R] /AF 8 0 R >>")
+        .WithObject(4, Widget)
+        .WithObject(5, Signature)
+        .WithObject(7, "<< /Type /Page /Parent 2 0 R >>")
+        .WithObject(8, "[<< /Type /Filespec /UF (own.xml) /AFRelationship /Data >>]")
+        .BuildClassic(rootNumber: 1);
+
+    private static PdfDictionary Annotation(PdfDocument document, int page, int index) =>
+        (PdfDictionary)((PdfArray)document.Pages[(PdfPageIndex)page].Dictionary.Get(PdfName.Get("Annots"))!).Resolved(index);
+
+    /// <summary>Counts the objects of <paramref name="document"/> that are signature dictionaries: what signed bytes.</summary>
+    private static int SignatureDictionaries(PdfDocument document)
+    {
+        var count = 0;
+
+        for (var number = 1; number <= document.ObjectCount; number++)
+        {
+            if (document.GetObject(new PdfObjectId(number)) is PdfDictionary dictionary && dictionary.ContainsKey(PdfName.Get("ByteRange")))
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    private static PdfDocument Extract(PdfDocument document)
+    {
+        var output = new MemoryStream();
+        _ = document.Pages.Extract(output, [(PdfPageIndex)0]);
+        return new PdfReader().Open(output.ToArray());
+    }
+
+    private static PdfDocument Open(params string[] bodies)
+    {
+        var builder = new TestPdfBuilder();
+
+        for (var index = 0; index < bodies.Length; index++)
+        {
+            builder.WithObject(index + 1, bodies[index]);
+        }
+
+        return new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
+    }
+}

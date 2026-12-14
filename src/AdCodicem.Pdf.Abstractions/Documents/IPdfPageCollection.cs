@@ -99,6 +99,13 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// outline, the names, the form, the structure — is left out and named in the result's
     /// <see cref="PdfSaveResult.Report"/> (<see cref="PdfOperationCodes.CatalogEntryDropped"/>), and a value that referred to a
     /// page not extracted is written as nothing (<see cref="PdfOperationCodes.PageReferenceDropped"/>).
+    /// <para>
+    /// No signature survives into the document written, which is new bytes: each signature field is copied without its value
+    /// and named in the report (<see cref="PdfOperationCode.SignatureNotCarried"/>), as <see cref="PdfSignedPartPolicy.CarryUnsigned"/>
+    /// says. A certified document is refused, as <see cref="PdfCertifiedPartPolicy.Refuse"/> says, unless
+    /// <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is set, which extracts it as
+    /// <see cref="PdfCertifiedPartPolicy.Insist"/> says.
+    /// </para>
     /// </remarks>
     /// <param name="output">The stream the new document is written to.</param>
     /// <param name="indexes">The pages to extract, each once.</param>
@@ -113,6 +120,9 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">An index is outside the pages.</exception>
     /// <exception cref="Diagnostics.PdfEncryptedException">The document is encrypted.</exception>
+    /// <exception cref="Diagnostics.PdfSignatureInvalidationException">
+    /// The document is certified and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not set: nothing was written.
+    /// </exception>
     /// <exception cref="Diagnostics.PdfLimitExceededException">A read the copy made was cut by a guard.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     /// <exception cref="InvalidOperationException">Another operation runs on the document.</exception>

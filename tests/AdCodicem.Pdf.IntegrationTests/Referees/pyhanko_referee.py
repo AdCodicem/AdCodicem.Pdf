@@ -13,6 +13,11 @@ it can vouch for —, which is what an incremental update must leave as it was.
                        where pyHanko cannot tell it
     modifications PATH each embedded signature's field and the level of what follows it under the default difference
                        policy (evaluate_modifications), or SUSPICIOUS where it finds a change it cannot explain
+    integrity PATH     each embedded signature's field and whether its digest matches the bytes it covers (intact) and
+                       its signature value checks against its certificate (valid), trust left aside: a document time
+                       stamp is validated as one
+    attached PATH      each file of the document's /EmbeddedFiles name tree, as pikepdf reads it, with the integrity of
+                       each signature it embeds
 """
 
 import json
@@ -87,6 +92,44 @@ def modifications(path):
         return {"signatures": signatures}
 
 
+def integrity(path):
+    with open(path, "rb") as stream:
+        return {"signatures": validated(PdfFileReader(stream, strict=False))}
+
+
+def attached(path):
+    import io
+
+    import pikepdf
+
+    found = []
+    with pikepdf.open(path) as pdf:
+        for name, attachment in sorted(pdf.attachments.items()):
+            data = attachment.get_file().read_bytes()
+            found.append({"name": name, "length": len(data), "signatures": validated(PdfFileReader(io.BytesIO(data), strict=False))})
+    return {"attachments": found}
+
+
+def validated(reader):
+    import logging
+
+    from pyhanko.sign.validation import validate_pdf_signature, validate_pdf_timestamp
+    from pyhanko_certvalidator import ValidationContext
+
+    # No trust root and no fetching: what is checked is the digest of the bytes covered and the signature value.
+    logging.getLogger("pyhanko").setLevel(logging.CRITICAL)
+    logging.getLogger("pyhanko_certvalidator").setLevel(logging.CRITICAL)
+    signatures = []
+    for signature in reader.embedded_signatures:
+        context = ValidationContext(allow_fetching=False)
+        if signature.sig_object.get("/Type") == "/DocTimeStamp":
+            status = validate_pdf_timestamp(signature, validation_context=context)
+        else:
+            status = validate_pdf_signature(signature, signer_validation_context=context)
+        signatures.append({"field": signature.field_name, "intact": bool(status.intact), "valid": bool(status.valid)})
+    return signatures
+
+
 def main(arguments):
     command = arguments[0]
     if command == "coverage":
@@ -97,6 +140,10 @@ def main(arguments):
         answer = signatures(arguments[1], arguments[2] if len(arguments) > 2 else "")
     elif command == "modifications":
         answer = modifications(arguments[1])
+    elif command == "integrity":
+        answer = integrity(arguments[1])
+    elif command == "attached":
+        answer = attached(arguments[1])
     else:
         raise SystemExit(f"unknown command {command}")
     json.dump(answer, sys.stdout)

@@ -96,6 +96,40 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     [KnownValue]
     public static readonly PdfOperationCode BlankPageWritten = Known(PdfOperationCodes.BlankPageWritten);
 
+    /// <summary>
+    /// A signature field of a part held a value — an approval signature, a document time stamp, or a certification the caller
+    /// insisted on copying —: the field is carried with its widget and appearance, and its value, the signature dictionary, is
+    /// left out, since it covered the bytes of a file the document written is not. One entry for each signature field,
+    /// naming the field; the message says what the signature was for, and where the part's original file was attached under
+    /// <see cref="PdfSignedPartPolicy.AttachOriginal"/>.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode SignatureNotCarried = Known(PdfOperationCodes.SignatureNotCarried);
+
+    /// <summary>
+    /// A part was certified — its catalog's <c>/Perms /DocMDP</c> named a signature that signed bytes — and the caller
+    /// insisted on copying it (<see cref="PdfCertifiedPartPolicy.Insist"/>): the certification does not survive into
+    /// the document written. One entry for each part.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode CertificationVoided = Known(PdfOperationCodes.CertificationVoided);
+
+    /// <summary>
+    /// A part's catalog held signature material — the document security store <c>/DSS</c>, the legal attestation
+    /// <c>/Legal</c> —, which belongs to signatures the document written does not carry: it is left out. One entry for each
+    /// key, naming it.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode SignatureMaterialDropped = Known(PdfOperationCodes.SignatureMaterialDropped);
+
+    /// <summary>
+    /// A part was a portfolio — its catalog held a <c>/Collection</c> —: its pages, the cover a viewer shows when it cannot
+    /// show the portfolio, are carried, and its members, the files of its <c>/EmbeddedFiles</c> name tree, are not unpacked.
+    /// One entry for each part, counting the members.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode PortfolioCoverOnly = Known(PdfOperationCodes.PortfolioCoverOnly);
+
     /// <summary>Accepts segments separated by periods, each lowercase letters and digits joined by single hyphens.</summary>
     /// <param name="value">The code as written.</param>
     /// <returns>Success, or an invalid-format failure.</returns>
