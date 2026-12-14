@@ -133,7 +133,15 @@ public class PageEditTests
         using var saved = Reopen(document, mode);
         Ids(saved).Should().HaveCount(3);
         saved.Pages[(PdfPageIndex)2].MediaBox.Should().Be(new PdfRectangle(0, 0, 300, 400));
-        ((PdfDictionary)saved.GetObject(3)).GetInteger(PdfName.Count).Should().Be(1);
+
+        if (mode == PdfSaveMode.Incremental)
+        {
+            ((PdfDictionary)saved.GetObject(3)).GetInteger(PdfName.Count).Should().Be(1, "an update writes the nodes it changed");
+        }
+        else
+        {
+            Root(saved).GetArray(PdfName.Kids)!.Count.Should().Be(3, "a rewrite writes a fresh tree, its root holding the pages");
+        }
     }
 
     [Fact]
@@ -168,7 +176,7 @@ public class PageEditTests
 
         using var saved = Reopen(document, mode);
         saved.Pages.Should().HaveCount(6);
-        ((PdfDictionary)saved.GetObject(2)).GetInteger(PdfName.Count).Should().Be(6);
+        Root(saved).GetInteger(PdfName.Count).Should().Be(6);
         FluentActions.Invoking(() => document.Pages.InsertBlank((PdfPageIndex)7, PdfRectangle.Letter)).Should().Throw<ArgumentOutOfRangeException>();
     }
 
@@ -617,6 +625,116 @@ public class PageEditTests
 
     // ---- Helpers ----
 
+    [Fact]
+    public void A_full_rewrite_after_page_edits_writes_a_balanced_tree()
+    {
+        // A chain of 50 nodes, each holding four pages and the next node: the first gives the media box, the tenth a rotation.
+        var builder = new TestPdfBuilder();
+        builder.WithObject(1, "<< /Type /Catalog /Pages 2 0 R /Extra 27 0 R >>");
+        var number = 2;
+
+        for (var node = 0; node < 50; node++)
+        {
+            var children = $"{number + 1} 0 R {number + 2} 0 R {number + 3} 0 R {number + 4} 0 R" + (node < 49 ? $" {number + 5} 0 R" : string.Empty);
+            var gives = node == 0 ? " /MediaBox [0 0 300 400]" : node == 10 ? " /Rotate 90" : string.Empty;
+            var parent = node == 0 ? string.Empty : $" /Parent {number - 5} 0 R";
+            builder.WithObject(number, $"<< /Type /Pages{parent} /Kids [{children}] /Count {(50 - node) * 4}{gives} >>");
+
+            for (var page = 1; page <= 4; page++)
+            {
+                builder.WithObject(number + page, $"<< /Type /Page /Parent {number} 0 R /Mark {(node * 4) + page - 1} >>");
+            }
+
+            number += 5;
+        }
+
+        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
+        document.Pages.Move((PdfPageIndex)0, (PdfPageIndex)199);
+        document.Pages.RemoveAt((PdfPageIndex)5);
+        var expected = Marks(document);
+
+        using var output = new MemoryStream();
+        var result = document.Save(output, cancellationToken: TestContext.Current.CancellationToken);
+        using var saved = new PdfReader().Open(output.ToArray(), cancellationToken: TestContext.Current.CancellationToken);
+
+        Marks(saved).Should().Equal(expected);
+        saved.Pages[(PdfPageIndex)0].MediaBox.Should().Be(new PdfRectangle(0, 0, 300, 400));
+        saved.Pages[(PdfPageIndex)37].Rotate.Should().Be(PdfPageRotation.None);
+        saved.Pages[(PdfPageIndex)38].Rotate.Should().Be(PdfPageRotation.Clockwise90, "page 41 of the file, under node 10, inherited it");
+        var root = Root(saved);
+        root.GetInteger(PdfName.Count).Should().Be(199);
+        var kids = root.GetArray(PdfName.Kids)!;
+        kids.Count.Should().Be(7, "199 pages fill 7 nodes of 32 under the root");
+
+        for (var i = 0; i < kids.Count; i++)
+        {
+            var node = (PdfDictionary)kids.Resolved(i);
+            node.GetArray(PdfName.Kids)!.Count.Should().BeLessThanOrEqualTo(32);
+            ((PdfDictionary)node.GetArray(PdfName.Kids)!.Resolved(0)).GetName(PdfName.Type).Should().Be(PdfName.Page, "every page lies at the same depth");
+        }
+
+        saved.Catalog!.Get(PdfName.Get("Extra")).Should().BeNull("a reference to a node of the tree replaced names nothing");
+        result.Diagnostics.Contains(PdfDiagnosticCode.WriteUnreferencedDropped).Should().BeFalse("the nodes replaced are not objects dropped");
+        result.Diagnostics.Contains(PdfDiagnosticCode.WriteDanglingReference).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_fresh_tree_is_written_into_object_streams_by_an_asynchronous_save()
+    {
+        using var document = Open(Tree);
+        document.Pages.Move((PdfPageIndex)0, (PdfPageIndex)2);
+        var expected = Ids(document).Length;
+
+        using var output = new MemoryStream();
+        _ = await document.SaveAsync(output, new PdfSaveOptions { ObjectStreams = PdfObjectStreamMode.Generate }, cancellationToken: TestContext.Current.CancellationToken);
+        using var saved = new PdfReader().Open(output.ToArray(), cancellationToken: TestContext.Current.CancellationToken);
+
+        saved.Pages.Should().HaveCount(expected);
+        saved.Pages[(PdfPageIndex)2].MediaBox.Should().Be(new PdfRectangle(0, 0, 300, 400));
+        Root(saved).GetArray(PdfName.Kids)!.Count.Should().Be(3);
+    }
+
+    [Fact]
+    public void A_full_rewrite_with_no_page_moved_keeps_the_tree_as_it_is()
+    {
+        using var document = Open(Tree);
+
+        document.Pages.Rotate((PdfPageIndex)0, PdfPageRotation.Clockwise90);
+
+        using var saved = Reopen(document, PdfSaveMode.FullRewrite);
+        Root(saved).GetArray(PdfName.Kids)!.Count.Should().Be(2, "the root holds node 3 and page 6, as the file's did");
+    }
+
+    [Fact]
+    public void A_tree_left_irregular_keeps_its_shape_through_a_full_rewrite()
+    {
+        using var document = Open(Tree);
+        document.Pages.Move((PdfPageIndex)0, (PdfPageIndex)2);
+
+        // The root, set by hand after the move, names a kid the file lacks: a fresh tree would turn it into a page.
+        var root = ((PdfDictionary)document.GetObject(2)).Clone();
+        var kids = root.GetArray(PdfName.Kids)!.Clone();
+        kids.Add(new PdfReference(new PdfObjectId(9), ((PdfReference)kids[0]).Source));
+        root.Set(PdfName.Kids, kids);
+        root.Set(PdfName.Count, PdfInteger.Create(4));
+        document.SetObject(new PdfObjectId(2), root);
+
+        using var saved = Reopen(document, PdfSaveMode.FullRewrite);
+        ((PdfDictionary)Root(saved).GetArray(PdfName.Kids)!.Resolved(0)).GetName(PdfName.Type).Should().Be(PdfName.Pages, "node 3 is written as it was");
+    }
+
+    private static List<long> Marks(PdfDocument document)
+    {
+        var marks = new List<long>();
+
+        foreach (var page in document.Pages)
+        {
+            marks.Add(page.Dictionary.GetInteger(PdfName.Get("Mark"))!.Value);
+        }
+
+        return marks;
+    }
+
     private static PdfOperationReport Saved(PdfDocument document, PdfSaveMode mode)
     {
         using var output = new MemoryStream();
@@ -636,6 +754,8 @@ public class PageEditTests
     }
 
     private static int[] Rotations(PdfDocument document) => [.. document.Pages.Select(page => page.Rotate.Value)];
+
+    private static PdfDictionary Root(PdfDocument document) => document.Catalog!.GetDictionary(PdfName.Pages)!;
 
     private static int[] Ids(PdfDocument document) => [.. document.Pages.Select(page => page.Id!.Value.Number)];
 

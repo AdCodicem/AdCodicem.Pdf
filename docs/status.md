@@ -32,8 +32,10 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     each reported in `PdfSaveResult.Report`, a `PdfOperationReport` of `PdfOperationEntry` under `PdfOperationCodes`.
     The certified US Code refuses a rotation (`PdfSignatureInvalidationException`). Every committed document of three
     pages or more, edited and saved both ways, lists its pages as qpdf does (`PageEditRefereeTests`, run locally with
-    pikepdf: 82 of 82). A full rewrite keeps the tree's shape; the fresh balanced tree M06's design names, which slice
-    3's writer of copied pages builds, reaches the full rewrite in its own pull request ([#903]).
+    pikepdf: 82 of 82). A full rewrite after a page was moved, removed or added writes a fresh balanced tree (32 kids a
+    node, slice 3's `BalancedPageTree`), each page carrying what it inherited and every other node named by nothing
+    ([#903], in its pull request); a tree the walk found cut or irregular, or one a repair attaches pages to, keeps its
+    shape, and an incremental update writes only what changed.
   - **Slice 3** ([#882]) is done in its pull request: `PdfPageCollection.Extract` writes pages into a new document, and
     the internal `PageAssemblyWriter` merges pages of several documents, the assembly service's core (slice 11). Numbers
     are reserved ahead — catalog, a balanced tree of 32 kids a node, pages —; `PdfObjectCopier` copies each part's
@@ -51,6 +53,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     every part analyzed before a page is copied, readied and collected around the copy of its pages, the catalog written
     last —, and `PdfObjectCopier.Carry` gives a part's value as the output holds it. No merge is in the table yet: every
     key but `/Pages` is still dropped and reported, a `/Names` dictionary key by key.
+  - **Slice 8** ([#887]) in progress: the internal `NameTreeReader` (pairs in the tree's order, each indirect node or array once
+    by number, a key met again keeping its first value, what it left out counted) and `NameTreeWriter` (balanced, 32 pairs
+    or kids a node, `/Limits` on every node but the root, keys sorted by bytes), shared with slice 4's named destinations.
   - **Slice 12, the command-line tool** ([#891]), in progress. Merged ([#894]): `AdCodicem.Pdf.Tool` installs `adpdf`
     with `info`, `validate` and `repair`, `--json` against the published schemas `adpdf-info-1.json` and
     `adpdf-repair-1.json`, and the exit-code table, 7 added for an output not written. Its own argument parser, measured:
