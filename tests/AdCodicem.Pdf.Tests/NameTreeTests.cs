@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
@@ -55,6 +56,7 @@ public class NameTreeTests
 
         Keys(pairs).Should().Equal("a");
         faults.Should().Be(new NameTreeFaults(2, 0, 0));
+        faults.IsClean.Should().BeFalse();
     }
 
     [Fact]
@@ -129,6 +131,38 @@ public class NameTreeTests
     }
 
     [Fact]
+    public void A_node_past_a_chain_longer_than_a_resolution_follows_reads_as_null_and_is_reported()
+    {
+        // Kid 4 names 5, which names 6, and so on: 40 references before the node.
+        var bodies = new List<string>
+        {
+            "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Kids [4 0 R 50 0 R] >> >> >>",
+            "<< /Type /Pages /Kids [] /Count 0 >>",
+            "null",
+        };
+
+        for (var number = 4; number < 44; number++)
+        {
+            bodies.Add(string.Create(CultureInfo.InvariantCulture, $"{number + 1} 0 R"));
+        }
+
+        bodies.Add("<< /Names [(far) 1] >>");
+
+        for (var number = 45; number < 50; number++)
+        {
+            bodies.Add("null");
+        }
+
+        bodies.Add("<< /Names [(near) 2] >>");
+        using var document = Open([.. bodies]);
+
+        var pairs = NameTreeReader.Read(document, Tree(document), out _);
+
+        Keys(pairs).Should().Equal("near");
+        document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Contain(PdfDiagnosticCode.ObjectReferenceChainCut);
+    }
+
+    [Fact]
     public void A_direct_kid_is_read_and_a_missing_one_holds_nothing()
     {
         using var document = Open(
@@ -169,6 +203,7 @@ public class NameTreeTests
 
         Keys(pairs).Should().Equal("b");
         faults.Should().Be(new NameTreeFaults(0, 2, 0));
+        faults.IsClean.Should().BeFalse();
     }
 
     [Fact]
@@ -184,6 +219,7 @@ public class NameTreeTests
 
         pairs.Should().ContainSingle().Which.Value.Should().Be(PdfInteger.Create(1));
         faults.Should().Be(new NameTreeFaults(0, 0, 2));
+        faults.IsClean.Should().BeFalse();
     }
 
     [Fact]

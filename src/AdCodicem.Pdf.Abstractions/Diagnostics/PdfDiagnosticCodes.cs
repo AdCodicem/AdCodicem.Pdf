@@ -73,4 +73,6 @@ internal static class PdfDiagnosticCodes
     internal const string RevisionTrailingBytes = "revision.trailing-bytes";
     internal const string RevisionUnattributedBytes = "revision.unattributed-bytes";
     internal const string PagesRepeatsCut = "pages.repeats-cut";
+    internal const string AttachmentRelatedFilesIgnored = "attachment.related-files-ignored";
+    internal const string AttachmentTreeEntriesIgnored = "attachment.tree-entries-ignored";
 }

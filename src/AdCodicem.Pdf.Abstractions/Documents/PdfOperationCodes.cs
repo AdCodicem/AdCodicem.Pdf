@@ -20,4 +20,6 @@ internal static class PdfOperationCodes
     internal const string OutputIntentConflict = "assembly.output-intent-conflict";
     internal const string UsageRightsRemoved = "assembly.usage-rights-removed";
     internal const string DocumentActionDropped = "assembly.document-action-dropped";
+    internal const string AttachmentKeyRenamed = "assembly.attachment-key-renamed";
+    internal const string AssociatedFilesCombined = "assembly.associated-files-combined";
 }

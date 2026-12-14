@@ -1,0 +1,217 @@
+using System.Globalization;
+using AdCodicem.Pdf.Objects;
+
+namespace AdCodicem.Pdf.Documents;
+
+/// <summary>
+/// Merges the parts' document-level files (M06, *Catalog structures*): the <c>/EmbeddedFiles</c> name trees into one, a key
+/// held already renamed and the file's names untouched, and the catalogs' <c>/AF</c> arrays unioned.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Every part's tree is read before a page is copied, so that a key renamed lands on no key any part holds; the keys are given
+/// in part order, the base first, so that the base's keep themselves. Keys are compared as the text they read as, as the
+/// attachments and readers such as qpdf compare them: <c>MathML.xml</c> in UTF-16BE, as Acrobat writes it, and in
+/// PDFDocEncoding are one key. One held already takes the first free suffix, <c>~2</c>, <c>~3</c>, that no part holds, written
+/// in the encoding <see cref="PdfString.FromText"/> chooses. A key that had to be renamed is reported (<see cref="PdfOperationCode.AttachmentKeyRenamed"/>); the file specification, carried as
+/// it is, keeps its <c>/UF</c> and <c>/F</c>. The tree is written anew, balanced, its keys sorted by bytes
+/// (<see cref="NameTreeWriter"/>).
+/// </para>
+/// <para>
+/// The files are carried in the shared context: one file specification a part's tree and its <c>/AF</c> both name is one
+/// object of the output, and two parts' identical files are written once. More than one part with document-level
+/// associated files is reported (<see cref="PdfOperationCode.AssociatedFilesCombined"/>): a consumer such as Factur-X
+/// expects one.
+/// </para>
+/// <para>
+/// A part's tree is read as its attachments list it (<see cref="PdfAttachmentCollection.Tree"/>): a key met again keeps the
+/// value first met, the others reported among the part's diagnostics.
+/// </para>
+/// <para>
+/// A part whose catalog has a <c>/Collection</c> is a portfolio, whose files are its members: they are the portfolio's
+/// merge's to report, and its tree is not carried here.
+/// </para>
+/// </remarks>
+internal sealed class AttachmentsMerge : CatalogMerge
+{
+    private static readonly PdfName AF = PdfName.Get("AF");
+    private static readonly PdfName Collection = PdfName.Get("Collection");
+    private static readonly PdfName EmbeddedFiles = PdfName.Get("EmbeddedFiles");
+
+    /// <summary>Each part's tree, as read before any page is copied, by part index.</summary>
+    private readonly Dictionary<int, List<(PdfString Key, PdfObject Value)>> _trees = [];
+
+    /// <summary>
+    /// The entries carried, each with its part, in the order they came: a part's tree in its order, the entries added in theirs.
+    /// </summary>
+    private readonly List<(int Part, int? Reported, bool Added, PdfString Key, PdfObject Value)> _entries = [];
+
+    /// <summary>Every key a part's tree holds, or an entry added names, as text.</summary>
+    private readonly HashSet<string> _held = new(StringComparer.Ordinal);
+
+    private readonly PdfArray _associated = new();
+    private readonly HashSet<PdfObjectId> _associatedIds = [];
+    private int _associatedParts;
+
+    /// <inheritdoc/>
+    public override bool Owns(PdfName key) => key == AF;
+
+    /// <inheritdoc/>
+    public override bool OwnsName(PdfName key) => key == EmbeddedFiles;
+
+    /// <inheritdoc/>
+    public override void Analyze(in CatalogSource part, CatalogOutput output)
+    {
+        if (part.Catalog.GetArray(AF) is { Count: > 0 })
+        {
+            _associatedParts++;
+        }
+
+        if (part.Catalog.ContainsKey(Collection))
+        {
+            return;
+        }
+
+        // Read as the document's attachments read it: a key met again keeps its first value, what is left out reported.
+        var tree = part.Document.Attachments.Tree(part.Catalog);
+
+        foreach (var (key, _) in tree)
+        {
+            _ = _held.Add(key.ToText());
+        }
+
+        _trees.Add(part.Index, tree);
+    }
+
+    /// <inheritdoc/>
+    public override void Collect(in CatalogPart part, CatalogOutput output)
+    {
+        var source = part.Source;
+
+        if (_trees.Remove(source.Index, out var tree))
+        {
+            foreach (var (key, value) in tree)
+            {
+                if (part.Copier.Carry(value, part.Buffer, shared: true) is not PdfNull and var carried)
+                {
+                    _entries.Add((source.Index, source.Reported, false, key, carried));
+                }
+            }
+        }
+
+        if (source.Catalog.GetArray(AF) is not { } associated)
+        {
+            return;
+        }
+
+        for (var i = 0; i < associated.Count; i++)
+        {
+            if (associated.Resolved(i) is not PdfDictionary)
+            {
+                continue;
+            }
+
+            var carried = part.Copier.Carry(associated[i], part.Buffer, shared: true);
+
+            if (carried is PdfReference reference ? _associatedIds.Add(reference.Id) : carried is PdfDictionary)
+            {
+                _associated.Add(carried);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Adds a file specification the output holds already to the tree, under <paramref name="key"/>, ranked after the keys of
+    /// part <paramref name="part"/>'s tree: renamed and reported as theirs are when it collides. Called before this merge
+    /// writes: from the collection of a part, or the write of a merge the table places before this one.
+    /// </summary>
+    /// <param name="part">The part the file belongs to, counted from 0.</param>
+    /// <param name="reported">The part a report entry names: null where the document has one.</param>
+    /// <param name="key">The key the file is to be held under.</param>
+    /// <param name="fileSpecification">The file specification, an object of the output.</param>
+    public void Add(int part, int? reported, PdfString key, PdfObjectId fileSpecification)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        _ = _held.Add(key.ToText());
+        _entries.Add((part, reported, true, key, PdfObjectCopier.Own(fileSpecification)));
+    }
+
+    /// <inheritdoc/>
+    public override void Write(CatalogOutput output)
+    {
+        if (_associated.Count > 0)
+        {
+            output.Catalog.Set(AF, _associated);
+        }
+
+        if (_associatedParts > 1)
+        {
+            output.Report(
+                PdfOperationCode.AssociatedFilesCombined,
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{_associatedParts} parts have document-level associated files: the catalog's /AF lists them all, where a consumer such as Factur-X expects one."),
+                null);
+        }
+
+        if (_entries.Count == 0)
+        {
+            return;
+        }
+
+        // The keys are given in part order, the base first; within a part, its tree's in their order, then those added.
+        var ordered = _entries.ToArray();
+        var positions = new int[ordered.Length];
+
+        for (var i = 0; i < positions.Length; i++)
+        {
+            positions[i] = i;
+        }
+
+        Array.Sort(positions, (left, right) =>
+        {
+            var byPart = ordered[left].Part.CompareTo(ordered[right].Part);
+            var byOrigin = ordered[left].Added.CompareTo(ordered[right].Added);
+            return byPart != 0 ? byPart : byOrigin != 0 ? byOrigin : left.CompareTo(right);
+        });
+
+        var given = new HashSet<string>(StringComparer.Ordinal);
+        var next = new Dictionary<string, int>(StringComparer.Ordinal);
+        var pairs = new List<(PdfString Key, PdfObject Value)>(ordered.Length);
+
+        foreach (var position in positions)
+        {
+            var (_, reported, _, key, value) = ordered[position];
+            var text = key.ToText();
+
+            if (given.Add(text))
+            {
+                pairs.Add((key, value));
+                continue;
+            }
+
+            // Each suffix tried is held or given already: the tries are bounded by the keys, and resume where the last ended.
+            var suffix = next.GetValueOrDefault(text, 2);
+            string candidate;
+
+            do
+            {
+                candidate = string.Concat(text, "~", suffix.ToString(CultureInfo.InvariantCulture));
+                suffix++;
+            }
+            while (_held.Contains(candidate) || !given.Add(candidate));
+
+            next[text] = suffix;
+            var renamed = PdfString.FromText(candidate);
+            pairs.Add((renamed, value));
+            output.Report(
+                PdfOperationCode.AttachmentKeyRenamed,
+                $"The embedded file key {key.ToText()} is held already: the file is held under {renamed.ToText()}, its names untouched.",
+                reported);
+        }
+
+        pairs.Sort(static (left, right) => NameTreeWriter.Compare(left.Key, right.Key));
+        var root = NameTreeWriter.Write(output.Writer, pairs, BalancedPageTree.OwnNumbers.Instance, output.ObjectStreams);
+        output.Names.Set(EmbeddedFiles, PdfObjectCopier.Own(root));
+    }
+}

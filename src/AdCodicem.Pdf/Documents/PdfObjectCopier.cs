@@ -277,11 +277,12 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
 
     /// <summary>
     /// Whether object <paramref name="id"/>, whose value is <paramref name="value"/>, may be shared: no page, node of the
-    /// page tree or catalog, and nothing that carries <c>/StructParent</c> or <c>/StructParents</c>.
+    /// page tree or catalog, nothing that carries <c>/StructParent</c> or <c>/StructParents</c>, and no parameters of a file
+    /// the source's attachments added, which that file's copy fills only as it writes it.
     /// </summary>
     public bool Shareable(PdfObjectId id, PdfObject value)
     {
-        if (_allPages.Contains(id) || _structural.Contains(id))
+        if (_allPages.Contains(id) || _structural.Contains(id) || _document.IsAddedFileParameters(id))
         {
             return false;
         }

@@ -161,6 +161,13 @@ public interface IPdfDocument : IDisposable
     IPdfPageCollection Pages { get; }
 
     /// <summary>
+    /// Gets the files the document carries, at every level: its <c>/EmbeddedFiles</c> and <c>/AF</c>, each page's, each
+    /// annotation's (M06). Attaching, replacing and removing a file waits in the change set until the next save.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    IPdfAttachmentCollection Attachments { get; }
+
+    /// <summary>
     /// Gets a value indicating whether the document is a revision's read-only view (<see cref="IPdfRevision.Open"/>):
     /// <see cref="SetObject"/>, <see cref="AddObject"/>, <see cref="RemoveObject"/> and <see cref="SetInfo"/> then throw
     /// <see cref="InvalidOperationException"/>, since an update of an old revision would fork the history.

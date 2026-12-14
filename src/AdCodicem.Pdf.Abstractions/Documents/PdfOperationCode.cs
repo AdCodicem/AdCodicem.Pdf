@@ -119,6 +119,21 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     [KnownValue]
     public static readonly PdfOperationCode DocumentActionDropped = Known(PdfOperationCodes.DocumentActionDropped);
 
+    /// <summary>
+    /// Two parts of a merge hold an embedded file under one key of their <c>/EmbeddedFiles</c> name trees: the later part's
+    /// is held under the key with the first free suffix, <c>~2</c>, <c>~3</c>, that no part holds; its file specification,
+    /// and the file's name, are untouched. One entry for each key renamed, naming its part.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode AttachmentKeyRenamed = Known(PdfOperationCodes.AttachmentKeyRenamed);
+
+    /// <summary>
+    /// More than one part of a merge has document-level associated files, the catalog's <c>/AF</c>: the output's lists them
+    /// all, where a consumer such as Factur-X expects exactly one. One entry for the merge.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode AssociatedFilesCombined = Known(PdfOperationCodes.AssociatedFilesCombined);
+
     /// <summary>Accepts segments separated by periods, each lowercase letters and digits joined by single hyphens.</summary>
     /// <param name="value">The code as written.</param>
     /// <returns>Success, or an invalid-format failure.</returns>

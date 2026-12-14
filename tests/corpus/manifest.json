@@ -1806,6 +1806,9 @@
         "clean": true,
         "indexRebuilt": false,
         "requiredDiagnostics": [],
+        "attachments": [
+          "MathML.xml"
+        ],
         "claimsConformance": "PDF/A-3b",
         "conformanceValid": true,
         "refereeCheckSucceeds": true,
@@ -1828,6 +1831,9 @@
         "clean": true,
         "indexRebuilt": false,
         "requiredDiagnostics": [],
+        "attachments": [
+          "TextFile.txt"
+        ],
         "claimsConformance": "PDF/A-3b",
         "conformanceValid": false,
         "refereeCheckSucceeds": true,
@@ -12989,6 +12995,9 @@
         "clean": true,
         "indexRebuilt": false,
         "requiredDiagnostics": [],
+        "attachments": [
+          "PF.WK1"
+        ],
         "hasExtractableText": true,
         "textContains": [
           "file attachment that is attached to this"

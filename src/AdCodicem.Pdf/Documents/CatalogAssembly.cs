@@ -29,6 +29,7 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
             new DocumentActionsMerge(),
             new PermsMerge(),
             new RequirementsMerge(),
+            new AttachmentsMerge(),
             new RemainingKeysMerge(),
         ];
     }

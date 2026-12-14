@@ -184,6 +184,8 @@ The fourteen `limit.*` codes report the reader's own limits, not faults of the f
 | Code | Raised when |
 |---|---|
 | `pages.repeats-cut` | The page tree lists nodes or pages again past the number of objects the index holds, which no valid tree reaches: the pages are listed up to the first that would pass it, the rest left out. Warning, with no position ([`PagesRepeatsCut`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_PagesRepeatsCut)) |
+| `attachment.related-files-ignored` | A file specification an attachment is read from gives related files (`/RF`, the resource forks of Mac OS files), which are read as absent. Information, with no position, once for each file specification ([`AttachmentRelatedFilesIgnored`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_AttachmentRelatedFilesIgnored)) |
+| `attachment.tree-entries-ignored` | The embedded files' name tree holds a key met again, a pair whose key is no string, or a node met again or that is no dictionary: the files they name are not listed nor carried by a merge, and a change to the tree writes them no more. Warning, with no position, once for each document ([`AttachmentTreeEntriesIgnored`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_AttachmentTreeEntriesIgnored)) |
 
 ### Codes a save reports
 

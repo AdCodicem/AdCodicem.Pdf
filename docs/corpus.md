@@ -263,6 +263,13 @@ anchor or any cryptography:
   test-side model give the library's answer either way — null where a disagreement says the signature closes no revision
   or leaves nothing to compare.
 
+**Attachments (M06).** `attachments` lists the files a document carries as pikepdf lists them, at every level: a file's
+key in the `/EmbeddedFiles` name tree, or, for a file held elsewhere — the catalog's or a page's `/AF`, a `FileAttachment`
+annotation, an annotation's `/AF` —, its file name, `/UF` over `/F`; each name once. Left out, the document carries none:
+the unit suite's `CorpusAttachmentTests` holds every committed document to it, and the integration suite holds each file's
+level, key, name, MIME type, relationship and bytes to pikepdf's `attachments` command and to `pdfdetach`
+(`AttachmentRefereeTests`, `AttachmentDetachRefereeTests`).
+
 **The signed variants (M04)** live under `documents/signed/`, each a recorded transformation of `build_corpus.py` that its
 `derivedFrom` names: the signed twin of our contract, approved; certifications followed by changes — at P=2 a field
 filled and a countersignature, at P=1 a security store and a document time stamp, a comment under P=2 and under P=3, a

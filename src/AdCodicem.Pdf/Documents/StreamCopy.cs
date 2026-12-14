@@ -31,6 +31,14 @@ internal static class StreamCopy
         PdfWriter writer, PdfFileReader reader, PdfObjectId id, PdfStream stream, byte[] buffer, IPdfReferenceMap map, bool flush, CancellationToken cancellationToken)
     {
         var data = stream.Data;
+
+        // An attachment the caller added: read from the caller's stream as it is written, its length known only after.
+        if (data is AttachmentContent attachment)
+        {
+            await attachment.Write(writer, reader, id, stream.Dictionary, buffer, map, flush, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
         var length = data.Length;
         var body = writer.BeginStream(id, stream.Dictionary, length, compress: false, map);
         var pieces = length > DocumentRewriter.CopyBufferLength;
