@@ -23,4 +23,6 @@ internal static class PdfOperationCodes
     internal const string AttachmentKeyRenamed = "assembly.attachment-key-renamed";
     internal const string AssociatedFilesCombined = "assembly.associated-files-combined";
     internal const string ConformanceClaimRemoved = "assembly.conformance-claim-removed";
+    internal const string NameRenamed = "assembly.name-renamed";
+    internal const string ActiveContentCarried = "assembly.active-content-carried";
 }
