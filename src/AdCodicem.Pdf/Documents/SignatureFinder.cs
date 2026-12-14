@@ -39,7 +39,6 @@ internal static class SignatureFinder
     private static readonly PdfName AcroForm = PdfName.Get("AcroForm");
     private static readonly PdfName Fields = PdfName.Get("Fields");
     private static readonly PdfName Perms = PdfName.Get("Perms");
-    private static readonly PdfName ByteRange = PdfName.Get("ByteRange");
     private static readonly PdfName FieldType = PdfName.Get("FT");
     private static readonly PdfName SignatureType = PdfName.Get("Sig");
     private static readonly PdfName Value = PdfName.Get("V");
@@ -100,73 +99,16 @@ internal static class SignatureFinder
     /// <summary>The sink of <see cref="Find"/>: where each dictionary that signed bytes stands.</summary>
     private sealed class SignedSink : SignatureSink
     {
-        private readonly Dictionary<PdfObjectId, bool> _ranges = [];
-        private readonly Dictionary<PdfObjectId, bool> _integers = [];
+        private readonly SignedRanges _ranges = new();
 
         public List<string> Found { get; } = [];
 
         public override void Take(FoundSignature signature, PdfDictionary dictionary)
         {
-            if (IsSigned(dictionary))
+            if (_ranges.IsSigned(dictionary))
             {
                 Found.Add(signature.Describe());
             }
-        }
-
-        private bool IsSigned(PdfDictionary signature)
-        {
-            var range = signature.GetRaw(ByteRange);
-
-            if (range is not PdfReference reference)
-            {
-                return IsPairsOfIntegers(range);
-            }
-
-            if (!_ranges.TryGetValue(reference.Id, out var pairs))
-            {
-                pairs = IsPairsOfIntegers(reference.Resolve());
-                _ranges.Add(reference.Id, pairs);
-            }
-
-            return pairs;
-        }
-
-        /// <summary>
-        /// Whether <paramref name="value"/> is a range of two pairs or more, each an offset and a length: an even count of
-        /// four integers or more (ADR 60). A count the parser read bounds the elements read, each indirect one once.
-        /// </summary>
-        private bool IsPairsOfIntegers(PdfObject? value)
-        {
-            if (value is not PdfArray range || range.Count < 4 || range.Count % 2 != 0)
-            {
-                return false;
-            }
-
-            for (var i = 0; i < range.Count; i++)
-            {
-                if (!IsInteger(range[i]))
-                {
-                    return false;
-                }
-            }
-
-            return true;
-        }
-
-        private bool IsInteger(PdfObject element)
-        {
-            if (element is not PdfReference reference)
-            {
-                return element is PdfInteger;
-            }
-
-            if (!_integers.TryGetValue(reference.Id, out var integer))
-            {
-                integer = reference.Resolve() is PdfInteger;
-                _integers.Add(reference.Id, integer);
-            }
-
-            return integer;
         }
     }
 

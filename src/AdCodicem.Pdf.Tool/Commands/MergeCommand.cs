@@ -7,9 +7,10 @@ namespace AdCodicem.Pdf.Cli;
 
 /// <summary>
 /// <c>adpdf merge -o OUT IN[:PAGES]...</c>: M06's assembly service, each part a file and the pages it gives, analyzed and
-/// then written to a file beside the output, moved into place once whole.
+/// then written to a file beside the output, moved into place once whole. The service is made for the run from
+/// <paramref name="assemblers"/>, under the options the command's own give.
 /// </summary>
-internal sealed class MergeCommand(IDocumentOpener opener, IPdfAssembler assembler) : IToolCommand
+internal sealed class MergeCommand(IDocumentOpener opener, Func<PdfAssemblyOptions, IPdfAssembler> assemblers) : IToolCommand
 {
     /// <summary>The schema the JSON follows.</summary>
     public const string SchemaUri = "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-merge-1.json";
@@ -17,6 +18,8 @@ internal sealed class MergeCommand(IDocumentOpener opener, IPdfAssembler assembl
     private static readonly SearchValues<char> RangeCharacters = SearchValues.Create("0123456789z,-");
 
     private static readonly ToolOption Output = new("--output", "-o", "OUT", "The file to write; it may be one of the parts.");
+    private static readonly ToolOption AllowInvalidating =
+        new("--allow-invalidating-signatures", null, null, "Merge a certified part even though its certification is voided.");
 
     /// <inheritdoc/>
     public string Name => "merge";
@@ -28,7 +31,7 @@ internal sealed class MergeCommand(IDocumentOpener opener, IPdfAssembler assembl
     public string Synopsis => "merge -o OUT IN[:PAGES]...";
 
     /// <inheritdoc/>
-    public IReadOnlyList<ToolOption> Options { get; } = [Output, ToolOption.Json];
+    public IReadOnlyList<ToolOption> Options { get; } = [Output, AllowInvalidating, ToolOption.Json];
 
     /// <inheritdoc/>
     public ToolExitCode Run(ToolArguments arguments, ToolConsole console, CancellationToken cancellationToken)
@@ -53,14 +56,18 @@ internal sealed class MergeCommand(IDocumentOpener opener, IPdfAssembler assembl
             parts.Add(PdfAssemblyPart.FromFile(path, pages is null ? null : new PdfAssemblyPartOptions { Pages = RangesOf(path, pages) }));
         }
 
-        var plan = Analyze(parts, cancellationToken);
+        var assembler = assemblers(new PdfAssemblyOptions
+        {
+            SaveOptions = new PdfSaveOptions { AllowInvalidatingSignatures = arguments.Has(AllowInvalidating.Name) },
+        });
+        var plan = Analyze(assembler, parts, cancellationToken);
         var file = new OutputFile(output, beside: true);
         PdfOperationReport report;
         long bytes;
 
         try
         {
-            (report, bytes) = Write(plan, file, cancellationToken);
+            (report, bytes) = Write(assembler, plan, file, cancellationToken);
         }
         catch
         {
@@ -148,7 +155,7 @@ internal sealed class MergeCommand(IDocumentOpener opener, IPdfAssembler assembl
         return ranges;
     }
 
-    private IPdfAssemblyPlan Analyze(List<PdfAssemblyPart> parts, CancellationToken cancellationToken)
+    private static IPdfAssemblyPlan Analyze(IPdfAssembler assembler, List<PdfAssemblyPart> parts, CancellationToken cancellationToken)
     {
         try
         {
@@ -164,7 +171,7 @@ internal sealed class MergeCommand(IDocumentOpener opener, IPdfAssembler assembl
         }
     }
 
-    private (PdfOperationReport Report, long Bytes) Write(IPdfAssemblyPlan plan, OutputFile file, CancellationToken cancellationToken)
+    private static (PdfOperationReport Report, long Bytes) Write(IPdfAssembler assembler, IPdfAssemblyPlan plan, OutputFile file, CancellationToken cancellationToken)
     {
         try
         {

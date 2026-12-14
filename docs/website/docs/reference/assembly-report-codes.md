@@ -70,3 +70,18 @@ name of the same first piece —, the later document's field is renamed. Each en
 | `assembly.need-appearances-set` | A document asked viewers to regenerate its fields' appearances, which the output asks of every document's fields ([`NeedAppearancesSet`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_NeedAppearancesSet)) |
 | `assembly.xfa-removed` | A document's form held an XFA form, which went; its AcroForm fields stay ([`XfaRemoved`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_XfaRemoved)) |
 | `assembly.catalog-entry-dropped` | A key of a later document's form that the merge does not know, named `/AcroForm /Key`; or a document's `/AcroForm` that is no dictionary ([`CatalogEntryDropped`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_CatalogEntryDropped)) |
+
+## Codes a copy of signed, certified or portfolio pages reports
+
+No signature survives into a document written from copied pages, which is new bytes, and none is claimed to. What a
+signed or certified part becomes follows [`PdfSignedPartPolicy`](api/AdCodicem.Pdf.Documents.PdfSignedPartPolicy.md) and
+[`PdfCertifiedPartPolicy`](api/AdCodicem.Pdf.Documents.PdfCertifiedPartPolicy.md); an extraction carries signed pages
+unsigned, and copies a certified document's only when
+[`PdfSaveOptions.AllowInvalidatingSignatures`](api/AdCodicem.Pdf.Documents.PdfSaveOptions.md) is set.
+
+| Code | Raised when |
+|---|---|
+| `assembly.signature-not-carried` | A signature field of a part held a value, which the copy leaves out; one entry per field ([`SignatureNotCarried`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_SignatureNotCarried)) |
+| `assembly.certification-voided` | A certified part was copied because the caller insisted: its certification does not survive ([`CertificationVoided`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_CertificationVoided)) |
+| `assembly.signature-material-dropped` | The catalog's `/DSS` or `/Legal` belonged to signatures no longer carried, and was left out ([`SignatureMaterialDropped`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_SignatureMaterialDropped)) |
+| `assembly.portfolio-cover-only` | A part was a portfolio: its cover pages are carried, its members not unpacked ([`PortfolioCoverOnly`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_PortfolioCoverOnly)) |
