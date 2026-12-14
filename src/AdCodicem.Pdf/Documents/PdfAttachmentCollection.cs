@@ -168,14 +168,8 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
             {
                 var catalogId = CatalogId();
                 var pairs = Tree(Catalog());
-
                 var at = Pair(pairs, listed);
-
-                if (at >= 0)
-                {
-                    pairs[at] = (pairs[at].Key, file);
-                }
-
+                pairs[at] = (pairs[at].Key, file);
                 WriteTree(catalogId, pairs);
             }
 
@@ -204,13 +198,7 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
             if (listed.Level == PdfAttachmentLevel.Document && listed.Key is not null)
             {
                 var pairs = Tree(Catalog());
-                var at = Pair(pairs, listed);
-
-                if (at >= 0)
-                {
-                    pairs.RemoveAt(at);
-                }
-
+                pairs.RemoveAt(Pair(pairs, listed));
                 WriteTree(CatalogId(), pairs);
             }
 
@@ -545,24 +533,12 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
 
     /// <summary>
     /// Gives the index of the pair of <paramref name="pairs"/> that holds <paramref name="listed"/>: its key, the same bytes,
-    /// which the tree holds once, and its file specification — the same object, or one written there directly; -1 where
-    /// none does.
+    /// which the tree holds once, and its file specification — the same object, or one written there directly. The listing
+    /// read the same tree, so the pair is there.
     /// </summary>
-    private static int Pair(List<(PdfString Key, PdfObject Value)> pairs, PdfAttachment listed)
-    {
-        for (var i = 0; i < pairs.Count; i++)
-        {
-            var (key, value) = pairs[i];
-
-            if (SameKey(key, listed.TreeKey)
-                && (listed.Id is { } id ? value is PdfReference reference && reference.Id == id : value is not PdfReference))
-            {
-                return i;
-            }
-        }
-
-        return -1;
-    }
+    private static int Pair(List<(PdfString Key, PdfObject Value)> pairs, PdfAttachment listed) =>
+        pairs.FindIndex(pair => SameKey(pair.Key, listed.TreeKey)
+            && (listed.Id is { } id ? pair.Value is PdfReference reference && reference.Id == id : pair.Value is not PdfReference));
 
     /// <summary>
     /// Puts <paramref name="file"/> in place of every entry of <paramref name="array"/> that is <paramref name="listed"/>'s file

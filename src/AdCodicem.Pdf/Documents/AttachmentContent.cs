@@ -71,8 +71,10 @@ internal sealed class AttachmentContent : PdfStreamData
         var md5 = new Md5();
         var buffer = new byte[64 * 1024];
 
-        using (var target = Compressed ? new ZLibStream(encoded, CompressionLevel.Optimal, leaveOpen: true) : (Stream)encoded)
+        // The compressor is disposed to end its data; the bytes written as they are stay open for what follows.
+        using (var compressor = Compressed ? new ZLibStream(encoded, CompressionLevel.Optimal, leaveOpen: true) : null)
         {
+            var target = compressor ?? (Stream)encoded;
             int read;
 
             while ((read = source.Read(buffer)) > 0)
