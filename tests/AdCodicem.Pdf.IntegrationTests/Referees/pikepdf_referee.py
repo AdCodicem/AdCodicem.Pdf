@@ -20,12 +20,19 @@ output, read by PikepdfReferee.cs. Nothing here is the library's code: it is qpd
                        object and keys
     rewrite SRC DST    qpdf's own full rewrite of SRC into DST, objects renumbered and streams copied as stored: a writer
                        we did not write, whose output the isomorphism must accept where qpdf changes nothing
+    marked-content PATH
+                       every marked-content identifier of the pages' content streams and of the form XObjects they paint,
+                       followed to the element the parent tree names for it, and whether the structure tree, walked from
+                       its root, reaches it from that element, once
     attachments LIST   for each document LIST names, one path a line, the files it carries at every level, in the order
                        the library lists them: the /EmbeddedFiles name tree's, the catalog's /AF not in it, then page by
                        page its /AF, its FileAttachment annotations and their /AF; each with its key, file name, MIME
                        type, relationship, whether it is associated, and the SHA-256 of the bytes qpdf decodes
     fields PATH        each field qpdf lists, those with a widget, in its order: its fully qualified name, and its type
                        and value as it inherits them, the value in qpdf's JSON (version 2)
+    navigation PATH... for each document, where its bookmarks and links lead: every outline item depth first, with its
+                       title, depth and the page it opens; every link annotation of every page, with the page it opens or
+                       the URI it follows; each page's /Rotate; and the problems qpdf's --check finds in it
 """
 
 import hashlib
@@ -375,6 +382,115 @@ def differences(older_path, newer_path, password=""):
         return {"differing": sorted(differing), "freed": sorted(freed), "hidden": hidden, "warnings": warnings}
 
 
+def _parent_tree(root):
+    """The parent tree's entries, key to value, its kids walked once each."""
+    entries, pending, seen = {}, [root.get("/ParentTree")], set()
+    while pending:
+        node = pending.pop()
+        if is_null(node) or not isinstance(node, pikepdf.Dictionary):
+            continue
+        if node.is_indirect:
+            if node.objgen in seen:
+                continue
+            seen.add(node.objgen)
+        nums = node.get("/Nums")
+        if isinstance(nums, pikepdf.Array):
+            for i in range(0, len(nums) - 1, 2):
+                entries.setdefault(int(nums[i]), nums[i + 1])
+        kids = node.get("/Kids")
+        if isinstance(kids, pikepdf.Array):
+            pending.extend(kids)
+    return entries
+
+
+def _reached(root):
+    """Each (holder, MCID) the structure tree reaches, with the elements it is reached from, in a walk of its root.
+
+    A holder is a page, or the form XObject an MCR's /Stm names; an element is its object number and generation, or None
+    when it is written directly in its parent, which no parent tree can name.
+    """
+    reached, pending, seen = {}, [(root.get("/K"), None, None)], set()
+    while pending:
+        value, element, page = pending.pop()
+        if is_null(value):
+            continue
+        if isinstance(value, pikepdf.Array):
+            pending.extend((kid, element, page) for kid in reversed(list(value)))
+            continue
+        if value._type_code == pikepdf.ObjectType.integer:
+            if page is not None:
+                reached.setdefault((page, int(value)), []).append(element)
+            continue
+        if not isinstance(value, pikepdf.Dictionary):
+            continue
+        kind = value.get("/Type")
+        if kind == pikepdf.Name("/MCR"):
+            named = value.get("/Stm") if "/Stm" in value else value.get("/Pg")
+            holder = named.objgen if isinstance(named, pikepdf.Object) and named.is_indirect else page
+            if holder is not None and "/MCID" in value:
+                reached.setdefault((holder, int(value.MCID)), []).append(element)
+            continue
+        if kind == pikepdf.Name("/OBJR"):
+            continue
+        if value.is_indirect:
+            if value.objgen in seen:
+                continue
+            seen.add(value.objgen)
+        own = value.get("/Pg")
+        pending.append((value.get("/K"), value.objgen if value.is_indirect else None,
+                        own.objgen if isinstance(own, pikepdf.Dictionary) and own.is_indirect else page))
+    return reached
+
+
+def _marks(stream, resources, holder, visiting, found):
+    """The MCIDs a content stream marks, with their holder: a form XObject with /StructParents holds its own."""
+    for operands, operator in pikepdf.parse_content_stream(stream):
+        name = str(operator)
+        if name in ("BDC", "DP") and len(operands) == 2:
+            properties = operands[1]
+            if isinstance(properties, pikepdf.Name) and isinstance(resources, pikepdf.Dictionary):
+                properties = resources.get("/Properties", pikepdf.Dictionary()).get(properties)
+            if isinstance(properties, pikepdf.Dictionary) and "/MCID" in properties:
+                found.append((holder, int(properties.MCID)))
+        elif name == "Do" and isinstance(resources, pikepdf.Dictionary):
+            xobject = resources.get("/XObject", pikepdf.Dictionary()).get(operands[0])
+            if isinstance(xobject, pikepdf.Stream) and xobject.get("/Subtype") == pikepdf.Name("/Form") \
+                    and xobject.objgen not in visiting:
+                own = xobject.objgen if "/StructParents" in xobject else holder
+                _marks(xobject, xobject.get("/Resources", resources), own, visiting | {xobject.objgen}, found)
+
+
+def marked_content(path):
+    """Every MCID the content streams mark, followed to its element through the parent tree, then to the tree's walk."""
+    pdf, said = open_saying(path)
+    with pdf:
+        root = pdf.Root.get("/StructTreeRoot")
+        if not isinstance(root, pikepdf.Dictionary):
+            return {"marked": 0, "unnamed": [], "unreached": [], "twice": [], "warnings": said + pdf.get_warnings()}
+        tree = _parent_tree(root)
+        reached = _reached(root)
+        marked, unnamed, unreached, twice = 0, [], [], []
+        for page in pdf.pages:
+            found = []
+            _marks(page.obj, page.obj.get("/Resources"), page.obj.objgen, frozenset(), found)
+            for holder, mcid in found:
+                marked += 1
+                where = f"{holder[0]} {holder[1]} R, MCID {mcid}"
+                owner = page.obj if holder == page.obj.objgen else pdf.get_object(holder)
+                key = owner.get("/StructParents")
+                value = tree.get(int(key)) if key is not None else None
+                if not isinstance(value, pikepdf.Array) or mcid >= len(value) or is_null(value[mcid]):
+                    unnamed.append(where)
+                    continue
+                elements = reached.get((holder, mcid), [])
+                if len(elements) > 1:
+                    twice.append(where)
+                if value[mcid].objgen not in elements:
+                    unreached.append(where)
+        return {"marked": marked, "unnamed": unnamed, "unreached": unreached, "twice": twice,
+                "warnings": said + pdf.get_warnings()}
+
+
 def _text(value):
     """A text string as text, or None for a value that is none."""
     if is_null(value) or not isinstance(value, pikepdf.String):
@@ -492,6 +608,99 @@ def attachments(list_path):
     return {"documents": answers}
 
 
+def _named_destinations(pdf):
+    """The named destinations a document holds: name objects in the catalog's /Dests, strings in its name tree."""
+    names, strings = {}, {}
+    dests = pdf.Root.get("/Dests")
+    if isinstance(dests, pikepdf.Dictionary):
+        for key in dests.keys():
+            names[key] = dests[key]
+    tree = pdf.Root.get("/Names")
+    if isinstance(tree, pikepdf.Dictionary) and isinstance(tree.get("/Dests"), pikepdf.Dictionary):
+        for key, value in pikepdf.NameTree(tree.get("/Dests")).items():
+            strings.setdefault(key, value)
+    return names, strings
+
+
+def _page_of(destination, pages, names, strings):
+    """The page index a destination opens — explicit, named, or a dictionary's /D —, or None for none."""
+    for _ in range(4):
+        if is_null(destination):
+            return None
+        code = destination._type_code
+        if code == pikepdf.ObjectType.name_:
+            destination = names.get(str(destination))
+        elif code == pikepdf.ObjectType.string:
+            destination = strings.get(str(destination))
+        elif code == pikepdf.ObjectType.dictionary:
+            destination = destination.get("/D")
+        elif code == pikepdf.ObjectType.array:
+            if len(destination) == 0:
+                return None
+            target = destination[0]
+            if target._type_code == pikepdf.ObjectType.integer:
+                return int(target)
+            return pages.get(target.objgen) if target.is_indirect else None
+        else:
+            return None
+    return None
+
+
+def _go_to(action):
+    if isinstance(action, pikepdf.Dictionary) and action.get("/S") == pikepdf.Name.GoTo:
+        return action.get("/D")
+    return None
+
+
+def _navigation_of(path):
+    pdf, said = open_saying(path)
+    with pdf:
+        pages = {page.obj.objgen: index for index, page in enumerate(pdf.pages)}
+        names, strings = _named_destinations(pdf)
+        outline, visited, stack = [], set(), []
+        root = pdf.Root.get("/Outlines")
+        if isinstance(root, pikepdf.Dictionary) and not is_null(root.get("/First")):
+            stack.append((root.get("/First"), 0))
+        while stack:
+            item, depth = stack.pop()
+            if is_null(item) or not isinstance(item, pikepdf.Dictionary) or (item.is_indirect and item.objgen in visited):
+                continue
+            if item.is_indirect:
+                visited.add(item.objgen)
+            destination = item.get("/Dest")
+            if is_null(destination):
+                destination = _go_to(item.get("/A"))
+            outline.append({"title": _text(item.get("/Title")) or "", "depth": depth,
+                            "page": _page_of(destination, pages, names, strings)})
+            stack.append((item.get("/Next"), depth))
+            stack.append((item.get("/First"), depth + 1))
+        links, rotations = [], []
+        for page in pdf.pages:
+            rotate = _number(page.obj.get("/Rotate"))
+            rotations.append(int(rotate["value"]) if rotate else 0)
+            listed = []
+            annotations = page.obj.get("/Annots")
+            for annotation in annotations if isinstance(annotations, pikepdf.Array) else []:
+                if not isinstance(annotation, pikepdf.Dictionary) or annotation.get("/Subtype") != pikepdf.Name.Link:
+                    continue
+                action = annotation.get("/A")
+                if isinstance(action, pikepdf.Dictionary) and action.get("/S") == pikepdf.Name.URI:
+                    listed.append({"page": None, "uri": _text(action.get("/URI")) or ""})
+                    continue
+                destination = annotation.get("/Dest")
+                if is_null(destination):
+                    destination = _go_to(action)
+                listed.append({"page": _page_of(destination, pages, names, strings), "uri": None})
+            links.append(listed)
+        return {"outline": outline, "links": links, "rotations": rotations,
+                "problems": len(pdf.check_pdf_syntax()), "warnings": said + pdf.get_warnings()}
+
+
+def navigation(paths):
+    """Where each document's bookmarks and links lead, read by qpdf: what a merge must keep, shifted by its part's offset."""
+    return {"documents": [_navigation_of(path) for path in paths]}
+
+
 def main(arguments):
     command = arguments[0]
     if command == "isomorphic":
@@ -510,10 +719,14 @@ def main(arguments):
         answer = pages(arguments[1])
     elif command == "rewrite":
         answer = rewrite(arguments[1], arguments[2])
+    elif command == "marked-content":
+        answer = marked_content(arguments[1])
     elif command == "attachments":
         answer = attachments(arguments[1])
     elif command == "fields":
         answer = fields(arguments[1])
+    elif command == "navigation":
+        answer = navigation(arguments[1:])
     else:
         raise SystemExit(f"unknown command {command}")
     json.dump(answer, sys.stdout)

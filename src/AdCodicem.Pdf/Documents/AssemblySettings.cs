@@ -10,6 +10,21 @@ internal sealed record AssemblySettings
     /// <summary>Gets the settings every policy takes by default under.</summary>
     public static AssemblySettings Default { get; } = new();
 
+    /// <summary>Gets the page-label plan (<see cref="PageLabelsMerge"/>): each page's own label by default.</summary>
+    public PdfPageLabelPlan PageLabels { get; init; } = PdfPageLabelPlan.Keep;
+
+    /// <summary>
+    /// Gets the prefix of each part's labels under <see cref="PdfPageLabelPlan.PerPart"/>, by the part's place in the plan; a
+    /// part past the list has none.
+    /// </summary>
+    public IReadOnlyList<string> PageLabelPrefixes { get; init; } = [];
+
+    /// <summary>
+    /// Gets what becomes of the parts' logical structure (<see cref="StructureMerge"/>): by default, each tagged part's under a
+    /// <c>Part</c> element of the <c>Document</c> element.
+    /// </summary>
+    public PdfStructurePolicy Structure { get; init; }
+
     /// <summary>Gets what a merge does with form fields of two parts whose names collide: rename, by default.</summary>
     public PdfFieldCollisionPolicy FieldCollision { get; init; }
 

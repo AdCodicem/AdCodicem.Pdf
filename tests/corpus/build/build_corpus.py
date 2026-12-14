@@ -36,8 +36,12 @@ by git - and which the tests use when they are present.
     python3 build_corpus.py --forms            rebuild only the two fillings of the subscription form (M06), from
                                                the committed form, and record pikepdf's fields on every committed
                                                document: needs qpdf and requirements.txt
+    python3 build_corpus.py --links            rebuild only the exhibits list, whose links LibreOffice writes
+                                               relative, and its variant given a base URI (M06): needs LibreOffice,
+                                               qpdf and requirements.txt
 
-The referees are qpdf, whose `qpdf --check` is the verdict the integration tests hold every document to, and, from
+The referees are qpdf, whose `qpdf --check` is the verdict the integration tests hold every document to and whose
+`--json` gives each page's label (M06, record_page_labels), and, from
 M04, pyHanko, pinned in requirements.txt: its count of revisions and, for each signature, the revision it closes, its
 coverage and the modification level of what follows (referee_signatures). From M06, qpdf through pikepdf names the
 form fields (record_form_fields). No expectation comes from our own reader.
@@ -127,12 +131,16 @@ def build_with_chromium(source: Path, target: Path) -> None:
         ])
 
 
-def build_with_libreoffice(source: Path, target: Path, pdf_a: bool = False) -> None:
+def build_with_libreoffice(source: Path, target: Path, pdf_a: bool = False, relative_links: bool = False) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
-    convert_to = "pdf"
+    options = {}
     if pdf_a:
         # SelectPdfVersion 2 is PDF/A-2b in the LibreOffice export filter.
-        convert_to = 'pdf:writer_pdf_Export:{"SelectPdfVersion":{"type":"long","value":2}}'
+        options["SelectPdfVersion"] = {"type": "long", "value": 2}
+    if relative_links:
+        # Links are written as the source gives them, relative ones relative, rather than resolved against its place.
+        options["ExportLinksRelativeFsys"] = {"type": "boolean", "value": True}
+    convert_to = "pdf:writer_pdf_Export:" + json.dumps(options, separators=(",", ":")) if options else "pdf"
 
     with tempfile.TemporaryDirectory() as outdir:
         profile = Path(outdir) / "profile"
@@ -328,6 +336,17 @@ def derive_with_attachment(source: Path, target: Path, xml: bytes) -> None:
         pdf.attachments["factur-x.xml"] = pikepdf.AttachedFileSpec(
             pdf, xml, filename="factur-x.xml", mime_type="text/xml",
             description="Factur-X invoice data")
+        pdf.save(target)
+
+
+def derive_with_uri_base(source: Path, target: Path) -> None:
+    """Gives the document the base URI (`/URI /Base`) its relative URI actions are read against (ISO 32000-1, 12.6.4.7)."""
+    import pikepdf
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+
+    with pikepdf.open(source) as pdf:
+        pdf.Root.URI = pikepdf.Dictionary(Base=pikepdf.String(EXHIBITS_BASE))
         pdf.save(target)
 
 
@@ -1156,6 +1175,10 @@ def signed_then_update_size_wrong(source: Path, pki: dict) -> bytes:
 
 
 SIGNED_PREFIX = "documents/signed/"
+
+# Where the exhibits list's relative links lead once a base is given: a host reserved for examples (RFC 2606).
+EXHIBITS_BASE = "https://dossiers.example.org/2026-0417/bordereau/"
+EXHIBITS = ("documents/contract/libreoffice-exhibits-list-fr.pdf", "documents/contract/qpdf-exhibits-list-fr-uri-base.pdf")
 SIGNED = DOCUMENTS / "signed"
 TWIN = SIGNED / "pyhanko-contract-fr-signed.pdf"
 
@@ -1533,6 +1556,85 @@ def referee_check_succeeds(path: Path) -> bool:
     completed = subprocess.run(
         ["qpdf", "--check", str(path)], capture_output=True, text=True, timeout=120, check=False)
     return completed.returncode == 0
+
+
+# The digits of a roman numeral below a thousand, by place: units, tens, hundreds.
+ROMAN_PLACES = (
+    ("", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX"),
+    ("", "X", "XX", "XXX", "XL", "L", "LX", "LXX", "LXXX", "XC"),
+    ("", "C", "CC", "CCC", "CD", "D", "DC", "DCC", "DCCC", "CM"),
+)
+
+
+def roman(number: int) -> str:
+    """A roman numeral; past 3,999, `M` repeated, as pdf.js writes it."""
+    thousands, rest = divmod(number, 1000)
+    return "M" * thousands + ROMAN_PLACES[2][rest // 100] + ROMAN_PLACES[1][rest // 10 % 10] + ROMAN_PLACES[0][rest % 10]
+
+
+def letters(number: int) -> str:
+    """A to Z, then AA to ZZ, then AAA: the letter repeated, not counted in base 26 (ISO 32000-1, table 159)."""
+    count, index = divmod(number - 1, 26)
+    return chr(ord("A") + index) * (count + 1)
+
+
+def qpdf_text(value: str) -> str:
+    """
+    A text string as qpdf's JSON writes it: `u:` and the text, decoded from the encoding the file wrote it in. A string qpdf
+    writes as bytes (`b:`) is no text, and no expectation is guessed from it.
+    """
+    if not value.startswith("u:"):
+        raise ValueError(f"qpdf gives a page label prefix as bytes, not text: {value}")
+    return value[2:]
+
+
+def page_label(label: dict | None) -> str:
+    """
+    The label of a page from the dictionary qpdf's `--json` gives it: its range's prefix, then the page's number in the
+    range's style, `/St` holding the number qpdf has already counted to; no dictionary, or no style, gives no number.
+    """
+    if label is None:
+        return ""
+    prefix = qpdf_text(label["/P"]) if "/P" in label else ""
+    style = label.get("/S")
+    number = label.get("/St", 1)
+    if style == "/D":
+        return prefix + str(number)
+    if style in ("/R", "/r"):
+        numeral = roman(number)
+        return prefix + (numeral.lower() if style == "/r" else numeral)
+    if style in ("/A", "/a"):
+        letter = letters(number)
+        return prefix + (letter.lower() if style == "/a" else letter)
+    return prefix
+
+
+def referee_page_labels(path: Path, password: str | None) -> list[str] | None:
+    """
+    The label of each page, in page order, from `qpdf --json` (M06): none where the document has no `/PageLabels` tree, or
+    where qpdf cannot read the file at all.
+    """
+    command = ["qpdf", "--json", "--json-key=pages", "--json-key=pagelabels"]
+    if password:
+        command.append(f"--password={password}")
+    completed = subprocess.run(command + [str(path)], capture_output=True, text=True, timeout=300, check=False)
+    # 3 is qpdf's exit status for warnings: a damaged file it recovered still has pages to label.
+    if completed.returncode not in (0, 3):
+        return None
+    answer = json.loads(completed.stdout)
+    if not answer.get("pagelabels"):
+        return None
+    return [page_label(page.get("label")) for page in answer["pages"]]
+
+
+def record_page_labels(entry: dict, path: Path) -> None:
+    """Writes qpdf's labels into the entry's expectation, replacing what an earlier run wrote, or removing it."""
+    expect = entry.setdefault("expect", {})
+    labels = referee_page_labels(path, expect.get("password"))
+    if labels is None:
+        expect.pop("pageLabels", None)
+    else:
+        expect["pageLabels"] = labels
 
 
 # What pyHanko's revisions and signatures are called in the manifest, and why the library's differ where they do. The
@@ -1921,14 +2023,15 @@ def is_remote(entry: dict) -> bool:
 
 def refresh_verdicts(entries: list[dict]) -> None:
     """
-    Gives each document the referees' verdicts: qpdf's, recorded by the same command the integration tests run, and
-    pyHanko's revisions and signatures.
+    Gives each document the referees' verdicts: qpdf's, recorded by the same command the integration tests run, and its
+    page labels, and pyHanko's revisions and signatures.
     """
     for entry in entries:
         path = ROOT / entry["file"]
         if not path.exists():
             raise FileNotFoundError(f"{entry['file']} is in the manifest, but not in tests/corpus")
         entry.setdefault("expect", {})["refereeCheckSucceeds"] = referee_check_succeeds(path)
+        record_page_labels(entry, path)
         record_signatures(entry, path)
         record_form_fields(entry, path)
 
@@ -2031,6 +2134,7 @@ def make_entry(path: Path, table: bool = False, **fields) -> dict:
     expect = entry.get("expect")
     if isinstance(expect, dict) and "refereeCheckSucceeds" not in expect:
         expect["refereeCheckSucceeds"] = referee_check_succeeds(path)
+    record_page_labels(entry, path)
     record_signatures(entry, path)
     record_form_fields(entry, path)
     return entry
@@ -2048,6 +2152,45 @@ def refresh_signed() -> int:
     signed = build_signed_documents(contract, versions)
     write_manifest(versions, replace_entries(
         documents, signed, lambda entry: is_ours(entry) and entry["file"].startswith(SIGNED_PREFIX)))
+    return 0
+
+
+def build_link_documents(versions: dict[str, str]) -> list[dict]:
+    """
+    Writes the exhibits list, whose links LibreOffice writes relative, and its variant given a base URI, and returns
+    their manifest entries: M06's rule that resolves a part's relative links against its own base.
+    """
+    exhibits = ROOT / EXHIBITS[0]
+    build_with_libreoffice(SOURCES / "exhibits-fr.html", exhibits, relative_links=True)
+    based = ROOT / EXHIBITS[1]
+    derive_with_uri_base(exhibits, based)
+    text = ["Bordereau de communication", "Annexe financi\u00e8re"]
+    return [
+        make_entry(exhibits, title="Exhibits list whose links to the exhibits are relative URIs", useCase="contract",
+                   producer=versions.get("libreoffice", "libreoffice"), origin="generated",
+                   license="MIT (our own source)", table=True, features=["relative-uri-links"],
+                   expect={"pages": page_count(exhibits), "clean": True, "indexRebuilt": False,
+                           "requiredDiagnostics": [], "textContains": text}),
+        make_entry(based, title="The exhibits list given a base URI its relative links resolve against",
+                   useCase="contract", producer=versions["qpdf"], origin="derived",
+                   license="MIT (derived from our own document)",
+                   derivedFrom=derivation(exhibits, derive_with_uri_base), table=True,
+                   features=["relative-uri-links", "uri-base"],
+                   expect={"pages": page_count(based), "clean": True, "indexRebuilt": False,
+                           "requiredDiagnostics": [], "textContains": text}),
+    ]
+
+
+def refresh_links() -> int:
+    """
+    Rebuilds the exhibits list and its variant with a base URI alone (`--links`), and replaces their entries where the
+    manifest holds them: nothing else is rebuilt.
+    """
+    manifest = read_manifest()
+    versions = dict(manifest.get("producers", {}))
+    built = build_link_documents(versions)
+    write_manifest(versions, replace_entries(
+        manifest["documents"], built, lambda entry: is_ours(entry) and entry["file"] in EXHIBITS))
     return 0
 
 
@@ -2092,6 +2235,8 @@ def main() -> int:
         return refresh_remote()
     if "--forms" in sys.argv[1:]:
         return refresh_forms()
+    if "--links" in sys.argv[1:]:
+        return refresh_links()
 
     manifest = read_manifest()
     kept = [entry for entry in manifest["documents"] if not is_ours(entry)]
@@ -2248,6 +2393,7 @@ def main() -> int:
 
     entries.extend(build_signed_documents(contract, versions))
     entries.extend(build_damaged_documents(entries + kept, versions))
+    entries.extend(build_link_documents(versions))
 
     # Every other document comes last, untouched but for the referee's verdict: it cannot be regenerated,
     # only attributed.

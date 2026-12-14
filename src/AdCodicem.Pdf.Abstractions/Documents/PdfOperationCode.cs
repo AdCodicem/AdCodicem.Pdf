@@ -16,28 +16,38 @@ namespace AdCodicem.Pdf.Documents;
 public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
 {
     /// <summary>
-    /// A link annotation on a page that stays went to a page removed: the link means nothing, and is removed from its page's
-    /// <c>/Annots</c>. The entry names the page the link was on and the annotation.
+    /// A link annotation on a page that stays went to a page removed, or, on a page copied, to a page not copied, to an object
+    /// its page tree does not list, or to a named destination its document does not hold: the link means nothing, and is
+    /// removed from its page's <c>/Annots</c>. The entry names the page the link was on — in the document written, for a
+    /// copy — and the annotation. A copy reports a link its page's <c>/Annots</c> lists twice once, and a link of an
+    /// <c>/Annots</c> that pages share once, on the first page copied that holds it.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode LinkRemoved = Known(PdfOperationCodes.LinkRemoved);
 
     /// <summary>
-    /// An outline item went to a page removed: it keeps its title, its place and its children, and loses its destination
-    /// (<c>/Dest</c>, or a go-to <c>/A</c>). The entry names the item.
+    /// An outline item went to a page removed, or, in a copy, to a page not copied, to an object its page tree does not list
+    /// or to a named destination its document does not hold, and an item below it stays: it keeps its title, its place and
+    /// its children, and loses its destination (<c>/Dest</c>, or a go-to <c>/A</c>). The entry names the item. A copy removes
+    /// the item instead when no item below it stays (<see cref="OutlineItemDropped"/>).
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode OutlineDestinationRemoved = Known(PdfOperationCodes.OutlineDestinationRemoved);
 
     /// <summary>
     /// A named destination — a key of the catalog's <c>/Dests</c> or of the <c>/Dests</c> name tree — went to a page
-    /// removed: the key is removed, and a link or an item naming it then goes nowhere, as a viewer reads a name it lacks. The
-    /// message names the key.
+    /// removed, or, in a copy, to a page not copied or to an object its page tree does not list, or is no destination: the
+    /// key is removed, and a link or an item naming it then goes nowhere, as a viewer reads a name it lacks. The message
+    /// names the key.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode NamedDestinationRemoved = Known(PdfOperationCodes.NamedDestinationRemoved);
 
-    /// <summary>The document's open action went to a page removed: the catalog's <c>/OpenAction</c> is removed.</summary>
+    /// <summary>
+    /// The document's open action went to a page removed, or, in a copy, to a page not copied, to an object its page tree
+    /// does not list or to a named destination its document does not hold: the catalog's <c>/OpenAction</c> is removed, and
+    /// the document opens at its first page.
+    /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode OpenActionRemoved = Known(PdfOperationCodes.OpenActionRemoved);
 
@@ -81,9 +91,10 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// A key of a part's catalog that the pages copied do not carry: it is left out of the document written. Every key but
     /// <c>/Type</c> and <c>/Pages</c> — and every key of a <c>/Names</c> dictionary, named <c>/Names /JavaScript</c> — that
     /// the merge does not carry is named once for each part that has it, the part numbered from 0 in
-    /// <see cref="PdfOperationEntry.Part"/>; a later version carries more of them. A key of a part's interactive form that the
-    /// merge of forms does not know, past the first part's, is named so as well, as <c>/AcroForm /Key</c>, and so is a part's
-    /// <c>/AcroForm</c> that is no dictionary.
+    /// <see cref="PdfOperationEntry.Part"/>, but a later part's <c>/URI</c> whose base the merge applies to the part's
+    /// links, or which is the output's (<see cref="UriBaseResolved"/>); a later version carries more of them. A key of a
+    /// part's interactive form that the merge of forms does not know, past the first part's, is named so as well, as
+    /// <c>/AcroForm /Key</c>, and so is a part's <c>/AcroForm</c> that is no dictionary.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode CatalogEntryDropped = Known(PdfOperationCodes.CatalogEntryDropped);
@@ -103,6 +114,68 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode BlankPageWritten = Known(PdfOperationCodes.BlankPageWritten);
+
+    /// <summary>
+    /// A part has no logical structure in a document where another part has one: its content is outside the structure
+    /// written, which stays marked (<c>/MarkInfo /Marked true</c>) for the rest, and no claim that needs a tagged document —
+    /// PDF/UA, PDF/A level a — holds for the volume. One entry for each such part.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode UntaggedPart = Known(PdfOperationCodes.UntaggedPart);
+
+    /// <summary>
+    /// A part's logical structure was left out, as <see cref="PdfStructurePolicy.Drop"/> asks: its structure tree, its
+    /// <c>/MarkInfo</c>, and the keys its pages, annotations and XObjects held into the tree. One entry for each tagged part.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode StructureDropped = Known(PdfOperationCodes.StructureDropped);
+
+    /// <summary>
+    /// Structure elements of a part held content only on pages the part does not give: they are left out of the structure
+    /// written, as are the marked-content identifiers and the references to marked content or objects on those pages that
+    /// elements kept held. One entry for each part, counting both.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode StructurePruned = Known(PdfOperationCodes.StructurePruned);
+
+    /// <summary>
+    /// A part's structure tree listed, as an element's kid, an element met already — under another parent, or above
+    /// itself — or what is neither an element nor content, or gave an element, as its kids, an array that is an object of
+    /// its own another element lists already: each is left out, an element written once, under the parent that lists it
+    /// first as the walk goes down — each element's kids taken before any of them is entered —, an array's kids under the
+    /// element that names it first. An element all of whose kids are left out is kept as one with none. An element that held
+    /// an identifier (<c>/ID</c>) an earlier element of the part holds loses it, as an identifier names one element (ISO
+    /// 32000-1, 14.7.2). One entry for each part, counting both.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode StructureRepaired = Known(PdfOperationCodes.StructureRepaired);
+
+    /// <summary>
+    /// A structure type of a part means another thing in an earlier part — the role map maps it to another type, or the
+    /// earlier part uses it as it is —, or is a standard type the part's role map maps, which in a document of several parts
+    /// would change it for every part: it is renamed with the smallest suffix <c>_2</c>, <c>_3</c>… that names nothing
+    /// else, in the role map and in the part's elements' <c>/S</c>. The message names both.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode StructureTypeRenamed = Known(PdfOperationCodes.StructureTypeRenamed);
+
+    /// <summary>
+    /// An attribute class of a part means another thing in an earlier part: the part's class map gives it other attributes
+    /// than the earlier part's — compared as each part writes them, so that table headers one of them renamed or left out
+    /// make them differ —, or gives it attributes where the earlier part names it undefined, or the part names it undefined
+    /// where the earlier part's class map gives it attributes. It is renamed with the smallest free suffix <c>_2</c>,
+    /// <c>_3</c>…, in the class map and in the part's elements' <c>/C</c>. The message names both.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode StructureClassRenamed = Known(PdfOperationCodes.StructureClassRenamed);
+
+    /// <summary>
+    /// A structure element's identifier (<c>/ID</c>) was held already by an earlier part's element: it is renamed with the
+    /// smallest free suffix <c>_2</c>, <c>_3</c>…, in the ID tree and in the <c>/Headers</c> of the part's table cells. One
+    /// entry for each identifier; the message names both, a longer one than 64 characters by its first 48 and its last 16.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode StructureIdRenamed = Known(PdfOperationCodes.StructureIdRenamed);
 
     /// <summary>
     /// A field of a later part had a fully qualified name that collides with one of an earlier part — equal, or one the other
@@ -245,6 +318,60 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode PortfolioCoverOnly = Known(PdfOperationCodes.PortfolioCoverOnly);
+
+    /// <summary>
+    /// A named destination of a part collides with one a part before it gave the merged name tree — or, in one part, a name
+    /// of the catalog's <c>/Dests</c> with a string of the <c>/Dests</c> name tree —: it is written under the key with the
+    /// smallest suffix <c>~2</c>, <c>~3</c>… that collides with nothing, and every link, action and outline item of its part
+    /// naming it names the new key. The base keeps its keys. The message names the key and the key it is written under.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode DestinationRenamed = Known(PdfOperationCodes.DestinationRenamed);
+
+    /// <summary>
+    /// In a copy, an outline item went to a page not copied, to an object its page tree does not list or to a named
+    /// destination its document does not hold, or led to no page of its own, and no item below it stays: it is left out of
+    /// the outline. The entry names the item. An item that is no dictionary is left out with every item it leads to, in an
+    /// entry naming the object; so is one written inside another rather than as an object of its own, which ISO 32000-1 does
+    /// not allow, in an entry that names none. A reference to an object the file lacks, or whose chain of references is
+    /// cut, reads as null: it ends its list, with no entry.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode OutlineItemDropped = Known(PdfOperationCodes.OutlineItemDropped);
+
+    /// <summary>
+    /// In a copy, go-to actions other than a link's and an outline item's — a widget's, an additional action, the next
+    /// action of a chain —, or links reached elsewhere than a page's <c>/Annots</c>, named a destination the document written
+    /// does not hold: a named destination left out or its document lacks, a page by an index not copied or past its last
+    /// page, or an object its page tree does not list. Their destination is written as null, so that a name cannot land on another part's
+    /// destination; each goes nowhere. One entry for each part, counting them. A destination naming a page object not copied
+    /// keeps its place, the page written as nothing (<see cref="PageReferenceDropped"/>).
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode ActionDestinationRemoved = Known(PdfOperationCodes.ActionDestinationRemoved);
+
+    /// <summary>
+    /// A part other than the base gave a base URI (<c>/URI /Base</c>), which the output does not keep: each of its URI
+    /// actions whose URI is relative — not empty, not text that begins with a byte order mark, and with no scheme — was
+    /// made absolute against it as RFC 3986 resolves a reference (5.2), the paths' dot segments removed and nothing else
+    /// changed, so that a viewer reads it as it read the reference against the base. One entry for each part that had
+    /// some, counting them. A part's resolutions, each counted at the most it may write — the base's length, the
+    /// reference's and two —, take no more than one object may (<see cref="PdfReaderLimits.MaxObjectLength"/>): from the
+    /// first that would pass it, the part's relative URI actions, in the order the copy reaches them, are carried as written,
+    /// the entry says so, and the guard is reported on the part's document. A part whose base is the output's is not
+    /// reported: its links read as they did.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode UriBaseResolved = Known(PdfOperationCodes.UriBaseResolved);
+
+    /// <summary>
+    /// A part other than the base gave no base URI of its own that resolves a reference, while the output keeps the base's
+    /// (<c>/URI /Base</c>, a string, one that resolves a reference or not): its relative URI actions, as
+    /// <see cref="UriBaseResolved"/> names them, carried as written, read against the base's base URI now, and no longer
+    /// against the part's own location. One entry for each part that had some, counting them.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode UriBaseChanged = Known(PdfOperationCodes.UriBaseChanged);
 
     /// <summary>Accepts segments separated by periods, each lowercase letters and digits joined by single hyphens.</summary>
     /// <param name="value">The code as written.</param>

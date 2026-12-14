@@ -1,6 +1,6 @@
 ---
 title: Edit pages
-description: Turn, remove, reorder and insert pages of a document, save the edits as a full rewrite or an incremental update, extract pages into a new document, and read what each took with it.
+description: Turn, remove, reorder and insert pages of a document, read their labels, save the edits as a full rewrite or an incremental update, extract pages into a new document, and read what each took with it.
 ---
 
 # Edit pages
@@ -75,6 +75,29 @@ A full rewrite after a page was moved, removed or added writes a fresh balanced 
 rotation and resources it inherited; an incremental update writes only the nodes and pages the edits changed. A rotation
 alone leaves the tree as it is.
 
+## Read the page labels
+
+A page's label is the number a viewer shows for it — `iv`, `A-3`, `Cover` — as the document's `/PageLabels` tree gives it.
+`Labels` reads the ranges once, and `GetLabel` gives a page's:
+
+```csharp
+var labels = document.Pages.Labels;
+
+for (var index = 0; index < document.Pages.Count; index++)
+{
+    Console.WriteLine($"page {index + 1}: {labels.GetLabel((PdfPageIndex)index)}");
+}
+```
+
+A document without a tree labels its pages `1`, `2`, `3`, and `Ranges` is empty. A page before the tree's first range has an
+empty label, as viewers show it.
+
+Every edit keeps each page's label with it: a page removed takes its label away, a page moved keeps its own, and a blank page
+inserted continues the label of the page before it, or has none when it comes first. The save writes the fewest ranges that
+give those labels. A document without labels is given none, and a tree that labels no page left is removed. What the
+reader does with a tree that is not what ISO 32000 describes is in [the property's reference](../reference/api/AdCodicem.Pdf.Documents.IPdfPageCollection.md#AdCodicem_Pdf_Documents_IPdfPageCollection_Labels),
+and the bound on a label's length is `MaxPageLabelLength` ([Reader limits](../reference/reader-limits.md)).
+
 ## Keep the file's signatures
 
 On a signed document, save the edits as an incremental update, which leaves the signed revisions as they are:
@@ -97,15 +120,18 @@ using var output = File.Create("chapter-2.pdf");
 var result = document.Pages.Extract(output, [(PdfPageIndex)4, (PdfPageIndex)5, (PdfPageIndex)6]);
 ```
 
-Each page keeps what it inherited, and everything it leads to — content, fonts, images — is copied with its streams as they
-are encoded; a resource two pages share in equal copies is written once. The new document carries the pages, the
+Each page keeps what it inherited, and everything it leads to — content, fonts, images — is copied with its streams as
+they are encoded; a resource two pages share in equal copies is written once. Each page keeps its label, and the new
+document is given labels only where the document had some. The new document carries the pages, their labels, the
 document information and the metadata, with the layers, output intents, viewer preferences and articles of the catalog —
-an article keeps the beads on the pages extracted —, its name trees but the destinations and the attachments — the
-document's scripts among them, carried as written, never run, and reported —, and the interactive form: the fields with a
-widget on a page extracted and those with no widget at all. A PDF/A or PDF/UA claim the copy no longer meets, such as level
-`a` on a document whose structure is not carried, is taken out of the metadata. The outline, the destinations, the
-attachments and the structure are left out yet. Each of these, and each widget or field left out, is named in `result.Report` ([Assembly report codes](../reference/assembly-report-codes.md)),
-and a link to a page not extracted goes nowhere.
+an article keeps the beads on the pages extracted —, the attachments, the logical structure — pruned of the elements
+whose content lies on pages not extracted —, its name trees — the document's scripts among them, carried as written,
+never run, and reported —, the interactive form — the fields with a widget on a page extracted and those with no widget
+at all —, and what leads to the pages: the outline items, named destinations and links whose page it copied, each
+opening that page in the new document, and the open action. An item that led to a page not extracted stays, without a
+destination, only while an item below it stays; a link to such a page goes. A PDF/A or PDF/UA claim the copy no longer
+meets is taken out of the metadata, and a key of the catalog no merge carries yet is left out. Everything left out, each
+widget and field among it, is named in `result.Report` ([Assembly report codes](../reference/assembly-report-codes.md)).
 
 Pages extracted from a signed document are new bytes, which no signature covers: each signature field is carried without
 its signature, and named in the report. A certified document's pages are not extracted unless `AllowInvalidatingSignatures`

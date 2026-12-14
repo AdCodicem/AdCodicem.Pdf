@@ -17,4 +17,14 @@ namespace AdCodicem.Pdf.Documents;
 /// <param name="Pages">The pages of the document the part gives, counted from 0, in the order they are written.</param>
 /// <param name="FirstPage">The page of the output the part's first page is written as, counted from 0.</param>
 /// <param name="Title">The part's title, which groups what it gives under one heading — its layers, its bookmarks —; null where the caller gave none.</param>
-internal readonly record struct CatalogSource(int Index, int? Reported, bool IsBase, PdfDocument Document, PdfDictionary Catalog, int[] Pages, int FirstPage, string? Title = null);
+/// <param name="Outline">Where the part's outline goes.</param>
+internal readonly record struct CatalogSource(
+    int Index,
+    int? Reported,
+    bool IsBase,
+    PdfDocument Document,
+    PdfDictionary Catalog,
+    int[] Pages,
+    int FirstPage,
+    string? Title = null,
+    OutlinePlacement Outline = OutlinePlacement.Keep);

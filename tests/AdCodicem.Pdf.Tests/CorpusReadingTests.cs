@@ -650,6 +650,7 @@ public class CorpusReadingTests
             Raises(raised.MaxNestingDepth, limits.MaxNestingDepth, PdfReaderLimits.Default.MaxNestingDepth, file);
             Raises(raised.MaxNestedLoads, limits.MaxNestedLoads, PdfReaderLimits.Default.MaxNestedLoads, file);
             Raises(raised.MaxSignatureClassifications, limits.MaxSignatureClassifications, PdfReaderLimits.Default.MaxSignatureClassifications, file);
+            Raises(raised.MaxPageLabelLength, limits.MaxPageLabelLength, PdfReaderLimits.Default.MaxPageLabelLength, file);
             limits.Should().NotBe(PdfReaderLimits.Default, $"{file}: readerLimits raises at least one limit");
         }
 
@@ -724,6 +725,7 @@ public class CorpusReadingTests
             MaxNestedLoads = raised.MaxNestedLoads ?? limits.MaxNestedLoads,
             MaxContentCheckLength = raised.MaxContentCheckLength ?? limits.MaxContentCheckLength,
             MaxSignatureClassifications = raised.MaxSignatureClassifications ?? limits.MaxSignatureClassifications,
+            MaxPageLabelLength = raised.MaxPageLabelLength ?? limits.MaxPageLabelLength,
         };
     }
 
@@ -743,7 +745,8 @@ public class CorpusReadingTests
             || (raised.MaxObjectStreamDecodePasses != defaults.MaxObjectStreamDecodePasses && message.Contains("PdfReaderLimits.MaxObjectStreamDecodePasses", StringComparison.Ordinal))
             || (raised.MaxNestingDepth != defaults.MaxNestingDepth && message.Contains("PdfReaderLimits.MaxNestingDepth", StringComparison.Ordinal))
             || (raised.MaxNestedLoads != defaults.MaxNestedLoads && message.Contains("PdfReaderLimits.MaxNestedLoads", StringComparison.Ordinal))
-            || (raised.MaxSignatureClassifications != defaults.MaxSignatureClassifications && message.Contains("PdfReaderLimits.MaxSignatureClassifications", StringComparison.Ordinal));
+            || (raised.MaxSignatureClassifications != defaults.MaxSignatureClassifications && message.Contains("PdfReaderLimits.MaxSignatureClassifications", StringComparison.Ordinal))
+            || (raised.MaxPageLabelLength != defaults.MaxPageLabelLength && message.Contains("PdfReaderLimits.MaxPageLabelLength", StringComparison.Ordinal));
     }
 
     /// <summary>

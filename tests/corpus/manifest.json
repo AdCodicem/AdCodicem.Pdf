@@ -1852,6 +1852,61 @@
       }
     },
     {
+      "file": "documents/contract/libreoffice-exhibits-list-fr.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "Exhibits list whose links to the exhibits are relative URIs",
+      "useCase": "contract",
+      "producer": "LibreOffice 24.2.7.2 420(Build:2)",
+      "origin": "generated",
+      "license": "MIT (our own source)",
+      "features": [
+        "xref-table",
+        "relative-uri-links"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "textContains": [
+          "Bordereau de communication",
+          "Annexe financière"
+        ],
+        "refereeCheckSucceeds": true,
+        "revisions": 1
+      }
+    },
+    {
+      "file": "documents/contract/qpdf-exhibits-list-fr-uri-base.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "The exhibits list given a base URI its relative links resolve against",
+      "useCase": "contract",
+      "producer": "qpdf 12.3.2 via pikepdf 10.13.0.post1",
+      "origin": "derived",
+      "license": "MIT (derived from our own document)",
+      "derivedFrom": {
+        "file": "documents/contract/libreoffice-exhibits-list-fr.pdf",
+        "transformation": "derive_with_uri_base"
+      },
+      "features": [
+        "xref-table",
+        "relative-uri-links",
+        "uri-base"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "textContains": [
+          "Bordereau de communication",
+          "Annexe financière"
+        ],
+        "refereeCheckSucceeds": true,
+        "revisions": 1
+      }
+    },
+    {
       "file": "vendor/verapdf/pdfa1b-annotations-pass.pdf",
       "title": "veraPDF test suite: 6.5.3 Annotation dictionaries, valid PDF/A-1b",
       "useCase": "archival",
@@ -2975,6 +3030,9 @@
         "findings": [
           "font.not-embedded"
         ],
+        "pageLabels": [
+          "1"
+        ],
         "revisions": 2,
         "revisionsDisagreement": {
           "revisions": 1,
@@ -3446,6 +3504,11 @@
         "claimsConformance": "PDF/A-1a",
         "conformanceValid": false,
         "refereeCheckSucceeds": false,
+        "pageLabels": [
+          "1",
+          "2",
+          "3"
+        ],
         "revisions": 2,
         "revisionsDisagreement": {
           "revisions": 1,
@@ -3611,6 +3674,10 @@
         "encrypted": true,
         "password": "",
         "refereeCheckSucceeds": false,
+        "pageLabels": [
+          "1",
+          "2"
+        ],
         "revisions": 2,
         "revisionsDisagreement": {
           "revisions": 1,
@@ -3994,6 +4061,10 @@
           "DE12500105170648489890"
         ],
         "refereeCheckSucceeds": true,
+        "pageLabels": [
+          "1",
+          "2"
+        ],
         "revisions": 1
       }
     },
@@ -4033,6 +4104,10 @@
         "claimsConformance": "PDF/A-3b",
         "conformanceValid": true,
         "refereeCheckSucceeds": true,
+        "pageLabels": [
+          "1",
+          "2"
+        ],
         "revisions": 1
       }
     },
@@ -4302,6 +4377,9 @@
           "L'ATELIER DE LAURE"
         ],
         "refereeCheckSucceeds": true,
+        "pageLabels": [
+          "1"
+        ],
         "revisions": 2,
         "signatures": [
           {
@@ -4418,6 +4496,9 @@
         "claimsConformance": "PDF/A-1b",
         "conformanceValid": true,
         "refereeCheckSucceeds": true,
+        "pageLabels": [
+          "1"
+        ],
         "revisions": 1
       }
     },
@@ -4465,6 +4546,9 @@
         "refereeCheckSucceeds": false,
         "findings": [
           "font.not-embedded"
+        ],
+        "pageLabels": [
+          "1"
         ],
         "revisions": 2,
         "revisionsDisagreement": {
@@ -4824,6 +4908,9 @@
           "Heading Level 2"
         ],
         "refereeCheckSucceeds": true,
+        "pageLabels": [
+          "∰i"
+        ],
         "revisions": 1
       }
     },
@@ -5380,6 +5467,11 @@
         "refereeCheckSucceeds": false,
         "findings": [
           "font.not-embedded"
+        ],
+        "pageLabels": [
+          "1",
+          "2",
+          "3"
         ],
         "revisions": 2,
         "revisionsDisagreement": {
@@ -6407,6 +6499,48 @@
           "directive (UE) 2015/2366"
         ],
         "refereeCheckSucceeds": true,
+        "pageLabels": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15",
+          "16",
+          "17",
+          "18",
+          "19",
+          "20",
+          "21",
+          "22",
+          "23",
+          "24",
+          "25",
+          "26",
+          "27",
+          "28",
+          "29",
+          "30",
+          "31",
+          "32",
+          "33",
+          "34",
+          "35",
+          "36",
+          "37",
+          "38",
+          "39",
+          "40"
+        ],
         "revisions": 5,
         "signatures": [
           {
@@ -6795,6 +6929,12 @@
           "LISTS OF ACCEPTABLE DOCUMENTS"
         ],
         "refereeCheckSucceeds": true,
+        "pageLabels": [
+          "1",
+          "2",
+          "3",
+          "4"
+        ],
         "revisions": 1,
         "formFields": [
           "First Name 2",
@@ -13256,6 +13396,37 @@
           "may be cited as the"
         ],
         "refereeCheckSucceeds": false,
+        "pageLabels": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15",
+          "16",
+          "17",
+          "18",
+          "19",
+          "20",
+          "21",
+          "22",
+          "23",
+          "24",
+          "25",
+          "26",
+          "27",
+          "28",
+          "29"
+        ],
         "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location",
         "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location"
       }
@@ -13429,6 +13600,16 @@
         "findings": [
           "font.not-embedded"
         ],
+        "pageLabels": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8"
+        ],
         "revisions": 4
       }
     },
@@ -13465,6 +13646,9 @@
         "refereeCheckSucceeds": false,
         "findings": [
           "font.not-embedded"
+        ],
+        "pageLabels": [
+          "1"
         ],
         "revisions": 2,
         "revisionsDisagreement": {
@@ -13567,6 +13751,64 @@
         "refereeCheckSucceeds": false,
         "findings": [
           "font.not-embedded"
+        ],
+        "pageLabels": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15",
+          "16",
+          "17",
+          "18",
+          "19",
+          "20",
+          "21",
+          "22",
+          "23",
+          "24",
+          "25",
+          "26",
+          "27",
+          "28",
+          "29",
+          "30",
+          "31",
+          "32",
+          "33",
+          "34",
+          "35",
+          "36",
+          "37",
+          "38",
+          "39",
+          "40",
+          "41",
+          "42",
+          "43",
+          "44",
+          "45",
+          "46",
+          "47",
+          "48",
+          "49",
+          "50",
+          "51",
+          "52",
+          "53",
+          "54",
+          "55",
+          "56"
         ],
         "revisions": 2,
         "revisionsDisagreement": {
@@ -14569,6 +14811,61 @@
         "findings": [
           "font.not-embedded"
         ],
+        "pageLabels": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15",
+          "16",
+          "17",
+          "18",
+          "19",
+          "20",
+          "21",
+          "22",
+          "23",
+          "24",
+          "25",
+          "26",
+          "27",
+          "28",
+          "29",
+          "30",
+          "31",
+          "32",
+          "33",
+          "34",
+          "35",
+          "36",
+          "37",
+          "38",
+          "39",
+          "40",
+          "41",
+          "42",
+          "43",
+          "44",
+          "45",
+          "46",
+          "47",
+          "48",
+          "49",
+          "50",
+          "51",
+          "52",
+          "53"
+        ],
         "revisions": 5,
         "revisionsDisagreement": {
           "revisions": 4,
@@ -14619,6 +14916,9 @@
         "findings": [
           "font.not-embedded"
         ],
+        "pageLabels": [
+          "1"
+        ],
         "revisions": 8,
         "revisionsDisagreement": {
           "revisions": 7,
@@ -14668,6 +14968,9 @@
         "refereeCheckSucceeds": true,
         "findings": [
           "font.not-embedded"
+        ],
+        "pageLabels": [
+          "1"
         ],
         "revisions": 8,
         "revisionsDisagreement": {
@@ -14784,6 +15087,57 @@
           "implement to provide users access to electronic"
         ],
         "refereeCheckSucceeds": false,
+        "pageLabels": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15",
+          "16",
+          "17",
+          "18",
+          "19",
+          "20",
+          "21",
+          "22",
+          "23",
+          "24",
+          "25",
+          "26",
+          "27",
+          "28",
+          "29",
+          "30",
+          "31",
+          "32",
+          "33",
+          "34",
+          "35",
+          "36",
+          "37",
+          "38",
+          "39",
+          "40",
+          "41",
+          "42",
+          "43",
+          "44",
+          "45",
+          "46",
+          "47",
+          "48",
+          "49"
+        ],
         "revisions": 2,
         "revisionsDisagreement": {
           "revisions": 1,
@@ -14839,6 +15193,10 @@
         "refereeCheckSucceeds": true,
         "findings": [
           "font.not-embedded"
+        ],
+        "pageLabels": [
+          "1",
+          "2"
         ],
         "revisions": 6,
         "revisionsDisagreement": {
@@ -14899,6 +15257,19 @@
         "findings": [
           "font.not-embedded"
         ],
+        "pageLabels": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11"
+        ],
         "revisions": 16,
         "revisionsDisagreement": {
           "revisions": 15,
@@ -14953,6 +15324,9 @@
           "only contains some text"
         ],
         "refereeCheckSucceeds": false,
+        "pageLabels": [
+          "1"
+        ],
         "revisions": 2,
         "revisionsDisagreement": {
           "revisions": 1,
@@ -15007,6 +15381,9 @@
           "only contains some text"
         ],
         "refereeCheckSucceeds": false,
+        "pageLabels": [
+          "1"
+        ],
         "revisions": 2,
         "revisionsDisagreement": {
           "revisions": 1,
@@ -15061,6 +15438,9 @@
           "only contains some text"
         ],
         "refereeCheckSucceeds": false,
+        "pageLabels": [
+          "1"
+        ],
         "revisions": 2,
         "revisionsDisagreement": {
           "revisions": 1,
@@ -15152,6 +15532,9 @@
           "KSBASE.WQ2"
         ],
         "refereeCheckSucceeds": true,
+        "pageLabels": [
+          "1"
+        ],
         "revisions": 1
       }
     },
@@ -15197,6 +15580,9 @@
           "the extent possible under law"
         ],
         "refereeCheckSucceeds": true,
+        "pageLabels": [
+          "1"
+        ],
         "revisions": 3,
         "revisionsDisagreement": {
           "revisions": 2,
@@ -15244,6 +15630,9 @@
           "link to another document"
         ],
         "refereeCheckSucceeds": false,
+        "pageLabels": [
+          "1"
+        ],
         "revisions": 2,
         "revisionsDisagreement": {
           "revisions": 1,
@@ -15290,6 +15679,9 @@
           "only contains some text"
         ],
         "refereeCheckSucceeds": false,
+        "pageLabels": [
+          "1"
+        ],
         "revisions": 2,
         "revisionsDisagreement": {
           "revisions": 1,
@@ -15336,6 +15728,9 @@
           "only contains some text"
         ],
         "refereeCheckSucceeds": false,
+        "pageLabels": [
+          "1"
+        ],
         "revisions": 2,
         "revisionsDisagreement": {
           "revisions": 1,
@@ -15390,6 +15785,9 @@
         ],
         "claimsConformance": "PDF/A-1b",
         "refereeCheckSucceeds": false,
+        "pageLabels": [
+          "1"
+        ],
         "revisions": 1,
         "signaturesNotListed": "pyHanko cannot read the catalog: PdfReadError: Expected object ID (15 0) does not match actual (5 0)."
       }
@@ -15475,6 +15873,94 @@
           "stream.data-lost",
           "stream.data-malformed",
           "font.not-embedded"
+        ],
+        "pageLabels": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "viii",
+          "ix",
+          "x",
+          "xi",
+          "xii",
+          "xiii",
+          "xiv",
+          "xv",
+          "xvi",
+          "xvii",
+          "xviii",
+          "xix",
+          "xx",
+          "xxi",
+          "xxii",
+          "xxiii",
+          "xxiv",
+          "xxv",
+          "xxvi",
+          "xxvii",
+          "xxviii",
+          "xxix",
+          "xxx",
+          "xxxi",
+          "xxxii",
+          "xxxiii",
+          "xxxiv",
+          "xxxv",
+          "xxxvi",
+          "xxxvii",
+          "xxxviii",
+          "xxxix",
+          "xl",
+          "xli",
+          "xlii",
+          "xliii",
+          "xliv",
+          "xlv",
+          "xlvi",
+          "xlvii",
+          "xlviii",
+          "xlix",
+          "l",
+          "li",
+          "lii",
+          "liii",
+          "liv",
+          "lv",
+          "lvi",
+          "lvii",
+          "lviii",
+          "lix",
+          "lx",
+          "lxi",
+          "lxii",
+          "lxiii",
+          "lxiv",
+          "lxv",
+          "lxvi",
+          "lxvii",
+          "lxviii",
+          "lxix",
+          "lxx",
+          "lxxi",
+          "lxxii",
+          "lxxiii",
+          "lxxiv",
+          "lxxv",
+          "lxxvi",
+          "lxxvii",
+          "lxxviii",
+          "lxxix",
+          "lxxx",
+          "lxxxi",
+          "lxxxii",
+          "lxxxiii",
+          "lxxxiv",
+          "lxxxv",
+          "78"
         ],
         "revisions": 2,
         "revisionsDisagreement": {

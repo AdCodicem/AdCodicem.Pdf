@@ -53,6 +53,33 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     every part analyzed before a page is copied, readied and collected around the copy of its pages, the catalog written
     last —, and `PdfObjectCopier.Carry` gives a part's value as the output holds it. A key no merge carries is dropped
     and reported, a `/Names` dictionary key by key.
+  - **Slice 4** ([#883]) is done in its pull request: a copy or a merge of pages carries what leads into them
+    (`DestinationsMerge`). Each part's explicit destinations land through its page map, an index made the page it named;
+    the named destinations of every part's `/Dests` and `/Names /Dests` become one string name tree (`NameTreeWriter`),
+    the base keeping its keys and a later colliding one taking the smallest free `~n` (`NameKeys`), every link, go-to
+    action and outline item of its part following (`assembly.destination-renamed`). A name the document written does
+    not hold is never left to resolve elsewhere: a link goes (`assembly.link-removed`), an outline item loses its
+    destination while an item below it stays and goes otherwise (`assembly.outline-item-dropped`), any other go-to's
+    `/D` is written null (`assembly.action-destination-removed`). Outlines are placed `Keep`, `Nest` (under the part's
+    title) or `Drop`, walked from `/First` and `/Next` once with a visited set, `/Count` worked out again with its sign;
+    the base's `/OpenAction` is remapped. The internal `ICopyRewriter` lets a merge rewrite what a part's copier writes;
+    what many values share is looked up once and written once, through chains of references too. A structure
+    destination (`/SD`) and an item's element (`/SE`) stay where slice 9's merge writes their element, and go otherwise.
+    `GoToR` waits for M07, the public rename map for slice 11's plan. The three acceptance volumes
+    (`CorpusAssemblyTests`) keep every bookmark and link on its page shifted by its part's offset — 22, 0 and 180
+    bookmarks, 35, 24 and 80 internal links, 23 and 69 URI links, the course's quarter turns —, and the sixteen
+    colliding names of the report's three copies are renamed; pikepdf, which runs qpdf's check, and pdf.js resolve them
+    the same way (`DestinationRefereeTests`, `DestinationPdfJsRefereeTests` through the shared referee's `navigation`
+    command; checked locally with pikepdf 10.18 and pdfjs-dist 6.5.438).
+  - **Slice 5** ([#884]) is done in its pull request ([#922]): `PdfDocument.Pages.Labels` reads `/PageLabels` into
+    `PdfPageLabels` — ranges of `PdfPageLabelRange`, a style, a prefix, a start —, its keys bounded by the page count
+    and its strings by the new guard `MaxPageLabelLength` (4,096, `limit.page-label`). An edit keeps each page's label
+    with it, an inserted page continuing the label before it. `PageLabelsMerge`, in the table, labels a
+    merged document by `PdfPageLabelPlan`: `Keep` each part's own labels (none written when no part has any),
+    `Continuous`, `PerPart` with a prefix a part, or `Explicit` ranges checked against the pages at analysis. The
+    manifest records qpdf's labels (`expect.pageLabels`) for the 32 committed documents that carry some; the reader
+    agrees on each, edited or not, and qpdf and pdf.js label the merged sets as each plan asks (`PageLabelRefereeTests`,
+    `PageLabelPdfJsRefereeTests`). Its debt is [#935].
   - **Slice 6, forms** ([#885]) is done in its pull request: `AcroFormMerge` carries each part's form — the fields with
     a widget on a page copied, the rest pruned and reported —, renames a later part's colliding field to the smallest
     free `_n` (nest, join and refuse internal until slice 11), unites `/DR` and rewrites `/DA` where a font is renamed,
@@ -61,7 +88,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     both values. Debt: the `Join` path before slice 11 ([#929]), `/DR` nested direct to the parser's depth ([#930]);
     found beside it, a shared `/Annots` walked per page in page removal ([#936]), a large page tree node parsed again
     for each page that inherits from it ([#937]).
-  - **Slice 7, the rest of the catalog** ([#886]), in progress. Merged into the table: layers (groups unioned and never
+  - **Slice 7, the rest of the catalog** ([#886]), done. Merged into the table: layers (groups unioned and never
     shared, `/D`'s `ON`, `OFF` and `Locked` unioned with `/BaseState /OFF` turned into `OFF`, each part's `/Order` under
     its title, `/RBGroups`, `/AS` by event and category, `/Configs`), output intents (one per subtype, profiles compared
     on their decoded bytes, `assembly.output-intent-conflict`), `/Extensions` (highest level per prefix), `/Perms` (usage
@@ -79,9 +106,14 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     (`assembly.name-renamed`), scripts carried, never run, and reported (`assembly.active-content-carried`); `/IDS` and
     `/URLS` unioned. Then typed viewer preferences: `PdfViewerPreferences` and the open value objects `PdfPageMode`,
     `PdfPageLayout`, `PdfReadingDirection`, `PdfPrintScaling`, `PdfDuplex`, read through `IPdfDocument`, set over the
-    base's by `AssemblySettings`. Left for the slice: `/URI` (through slice 4's copy rewriters). Its debt:
+    base's by `AssemblySettings`. Last, `/URI`, through slice 4's copy rewriters: the base's kept; a later part's relative
+    URI actions made absolute against its own base (RFC 3986, `assembly.uri-base-resolved`), within `MaxObjectLength`
+    (`limit.object`), or, with no base of its own under the base's, reported (`assembly.uri-base-changed`); the exhibits
+    list LibreOffice writes with relative links, and its variant given a base, join the corpus. Every key the table names
+    now has its merge but `/Version`, which the writer sets, and `ContainerWalk` walks a copied value's containers once
+    each for both rewriters. Its debt:
     [#934] (a walk cut during a catalog merge's own reads), [#945] (a name tree's faults unreported).
-  - **Slice 8** ([#887]) done, in its pull request: `IPdfDocument.Attachments` lists, reads, adds, replaces and removes
+  - **Slice 8** ([#887]) merged ([#943]): `IPdfDocument.Attachments` lists, reads, adds, replaces and removes
     the files a document carries at its three levels — the `/EmbeddedFiles` tree and catalog `/AF`, a page's `/AF` and
     `FileAttachment` annotations, an annotation's `/AF` —, a file's bytes read from the caller's `Func<Stream>` only as a
     save writes them, its `/Size` and `/CheckSum` from a managed MD5 (RFC 1321; browser WebAssembly has none), and read
@@ -93,6 +125,25 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     on 174 documents, pikepdf). `NameTreeReader` and `NameTreeWriter` ([#918]) are shared with slices 4 and 9.
     `AttachmentBenchmarks` (short job): the managed MD5 takes 1.4 to 1.5 times the BCL's; a 4 MB file read streamed
     allocates 64 KB in 3.7 ms, where decoding it whole allocates 15.7 MB in 7.2 ms.
+    Then, on Clément's two answers, in a follow-up pull request: a file's content is a `Func<Stream>` or a `Stream` the
+    caller holds, read from where it stood when given and left open, sought back for each read, a second read refused
+    where it does not seek; and a file is pinned on a page as a `FileAttachment` annotation, without appearance until
+    M11, refused on a document that claims PDF/A or PDF/UA, or that is PDF 2.0 and the area more than a point. Debts:
+    [#956], [#957], [#958], [#959].
+  - **Slice 9** ([#888]) is done in its pull request: `StructureMerge` carries `/StructTreeRoot`, `/MarkInfo` and `/Lang`.
+    Several parts give one `Document` element over a `Part` for each tagged part (`PdfStructurePolicy.Nest`, with its
+    language where it differs from the first part's), or over their top-level elements (`Keep`); one part keeps its
+    tree's shape; `Drop` leaves it out. The parent tree's keys are given anew in the order the copy meets them, a form
+    XObject copied for two parts keyed in each; role map, class map and identifiers renamed where they collide (a standard
+    type a part remaps too, in a volume; a type mapped to itself kept), each reported; elements whose content lies only on
+    pages left out pruned; an untagged part reported. Elements the parent tree names that the tree does not reach, as
+    LiveCycle forms' `Form` elements, are written outside the tree; those of an old tree a save left behind are not.
+    `StructurePart` walks each tree twice with explicit stacks, each element once. veraPDF's PDF/UA-1 profile passes the
+    volume of the three PDF/UA-1 documents, slice 7's catalog included ([#921] closed), and fails on the IRS 1040 copied
+    no rule its source passes. pikepdf reaches the volume's 1,605 marked-content identifiers once each, but the one a
+    source's orphan figure held (run locally; the Python container cannot reach its package index here). Reviewed in
+    seven rounds and mutated. Debt: [#939], [#944] (a document given as many parts walks its tree once per part, for
+    slice 11), [#951].
   - **Slice 10** ([#889]) is done in its pull request: no signature survives a copy of pages. `PdfSignedPartPolicy`
     (`CarryUnsigned` by default, `AttachOriginal`, `Refuse`) and `PdfCertifiedPartPolicy` (`Refuse` by default, `Insist`),
     public for slice 11's options, decide before a byte is written; each signature value is left out of the copy and its
@@ -912,8 +963,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   passed whole at their first attempt, run 108 from the cache alone: 9,346 acceptance tests and 3,760 referee checks. On
   [#344]'s branch, run 109, on `9a21ac7`, whose library code the branch ends with, passed
   whole at its first attempt, from the cache alone: 11,155 acceptance tests and 3,760 referee checks.
-- **Corpus**: 194 committed documents, 26.1 MB — 10 generated here, 36 derived from others (damaged copies beside
-  their originals, signed variants), 148 contributed: three from Word and PDF24 on Windows, the rest third-party files
+- **Corpus**: 198 committed documents, 26.2 MB — 11 generated here, 39 derived from others (damaged copies beside
+  their originals, signed variants, a form's fillings, a base URI added), 148 contributed: three from Word and PDF24 on Windows, the rest third-party files
   under attribution-only licenses (`docs/corpus-sources.md`). Beside them, a **remote
   corpus** of 242 documents we may use but not redistribute, fetched at a pinned SHA-256 and size (ADR 32),
   88 of them out of their authors' archive (ADR 33), 5 out of web.archive.org, and tested every night by `Remote
@@ -2288,6 +2339,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#880]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/880
 [#881]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/881
 [#882]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/882
+[#883]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/883
 [#891]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/891
 [#894]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/894
 [#909]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/909
@@ -2307,9 +2359,21 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#918]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/918
 [#919]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/919
 [#934]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/934
+[#943]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/943
 [#945]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/945
+[#956]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/956
+[#957]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/957
+[#958]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/958
+[#959]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/959
 [#890]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/890
 [#906]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/906
+[#884]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/884
+[#935]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/935
+[#922]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/922
+[#888]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/888
+[#921]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/921
+[#939]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/939
+[#944]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/944
+[#951]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/951
 [#914]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/914
 [#915]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/915
-[#918]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/918

@@ -19,6 +19,35 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     PdfPage this[PdfPageIndex index] { get; }
 
     /// <summary>
+    /// Gets the pages' labels, as the document's <c>/PageLabels</c> number tree gives them, read when first asked for and
+    /// again once the document has changed since: <see cref="PdfPageLabels.None"/> where the document has no tree, or one
+    /// that gives no page a label.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The tree is walked from its root, each node and each array of kids entered once, so that one whose kids loop ends and
+    /// one that shares its kids among many nodes is read once; a prefix many keys name is decoded once. Its keys past the
+    /// last page are ignored, and a key given twice keeps the value met last, each node's entries read before its kids, left
+    /// to right; <c>/Limits</c> is not read. A value that is no dictionary reads as an empty label, an unknown <c>/S</c> as none, a <c>/St</c> less than 1 or
+    /// missing as 1, a <c>/P</c> that is no string as no prefix; the validator reports each (M02).
+    /// </para>
+    /// <para>
+    /// An edit that moves pages — <see cref="RemoveAt"/>, <see cref="Move"/>, <see cref="InsertBlank"/> — keeps each page's
+    /// label with it: the labels are taken page by page, the edit applied, and the fewest ranges that give them written
+    /// back in the document's change set, with a range at page 0. A page inserted continues the label of the page before it,
+    /// the same style and prefix and the next number; inserted first, it has an empty label. A document with no labels keeps
+    /// none, and its pages show their new numbers; a tree that labels no page, or no page left, is removed. An edit carries
+    /// the ranges, not their text, so it does not weigh them against <see cref="PdfReaderLimits.MaxPageLabelLength"/>.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="Diagnostics.PdfLimitExceededException">
+    /// A label passes <see cref="PdfReaderLimits.MaxPageLabelLength"/>, and the document was opened with
+    /// <see cref="PdfReaderOptions.ThrowOnLimit"/>.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    PdfPageLabels Labels { get; }
+
+    /// <summary>
     /// Turns page <paramref name="index"/> by <paramref name="turn"/> clockwise, writing the page's own <c>/Rotate</c>, so
     /// that an inherited rotation is never changed for the page's siblings. The edit waits in the document's change set for
     /// the save.
@@ -47,7 +76,9 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// <exception cref="ArgumentException">An index is given twice.</exception>
     /// <exception cref="InvalidOperationException">
     /// The page tree is not one an edit can change in place — a node or a page listed twice, a kid that is no page, a node
-    /// written inside another object; repair it first (<see cref="Repair.IPdfRepairer"/>) — or the document cannot change.
+    /// written inside another object; repair it first (<see cref="Repair.IPdfRepairer"/>) —, the catalog holds page labels
+    /// but the trailer's <c>/Root</c> leads to no catalog dictionary the edit could write them back in, or the document
+    /// cannot change. Nothing has changed then.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     void RemoveAt(params ReadOnlySpan<PdfPageIndex> indexes);
@@ -61,7 +92,8 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// <param name="to">The index the page has once moved.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="from"/> or <paramref name="to"/> is past the last page.</exception>
     /// <exception cref="InvalidOperationException">
-    /// The page tree is not one an edit can change in place (<see cref="RemoveAt"/>), or the document cannot change.
+    /// The page tree is not one an edit can change in place, the catalog holds page labels the edit could not write back
+    /// (<see cref="RemoveAt"/>), or the document cannot change.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     [SuppressMessage("Naming", "CA1716:Identifiers should not match keywords", Justification = "from and to say which page goes where, as the page collection has named them since M06; a Visual Basic caller passes them by position.")]
@@ -75,7 +107,8 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// <param name="size">The page's media box.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is past <see cref="IReadOnlyCollection{T}.Count"/>.</exception>
     /// <exception cref="InvalidOperationException">
-    /// The document has no page tree, or one an edit cannot change in place (<see cref="RemoveAt"/>), or cannot change.
+    /// The document has no page tree, or one an edit cannot change in place, its catalog holds page labels the edit could not
+    /// write back (<see cref="RemoveAt"/>), or it cannot change.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     void InsertBlank(PdfPageIndex index, PdfRectangle size);
@@ -83,7 +116,8 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// <summary>Adds a blank page of <paramref name="size"/> after the last (<see cref="InsertBlank"/>).</summary>
     /// <param name="size">The page's media box.</param>
     /// <exception cref="InvalidOperationException">
-    /// The document has no page tree, or one an edit cannot change in place (<see cref="RemoveAt"/>), or cannot change.
+    /// The document has no page tree, or one an edit cannot change in place, its catalog holds page labels the edit could not
+    /// write back (<see cref="RemoveAt"/>), or it cannot change.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     void AddBlank(PdfRectangle size);
@@ -95,11 +129,16 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// change; its pending edits are what is copied.
     /// </summary>
     /// <remarks>
-    /// The document written carries the pages, the document information dictionary and what the merges of the catalog carry
-    /// of it (M06's catalog table): the layers, output intents, viewer preferences, articles and metadata, and the name trees
-    /// but the destinations and the attachments — the document's scripts among them, carried as written, never run, and
-    /// reported (<see cref="PdfOperationCodes.ActiveContentCarried"/>). Each other key of the catalog — the outline, the
-    /// destinations, the attachments, the form, the structure — is left out and named in the result's
+    /// The document written carries the pages, the labels they had (<see cref="Labels"/>), the document information
+    /// dictionary and what the merges of the catalog carry of it (M06's catalog table): the layers, output intents, viewer
+    /// preferences, articles and metadata; the attachments; the logical structure, pruned of the elements whose content lies
+    /// on pages not extracted; the name trees — the document's scripts among them, carried as written, never run, and
+    /// reported (<see cref="PdfOperationCodes.ActiveContentCarried"/>) —; the interactive form, its fields with a widget on a
+    /// page extracted and those with no widget at all; and the outline items, named destinations and links whose page was
+    /// extracted, each opening its page in the new document, and the open action, what goes to a page not extracted left out
+    /// and reported (<see cref="PdfOperationCodes.LinkRemoved"/>, <see cref="PdfOperationCodes.OutlineItemDropped"/>,
+    /// <see cref="PdfOperationCodes.NamedDestinationRemoved"/>, <see cref="PdfOperationCodes.OpenActionRemoved"/>). A key of
+    /// the catalog no merge carries yet is left out and named in the result's
     /// <see cref="PdfSaveResult.Report"/> (<see cref="PdfOperationCodes.CatalogEntryDropped"/>), and a value that referred to a
     /// page not extracted is written as nothing (<see cref="PdfOperationCodes.PageReferenceDropped"/>).
     /// <para>

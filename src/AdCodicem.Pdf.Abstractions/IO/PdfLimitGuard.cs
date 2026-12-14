@@ -54,6 +54,7 @@ internal sealed class PdfLimitGuard(PdfReaderLimits limits, bool throwOnLimit, P
         PdfLimit.NestedLoads => limits.MaxNestedLoads,
         PdfLimit.ContentCheck => limits.MaxContentCheckLength,
         PdfLimit.SignatureClassifications => limits.MaxSignatureClassifications,
+        PdfLimit.PageLabelLength => limits.MaxPageLabelLength,
         _ => limits.MaxTrailerLength,
     };
 
@@ -81,7 +82,7 @@ internal sealed class PdfLimitGuard(PdfReaderLimits limits, bool throwOnLimit, P
             or PdfLimit.ObjectStreamDecodes or PdfLimit.NestingDepth or PdfLimit.NestedLoads or PdfLimit.ContentCheck
             or PdfLimit.SignatureClassifications
             ? int.MaxValue
-            : Array.MaxLength;
+            : limit == PdfLimit.PageLabelLength ? PdfPageLabels.MaxStringLength : Array.MaxLength;
         return Bound(limit) >= ceiling
             ? $"{what} PdfReaderLimits.{name} is already at the most the reader can hold."
             : $"{what} Raise PdfReaderLimits.{name} to read past it.";
@@ -163,6 +164,7 @@ internal sealed class PdfLimitGuard(PdfReaderLimits limits, bool throwOnLimit, P
         PdfLimit.NestedLoads => PdfDiagnosticCode.LimitNestedLoads,
         PdfLimit.ContentCheck => PdfDiagnosticCode.LimitContentCheck,
         PdfLimit.SignatureClassifications => PdfDiagnosticCode.LimitSignatureClassification,
+        PdfLimit.PageLabelLength => PdfDiagnosticCode.LimitPageLabel,
         _ => PdfDiagnosticCode.LimitTrailer,
     };
 
@@ -181,6 +183,7 @@ internal sealed class PdfLimitGuard(PdfReaderLimits limits, bool throwOnLimit, P
         PdfLimit.NestedLoads => nameof(PdfReaderLimits.MaxNestedLoads),
         PdfLimit.ContentCheck => nameof(PdfReaderLimits.MaxContentCheckLength),
         PdfLimit.SignatureClassifications => nameof(PdfReaderLimits.MaxSignatureClassifications),
+        PdfLimit.PageLabelLength => nameof(PdfReaderLimits.MaxPageLabelLength),
         _ => nameof(PdfReaderLimits.MaxTrailerLength),
     };
 }

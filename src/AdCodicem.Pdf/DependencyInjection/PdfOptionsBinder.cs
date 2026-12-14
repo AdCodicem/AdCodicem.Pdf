@@ -34,6 +34,7 @@ internal static class PdfOptionsBinder
         new(nameof(PdfReaderLimits.MaxNestedLoads), static (limits, section) => limits with { MaxNestedLoads = Int32(section) }),
         new(nameof(PdfReaderLimits.MaxContentCheckLength), static (limits, section) => limits with { MaxContentCheckLength = Int32(section) }),
         new(nameof(PdfReaderLimits.MaxSignatureClassifications), static (limits, section) => limits with { MaxSignatureClassifications = Int32(section) }),
+        new(nameof(PdfReaderLimits.MaxPageLabelLength), static (limits, section) => limits with { MaxPageLabelLength = Int32(section) }),
     ];
 
     private static readonly OptionBinding<PdfReaderOptions>[] ReaderBindings =

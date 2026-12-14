@@ -30,14 +30,23 @@ says each one's meaning.
 
 ## Codes a copy of pages reports
 
-`PdfPageCollection.Extract` reports what the copy left out in its result's `Report`; a page index is then the page's in the
-document written.
+`PdfPageCollection.Extract`, and a merge of documents, report what the copy left out or changed in its result's `Report`; a
+page index is then the page's in the document written, and `Part` names the document a merge took it from, numbered from 0.
+A copy carries every bookmark and link whose destination it copied, onto its page in the document written; the entries
+below say what it could not carry.
 
 | Code | Raised when |
 |---|---|
 | `assembly.catalog-entry-dropped` | A key of the catalog is not carried by a copy of pages; one entry per key ([`CatalogEntryDropped`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_CatalogEntryDropped)) |
 | `assembly.page-reference-dropped` | Values copied referred to pages not copied, and now refer to nothing; the message counts the pages ([`PageReferenceDropped`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_PageReferenceDropped)) |
 | `assembly.thread-shortened` | Beads of an article lay on pages not copied: they left the article, which is not written when none was left ([`ThreadShortened`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ThreadShortened)) |
+| `assembly.link-removed` | A link on a page copied went to a page not copied, or to a named destination its document does not hold, and went ([`LinkRemoved`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_LinkRemoved)) |
+| `assembly.outline-destination-removed` | An outline item went to a page not copied, and an item below it stays: it stays, without a destination ([`OutlineDestinationRemoved`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_OutlineDestinationRemoved)) |
+| `assembly.outline-item-dropped` | An outline item went to a page not copied, or to none, and no item below it stays, or it is no dictionary or is written inside another: it went ([`OutlineItemDropped`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_OutlineItemDropped)) |
+| `assembly.named-destination-removed` | A named destination went to a page not copied, or is no destination, and went ([`NamedDestinationRemoved`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_NamedDestinationRemoved)) |
+| `assembly.destination-renamed` | A named destination of a merged document collided with one written before: it was renamed `~2`, `~3`…, and what names it follows ([`DestinationRenamed`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_DestinationRenamed)) |
+| `assembly.action-destination-removed` | Go-to actions other than links and outline items named a destination the document written does not hold: they go nowhere; one entry per document, counting them ([`ActionDestinationRemoved`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ActionDestinationRemoved)) |
+| `assembly.open-action-removed` | The first document opened at a page not copied: the document written opens at its first page ([`OpenActionRemoved`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_OpenActionRemoved)) |
 | `assembly.blank-page-written` | A page copied was a kid the file lacks, and was written blank ([`BlankPageWritten`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_BlankPageWritten)) |
 | `assembly.conformance-claim-removed` | The PDF/A or PDF/UA claim of the base's metadata does not hold for the output — a part claims otherwise, the output intents conflict or name two profiles, the merged layers break the standard's rules on optional content, a part or the output is not tagged where the claim asks for it, or the version written does not suit it —, and was removed ([`ConformanceClaimRemoved`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ConformanceClaimRemoved)) |
 | `assembly.active-content-carried` | The document's scripts (`/Names /JavaScript`) were carried as the part wrote them, never run; one entry per part that has some, the message counting them ([`ActiveContentCarried`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ActiveContentCarried)) |
@@ -55,6 +64,8 @@ catalogs; an entry's `Part` is then the index of the document it concerns among 
 | `assembly.attachment-key-renamed` | A part's embedded file is held under a key a part before it holds: it takes the first free suffix, its file name untouched ([`AttachmentKeyRenamed`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_AttachmentKeyRenamed)) |
 | `assembly.associated-files-combined` | More than one part has document-level associated files, which the output's catalog lists together ([`AssociatedFilesCombined`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_AssociatedFilesCombined)) |
 | `assembly.name-renamed` | A key of a part's `/Names` tree — `/AP`, `/Templates`, `/Pages`, `/Renditions`, `/AlternatePresentations` or `/JavaScript` — collided with one kept, and was renamed with the smallest free suffix `~2`, `~3`…; one entry per key ([`NameRenamed`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_NameRenamed)) |
+| `assembly.uri-base-resolved` | A part other than the base gave a base URI (`/URI /Base`), which the output does not keep: its relative URI actions were made absolute against it, as RFC 3986 resolves a reference, within `PdfReaderLimits.MaxObjectLength`; one entry per part that had some, the message counting them ([`UriBaseResolved`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_UriBaseResolved)) |
+| `assembly.uri-base-changed` | A part other than the base gave no base URI of its own that resolves a reference, while the output keeps the base's: its relative URI actions, carried as written, read against the base's; one entry per part that had some, the message counting them ([`UriBaseChanged`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_UriBaseChanged)) |
 
 ## Codes a merge of forms reports
 
@@ -87,3 +98,18 @@ unsigned, and copies a certified document's only when
 | `assembly.certification-voided` | A certified part was copied because the caller insisted: its certification does not survive ([`CertificationVoided`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_CertificationVoided)) |
 | `assembly.signature-material-dropped` | The catalog's `/DSS` or `/Legal` belonged to signatures no longer carried, and was left out ([`SignatureMaterialDropped`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_SignatureMaterialDropped)) |
 | `assembly.portfolio-cover-only` | A part was a portfolio: its cover pages are carried, its members not unpacked ([`PortfolioCoverOnly`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_PortfolioCoverOnly)) |
+
+## Codes a merge's logical structure reports
+
+A copy of pages, from one document or from several, carries the logical structure of each tagged part, as
+[`PdfStructurePolicy`](api/AdCodicem.Pdf.Documents.PdfStructurePolicy.md) says, and reports what it left out or renamed.
+
+| Code | Raised when |
+|---|---|
+| `assembly.untagged-part` | A part has no logical structure in a document where another part has one; one entry per such part ([`UntaggedPart`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_UntaggedPart)) |
+| `assembly.structure-dropped` | A tagged part's structure was left out, as the policy `Drop` asks; one entry per tagged part ([`StructureDropped`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_StructureDropped)) |
+| `assembly.structure-pruned` | Elements of a part, and content they marked, lay only on pages the part does not give, and were left out; one entry per part, counting both ([`StructurePruned`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_StructurePruned)) |
+| `assembly.structure-repaired` | A part's structure tree listed an element twice, above itself, a kid that is neither an element nor content, or one array of kids for two elements, or gave two elements one identifier; one entry per part, counting them ([`StructureRepaired`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_StructureRepaired)) |
+| `assembly.structure-type-renamed` | A structure type meant another thing in an earlier part, or was a standard type the part remapped, and was renamed ([`StructureTypeRenamed`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_StructureTypeRenamed)) |
+| `assembly.structure-class-renamed` | An attribute class meant another thing in an earlier part, and was renamed ([`StructureClassRenamed`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_StructureClassRenamed)) |
+| `assembly.structure-id-renamed` | A structure element's identifier was held already by an earlier part, and was renamed, with the table headers naming it ([`StructureIdRenamed`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_StructureIdRenamed)) |

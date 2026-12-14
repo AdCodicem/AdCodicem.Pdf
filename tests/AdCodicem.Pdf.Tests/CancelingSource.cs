@@ -11,6 +11,9 @@ internal sealed class CancelingSource : PdfFileSource
     private readonly PdfFileSource _inner;
     private readonly CancellationTokenSource _cancellation;
     private readonly long _cancelAt;
+    private bool _canceled;
+    private long _bytes;
+    private long _bytesAtCancel;
 
     /// <param name="data">The file.</param>
     /// <param name="cancellation">What the source cancels.</param>
@@ -46,6 +49,9 @@ internal sealed class CancelingSource : PdfFileSource
     /// <summary>Gets or sets a byte of the file whose read throws as <see cref="ThrowAtRead"/> does; -1 for none.</summary>
     public long ThrowAtByte { get; set; } = -1;
 
+    /// <summary>Gets the bytes read after the read that first canceled the token; 0 before it.</summary>
+    public long BytesSinceCancel => _canceled ? _bytes - _bytesAtCancel : 0;
+
     public override long Length => _inner.Length;
 
     public override int Read(long offset, Span<byte> buffer)
@@ -58,12 +64,23 @@ internal sealed class CancelingSource : PdfFileSource
             throw new OperationCanceledException("The source's own token was canceled.");
         }
 
-        if (Reads == _cancelAt || Reads == CancelAtRead || Covers(offset, buffer.Length, CancelAtByte))
+        var cancels = Reads == _cancelAt || Reads == CancelAtRead || Covers(offset, buffer.Length, CancelAtByte);
+
+        if (cancels)
         {
             _cancellation.Cancel();
         }
 
-        return _inner.Read(offset, buffer);
+        var read = _inner.Read(offset, buffer);
+        _bytes += read;
+
+        if (cancels && !_canceled)
+        {
+            _canceled = true;
+            _bytesAtCancel = _bytes;
+        }
+
+        return read;
     }
 
     private static bool Covers(long offset, int length, long position) => position >= offset && position < offset + length;

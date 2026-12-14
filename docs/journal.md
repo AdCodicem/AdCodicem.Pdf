@@ -25,6 +25,153 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Left for slice 12:** `info`'s M06 members (pages, labels, outline, fields, attachments, claims) and `merge --plan`,
   which waits for `PdfAssemblyOptions` to carry the policies.
 
+## 2026-12-14 — M06 slice 7, last: `/URI` through a merge ([#886])
+
+- **Done.** `UriMerge`, last of the slice's rows, on slice 4's copy rewriters: the base's `/URI` kept; a later part's
+  `/Base`, which the output does not keep, applied to its relative URI actions (`UriBaseRewriter`): each made absolute as
+  RFC 3986 5.2 resolves a reference (`UriReference`, dot segments removed, nothing else changed), reported
+  `assembly.uri-base-resolved`. A later part with no usable base under the base's has its relative actions counted and
+  reported (`assembly.uri-base-changed`); its `/URI` that resolves nothing is dropped and reported. Relative means not
+  empty, no scheme, no byte order mark; a base needs a scheme of two characters or more and no control byte or backslash.
+- **Corpus.** LibreOffice's exhibits list with relative links (`ExportLinksRelativeFsys`) and its variant given a base
+  through pikepdf (`build_corpus.py --links`); `CorpusAssemblyTests` resolves its four relative links after the contract.
+- **Review (ADR 54).** Four rounds, the last with no blocker or major. Round 1: output amplification (a long base times
+  many links) and a base inherited silently. Round 2: the bound charged what was written, not the work: each resolution
+  is now counted before it is made at the most it may write — base, reference and two — within `MaxObjectLength`, past
+  which the part's actions are carried as written and `limit.object` reported. Round 3: an indirect `/URI` or `/S` judged
+  once a part by number, looked up before reading (the reader's cache trap); a visited set by identity in the walk.
+- **Mutation (ADR 53).** 43 mutants: 41 killed, 2 equivalent, checked by a second agent (a dictionary `Add` after a
+  missed `TryGetValue`; a loop bound that `Math.Max` clamps). A third claimed equivalent, keeping a large walk's set, was
+  refuted: clearing it on every later walk costs the large walk's time each; a test of the walk's memory kills it.
+- **Found on main.** Slice 4's `DestinationMap.Walk` had no visited set: a value a caller made hold itself looped until
+  `OutOfMemoryException`. `ContainerWalk` now backs both rewriters (identity set, memory let go past 1,024 containers);
+  its 12 mutants are all killed, one (a walk the search ends early left unended) by a test written for it.
+- **Tests moved.** Two of slice 4's tests used `/URI` as the key no merge carried; every key the table names now has its
+  merge but `/Version`, so one checks each key's single owner, the other a form that is no dictionary.
+
+## 2026-12-14 — M06 slice 4: links and bookmarks through a merge ([#883])
+
+- **Done.** `DestinationsMerge`, in the catalog table before the remaining keys: explicit destinations through each part's page
+  map (an index made the page it named), the named destinations of every part in one string name tree, a colliding key
+  renamed with the smallest free `~n` and what names it following, outlines placed `Keep`, `Nest` or `Drop`, the base's
+  open action remapped. A name or page the document written does not hold goes nowhere and is reported: a link is
+  removed, an outline item loses its destination (or goes, when nothing below it stays), a go-to's `/D` is null.
+- **Seam.** `ICopyRewriter` and `PdfObjectCopier.Rewriters`: a merge rewrites the values a part's copier writes, never
+  a shared one; `WriteOnce` queues an object the copier drains. Slice 7's `/URI` base plugs into it.
+- **Review (ADR 54).** Seven rounds, the last with no blocker, major or minor; the hostile shapes all hand-made. Round 1: a
+  destination naming a page the tree does not list, a name looked up among the other kind's keys as viewers do, and what
+  many values share looked up and written once. Round 2: memos keyed by the object a chain of references reaches, a
+  `/Dests` value written a level deeper bounded. Rounds 3 to 6 each found one way a large object the reader's cache let
+  go of was parsed again for each referrer (20 GB read for an 18 MB file; 104 s for a 38 MB one): the held object read
+  before every lookup, a `/D` and an outline `/Count` looked up per referrer, a chain's middle objects followed again,
+  and the reader describing a cut chain again for each start. `ReferenceChain` now keeps, per part, the link each
+  object read holds: a chain is followed through what was read, a cut one described to the document from those links
+  (`IPdfReferenceChainObserver.ChainCut(start, loopsBackTo)`). `HostileDestinationTests` and `ReferenceChainTests` hold
+  each shape, counting reads of the large object, each test failing on the code before it.
+- **Mutation (ADR 53).** 51 mutants over the defenses: 49 killed, 2 equivalent, checked by a second agent (a record the
+  links already give, a bound whose cut copies the same elements). The survivors asked for tests of cancellation among
+  thousands of items, links and names and while a name's stream is copied, of memos under a small cache, of page indexes
+  out of range and of a destination's bound with a direct stream; an allocation test whose budget sat at the JIT's cold
+  cost was made reliable.
+- **Acceptance.** `CorpusAssemblyTests` on the three volumes; pikepdf and pdf.js (a `navigation` command added to slice
+  7's referee: `getOutline`, `getDestination`, `getPageIndex`) resolve every link and bookmark as we do.
+- **Left.** Named destinations held in two text encodings are two keys a viewer reads as one ([#933]); a document given
+  as several parts is analyzed per part ([#926]); `GoToR` waits for M07; a reader allocation test that failed now and
+  then beside other classes during the mutation runs ([#952]).
+- **After slice 9.** `/SD` and `/SE` stay where the structure merge writes their element (`IStructureKeys.Writes`), so
+  that they never draw a part's tree in through `/P`, and go where it is dropped, pruned or absent.
+
+## 2026-12-14 — M06 slice 8, after the cards: a stream as content, a file pinned on a page ([#887])
+
+- **Clément's answers.** Both cards answered "both": the callback stays, and a `Stream` joins it; associating a file with an
+  existing annotation stays, and pinning one on a page joins it.
+- **A stream given.** `PdfAttachmentSpec(string, Stream)` lends it: read from the position it stood at when given,
+  behind a view whose disposal leaves it open, sought back there for each read; one that does not seek is read once, a
+  second read refused naming the callback, and a disposed stream refused as such. The save path is the callback's.
+- **A file pinned.** `Add(page, area, spec)` makes a `FileAttachment` annotation over the area, `/Contents` the
+  description or the name, without `/AP` until M11, in the page's own `/Annots` (a shared array is copied). PDF/A asks
+  every annotation for an appearance, PDF/UA a place in the structure, PDF 2.0 an appearance for one over an area: such a
+  document refuses the pin before anything changes (invariant 7), the message pointing to the page's `/AF`. Listed at the
+  page's level, not associated; `Replace` updates `/Contents` where it held the old file's text, never an author's;
+  `Remove` takes the annotation away. pikepdf and pdfdetach read a file pinned from a stream back byte for byte.
+- **Review** (ADR 54): round 1, one major (the pin on PDF 2.0) and minors fixed; round 2, no blocker nor major, its minors
+  fixed. No mutation: no defense against a file's input was added. Debts: [#956] (a save raising the output to 2.0 after
+  a pin), [#957] (an attachment on a PDF/A-1 or PDF/A-2 document, unreported), [#958] (an incremental save writes a file
+  added and removed), [#959] (a pin on a tagged document stays outside its structure).
+
+## 2026-12-14 — M06 slice 5: page labels ([#884])
+
+- **Done.** `PdfDocument.Pages.Labels` reads the catalog's `/PageLabels` number tree into `PdfPageLabels`: ranges of
+  `PdfPageLabelRange` (first page, `PdfPageLabelStyle`, prefix, start), and `GetLabel(page)` formats a page's label as
+  ISO 32000-1 12.4.2 says — letters past Z doubling, roman numerals past 3,999 repeating M as pdf.js writes them.
+- **Read.** The tree's walk (`NumberTree`, shared with slice 9) keeps an explicit stack and enters each object once — a
+  node, an array of kids or entries —, by the object its reference chain ends at; a prefix is decoded once for each object
+  it is read from, its ranges sharing the text; a key outside the pages is passed over, the last value for a key wins, a value that is no
+  dictionary or names no style labels its pages with no number, a `/St` below 1 counts from 1; a tree without key 0
+  leaves the pages before its first key unlabeled. A label longer than the new guard `MaxPageLabelLength` (4,096
+  characters, `limit.page-label`) is cut there, the first range reaching it reported.
+- **Edits.** `RemoveAt`, `Move` and `InsertBlank` keep each page's label with the page: the ranges are rebuilt from the
+  labels in their new order (a run of pages continuing one another stays one range), an inserted page continues the
+  label before it, the first page inserted gets none. A tree left labeling no page is removed; a catalog an edit could not
+  write the labels back in refuses the edit before any change. Edits and merges carry ranges unweighed by the guard,
+  compare prefixes by instance, and write a long prefix several ranges give once. `Extract` keeps the pages' labels.
+- **Merged.** `PageLabelsMerge`, after `ExtensionsMerge` in `CatalogAssembly.Table`, labels a document made of parts by its
+  `PdfPageLabelPlan` (`AssemblySettings.PageLabels`, filled by slice 11 from `PdfAssemblyOptions`): `Keep` gives a part
+  without labels its output page numbers and writes no tree when no part had any; `Continuous` writes one decimal range;
+  `PerPart` restarts at 1 a part with `PageLabelPrefixes`' prefix; `Explicit` writes the ranges given, the pages before
+  the first unlabeled, and refuses at analysis a range past the last page. The tree is written balanced, 64 a leaf.
+- **Corpus.** `build_corpus.py` records qpdf's labels (`--json`, `pages[].label`) as `expect.pageLabels` for the 32
+  committed documents that carry some; `CorpusPageLabelTests` reads each as qpdf does, before and after edits.
+- **Referees.** `PageLabelRefereeTests` holds qpdf to the manifest, to edited documents and to merged sets under each
+  plan; `PageLabelPdfJsRefereeTests`, on slice 7's pdf.js referee ([#923]), holds pdf.js to the manifest and to the
+  same merged sets, so the two agree on them.
+- **Held.** `PageLabelTests`, `PageLabelEditTests` (an FsCheck property over edit sequences against a model of its own),
+  `PageLabelMergeTests`, `CorpusAssemblyTests.Page_labels_follow_their_pages` and
+  `Continuous_pagination_shows_the_labels_asked_for` over the four documents M06 names; `NumberTreeTests` over shared
+  and looping nodes. Three review rounds (two blockers fixed: a walk quadratic in shared kids, prefix memory following
+  ranges times length); 50 mutants over the defenses, 48 killed, 2 equivalent (the roman window has slack).
+- **Left.** Splitting a range in the middle of a page's run (M07, as the milestone says); an edit failing at
+  `AddObject` after the page tree changed ([#935]).
+
+## 2026-12-14 — The integration tests in two shards
+
+- **Why.** The `Integration tests` step reached its 15-minute bound on `main` and on several M06 pull requests (4,841
+  tests in 14 min 11 s on #919; two timeouts on #943), every slice adding referee tests. The bound is kept.
+- **Done.** `ci.yml`'s `integration` job is a matrix of two shards on two runners, each under the same bounds: `python`
+  runs the classes of the Python referees' collection (pikepdf, pyHanko), named in `PYTHON_CLASSES`; `others` runs every
+  other class (`--filter-not-class`), so that a class added runs in a shard whatever its collection. The two lists hold
+  2,518 and 7,356 test cases, together every one. `gate` needs the matrix as it needed the job;
+  `IntegrationShardTests` holds the list to `PythonRefereeCollection`'s classes. First run: 8 min 08 s and 6 min 14 s.
+
+## 2026-12-14 — M06 slice 9: the logical structure of a merge ([#888])
+
+- **Done.** `StructureMerge`, a `CatalogMerge` owning `/StructTreeRoot`, `/MarkInfo` and `/Lang`, first in the catalog
+  table, and `StructurePart`, one per tagged part. `PdfStructurePolicy` (`Nest`, `Keep`, `Drop`) is public in the
+  abstractions, the shape the maintainer chose, set through the internal `AssemblySettings` until slice 11's options.
+- **Shape.** Several parts: a `Document` element over a `Part` per tagged part (its `/Lang` where it differs from the
+  first part's), or over their top-level elements under `Keep`. One part, as an extraction: its tree's shape. The
+  catalog's `/Lang` is the first part's; a part with no element written to carry its own is reported.
+- **Two walks.** Before the pages, which elements live, each given its number ahead so that `/StructParent` references
+  remap; after the pages, the writing. Explicit stacks and visited sets; a kid met again, a page, the root or a value that
+  is neither element nor content is left out and counted. Elements the parent tree names that the tree does not reach
+  (LiveCycle's `Form` elements over widgets) are walked from their topmost unreached ancestor and written outside the
+  tree; those whose `/P` chain ends at an old `/StructTreeRoot` an earlier save left behind (the I-9 form) are not.
+- **Keys and collisions.** The copier asks the part for each `/StructParents` and `/StructParent` it copies, keys given in
+  the order met; the structure is written in a new last phase of each part, `CatalogMerge.Complete`, so that a field's
+  widget the form's merge writes keeps its key. Role map, class map and identifiers renamed where they collide, each reported; a type mapped to itself
+  and a standard type whose mappings loop back mean themselves; classes compared as the part writes them.
+- **Measured.** veraPDF's PDF/UA-1 profile passes the volume of the three PDF/UA-1 documents, slice 7's catalog included
+  ([#921] closed); the IRS 1040 copied fails no rule its source passes. pikepdf reaches the volume's 1,605 marked-content
+  identifiers once each, but one a source's orphan figure held.
+- **Review** (ADR 54): seven rounds. Rounds 4 to 6 found the identity role maps of OpenOffice and Mustang files, classes
+  compared before their headers were renamed, the parent tree's detached elements, a shared array reread per key, and an
+  old tree's elements written; round 7 had no blocker and no major, its three minors filed as [#951].
+- **Mutation** (ADR 53): 103 mutants over the walks, the climbs, the finder, renames and the copier's keys. 61 killed
+  first; 23 tests then killed 39 more, cancellation checks counted per key, climb step, role-map entry and class. Three
+  equivalent, which a second agent agreed; it refuted a fourth (an object listed twice read again), which a test kills.
+- **Debt.** [#939] (keys of dictionaries nested direct in a copied value), [#944] (a document given as many parts walks
+  its tree once per part, for slice 11), [#951].
+
 ## 2026-12-14 — M06 slice 8: attachments and associated files ([#887])
 
 - **Done.** `PdfDocument.Attachments` (`IPdfAttachmentCollection`, in Abstractions) lists the files a document carries —
@@ -5213,13 +5360,26 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#892]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/892
 [#881]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/881
 [#882]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/882
+[#883]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/883
 [#903]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/903
 [#886]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/886
 [#887]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/887
+[#956]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/956
+[#957]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/957
+[#958]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/958
+[#959]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/959
 [#890]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/890
 [#897]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/897
 [#901]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/901
 [#904]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/904
+[#884]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/884
+[#935]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/935
+[#923]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/923
+[#888]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/888
+[#921]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/921
+[#939]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/939
+[#944]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/944
+[#951]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/951
 [#885]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/885
 [#929]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/929
 [#930]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/930
@@ -5232,5 +5392,8 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#928]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/928
 [#918]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/918
 [#919]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/919
+[#926]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/926
+[#933]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/933
 [#934]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/934
 [#945]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/945
+[#952]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/952

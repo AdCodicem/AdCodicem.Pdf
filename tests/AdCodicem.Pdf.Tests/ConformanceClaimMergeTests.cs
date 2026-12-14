@@ -196,7 +196,8 @@ public class ConformanceClaimMergeTests
     {
         using var document = Document(Packet("pdfaid:part=\"2\" pdfaid:conformance=\"A\" pdfuaid:part=\"1\"", "Base"), tagged ? Tagged : string.Empty);
 
-        var (result, merged) = Merge(document);
+        // A tagged document's structure is left out only when the policy asks.
+        var (result, merged) = Merge(new AssemblySettings { Structure = tagged ? PdfStructurePolicy.Drop : PdfStructurePolicy.Nest }, document);
 
         using (merged)
         {
@@ -588,9 +589,15 @@ public class ConformanceClaimMergeTests
     private static List<(string Message, int? Part)> Removed(PdfSaveResult result) =>
         [.. result.Report.Entries.Where(entry => entry.Code == PdfOperationCode.ConformanceClaimRemoved).Select(entry => (entry.Message, entry.Part))];
 
-    private static (PdfSaveResult Result, PdfDocument Merged) Merge(params PdfDocument[] documents) => Merge(null, documents);
+    private static (PdfSaveResult Result, PdfDocument Merged) Merge(params PdfDocument[] documents) => Merge(null, null, documents);
 
-    private static (PdfSaveResult Result, PdfDocument Merged) Merge(CatalogMerge[]? merges, params PdfDocument[] documents)
+    private static (PdfSaveResult Result, PdfDocument Merged) Merge(CatalogMerge[]? merges, params PdfDocument[] documents) =>
+        Merge(null, merges, documents);
+
+    private static (PdfSaveResult Result, PdfDocument Merged) Merge(AssemblySettings settings, params PdfDocument[] documents) =>
+        Merge(settings, null, documents);
+
+    private static (PdfSaveResult Result, PdfDocument Merged) Merge(AssemblySettings? settings, CatalogMerge[]? merges, PdfDocument[] documents)
     {
         var parts = new PageAssemblyWriter.Part[documents.Length];
 
@@ -600,7 +607,7 @@ public class ConformanceClaimMergeTests
         }
 
         var output = new MemoryStream();
-        var result = PageAssemblyWriter.Write(parts, output, null, default, null, merges);
+        var result = PageAssemblyWriter.Write(parts, output, null, default, settings, merges);
         return (result, new PdfReader().Open(output.ToArray()));
     }
 

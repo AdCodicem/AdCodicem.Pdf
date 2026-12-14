@@ -22,9 +22,14 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
         ArgumentNullException.ThrowIfNull(settings);
         var layers = new OptionalContentMerge();
         var intents = new OutputIntentsMerge();
+
+        // The structure goes first: its walk, before any page, maps each element of the tree to its number or to nothing,
+        // so that no other family's copy climbs an element's /P into the tree.
         return
         [
+            new StructureMerge(settings.Structure),
             new ExtensionsMerge(),
+            new PageLabelsMerge(settings.PageLabels, settings.PageLabelPrefixes),
             new AcroFormMerge(settings),
             layers,
             intents,
@@ -35,8 +40,10 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
             new RequirementsMerge(),
             new AttachmentsMerge(),
             new MetadataMerge(intents, layers),
+            new DestinationsMerge(),
             new NamesMerge(),
             new SignatureMaterialMerge(),
+            new UriMerge(),
             new RemainingKeysMerge(),
         ];
     }
@@ -60,13 +67,19 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
     }
 
     /// <summary>
-    /// Lets every merge carry what it keeps of <paramref name="part"/>, then reports each key of its catalog that none owns.
+    /// Lets every merge carry what it keeps of <paramref name="part"/>, then complete it, then reports each key of its catalog
+    /// that none owns.
     /// </summary>
     public void Collect(in CatalogPart part)
     {
         foreach (var merge in merges)
         {
             merge.Collect(part, output);
+        }
+
+        foreach (var merge in merges)
+        {
+            merge.Complete(part, output);
         }
 
         var source = part.Source;

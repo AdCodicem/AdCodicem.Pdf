@@ -51,6 +51,8 @@ namespace AdCodicem.Pdf.Diagnostics
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitObjectStreamDecodes;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitPageLabel;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitRebuildReads;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitSignatureClassification;
@@ -287,6 +289,7 @@ namespace AdCodicem.Pdf.Documents
         AdCodicem.Pdf.Documents.PdfAttachment Add(AdCodicem.Pdf.Documents.PdfAttachmentSpec spec);
         AdCodicem.Pdf.Documents.PdfAttachment Add(AdCodicem.Pdf.Documents.PdfPageIndex page, AdCodicem.Pdf.Documents.PdfAttachmentSpec spec);
         AdCodicem.Pdf.Documents.PdfAttachment Add(AdCodicem.Pdf.Objects.PdfObjectId annotation, AdCodicem.Pdf.Documents.PdfAttachmentSpec spec);
+        AdCodicem.Pdf.Documents.PdfAttachment Add(AdCodicem.Pdf.Documents.PdfPageIndex page, AdCodicem.Pdf.Documents.PdfRectangle area, AdCodicem.Pdf.Documents.PdfAttachmentSpec spec);
         AdCodicem.Pdf.Documents.PdfAttachment? Find(string key);
         void Remove(AdCodicem.Pdf.Documents.PdfAttachment attachment);
         AdCodicem.Pdf.Documents.PdfAttachment Replace(AdCodicem.Pdf.Documents.PdfAttachment attachment, AdCodicem.Pdf.Documents.PdfAttachmentSpec spec);
@@ -325,6 +328,7 @@ namespace AdCodicem.Pdf.Documents
     public interface IPdfPageCollection : System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Documents.PdfPage>, System.Collections.Generic.IReadOnlyCollection<AdCodicem.Pdf.Documents.PdfPage>, System.Collections.IEnumerable
     {
         AdCodicem.Pdf.Documents.PdfPage this[AdCodicem.Pdf.Documents.PdfPageIndex index] { get; }
+        AdCodicem.Pdf.Documents.PdfPageLabels Labels { get; }
         void AddBlank(AdCodicem.Pdf.Documents.PdfRectangle size);
         AdCodicem.Pdf.Documents.PdfSaveResult Extract(System.IO.Stream output, System.ReadOnlySpan<AdCodicem.Pdf.Documents.PdfPageIndex> indexes, AdCodicem.Pdf.Documents.PdfSaveOptions? options = null, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default);
         void InsertBlank(AdCodicem.Pdf.Documents.PdfPageIndex index, AdCodicem.Pdf.Documents.PdfRectangle size);
@@ -500,6 +504,7 @@ namespace AdCodicem.Pdf.Documents
     public sealed record PdfAttachmentSpec : System.IEquatable<AdCodicem.Pdf.Documents.PdfAttachmentSpec>
     {
         public PdfAttachmentSpec(string fileName, System.Func<System.IO.Stream> content) { }
+        public PdfAttachmentSpec(string fileName, System.IO.Stream content) { }
         public AdCodicem.Pdf.Documents.PdfAttachmentCollision Collision { get; init; }
         public bool Compress { get; init; }
         public System.Func<System.IO.Stream> Content { get; }
@@ -667,6 +672,8 @@ namespace AdCodicem.Pdf.Documents
     public readonly struct PdfOperationCode : AdCodicem.ValueObjects.IValueObject, AdCodicem.ValueObjects.IValueObjectValidator<string>, AdCodicem.ValueObjects.IValueObject<string>, AdCodicem.ValueObjects.IValueObject<AdCodicem.Pdf.Documents.PdfOperationCode, string>, System.IComparable, System.IComparable<AdCodicem.Pdf.Documents.PdfOperationCode>, System.IEquatable<AdCodicem.Pdf.Documents.PdfOperationCode>, System.IFormattable, System.IParsable<AdCodicem.Pdf.Documents.PdfOperationCode>, System.ISpanFormattable, System.ISpanParsable<AdCodicem.Pdf.Documents.PdfOperationCode>
     {
         [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode ActionDestinationRemoved;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode ActiveContentCarried;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode AssociatedFilesCombined;
@@ -680,6 +687,8 @@ namespace AdCodicem.Pdf.Documents
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode CertificationVoided;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode ConformanceClaimRemoved;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode DestinationRenamed;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode DocumentActionDropped;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
@@ -701,6 +710,8 @@ namespace AdCodicem.Pdf.Documents
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode OutlineDestinationRemoved;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode OutlineItemDropped;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode OutputIntentConflict;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode PageReferenceDropped;
@@ -711,9 +722,27 @@ namespace AdCodicem.Pdf.Documents
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode SignatureNotCarried;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode StructureClassRenamed;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode StructureContentRemoved;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode StructureDropped;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode StructureIdRenamed;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode StructurePruned;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode StructureRepaired;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode StructureTypeRenamed;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode ThreadShortened;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode UntaggedPart;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode UriBaseChanged;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode UriBaseResolved;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode UsageRightsRemoved;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
@@ -859,6 +888,46 @@ namespace AdCodicem.Pdf.Documents
             public override object? ConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object value) { }
             public override object? ConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object? value, System.Type destinationType) { }
         }
+    }
+    public sealed class PdfPageLabelPlan
+    {
+        public AdCodicem.Pdf.Documents.PdfPageLabelPlanKind Kind { get; }
+        public AdCodicem.Pdf.Documents.PdfPageLabels? Labels { get; }
+        public static AdCodicem.Pdf.Documents.PdfPageLabelPlan Continuous { get; }
+        public static AdCodicem.Pdf.Documents.PdfPageLabelPlan Keep { get; }
+        public static AdCodicem.Pdf.Documents.PdfPageLabelPlan PerPart { get; }
+        public static AdCodicem.Pdf.Documents.PdfPageLabelPlan Explicit(AdCodicem.Pdf.Documents.PdfPageLabels labels) { }
+    }
+    public enum PdfPageLabelPlanKind
+    {
+        Keep = 0,
+        Continuous = 1,
+        PerPart = 2,
+        Explicit = 3,
+    }
+    public sealed record PdfPageLabelRange : System.IEquatable<AdCodicem.Pdf.Documents.PdfPageLabelRange>
+    {
+        public PdfPageLabelRange(AdCodicem.Pdf.Documents.PdfPageIndex startIndex, AdCodicem.Pdf.Documents.PdfPageLabelStyle style, string? prefix = null, long firstNumber = 1) { }
+        public long FirstNumber { get; }
+        public string Prefix { get; }
+        public AdCodicem.Pdf.Documents.PdfPageIndex StartIndex { get; }
+        public AdCodicem.Pdf.Documents.PdfPageLabelStyle Style { get; }
+    }
+    public enum PdfPageLabelStyle
+    {
+        None = 0,
+        Decimal = 1,
+        UpperRoman = 2,
+        LowerRoman = 3,
+        UpperLetters = 4,
+        LowerLetters = 5,
+    }
+    public sealed class PdfPageLabels
+    {
+        public PdfPageLabels(System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Documents.PdfPageLabelRange> ranges) { }
+        public System.Collections.ObjectModel.ReadOnlyCollection<AdCodicem.Pdf.Documents.PdfPageLabelRange> Ranges { get; }
+        public static AdCodicem.Pdf.Documents.PdfPageLabels None { get; }
+        public string GetLabel(AdCodicem.Pdf.Documents.PdfPageIndex index) { }
     }
     [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<string>(Description="A page layout: the name of how a document lays its pages out, such as OneColumn.", MaxLength=127, MinLength=1)]
     [System.ComponentModel.TypeConverter(typeof(AdCodicem.Pdf.Documents.PdfPageLayout.ValueTypeConverter))]
@@ -1148,6 +1217,7 @@ namespace AdCodicem.Pdf.Documents
         public int MaxNestingDepth { get; init; }
         public int MaxObjectLength { get; init; }
         public int MaxObjectStreamDecodePasses { get; init; }
+        public int MaxPageLabelLength { get; init; }
         public int MaxRebuildReadPasses { get; init; }
         public int MaxSignatureClassifications { get; init; }
         public int MaxStreamLength { get; init; }
@@ -1335,6 +1405,12 @@ namespace AdCodicem.Pdf.Documents
         CarryUnsigned = 0,
         AttachOriginal = 1,
         Refuse = 2,
+    }
+    public enum PdfStructurePolicy
+    {
+        Nest = 0,
+        Keep = 1,
+        Drop = 2,
     }
     [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<string>(Description="A version of PDF: a digit, a period and a digit.", MaxLength=3, MinLength=3, Unicode=false)]
     [System.ComponentModel.TypeConverter(typeof(AdCodicem.Pdf.Documents.PdfVersion.ValueTypeConverter))]
@@ -2128,6 +2204,12 @@ namespace AdCodicem.Pdf.Validation
 // AdCodicem.Pdf.Documents.PdfOperationEntry.ToString() : System.String
 // AdCodicem.Pdf.Documents.PdfOperationEntry.op_Equality(AdCodicem.Pdf.Documents.PdfOperationEntry left, AdCodicem.Pdf.Documents.PdfOperationEntry right) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfOperationEntry.op_Inequality(AdCodicem.Pdf.Documents.PdfOperationEntry left, AdCodicem.Pdf.Documents.PdfOperationEntry right) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfPageLabelRange.Equals(AdCodicem.Pdf.Documents.PdfPageLabelRange other) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfPageLabelRange.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfPageLabelRange.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Documents.PdfPageLabelRange.ToString() : System.String
+// AdCodicem.Pdf.Documents.PdfPageLabelRange.op_Equality(AdCodicem.Pdf.Documents.PdfPageLabelRange left, AdCodicem.Pdf.Documents.PdfPageLabelRange right) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfPageLabelRange.op_Inequality(AdCodicem.Pdf.Documents.PdfPageLabelRange left, AdCodicem.Pdf.Documents.PdfPageLabelRange right) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfPageRange.Equals(AdCodicem.Pdf.Documents.PdfPageRange other) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfPageRange.Equals(System.Object obj) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfPageRange.GetHashCode() : System.Int32

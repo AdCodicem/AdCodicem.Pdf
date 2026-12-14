@@ -26,6 +26,7 @@ namespace AdCodicem.Pdf.Documents
         public AdCodicem.Pdf.Documents.PdfAttachment Add(AdCodicem.Pdf.Documents.PdfAttachmentSpec spec) { }
         public AdCodicem.Pdf.Documents.PdfAttachment Add(AdCodicem.Pdf.Documents.PdfPageIndex page, AdCodicem.Pdf.Documents.PdfAttachmentSpec spec) { }
         public AdCodicem.Pdf.Documents.PdfAttachment Add(AdCodicem.Pdf.Objects.PdfObjectId annotation, AdCodicem.Pdf.Documents.PdfAttachmentSpec spec) { }
+        public AdCodicem.Pdf.Documents.PdfAttachment Add(AdCodicem.Pdf.Documents.PdfPageIndex page, AdCodicem.Pdf.Documents.PdfRectangle area, AdCodicem.Pdf.Documents.PdfAttachmentSpec spec) { }
         public AdCodicem.Pdf.Documents.PdfAttachment? Find(string key) { }
         public System.Collections.Generic.IEnumerator<AdCodicem.Pdf.Documents.PdfAttachment> GetEnumerator() { }
         public void Remove(AdCodicem.Pdf.Documents.PdfAttachment attachment) { }
@@ -67,6 +68,7 @@ namespace AdCodicem.Pdf.Documents
     {
         public int Count { get; }
         public AdCodicem.Pdf.Documents.PdfPage this[AdCodicem.Pdf.Documents.PdfPageIndex index] { get; }
+        public AdCodicem.Pdf.Documents.PdfPageLabels Labels { get; }
         public void AddBlank(AdCodicem.Pdf.Documents.PdfRectangle size) { }
         public AdCodicem.Pdf.Documents.PdfSaveResult Extract(System.IO.Stream output, System.ReadOnlySpan<AdCodicem.Pdf.Documents.PdfPageIndex> indexes, AdCodicem.Pdf.Documents.PdfSaveOptions? options = null, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default) { }
         public System.Collections.Generic.IEnumerator<AdCodicem.Pdf.Documents.PdfPage> GetEnumerator() { }

@@ -230,6 +230,14 @@ Five fields serve that rule:
   pin, then the member against the document's. `landingPage` gives the persistent identifier when there is
   one, such as a DOI.
 
+**Page labels: qpdf's (M06).** `pageLabels` is the label of each page, in page order, for every document with a
+`/PageLabels` tree: `build_corpus.py` writes it with the referees' other verdicts, for committed and fetched remote
+entries alike, from the dictionary `qpdf --json` gives each page — its range's prefix, its style and the number qpdf
+counted to —, written out as ISO 32000-1 (12.4.2) and pdf.js do, letters repeated past `Z`, `M` repeated past 3,999. A
+page before the tree's first range has no dictionary and an empty label; a prefix qpdf can give only as bytes stops the
+script rather than be guessed. Left out, the document has no tree, or qpdf cannot open it. `CorpusPageLabelTests` holds
+the library's labels to it, before and after edits; the integration suite holds pdf.js's to it as well.
+
 **Revisions and signatures: pyHanko's verdicts (M04).** `build_corpus.py` writes them for every committed entry
 (`--committed-only`, which rebuilds nothing) and every fetched remote one (`--remote`) by running pyHanko, pinned in
 `build/requirements.txt` at the version the integration referee pins — never our reader. None of it needs a trust
@@ -317,6 +325,12 @@ the merge of forms gives to it, an encrypted document's waiting for M16. The two
 field, each written as a viewer fills it — the value, a new appearance, the check box's state — in one incremental save by
 pyHanko, whose clock and random draws are fixed; `build_corpus.py --forms` rebuilds them from the committed form, byte for
 byte, and records the fields of every committed document, hearing no other verdict again.
+
+**The exhibits list with relative links (M06)** is `documents/contract/libreoffice-exhibits-list-fr.pdf`: LibreOffice
+exports `sources/exhibits-fr.html` with its links to the exhibits written relative (`ExportLinksRelativeFsys`), and
+`qpdf-exhibits-list-fr-uri-base.pdf` is the same document given a base URI (`/URI /Base`) through pikepdf
+(`derive_with_uri_base`), so that the rule that resolves a part's relative links against its own base has a real case.
+`build_corpus.py --links` rebuilds the two alone.
 
 `derivedFrom` names, for each variant `build_corpus.py` derives, the source document — an entry of the manifest — and
 the function of the script that makes it (`damage_truncate`, `derive_linearized`), where a producer string once said

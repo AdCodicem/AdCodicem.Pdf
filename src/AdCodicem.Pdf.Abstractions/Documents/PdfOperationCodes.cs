@@ -17,6 +17,13 @@ internal static class PdfOperationCodes
     internal const string CatalogEntryDropped = "assembly.catalog-entry-dropped";
     internal const string PageReferenceDropped = "assembly.page-reference-dropped";
     internal const string BlankPageWritten = "assembly.blank-page-written";
+    internal const string UntaggedPart = "assembly.untagged-part";
+    internal const string StructureDropped = "assembly.structure-dropped";
+    internal const string StructurePruned = "assembly.structure-pruned";
+    internal const string StructureRepaired = "assembly.structure-repaired";
+    internal const string StructureTypeRenamed = "assembly.structure-type-renamed";
+    internal const string StructureClassRenamed = "assembly.structure-class-renamed";
+    internal const string StructureIdRenamed = "assembly.structure-id-renamed";
     internal const string FieldRenamed = "assembly.field-renamed";
     internal const string FieldJoined = "assembly.field-joined";
     internal const string NeedAppearancesSet = "assembly.need-appearances-set";
@@ -33,4 +40,9 @@ internal static class PdfOperationCodes
     internal const string CertificationVoided = "assembly.certification-voided";
     internal const string SignatureMaterialDropped = "assembly.signature-material-dropped";
     internal const string PortfolioCoverOnly = "assembly.portfolio-cover-only";
+    internal const string DestinationRenamed = "assembly.destination-renamed";
+    internal const string OutlineItemDropped = "assembly.outline-item-dropped";
+    internal const string ActionDestinationRemoved = "assembly.action-destination-removed";
+    internal const string UriBaseResolved = "assembly.uri-base-resolved";
+    internal const string UriBaseChanged = "assembly.uri-base-changed";
 }

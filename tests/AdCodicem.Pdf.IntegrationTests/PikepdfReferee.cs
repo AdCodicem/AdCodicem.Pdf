@@ -119,6 +119,20 @@ public sealed class PikepdfReferee(PythonRefereeContainer container)
     }
 
     /// <summary>
+    /// Follows every marked-content identifier of a document's pages, and of the form XObjects they paint, to the element its
+    /// holder's parent tree entry names, and says which the structure tree, walked from its root, does not reach from that
+    /// element, or reaches twice.
+    /// </summary>
+    public async Task<PikepdfMarkedContent> MarkedContentAsync(string path)
+    {
+        using var answer = await RunAsync("marked-content", container.Map(path)).ConfigureAwait(false);
+        var root = answer.RootElement;
+        return new PikepdfMarkedContent(
+            root.GetProperty("marked").GetInt32(), Strings(root.GetProperty("unnamed")), Strings(root.GetProperty("unreached")),
+            Strings(root.GetProperty("twice")), Strings(root.GetProperty("warnings")));
+    }
+
+    /// <summary>
     /// Lists the fields qpdf's form helper finds — each field that has a widget —, in its order: the fully qualified name,
     /// the type and the value each inherits, the value in qpdf's JSON (version 2) as text, null where there is none; and
     /// what qpdf repaired to read the document.
@@ -137,6 +151,32 @@ public sealed class PikepdfReferee(PythonRefereeContainer container)
         }
 
         return (fields, Strings(root.GetProperty("warnings")));
+    }
+
+    /// <summary>
+    /// Reads where each document's bookmarks and links lead, as qpdf resolves them — explicit destinations, names in the
+    /// catalog's <c>/Dests</c> and strings in its name tree —, with each page's rotation, how many problems qpdf's
+    /// <c>--check</c> finds in it, and what qpdf repaired to read it. One run of the referee reads them all.
+    /// </summary>
+    public async Task<IReadOnlyList<(NavigationView View, int Problems, IReadOnlyList<string> Warnings)>> NavigationAsync(params IReadOnlyList<string> paths)
+    {
+        var arguments = new string[paths.Count + 1];
+        arguments[0] = "navigation";
+
+        for (var index = 0; index < paths.Count; index++)
+        {
+            arguments[index + 1] = container.Map(paths[index]);
+        }
+
+        using var answer = await RunAsync(arguments).ConfigureAwait(false);
+        var documents = new List<(NavigationView, int, IReadOnlyList<string>)>();
+
+        foreach (var document in answer.RootElement.GetProperty("documents").EnumerateArray())
+        {
+            documents.Add((NavigationView.FromJson(document), document.GetProperty("problems").GetInt32(), Strings(document.GetProperty("warnings"))));
+        }
+
+        return documents;
     }
 
     private static List<int> Numbers(JsonElement array)

@@ -119,6 +119,31 @@ internal sealed class StructuralKeys(PdfObjectCopier copier) : IDisposable
     }
 
     /// <summary>
+    /// Gives the key of <paramref name="value"/>, a direct value of the source, as <see cref="KeyOf"/> gives an object's: each
+    /// object it refers to keyed first; null when it holds what no key names, or refers to an object that has none.
+    /// </summary>
+    /// <exception cref="Diagnostics.PdfLimitExceededException">A read was cut by a guard, as <see cref="PdfObjectCopier.Read"/> says.</exception>
+    public ObjectKey? KeyOfValue(PdfObject value)
+    {
+        if (value is PdfReference or PdfStream || !Collect(value))
+        {
+            return value is PdfReference reference && copier.OfSource(reference) ? KeyOf(reference.Id) : null;
+        }
+
+        var references = _references.ToArray();
+
+        foreach (var id in references)
+        {
+            if (KeyOf(id) is null)
+            {
+                return null;
+            }
+        }
+
+        return Hash(value);
+    }
+
+    /// <summary>
     /// Lists in <see cref="_references"/> the objects <paramref name="value"/> refers to, in the order it writes them; false
     /// when it holds what no key can name: a stream held as a direct value, whose data a key would have to read apart, or a
     /// reference that reads no object of the source.

@@ -6,7 +6,7 @@ namespace AdCodicem.Pdf.Documents;
 /// <summary>
 /// The part of PDF/A a document claims: the <c>pdfaid:part</c> property of the XMP packet its catalog's <c>/Metadata</c>
 /// holds (ISO 19005-1, 6.7.11), which a save reads to keep a PDF/A-1 document on a classic table (M03, *Cross-reference
-/// output*).
+/// output*); and, read the same way under another namespace, the part of PDF/UA it claims (<c>pdfuaid:part</c>).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -17,11 +17,12 @@ namespace AdCodicem.Pdf.Documents;
 /// (<c>xmlns:p="http://www.aiim.org/pdfa/ns/id/"</c>), then each <c>:part</c> under one of them, as an attribute
 /// (<c>p:part="1"</c>) or an element (<c>&lt;p:part&gt;1&lt;</c>), the two forms producers write, the first giving a number
 /// counting. Other forms RDF allows read as no claim: a default namespace, an element with attributes, character
-/// references, CDATA, UTF-32, and UTF-16 without a byte order mark that begins with white space. A claim missed so only
+/// references, CDATA, UTF-32, and UTF-16 without a byte order mark that begins with white space. A claim missed so
 /// misses <see cref="PdfDiagnosticCode.WriteConformanceLost"/> when the caller asks for streams: left to
 /// <see cref="PdfCrossReferenceFormat.Auto"/>, a PDF/A-1 file, which has no cross-reference stream, gets a table all the same. Nothing is expanded or fetched, and nothing is allocated past the decoded packet but for a UTF-16 one, read
 /// through the low byte of each code unit. A claim in a comment or out of its binding's scope counts all the same: it keeps
 /// a document on a classic table, which every reader reads.
+/// A claim missed also lets a file be pinned on a page (<see cref="PdfAttachmentCollection"/>) where it would be refused.
 /// </para>
 /// <para>
 /// The packet is decoded under the document's limits, which bound it. A limit reached under
@@ -52,7 +53,13 @@ internal static class PdfAClaim
     private static ReadOnlySpan<byte> Spaces => " \t\r\n"u8;
 
     /// <summary>Returns the part of PDF/A <paramref name="catalog"/>'s metadata claims, or 0 when it claims none.</summary>
-    public static int Part(PdfDictionary catalog)
+    public static int Part(PdfDictionary catalog) => Part(catalog, PdfANamespace);
+
+    /// <summary>
+    /// Returns the part the XMP packet <paramref name="catalog"/>'s <c>/Metadata</c> holds claims under the identification
+    /// schema <paramref name="schema"/> — <see cref="PdfANamespace"/> or <see cref="PdfUANamespace"/> —, or 0 when it claims none.
+    /// </summary>
+    public static int Part(PdfDictionary catalog, ReadOnlySpan<byte> schema)
     {
         if (catalog.Get(PdfName.Metadata) is not PdfStream metadata)
         {
@@ -71,7 +78,7 @@ internal static class PdfAClaim
             return 0;
         }
 
-        return Part(packet.Span);
+        return Part(packet.Span, schema);
     }
 
     /// <summary>Returns the part of PDF/A the XMP packet <paramref name="packet"/> claims, or 0 when it claims none.</summary>

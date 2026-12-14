@@ -603,5 +603,7 @@ public class ObjectModelTests
         }
 
         public void ChainCut(PdfReference start) => Cut.Add(start.Id);
+
+        public void ChainCut(PdfReference start, PdfObjectId loopsBackTo) => Cut.Add(start.Id);
     }
 }
