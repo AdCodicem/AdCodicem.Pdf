@@ -109,6 +109,51 @@ public class ViewerPreferencesTests
     }
 
     [Fact]
+    public void Preferences_that_differ_in_any_one_value_are_not_equal()
+    {
+        var full = Full();
+        PdfViewerPreferences[] others =
+        [
+            full with { HideToolbar = null },
+            full with { HideMenubar = null },
+            full with { HideWindowUI = null },
+            full with { FitWindow = null },
+            full with { CenterWindow = null },
+            full with { DisplayDocTitle = null },
+            full with { NonFullScreenPageMode = null },
+            full with { Direction = null },
+            full with { PrintScaling = null },
+            full with { Duplex = null },
+            full with { PickTrayByPdfSize = null },
+            full with { NumCopies = null },
+            full with { PrintPageRange = null },
+            full with { Enforce = null },
+        ];
+
+        full.Should().Be(Full()).And.NotBeSameAs(Full());
+        full.GetHashCode().Should().Be(Full().GetHashCode());
+        PdfViewerPreferences.None.GetHashCode().Should().Be(new PdfViewerPreferences().GetHashCode());
+
+        foreach (var other in others)
+        {
+            full.Equals(other).Should().BeFalse();
+        }
+    }
+
+    [Fact]
+    public void Every_preference_the_caller_gives_is_written_as_it_reads_back()
+    {
+        using var document = Document(string.Empty);
+
+        var (_, merged) = Merge(new AssemblySettings { ViewerPreferences = Full() }, document);
+
+        using (merged)
+        {
+            merged.ViewerPreferences.Should().Be(Full());
+        }
+    }
+
+    [Fact]
     public void Preferences_read_twice_are_equal_their_lists_compared_in_order()
     {
         using var document = Document("/ViewerPreferences << /PrintPageRange [1 2] /Enforce [/PrintScaling] /DisplayDocTitle true >>");
@@ -349,6 +394,25 @@ public class ViewerPreferencesTests
         PdfPrintScaling.KnownValues.Select(scaling => scaling.Value).Should().Equal("None", "AppDefault");
         PdfDuplex.KnownValues.Select(duplex => duplex.Value).Should().Equal("Simplex", "DuplexFlipShortEdge", "DuplexFlipLongEdge");
     }
+
+    /// <summary>Preferences that give every value, each other than a reader's default.</summary>
+    private static PdfViewerPreferences Full() => new()
+    {
+        HideToolbar = true,
+        HideMenubar = true,
+        HideWindowUI = true,
+        FitWindow = true,
+        CenterWindow = true,
+        DisplayDocTitle = true,
+        NonFullScreenPageMode = PdfPageMode.UseThumbs,
+        Direction = PdfReadingDirection.RightToLeft,
+        PrintScaling = PdfPrintScaling.None,
+        Duplex = PdfDuplex.DuplexFlipShortEdge,
+        PickTrayByPdfSize = true,
+        PrintPageRange = [new PdfPageRange((PdfPageIndex)0, (PdfPageIndex)2), PdfPageRange.Of((PdfPageIndex)7)],
+        NumCopies = 2,
+        Enforce = [PdfName.Get("PrintScaling")],
+    };
 
     private static PdfDocument Document(string entries, params string[] objects)
     {
