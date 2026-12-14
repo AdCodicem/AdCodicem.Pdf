@@ -48,6 +48,9 @@ internal enum PdfLimit
     /// <summary>How many signed revisions a validation may classify the changes after.</summary>
     SignatureClassifications,
 
+    /// <summary>How many characters a page label may be given.</summary>
+    PageLabelLength,
+
     /// <summary>
     /// How long a trailer, or a cross-reference stream's dictionary, may be: the last, which every switch over the guards
     /// takes as its default arm.

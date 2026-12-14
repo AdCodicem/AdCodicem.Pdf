@@ -13,6 +13,8 @@ public sealed class PdfPageCollection : IPdfPageCollection
     private readonly PdfDocument _document;
     private PageList? _list;
     private int _version;
+    private PdfPageLabels? _labels;
+    private int _labelsVersion;
 
     internal PdfPageCollection(PdfDocument document) => _document = document;
 
@@ -31,6 +33,23 @@ public sealed class PdfPageCollection : IPdfPageCollection
             var list = List();
             ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((int)index, list.Count, nameof(index));
             return Make(list, index);
+        }
+    }
+
+    /// <inheritdoc/>
+    public PdfPageLabels Labels
+    {
+        get
+        {
+            var list = List();
+
+            if (_labels is { } labels && _labelsVersion == _document.ChangeVersion)
+            {
+                return labels;
+            }
+
+            _labelsVersion = _document.ChangeVersion;
+            return _labels = PageLabelReader.Read(_document, list.Count);
         }
     }
 
@@ -132,6 +151,8 @@ public sealed class PdfPageCollection : IPdfPageCollection
         var removed = new Dictionary<int, int>(order.Length, SeededComparer.Instance);
         var pages = new PdfObjectId[order.Length];
         var editor = new PageTreeEditor(_document, list);
+        var labels = Labels;
+        var before = list.Count;
 
         // Every page found in its node before the first change, so that a refusal leaves the document as it was.
         foreach (var index in order)
@@ -158,6 +179,26 @@ public sealed class PdfPageCollection : IPdfPageCollection
             _document.RemoveObject(page);
         }
 
+        if (labels.Ranges.Count > 0)
+        {
+            // Each page that stays keeps its label.
+            var builder = new PageLabelBuilder();
+
+            for (int index = 0, next = 0; index < before; index++)
+            {
+                if (next < order.Length && order[next] == index)
+                {
+                    next++;
+                }
+                else
+                {
+                    builder.Add(labels.LabelAt(index));
+                }
+            }
+
+            _ = PageLabelEditor.Write(_document, builder);
+        }
+
         Settle();
     }
 
@@ -176,6 +217,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
         var page = Make(list, from);
         var slot = list[from];
         var editor = new PageTreeEditor(_document, list);
+        var labels = Labels;
         editor.Check(slot);
         editor.Check(list[to]);
 
@@ -193,6 +235,21 @@ public sealed class PdfPageCollection : IPdfPageCollection
         }
 
         list.InsertSlot(to, slot with { Node = node });
+
+        if (labels.Ranges.Count > 0)
+        {
+            // The page moved takes its label along; each other keeps its own.
+            var builder = new PageLabelBuilder();
+
+            for (var index = 0; index < list.Count; index++)
+            {
+                var rest = index < to ? index : index - 1;
+                builder.Add(labels.LabelAt(index == to ? from : rest < from ? rest : rest + 1));
+            }
+
+            _ = PageLabelEditor.Write(_document, builder);
+        }
+
         Settle();
     }
 
@@ -203,6 +260,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
         ArgumentOutOfRangeException.ThrowIfGreaterThan((int)index, list.Count, nameof(index));
 
         var editor = new PageTreeEditor(_document, list);
+        var labels = Labels;
 
         if (index < list.Count)
         {
@@ -235,6 +293,24 @@ public sealed class PdfPageCollection : IPdfPageCollection
         var reference = _document.AddObject(page);
         editor.PutIn(index, reference);
         list.InsertSlot(index, new PageList.Slot(reference.Id, -1, node));
+
+        if (labels.Ranges.Count > 0)
+        {
+            // The page inserted continues the label of the page before it; first, it has none.
+            var builder = new PageLabelBuilder();
+
+            for (var at = 0; at < list.Count; at++)
+            {
+                builder.Add(
+                    at < index ? labels.LabelAt(at)
+                    : at > index ? labels.LabelAt(at - 1)
+                    : index == 0 ? PageLabel.Empty
+                    : labels.LabelAt(index - 1).After(1));
+            }
+
+            _ = PageLabelEditor.Write(_document, builder);
+        }
+
         Settle();
     }
 

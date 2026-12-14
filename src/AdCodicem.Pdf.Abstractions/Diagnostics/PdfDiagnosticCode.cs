@@ -787,6 +787,15 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     public static readonly PdfDiagnosticCode LimitNestedLoads = Known(PdfDiagnosticCodes.LimitNestedLoads);
 
     /// <summary>
+    /// A range of the page labels numbers a page whose label, its prefix and its number together, passes
+    /// <see cref="Documents.PdfReaderLimits.MaxPageLabelLength"/> characters — a huge <c>/St</c> in letters or Roman
+    /// numerals: each such label is cut there (<see cref="Documents.PdfPageLabels.GetLabel"/>). Reported once each time the
+    /// labels are read, at the first such range.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode LimitPageLabel = Known(PdfDiagnosticCodes.LimitPageLabel);
+
+    /// <summary>
     /// A full rewrite removed the catalog's <c>/Version</c>, which named a version lower than the one the header it wrote
     /// names — a reader takes the later of the two (ISO 32000-1, 7.7.2), and a lower one only misleads a tool that reads the
     /// catalog alone (#240) —, or a later one ISO 32000 does not define, which the save read as the version it wrote

@@ -28,8 +28,9 @@ public sealed record PdfReaderLimits
 
     /// <summary>
     /// Every guard at the most the implementation can hold: <see cref="Array.MaxLength"/> for a length,
-    /// <see cref="int.MaxValue"/> for a count and for <see cref="MaxContentCheckLength"/>, a budget across a document
-    /// rather than the length of one read. For documents the application trusts.
+    /// <see cref="int.MaxValue"/> for a count, for <see cref="MaxContentCheckLength"/>, a budget across a document rather than
+    /// the length of one read, and for <see cref="MaxPageLabelLength"/>, the length of a text the reader makes. For documents
+    /// the application trusts.
     /// </summary>
     public static PdfReaderLimits Unbounded { get; } = new()
     {
@@ -47,6 +48,7 @@ public sealed record PdfReaderLimits
         MaxNestedLoads = int.MaxValue,
         MaxContentCheckLength = int.MaxValue,
         MaxSignatureClassifications = int.MaxValue,
+        MaxPageLabelLength = int.MaxValue,
     };
 
     /// <summary>
@@ -530,6 +532,32 @@ public sealed record PdfReaderLimits
             field = value;
         }
     } = 100;
+
+    /// <summary>
+    /// Gets the most characters a page label is given (<see cref="PdfPageLabels.GetLabel"/>). Defaults to 4,096: a real label
+    /// is a prefix and a few digits, while a range numbering from a <c>/St</c> of a few digits in letters or Roman numerals
+    /// asks for millions of characters — the label of page 2,000,000,000 is 76,923,077 letters, one <c>M</c> of a Roman numeral
+    /// stands for a thousand — which ISO 32000-1 (12.4.2) puts no bound on. At 4,096, letters label up to page 106,496 and
+    /// Roman numerals past four million in full.
+    /// </summary>
+    /// <remarks>
+    /// The labels of a document (<see cref="IPdfPageCollection.Labels"/>) are checked when they are read: a range whose
+    /// longest label, its prefix and its number together, passes the bound reports
+    /// <see cref="Diagnostics.PdfDiagnosticCode.LimitPageLabel"/>, once for each reading, at the first such range, and each
+    /// label past it is cut there. A label is held in one string, so a value above the most one holds, 1,073,741,791
+    /// characters, is taken as that. Neither a merge nor an edit makes the text of a label: they carry ranges, which this
+    /// bound does not weigh.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
+    public int MaxPageLabelLength
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value, nameof(MaxPageLabelLength));
+            field = Math.Min(value, PdfPageLabels.MaxStringLength);
+        }
+    } = 4096;
 
     private static int Length(int value, [System.Runtime.CompilerServices.CallerMemberName] string? property = null)
     {

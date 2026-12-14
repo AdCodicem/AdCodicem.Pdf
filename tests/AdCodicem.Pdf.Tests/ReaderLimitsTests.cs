@@ -51,6 +51,7 @@ public class ReaderLimitsTests
         limits.MaxObjectStreamDecodePasses.Should().Be(4);
         limits.MaxNestingDepth.Should().Be(128);
         limits.MaxNestedLoads.Should().Be(64);
+        limits.MaxPageLabelLength.Should().Be(4096);
         PdfReaderOptions.Default.Limits.Should().Be(limits);
         PdfReaderOptions.Default.ThrowOnLimit.Should().BeFalse();
     }
@@ -102,6 +103,7 @@ public class ReaderLimitsTests
     [InlineData(nameof(PdfReaderLimits.MaxObjectStreamDecodePasses), 0)]
     [InlineData(nameof(PdfReaderLimits.MaxNestingDepth), 0)]
     [InlineData(nameof(PdfReaderLimits.MaxNestedLoads), -1)]
+    [InlineData(nameof(PdfReaderLimits.MaxPageLabelLength), 0)]
     public void A_limit_of_zero_or_less_is_refused_and_named(string limit, int value)
     {
         var setting = () => With(PdfReaderLimits.Default, limit, value);
@@ -128,6 +130,7 @@ public class ReaderLimitsTests
             MaxNestedLoads = int.MaxValue,
             MaxContentCheckLength = int.MaxValue,
             MaxSignatureClassifications = int.MaxValue,
+            MaxPageLabelLength = int.MaxValue,
         };
 
         limits.Should().Be(PdfReaderLimits.Unbounded);
@@ -184,6 +187,7 @@ public class ReaderLimitsTests
                 MaxObjectStreamDecodePasses = int.MaxValue - 1,
                 MaxNestingDepth = int.MaxValue - 1,
                 MaxNestedLoads = int.MaxValue - 1,
+                MaxPageLabelLength = PdfPageLabels.MaxStringLength - 1,
             },
             throwOnLimit: false);
 
@@ -203,6 +207,8 @@ public class ReaderLimitsTests
         justBelow.Reach(PdfLimit.NestingDepth, diagnostics, "Cut.", 19);
         unbounded.Reach(PdfLimit.NestedLoads, diagnostics, "Cut.", 20);
         justBelow.Reach(PdfLimit.NestedLoads, diagnostics, "Cut.", 21);
+        unbounded.Reach(PdfLimit.PageLabelLength, diagnostics, "Cut.", 22);
+        justBelow.Reach(PdfLimit.PageLabelLength, diagnostics, "Cut.", 23);
 
         diagnostics.Select(entry => entry.Message).Should().Equal(
             "Cut. PdfReaderLimits.MaxDecodedStreamLength is already at the most the reader can hold.",
@@ -220,7 +226,9 @@ public class ReaderLimitsTests
             "Cut. PdfReaderLimits.MaxNestingDepth is already at the most the reader can hold.",
             "Cut. Raise PdfReaderLimits.MaxNestingDepth to read past it.",
             "Cut. PdfReaderLimits.MaxNestedLoads is already at the most the reader can hold.",
-            "Cut. Raise PdfReaderLimits.MaxNestedLoads to read past it.");
+            "Cut. Raise PdfReaderLimits.MaxNestedLoads to read past it.",
+            "Cut. PdfReaderLimits.MaxPageLabelLength is already at the most the reader can hold.",
+            "Cut. Raise PdfReaderLimits.MaxPageLabelLength to read past it.");
     }
 
     [Theory]
@@ -9657,6 +9665,7 @@ public class ReaderLimitsTests
         nameof(PdfReaderLimits.MaxObjectStreamDecodePasses) => limits with { MaxObjectStreamDecodePasses = value },
         nameof(PdfReaderLimits.MaxNestingDepth) => limits with { MaxNestingDepth = value },
         nameof(PdfReaderLimits.MaxNestedLoads) => limits with { MaxNestedLoads = value },
+        nameof(PdfReaderLimits.MaxPageLabelLength) => limits with { MaxPageLabelLength = value },
         _ => throw new ArgumentOutOfRangeException(nameof(limit), limit, "Not a reader limit."),
     };
 
@@ -9674,6 +9683,7 @@ public class ReaderLimitsTests
         nameof(PdfReaderLimits.MaxObjectStreamDecodePasses) => limits.MaxObjectStreamDecodePasses,
         nameof(PdfReaderLimits.MaxNestingDepth) => limits.MaxNestingDepth,
         nameof(PdfReaderLimits.MaxNestedLoads) => limits.MaxNestedLoads,
+        nameof(PdfReaderLimits.MaxPageLabelLength) => limits.MaxPageLabelLength,
         _ => throw new ArgumentOutOfRangeException(nameof(limit), limit, "Not a reader limit."),
     };
 

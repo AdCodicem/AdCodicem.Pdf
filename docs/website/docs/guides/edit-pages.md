@@ -1,6 +1,6 @@
 ---
 title: Edit pages
-description: Turn, remove, reorder and insert pages of a document, save the edits as a full rewrite or an incremental update, extract pages into a new document, and read what each took with it.
+description: Turn, remove, reorder and insert pages of a document, read their labels, save the edits as a full rewrite or an incremental update, extract pages into a new document, and read what each took with it.
 ---
 
 # Edit pages
@@ -68,6 +68,29 @@ boxes, its rotation and its resources.
 document.Pages.InsertBlank((PdfPageIndex)1, PdfRectangle.Letter);
 document.Pages.AddBlank(new PdfRectangle(0, 0, 595.28, 841.89));   // A4
 ```
+
+## Read the page labels
+
+A page's label is the number a viewer shows for it — `iv`, `A-3`, `Cover` — as the document's `/PageLabels` tree gives it.
+`Labels` reads the ranges once, and `GetLabel` gives a page's:
+
+```csharp
+var labels = document.Pages.Labels;
+
+for (var index = 0; index < document.Pages.Count; index++)
+{
+    Console.WriteLine($"page {index + 1}: {labels.GetLabel((PdfPageIndex)index)}");
+}
+```
+
+A document without a tree labels its pages `1`, `2`, `3`, and `Ranges` is empty. A page before the tree's first range has an
+empty label, as viewers show it.
+
+Every edit keeps each page's label with it: a page removed takes its label away, a page moved keeps its own, and a blank page
+inserted continues the label of the page before it, or has none when it comes first. The save writes the fewest ranges that
+give those labels. A document without labels is given none. What the reader does with a tree that is not what ISO 32000
+describes is in [the property's reference](../reference/api/AdCodicem.Pdf.Documents.IPdfPageCollection.md#AdCodicem_Pdf_Documents_IPdfPageCollection_Labels),
+and the bound on a label's length is `MaxPageLabelLength` ([Reader limits](../reference/reader-limits.md)).
 
 ## Keep the file's signatures
 

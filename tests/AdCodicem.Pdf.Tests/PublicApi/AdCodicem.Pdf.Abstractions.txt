@@ -47,6 +47,8 @@ namespace AdCodicem.Pdf.Diagnostics
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitObjectStreamDecodes;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitPageLabel;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitRebuildReads;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitSignatureClassification;
@@ -297,6 +299,7 @@ namespace AdCodicem.Pdf.Documents
     public interface IPdfPageCollection : System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Documents.PdfPage>, System.Collections.Generic.IReadOnlyCollection<AdCodicem.Pdf.Documents.PdfPage>, System.Collections.IEnumerable
     {
         AdCodicem.Pdf.Documents.PdfPage this[AdCodicem.Pdf.Documents.PdfPageIndex index] { get; }
+        AdCodicem.Pdf.Documents.PdfPageLabels Labels { get; }
         void AddBlank(AdCodicem.Pdf.Documents.PdfRectangle size);
         AdCodicem.Pdf.Documents.PdfSaveResult Extract(System.IO.Stream output, System.ReadOnlySpan<AdCodicem.Pdf.Documents.PdfPageIndex> indexes, AdCodicem.Pdf.Documents.PdfSaveOptions? options = null, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default);
         void InsertBlank(AdCodicem.Pdf.Documents.PdfPageIndex index, AdCodicem.Pdf.Documents.PdfRectangle size);
@@ -582,6 +585,46 @@ namespace AdCodicem.Pdf.Documents
             public override object? ConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object? value, System.Type destinationType) { }
         }
     }
+    public sealed class PdfPageLabelPlan
+    {
+        public AdCodicem.Pdf.Documents.PdfPageLabelPlanKind Kind { get; }
+        public AdCodicem.Pdf.Documents.PdfPageLabels? Labels { get; }
+        public static AdCodicem.Pdf.Documents.PdfPageLabelPlan Continuous { get; }
+        public static AdCodicem.Pdf.Documents.PdfPageLabelPlan Keep { get; }
+        public static AdCodicem.Pdf.Documents.PdfPageLabelPlan PerPart { get; }
+        public static AdCodicem.Pdf.Documents.PdfPageLabelPlan Explicit(AdCodicem.Pdf.Documents.PdfPageLabels labels) { }
+    }
+    public enum PdfPageLabelPlanKind
+    {
+        Keep = 0,
+        Continuous = 1,
+        PerPart = 2,
+        Explicit = 3,
+    }
+    public sealed record PdfPageLabelRange : System.IEquatable<AdCodicem.Pdf.Documents.PdfPageLabelRange>
+    {
+        public PdfPageLabelRange(AdCodicem.Pdf.Documents.PdfPageIndex startIndex, AdCodicem.Pdf.Documents.PdfPageLabelStyle style, string? prefix = null, long firstNumber = 1) { }
+        public long FirstNumber { get; }
+        public string Prefix { get; }
+        public AdCodicem.Pdf.Documents.PdfPageIndex StartIndex { get; }
+        public AdCodicem.Pdf.Documents.PdfPageLabelStyle Style { get; }
+    }
+    public enum PdfPageLabelStyle
+    {
+        None = 0,
+        Decimal = 1,
+        UpperRoman = 2,
+        LowerRoman = 3,
+        UpperLetters = 4,
+        LowerLetters = 5,
+    }
+    public sealed class PdfPageLabels
+    {
+        public PdfPageLabels(System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Documents.PdfPageLabelRange> ranges) { }
+        public System.Collections.ObjectModel.ReadOnlyCollection<AdCodicem.Pdf.Documents.PdfPageLabelRange> Ranges { get; }
+        public static AdCodicem.Pdf.Documents.PdfPageLabels None { get; }
+        public string GetLabel(AdCodicem.Pdf.Documents.PdfPageIndex index) { }
+    }
     [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<int>(AllowDefault=true, Description="A page\'s clockwise rotation, in degrees: 0, 90, 180 or 270.")]
     [System.ComponentModel.TypeConverter(typeof(AdCodicem.Pdf.Documents.PdfPageRotation.ValueTypeConverter))]
     [System.Text.Json.Serialization.JsonConverter(typeof(AdCodicem.Pdf.Documents.PdfPageRotation.ValueJsonConverter))]
@@ -673,6 +716,7 @@ namespace AdCodicem.Pdf.Documents
         public int MaxNestingDepth { get; init; }
         public int MaxObjectLength { get; init; }
         public int MaxObjectStreamDecodePasses { get; init; }
+        public int MaxPageLabelLength { get; init; }
         public int MaxRebuildReadPasses { get; init; }
         public int MaxSignatureClassifications { get; init; }
         public int MaxStreamLength { get; init; }
@@ -1543,6 +1587,12 @@ namespace AdCodicem.Pdf.Validation
 // AdCodicem.Pdf.Documents.PdfOperationEntry.ToString() : System.String
 // AdCodicem.Pdf.Documents.PdfOperationEntry.op_Equality(AdCodicem.Pdf.Documents.PdfOperationEntry left, AdCodicem.Pdf.Documents.PdfOperationEntry right) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfOperationEntry.op_Inequality(AdCodicem.Pdf.Documents.PdfOperationEntry left, AdCodicem.Pdf.Documents.PdfOperationEntry right) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfPageLabelRange.Equals(AdCodicem.Pdf.Documents.PdfPageLabelRange other) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfPageLabelRange.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfPageLabelRange.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Documents.PdfPageLabelRange.ToString() : System.String
+// AdCodicem.Pdf.Documents.PdfPageLabelRange.op_Equality(AdCodicem.Pdf.Documents.PdfPageLabelRange left, AdCodicem.Pdf.Documents.PdfPageLabelRange right) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfPageLabelRange.op_Inequality(AdCodicem.Pdf.Documents.PdfPageLabelRange left, AdCodicem.Pdf.Documents.PdfPageLabelRange right) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfProgress.Deconstruct(out AdCodicem.Pdf.Documents.PdfProgressStage Stage, out System.Int64 Completed, out System.Int64 Total) : System.Void
 // AdCodicem.Pdf.Documents.PdfProgress.Equals(AdCodicem.Pdf.Documents.PdfProgress other) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfProgress.Equals(System.Object obj) : System.Boolean

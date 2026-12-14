@@ -230,6 +230,14 @@ Five fields serve that rule:
   pin, then the member against the document's. `landingPage` gives the persistent identifier when there is
   one, such as a DOI.
 
+**Page labels: qpdf's (M06).** `pageLabels` is the label of each page, in page order, for every document with a
+`/PageLabels` tree: `build_corpus.py` writes it with the referees' other verdicts, for committed and fetched remote
+entries alike, from the dictionary `qpdf --json` gives each page — its range's prefix, its style and the number qpdf
+counted to —, written out as ISO 32000-1 (12.4.2) and pdf.js do, letters repeated past `Z`, `M` repeated past 3,999. A
+page before the tree's first range has no dictionary and an empty label; a prefix qpdf can give only as bytes stops the
+script rather than be guessed. Left out, the document has no tree, or qpdf cannot open it. `CorpusPageLabelTests` holds
+the library's labels to it, before and after edits; the integration suite holds pdf.js's to it as well.
+
 **Revisions and signatures: pyHanko's verdicts (M04).** `build_corpus.py` writes them for every committed entry
 (`--committed-only`, which rebuilds nothing) and every fetched remote one (`--remote`) by running pyHanko, pinned in
 `build/requirements.txt` at the version the integration referee pins — never our reader. None of it needs a trust

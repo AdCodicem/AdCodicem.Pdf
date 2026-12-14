@@ -31,6 +31,7 @@ internal static class CorpusOptions
                 MaxNestedLoads = raised.MaxNestedLoads ?? limits.MaxNestedLoads,
                 MaxContentCheckLength = raised.MaxContentCheckLength ?? limits.MaxContentCheckLength,
                 MaxSignatureClassifications = raised.MaxSignatureClassifications ?? limits.MaxSignatureClassifications,
+                MaxPageLabelLength = raised.MaxPageLabelLength ?? limits.MaxPageLabelLength,
             };
         }
 

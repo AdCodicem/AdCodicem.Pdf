@@ -19,6 +19,33 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     PdfPage this[PdfPageIndex index] { get; }
 
     /// <summary>
+    /// Gets the pages' labels, as the document's <c>/PageLabels</c> number tree gives them, read when first asked for and
+    /// again once the document has changed since: <see cref="PdfPageLabels.None"/> where the document has no tree, or one
+    /// that gives no page a label.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The tree is walked from its root, each node entered once, so that one whose kids loop ends. Its keys past the last
+    /// page are ignored, and a key given twice keeps the value met last, as pdf.js reads them; <c>/Limits</c> is not read.
+    /// A value that is no dictionary reads as an empty label, an unknown <c>/S</c> as none, a <c>/St</c> less than 1 or
+    /// missing as 1, a <c>/P</c> that is no string as no prefix; the validator reports each (M02).
+    /// </para>
+    /// <para>
+    /// An edit that moves pages — <see cref="RemoveAt"/>, <see cref="Move"/>, <see cref="InsertBlank"/> — keeps each page's
+    /// label with it: the labels are taken page by page, the edit applied, and the fewest ranges that give them written
+    /// back in the document's change set, with a range at page 0. A page inserted continues the label of the page before it,
+    /// the same style and prefix and the next number; inserted first, it has an empty label. A document with no labels keeps
+    /// none, and its pages show their new numbers.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="Diagnostics.PdfLimitExceededException">
+    /// A label passes <see cref="PdfReaderLimits.MaxPageLabelLength"/>, and the document was opened with
+    /// <see cref="PdfReaderOptions.ThrowOnLimit"/>.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    PdfPageLabels Labels { get; }
+
+    /// <summary>
     /// Turns page <paramref name="index"/> by <paramref name="turn"/> clockwise, writing the page's own <c>/Rotate</c>, so
     /// that an inherited rotation is never changed for the page's siblings. The edit waits in the document's change set for
     /// the save.

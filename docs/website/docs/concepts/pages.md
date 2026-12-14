@@ -1,7 +1,7 @@
 ---
 title: Pages
 sidebar_position: 11
-description: How the library lists a document's pages, what a page inherits from the page tree, and what its effective boxes are.
+description: How the library lists a document's pages, what a page inherits from the page tree, what its effective boxes are, and how its labels follow it.
 ---
 
 # Pages
@@ -61,6 +61,23 @@ is lowered, and its object goes from the document, every reference to it dropped
 Only a tree whose every page and node is an object of its own, listed once, can be changed in place. Any other — a
 page or a node listed twice, a kid that is no page, a page written inside its node — is refused: no in-place change of
 it would give the pages a reader expects, and a repair derives the tree again.
+
+## Page labels
+
+A page's label is what a viewer shows in place of its number. The document gives it by ranges, in the `/PageLabels`
+number tree: each range starts at a page and gives a style — decimal, Roman numerals or letters, upper or lower case,
+or none —, a prefix and the number its first page has. The library reads the ranges once and makes a label only when it
+is asked for, so that a document of thousands of pages in a few ranges costs a few ranges.
+
+An edit works on labels page by page: each page's label — its range's style and prefix, and its own number — goes with
+the page, and the ranges are made again from the labels in their new order, each range as long as the labels go on one
+from the other. An order no range can follow, numbers running down after a reorder, costs a range a page; past 64 ranges
+the tree is balanced into leaves of 64.
+
+Letters run `A` to `Z`, then `AA` to `ZZ`, then `AAA`: the letter is repeated, not counted in base 26. A Roman numeral
+past 3,999 repeats `M`, as pdf.js writes it. A tree without the entry for the first page, which ISO 32000 requires and
+many producers leave out, gives the pages before its first range an empty label, which is what viewers show; a tree the
+library writes always has it.
 
 ## What it costs
 

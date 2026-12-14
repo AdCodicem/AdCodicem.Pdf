@@ -62,6 +62,12 @@ public sealed record CorpusExpectation
     /// <summary>Interactive form fields the document declares (M16).</summary>
     public string[]? FormFields { get; init; }
 
+    /// <summary>
+    /// The label of each page, in page order, as qpdf's <c>--json</c> gives it (M06); null where the document has no
+    /// <c>/PageLabels</c> tree.
+    /// </summary>
+    public string[]? PageLabels { get; init; }
+
     /// <summary>False for image-only documents, which must report no text rather than noise (M15).</summary>
     public bool? HasExtractableText { get; init; }
 
@@ -174,6 +180,9 @@ public sealed record CorpusReaderLimits
 
     /// <summary>How many signed revisions a validation may classify the changes after.</summary>
     public int? MaxSignatureClassifications { get; init; }
+
+    /// <summary>The most characters a page label is given.</summary>
+    public int? MaxPageLabelLength { get; init; }
 }
 
 /// <summary>One entry of the corpus manifest.</summary>
