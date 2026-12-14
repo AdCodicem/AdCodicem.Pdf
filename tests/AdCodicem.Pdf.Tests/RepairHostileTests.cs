@@ -466,7 +466,10 @@ public sealed class RepairHostileTests
     public void A_page_of_many_entries_among_the_pages_attached_costs_what_it_holds_once(PdfRepairMode mode)
     {
         // A small page, then the large one, in the file's order and by number: each page after the large one put together
-        // where it was would empty a dictionary grown for it.
+        // where it was would empty a dictionary grown for it. Its million keys are taken back out of the interned names once
+        // the test is done: left in, every forced collection of the timing collection's later tests walked their three
+        // million objects, and a walk sampling memory every sixteen reads took seven minutes instead of one.
+        using var keyNames = new ForgottenNames("K", LargePage);
         var builder = new TestPdfBuilder()
             .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
             .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 7 >>")
