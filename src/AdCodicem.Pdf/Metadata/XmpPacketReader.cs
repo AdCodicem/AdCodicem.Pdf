@@ -195,6 +195,9 @@ internal static class XmpPacketReader
         }
     }
 
+    /// <summary>Whether <paramref name="ns"/> is the PDF/A or the PDF/UA identification namespace.</summary>
+    private static bool IsClaim(string ns) => ns is XmpPropertyInfo.PdfAIdentification or XmpPropertyInfo.PdfUAIdentification;
+
     private static bool IsRdf(XmlReader reader, string name) =>
         reader.LocalName == name && reader.NamespaceURI == XmpPropertyInfo.Rdf;
 
@@ -214,6 +217,10 @@ internal static class XmpPacketReader
                 // Only simple values can be written as attributes (ISO 16684-1, 7.9.2.3): an array so written is no value.
                 var value = info.Form is XmpValueForm.Text or XmpValueForm.Date ? reader.Value : null;
                 packet.Record(info.Property, value, AttributeSpan(packet.Text, OffsetOf(reader, lines)));
+            }
+            else if (IsClaim(reader.NamespaceURI))
+            {
+                packet.RecordClaim(new XmpClaim(reader.NamespaceURI, reader.LocalName, reader.Value, AttributeSpan(packet.Text, OffsetOf(reader, lines))));
             }
         }
 
@@ -276,9 +283,12 @@ internal static class XmpPacketReader
     /// </summary>
     private static void ReadPropertyElement(XmlReader reader, XmpPacket packet, List<int> lines)
     {
-        var info = XmpPropertyInfo.Find(reader.NamespaceURI, reader.LocalName);
+        var ns = reader.NamespaceURI;
+        var name = reader.LocalName;
+        var info = XmpPropertyInfo.Find(ns, name);
+        var claim = info is null && IsClaim(ns);
 
-        if (info is null)
+        if (info is null && !claim)
         {
             Consume(reader);
             return;
@@ -288,6 +298,13 @@ internal static class XmpPacketReader
         var depth = reader.Depth;
         var form = ReadValue(reader, depth, out var value, out var languages, out var itemCount);
         var end = reader.NodeType == XmlNodeType.EndElement ? TagEnd(packet.Text, OffsetOf(reader, lines)) : TagEnd(packet.Text, start + 1);
+
+        if (info is null)
+        {
+            // A claim is simple text (ISO 19005-1, 6.7.11; ISO 14289-1, 5): any other shape is held unread.
+            packet.RecordClaim(new XmpClaim(ns, name, form == ReadForm.Text ? value : null, new XmpSpan(start, end)));
+            return;
+        }
 
         var readable = (info.Form, form) switch
         {

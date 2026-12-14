@@ -12,13 +12,22 @@ namespace AdCodicem.Pdf.Documents;
 /// <see cref="Catalog"/> or <see cref="Names"/> holds no reference to an object of a part, only what
 /// <see cref="PdfObjectCopier.Carry"/> gave back, or references to objects the merge wrote itself.
 /// </remarks>
-internal sealed class CatalogOutput(PdfWriter writer, bool objectStreams, BalancedPageTree tree, List<PdfOperationEntry> entries, AssemblySettings settings)
+internal sealed class CatalogOutput(
+    PdfWriter writer,
+    bool objectStreams,
+    BalancedPageTree tree,
+    List<PdfOperationEntry> entries,
+    AssemblySettings settings,
+    int version = 17)
 {
     /// <summary>Gets the settings the document is written under: the merges' policies.</summary>
     public AssemblySettings Settings { get; } = settings;
 
     /// <summary>Gets the writer: a merge reserves numbers on it, and writes the objects it builds itself.</summary>
     public PdfWriter Writer { get; } = writer;
+
+    /// <summary>Gets the version written, as ten times its number: 17 for PDF 1.7, 20 for PDF 2.0.</summary>
+    public int Version { get; } = version;
 
     /// <summary>Gets a value indicating whether the objects but streams go into object streams.</summary>
     public bool ObjectStreams { get; } = objectStreams;

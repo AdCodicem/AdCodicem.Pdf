@@ -26,6 +26,9 @@ internal sealed record XmpPropertyInfo(XmpProperty Property, PdfName Key, string
     /// <summary>The PDF/A identification namespace (ISO 19005-1, 6.7.11).</summary>
     public const string PdfAIdentification = "http://www.aiim.org/pdfa/ns/id/";
 
+    /// <summary>The PDF/UA identification namespace (ISO 14289-1, 5).</summary>
+    public const string PdfUAIdentification = "http://www.aiim.org/pdfua/ns/id/";
+
     /// <summary>The RDF namespace.</summary>
     public const string Rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 
