@@ -1,5 +1,6 @@
 using System.Reflection;
 using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.Documents;
 
 namespace AdCodicem.Pdf.Cli;
 
@@ -13,7 +14,7 @@ internal sealed class ToolApplication(IReadOnlyList<IToolCommand> commands)
     public static ToolApplication CreateDefault()
     {
         var opener = new DocumentOpener();
-        return new ToolApplication([new InfoCommand(opener), new ValidateCommand(opener), new RepairCommand(opener), new PagesCommand(opener)]);
+        return new ToolApplication([new InfoCommand(opener), new ValidateCommand(opener), new RepairCommand(opener), new PagesCommand(opener), new MergeCommand(opener, new PdfAssembler())]);
     }
 
     /// <summary>The tool's version, as the package carries it.</summary>

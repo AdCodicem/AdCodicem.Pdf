@@ -66,8 +66,11 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     merged layers keep the rules on optional content every part kept, the parts and the output are tagged where the claim
     asks for it and the version suits it, otherwise taken out of the packet and reported
     (`assembly.conformance-claim-removed`); veraPDF upholds every claim kept on the corpus (`ConformanceClaimRefereeTests`).
-    Left for the slice: `/URI` (through slice 4's copy rewriters), the `/Names` trees no other slice owns (on [#918]'s
-    and [#919]'s seams), typed viewer preferences. Its debt: [#934] (a walk cut during a catalog merge's own reads).
+    Then the `/Names` trees no other slice owns, on [#918]'s and [#919]'s seams: `/AP`, `/Templates`, `/Pages`,
+    `/Renditions`, `/AlternatePresentations` and `/JavaScript` merged by key, a later colliding key renamed
+    (`assembly.name-renamed`), scripts carried, never run, and reported (`assembly.active-content-carried`); `/IDS` and
+    `/URLS` unioned. Left for the slice: `/URI` (through slice 4's copy rewriters), typed viewer preferences. Its debt:
+    [#934] (a walk cut during a catalog merge's own reads), [#945] (a name tree's faults unreported).
   - **Slice 8** ([#887]) in progress: the internal `NameTreeReader` (pairs in the tree's order, each indirect node or array once
     by number, a key met again keeping its first value, what it left out counted) and `NameTreeWriter` (balanced, 32 pairs
     or kids a node, `/Limits` on every node but the root, keys sorted by bytes), shared with slice 4's named destinations.
@@ -82,14 +85,20 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     7.1-10 (`/Metadata`, `/ViewerPreferences`) until slice 7 carries them ([#921]). pikepdf reaches its 1,605
     marked-content identifiers once each, but the one a source's orphan figure held (run locally; the Python container
     cannot reach its package index here).
+  - **Slice 11** ([#890]) begun, in its first pull request: `IPdfAssembler` and `PdfAssembler` — `Analyze` reads each
+    part (a file, a stream a factory gives, or an open document; `PdfAssemblyPartOptions.Pages` takes `PdfPageRange`s) and
+    returns an `IPdfAssemblyPlan`, `Write` writes it through `PageAssemblyWriter` and returns its `PdfOperationReport`;
+    progress under the new `PdfProgressStage.Analyzing`, then `Writing`. Still to come, once slices 4 to 10 merge: their
+    policies in `PdfAssemblyOptions`, one part open at a time while writing (every part is open for the whole write
+    yet), per-part reader diagnostics, `WriteAsync`, the report's JSON, `AssemblyBenchmarks` and the memory test.
   - **Slice 12, the command-line tool** ([#891]), in progress. Merged ([#894]): `AdCodicem.Pdf.Tool` installs `adpdf`
     with `info`, `validate` and `repair`, `--json` against the published schemas `adpdf-info-1.json` and
     `adpdf-repair-1.json`, and the exit-code table, 7 added for an output not written. Its own argument parser, measured:
     the AOT binary weighs 9.79 MB, System.CommandLine would add 0.7 MB. `ci.yml`'s `tool` job builds the AOT binary for
-    `linux-x64`, `win-x64` and `osx-arm64` and holds the Linux one to the .NET tool over the corpus. On
-    `claude/adpdf-pages-179718728713697`: `pages` (`select`, `remove`, `rotate`, `move`, `insert-blank`, M06's page ranges
-    `1-3,7,z`) over slice 2's `PdfDocument.Pages`, its JSON `adpdf-pages-1.json`. `merge` and `attachments` wait for
-    slices 11 and 8 ([#890], [#887]).
+    `linux-x64`, `win-x64` and `osx-arm64` and holds the Linux one to the .NET tool over the corpus.  `pages`
+    (`select`, `remove`, `rotate`, `move`, `insert-blank`, M06's page ranges `1-3,7,z`) merged ([#909]). `merge -o OUT
+    IN[:PAGES]...` over slice 11's `IPdfAssembler`, its JSON `adpdf-merge-1.json`, on its own branch. `attachments` waits
+    for slice 8 ([#887]).
 - **Nightly fuzzing** (2026-12-12): night 90 found a crash of the change classification on a form whose `/Fields` names a
   field under a generation it does not carry, fixed in `ChangeClassifier.CompareField` ([#906]). Nights 88 to 90 took 43
   to 47 minutes where earlier nights took 7 to 26, and night 89 was canceled at the job's 60-minute bound: the Flate
@@ -2262,6 +2271,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#882]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/882
 [#891]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/891
 [#894]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/894
+[#909]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/909
 [#892]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/892
 [#903]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/903
 [#886]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/886
@@ -2269,6 +2279,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#918]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/918
 [#919]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/919
 [#934]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/934
+[#945]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/945
 [#890]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/890
 [#906]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/906
 [#888]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/888
