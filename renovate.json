@@ -71,6 +71,12 @@
       "semanticCommitType": "test"
     },
     {
+      "description": "pdf.js, the viewer referee, is installed from its lock without scripts: test(deps), which releases nothing.",
+      "matchFileNames": ["tests/AdCodicem.Pdf.IntegrationTests/Referees/pdfjs/package.json"],
+      "groupName": "pdf.js referee",
+      "semanticCommitType": "test"
+    },
+    {
       "description": "The veraPDF image moves in its three places at once, apart from the GitHub Actions group the workflows' share would put it in: test(deps), which releases nothing.",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["verapdf/cli"],
