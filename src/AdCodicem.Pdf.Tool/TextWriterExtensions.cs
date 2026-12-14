@@ -1,3 +1,4 @@
+using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 
 namespace AdCodicem.Pdf.Cli;
@@ -32,6 +33,15 @@ internal static class TextWriterExtensions
             foreach (var code in codes)
             {
                 writer.WriteLine($"  {code}: {counts[code]}");
+            }
+        }
+
+        /// <summary>Writes each diagnostic on a line of its own, indented: its severity, its code and its message.</summary>
+        public void WriteDiagnosticLines(PdfDiagnostics diagnostics)
+        {
+            foreach (var diagnostic in diagnostics)
+            {
+                writer.WriteLine($"  {diagnostic.Severity.ToCamelCase(),-17}{diagnostic.Code}  {diagnostic.Message.Printable()}");
             }
         }
     }

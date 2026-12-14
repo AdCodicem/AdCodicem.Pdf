@@ -1000,15 +1000,17 @@ file's; the plan, the options and the output are the caller's.
 
 `adpdf` (`AdCodicem.Pdf.Tool`, M06) runs the public API over the files its arguments name: `info` reads the document
 information, the revisions and the signatures; `validate` and `repair` are the validator and the repairer above; `pages`
-edits pages through `PdfDocument.Pages`; `merge` is the assembler. The
+edits pages through `PdfDocument.Pages`; `merge` is the assembler; `attachments` lists, writes out and edits files
+through `PdfDocument.Attachments`. The
 arguments are the caller's; every byte of the files is hostile, and so is every string the tool prints from them.
 
 | Threat | Defense | Held by | Fuzzed |
 |---|---|---|---|
 | A file that makes a verb cost more than the library's call it makes, or crash the process | The tool opens every file under `PdfReaderOptions.Default` — the guards on, an encrypted file refused where the verb needs its content — and adds no read of its own: each defense above holds unchanged. An exception the library documents for a file it cannot read ends the run with exit code 3, never a stack trace | `CorpusToolTests`, `ToolApplicationTests` | Through the reader |
 | A title, a field name or a diagnostic that carries a terminal escape sequence, printed to the terminal of the person who runs the tool | Text output writes every control character as `\u` and four hexadecimal digits (`ToolTextExtensions.Printable`); JSON escapes them as JSON does | `ToolCommandTests`, `ToolApplicationTests` | No |
-| A repair, a page edit or a merge whose output is its input, lost when the write fails halfway | The file is written beside the output and moved over it only once whole (`OutputFile`) — always for `merge`, which writes the stream itself —; a failure leaves the output as it was and ends with exit code 7 | `ToolCommandTests`, `ToolPagesTests`, `ToolMergeTests` | No |
+| A repair, a page edit, a merge or an attachment edit whose output is its input, lost when the write fails halfway | The file is written beside the output and moved over it only once whole (`OutputFile`) — always for `merge`, which writes the stream itself —; a failure leaves the output as it was and ends with exit code 7 | `ToolCommandTests`, `ToolPagesTests`, `ToolMergeTests`, `ToolAttachmentsTests` | No |
 | A page edit whose cost or memory follows the page count of a hostile file times the ranges given | `PageRanges` resolves each page once against the document's count, every bound checked before it is used: the list it gives is at most the page count, and an edit then costs what the library's own calls cost | `ToolPagesTests`, `CorpusToolTests` | No |
+| A file name an attached file carries — a path such as `../../.ssh/authorized_keys`, a device name of Windows, a control character, a name thousands of characters long —, used by `adpdf attachments extract` to write the file where it points, or over a file that exists | The file is written in the directory named, under the last segment of its name only, every character a file system refuses replaced, a device name prefixed, the name cut to 240 bytes in UTF-8 (`AttachmentsCommand.SafeFileName`); two files of one name get two names, and a name the directory holds already stops the extraction before any file is written, with exit code 7. A file's bytes are streamed to disk as the library decodes them, never held whole | `ToolAttachmentsTests`, `CorpusToolTests` | No |
 
 ## What holds the defenses
 
