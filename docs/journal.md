@@ -7,6 +7,26 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-13 — M06: the catalog of a merge, assembled by merges ([#886])
+
+- **Done.** The structure slices 4 to 10 carry their catalog keys through, agreed with their threads before any of them
+  wrote its own: `CatalogAssembly` assembles the output's catalog from `CatalogMerge`s, one per family of keys of the
+  milestone's table, built for one write (`CatalogAssembly.Table(AssemblySettings)`, empty until the slices land).
+- **Phases.** `Analyze` for every part before a page is copied, every part open (renaming tables, numbers reserved ahead);
+  then, part by part, `Prepare` once its copier is built and `Collect` once its pages are copied, its copier still open;
+  `Write` once, after the last part. A part is a `CatalogSource` — index, reported part, base, document, catalog, pages,
+  first page in the output — and a `CatalogPart` adds its copier and buffer; `CatalogOutput` holds the writer, the tree,
+  the catalog and `/Names` being built, the settings and the report.
+- **Carrying.** `PdfObjectCopier.Carry(value, buffer, shared)` gives a part's value as the output holds it: references
+  mapped (written by the time it returns), direct containers rebuilt with a stack of their own, a reference to nothing
+  left out of a dictionary and null elsewhere, a direct stream an object of its own; in the shared context an object
+  with a structural key is written once for the whole output.
+- **Reported.** A key no merge owns is left out and reported as before; a `/Names` dictionary is reported key by key
+  (`/Names /JavaScript`), since slices 4, 7 and 8 each carry some of its trees.
+- **Held.** `CatalogAssemblyTests`: the phases' order and what each part says; a value carried holds only references to
+  the output (pages copied and not, missing objects, the catalog, nested arrays and dictionaries, a direct stream); the
+  shared context writes an equal object once across parts; every key and `/Names` key no merge owns is reported.
+
 ## 2026-12-13 — M06 slice 3: pages copied into a new document ([#882])
 
 - **Done.** `PdfPageCollection.Extract(output, indexes, options, progress, token)` writes the pages named into a new
@@ -4905,6 +4925,7 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#881]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/881
 [#882]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/882
 [#903]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/903
+[#886]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/886
 [#887]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/887
 [#890]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/890
 [#897]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/897
