@@ -12,14 +12,17 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Done.** `PdfDocument.Pages.Labels` reads the catalog's `/PageLabels` number tree into `PdfPageLabels`: ranges of
   `PdfPageLabelRange` (first page, `PdfPageLabelStyle`, prefix, start), and `GetLabel(page)` formats a page's label as
   ISO 32000-1 12.4.2 says — letters past Z doubling, roman numerals past 3,999 repeating M as pdf.js writes them.
-- **Read.** The tree's walk (`NumberTree`, shared with slice 9) keeps a visited set and an explicit stack bounded by
-  `MaxNestingDepth`; a key outside the pages is passed over, the last value for a key wins, a value that is no
+- **Read.** The tree's walk (`NumberTree`, shared with slice 9) keeps an explicit stack and enters each object once — a
+  node, an array of kids or entries —, by the object its reference chain ends at; a prefix is decoded once for each object
+  it is read from, its ranges sharing the text; a key outside the pages is passed over, the last value for a key wins, a value that is no
   dictionary or names no style labels its pages with no number, a `/St` below 1 counts from 1; a tree without key 0
   leaves the pages before its first key unlabeled. A label longer than the new guard `MaxPageLabelLength` (4,096
   characters, `limit.page-label`) is cut there, the first range reaching it reported.
 - **Edits.** `RemoveAt`, `Move` and `InsertBlank` keep each page's label with the page: the ranges are rebuilt from the
   labels in their new order (a run of pages continuing one another stays one range), an inserted page continues the
-  label before it, the first page inserted gets none. `Extract` keeps the labels of the pages it writes.
+  label before it, the first page inserted gets none. A tree left labeling no page is removed; a catalog an edit could not
+  write the labels back in refuses the edit before any change. Edits and merges carry ranges unweighed by the guard,
+  compare prefixes by instance, and write a long prefix several ranges give once. `Extract` keeps the pages' labels.
 - **Merged.** `PageLabelsMerge`, the first merge of `CatalogAssembly.Table`, labels a document made of parts by its
   `PdfPageLabelPlan` (`AssemblySettings.PageLabels`, filled by slice 11 from `PdfAssemblyOptions`): `Keep` gives a part
   without labels its output page numbers and writes no tree when no part had any; `Continuous` writes one decimal range;
