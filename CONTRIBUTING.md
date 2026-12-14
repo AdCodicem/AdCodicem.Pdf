@@ -43,6 +43,10 @@ dotnet format AdCodicem.Pdf.slnx --verify-no-changes --no-restore
 dotnet test --solution AdCodicem.Pdf.slnx -c Release          # unit + integration (the latter skip without Docker)
 pre-commit run --all-files
 
+# CI runs the unit tests in two jobs: the timing collection, which measures time and memory and runs alone, and the rest.
+dotnet test --project tests/AdCodicem.Pdf.Tests/AdCodicem.Pdf.Tests.csproj -c Release -- --filter-not-trait "Category=timing"
+dotnet test --project tests/AdCodicem.Pdf.Tests/AdCodicem.Pdf.Tests.csproj -c Release -- --filter-trait "Category=timing" --pre-enumerate-theories off
+
 cd docs/website && npm ci && npm run build                     # the documentation site
 ```
 
