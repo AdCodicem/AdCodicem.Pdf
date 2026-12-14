@@ -188,6 +188,50 @@ public partial class StructureMergeTests
     }
 
     [Fact]
+    public void An_object_the_parent_tree_names_many_times_is_read_once()
+    {
+        // Two object streams, each decoded to 17 MB, under a cache that lets them go: read again for each time the parent
+        // tree names them, they would pass the save's guard on the object streams decoded again.
+        const int Decoded = 17 * 1024 * 1024;
+        var items = new System.Text.StringBuilder("6 0 R");
+
+        for (var round = 0; round < 7; round++)
+        {
+            for (var number = 20; number <= 100; number++)
+            {
+                _ = items.Append(System.Globalization.CultureInfo.InvariantCulture, $" {number} 0 R");
+            }
+        }
+
+        var file = new HandWrittenFile(version: "1.5");
+        var offsets = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, Catalog),
+            [2] = file.Object(2, OnePage),
+            [3] = file.Object(3, KeyedPage),
+            [5] = file.Object(5, "<< /Type /StructTreeRoot /K 6 0 R /ParentTree 9 0 R /ParentTreeNextKey 1 >>"),
+            [6] = file.Object(6, Paragraph0),
+            [9] = file.Object(9, $"<< /Nums [0 [{items}]] >>"),
+        };
+        offsets[10] = file.PaddedObjectStream(10, [(20, "<< /Foo 1 >>")], Decoded);
+        offsets[11] = file.PaddedObjectStream(11, [.. Enumerable.Range(21, 80).Select(number => (number, "<< /Foo 2 >>"))], Decoded);
+        file.CompressedCrossReferenceStream(
+            200,
+            201,
+            number => offsets.TryGetValue(number, out var at)
+                ? (1, at, 0)
+                : number == 20 ? (2, 10, 0) : number is >= 21 and <= 100 ? (2, 11, number - 21) : (0, 0, 0),
+            "/Root 1 0 R");
+
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(file.Bytes);
+        var output = new MemoryStream();
+
+        var write = () => PageAssemblyWriter.Write([new PageAssemblyWriter.Part(document, [0])], output, null, default, null);
+
+        write.Should().NotThrow("each object the parent tree names is listed once, and read once");
+    }
+
+    [Fact]
     public void A_page_with_no_type_that_names_a_structure_type_is_no_element()
     {
         using var document = Open(

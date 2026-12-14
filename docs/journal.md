@@ -30,8 +30,8 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   compared before their headers were renamed, the parent tree's detached elements, a shared array reread per key, and an
   old tree's elements written; round 7 had no blocker and no major, its three minors filed as [#951].
 - **Mutation** (ADR 53): 103 mutants over the walks, the climbs, the finder, renames and the copier's keys. 61 killed
-  first; 22 tests then killed 38 more, cancellation checks counted per key, climb step, role-map entry and class. Four
-  equivalent, checked by a second agent.
+  first; 23 tests then killed 39 more, cancellation checks counted per key, climb step, role-map entry and class. Three
+  equivalent, which a second agent agreed; it refuted a fourth (an object listed twice read again), which a test kills.
 - **Debt.** [#939] (keys of dictionaries nested direct in a copied value), [#944] (a document given as many parts walks
   its tree once per part, for slice 11), [#951].
 
