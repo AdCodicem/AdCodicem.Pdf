@@ -20,18 +20,19 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
     public static CatalogMerge[] Table(AssemblySettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
+        var layers = new OptionalContentMerge();
         var intents = new OutputIntentsMerge();
         return
         [
             new ExtensionsMerge(),
-            new OptionalContentMerge(),
+            layers,
             intents,
             new ViewerPreferencesMerge(),
             new DocumentActionsMerge(),
             new ThreadsMerge(),
             new PermsMerge(),
             new RequirementsMerge(),
-            new MetadataMerge(intents),
+            new MetadataMerge(intents, layers),
             new RemainingKeysMerge(),
         ];
     }

@@ -110,6 +110,86 @@ public class ConformanceClaimMergeTests
     }
 
     [Theory]
+    [InlineData("/OutputIntents [<< /S /GTS_PDFA1 /DestOutputProfile 5 0 R >>]", "/OutputIntents [<< /S /GTS_PDFX /DestOutputProfile 5 0 R >>]", "apple", "The PDF/A-2b claim was removed: the output intents name two profiles.")]
+    [InlineData("/OutputIntents [<< /S /GTS_PDFA1 /DestOutputProfile 5 0 R >>]", "/OutputIntents [<< /S /GTS_PDFX /DestOutputProfile 5 0 R >>]", "adobe", null)]
+    [InlineData("/OutputIntents [<< /S /GTS_PDFA1 /DestOutputProfile 5 0 R >> << /S /GTS_PDFX /DestOutputProfile 6 0 R >>]", "/OutputIntents [<< /S /GTS_PDFA1 /DestOutputProfile 5 0 R >>]", "adobe", null)]
+    [InlineData("/OutputIntents [<< /S /GTS_PDFA1 /DestOutputProfile 5 0 R >>]", "/OutputIntents [<< /S /GTS_PDFX /DestOutputProfile 9 0 R >>]", "adobe", null)]
+    [InlineData("/OutputIntents [<< /S /GTS_PDFA1 /DestOutputProfile 5 0 R >>]", "/OutputIntents [<< /S /GTS_PDFX /DestOutputProfile << /N 3 >> >>]", "adobe", "The PDF/A-2b claim was removed: the output intents name two profiles.")]
+    public void Intents_of_two_parts_must_name_one_profile(string first, string second, string profile, string? removed)
+    {
+        // The base's own intents naming two profiles broke the rule before the merge; an intent whose profile the file lacks
+        // names none.
+        using var one = Claiming(first, builder => builder.Stream(5, "/N 3", "adobe"u8.ToArray()).Stream(6, "/N 3", "other"u8.ToArray()));
+        using var two = Claiming(second, builder => builder.Stream(5, "/N 3", Encoding.ASCII.GetBytes(profile)));
+
+        var (result, _) = Merge(one, two);
+
+        Removed(result).Select(entry => entry.Message).Should().Equal(removed is null ? [] : [removed]);
+    }
+
+    [Fact]
+    public void The_first_part_whose_intent_names_another_profile_is_the_one_reported()
+    {
+        using var one = Claiming("/OutputIntents [<< /S /GTS_PDFA1 /DestOutputProfile 5 0 R >>]", builder => builder.Stream(5, "/N 3", "one"u8.ToArray()));
+        using var two = Claiming("/OutputIntents [<< /S /GTS_PDFX /DestOutputProfile 5 0 R >>]", builder => builder.Stream(5, "/N 3", "two"u8.ToArray()));
+        using var three = Claiming("/OutputIntents [<< /S /ISO_PDFE1 /DestOutputProfile 5 0 R >>]", builder => builder.Stream(5, "/N 3", "three"u8.ToArray()));
+
+        var (result, _) = Merge(one, two, three);
+
+        Removed(result).Should().Equal(("The PDF/A-2b claim was removed: the output intents name two profiles.", (int?)1));
+    }
+
+    [Theory]
+    [InlineData("", "/OCProperties << /OCGs [5 0 R] /D << /Name (B) >> >>", "the merged layers' default configuration has no name, the base having no layers")]
+    [InlineData("/OCProperties << /OCGs [5 0 R] /D << >> >>", "", null)]
+    [InlineData("/OCProperties << /OCGs [5 0 R] /D << /Name (A) >> >>", "/OCProperties << /OCGs [5 0 R] /D << /Name (A) >> >>", null)]
+    [InlineData("/OCProperties << /OCGs [5 0 R] /D << /Name (A) >> >>", "/OCProperties << /OCGs [5 0 R] /D << /Name (B) >> /Configs [<< /Name (A) >>] >>", "two parts' layer configurations share a name")]
+    [InlineData("/OCProperties << /OCGs [5 0 R] /D << /Name (A) >> /Configs [<< /Name (X) >> << /Name (X) >>] >>", "/OCProperties << /OCGs [5 0 R] /D << /Name (B) >> /Configs [6 0 R 7] >>", "two parts' layer configurations share a name")]
+    [InlineData("/OCProperties << /OCGs [5 0 R] /D << /Name (A) >> /Configs [<< /Name (X) >> << /Name (X) >>] >>", "/OCProperties << /OCGs [5 0 R] /D << /Name (B) >> /Configs [<< >>] >>", null)]
+    [InlineData("/OCProperties << /OCGs [5 0 R] /D << /Name (A) /Order [5 0 R] >> >>", "/OCProperties << /OCGs [5 0 R] /D << /Name (B) /Order [5 0 R] >> >>", null)]
+    [InlineData("/OCProperties << /OCGs [5 0 R] /D << /Name (A) /Order [5 0 R] >> >>", "/OCProperties << /OCGs [5 0 R] /D << /Name (B) /Order [] >> >>", "the merged layers' order leaves out those of a part that orders none")]
+    [InlineData("/OCProperties << /OCGs [5 0 R] /D << /Name (A) /Order [5 0 R] >> >>", "/OCProperties << /OCGs [5 0 R] >>", "the merged layers' order leaves out those of a part that orders none")]
+    [InlineData("/OCProperties << /OCGs [5 0 R] /D << /Name (A) /Order [5 0 R] >> >>", "/OCProperties << /OCGs [] /D << /Name (B) >> >>", null)]
+    [InlineData("/OCProperties << /OCGs [5 0 R] /D << /Name (A) >> /Configs [<< /Name (X) /Order [5 0 R] >>] >>", "/OCProperties << /OCGs [5 0 R] /D << /Name (B) >> >>", "a part's layer configuration orders its own layers alone")]
+    [InlineData("/OCProperties << /OCGs [5 0 R] /D << /Name (A) >> /Configs [<< /Name (X) /Order [5 0 R] >>] >>", "/OCProperties << /OCGs [] /D << /Name (B) >> >>", null)]
+    [InlineData("/OCProperties << /OCGs [] /D << /Name (A) >> >>", "/OCProperties << /OCGs [5 0 R] /D << /Name (B) >> /Configs [<< /Name (X) /Order [5 0 R] >>] >>", null)]
+    [InlineData("/OCProperties << /OCGs [] /D << /Name (A) >> /Configs [<< /Name (X) /Order [5 0 R] >>] >>", "/OCProperties << /OCGs [5 0 R] /D << /Name (B) >> >>", "a part's layer configuration orders its own layers alone")]
+    [InlineData("/OCProperties << /OCGs [5 0 R] /D << /Name (A) >> >>", "/OCProperties << /OCGs [5 0 R] /D << /Name (B) >> /Configs [<< /Name (X) /Order [5 0 R] >>] >> ", "a part's layer configuration orders its own layers alone")]
+    public void Layers_merged_must_keep_PDF_A_s_rules_on_optional_content_that_every_part_kept(string first, string second, string? reason)
+    {
+        // A part's own configurations that break a rule broke it before the merge: the base's two named alike, a second part's
+        // with no name.
+        using var one = Claiming(first, builder => builder.WithObject(5, "<< /Type /OCG /Name (One) >>"));
+        using var two = Claiming(second, builder => builder.WithObject(5, "<< /Type /OCG /Name (Two) >>").WithObject(6, "<< /Name (X) >>"));
+
+        var (result, _) = Merge(one, two);
+
+        Removed(result).Should().Equal(reason is null ? [] : [($"The PDF/A-2b claim was removed: {reason}.", (int?)null)]);
+    }
+
+    [Fact]
+    public void A_part_s_own_configuration_ordering_its_layers_alone_breaks_nothing_where_it_is_the_only_one_with_layers()
+    {
+        using var document = Claiming("/OCProperties << /OCGs [5 0 R] /D << /Name (A) >> /Configs [<< /Name (X) /Order [5 0 R] >>] >>", builder => builder.WithObject(5, "<< /Type /OCG /Name (One) >>"));
+
+        var (result, _) = Merge(document);
+
+        Removed(result).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_PDF_UA_claim_goes_with_a_default_layer_configuration_the_merge_leaves_unnamed()
+    {
+        const string Claims = "pdfaid:part=\"1\" pdfaid:conformance=\"B\" pdfuaid:part=\"1\"";
+        using var first = Claiming(Tagged, claims: Claims);
+        using var second = Claiming(Tagged + " /OCProperties << /OCGs [5 0 R] /D << /Name (B) >> >>", builder => builder.WithObject(5, "<< /Type /OCG /Name (Two) >>"), Claims);
+
+        var (result, _) = Merge(Structured, first, second);
+
+        Removed(result).Should().Equal(("The PDF/UA-1 claim was removed: the merged layers' default configuration has no name, the base having no layers.", (int?)null));
+    }
+
+    [Theory]
     [InlineData(true, "the output carries no logical structure")]
     [InlineData(false, "the document is not tagged")]
     public void Level_a_and_PDF_UA_need_the_document_and_the_output_tagged(bool tagged, string reason)
@@ -455,6 +535,21 @@ public class ConformanceClaimMergeTests
         return data;
     }
 
+    /// <summary>
+    /// A one-page document whose packet makes <paramref name="claims"/>, PDF/A-2b by default, with <paramref name="entries"/>
+    /// in its catalog and the objects <paramref name="objects"/> adds, from 5.
+    /// </summary>
+    private static PdfDocument Claiming(string entries, Action<TestPdfBuilder>? objects = null, string claims = "pdfaid:part=\"2\" pdfaid:conformance=\"B\"")
+    {
+        var builder = new TestPdfBuilder();
+        builder.WithObject(1, $"<< /Type /Catalog /Pages 2 0 R /Metadata 4 0 R {entries} >>");
+        builder.WithObject(2, Tree);
+        builder.WithObject(3, Page);
+        builder.Stream(4, "/Type /Metadata /Subtype /XML", Encoding.UTF8.GetBytes(Packet(claims, "Claiming")));
+        objects?.Invoke(builder);
+        return new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
+    }
+
     private static PdfDocument Document(string? packet, string entries = "") =>
         packet is null ? Build(entries, null, string.Empty) : Document(Encoding.UTF8.GetBytes(packet), string.Empty, entries);
 
@@ -484,8 +579,9 @@ public class ConformanceClaimMergeTests
     {
         get
         {
+            var layers = new OptionalContentMerge();
             var intents = new OutputIntentsMerge();
-            return [intents, new StructureStandIn(), new MetadataMerge(intents)];
+            return [layers, intents, new StructureStandIn(), new MetadataMerge(intents, layers)];
         }
     }
 

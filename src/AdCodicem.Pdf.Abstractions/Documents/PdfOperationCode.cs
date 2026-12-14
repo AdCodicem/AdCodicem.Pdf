@@ -122,11 +122,14 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
 
     /// <summary>
     /// The PDF/A or the PDF/UA claim of the base's metadata does not hold for the output, and was removed from it: a part
-    /// claims another part or level of the standard, or none, or its metadata does not parse; the output intents conflict
-    /// (PDF/A); a part, or the output, carries no logical structure where the claim asks for one (PDF/A level <c>a</c>,
-    /// PDF/UA); or the version written is not the one the standard's part is based on. Where the base's packet does not parse,
-    /// so that its claim can neither be checked nor taken out, the metadata is left out. One entry for each claim removed,
-    /// naming it, its reason and the part that broke it, if one did.
+    /// claims another part or level of the standard, or none, or its metadata does not parse; the output intents conflict,
+    /// or two parts' name two profiles (PDF/A); the merged layers break a rule on optional content that every part kept — a
+    /// default configuration with no name (PDF/A-2 and later, PDF/UA), one name for two parts' configurations, or an order
+    /// that lists the layers of some parts only (PDF/A-2 and later); a part, or the output, carries no logical structure
+    /// where the claim asks for one (PDF/A level <c>a</c>, PDF/UA); or the version written is not the one the standard's
+    /// part is based on. Where the base's packet does not parse, so that its claim can neither be checked nor taken out,
+    /// the metadata is left out. One entry for each claim removed, naming it, its reason and the part that broke it, if one
+    /// did.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode ConformanceClaimRemoved = Known(PdfOperationCodes.ConformanceClaimRemoved);

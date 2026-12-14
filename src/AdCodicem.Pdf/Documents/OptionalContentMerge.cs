@@ -23,6 +23,14 @@ namespace AdCodicem.Pdf.Documents;
 /// <para>
 /// <b>Other configurations.</b> <c>/Configs</c> are concatenated, each as its part wrote it.
 /// </para>
+/// <para>
+/// <b>Conformance.</b> PDF/A-2 to PDF/A-4 ask that each configuration have a name of its own and that an <c>/Order</c> list
+/// every group of the file (ISO 19005-2, 6.9); PDF/UA-1, that each have a name (ISO 14289-1, 7.10). Where the merge breaks
+/// either where every part kept it — the base has no layers, so <c>/D</c> has no name; two parts' configurations share a
+/// name; <c>/D</c> orders the groups of some parts and not those of a part that orders none; a configuration of
+/// <c>/Configs</c> orders its own part's groups alone, with another part's groups beside them —, <see cref="PdfABreak"/>
+/// and <see cref="PdfUABreak"/> tell the conformance claims why.
+/// </para>
 /// </remarks>
 internal sealed class OptionalContentMerge : CatalogMerge
 {
@@ -38,13 +46,16 @@ internal sealed class OptionalContentMerge : CatalogMerge
     private static readonly PdfName Intent = PdfName.Get("Intent");
     private static readonly PdfName BaseState = PdfName.Get("BaseState");
     private static readonly PdfName Configs = PdfName.Get("Configs");
+    private static readonly PdfName Name = PdfName.Get("Name");
     private static readonly PdfName Event = PdfName.Get("Event");
     private static readonly PdfName Category = PdfName.Get("Category");
     private static readonly PdfName View = PdfName.Get("View");
     private static readonly PdfName All = PdfName.Get("All");
 
+    private const string UnnamedDefault = "the merged layers' default configuration has no name, the base having no layers";
+
     /// <summary>The keys of <c>/D</c> taken from the base alone.</summary>
-    private static readonly PdfName[] BaseKeys = [PdfName.Get("Name"), PdfName.Get("Creator"), PdfName.Get("ListMode")];
+    private static readonly PdfName[] BaseKeys = [Name, PdfName.Get("Creator"), PdfName.Get("ListMode")];
 
     private readonly References _groups = new();
     private readonly References _on = new();
@@ -62,6 +73,27 @@ internal sealed class OptionalContentMerge : CatalogMerge
     private readonly PdfDictionary _base = new();
     private bool _seen;
 
+    /// <summary>The name of each configuration written, and the part it came from.</summary>
+    private readonly Dictionary<string, int> _names = new(StringComparer.Ordinal);
+
+    /// <summary>The parts with an ordered configuration among their <c>/Configs</c>, each once.</summary>
+    private readonly List<int> _orderedConfigs = [];
+
+    private bool _baseLayered;
+    private bool _sharedName;
+    private bool _unordered;
+    private int _grouped;
+    private int _groupedPart;
+
+    /// <summary>
+    /// Gets why the layers written break PDF/A-2 to PDF/A-4's rules on optional content where every part kept them, or null:
+    /// set once the layers are written.
+    /// </summary>
+    public string? PdfABreak { get; private set; }
+
+    /// <summary>Gets why the layers written break PDF/UA-1's rule on optional content where every part kept it, or null.</summary>
+    public string? PdfUABreak { get; private set; }
+
     /// <inheritdoc/>
     public override bool Owns(PdfName key) => key == OCProperties;
 
@@ -74,14 +106,31 @@ internal sealed class OptionalContentMerge : CatalogMerge
         }
 
         _seen = true;
+        var index = part.Source.Index;
         var copier = part.Copier;
         var buffer = part.Buffer;
         var groups = new References();
         Add(groups, copier.Carry(properties.GetRaw(OCGs) ?? new PdfArray(0), buffer));
         _groups.AddRange(groups);
+        var grouped = groups.Count > 0;
+
+        if (grouped)
+        {
+            _grouped++;
+            _groupedPart = index;
+        }
+
+        _baseLayered |= part.Source.IsBase;
 
         if (properties.GetDictionary(D) is { } configuration)
         {
+            _unordered |= grouped && configuration.GetArray(Order) is not { Count: > 0 };
+
+            if (part.Source.IsBase && configuration.GetText(Name) is { } name)
+            {
+                AddName(name, index);
+            }
+
             var on = new References();
             Add(on, copier.Carry(configuration.GetRaw(On) ?? new PdfArray(0), buffer));
             _on.AddRange(on);
@@ -117,12 +166,32 @@ internal sealed class OptionalContentMerge : CatalogMerge
         }
         else
         {
+            _unordered |= grouped;
             AddIntents(null);
         }
 
         if (properties.GetArray(Configs) is { } configurations)
         {
             AddArrays(_configs, copier.Carry(configurations, buffer), flatten: false);
+            var ordered = false;
+
+            for (var i = 0; i < configurations.Count; i++)
+            {
+                if (configurations.Resolved(i) is PdfDictionary other)
+                {
+                    ordered |= other.GetArray(Order) is { Count: > 0 };
+
+                    if (other.GetText(Name) is { } name)
+                    {
+                        AddName(name, index);
+                    }
+                }
+            }
+
+            if (ordered)
+            {
+                _orderedConfigs.Add(index);
+            }
         }
     }
 
@@ -173,11 +242,41 @@ internal sealed class OptionalContentMerge : CatalogMerge
             configuration.Set(Intent, _intents[0]);
         }
 
+        PdfABreak = !_baseLayered ? UnnamedDefault
+            : _sharedName ? "two parts' layer configurations share a name"
+            : _order.Count > 0 && _unordered ? "the merged layers' order leaves out those of a part that orders none"
+            : OrdersAlone() ? "a part's layer configuration orders its own layers alone"
+            : null;
+        PdfUABreak = !_baseLayered ? UnnamedDefault : null;
+
         var properties = new PdfDictionary(3);
         properties.Set(OCGs, _groups.ToArray());
         properties.Set(D, configuration);
         Set(properties, Configs, _configs);
         output.Catalog.Set(OCProperties, properties);
+    }
+
+    /// <summary>Whether a configuration of <c>/Configs</c> orders its part's groups while another part's are written too.</summary>
+    private bool OrdersAlone()
+    {
+        foreach (var part in _orderedConfigs)
+        {
+            if (_grouped > 1 || (_grouped == 1 && _groupedPart != part))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Notes a configuration's name, and whether a configuration of another part has it too.</summary>
+    private void AddName(string name, int part)
+    {
+        if (!_names.TryAdd(name, part))
+        {
+            _sharedName |= _names[name] != part;
+        }
     }
 
     /// <summary>Adds the references an array carried holds, a group named twice once.</summary>
@@ -345,6 +444,8 @@ internal sealed class OptionalContentMerge : CatalogMerge
         }
 
         public bool Contains(PdfReference reference) => _ids.Contains(reference.Id);
+
+        public int Count => _references.Count;
 
         public PdfArray ToArray() => new(_references);
 

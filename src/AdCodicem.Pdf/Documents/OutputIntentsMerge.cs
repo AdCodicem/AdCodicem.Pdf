@@ -19,6 +19,11 @@ namespace AdCodicem.Pdf.Documents;
 /// An intent kept is carried in the shared context, so that its profile is written once, with any page's color space that
 /// names an equal one. An intent left out is never carried: its profile, which may weigh a megabyte, is not written.
 /// </para>
+/// <para>
+/// PDF/A asks that the intents that name a profile all name one object (ISO 19005-1, 6.2.2; ISO 19005-2, 6.2.3):
+/// <see cref="ProfilesDiffer"/> tells the conformance claims where intents of two parts, of different subtypes, name
+/// two — a part's own intents that do so broke the rule before the merge.
+/// </para>
 /// </remarks>
 internal sealed class OutputIntentsMerge : CatalogMerge
 {
@@ -32,11 +37,20 @@ internal sealed class OutputIntentsMerge : CatalogMerge
     private readonly PdfArray _kept = new();
     private readonly Dictionary<PdfName, (ObjectKey? Profile, bool HasProfile, string? Identifier)> _subtypes = [];
 
+    /// <summary>The first profile a kept intent names, as the output numbers it, and the part it came from.</summary>
+    private (PdfObject Profile, int Part)? _profile;
+
     /// <summary>Gets a value indicating whether two parts gave one subtype different intents.</summary>
     public bool Conflicted { get; private set; }
 
     /// <summary>Gets the first part whose intent conflicted with the one kept, as the report names it.</summary>
     public int? ConflictPart { get; private set; }
+
+    /// <summary>Gets a value indicating whether intents kept from two parts name two profiles of the output.</summary>
+    public bool ProfilesDiffer { get; private set; }
+
+    /// <summary>Gets the first part whose kept intent names another profile than an earlier part's, as the report names it.</summary>
+    public int? ProfilesPart { get; private set; }
 
     /// <inheritdoc/>
     public override bool Owns(PdfName key) => key == PdfName.OutputIntents;
@@ -84,6 +98,31 @@ internal sealed class OutputIntentsMerge : CatalogMerge
 
             _subtypes.Add(subtype, (key, profile is not null, identifier));
             _kept.Add(part.Copier.Carry(intents[i], part.Buffer, shared: true));
+
+            // Carried with the intent already, a profile's reference maps to the object written for it; a direct value, which
+            // no valid file writes, is one of its own.
+            var written = profile is PdfReference named ? part.Copier.Carry(named, part.Buffer, shared: true) : profile;
+
+            if (written is not null and not PdfNull)
+            {
+                Compare(written, part.Source);
+            }
+        }
+    }
+
+    /// <summary>Compares the profile a kept intent names, as the output holds it, with the first a part's intent named.</summary>
+    private void Compare(PdfObject profile, in CatalogSource part)
+    {
+        if (_profile is not { } first)
+        {
+            _profile = (profile, part.Index);
+            return;
+        }
+
+        if (first.Part != part.Index && !ProfilesDiffer && !(profile is PdfReference a && first.Profile is PdfReference b && a.Id == b.Id))
+        {
+            ProfilesDiffer = true;
+            ProfilesPart = part.Reported;
         }
     }
 

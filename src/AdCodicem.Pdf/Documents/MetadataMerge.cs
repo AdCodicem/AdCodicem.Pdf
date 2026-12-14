@@ -14,7 +14,10 @@ namespace AdCodicem.Pdf.Documents;
 /// <para>
 /// A claim — the <c>pdfaid</c> or the <c>pdfuaid</c> properties of the base's packet — is kept when every part makes the
 /// same, its part and its level alike; for PDF/A, when the output intents did not conflict
-/// (<see cref="OutputIntentsMerge.Conflicted"/>); for PDF/UA and PDF/A's level <c>a</c>, when every part is tagged — a
+/// (<see cref="OutputIntentsMerge.Conflicted"/>) and do not name two profiles from two parts
+/// (<see cref="OutputIntentsMerge.ProfilesDiffer"/>); when the merged layers keep the standard's rules on optional content
+/// where every part kept them (<see cref="OptionalContentMerge.PdfABreak"/>, <see cref="OptionalContentMerge.PdfUABreak"/>);
+/// for PDF/UA and PDF/A's level <c>a</c>, when every part is tagged — a
 /// structure tree and <c>/MarkInfo /Marked true</c> — and the output carries a structure too; and when the version written
 /// is one the standard's part admits: PDF 1.7 at most for PDF/A-1 to PDF/A-3 and for PDF/UA-1. A claim removed takes all
 /// the properties of its schema with it. M06 never repairs conformance: a claim the input already broke is kept while
@@ -29,7 +32,7 @@ namespace AdCodicem.Pdf.Documents;
 /// was removed. What decoding meets is the copy's affair, not the source's diagnostics: it is decoded aside.
 /// </para>
 /// </remarks>
-internal sealed class MetadataMerge(OutputIntentsMerge intents) : CatalogMerge
+internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentMerge layers) : CatalogMerge
 {
     private static readonly PdfName Marked = PdfName.Get("Marked");
     private static readonly PdfName Xml = PdfName.Get("XML");
@@ -152,6 +155,8 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents) : CatalogMerge
         if (_claims.PdfAPart > 0 && _pdfA is null)
         {
             _pdfA = intents.Conflicted ? ("the output intents conflict", intents.ConflictPart)
+                : intents.ProfilesDiffer ? ("the output intents name two profiles", intents.ProfilesPart)
+                : _claims.PdfAPart >= 2 && layers.PdfABreak is { } layered ? (layered, null)
                 : _claims.PdfANeedsTags && !tagged ? ("the output carries no logical structure", null)
                 : output.Version >= 20 && _claims.PdfAPart < 4 ? ("the output is written in PDF 2.0, which this part of PDF/A does not admit", null)
                 : null;
@@ -160,6 +165,7 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents) : CatalogMerge
         if (_claims.PdfUAPart > 0 && _pdfUA is null)
         {
             _pdfUA = !tagged ? ("the output carries no logical structure", null)
+                : layers.PdfUABreak is { } unnamed ? (unnamed, null)
                 : output.Version >= 20 && _claims.PdfUAPart < 2 ? ("the output is written in PDF 2.0, which PDF/UA-1 does not admit", null)
                 : null;
         }

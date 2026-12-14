@@ -62,11 +62,12 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     every key no row names from the base. pdf.js joins the referees (`PdfJsRefereeContainer`, pinned with its lock), and
     holds the layers' visibility; qpdf's JSON holds the extensions. Then `/Threads` (each article with the beads on pages
     copied, in a ring of its own, `assembly.thread-shortened`) and the conformance-claim rule: the base's `/Metadata`,
-    its PDF/A and PDF/UA claims kept only when every part makes the same, the intents agree, the parts and the output are
-    tagged where the claim asks for it and the version suits it, otherwise taken out of the packet and reported
+    its PDF/A and PDF/UA claims kept only when every part makes the same, the intents agree and name one profile, the
+    merged layers keep the rules on optional content every part kept, the parts and the output are tagged where the claim
+    asks for it and the version suits it, otherwise taken out of the packet and reported
     (`assembly.conformance-claim-removed`); veraPDF upholds every claim kept on the corpus (`ConformanceClaimRefereeTests`).
-    Left for the slice: `/URI` (through slice 4's copy rewriters), the `/Names` trees no other slice owns (after [#918]
-    and [#919]), typed viewer preferences. Its debt: [#934] (a walk cut during a catalog merge's own reads).
+    Left for the slice: `/URI` (through slice 4's copy rewriters), the `/Names` trees no other slice owns (on [#918]'s
+    and [#919]'s seams), typed viewer preferences. Its debt: [#934] (a walk cut during a catalog merge's own reads).
   - **Slice 8** ([#887]) in progress: the internal `NameTreeReader` (pairs in the tree's order, each indirect node or array once
     by number, a key met again keeping its first value, what it left out counted) and `NameTreeWriter` (balanced, 32 pairs
     or kids a node, `/Limits` on every node but the root, keys sorted by bytes), shared with slice 4's named destinations.
