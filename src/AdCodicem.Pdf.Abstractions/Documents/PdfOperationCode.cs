@@ -135,6 +135,26 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     public static readonly PdfOperationCode ConformanceClaimRemoved = Known(PdfOperationCodes.ConformanceClaimRemoved);
 
     /// <summary>
+    /// A key of a part's name tree — <c>/Names</c> <c>/AP</c>, <c>/Templates</c>, <c>/Pages</c>, <c>/Renditions</c>,
+    /// <c>/AlternatePresentations</c> or <c>/JavaScript</c> — collided with one the output keeps, the base's or an earlier
+    /// part's: its entry is written under the key with the smallest free suffix <c>~2</c>, <c>~3</c>… that no part holds.
+    /// Only a script names these entries by their keys, and the merge rewrites none: a script of the part that names the
+    /// key finds the earlier part's entry; and since a viewer runs the document's scripts in the order of their keys, a
+    /// script renamed may run at another place among its part's. One entry for each key renamed, naming the tree and both
+    /// keys.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode NameRenamed = Known(PdfOperationCodes.NameRenamed);
+
+    /// <summary>
+    /// A part's document scripts (<c>/Names /JavaScript</c>) were carried into the output as the part wrote them: a viewer
+    /// may run them when the document opens. The library never runs a script (ADR 37). One entry for each part that has
+    /// some, counting them.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode ActiveContentCarried = Known(PdfOperationCodes.ActiveContentCarried);
+
+    /// <summary>
     /// A signature field of a part held a value — an approval signature, a document time stamp, or a certification the caller
     /// insisted on copying —: the value, the signature dictionary, is left out of the copy, since it covered the bytes of a
     /// file the document written is not; a page copied that holds the field's widget carries the field and its appearance

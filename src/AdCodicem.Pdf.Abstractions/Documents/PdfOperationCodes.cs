@@ -21,6 +21,8 @@ internal static class PdfOperationCodes
     internal const string UsageRightsRemoved = "assembly.usage-rights-removed";
     internal const string DocumentActionDropped = "assembly.document-action-dropped";
     internal const string ConformanceClaimRemoved = "assembly.conformance-claim-removed";
+    internal const string NameRenamed = "assembly.name-renamed";
+    internal const string ActiveContentCarried = "assembly.active-content-carried";
     internal const string SignatureNotCarried = "assembly.signature-not-carried";
     internal const string CertificationVoided = "assembly.certification-voided";
     internal const string SignatureMaterialDropped = "assembly.signature-material-dropped";

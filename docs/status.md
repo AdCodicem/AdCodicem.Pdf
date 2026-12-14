@@ -66,8 +66,11 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     merged layers keep the rules on optional content every part kept, the parts and the output are tagged where the claim
     asks for it and the version suits it, otherwise taken out of the packet and reported
     (`assembly.conformance-claim-removed`); veraPDF upholds every claim kept on the corpus (`ConformanceClaimRefereeTests`).
-    Left for the slice: `/URI` (through slice 4's copy rewriters), the `/Names` trees no other slice owns (on [#918]'s
-    and [#919]'s seams), typed viewer preferences. Its debt: [#934] (a walk cut during a catalog merge's own reads).
+    Then the `/Names` trees no other slice owns, on [#918]'s and [#919]'s seams: `/AP`, `/Templates`, `/Pages`,
+    `/Renditions`, `/AlternatePresentations` and `/JavaScript` merged by key, a later colliding key renamed
+    (`assembly.name-renamed`), scripts carried, never run, and reported (`assembly.active-content-carried`); `/IDS` and
+    `/URLS` unioned. Left for the slice: `/URI` (through slice 4's copy rewriters), typed viewer preferences. Its debt:
+    [#934] (a walk cut during a catalog merge's own reads), [#945] (a name tree's faults unreported).
   - **Slice 8** ([#887]) in progress: the internal `NameTreeReader` (pairs in the tree's order, each indirect node or array once
     by number, a key met again keeping its first value, what it left out counted) and `NameTreeWriter` (balanced, 32 pairs
     or kids a node, `/Limits` on every node but the root, keys sorted by bytes), shared with slice 4's named destinations.
@@ -2278,6 +2281,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#918]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/918
 [#919]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/919
 [#934]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/934
+[#945]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/945
 [#890]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/890
 [#906]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/906
 [#914]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/914

@@ -33,6 +33,7 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
             new PermsMerge(),
             new RequirementsMerge(),
             new MetadataMerge(intents, layers),
+            new NamesMerge(),
             new SignatureMaterialMerge(),
             new RemainingKeysMerge(),
         ];

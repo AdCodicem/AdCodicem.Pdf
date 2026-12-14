@@ -95,8 +95,11 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// change; its pending edits are what is copied.
     /// </summary>
     /// <remarks>
-    /// The document written carries the pages and the document information dictionary: each other key of the catalog — the
-    /// outline, the names, the form, the structure — is left out and named in the result's
+    /// The document written carries the pages, the document information dictionary and what the merges of the catalog carry
+    /// of it (M06's catalog table): the layers, output intents, viewer preferences, articles and metadata, and the name trees
+    /// but the destinations and the attachments — the document's scripts among them, carried as written, never run, and
+    /// reported (<see cref="PdfOperationCodes.ActiveContentCarried"/>). Each other key of the catalog — the outline, the
+    /// destinations, the attachments, the form, the structure — is left out and named in the result's
     /// <see cref="PdfSaveResult.Report"/> (<see cref="PdfOperationCodes.CatalogEntryDropped"/>), and a value that referred to a
     /// page not extracted is written as nothing (<see cref="PdfOperationCodes.PageReferenceDropped"/>).
     /// <para>

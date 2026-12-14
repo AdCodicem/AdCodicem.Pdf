@@ -100,9 +100,10 @@ var result = document.Pages.Extract(output, [(PdfPageIndex)4, (PdfPageIndex)5, (
 Each page keeps what it inherited, and everything it leads to — content, fonts, images — is copied with its streams as they
 are encoded; a resource two pages share in equal copies is written once. The new document carries the pages, the
 document information and the metadata, with the layers, output intents, viewer preferences and articles of the catalog —
-an article keeps the beads on the pages extracted. A PDF/A or PDF/UA claim the copy no longer meets, such as level `a`
-on a document whose structure is not carried, is taken out of the metadata. The outline, the names, the form, the
-structure are left out yet. Each of these is named in `result.Report` ([Assembly report codes](../reference/assembly-report-codes.md)),
+an article keeps the beads on the pages extracted — and its name trees but the destinations and the attachments: the
+document's scripts among them, carried as written, never run, and reported. A PDF/A or PDF/UA claim the copy no longer
+meets, such as level `a` on a document whose structure is not carried, is taken out of the metadata. The outline, the
+destinations, the attachments, the form and the structure are left out yet. Each of these is named in `result.Report` ([Assembly report codes](../reference/assembly-report-codes.md)),
 and a link to a page not extracted goes nowhere.
 
 Pages extracted from a signed document are new bytes, which no signature covers: each signature field is carried without

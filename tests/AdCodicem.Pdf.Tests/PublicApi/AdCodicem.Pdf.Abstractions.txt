@@ -474,6 +474,8 @@ namespace AdCodicem.Pdf.Documents
     public readonly struct PdfOperationCode : AdCodicem.ValueObjects.IValueObject, AdCodicem.ValueObjects.IValueObjectValidator<string>, AdCodicem.ValueObjects.IValueObject<string>, AdCodicem.ValueObjects.IValueObject<AdCodicem.Pdf.Documents.PdfOperationCode, string>, System.IComparable, System.IComparable<AdCodicem.Pdf.Documents.PdfOperationCode>, System.IEquatable<AdCodicem.Pdf.Documents.PdfOperationCode>, System.IFormattable, System.IParsable<AdCodicem.Pdf.Documents.PdfOperationCode>, System.ISpanFormattable, System.ISpanParsable<AdCodicem.Pdf.Documents.PdfOperationCode>
     {
         [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode ActiveContentCarried;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode BlankPageWritten;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode CatalogEntryDropped;
@@ -487,6 +489,8 @@ namespace AdCodicem.Pdf.Documents
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode FieldRemoved;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode LinkRemoved;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode NameRenamed;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode NamedDestinationRemoved;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
