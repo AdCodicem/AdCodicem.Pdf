@@ -69,6 +69,12 @@ document.Pages.InsertBlank((PdfPageIndex)1, PdfRectangle.Letter);
 document.Pages.AddBlank(new PdfRectangle(0, 0, 595.28, 841.89));   // A4
 ```
 
+## What a save writes of the tree
+
+A full rewrite after a page was moved, removed or added writes a fresh balanced page tree, each page carrying the boxes,
+rotation and resources it inherited; an incremental update writes only the nodes and pages the edits changed. A rotation
+alone leaves the tree as it is.
+
 ## Keep the file's signatures
 
 On a signed document, save the edits as an incremental update, which leaves the signed revisions as they are:

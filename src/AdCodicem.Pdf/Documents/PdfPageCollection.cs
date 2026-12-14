@@ -158,7 +158,13 @@ public sealed class PdfPageCollection : IPdfPageCollection
             _document.RemoveObject(page);
         }
 
-        Settle();
+        if (order.Length == 0)
+        {
+            Settle();
+            return;
+        }
+
+        Moved();
     }
 
     /// <inheritdoc/>
@@ -193,7 +199,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
         }
 
         list.InsertSlot(to, slot with { Node = node });
-        Settle();
+        Moved();
     }
 
     /// <inheritdoc/>
@@ -235,7 +241,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
         var reference = _document.AddObject(page);
         editor.PutIn(index, reference);
         list.InsertSlot(index, new PageList.Slot(reference.Id, -1, node));
-        Settle();
+        Moved();
     }
 
     /// <inheritdoc/>
@@ -258,6 +264,13 @@ public sealed class PdfPageCollection : IPdfPageCollection
 
     /// <summary>Keeps the list as the edit left it: the change it recorded is the list's own.</summary>
     private void Settle() => _version = _document.ChangeVersion;
+
+    /// <summary>Settles the list after an edit that moved, removed or added a page: a full rewrite writes a fresh tree.</summary>
+    private void Moved()
+    {
+        _document.Changes!.MovePages();
+        Settle();
+    }
 
     private static PdfObject Number(double value) =>
         value == Math.Floor(value) && Math.Abs(value) < 1e15 ? PdfInteger.Create((long)value) : new PdfReal(value);
