@@ -260,8 +260,9 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
             throw new ArgumentException("The attachment belongs to another document.", nameof(attachment));
         }
 
-        // The attachment itself first; else one of an earlier listing, at the index it had where two are alike.
+        // The attachment itself first; else one of an earlier listing, at the indexes it had where two are alike.
         PdfAttachment? found = null;
+        var best = -1;
 
         foreach (var listed in list)
         {
@@ -270,9 +271,12 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
                 return (listed, _places![listed]);
             }
 
-            if (Same(listed, attachment) && (found is null || (found.Position != attachment.Position && listed.Position == attachment.Position)))
+            var score = (listed.Position == attachment.Position ? 1 : 0) + (listed.Slot == attachment.Slot ? 1 : 0);
+
+            if (score > best && Same(listed, attachment))
             {
                 found = listed;
+                best = score;
             }
         }
 
@@ -284,14 +288,15 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
     /// <summary>
     /// Tells whether an attachment of an earlier listing is <paramref name="listed"/>: the same level, owner and key — its
     /// bytes —, and the same file specification: the same object, or, for one written directly, the same name and embedded
-    /// file at the same place, the dictionary itself copied by any edit of what holds it.
+    /// file in the same holder, the dictionary itself copied by any edit of what holds it. An annotation written directly
+    /// in its page is known by its index there; one of its own by its object.
     /// </summary>
     private static bool Same(PdfAttachment listed, PdfAttachment earlier) =>
         listed.Level == earlier.Level && listed.Page == earlier.Page && listed.Annotation == earlier.Annotation
         && listed.IsAssociated == earlier.IsAssociated && SameKey(listed.TreeKey, earlier.TreeKey)
         && (listed.Id is { } id
             ? id == earlier.Id
-            : earlier.Id is null && listed.Holder == earlier.Holder && listed.Slot == earlier.Slot
+            : earlier.Id is null && listed.Holder == earlier.Holder && (listed.Annotation is not null || listed.Slot == earlier.Slot)
                 && string.Equals(listed.FileName, earlier.FileName, StringComparison.Ordinal)
                 && EmbeddedId(listed.FileSpecification) == EmbeddedId(earlier.FileSpecification));
 
@@ -342,7 +347,7 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
             }
         }
 
-        // Only a document whose edit the listing cannot see — a catalog no edit reached — ends here.
+        // Only an edit the listing cannot see ends here: a catalog no edit reached, an array of files a page names as its annotations.
         return elsewhere ?? throw new InvalidOperationException("The attachment written is not listed: the document's structure keeps it out of reach.");
     }
 

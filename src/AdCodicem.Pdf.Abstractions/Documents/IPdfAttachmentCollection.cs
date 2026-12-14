@@ -51,7 +51,8 @@ public interface IPdfAttachmentCollection : IReadOnlyCollection<PdfAttachment>
     /// <exception cref="ArgumentNullException"><paramref name="spec"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="page"/> is not a page of the document.</exception>
     /// <exception cref="InvalidOperationException">
-    /// The document is read-only, or the page is no page object of its own: repair the page tree first.
+    /// The document is read-only, or the page is no page object of its own: repair the page tree first. Also, the edit
+    /// undone, when the page's <c>/AF</c> is an array a page names as its annotations, where no listing reads the file.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     PdfAttachment Add(PdfPageIndex page, PdfAttachmentSpec spec);
@@ -65,7 +66,10 @@ public interface IPdfAttachmentCollection : IReadOnlyCollection<PdfAttachment>
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="spec"/> is null.</exception>
     /// <exception cref="ArgumentException">No page's <c>/Annots</c> lists <paramref name="annotation"/>.</exception>
-    /// <exception cref="InvalidOperationException">The document is read-only.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The document is read-only. Also, the edit undone, when the annotation's <c>/AF</c> is an array a page names as its
+    /// annotations, where no listing reads the file.
+    /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     PdfAttachment Add(Objects.PdfObjectId annotation, PdfAttachmentSpec spec);
 
@@ -76,8 +80,8 @@ public interface IPdfAttachmentCollection : IReadOnlyCollection<PdfAttachment>
     /// </summary>
     /// <param name="attachment">
     /// The attachment, as this collection listed it: one of a listing made before an edit is found again by its level, its
-    /// owner, its key and its file specification — the same object, or, for one written directly, the same name at the same
-    /// place.
+    /// owner, its key and its file specification — the same object, or, for one written directly, the same name and embedded
+    /// file in the same holder —, the one at the same index preferred where two are alike.
     /// </param>
     /// <param name="spec">The file put in its place.</param>
     /// <returns>The attachment, as the document now lists it.</returns>
@@ -95,8 +99,8 @@ public interface IPdfAttachmentCollection : IReadOnlyCollection<PdfAttachment>
     /// </summary>
     /// <param name="attachment">
     /// The attachment, as this collection listed it: one of a listing made before an edit is found again by its level, its
-    /// owner, its key and its file specification — the same object, or, for one written directly, the same name at the same
-    /// place.
+    /// owner, its key and its file specification — the same object, or, for one written directly, the same name and embedded
+    /// file in the same holder —, the one at the same index preferred where two are alike.
     /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="attachment"/> is null.</exception>
     /// <exception cref="ArgumentException">

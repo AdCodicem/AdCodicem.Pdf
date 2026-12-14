@@ -630,6 +630,59 @@ public sealed class AttachmentTests
     }
 
     [Fact]
+    public void Every_file_annotation_of_one_listing_is_found_as_the_ones_before_it_go()
+    {
+        using var document = Open(
+            Catalog,
+            Pages,
+            "<< /Type /Page /Parent 2 0 R /Annots [4 0 R 5 0 R] >>",
+            "<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS << /Type /Filespec /F (one.txt) >> >>",
+            "<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS << /Type /Filespec /F (two.txt) >> >>");
+
+        foreach (var file in document.Attachments.ToList())
+        {
+            document.Attachments.Remove(file);
+        }
+
+        document.Attachments.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Of_two_annotations_written_directly_that_name_one_file_only_the_one_edited_goes()
+    {
+        using var document = Open(
+            Catalog,
+            Pages,
+            "<< /Type /Page /Parent 2 0 R /Annots [<< /Subtype /FileAttachment /T (first) /Rect [0 0 10 10] /FS 4 0 R >> << /Subtype /FileAttachment /T (second) /Rect [0 0 10 10] /FS 4 0 R >>] >>",
+            "<< /Type /Filespec /F (shared.txt) >>");
+        var listed = document.Attachments.ToList();
+        _ = document.Attachments.Add(Spec("other.txt", "o"));
+
+        document.Attachments.Remove(listed[1]);
+
+        var annotations = document.Pages[(PdfPageIndex)0].Dictionary.GetArray(PdfName.Annots)!;
+        annotations.Should().ContainSingle();
+        ((PdfDictionary)annotations.Resolved(0)).GetRaw(PdfName.Get("T")).AsString()!.ToText().Should().Be("first");
+    }
+
+    [Fact]
+    public void A_file_written_in_an_array_a_page_names_as_its_annotations_is_refused_and_undone()
+    {
+        using var document = Open(
+            Catalog,
+            Pages,
+            "<< /Type /Page /Parent 2 0 R /Annots 5 0 R >>",
+            "<< /Type /Annot /Subtype /Text /Rect [0 0 10 10] /AF 5 0 R >>",
+            "[4 0 R]");
+
+        FluentActions.Invoking(() => document.Attachments.Add(new PdfObjectId(4, 0), Spec("lost.txt", "l")))
+            .Should().Throw<InvalidOperationException>();
+
+        document.GetObject(new PdfObjectId(5, 0)).Should().BeOfType<PdfArray>().Which.Should().ContainSingle();
+        document.Attachments.Should().BeEmpty();
+    }
+
+    [Fact]
     public void Of_two_files_written_directly_under_keys_that_read_alike_only_the_one_edited_changes()
     {
         using var document = Open(
