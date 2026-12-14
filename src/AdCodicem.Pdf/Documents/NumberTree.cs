@@ -10,9 +10,11 @@ namespace AdCodicem.Pdf.Documents;
 /// <remarks>
 /// <para>
 /// Reading walks the tree from its root with an explicit stack, left to right, so that the entries come in the order the
-/// file writes them. An indirect node is entered once, by object number: a tree whose kids loop, or name one node twice,
-/// ends after as many nodes as the file has objects. A node written directly inside another is bounded by the parser's
-/// nesting depth (<see cref="PdfReaderLimits.MaxNestingDepth"/>), so that no walk needs a depth of its own. A kid that is no
+/// file writes them. Each object is entered once — a node, and a <c>/Kids</c> or <c>/Nums</c> array written as an object of
+/// its own —, by the object a chain of references ends at: a tree whose kids loop, name one node twice, share one array of
+/// kids or reach one node through many references is read in work and memory that follow the file's size, never its
+/// square. A node written directly inside another is bounded by the parser's nesting depth
+/// (<see cref="PdfReaderLimits.MaxNestingDepth"/>), so that no walk needs a depth of its own. A kid that is no
 /// dictionary, and a key that is no integer, are passed over; <c>/Limits</c> is not read, since real trees write it wrong,
 /// and what a duplicated key or keys out of order mean is the visitor's to say.
 /// </para>
@@ -72,17 +74,12 @@ internal static class NumberTree
         {
             var raw = pending.Pop();
 
-            if (raw is PdfReference reference && !visited.Add(reference.Id.Number))
+            if (!Enters(raw, visited) || raw.AsDictionary() is not { } node)
             {
                 continue;
             }
 
-            if (raw.AsDictionary() is not { } node)
-            {
-                continue;
-            }
-
-            if (node.GetRaw(Nums).AsArray() is { } pairs)
+            if (node.GetRaw(Nums) is var numsValue && Enters(numsValue, visited) && numsValue.AsArray() is { } pairs)
             {
                 for (var at = 0; at + 1 < pairs.Count; at += 2)
                 {
@@ -93,7 +90,7 @@ internal static class NumberTree
                 }
             }
 
-            if (node.GetRaw(PdfName.Kids).AsArray() is { } kids)
+            if (node.GetRaw(PdfName.Kids) is var kidsValue && Enters(kidsValue, visited) && kidsValue.AsArray() is { } kids)
             {
                 // Pushed from the last, so that the first kid's entries come first.
                 for (var at = kids.Count - 1; at >= 0; at--)
@@ -103,6 +100,13 @@ internal static class NumberTree
             }
         }
     }
+
+    /// <summary>
+    /// Determines whether <paramref name="value"/> is entered: a direct value always, since its holder is entered once; a
+    /// reference the first time the object its chain ends at is met.
+    /// </summary>
+    private static bool Enters(PdfObject? value, HashSet<int> visited) =>
+        value is not PdfReference reference || visited.Add(reference.Target().Number);
 
     /// <summary>Builds a balanced tree over <paramref name="entries"/>, sorted by key.</summary>
     /// <param name="entries">The entries, sorted by key, each key once.</param>

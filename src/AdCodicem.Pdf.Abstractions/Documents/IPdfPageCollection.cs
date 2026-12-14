@@ -25,7 +25,8 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The tree is walked from its root, each node entered once, so that one whose kids loop ends. Its keys past the last
+    /// The tree is walked from its root, each node and each array of kids entered once, so that one whose kids loop ends and
+    /// one that shares its kids among many nodes is read once. Its keys past the last
     /// page are ignored, and a key given twice keeps the value met last, as pdf.js reads them; <c>/Limits</c> is not read.
     /// A value that is no dictionary reads as an empty label, an unknown <c>/S</c> as none, a <c>/St</c> less than 1 or
     /// missing as 1, a <c>/P</c> that is no string as no prefix; the validator reports each (M02).
@@ -35,7 +36,8 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// label with it: the labels are taken page by page, the edit applied, and the fewest ranges that give them written
     /// back in the document's change set, with a range at page 0. A page inserted continues the label of the page before it,
     /// the same style and prefix and the next number; inserted first, it has an empty label. A document with no labels keeps
-    /// none, and its pages show their new numbers.
+    /// none, and its pages show their new numbers; a tree that labels no page, or no page left, is removed. An edit carries
+    /// the ranges, not their text, so it does not weigh them against <see cref="PdfReaderLimits.MaxPageLabelLength"/>.
     /// </para>
     /// </remarks>
     /// <exception cref="Diagnostics.PdfLimitExceededException">
@@ -74,7 +76,9 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// <exception cref="ArgumentException">An index is given twice.</exception>
     /// <exception cref="InvalidOperationException">
     /// The page tree is not one an edit can change in place — a node or a page listed twice, a kid that is no page, a node
-    /// written inside another object; repair it first (<see cref="Repair.IPdfRepairer"/>) — or the document cannot change.
+    /// written inside another object; repair it first (<see cref="Repair.IPdfRepairer"/>) —, the catalog holds page labels
+    /// but the trailer's <c>/Root</c> leads to no catalog dictionary the edit could write them back in, or the document
+    /// cannot change. Nothing has changed then.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     void RemoveAt(params ReadOnlySpan<PdfPageIndex> indexes);
@@ -122,8 +126,9 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// change; its pending edits are what is copied.
     /// </summary>
     /// <remarks>
-    /// The document written carries the pages and the document information dictionary: each other key of the catalog — the
-    /// outline, the names, the form, the structure — is left out and named in the result's
+    /// The document written carries the pages, the labels they had (<see cref="Labels"/>) and the document information
+    /// dictionary: each other key of the catalog — the outline, the names, the form, the structure — is left out and named in
+    /// the result's
     /// <see cref="PdfSaveResult.Report"/> (<see cref="PdfOperationCodes.CatalogEntryDropped"/>), and a value that referred to a
     /// page not extracted is written as nothing (<see cref="PdfOperationCodes.PageReferenceDropped"/>).
     /// </remarks>

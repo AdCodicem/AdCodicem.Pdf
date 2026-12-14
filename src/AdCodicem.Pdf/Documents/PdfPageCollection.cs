@@ -48,8 +48,10 @@ public sealed class PdfPageCollection : IPdfPageCollection
                 return labels;
             }
 
+            // The version is kept once the labels are read: a read that throws leaves none to serve again.
+            var read = PageLabelReader.Read(_document, list.Count);
             _labelsVersion = _document.ChangeVersion;
-            return _labels = PageLabelReader.Read(_document, list.Count);
+            return _labels = read;
         }
     }
 
@@ -151,7 +153,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
         var removed = new Dictionary<int, int>(order.Length, SeededComparer.Instance);
         var pages = new PdfObjectId[order.Length];
         var editor = new PageTreeEditor(_document, list);
-        var labels = Labels;
+        var labels = LabelsToCarry(list.Count);
         var before = list.Count;
 
         // Every page found in its node before the first change, so that a refusal leaves the document as it was.
@@ -179,12 +181,12 @@ public sealed class PdfPageCollection : IPdfPageCollection
             _document.RemoveObject(page);
         }
 
-        if (labels.Ranges.Count > 0)
+        if (labels is not null)
         {
             // Each page that stays keeps its label.
             var builder = new PageLabelBuilder();
 
-            for (int index = 0, next = 0; index < before; index++)
+            for (int index = 0, next = 0; labels.Ranges.Count > 0 && index < before; index++)
             {
                 if (next < order.Length && order[next] == index)
                 {
@@ -196,7 +198,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
                 }
             }
 
-            _ = PageLabelEditor.Write(_document, builder);
+            PageLabelEditor.Write(_document, builder);
         }
 
         Settle();
@@ -217,7 +219,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
         var page = Make(list, from);
         var slot = list[from];
         var editor = new PageTreeEditor(_document, list);
-        var labels = Labels;
+        var labels = LabelsToCarry(list.Count);
         editor.Check(slot);
         editor.Check(list[to]);
 
@@ -236,18 +238,18 @@ public sealed class PdfPageCollection : IPdfPageCollection
 
         list.InsertSlot(to, slot with { Node = node });
 
-        if (labels.Ranges.Count > 0)
+        if (labels is not null)
         {
             // The page moved takes its label along; each other keeps its own.
             var builder = new PageLabelBuilder();
 
-            for (var index = 0; index < list.Count; index++)
+            for (var index = 0; labels.Ranges.Count > 0 && index < list.Count; index++)
             {
                 var rest = index < to ? index : index - 1;
                 builder.Add(labels.LabelAt(index == to ? from : rest < from ? rest : rest + 1));
             }
 
-            _ = PageLabelEditor.Write(_document, builder);
+            PageLabelEditor.Write(_document, builder);
         }
 
         Settle();
@@ -260,7 +262,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
         ArgumentOutOfRangeException.ThrowIfGreaterThan((int)index, list.Count, nameof(index));
 
         var editor = new PageTreeEditor(_document, list);
-        var labels = Labels;
+        var labels = LabelsToCarry(list.Count);
 
         if (index < list.Count)
         {
@@ -294,12 +296,12 @@ public sealed class PdfPageCollection : IPdfPageCollection
         editor.PutIn(index, reference);
         list.InsertSlot(index, new PageList.Slot(reference.Id, -1, node));
 
-        if (labels.Ranges.Count > 0)
+        if (labels is not null)
         {
             // The page inserted continues the label of the page before it; first, it has none.
             var builder = new PageLabelBuilder();
 
-            for (var at = 0; at < list.Count; at++)
+            for (var at = 0; labels.Ranges.Count > 0 && at < list.Count; at++)
             {
                 builder.Add(
                     at < index ? labels.LabelAt(at)
@@ -308,7 +310,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
                     : labels.LabelAt(index - 1).After(1));
             }
 
-            _ = PageLabelEditor.Write(_document, builder);
+            PageLabelEditor.Write(_document, builder);
         }
 
         Settle();
@@ -316,6 +318,28 @@ public sealed class PdfPageCollection : IPdfPageCollection
 
     /// <inheritdoc/>
     public void AddBlank(PdfRectangle size) => InsertBlank(PdfPageIndex.Create(Count), size);
+
+    /// <summary>
+    /// Gives the labels an edit carries with the pages, unweighed against the guard, since an edit makes no label's text:
+    /// null where the catalog holds no <c>/PageLabels</c>, and none where it holds a tree with no key within the pages, which
+    /// the edit then removes, so that no page added later shows a label no page showed.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The catalog holds labels the edit could not write back.</exception>
+    private PdfPageLabels? LabelsToCarry(int pages)
+    {
+        if (_document.Catalog?.GetRaw(PageLabelReader.PageLabels) is null)
+        {
+            return null;
+        }
+
+        if (!PageLabelEditor.CanWrite(_document))
+        {
+            throw new InvalidOperationException(
+                "The catalog holds page labels, but the trailer's /Root is no reference to a catalog dictionary: an edit could not write the labels back with their pages.");
+        }
+
+        return PageLabelReader.Read(_document, pages, weigh: false);
+    }
 
     /// <summary>Gives the list of pages, refusing a tree an edit cannot change in place.</summary>
     private PageList Editable()

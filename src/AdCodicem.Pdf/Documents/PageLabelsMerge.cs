@@ -38,7 +38,8 @@ internal sealed class PageLabelsMerge(PdfPageLabelPlan plan, IReadOnlyList<strin
         {
             case PdfPageLabelPlanKind.Keep:
                 {
-                    var own = part.Document.Pages.Labels;
+                    // Unweighed against the guard: the merge carries ranges, and makes no label's text.
+                    var own = PageLabelReader.Read(part.Document, part.Document.Pages.Count, weigh: false);
                     var labeled = own.Ranges.Count > 0;
                     _labeled |= labeled;
 

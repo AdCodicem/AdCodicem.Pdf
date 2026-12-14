@@ -88,7 +88,7 @@ empty label, as viewers show it.
 
 Every edit keeps each page's label with it: a page removed takes its label away, a page moved keeps its own, and a blank page
 inserted continues the label of the page before it, or has none when it comes first. The save writes the fewest ranges that
-give those labels. A document without labels is given none. What the reader does with a tree that is not what ISO 32000
+give those labels. A document without labels is given none, and a tree that labels no page left is removed. What the reader does with a tree that is not what ISO 32000
 describes is in [the property's reference](../reference/api/AdCodicem.Pdf.Documents.IPdfPageCollection.md#AdCodicem_Pdf_Documents_IPdfPageCollection_Labels),
 and the bound on a label's length is `MaxPageLabelLength` ([Reader limits](../reference/reader-limits.md)).
 

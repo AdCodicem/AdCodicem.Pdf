@@ -2,6 +2,8 @@ using System.Text;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Objects;
+using FsCheck;
+using FsCheck.Fluent;
 
 namespace AdCodicem.Pdf.Tests;
 
@@ -229,7 +231,7 @@ public class PageLabelTests
 
         Labels(document.Pages.Labels, 3).Should().Equal("1", "ZZZZZZZZ", "llllllll");
         document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCode.LimitPageLabel)
-            .Which.Message.Should().Contain("range at page 1 labels page 1 with 10 characters, past the 8").And.Contain("PdfReaderLimits.MaxPageLabelLength");
+            .Which.Message.Should().Contain("range at page 1 gives a label of 10 characters, past the 8").And.Contain("PdfReaderLimits.MaxPageLabelLength");
         document.Diagnostics.LimitsReached.Should().Be(1);
     }
 
@@ -252,7 +254,62 @@ public class PageLabelTests
 
         document.Pages.Labels.GetLabel((PdfPageIndex)0).Should().Be("Z");
         document.Pages.Labels.GetLabel((PdfPageIndex)25).Should().Be("Y");
-        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCode.LimitPageLabel).Which.Message.Should().Contain("labels page 25 with 2 characters");
+        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCode.LimitPageLabel).Which.Message.Should().Contain("gives a label of 2 characters");
+    }
+
+    [Fact]
+    public void A_roman_label_longer_than_its_range_s_last_is_weighed_too()
+    {
+        // VIII, the eighth page, is longer than IX and X, which end the range.
+        var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxPageLabelLength = 3 } };
+        using var document = Open(10, options, Catalog, "<< /Nums [0 << /S /R >>] >>");
+
+        Labels(document.Pages.Labels, 10).Should().Equal("I", "II", "III", "IV", "V", "VI", "VII", "VII", "IX", "X");
+        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCode.LimitPageLabel).Which.Message.Should().Contain("gives a label of 4 characters");
+    }
+
+    [Fact]
+    public void The_longest_label_of_a_range_is_found_in_every_style()
+    {
+        var label =
+            from style in Gen.Elements(PdfPageLabelStyle.Decimal, PdfPageLabelStyle.UpperRoman, PdfPageLabelStyle.LowerRoman, PdfPageLabelStyle.UpperLetters, PdfPageLabelStyle.None)
+            from first in Gen.OneOf(Gen.Choose(1, 30_000), Gen.Choose(1, 9).Select(n => n * 1000 - 1), Gen.Constant(int.MaxValue))
+            from count in Gen.OneOf(Gen.Choose(1, 40), Gen.Choose(1, 30_000))
+            select (Label: new PageLabel(style, "p.", style == PdfPageLabelStyle.None ? 1 : first), Count: count);
+
+        Check.One(
+            Config.QuickThrowOnFailure.WithMaxTest(200).WithReplay(0x5EED_0884UL, 0x2545_F491_4F6C_DD1DUL).WithQuietOnSuccess(true),
+            Prop.ForAll(label.ToArbitrary(), test =>
+            {
+                var longest = 0L;
+
+                for (var offset = 0; offset < test.Count; offset++)
+                {
+                    longest = Math.Max(longest, PdfPageLabels.Length(test.Label.After(offset)));
+                }
+
+                return PdfPageLabels.Longest(test.Label, test.Count) == longest;
+            }));
+    }
+
+    [Fact]
+    public void The_longest_of_numbers_that_stop_at_the_largest_is_found_without_running_past_it()
+    {
+        // A hundred pages from the sixth number below the largest: the last 94 stay at the largest.
+        var first = new PageLabel(PdfPageLabelStyle.UpperRoman, string.Empty, long.MaxValue - 5);
+
+        PdfPageLabels.Longest(first, 100).Should().Be(Enumerable.Range(0, 6).Max(offset => PdfPageLabels.Length(first.After(offset))));
+    }
+
+    [Fact]
+    public void A_cut_never_splits_a_pair_of_surrogates()
+    {
+        var face = char.ConvertFromUtf32(0x1F600);
+        var cut = new PdfPageLabels([new PdfPageLabelRange((PdfPageIndex)0, PdfPageLabelStyle.None, new string('a', 4095) + face)]);
+        var whole = new PdfPageLabels([new PdfPageLabelRange((PdfPageIndex)0, PdfPageLabelStyle.Decimal, new string('a', 4094) + face)]);
+
+        cut.GetLabel((PdfPageIndex)0).Should().Be(new string('a', 4095), "the pair would end past the 4,096th character");
+        whole.GetLabel((PdfPageIndex)0).Should().Be(new string('a', 4094) + face, "the number, not the pair, is cut");
     }
 
     [Fact]

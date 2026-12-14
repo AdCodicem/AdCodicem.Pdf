@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Objects;
 using AdCodicem.Pdf.Validation;
@@ -98,14 +99,103 @@ public class PageLabelEditTests
         PageLabelTests.Labels(saved.Pages.Labels, 4).Should().Equal("1", "2", "3", "4");
     }
 
-    [Fact]
-    public void A_tree_that_gives_no_page_a_label_is_left_as_it_is()
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void A_tree_that_gives_no_page_a_label_is_removed_so_that_no_page_added_takes_one(PdfSaveMode mode)
     {
-        using var document = PageLabelTests.Open(3, Catalog, "<< /Nums [7 << /S /D >>] >>");
+        // Its only key, 5, is past the last page: three pages added would reach it.
+        using var document = PageLabelTests.Open(3, Catalog, "<< /Nums [5 << /S /A >>] >>");
+
+        document.Pages.AddBlank(PdfRectangle.Letter);
+        document.Pages.AddBlank(PdfRectangle.Letter);
+        document.Pages.AddBlank(PdfRectangle.Letter);
+
+        ((PdfDictionary)document.GetObject(1)).ContainsKey(PdfName.Get("PageLabels")).Should().BeFalse();
+
+        using var saved = Reopen(document, mode);
+        PageLabelTests.Labels(saved.Pages.Labels, 6).Should().Equal("1", "2", "3", "4", "5", "6");
+    }
+
+    [Fact]
+    public void Removing_every_page_removes_the_labels_and_the_nodes_an_earlier_edit_added()
+    {
+        const int pages = 70;
+        using var document = PageLabelTests.Open(pages, Catalog, "<< /Nums [0 << /S /D >>] >>");
+
+        for (var turn = 1; turn < pages; turn++)
+        {
+            document.Pages.Move((PdfPageIndex)(pages - 1), (PdfPageIndex)(turn - 1));
+        }
+
+        Added(document).Should().Be(2);
+
+        document.Pages.RemoveAt([.. Enumerable.Range(0, pages).Select(index => (PdfPageIndex)index)]);
+
+        ((PdfDictionary)document.GetObject(1)).ContainsKey(PdfName.Get("PageLabels")).Should().BeFalse("no tree has a key 0 for no page");
+        Added(document).Should().Be(0);
+    }
+
+    [Fact]
+    public void An_edit_carries_labels_past_the_guard_without_weighing_them()
+    {
+        // Two billion in letters is a label of 76,923,077 characters: the edit moves the ranges, never their text.
+        var options = PdfReaderOptions.Default with { ThrowOnLimit = true };
+        using var document = PageLabelTests.Open(3, options, Catalog, "<< /Nums [0 << /S /A /St 2000000000 >>] >>");
+
+        document.Pages.RemoveAt((PdfPageIndex)1);
+        document.Pages.Move((PdfPageIndex)1, (PdfPageIndex)0);
+        document.Pages.InsertBlank((PdfPageIndex)0, PdfRectangle.Letter);
+
+        document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCode.LimitPageLabel);
+        Ranges(document).Should().Equal("0 none", "1 A 2000000002", "2 A 2000000000");
+    }
+
+    [Fact]
+    public void Labels_that_threw_are_read_again_rather_than_served_as_they_were_before_the_edit()
+    {
+        // 98, 99, then I: the blank page inserted before I continues 99 as 100, past a guard of two characters.
+        var options = PdfReaderOptions.Default with { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxPageLabelLength = 2 } };
+        using var document = PageLabelTests.Open(3, options, Catalog, "<< /Nums [0 << /S /D /St 98 >> 2 << /S /R >>] >>");
+        _ = document.Pages.Labels;
+
+        document.Pages.InsertBlank((PdfPageIndex)2, PdfRectangle.Letter);
+
+        FluentActions.Invoking(() => document.Pages.Labels).Should().Throw<PdfLimitExceededException>();
+        FluentActions.Invoking(() => document.Pages.Labels).Should().Throw<PdfLimitExceededException>("a read that threw leaves no labels to serve");
+
+        document.Pages.RemoveAt((PdfPageIndex)0);
+        Ranges(document).Should().Equal("0 D 99", "2 R 1");
+    }
+
+    [Fact]
+    public void An_edit_writes_the_labels_in_the_catalog_a_chain_of_references_leads_to()
+    {
+        // Object 1, the trailer's /Root, holds a reference to the catalog, object 5.
+        using var document = PageLabelTests.Open(3, "5 0 R", "<< /Nums [0 << /S /A >>] >>", Catalog);
 
         document.Pages.RemoveAt((PdfPageIndex)0);
 
-        ((PdfDictionary)document.GetObject(1)).GetRaw(PdfName.Get("PageLabels")).Should().BeOfType<PdfReference>();
+        PageLabelTests.Labels(document.Pages.Labels, 2).Should().Equal("B", "C");
+        ((PdfDictionary)document.GetObject(5)).GetRaw(PdfName.Get("PageLabels")).Should().BeOfType<PdfDictionary>();
+    }
+
+    [Fact]
+    public void An_edit_refuses_labels_it_could_not_write_back_and_changes_nothing()
+    {
+        // The catalog is written as a stream: read as the catalog, it is no dictionary an edit can set.
+        using var document = PageLabelTests.Open(
+            3,
+            "<< /Type /Catalog /Pages 2 0 R /PageLabels 4 0 R /Length 0 >>\nstream\n\nendstream",
+            "<< /Nums [0 << /S /A >>] >>");
+        var version = document.ChangeVersion;
+
+        FluentActions.Invoking(() => document.Pages.RemoveAt((PdfPageIndex)0)).Should().Throw<InvalidOperationException>()
+            .WithMessage("*trailer's /Root is no reference to a catalog dictionary*");
+        FluentActions.Invoking(() => document.Pages.Move((PdfPageIndex)0, (PdfPageIndex)1)).Should().Throw<InvalidOperationException>();
+        FluentActions.Invoking(() => document.Pages.AddBlank(PdfRectangle.Letter)).Should().Throw<InvalidOperationException>();
+
+        document.ChangeVersion.Should().Be(version);
+        PageLabelTests.Labels(document.Pages.Labels, 3).Should().Equal("A", "B", "C");
     }
 
     [Theory]
@@ -334,13 +424,16 @@ public class PageLabelEditTests
     }
 
     /// <summary>Each range as its start, its style, its first number where it has a style, and its prefix where it has one.</summary>
+    /// <remarks>The ranges are read as an edit reads them, unweighed against the guard.</remarks>
     private static string[] Ranges(PdfDocument document) =>
     [
-        .. document.Pages.Labels.Ranges.Select(range =>
+        .. PageLabelReader.Read(document, document.Pages.Count, weigh: false).Ranges.Select(range =>
         {
             var code = range.Style switch
             {
                 PdfPageLabelStyle.LowerRoman => "r",
+                PdfPageLabelStyle.UpperRoman => "R",
+                PdfPageLabelStyle.UpperLetters => "A",
                 PdfPageLabelStyle.Decimal => "D",
                 PdfPageLabelStyle.None => "none",
                 _ => "?",

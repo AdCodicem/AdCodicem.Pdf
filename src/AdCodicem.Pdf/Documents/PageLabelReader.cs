@@ -11,7 +11,7 @@ namespace AdCodicem.Pdf.Documents;
 /// <remarks>
 /// The tree's keys within the pages are kept, the last value met for a key winning: at most one per page, however many the
 /// tree holds. Each range's longest label is weighed against <see cref="PdfReaderLimits.MaxPageLabelLength"/>, the first
-/// that passes it reported.
+/// that passes it reported; not for an edit, which carries ranges and makes no label's text.
 /// </remarks>
 internal static class PageLabelReader
 {
@@ -21,9 +21,10 @@ internal static class PageLabelReader
     /// <summary>Reads the labels of <paramref name="document"/>'s first <paramref name="pages"/> pages.</summary>
     /// <param name="document">The document.</param>
     /// <param name="pages">How many pages the document has.</param>
+    /// <param name="weigh">Whether the labels are weighed against the guard: not for an edit.</param>
     /// <returns>The labels: <see cref="PdfPageLabels.None"/> where no key of the tree falls within the pages.</returns>
     /// <exception cref="Diagnostics.PdfLimitExceededException">A label passes the guard, and the document asked to throw.</exception>
-    public static PdfPageLabels Read(PdfDocument document, int pages)
+    public static PdfPageLabels Read(PdfDocument document, int pages, bool weigh = true)
     {
         if (pages == 0 || document.Catalog?.GetRaw(PageLabels) is not { } root)
         {
@@ -51,12 +52,10 @@ internal static class PageLabelReader
         var guard = document.Reader.Guard;
         var bound = guard.Bound(PdfLimit.PageLabelLength);
 
-        for (var at = 0; at < ranges.Length; at++)
+        for (var at = 0; weigh && at < ranges.Length; at++)
         {
-            // A range's last label is its longest: a number never gets shorter as it grows, in any style.
             var last = (at + 1 < ranges.Length ? (int)ranges[at + 1].StartIndex : pages) - 1;
-            var longest = PdfPageLabels.Start(ranges[at]).After(last - (int)ranges[at].StartIndex);
-            var length = PdfPageLabels.Length(longest);
+            var length = PdfPageLabels.Longest(PdfPageLabels.Start(ranges[at]), last - (int)ranges[at].StartIndex + 1);
 
             if (length > bound)
             {
@@ -65,7 +64,7 @@ internal static class PageLabelReader
                     null,
                     string.Create(
                         CultureInfo.InvariantCulture,
-                        $"The page labels' range at page {(int)ranges[at].StartIndex} labels page {last} with {length} characters, past the {bound} a label is given: each label past it is cut there."),
+                        $"The page labels' range at page {(int)ranges[at].StartIndex} gives a label of {length} characters, past the {bound} a label is given: each label past it is cut there."),
                     -1);
                 break;
             }

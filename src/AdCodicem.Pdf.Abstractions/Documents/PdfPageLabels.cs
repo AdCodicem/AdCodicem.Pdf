@@ -134,10 +134,46 @@ public sealed class PdfPageLabels
         _ => 0,
     };
 
-    /// <summary>Writes <paramref name="label"/>, cut at <paramref name="maxLength"/> characters.</summary>
+    /// <summary>
+    /// Gives how many characters the longest of <paramref name="count"/> labels from <paramref name="first"/> on, as a range
+    /// gives them, is written in, uncut.
+    /// </summary>
+    internal static long Longest(PageLabel first, int count)
+    {
+        var last = first.After(count - 1L);
+
+        if (first.Style is not (PdfPageLabelStyle.UpperRoman or PdfPageLabelStyle.LowerRoman))
+        {
+            // Digits and repeated letters only grow with the number.
+            return Length(last);
+        }
+
+        // Roman numerals do not (VIII, then IX). A number 13,000 or more below the last, though, has at least 13 thousands
+        // fewer, and its rest at most 12 numerals (DCCCLXXXVIII): it is shorter than the last.
+        var from = Math.Max(first.Number, last.Number - 12_999);
+        var longest = 0L;
+
+        for (var offset = 0L; offset <= last.Number - from; offset++)
+        {
+            longest = Math.Max(longest, Length(first with { Number = from + offset }));
+        }
+
+        return longest;
+    }
+
+    /// <summary>
+    /// Writes <paramref name="label"/>, cut at <paramref name="maxLength"/> characters, or one fewer where the cut would split
+    /// a pair of UTF-16 surrogates in the prefix.
+    /// </summary>
     internal static string Format(PageLabel label, int maxLength)
     {
         var length = (int)Math.Min(Length(label), maxLength);
+
+        // A prefix holds no lone surrogate (PdfPageLabelRange): one that ends the text kept was cut from its pair.
+        if (length > 0 && length <= label.Prefix.Length && char.IsHighSurrogate(label.Prefix[length - 1]))
+        {
+            length--;
+        }
 
         if (length == 0)
         {
