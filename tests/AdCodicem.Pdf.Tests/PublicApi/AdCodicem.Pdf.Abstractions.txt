@@ -839,9 +839,11 @@ namespace AdCodicem.Pdf.Documents
         public static readonly AdCodicem.Pdf.Documents.PdfOperationReport Empty;
         public PdfOperationReport(System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Documents.PdfOperationEntry> entries) { }
         public PdfOperationReport(System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Documents.PdfOperationEntry> entries, System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Documents.PdfOperationDiagnostic> diagnostics) { }
+        public PdfOperationReport(System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Documents.PdfOperationEntry> entries, System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Documents.PdfOperationDiagnostic> diagnostics, int suppressedCount) { }
         public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Documents.PdfOperationDiagnostic> Diagnostics { get; }
         public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Documents.PdfOperationEntry> Entries { get; }
         public bool IsEmpty { get; }
+        public int SuppressedCount { get; }
         public bool Contains(AdCodicem.Pdf.Documents.PdfOperationCode code) { }
         public int Count(AdCodicem.Pdf.Documents.PdfOperationCode code) { }
         public string ToJson() { }
