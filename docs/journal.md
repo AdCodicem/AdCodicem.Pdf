@@ -7,6 +7,18 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-15 — M06 slice 11, fourth pull request: the memory budget and determinism ([#890])
+
+- **Found.** The memory test showed one hundred documents leaving 65 KB each held after the write: a part's
+  destination map kept its reader, page list and copier once the part was copied, and the writer kept each closed
+  part's document in its sources. The map now lets go after its part's copy, or after the analysis of a part opened
+  again; a closed part's source holds no document. A part left 13.5 KB held, the plan's metadata.
+- **Tests.** `CorpusAssemblyTests.Budgets` (timing collection): 10, 50, 100 committed documents, checkpoints at every
+  tenth of the output, peak under 10 MB (4.6 MB measured), 32 KB a document held at the end.
+  `Assembly_is_deterministic`: nine merges of the acceptance table, each written twice by two assemblers, same bytes.
+- **Left.** `WriteAsync`, the read caches ([#926], [#944]), `AssemblyBenchmarks`; the acceptance rows without a test
+  go to a parallel thread.
+
 ## 2026-12-15 — M06 slice 11, third pull request: the report's diagnostics and JSON ([#890])
 
 - **Done.** `PdfOperationReport` carries `Diagnostics` (`PdfOperationDiagnostic`: a `PdfDiagnostic` and the part whose
