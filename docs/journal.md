@@ -11,10 +11,11 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 
 - **Found.** The memory test showed one hundred documents leaving 65 KB each held after the write: a part's
   destination map kept its reader, page list and copier once the part was copied, and the writer kept each closed
-  part's document in its sources. The map now lets go after its part's copy, or after the analysis of a part opened
-  again; a closed part's source holds no document. A part left 13.5 KB held, the plan's metadata.
+  part's document in its sources. The map now lets go once the part's copier wrote its last object (a merge phase,
+  `Release`, after `Complete`: the review found a first version letting go at the end of its own `Collect`, which the
+  merges after it still write through), or after the analysis of a part opened again; a closed part's source holds no document. A part left 13.5 KB held, the plan's metadata.
 - **Tests.** `CorpusAssemblyTests.Budgets` (timing collection): 10, 50, 100 committed documents, checkpoints at every
-  tenth of the output, peak under 10 MB (4.6 MB measured), 32 KB a document held at the end.
+  tenth of the output, peak under 10 MB (4.6 MB measured), 20 KB a document held at the end.
   `Assembly_is_deterministic`: nine merges of the acceptance table, each written twice by two assemblers, same bytes.
 - **Benchmarks.** `AssemblyBenchmarks`: merging held documents against files opened again for each pass (2.5 times
   the time, the price of one part at a time), and twenty pages of the journal extracted.

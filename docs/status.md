@@ -171,7 +171,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     memory budget (`CorpusAssemblyTests.Budgets`, in the timing job): ten, fifty and one hundred committed documents,
     the retained heap sampled at every tenth of the output. Measured on 2026-12-15: 0.4, 2.4 and 4.6 MB at the peak,
     while a large part is open (ceiling 10 MB); 13.5 KB a document left held at the end, the plan's metadata (budget
-    32 KB). A part copied had kept its reader through its destination map, 65 KB a document, before this pull request.
+    20 KB). A part copied had kept its reader through its destination map, 38 KB a document, before this pull request.
     Every acceptance merge written twice gives the same bytes. `AssemblyBenchmarks` (short job, 2026-12-15): ten
     documents merged in 5.6 ms held open and 14.5 ms from files opened again for each pass (fifty: 29 and 72 ms), the
     price of one part at a time over documents whose reads the caller's instances already cached; twenty pages of the
