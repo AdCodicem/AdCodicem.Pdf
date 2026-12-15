@@ -8,7 +8,7 @@ namespace AdCodicem.Pdf.Documents;
 /// </summary>
 /// <param name="Diagnostic">The diagnostic, as the reader or the writer raised it.</param>
 /// <param name="Part">
-/// The part of an assembly whose reading raised it, by its index in the plan, or null for one the writer raised or one raised
-/// outside an assembly. A document given as several parts has its diagnostics carried under the first.
+/// The part of an assembly whose reading raised it, by its index in the plan — 0 where there is one part —, or null for one
+/// the writer raised. A document given as several parts has its diagnostics carried under the first.
 /// </param>
 public sealed record PdfOperationDiagnostic(PdfDiagnostic Diagnostic, int? Part = null);

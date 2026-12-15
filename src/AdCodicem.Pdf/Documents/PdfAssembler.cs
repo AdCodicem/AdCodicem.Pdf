@@ -110,7 +110,7 @@ public sealed class PdfAssembler : IPdfAssembler
     /// What the assembly changed beyond what was asked of it: each reference to a page not taken written as nothing, each key of
     /// a part's catalog left out, each page the file lacked written blank, each link, outline item or named destination that
     /// led to a page not taken, each named destination renamed; an entry about one part names it. Then each diagnostic the
-    /// reading of a part raised during the write, under that part where there are several — a document given as a part is
+    /// reading of a part raised during the write, under that part — a document given as a part is
     /// read from where its diagnostics stood, and one given as several parts carries its own under the first —, and the
     /// writer's, the version written raised for one.
     /// </returns>
@@ -181,7 +181,7 @@ public sealed class PdfAssembler : IPdfAssembler
             try
             {
                 var result = PageAssemblyWriter.Write(parts, output, Options.SaveOptions, new OperationMonitor(progress, cancellationToken), Settings(own));
-                return Report(result, read, parts.Length > 1);
+                return Report(result, read);
             }
             catch (ArgumentException exception) when (exception.ParamName == "indexes")
             {
@@ -197,10 +197,10 @@ public sealed class PdfAssembler : IPdfAssembler
     }
 
     /// <summary>
-    /// Gives the writer's report with the diagnostics the reading of each part raised during the write, under the part — none
-    /// where there is one part —, then the writer's own.
+    /// Gives the writer's report with the diagnostics the reading of each part raised during the write, under the part, then
+    /// the writer's own.
     /// </summary>
-    private static PdfOperationReport Report(PdfSaveResult result, List<(PdfDocument Document, int From, int Part)> read, bool several)
+    private static PdfOperationReport Report(PdfSaveResult result, List<(PdfDocument Document, int From, int Part)> read)
     {
         var diagnostics = new List<PdfOperationDiagnostic>();
 
@@ -210,7 +210,7 @@ public sealed class PdfAssembler : IPdfAssembler
 
             for (var i = from; i < raised.Count; i++)
             {
-                diagnostics.Add(new PdfOperationDiagnostic(raised[i], several ? part : null));
+                diagnostics.Add(new PdfOperationDiagnostic(raised[i], part));
             }
         }
 

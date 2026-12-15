@@ -6,9 +6,10 @@ namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
 /// What an operation on existing documents changed beyond what was asked of it: each reference it dropped, each name it
-/// renamed, each structure it could not carry, as entries with stable codes (<see cref="PdfOperationCode"/>), and the
-/// diagnostics the reading of its parts and the writing raised. The one report every such operation returns (ADR 63): a save
-/// of page edits (<see cref="PdfSaveResult.Report"/>), and an assembly (<see cref="IPdfAssembler.Write"/>).
+/// renamed, each structure it could not carry, as entries with stable codes (<see cref="PdfOperationCode"/>), and, for an
+/// assembly, the diagnostics the reading of its parts and the writing raised. The one report every such operation returns
+/// (ADR 63): a save of page edits (<see cref="PdfSaveResult.Report"/>, whose diagnostics are the save's own,
+/// <see cref="PdfSaveResult.Diagnostics"/>), and an assembly (<see cref="IPdfAssembler.Write"/>).
 /// </summary>
 /// <remarks>
 /// Immutable; the entries and the diagnostics keep the order the operation met them in, which is the same for the same inputs.
@@ -63,7 +64,7 @@ public sealed class PdfOperationReport
     public IReadOnlyList<PdfOperationEntry> Entries => _entries;
 
     /// <summary>
-    /// Gets the diagnostics the operation raised, in the order it raised them: the reader's, part by part, then the writer's.
+    /// Gets the diagnostics the operation raised: the reader's, part by part, each part's in the order raised, then the writer's.
     /// </summary>
     public IReadOnlyList<PdfOperationDiagnostic> Diagnostics => _diagnostics;
 
@@ -105,6 +106,13 @@ public sealed class PdfOperationReport
     /// </summary>
     /// <param name="writer">The writer, where a value may stand: at its start, or after a property's name.</param>
     /// <exception cref="ArgumentNullException"><paramref name="writer"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// A diagnostic's severity is none of <see cref="PdfDiagnosticSeverity"/>'s: one a caller built, the library raising none.
+    /// The writer is then left within the object.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// A message holds a lone surrogate, which JSON cannot carry: one a caller built, the library's quoting none.
+    /// </exception>
     public void WriteTo(Utf8JsonWriter writer)
     {
         ArgumentNullException.ThrowIfNull(writer);
@@ -167,6 +175,8 @@ public sealed class PdfOperationReport
 
     /// <summary>Gives the report as JSON, as <see cref="WriteTo"/> writes it, unindented.</summary>
     /// <returns>The JSON text.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">As <see cref="WriteTo"/> says.</exception>
+    /// <exception cref="ArgumentException">As <see cref="WriteTo"/> says.</exception>
     public string ToJson()
     {
         var buffer = new System.Buffers.ArrayBufferWriter<byte>();

@@ -533,6 +533,10 @@ public class PdfAssemblerTests
         var raised = document.Diagnostics.Count - before;
         raised.Should().BePositive("copying the stream repairs its length");
         report.Diagnostics.Where(d => d.Part is not null).Should().HaveCount(raised).And.OnlyContain(d => d.Part == 0);
+
+        using var alone = new PdfReader().Open(Damaged());
+        var single = _assembler.Write(_assembler.Analyze([PdfAssemblyPart.FromDocument(alone)]), new MemoryStream());
+        single.Diagnostics.Should().Contain(d => d.Part == 0 && d.Diagnostic.Code == PdfDiagnosticCode.StreamLengthInvalid, "a single part is part 0");
         report.Diagnostics.Should().NotContain(d => document.Diagnostics.Take(opened).Contains(d.Diagnostic));
     }
 

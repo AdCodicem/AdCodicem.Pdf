@@ -21,6 +21,9 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   `DestinationMap` (values, reader and page list), `PartSignaturePolicy` (keyed by document) and the writer (the first
   part's reader as monitor, sources built once) do not. That change, and `WriteAsync` which reshapes the same loop, are
   the next pull request.
+- **Review** (one round, no blocker, no major): a single part's diagnostics carry part 0; docs tightened. Debt: [#966]
+  (what `Analyze` raised for a `FromDocument` part, and a record at capacity) and [#967] (`adpdf merge --json` leaves the
+  diagnostics out). No mutation: the pull request adds no defense against a file.
 
 ## 2026-12-14 — M06 slice 11, second pull request: the assembly's options ([#890], [#962])
 
@@ -5443,3 +5446,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#945]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/945
 [#952]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/952
 [#962]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/962
+[#966]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/966
+[#967]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/967
