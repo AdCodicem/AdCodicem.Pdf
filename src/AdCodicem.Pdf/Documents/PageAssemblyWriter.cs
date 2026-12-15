@@ -37,7 +37,7 @@ internal static class PageAssemblyWriter
     /// <param name="Pages">The pages, counted from 0, in the order they are written.</param>
     /// <param name="Title">The part's title, which groups what it gives under one heading; null for none.</param>
     /// <param name="Outline">Where the part's outline goes.</param>
-    internal readonly record struct Part(PdfDocument Document, int[] Pages, string? Title = null, OutlinePlacement Outline = OutlinePlacement.Keep);
+    internal readonly record struct Part(PdfDocument Document, int[] Pages, string? Title = null, PdfOutlinePlacement Outline = PdfOutlinePlacement.Keep);
 
     /// <summary>Writes the pages of <paramref name="parts"/>, in order, as a new document into <paramref name="output"/>.</summary>
     /// <exception cref="ArgumentException">

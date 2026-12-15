@@ -23,6 +23,42 @@ public partial class StructureMergeTests
     private static readonly PdfName StructParent = PdfName.Get("StructParent");
 
     [Fact]
+    public void A_part_s_title_is_its_Part_element_s_title()
+    {
+        using var first = Tagged("en");
+        using var second = Tagged("en");
+
+        var (_, merged) = Merge(PdfStructurePolicy.Nest, new(first, [0, 1], "Contract"), new(second, [0, 1], string.Empty));
+
+        using (merged)
+        {
+            var parts = Resolve(Root(merged).GetRaw(K)).GetArray(K)!;
+            ((PdfDictionary)parts.Resolved(0)).GetText(PdfName.Get("T")).Should().Be("Contract");
+            ((PdfDictionary)parts.Resolved(1)).ContainsKey(PdfName.Get("T")).Should().BeFalse("an empty title is none");
+        }
+    }
+
+    [Fact]
+    public void An_assembled_part_s_title_names_its_Part_element()
+    {
+        using var first = Tagged("en");
+        using var second = Tagged("en");
+        var assembler = new PdfAssembler();
+        var plan = assembler.Analyze(
+        [
+            PdfAssemblyPart.FromDocument(first, new PdfAssemblyPartOptions { Title = "Contract" }),
+            PdfAssemblyPart.FromDocument(second),
+        ]);
+        var output = new MemoryStream();
+        _ = assembler.Write(plan, output);
+
+        using var merged = new PdfReader().Open(output.ToArray());
+        var parts = Resolve(Root(merged).GetRaw(K)).GetArray(K)!;
+        ((PdfDictionary)parts.Resolved(0)).GetText(PdfName.Get("T")).Should().Be("Contract");
+        ((PdfDictionary)parts.Resolved(1)).ContainsKey(PdfName.Get("T")).Should().BeFalse();
+    }
+
+    [Fact]
     public void Each_tagged_part_goes_under_a_Part_element_of_one_Document_element()
     {
         using var first = Tagged("en");

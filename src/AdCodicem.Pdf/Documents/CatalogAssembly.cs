@@ -86,7 +86,9 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
 
         foreach (var (key, value) in source.Catalog)
         {
-            if (key == PdfName.Type || key == PdfName.Pages)
+            // A part's /Version is honored by the version the output is written at (PdfVersionRequirements), which the save
+            // reports where it raises it: the key itself is never carried, nor left out (#962).
+            if (key == PdfName.Type || key == PdfName.Pages || key == PdfName.Version)
             {
                 continue;
             }

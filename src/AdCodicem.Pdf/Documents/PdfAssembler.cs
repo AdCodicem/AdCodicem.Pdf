@@ -163,12 +163,13 @@ public sealed class PdfAssembler : IPdfAssembler
                         nameof(plan));
                 }
 
-                parts[p] = new PageAssemblyWriter.Part(document, own.Pages[p]);
+                var options = expected.Part.Options;
+                parts[p] = new PageAssemblyWriter.Part(document, own.Pages[p], options.Title, Placement(options));
             }
 
             try
             {
-                return PageAssemblyWriter.Write(parts, output, Options.SaveOptions, new OperationMonitor(progress, cancellationToken), AssemblySettings.For(Options.SaveOptions)).Report;
+                return PageAssemblyWriter.Write(parts, output, Options.SaveOptions, new OperationMonitor(progress, cancellationToken), Settings(own)).Report;
             }
             catch (ArgumentException exception) when (exception.ParamName == "indexes")
             {
@@ -181,6 +182,38 @@ public sealed class PdfAssembler : IPdfAssembler
         {
             Dispose(opened, 0);
         }
+    }
+
+    /// <summary>Gives where a part's outline goes: one with no title to nest under keeps its outline at the top level.</summary>
+    internal static PdfOutlinePlacement Placement(PdfAssemblyPartOptions options) =>
+        options.Outline == PdfOutlinePlacement.Nest && string.IsNullOrEmpty(options.Title) ? PdfOutlinePlacement.Keep : options.Outline;
+
+    /// <summary>Gives the policies of the catalog's merges under <see cref="Options"/> and the options of each part of <paramref name="plan"/>.</summary>
+    internal AssemblySettings Settings(IPdfAssemblyPlan plan)
+    {
+        var prefixes = new string[plan.Parts.Count];
+        var groups = new string?[plan.Parts.Count];
+
+        for (var p = 0; p < prefixes.Length; p++)
+        {
+            var options = plan.Parts[p].Part.Options;
+            prefixes[p] = options.LabelPrefix ?? string.Empty;
+            groups[p] = options.FieldGroupName;
+        }
+
+        return new AssemblySettings
+        {
+            PageLabels = Options.PageLabels,
+            PageLabelPrefixes = prefixes,
+            Structure = Options.Structure,
+            FieldCollision = Options.FieldCollisions,
+            FieldGroupNames = groups,
+            ViewerPreferences = Options.ViewerPreferences,
+            PageMode = Options.PageMode,
+            PageLayout = Options.PageLayout,
+            SignedParts = Options.SignedParts,
+            CertifiedParts = Options.SaveOptions.AllowInvalidatingSignatures ? PdfCertifiedPartPolicy.Insist : Options.CertifiedParts,
+        };
     }
 
     /// <summary>Gives the pages <paramref name="ranges"/> name in a document of <paramref name="count"/> pages, in order.</summary>

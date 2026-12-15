@@ -4,10 +4,8 @@ namespace AdCodicem.Pdf.Documents;
 /// What a merge does with form fields of two parts whose fully qualified names collide: equal, or one the other plus a
 /// <c>.</c> and a tail (a terminal <c>a</c> in one part, <c>a.b</c> in another).
 /// </summary>
-/// <remarks>
-/// Internal until the assembly's options (M06, slice 11) make it public with them; the merge of pages takes it meanwhile.
-/// </remarks>
-internal enum PdfFieldCollisionPolicy
+/// <remarks>The assembly takes it from <see cref="PdfAssemblyOptions.FieldCollisions"/>.</remarks>
+public enum PdfFieldCollisionPolicy
 {
     /// <summary>
     /// The default: the later part's colliding topmost named field takes the smallest suffix <c>_2</c>, <c>_3</c>… that
@@ -29,6 +27,6 @@ internal enum PdfFieldCollisionPolicy
     /// </summary>
     Join,
 
-    /// <summary>A collision stops the merge.</summary>
+    /// <summary>A collision stops the merge, with <see cref="InvalidOperationException"/>, before the catalog is written.</summary>
     Refuse,
 }

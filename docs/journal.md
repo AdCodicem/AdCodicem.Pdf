@@ -7,6 +7,23 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-14 — M06 slice 11, second pull request: the assembly's options ([#890], [#962])
+
+- **Done.** The policies slices 4 to 10 left internal become `PdfAssemblyOptions`' and `PdfAssemblyPartOptions`'
+  members, which `PdfAssembler` turns into the catalog merges' settings: `PageLabels`, `FieldCollisions` (the policy made
+  public), `Structure`, `SignedParts`, `CertifiedParts` (`Insist` too when `SaveOptions.AllowInvalidatingSignatures`),
+  `PageMode`, `PageLayout`, `ViewerPreferences`; a part's `Title`, `Outline` (`PdfOutlinePlacement`, moved to the
+  abstractions and made public), `LabelPrefix` and `FieldGroupName`.
+- **Defaults for a case file**: it opens on its bookmarks (`PageMode.UseOutlines`) and shows its title
+  (`DisplayDocTitle`), as slice 7 asked; null keeps the first part's. A part's outline nests under a bookmark of its
+  title; a part with no title keeps its outline at the top level, having no bookmark to go under.
+- **The part's title** is the `/T` of the `Part` element its structure goes under (slice 9's hook).
+- **[#962]**: `CatalogAssembly.Collect` skips `/Version` as it skips `/Type` and `/Pages`: the writer honors it and the
+  report names the part that raised the version, so it is no longer reported dropped.
+- **Checks as set**: every policy outside its enum, a null label plan and a value object's default (`PageMode`,
+  `PageLayout`, whose `Value` is empty) throw from the setter, naming the property.
+- **Next**: one part open at a time while writing, per-part reader diagnostics, `WriteAsync`, the report's JSON, the
+  per-document read caches ([#926], [#944]), then the benchmarks, the memory test and the acceptance table.
 ## 2026-12-14 — M06 slice 12 closed: `adpdf info` reads what M06 delivered ([#891])
 
 - **Done.** `info` gives the page count, the `/PageLabels` ranges (start, style, prefix, first number), the page mode
@@ -5410,3 +5427,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#934]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/934
 [#945]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/945
 [#952]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/952
+[#962]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/962

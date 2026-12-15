@@ -52,6 +52,7 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
     private static readonly PdfName ClassMap = PdfName.Get("ClassMap");
     private static readonly PdfName Headers = PdfName.Get("Headers");
     private static readonly PdfName ID = PdfName.Get("ID");
+    private static readonly PdfName Title = PdfName.Get("T");
     private static readonly PdfName K = PdfName.Get("K");
     private static readonly PdfName MarkedContentReference = PdfName.Get("MCR");
     private static readonly PdfName Namespaces = PdfName.Get("Namespaces");
@@ -952,6 +953,11 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
         element.Set(PdfName.Type, StructElem);
         element.Set(S, PartType);
         element.Set(P, PdfObjectCopier.Own(_merge.DocumentElement));
+
+        if (_source.Title is { Length: > 0 } title)
+        {
+            element.Set(Title, PdfString.FromText(title));
+        }
 
         if (_language is not null)
         {

@@ -432,6 +432,177 @@ public class PdfAssemblerTests
         act.Should().Throw<ArgumentException>().WithParameterName("output");
     }
 
+    [Fact]
+    public void A_case_file_opens_on_its_bookmarks_and_shows_its_title_by_default()
+    {
+        using var document = new PdfReader().Open(Bytes(1, 'a'));
+
+        using var merged = Write(_assembler.Analyze([PdfAssemblyPart.FromDocument(document)]));
+
+        merged.Catalog!.GetName(PdfName.Get("PageMode"))!.Value.Should().Be("UseOutlines");
+        merged.Catalog!.GetDictionary(PdfName.Get("ViewerPreferences"))!.GetBoolean(PdfName.Get("DisplayDocTitle"), false).Should().BeTrue();
+    }
+
+    [Fact]
+    public void Options_left_null_keep_the_first_part_s_viewer_settings()
+    {
+        using var document = new PdfReader().Open(new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /PageMode /UseThumbs /PageLayout /TwoColumnLeft >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R >>")
+            .BuildClassic(rootNumber: 1));
+        var keep = new PdfAssembler(new PdfAssemblyOptions { PageMode = null, ViewerPreferences = null });
+        var layout = new PdfAssembler(new PdfAssemblyOptions { PageLayout = PdfPageLayout.SinglePage });
+
+        var output = new MemoryStream();
+        _ = keep.Write(keep.Analyze([PdfAssemblyPart.FromDocument(document)]), output);
+        using var kept = new PdfReader().Open(output.ToArray());
+        output = new MemoryStream();
+        _ = layout.Write(layout.Analyze([PdfAssemblyPart.FromDocument(document)]), output);
+        using var laid = new PdfReader().Open(output.ToArray());
+
+        kept.Catalog!.GetName(PdfName.Get("PageMode"))!.Value.Should().Be("UseThumbs");
+        kept.Catalog!.ContainsKey(PdfName.Get("ViewerPreferences")).Should().BeFalse();
+        laid.Catalog!.GetName(PdfName.Get("PageLayout"))!.Value.Should().Be("SinglePage");
+    }
+
+    [Fact]
+    public void A_titled_part_s_outline_goes_under_a_bookmark_of_its_title()
+    {
+        using var first = new PdfReader().Open(Bytes(1, 'a'));
+        using var second = new PdfReader().Open(Bytes(2, 'b'));
+
+        using var merged = Write(_assembler.Analyze(
+        [
+            PdfAssemblyPart.FromDocument(first),
+            PdfAssemblyPart.FromDocument(second, new PdfAssemblyPartOptions { Title = "Annexes" }),
+        ]));
+
+        var outlines = merged.Catalog!.GetDictionary(PdfName.Outlines)!;
+        var item = (PdfDictionary)outlines.Get(PdfName.First)!;
+        item.GetText(PdfName.Get("Title")).Should().Be("Annexes", "the untitled part has no bookmark to go under");
+        item.ContainsKey(PdfName.Get("Next")).Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_part_s_version_is_honored_not_reported_dropped()
+    {
+        using var document = new PdfReader().Open(new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /Version /2.0 >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R >>")
+            .BuildClassic(rootNumber: 1));
+
+        using var output = new MemoryStream();
+        var report = _assembler.Write(_assembler.Analyze([PdfAssemblyPart.FromDocument(document)]), output);
+
+        Encoding.ASCII.GetString(output.ToArray(), 0, 8).Should().Be("%PDF-2.0");
+        report.Entries.Should().NotContain(e => e.Code == PdfOperationCode.CatalogEntryDropped);
+    }
+
+    [Fact]
+    public void The_options_become_the_policies_of_the_catalog_s_merges()
+    {
+        var assembler = new PdfAssembler(new PdfAssemblyOptions
+        {
+            SignedParts = PdfSignedPartPolicy.AttachOriginal,
+            CertifiedParts = PdfCertifiedPartPolicy.Insist,
+            FieldCollisions = PdfFieldCollisionPolicy.Nest,
+            Structure = PdfStructurePolicy.Drop,
+            PageLabels = PdfPageLabelPlan.PerPart,
+            PageLayout = PdfPageLayout.OneColumn,
+        });
+        using var document = new PdfReader().Open(Bytes(2, 'a'));
+        var plan = assembler.Analyze(
+        [
+            PdfAssemblyPart.FromDocument(document, new PdfAssemblyPartOptions { Pages = [PdfPageRange.Of((PdfPageIndex)0)], LabelPrefix = "A-", FieldGroupName = "first" }),
+            PdfAssemblyPart.FromDocument(document, new PdfAssemblyPartOptions { Pages = [PdfPageRange.Of((PdfPageIndex)1)] }),
+        ]);
+
+        var settings = assembler.Settings(plan);
+
+        settings.SignedParts.Should().Be(PdfSignedPartPolicy.AttachOriginal);
+        settings.CertifiedParts.Should().Be(PdfCertifiedPartPolicy.Insist);
+        settings.FieldCollision.Should().Be(PdfFieldCollisionPolicy.Nest);
+        settings.Structure.Should().Be(PdfStructurePolicy.Drop);
+        settings.PageLabels.Should().BeSameAs(PdfPageLabelPlan.PerPart);
+        settings.PageLabelPrefixes.Should().Equal("A-", string.Empty);
+        settings.FieldGroupNames.Should().Equal("first", null);
+        settings.PageMode.Should().Be(PdfPageMode.UseOutlines);
+        settings.PageLayout.Should().Be(PdfPageLayout.OneColumn);
+        settings.ViewerPreferences.Should().Be(new PdfViewerPreferences { DisplayDocTitle = true });
+
+        var allowed = new PdfAssembler(new PdfAssemblyOptions { SaveOptions = new PdfSaveOptions { AllowInvalidatingSignatures = true } });
+        allowed.Settings(plan).CertifiedParts.Should().Be(PdfCertifiedPartPolicy.Insist, "a save that may invalidate signatures copies a certified part");
+        _assembler.Settings(plan).CertifiedParts.Should().Be(PdfCertifiedPartPolicy.Refuse);
+    }
+
+    [Fact]
+    public void A_part_s_label_prefix_labels_its_pages_under_the_per_part_plan()
+    {
+        var assembler = new PdfAssembler(new PdfAssemblyOptions { PageLabels = PdfPageLabelPlan.PerPart });
+        using var document = new PdfReader().Open(Bytes(2, 'a'));
+        var plan = assembler.Analyze(
+        [
+            PdfAssemblyPart.FromDocument(document, new PdfAssemblyPartOptions { LabelPrefix = "A-" }),
+            PdfAssemblyPart.FromDocument(document, new PdfAssemblyPartOptions { LabelPrefix = "B-" }),
+            PdfAssemblyPart.FromDocument(document),
+        ]);
+        var output = new MemoryStream();
+        _ = assembler.Write(plan, output);
+
+        using var written = new PdfReader().Open(output.ToArray());
+        PageLabelTests.Labels(written.Pages.Labels, 6).Should().Equal("A-1", "A-2", "B-1", "B-2", "1", "2");
+    }
+
+    [Fact]
+    public void A_field_group_name_is_a_partial_field_name()
+    {
+        new PdfAssemblyPartOptions { FieldGroupName = "Section 1" }.FieldGroupName.Should().Be("Section 1");
+        new PdfAssemblyPartOptions { FieldGroupName = null }.FieldGroupName.Should().BeNull();
+        var dotted = () => new PdfAssemblyPartOptions { FieldGroupName = "Section 1.2" };
+        dotted.Should().Throw<ArgumentException>().WithParameterName("FieldGroupName");
+        var empty = () => new PdfAssemblyPartOptions { FieldGroupName = string.Empty };
+        empty.Should().Throw<ArgumentException>().WithParameterName("FieldGroupName");
+    }
+
+    [Fact]
+    public void A_part_nests_its_outline_only_under_a_title()
+    {
+        PdfAssembler.Placement(PdfAssemblyPartOptions.Default).Should().Be(PdfOutlinePlacement.Keep);
+        PdfAssembler.Placement(new PdfAssemblyPartOptions { Title = string.Empty }).Should().Be(PdfOutlinePlacement.Keep);
+        PdfAssembler.Placement(new PdfAssemblyPartOptions { Title = "A" }).Should().Be(PdfOutlinePlacement.Nest);
+        PdfAssembler.Placement(new PdfAssemblyPartOptions { Title = "A", Outline = PdfOutlinePlacement.Drop }).Should().Be(PdfOutlinePlacement.Drop);
+        PdfAssembler.Placement(new PdfAssemblyPartOptions { Outline = PdfOutlinePlacement.Drop }).Should().Be(PdfOutlinePlacement.Drop);
+    }
+
+    [Fact]
+    public void The_policies_are_checked_as_they_are_set()
+    {
+        var options = PdfAssemblyOptions.Default;
+        (options.SignedParts, options.CertifiedParts, options.FieldCollisions, options.Structure)
+            .Should().Be((PdfSignedPartPolicy.CarryUnsigned, PdfCertifiedPartPolicy.Refuse, PdfFieldCollisionPolicy.Rename, PdfStructurePolicy.Nest));
+        options.PageLabels.Should().BeSameAs(PdfPageLabelPlan.Keep);
+        options.PageMode.Should().Be(PdfPageMode.UseOutlines);
+        options.PageLayout.Should().BeNull();
+        PdfAssemblyPartOptions.Default.Outline.Should().Be(PdfOutlinePlacement.Nest);
+        (PdfAssemblyPartOptions.Default.Title, PdfAssemblyPartOptions.Default.LabelPrefix, PdfAssemblyPartOptions.Default.FieldGroupName).Should().Be((null, null, null));
+
+        Out(() => new PdfAssemblyOptions { SignedParts = (PdfSignedPartPolicy)9 }, "SignedParts");
+        Out(() => new PdfAssemblyOptions { CertifiedParts = (PdfCertifiedPartPolicy)9 }, "CertifiedParts");
+        Out(() => new PdfAssemblyOptions { FieldCollisions = (PdfFieldCollisionPolicy)9 }, "FieldCollisions");
+        Out(() => new PdfAssemblyOptions { Structure = (PdfStructurePolicy)9 }, "Structure");
+        Out(() => new PdfAssemblyPartOptions { Outline = (PdfOutlinePlacement)9 }, "Outline");
+        FluentNull(() => new PdfAssemblyOptions { PageLabels = null! }, "PageLabels");
+
+        var mode = () => new PdfAssemblyOptions { PageMode = default(PdfPageMode?).GetValueOrDefault() };
+        mode.Should().Throw<ArgumentException>().WithParameterName("PageMode");
+        var layout = () => new PdfAssemblyOptions { PageLayout = default(PdfPageLayout?).GetValueOrDefault() };
+        layout.Should().Throw<ArgumentException>().WithParameterName("PageLayout");
+    }
+
+    private static void Out(Func<object> act, string parameter) => act.Should().Throw<ArgumentOutOfRangeException>().WithParameterName(parameter);
+
     private Func<IPdfAssemblyPlan> Analyzing(PdfDocument document, params PdfPageRange[] ranges) =>
         () => _assembler.Analyze([PdfAssemblyPart.FromDocument(document), PdfAssemblyPart.FromDocument(document, new PdfAssemblyPartOptions { Pages = ranges })]);
 
