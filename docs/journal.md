@@ -28,6 +28,12 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   on what is no page — written alike for the same instance and for three instances, under `Nest` and `Keep`; three
   hundred one-page parts read the watched structure fewer than four times (600 before); veraPDF and pikepdf (run
   locally) over the tagged volume given a page a part.
+- **Review** (two rounds). A blocker: a part's walk read a parent's array of kids again for each kid written directly,
+  once the cache let it go (81 reads for 40 sections under a cache of 64); the kids are now held on the path. Minors
+  fixed: an object the tree names again — an element, content, an annotation, what a `/Pg` names — read once; a
+  parent-tree array keyed by the number its entry names; a document changed between openings refused as such; the
+  write's last copier no longer keeps the index (CI's memory budget caught it). Mutation: 57 mutants, the survivors
+  killed by eight tests, three equivalent.
 - **Left.** [#977]: `Drop` grows with parts × pages, each part listing every page of its document.
 
 ## 2026-12-15 — M06 slice 11, sixth pull request: a document given as several parts ([#926])
