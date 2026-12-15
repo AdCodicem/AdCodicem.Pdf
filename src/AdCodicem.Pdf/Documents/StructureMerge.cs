@@ -244,6 +244,9 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
             return;
         }
 
+        // The copier may outlive the part — the write's last part's until the write ends —: it lets go of the part's
+        // elements, and through them of the index.
+        part.Copier.UseExclusion(null);
         var origin = part.Source.Origin;
         var left = _left[origin] - 1;
 

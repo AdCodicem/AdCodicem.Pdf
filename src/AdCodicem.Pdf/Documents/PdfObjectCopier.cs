@@ -259,10 +259,10 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
 
     /// <summary>
     /// Has a reference to each object of the source <paramref name="exclusion"/> excludes written as a reference to nothing,
-    /// as one to a node of the page tree is, for as long as the copier lives: a set the copier asks rather than one it is
-    /// given, so that excluding costs nothing per object excluded.
+    /// as one to a node of the page tree is, until another exclusion, or none (<see langword="null"/>), is used: a set the
+    /// copier asks rather than one it is given, so that excluding costs nothing per object excluded.
     /// </summary>
-    public void UseExclusion(IExclusion exclusion) => _exclusion = exclusion;
+    public void UseExclusion(IExclusion? exclusion) => _exclusion = exclusion;
 
     /// <summary>
     /// Writes page <paramref name="page"/> of the source as object <paramref name="target"/> under node
