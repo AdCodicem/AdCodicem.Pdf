@@ -287,6 +287,7 @@ public partial class StructureMergeTests
     [Theory]
     [InlineData("<< /Type /StructElem /S /P /P 6 0 R /Pg 4 0 R /K 0 >>", "42", "a structure element is gone")]
     [InlineData("<< /Type /StructElem /S /P /P 6 0 R /Pg 4 0 R /K [5 0] >>", "<< /Type /StructElem /S /P /P 6 0 R /Pg 4 0 R /K [5] >>", "a structure element's content is gone")]
+    [InlineData("<< /Type /StructElem /S /Sect /P 6 0 R /K [<< /S /P /Pg 4 0 R /K 0 >>] >>", "<< /Type /StructElem /S /Sect /P 6 0 R /K [] >>", "a structure element is gone")]
     public void What_another_opening_of_the_document_holds_no_more_refuses_the_write(string element, string changed, string what)
     {
         // A stream whose last opening gives another document under the same numbers: an element the first part's walk found

@@ -352,12 +352,13 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys, PdfObjectC
 
     /// <summary>
     /// Makes <paramref name="node"/> live, and the elements above it: the climb ends at the first that lives already, so that
-    /// each element is climbed through once in the part.
+    /// each element is climbed through once in the part, a step checked each.
     /// </summary>
     private void Lives(int node)
     {
         while (node >= 0 && _living.TryAdd(node, default))
         {
+            _copier.Check();
             node = _index.ParentOf(node);
         }
     }

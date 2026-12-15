@@ -651,6 +651,27 @@ public partial class StructureMergeTests
     }
 
     [Fact]
+    public void Content_on_a_page_of_the_tree_that_names_no_type_lies_on_that_page()
+    {
+        // The page tree's second leaf names no type: a page all the same, and a part that leaves it out leaves out what lies on it.
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 5 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Parent 2 0 R >>",
+            "<< /Type /StructTreeRoot /K [6 0 R 7 0 R] >>",
+            "<< /Type /StructElem /S /P /P 5 0 R /Pg 3 0 R /K 0 >>",
+            "<< /Type /StructElem /S /P /P 5 0 R /Pg 4 0 R /K 0 >>");
+
+        var output = new MemoryStream();
+        _ = document.Pages.Extract(output, [(PdfPageIndex)0]);
+        using var extracted = new PdfReader().Open(output.ToArray());
+
+        document.Pages.Count.Should().Be(2);
+        Root(extracted).GetArray(K).Should().ContainSingle("the second paragraph lies on the page left out");
+    }
+
+    [Fact]
     public void A_header_no_element_of_the_part_that_lives_holds_is_left_out()
     {
         using var document = Open(
@@ -727,6 +748,27 @@ public partial class StructureMergeTests
         result.Report.Entries.Should().BeEmpty();
         using var extracted = new PdfReader().Open(output.ToArray());
         extracted.ObjectCount.Should().BeGreaterThan(depth);
+    }
+
+    [Fact]
+    public void The_first_array_of_a_key_the_parent_tree_names_twice_wins()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 4 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R /StructParents 7 >>",
+            "<< /Type /StructTreeRoot /K 5 0 R /ParentTree << /Nums [7 6 0 R 7 7 0 R] >> >>",
+            "<< /Type /StructElem /S /P /P 4 0 R /Pg 3 0 R /K 0 >>",
+            "[5 0 R]",
+            "[4 0 R]");
+
+        var output = new MemoryStream();
+        _ = document.Pages.Extract(output, [(PdfPageIndex)0]);
+        using var extracted = new PdfReader().Open(output.ToArray());
+
+        var entries = ParentTreeEntries(extracted);
+        entries.Should().ContainSingle();
+        Ref(((PdfArray)entries[0].Resolve()!)[0]).Should().Be(Ref(Root(extracted).GetArray(K)![0]), "the first array of a key named twice wins");
     }
 
     [Fact]

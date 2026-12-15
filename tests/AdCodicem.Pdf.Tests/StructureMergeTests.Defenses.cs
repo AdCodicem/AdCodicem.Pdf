@@ -515,6 +515,99 @@ public partial class StructureMergeTests
     }
 
     [Fact]
+    public void Each_object_the_parent_tree_names_that_the_tree_does_not_reach_is_checked_for_cancellation()
+    {
+        // Each is checked as the index tells whether it is an element, and as the reader reads it: none is here, so none is
+        // walked.
+        (Checks(Named(400)) - Checks(Named(200))).Should().BeGreaterThanOrEqualTo(2 * 200);
+
+        static Func<PdfDocument> Named(int objects) => () => Open(
+        [
+            Catalog,
+            OnePage,
+            KeyedPage,
+            string.Empty,
+            $"<< /Type /StructTreeRoot /K 6 0 R /ParentTree << /Nums [0 [6 0 R {string.Concat(Enumerable.Range(7, objects).Select(i => $"{i} 0 R "))}]] >> >>",
+            Paragraph0,
+            .. Enumerable.Range(0, objects).Select(_ => "<< /Padding 0 >>"),
+        ]);
+    }
+
+    [Fact]
+    public void Each_kid_of_an_element_is_checked_for_cancellation()
+    {
+        // Each kid is checked as the index takes it, and as the reader reads it: none is an element here, so none is entered.
+        (Checks(Listing(400)) - Checks(Listing(200))).Should().BeGreaterThanOrEqualTo(2 * 200);
+
+        static Func<PdfDocument> Listing(int kids) => () => Open(
+        [
+            Catalog,
+            OnePage,
+            KeyedPage,
+            string.Empty,
+            "<< /Type /StructTreeRoot /K 6 0 R /ParentTree << /Nums [0 [6 0 R]] >> >>",
+            $"<< /Type /StructElem /S /P /P 5 0 R /Pg 3 0 R /K [0 {string.Concat(Enumerable.Range(7, kids).Select(i => $"{i} 0 R "))}] >>",
+            .. Enumerable.Range(0, kids).Select(_ => "<< /Padding 0 >>"),
+        ]);
+    }
+
+    [Fact]
+    public void Each_element_a_part_writes_is_checked_for_cancellation()
+    {
+        // One tree, its elements on the page copied or on the page left out: the index's walk is the same, and each element the
+        // part keeps is checked as it is made to live, and as each of the part's two walks leaves it — a kid, as each enters it.
+        const int Elements = 400;
+        (Checks(On(3)) - Checks(On(4))).Should().BeGreaterThanOrEqualTo(4 * Elements);
+
+        static Func<PdfDocument> On(int page) => () => Open(
+        [
+            Catalog,
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            $"<< /Type /StructTreeRoot /K [{string.Concat(Enumerable.Range(6, Elements).Select(i => $"{i} 0 R "))}] >>",
+            .. Enumerable.Range(0, Elements).Select(i => $"<< /Type /StructElem /S /P /P 5 0 R /Pg {page} 0 R /K {i} >>"),
+        ]);
+    }
+
+    [Fact]
+    public void Each_element_the_index_enters_is_checked_for_cancellation()
+    {
+        // Elements on a page the part leaves out, which it keeps none of: each is checked as the index takes it as a kid and as
+        // it enters it, besides the two checks the reader makes as it reads it.
+        (Checks(Elements(400)) - Checks(Elements(200))).Should().BeGreaterThanOrEqualTo(4 * 200);
+
+        static Func<PdfDocument> Elements(int elements) => () => Open(
+        [
+            Catalog,
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            $"<< /Type /StructTreeRoot /K [{string.Concat(Enumerable.Range(6, elements).Select(i => $"{i} 0 R "))}] >>",
+            .. Enumerable.Range(0, elements).Select(i => $"<< /Type /StructElem /S /P /P 5 0 R /Pg 4 0 R /K {i} >>"),
+        ]);
+    }
+
+    [Fact]
+    public void A_part_climbs_through_each_element_above_its_content_once()
+    {
+        // Content under a chain of a hundred elements: the first piece kept climbs the chain, each step checked; the others stop
+        // at the element that lives already, so that the checks follow the content and the chain, not their product.
+        (Checks(Under(400)) - Checks(Under(200))).Should().BeLessThan(4 * 200);
+
+        static Func<PdfDocument> Under(int items) => () => Open(
+        [
+            Catalog,
+            OnePage,
+            "<< /Type /Page /Parent 2 0 R >>",
+            string.Empty,
+            "<< /Type /StructTreeRoot /K 6 0 R >>",
+            .. Enumerable.Range(6, 100).Select(i => $"<< /Type /StructElem /S /Div /P {i - 1} 0 R /Pg 3 0 R /K {i + 1} 0 R >>"),
+            $"<< /Type /StructElem /S /P /P 105 0 R /Pg 3 0 R /K [{string.Join(' ', Enumerable.Range(0, items))}] >>",
+        ]);
+    }
+
+    [Fact]
     public void Each_step_of_a_climb_from_an_element_outside_the_tree_is_checked_for_cancellation()
     {
         // Each ancestor is checked as the climb steps to it, and as the reader reads it.
