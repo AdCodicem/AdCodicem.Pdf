@@ -93,6 +93,12 @@ internal sealed class DestinationsMerge : CatalogMerge
 
         _outlines.Analyze(part, map, output);
         DocumentRewriter.ThrowIfCut(document.Reader, cuts);
+
+        // A part opened again for its copy is closed after its analysis: the map holds nothing of it until it is rebound.
+        if (part.Reopened)
+        {
+            map.Detach();
+        }
     }
 
     /// <inheritdoc/>
@@ -143,6 +149,13 @@ internal sealed class DestinationsMerge : CatalogMerge
                 source.Reported);
         }
     }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The map rewrites every object the part's copier writes, those of the merges after this one and of their completion
+    /// included: it lets go of what it read the part through only once the copier wrote its last object.
+    /// </remarks>
+    public override void Release(in CatalogPart part) => _maps[part.Source.Index].Detach();
 
     /// <summary>The value <paramref name="candidate"/> had when analyzed, as read again: refused when the part changed since.</summary>
     private static PdfObject Again(Dictionary<(bool Name, string Text), PdfObject> reread, Candidate candidate) =>

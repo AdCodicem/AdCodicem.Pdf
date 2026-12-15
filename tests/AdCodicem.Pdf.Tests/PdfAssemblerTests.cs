@@ -495,6 +495,27 @@ public class PdfAssemblerTests
         streams.Should().HaveCount(2).And.OnlyContain(stream => stream.Disposed);
     }
 
+    [Theory]
+    [InlineData("/Names << /JavaScript << /Names [(a) 5 0 R] >> >>", "<< /S /JavaScript /JS (x) /Next << /S /GoTo /D [0 /Fit] >> >>")]
+    [InlineData("/Names << /JavaScript << /Names [(a) 5 0 R] >> >>", "<< /S /JavaScript /JS (x) /Next << /S /GoTo /D [3 0 R /Fit] /SD [6 0 R /Fit] >> >>")]
+    [InlineData("/MyKey 5 0 R", "<< /S /GoTo /D [0 /Fit] >>")]
+    public void A_destination_a_merge_after_the_destinations_carries_is_rewritten_with_its_part(string entry, string action)
+    {
+        var bytes = new TestPdfBuilder()
+            .WithObject(1, $"<< /Type /Catalog /Pages 2 0 R {entry} >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>")
+            .Stream(4, string.Empty, "a0")
+            .WithObject(5, action)
+            .WithObject(6, "<< /Type /StructElem /S /P >>")
+            .BuildClassic(rootNumber: 1);
+        var plan = _assembler.Analyze([PdfAssemblyPart.FromStream(() => new MemoryStream(bytes)), PdfAssemblyPart.FromStream(() => new MemoryStream(Bytes(1, 'b')))]);
+
+        using var merged = Write(plan);
+
+        merged.Pages.Count.Should().Be(2, "the part's catalog is carried while its copier writes, after the destinations' merge collected it");
+    }
+
     /// <summary>A one-page document whose catalog holds <paramref name="entry"/>.</summary>
     private static byte[] With(string entry) => new TestPdfBuilder()
         .WithObject(1, $"<< /Type /Catalog /Pages 2 0 R {entry} >>")
