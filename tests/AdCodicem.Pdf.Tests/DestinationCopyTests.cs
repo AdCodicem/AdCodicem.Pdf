@@ -1137,6 +1137,24 @@ public class DestinationCopyTests
     }
 
     [Fact]
+    public void The_inline_outline_of_a_document_given_as_several_parts_is_reported_once()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /Outlines << /First << /Title (inside) /Dest [3 0 R /Fit] >> >> >>",
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Page /Parent 2 0 R >>");
+
+        var (merged, report) = Merge(new PageAssemblyWriter.Part(document, [0]), new PageAssemblyWriter.Part(document, [1]));
+
+        using (merged)
+        {
+            merged.Catalog!.GetDictionary(PdfName.Outlines).Should().BeNull();
+            report.Count(PdfOperationCode.OutlineItemDropped).Should().Be(1, "the document's outline is read once, at its first part");
+        }
+    }
+
+    [Fact]
     public void A_part_naming_a_page_its_document_s_first_part_lacks_is_refused_as_changed()
     {
         using var shorter = Open(
