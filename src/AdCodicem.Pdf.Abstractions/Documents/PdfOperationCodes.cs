@@ -26,6 +26,7 @@ internal static class PdfOperationCodes
     internal const string StructureIdRenamed = "assembly.structure-id-renamed";
     internal const string FieldRenamed = "assembly.field-renamed";
     internal const string FieldJoined = "assembly.field-joined";
+    internal const string FieldTreeRepaired = "assembly.field-tree-repaired";
     internal const string NeedAppearancesSet = "assembly.need-appearances-set";
     internal const string XfaRemoved = "assembly.xfa-removed";
     internal const string OutputIntentConflict = "assembly.output-intent-conflict";

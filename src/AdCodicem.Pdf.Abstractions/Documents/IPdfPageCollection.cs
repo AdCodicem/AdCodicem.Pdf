@@ -133,7 +133,8 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// dictionary and what the merges of the catalog carry of it (M06's catalog table): the layers, output intents, viewer
     /// preferences, articles and metadata; the attachments; the logical structure, pruned of the elements whose content lies
     /// on pages not extracted; the name trees — the document's scripts among them, carried as written, never run, and
-    /// reported (<see cref="PdfOperationCodes.ActiveContentCarried"/>) —; the interactive form, its fields with a widget on a
+    /// reported (<see cref="PdfOperationCodes.ActiveContentCarried"/>), as the multimedia annotations of the pages extracted
+    /// are —; each markup's popup, opening over it; the interactive form, its fields with a widget on a
     /// page extracted and those with no widget at all; and the outline items, named destinations and links whose page was
     /// extracted, each opening its page in the new document, and the open action, what goes to a page not extracted left out
     /// and reported (<see cref="PdfOperationCodes.LinkRemoved"/>, <see cref="PdfOperationCodes.OutlineItemDropped"/>,

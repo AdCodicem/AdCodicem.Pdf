@@ -28,7 +28,7 @@ public class CorpusToolTests
 
     [Theory]
     [MemberData(nameof(AllDocuments))]
-    public void Info_describes_every_document_as_its_schema_and_the_manifest_say(string file)
+    public void Info_matches_the_manifest(string file)
     {
         var entry = Corpus.Get(file);
 
@@ -166,6 +166,30 @@ public class CorpusToolTests
 
         using var merged = new PdfReader().Open(output);
         merged.Pages.Count.Should().Be(2, file);
+    }
+
+    [Fact]
+    public void Merge_matches_the_api()
+    {
+        // M06's acceptance: the contract set merged by adpdf and by the assembly service under the options the tool gives
+        // it, the same bytes and the same report. That the Native AOT binary writes these bytes too is CI's tool job.
+        using var directory = new TempDirectory();
+        var output = Path.Combine(directory.Path, "merged.pdf");
+        var paths = AssemblyVolumes.Contract.Select(Corpus.PathOf).ToList();
+
+        var run = ToolRun.Of(["merge", "-o", output, .. paths, "--json"]);
+
+        var assembler = new PdfAssembler(new PdfAssemblyOptions { SaveOptions = new PdfSaveOptions { AllowInvalidatingSignatures = false } });
+        var written = new MemoryStream();
+        var report = assembler.Write(assembler.Analyze([.. paths.Select(path => PdfAssemblyPart.FromFile(path))], cancellationToken: TestContext.Current.CancellationToken), written);
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
+        File.ReadAllBytes(output).Should().Equal(written.ToArray(), "adpdf merge writes what the assembly service writes");
+        using var json = JsonDocument.Parse(run.Output);
+        Evaluate(MergeSchema.Value, json, "the contract set");
+        json.RootElement.GetProperty("report").EnumerateArray()
+            .Select(entry => (entry.GetProperty("code").GetString(), entry.TryGetProperty("part", out var part) ? part.GetInt32() : (int?)null, entry.GetProperty("message").GetString()))
+            .Should().Equal(report.Entries.Select(entry => ((string?)entry.Code.Value, entry.Part, (string?)entry.Message)), "the JSON lists the service's report");
     }
 
     [Theory]

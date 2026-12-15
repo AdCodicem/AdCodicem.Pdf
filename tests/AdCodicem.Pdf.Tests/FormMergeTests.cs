@@ -444,6 +444,76 @@ public class FormMergeTests
     }
 
     [Fact]
+    public void A_widget_that_is_its_own_parent_is_written_under_the_field_that_lists_it_and_reported()
+    {
+        using var document = Built(
+            "<< /Fields [7 0 R] >>",
+            "8 0 R",
+            (7, "<< /T (a) /FT /Tx /V (1) /Kids [8 0 R] >>"),
+            (8, "<< /Type /Annot /Subtype /Widget /Parent 8 0 R /Rect [0 0 1 1] >>"));
+        var output = new MemoryStream();
+
+        var result = document.Pages.Extract(output, [(PdfPageIndex)0]);
+
+        using var extracted = new PdfReader().Open(output.ToArray());
+        var widget = (PdfDictionary)extracted.Pages[(PdfPageIndex)0].Dictionary.GetArray(PdfName.Annots)!.Resolved(0);
+        ((PdfDictionary)widget.Get(PdfName.Parent)!).GetText(PdfName.Get("T")).Should().Be("a", "a walk up from the widget ends at the field that lists it");
+        Values(extracted).Should().Equal(("a", "1"));
+        result.Report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.FieldTreeRepaired)
+            .Which.Message.Should().Be("The form's field tree was repaired: 1 link of it names a field met already, or a parent other than the field that lists it. Each field is written once, under the field that lists it first.");
+    }
+
+    [Theory]
+    [InlineData("7 0 R", "[8 0 R]", "<< /T (a) /FT /Tx /V (1) /Kids [8 0 R] >>", "<< /Type /Annot /Subtype /Widget /Parent 7 0 R /Rect [0 0 1 1] >>", "<< /T (b) >>", 0)]
+    [InlineData("7 0 R", "[8 0 R]", "<< /T (a) /FT /Tx /V (1) /Parent null /Kids [8 0 R] >>", "<< /Type /Annot /Subtype /Widget /Parent 7 0 R /Rect [0 0 1 1] >>", "<< /T (b) >>", 0)]
+    [InlineData("7 0 R", "[8 0 R]", "<< /T (a) /FT /Tx /V (1) /Kids [8 0 R] >>", "<< /Type /Annot /Subtype /Widget /Rect [0 0 1 1] >>", "<< /T (b) >>", 1)]
+    [InlineData("7 0 R", "[8 0 R]", "<< /T (a) /FT /Tx /V (1) /Kids [8 0 R] >>", "<< /Type /Annot /Subtype /Widget /Parent 9 0 R /Rect [0 0 1 1] >>", "<< /T (b) >>", 1)]
+    [InlineData("7 0 R", "[8 0 R]", "<< /T (a) /FT /Tx /V (1) /Kids [8 0 R] >>", "<< /Type /Annot /Subtype /Widget /Parent << /T (x) >> /Rect [0 0 1 1] >>", "<< /T (b) >>", 1)]
+    [InlineData("7 0 R", "[8 0 R]", "<< /T (a) /FT /Tx /V (1) /Parent 9 0 R /Kids [8 0 R] >>", "<< /Type /Annot /Subtype /Widget /Parent 7 0 R /Rect [0 0 1 1] >>", "<< /T (b) >>", 1)]
+    [InlineData("7 0 R 7 0 R", "[8 0 R]", "<< /T (a) /FT /Tx /V (1) /Kids [8 0 R] >>", "<< /Type /Annot /Subtype /Widget /Parent 7 0 R /Rect [0 0 1 1] >>", "<< /T (b) >>", 1)]
+    [InlineData("7 0 R", "[8 0 R]", "<< /T (a) /FT /Tx /V (1) /Kids [8 0 R 8 0 R] >>", "<< /Type /Annot /Subtype /Widget /Parent 7 0 R /Rect [0 0 1 1] >>", "<< /T (b) >>", 1)]
+    [InlineData("7 0 R", "[8 0 R]", "<< /T (a) /FT /Tx /V (1) /Kids [8 0 R 7 0 R] >>", "<< /Type /Annot /Subtype /Widget /Parent 7 0 R /Rect [0 0 1 1] >>", "<< /T (b) >>", 1)]
+    [InlineData("7 0 R 9 0 R", "[8 0 R]", "<< /T (a) /FT /Tx /V (1) /Kids 6 0 R >>", "<< /Type /Annot /Subtype /Widget /Parent 7 0 R /Rect [0 0 1 1] >>", "<< /T (b) /FT /Tx /Kids 6 0 R >>", 1)]
+    [InlineData("7 0 R 9 0 R", "[]", "<< /T (a) /FT /Tx /V (1) /Kids 6 0 R >>", "<< /Type /Annot /Subtype /Widget /FT /Tx /T (c) /Rect [0 0 1 1] >>", "<< /T (b) /FT /Tx /Kids 6 0 R >>", 0)]
+    [InlineData("7 0 R 9 0 R", "[8 0 R]", "<< /T (a) /FT /Tx /V (1) /Kids [8 0 R] >>", "<< /Type /Annot /Subtype /Widget /Parent 7 0 R /Rect [0 0 1 1] >>", "<< /T (b) /FT /Tx /Kids [8 0 R] >>", 1)]
+    public void Each_link_of_a_field_tree_the_walk_repairs_is_counted(string fields, string six, string seven, string eight, string nine, int repaired)
+    {
+        // Object 6 is an array of kids fields may share; object 8, the widget on the page copied.
+        using var document = Built($"<< /Fields [{fields}] >>", "8 0 R", (6, six), (7, seven), (8, eight), (9, nine));
+
+        var result = document.Pages.Extract(new MemoryStream(), [(PdfPageIndex)0]);
+
+        var entries = result.Report.Entries.Where(entry => entry.Code == PdfOperationCode.FieldTreeRepaired).ToList();
+
+        if (repaired == 0)
+        {
+            entries.Should().BeEmpty("a tree whose links all agree is no repair");
+        }
+        else
+        {
+            entries.Should().ContainSingle().Which.Message.Should().Contain($": {repaired} link of it names");
+        }
+    }
+
+    [Fact]
+    public void A_topmost_field_whose_parent_the_caller_set_to_null_is_no_repair()
+    {
+        // A file never carries a key whose value is null, for the parser leaves it out; a caller's edit can.
+        using var document = Built(
+            "<< /Fields [7 0 R] >>",
+            "8 0 R",
+            (7, "<< /T (a) /FT /Tx /V (1) /Kids [8 0 R] >>"),
+            (8, "<< /Type /Annot /Subtype /Widget /Parent 7 0 R /Rect [0 0 1 1] >>"));
+        var field = ((PdfDictionary)document.GetObject(7)).Clone();
+        field.Set(PdfName.Parent, PdfNull.Instance);
+        document.SetObject(new PdfObjectId(7), field);
+
+        var result = document.Pages.Extract(new MemoryStream(), [(PdfPageIndex)0]);
+
+        result.Report.Entries.Should().NotContain(entry => entry.Code == PdfOperationCode.FieldTreeRepaired);
+    }
+
+    [Fact]
     public void A_page_or_the_catalog_in_the_field_tree_is_no_field()
     {
         using var document = Form(("<< /T (a) /Kids [3 0 R 1 0 R 2 0 R 5 0 R 8 0 R] >>", -1), Text("b", "1") with { Body = "<< /Type /Annot /Subtype /Widget /FT /Tx /T (b) /V (1) /Parent 7 0 R /Rect [0 0 1 1] >>" });

@@ -928,6 +928,16 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
             }
         }
 
+        if (tree.Repaired > 0)
+        {
+            output.Report(
+                PdfOperationCode.FieldTreeRepaired,
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The form's field tree was repaired: {tree.Repaired} {(tree.Repaired == 1 ? "link of it names" : "links of it name")} a field met already, or a parent other than the field that lists it. Each field is written once, under the field that lists it first."),
+                part.Reported);
+        }
+
         if (tree.DirectEntries > 0)
         {
             output.Report(
