@@ -284,16 +284,18 @@ public partial class StructureMergeTests
         ];
     }
 
-    [Fact]
-    public void An_element_another_opening_of_the_document_holds_no_more_refuses_the_write()
+    [Theory]
+    [InlineData("<< /Type /StructElem /S /P /P 6 0 R /Pg 4 0 R /K 0 >>", "42", "a structure element is gone")]
+    [InlineData("<< /Type /StructElem /S /P /P 6 0 R /Pg 4 0 R /K [5 0] >>", "<< /Type /StructElem /S /P /P 6 0 R /Pg 4 0 R /K [5] >>", "a structure element's content is gone")]
+    public void What_another_opening_of_the_document_holds_no_more_refuses_the_write(string element, string changed, string what)
     {
-        // A stream whose later openings give another document under the same numbers: the element the first part's walk found
-        // is no element there, which tells the document changed.
-        var first = Builder(Bodies("<< /Type /StructElem /S /P /P 6 0 R /Pg 4 0 R /K 0 >>")).BuildClassic(rootNumber: 1);
-        var changed = Builder(Bodies("42")).BuildClassic(rootNumber: 1);
+        // A stream whose last opening gives another document under the same numbers: an element the first part's walk found
+        // is no element there, or holds no content where the walk found some, which tells the document changed.
+        var first = Builder(Bodies(element)).BuildClassic(rootNumber: 1);
+        var other = Builder(Bodies(changed)).BuildClassic(rootNumber: 1);
         var calls = 0;
         var limit = int.MaxValue;
-        Func<Stream> factory = () => new MemoryStream(++calls <= limit ? first : changed);
+        Func<Stream> factory = () => new MemoryStream(++calls <= limit ? first : other);
         var assembler = new PdfAssembler();
         PdfAssemblyPart[] parts =
         [
@@ -306,7 +308,7 @@ public partial class StructureMergeTests
         calls = 0;
         var act = () => assembler.Write(assembler.Analyze(parts), new MemoryStream());
 
-        act.Should().Throw<ArgumentException>().WithMessage("A part changed since it was analyzed: a structure element is gone.*");
+        act.Should().Throw<ArgumentException>().WithMessage($"A part changed since it was analyzed: {what}.*");
 
         static string[] Bodies(string second) =>
         [
@@ -319,5 +321,35 @@ public partial class StructureMergeTests
             "<< /Type /StructElem /S /P /P 6 0 R /Pg 3 0 R /K 0 >>",
             second,
         ];
+    }
+
+    [Fact]
+    public void An_array_of_the_parent_tree_an_entry_names_through_another_object_keeps_the_entry_that_names_it_directly()
+    {
+        // Key 0 names object 12, which only refers on to the array key 1 names: key 1 keeps its array, and the page its
+        // elements.
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 5 0 R /MarkInfo << /Marked true >> >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R /StructParents 1 >>",
+            string.Empty,
+            "<< /Type /StructTreeRoot /K [6 0 R 7 0 R] /ParentTree << /Nums [0 12 0 R 1 10 0 R] >> /ParentTreeNextKey 2 >>",
+            "<< /Type /StructElem /S /P /P 5 0 R /Pg 3 0 R /K 0 >>",
+            "<< /Type /StructElem /S /P /P 5 0 R /Pg 3 0 R /K 1 >>",
+            string.Empty,
+            string.Empty,
+            "[6 0 R 7 0 R]",
+            string.Empty,
+            "10 0 R");
+
+        var (_, merged) = Merge(PdfStructurePolicy.Nest, new PageAssemblyWriter.Part(document, [0]));
+
+        using (merged)
+        {
+            var key = merged.Pages[(PdfPageIndex)0].Dictionary.GetInteger(StructParents)!.Value;
+            var elements = (PdfArray)ParentTreeEntries(merged)[key].Resolve()!;
+            elements.Select(element => element.Resolve()).Should().AllBeOfType<PdfDictionary>("the page's content keeps its two elements")
+                .And.HaveCount(2);
+        }
     }
 }

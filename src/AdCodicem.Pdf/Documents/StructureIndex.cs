@@ -219,8 +219,23 @@ internal sealed class StructureIndex
         private readonly List<PdfObjectId> _candidates = [];
         private readonly HashSet<PdfObjectId> _listed = [];
 
-        /// <summary>The elements of each array of the parent tree that is an object of its own, read once, by the object read.</summary>
+        /// <summary>
+        /// The elements of each array of the parent tree that is an object of its own, read once, by the number an entry names,
+        /// as each part's copy keys the array it writes.
+        /// </summary>
         private readonly Dictionary<PdfObjectId, PdfObjectId[]?> _values = [];
+
+        /// <summary>
+        /// What each object a kid refers to that is no element was told the first time — content and where it lies, or neither —,
+        /// so that one listed again is not read again, however often the reader's cache lets go of it.
+        /// </summary>
+        private readonly Dictionary<PdfObjectId, (Kid Kid, Where Own)> _told = [];
+
+        /// <summary>Where each object a <c>/Pg</c> names that is no page of the tree places content, read once.</summary>
+        private readonly Dictionary<PdfObjectId, Where> _pagesNamed = [];
+
+        /// <summary>The page each annotation an object reference names says it is on, read once.</summary>
+        private readonly Dictionary<PdfObjectId, Where> _annotations = [];
 
         public void Run(PdfDictionary root)
         {
@@ -261,9 +276,7 @@ internal sealed class StructureIndex
             if (value is PdfReference reference)
             {
                 // An object entries share, as an array of elements keys share, is read once, whatever the number of keys.
-                var target = reference.Target();
-
-                if (!_values.TryGetValue(target, out var items))
+                if (!_values.TryGetValue(reference.Id, out var items))
                 {
                     if (copier.Read(reference.Id) is PdfArray array)
                     {
@@ -274,7 +287,7 @@ internal sealed class StructureIndex
                         List(value);
                     }
 
-                    _values.Add(target, items);
+                    _values.Add(reference.Id, items);
                 }
 
                 _ = index._entries.TryAdd(key, new Entry(index._entries.Count, reference.Id, items));
@@ -448,6 +461,13 @@ internal sealed class StructureIndex
                 copier.Check();
                 var kid = kids[at];
 
+                // An element entered already, or the root, is told by its number, unread: the cache may have let go of it.
+                if (kid is PdfReference { Id: var met } && _visited.Contains(met))
+                {
+                    index.Repaired++;
+                    continue;
+                }
+
                 switch (Classify(kid, root, out var dictionary, out var own))
                 {
                     case Kid.Content:
@@ -456,12 +476,7 @@ internal sealed class StructureIndex
                         index.Add((own.Kind == Kind.None ? where : own).Holder, new Item(node, at));
                         break;
                     case Kid.Element when kid is PdfReference { Id: var id }:
-                        if (!_visited.Add(id))
-                        {
-                            index.Repaired++;
-                            break;
-                        }
-
+                        _ = _visited.Add(id);
                         hasKids = true;
                         _pending.Push(new Pending(null, id, node, at, Detached: false));
                         break;
@@ -486,26 +501,52 @@ internal sealed class StructureIndex
         /// </summary>
         private Kid Classify(PdfObject kid, bool root, out PdfDictionary? element, out Where own)
         {
-            var value = kid is PdfReference reference ? copier.Read(reference.Id) : kid;
+            Kid told;
+
+            if (kid is not PdfReference { Id: var id })
+            {
+                told = Tell(kid, default, out element, out own);
+            }
+            else if (_told.TryGetValue(id, out var known))
+            {
+                (told, own) = known;
+                element = null;
+            }
+            else
+            {
+                told = Tell(copier.Read(id), id, out element, out own);
+
+                if (told != Kid.Element)
+                {
+                    _told.Add(id, (told, own));
+                }
+            }
+
+            return root && told != Kid.Element ? Kid.Other : told;
+        }
+
+        /// <summary>Tells what <paramref name="value"/>, the kid itself or the object <paramref name="id"/> it refers to, is.</summary>
+        private Kid Tell(PdfObject value, PdfObjectId id, out PdfDictionary? element, out Where own)
+        {
             element = value as PdfDictionary;
             own = Where.None;
 
             switch (value)
             {
-                case PdfInteger when !root:
+                case PdfInteger:
                     return Kid.Content;
                 case PdfDictionary dictionary when dictionary.GetName(PdfName.Type) == MarkedContentReference:
                     own = PlaceOf(dictionary.GetRaw(Pg));
-                    return root ? Kid.Other : Kid.Content;
+                    return Kid.Content;
                 case PdfDictionary dictionary when dictionary.GetName(PdfName.Type) == ObjectReference:
                     own = ObjectPlace(dictionary);
-                    return root ? Kid.Other : Kid.Content;
+                    return Kid.Content;
                 case PdfDictionary dictionary when !Structural(dictionary):
                     // A page, a node of a tree, the catalog or a root is no element: copied as one, it would carry what it leads to.
                     // Each names another type, or, untyped, no structure type, which an element always does.
                     return Kid.Other;
                 case PdfDictionary:
-                    return kid is PdfReference { Id: var id } && copier.IsPage(id) ? Kid.Other : Kid.Element;
+                    return id != default && copier.IsPage(id) ? Kid.Other : Kid.Element;
                 default:
                     return Kid.Other;
             }
@@ -521,9 +562,16 @@ internal sealed class StructureIndex
                 return own;
             }
 
-            return copier.Read(target.Id) is PdfDictionary annotation && annotation.GetRaw(P) is PdfReference page
-                ? PlaceOf(page)
-                : Where.None;
+            // An annotation many references name is read once.
+            if (!_annotations.TryGetValue(target.Id, out var place))
+            {
+                place = copier.Read(target.Id) is PdfDictionary annotation && annotation.GetRaw(P) is PdfReference page
+                    ? PlaceOf(page)
+                    : Where.None;
+                _annotations.Add(target.Id, place);
+            }
+
+            return place;
         }
 
         /// <summary>
@@ -531,12 +579,27 @@ internal sealed class StructureIndex
         /// on a page dictionary the tree no longer holds, which every part leaves out, as the copy must not reach it; on what
         /// is no page, or nowhere, which every part keeps.
         /// </summary>
-        private Where PlaceOf(PdfObject? raw) => raw switch
+        private Where PlaceOf(PdfObject? raw)
         {
-            null => Where.None,
-            PdfReference reference when copier.IsPage(reference.Id) || IsPage(copier.Read(reference.Id)) => new Where(Kind.Page, reference.Id),
-            _ => new Where(Kind.Unknown, default),
-        };
+            if (raw is not PdfReference { Id: var id })
+            {
+                return raw is null ? Where.None : new Where(Kind.Unknown, default);
+            }
+
+            if (copier.IsPage(id))
+            {
+                return new Where(Kind.Page, id);
+            }
+
+            // What is no page of the tree, many elements and items may name: it is read once.
+            if (!_pagesNamed.TryGetValue(id, out var place))
+            {
+                place = IsPage(copier.Read(id)) ? new Where(Kind.Page, id) : new Where(Kind.Unknown, default);
+                _pagesNamed.Add(id, place);
+            }
+
+            return place;
+        }
 
         private static bool IsPage(PdfObject value) => value is PdfDictionary dictionary && dictionary.GetName(PdfName.Type) == PdfName.Page;
 

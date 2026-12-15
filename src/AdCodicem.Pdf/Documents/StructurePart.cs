@@ -907,8 +907,10 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys, PdfObjectC
             }
             else
             {
+                // A kid the index placed where this opening of the document has none tells the document changed.
                 var at = places![p++];
-                kept.Add(listed is not null ? listed[at] : kidsRaw!);
+                var item = listed is not null ? (uint)at < (uint)listed.Count ? listed[at] : null : kidsRaw;
+                kept.Add(item ?? throw PageAssemblyWriter.Changed("a structure element's content is gone"));
             }
         }
 

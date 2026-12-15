@@ -604,6 +604,45 @@ public partial class StructureMergeTests
         }
     }
 
+    [Theory]
+    [InlineData("element", "<< /Type /StructElem /S /Span /Pg 3 0 R /K 0 {0} >>", "/K [4 0 R]")]
+    [InlineData("content", "<< /Type /MCR /Pg 3 0 R /MCID 0 {0} >>", "/K [4 0 R]")]
+    [InlineData("annotation", "<< /Type /Annot /Subtype /Square /Rect [0 0 1 1] /P 3 0 R {0} >>", "/K [<< /Type /OBJR /Obj 4 0 R >>]")]
+    [InlineData("object a page entry names", "<< /Type /Thumb {0} >>", "/Pg 4 0 R /K 0")]
+    public void An_object_the_tree_names_again_is_read_once_however_often_the_cache_lets_go_of_it(string what, string watched, string kids)
+    {
+        // Two thousand elements each naming one 200 KB object — an element, content, an annotation, what is no page named as
+        // one —, under a reader's cache of 64 objects that lets go of it between two elements: it is read once by the index's
+        // walk, and once more where the copy writes it, not once an element.
+        const int Elements = 2_000;
+        var bodies = new List<string>
+        {
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 5 0 R /MarkInfo << /Marked true >> >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            string.Format(System.Globalization.CultureInfo.InvariantCulture, watched, $"/Padding ({new string('x', 200_000)})"),
+            $"<< /Type /StructTreeRoot /K [{string.Join(' ', Enumerable.Range(6, Elements).Select(e => $"{e} 0 R"))}] >>",
+        };
+
+        for (var e = 0; e < Elements; e++)
+        {
+            bodies.Add($"<< /Type /StructElem /S /P /P 5 0 R {kids} >>");
+        }
+
+        var bytes = Builder([.. bodies]).BuildClassic(rootNumber: 1);
+        var source = new CountingSource(bytes);
+        using var document = new PdfReader(PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }).Open(source, ownsSource: true);
+        source.Watched = bytes.AsSpan().IndexOf("\n4 0 obj"u8) + 100_000;
+
+        var (_, merged) = Merge(PdfStructurePolicy.Nest, new PageAssemblyWriter.Part(document, [0]));
+
+        using (merged)
+        {
+            Root(merged).GetRaw(K).Should().NotBeNull($"the elements naming the {what} are written");
+            source.WatchedReads.Should().BeLessThan(5, $"the {what} is read once by the walk, not once for each element that names it");
+        }
+    }
+
     /// <summary>The checks for cancellation a copy of the first page of what <paramref name="open"/> gives makes.</summary>
     private static long Checks(Func<PdfDocument> open)
     {
