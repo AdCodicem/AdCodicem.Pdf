@@ -110,12 +110,6 @@ internal sealed class DestinationsMerge : CatalogMerge
     {
         var pages = new Dictionary<PdfObjectId, PdfObjectId>();
 
-        if (output.Layout.Length == 0)
-        {
-            Add(pages, list, part.Pages, part.FirstPage, output);
-            return pages;
-        }
-
         // The parts of each document, listed once for every document.
         if (_documents is null)
         {
