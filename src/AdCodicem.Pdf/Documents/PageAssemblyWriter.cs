@@ -46,11 +46,7 @@ internal static class PageAssemblyWriter
         int[] Pages,
         string? Title = null,
         PdfOutlinePlacement Outline = PdfOutlinePlacement.Keep,
-        PartOpener? Open = null)
-    {
-        /// <summary>Gets what the part's document is known by across its passes: the document held, or its opener.</summary>
-        public object Identity => (object?)Document ?? Open!;
-    }
+        PartOpener? Open = null);
 
     /// <summary>A part's document opened again, and what closes it: the document, then the stream it reads.</summary>
     internal readonly record struct PartLease(PdfDocument Document, IDisposable Owner);
@@ -186,14 +182,7 @@ internal static class PageAssemblyWriter
                 return WriteStarted(parts, output, options, total, settings, merges ?? CatalogAssembly.Table(settings), checkedPolicy, prelude, monitor);
             }
 
-            var identities = new object[parts.Count];
-
-            for (var p = 0; p < parts.Count; p++)
-            {
-                identities[p] = parts[p].Identity;
-            }
-
-            var signatures = PartSignaturePolicy.Of(identities, prelude.Signatures, settings);
+            var signatures = PartSignaturePolicy.Of(parts, prelude.Signatures, settings);
             return WriteStarted(parts, output, options, total, settings, merges ?? CatalogAssembly.Table(settings), signatures, prelude, monitor);
         }
         finally
@@ -317,11 +306,26 @@ internal static class PageAssemblyWriter
         }
         catch
         {
-            End([document], started, walked);
-            lease.Owner.Dispose();
+            try
+            {
+                End([document], started, walked);
+            }
+            finally
+            {
+                lease.Owner.Dispose();
+            }
+
             throw;
         }
     }
+
+    /// <summary>
+    /// The refusal of a part opened again for its copy that no longer holds what its analysis read: only an assembly opens
+    /// a part again, and the caller of its write passes the plan, whose parts must be unchanged since it was made.
+    /// </summary>
+    /// <param name="what">What the part lost, in words.</param>
+    /// <param name="plan">The name of the parameter the refusal names, the plan of its write.</param>
+    internal static ArgumentException Changed(string what, string plan = "plan") => new($"A part changed since it was analyzed: {what}.", plan);
 
     /// <summary>Ends and closes what <see cref="Take"/> opened: nothing for a document held throughout.</summary>
     private static void Release(Taken taken)
@@ -453,7 +457,6 @@ internal static class PageAssemblyWriter
                 {
                     var document = taken.Document;
                     var pages = parts[p].Pages;
-                    var identity = parts[p].Identity;
                     sources[p] = sources[p] with { Document = document, Catalog = document.Catalog ?? new PdfDictionary(0) };
                     var list = document.Pages.Listed();
                     var map = new Dictionary<PdfObjectId, PdfObjectId>();
@@ -490,7 +493,7 @@ internal static class PageAssemblyWriter
                     }
 
                     using var copier = new PdfObjectCopier(document, document.Reader, writer, plan.ObjectStreams, map, all, structural, index);
-                    var associated = signatures.Prepare(identity, copier, writer);
+                    var associated = signatures.Prepare(p, copier, writer);
                     var firstPage = written;
                     var part = new CatalogPart(sources[p], copier, buffer);
                     catalog.Prepare(part);
@@ -529,7 +532,7 @@ internal static class PageAssemblyWriter
                         written++;
                     }
 
-                    signatures.Finish(identity, document, p, several ? p : null, firstPage, built, buffer, attachments);
+                    signatures.Finish(document, p, several ? p : null, firstPage, built, buffer, attachments);
                     catalog.Collect(part);
                     Report(entries, copier, several ? p : null);
                 }

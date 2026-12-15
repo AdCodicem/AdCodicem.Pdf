@@ -420,6 +420,89 @@ public class PdfAssemblerTests
         streams.Should().ContainSingle("the first part is closed before the second opens").Which.Disposed.Should().BeTrue();
     }
 
+    [Theory]
+    [InlineData("/Dests << /x [3 0 R /Fit] >>")]
+    [InlineData("/AcroForm << /Fields [] >>")]
+    public void A_part_that_lost_what_its_analysis_read_before_its_copy_is_refused(string entry)
+    {
+        var calls = 0;
+        var plan = _assembler.Analyze(
+        [
+            PdfAssemblyPart.FromStream(() => new MemoryStream(Bytes(1, 'a'))),
+            PdfAssemblyPart.FromStream(() => new MemoryStream(++calls < 3 ? With(entry) : With(string.Empty))),
+        ]);
+
+        var act = () => _assembler.Write(plan, new MemoryStream());
+
+        act.Should().Throw<ArgumentException>().WithParameterName("plan").WithMessage("A part changed since it was analyzed*");
+    }
+
+    [Fact]
+    public void A_part_opened_again_writes_a_destination_whose_operand_is_an_object_of_its_own()
+    {
+        var bytes = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /Outlines 5 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>")
+            .Stream(4, string.Empty, "a0")
+            .WithObject(5, "<< /Type /Outlines /First 6 0 R /Last 6 0 R /Count 1 >>")
+            .WithObject(6, "<< /Title (One) /Parent 5 0 R /Dest 8 0 R >>")
+            .WithObject(7, "5")
+            .WithObject(8, "[0 /XYZ 7 0 R null null]")
+            .BuildClassic(rootNumber: 1);
+        var plan = _assembler.Analyze([PdfAssemblyPart.FromStream(() => new MemoryStream(bytes))]);
+
+        using var merged = Write(plan);
+
+        merged.Pages.Count.Should().Be(1);
+        merged.Catalog!.GetDictionary(PdfName.Get("Outlines")).Should().NotBeNull();
+    }
+
+    [Fact]
+    public void A_part_opened_again_with_other_pages_is_refused_and_closed()
+    {
+        var streams = new List<TrackingStream>();
+        var calls = 0;
+        var other = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R 3 0 R] /Count 2 /MediaBox [0 0 10 10] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R >>")
+            .BuildClassic(rootNumber: 1);
+        var plan = _assembler.Analyze([PdfAssemblyPart.FromStream(() => Track(streams, ++calls == 1 ? Bytes(2, 'a') : other))]);
+
+        var act = () => _assembler.Write(plan, new MemoryStream());
+
+        act.Should().Throw<ArgumentException>().WithParameterName("plan");
+        streams.Should().HaveCount(2).And.OnlyContain(stream => stream.Disposed);
+    }
+
+    [Fact]
+    public void A_part_encrypted_since_its_analysis_is_refused_and_closed()
+    {
+        var streams = new List<TrackingStream>();
+        var calls = 0;
+        var encrypted = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [4 0 R] /Count 1 /MediaBox [0 0 10 10] >>")
+            .WithObject(3, "<< /Filter /Standard /V 1 /R 2 /O <00> /U <00> /P -4 >>")
+            .WithObject(4, "<< /Type /Page /Parent 2 0 R >>")
+            .BuildClassic(rootNumber: 1, trailerEntries: "/Encrypt 3 0 R /ID [<01> <01>]");
+        var plan = _assembler.Analyze([PdfAssemblyPart.FromStream(() => Track(streams, ++calls == 1 ? Bytes(1, 'a') : encrypted))]);
+
+        var act = () => _assembler.Write(plan, new MemoryStream());
+
+        act.Should().Throw<PdfEncryptedException>();
+        streams.Should().HaveCount(2).And.OnlyContain(stream => stream.Disposed);
+    }
+
+    /// <summary>A one-page document whose catalog holds <paramref name="entry"/>.</summary>
+    private static byte[] With(string entry) => new TestPdfBuilder()
+        .WithObject(1, $"<< /Type /Catalog /Pages 2 0 R {entry} >>")
+        .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>")
+        .WithObject(3, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>")
+        .Stream(4, string.Empty, "b0")
+        .BuildClassic(rootNumber: 1);
+
     [Fact]
     public void A_write_whose_output_does_not_write_is_refused()
     {

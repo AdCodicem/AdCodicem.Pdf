@@ -39,18 +39,27 @@ internal sealed class PartSignaturePolicy
     private static readonly PdfName ApplicationPdf = PdfName.Get("application/pdf");
 
     private readonly AssemblySettings _settings;
-    private readonly Dictionary<object, PartSignatures> _found;
+    /// <summary>The signatures of each part's document, by the part's place in the plan.</summary>
+    private readonly PartSignatures[] _found;
 
-    /// <summary>The file specification of each document's original, reserved by the first part that attaches it.</summary>
-    private readonly Dictionary<object, Original> _originals = new(ReferenceEqualityComparer.Instance);
+    /// <summary>The first part of each part's document: the parts of one document share its original.</summary>
+    private readonly int[] _first;
+
+    /// <summary>
+    /// The file specification of each document's original, reserved by the first part that attaches it, under the place of
+    /// the document's first part.
+    /// </summary>
+    private readonly Original?[] _originals;
 
     /// <summary>The keys the originals written are listed under.</summary>
     private readonly HashSet<string> _keys = new(StringComparer.Ordinal);
 
-    private PartSignaturePolicy(AssemblySettings settings, Dictionary<object, PartSignatures> found)
+    private PartSignaturePolicy(AssemblySettings settings, PartSignatures[] found, int[] first)
     {
         _settings = settings;
         _found = found;
+        _first = first;
+        _originals = new Original?[found.Length];
     }
 
     /// <summary>
@@ -62,36 +71,50 @@ internal sealed class PartSignaturePolicy
     /// <exception cref="OperationCanceledException">The token was canceled.</exception>
     public static PartSignaturePolicy Check(IReadOnlyList<PageAssemblyWriter.Part> parts, AssemblySettings settings)
     {
-        var found = new Dictionary<object, PartSignatures>(ReferenceEqualityComparer.Instance);
+        var first = First(parts);
+        var found = new PartSignatures[parts.Count];
         var several = parts.Count > 1;
 
         for (var p = 0; p < parts.Count; p++)
         {
-            var document = parts[p].Document!;
-
-            if (!found.ContainsKey(document))
-            {
-                found.Add(document, Find(document, p, several, settings));
-            }
+            found[p] = first[p] == p ? Find(parts[p].Document!, p, several, settings) : found[first[p]];
         }
 
-        return new PartSignaturePolicy(settings, found);
+        return new PartSignaturePolicy(settings, found, first);
     }
 
     /// <summary>
-    /// Gives the policy of parts whose signatures were found and checked before (<see cref="Find"/>), each under the identity
-    /// the writer knows its part by: the first part of an identity gives its signatures.
+    /// Gives the policy of parts whose signatures were found and checked before (<see cref="Find"/>): the first part of a
+    /// document held gives its signatures to the others.
     /// </summary>
-    public static PartSignaturePolicy Of(IReadOnlyList<object> identities, IReadOnlyList<PartSignatures> signatures, AssemblySettings settings)
+    public static PartSignaturePolicy Of(IReadOnlyList<PageAssemblyWriter.Part> parts, IReadOnlyList<PartSignatures> signatures, AssemblySettings settings)
     {
-        var found = new Dictionary<object, PartSignatures>(ReferenceEqualityComparer.Instance);
+        var first = First(parts);
+        var found = new PartSignatures[parts.Count];
 
-        for (var p = 0; p < identities.Count; p++)
+        for (var p = 0; p < parts.Count; p++)
         {
-            _ = found.TryAdd(identities[p], signatures[p]);
+            found[p] = signatures[first[p]];
         }
 
-        return new PartSignaturePolicy(settings, found);
+        return new PartSignaturePolicy(settings, found, first);
+    }
+
+    /// <summary>
+    /// Gives each part the place of the first part of its document: a document held gives several parts one document, and a
+    /// part opened again for each pass is a document of its own.
+    /// </summary>
+    private static int[] First(IReadOnlyList<PageAssemblyWriter.Part> parts)
+    {
+        var first = new int[parts.Count];
+        var held = new Dictionary<PdfDocument, int>(ReferenceEqualityComparer.Instance);
+
+        for (var p = 0; p < parts.Count; p++)
+        {
+            first[p] = parts[p].Document is { } document && parts[p].Open is null && !held.TryAdd(document, p) ? held[document] : p;
+        }
+
+        return first;
     }
 
     /// <summary>
@@ -124,13 +147,13 @@ internal sealed class PartSignaturePolicy
     }
 
     /// <summary>
-    /// Readies the copy of the pages of the document known as <paramref name="identity"/> by <paramref name="copier"/>: every signature value left out,
+    /// Readies the copy of the pages of part <paramref name="index"/>'s document by <paramref name="copier"/>: every signature value left out,
     /// and, where the part's original is attached, the number of its file specification reserved.
     /// </summary>
     /// <returns>The file specification the part's first page names as an associated file; default for none.</returns>
-    public PdfObjectId Prepare(object identity, PdfObjectCopier copier, PdfWriter writer)
+    public PdfObjectId Prepare(int index, PdfObjectCopier copier, PdfWriter writer)
     {
-        var signatures = _found[identity];
+        var signatures = _found[index];
 
         foreach (var value in signatures.Values)
         {
@@ -147,10 +170,12 @@ internal sealed class PartSignaturePolicy
             return default;
         }
 
-        if (!_originals.TryGetValue(identity, out var original))
+        var first = _first[index];
+
+        if (_originals[first] is not { } original)
         {
             original = new Original(writer.Reserve(), Written: false);
-            _originals.Add(identity, original);
+            _originals[first] = original;
         }
 
         return original.FileSpecification;
@@ -160,7 +185,6 @@ internal sealed class PartSignaturePolicy
     /// Ends the copy of <paramref name="document"/>'s pages for part <paramref name="index"/>: its original written, the first
     /// time it is attached, and the report's entries made — the certification voided, each signature field's value left out.
     /// </summary>
-    /// <param name="identity">What the writer knows the part's document by across its passes.</param>
     /// <param name="document">The part's document, open for its copy.</param>
     /// <param name="index">The part's place in the plan.</param>
     /// <param name="reported">The part a report entry names, or null for a document of one part.</param>
@@ -173,15 +197,16 @@ internal sealed class PartSignaturePolicy
     /// </param>
     /// <exception cref="IOException">The source ended before its length: the file changed since it was read.</exception>
     /// <exception cref="OperationCanceledException">The token was canceled.</exception>
-    public void Finish(object identity, PdfDocument document, int index, int? reported, int firstPage, CatalogOutput output, byte[] buffer, AttachmentsMerge? attachments)
+    public void Finish(PdfDocument document, int index, int? reported, int firstPage, CatalogOutput output, byte[] buffer, AttachmentsMerge? attachments)
     {
-        var signatures = _found[identity];
-        var attached = _originals.TryGetValue(identity, out var original);
+        var signatures = _found[index];
+        var first = _first[index];
+        var attached = _originals[first] is not null;
 
-        if (attached && !original.Written)
+        if (_originals[first] is { Written: false } original)
         {
             var name = WriteOriginal(document, index, reported, original.FileSpecification, output, buffer);
-            _originals[identity] = original with { Written = true };
+            _originals[first] = original with { Written = true };
             attachments?.Add(index, reported, PdfString.FromText(KeyOf(name)), original.FileSpecification);
         }
 

@@ -155,7 +155,7 @@ internal sealed class DestinationMap : ICopyRewriter
 
     /// <summary>
     /// Reads the part, from now on, through another instance of its document, opened again for its copy: the chains met lead
-    /// into the one analyzed, now closed, and are forgotten; what the memos hold is values, the numbers of the same file.
+    /// into the one analyzed, now closed, and are forgotten, and so are the landings met: one can hold an operand read there.
     /// </summary>
     /// <param name="reader">The reader of the document opened again.</param>
     /// <param name="list">Its pages, as it lists them: the same objects, the file unchanged since its analysis.</param>
@@ -164,6 +164,8 @@ internal sealed class DestinationMap : ICopyRewriter
         _reader = reader;
         _list = list;
         Chain = new();
+        _resolved.Clear();
+        _actions.Clear();
     }
 
     /// <summary>

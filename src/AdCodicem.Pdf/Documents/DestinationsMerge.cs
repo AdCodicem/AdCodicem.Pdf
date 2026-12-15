@@ -128,7 +128,7 @@ internal sealed class DestinationsMerge : CatalogMerge
         {
             source.Document.Reader.Monitor.Check();
             var candidate = _candidates[i];
-            var value = candidate.Value ?? reread![(candidate.Name is PdfName, candidate.Text)];
+            var value = candidate.Value ?? Again(reread!, candidate);
             _tree.Add((candidate.WrittenKey ?? candidate.Key, Value(value, map, part, values)));
         }
 
@@ -143,6 +143,12 @@ internal sealed class DestinationsMerge : CatalogMerge
                 source.Reported);
         }
     }
+
+    /// <summary>The value <paramref name="candidate"/> had when analyzed, as read again: refused when the part changed since.</summary>
+    private static PdfObject Again(Dictionary<(bool Name, string Text), PdfObject> reread, Candidate candidate) =>
+        reread.TryGetValue((candidate.Name is PdfName, candidate.Text), out var value)
+            ? value
+            : throw PageAssemblyWriter.Changed("a named destination it held is gone");
 
     /// <summary>
     /// Reads again the named destinations of a part opened again for its copy, each key's first value, as

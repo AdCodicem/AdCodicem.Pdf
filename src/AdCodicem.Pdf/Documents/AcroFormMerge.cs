@@ -203,7 +203,9 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
             return;
         }
 
-        var form = analyzed.Form ?? part.Source.Catalog.GetRaw(AcroForm).AsDictionary()!;
+        var form = analyzed.Form
+            ?? part.Source.Catalog.GetRaw(AcroForm).AsDictionary()
+            ?? throw PageAssemblyWriter.Changed("its interactive form is gone");
         var reported = part.Source.Reported;
 
         if (form.ContainsKey(Xfa))
