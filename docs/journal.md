@@ -7,6 +7,19 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-15 — M06 slice 11, sixth pull request: a document given as several parts ([#926])
+
+- **Done.** Parts that name one document — the same instance, file path or stream factory — are one document given in
+  pieces: each part carries the first part of its document (`CatalogSource.Origin`, `CatalogLayout`). Its named
+  destinations and its outline are read once, through that part, and land on the first copy any part makes of their
+  page; one is reported left out only where no part copies its page. The document's parts share one map of its pages and
+  names (`DestinationMap.Document`), and a copier writes a reference to a page another part of its document copies as
+  that copy (`PdfObjectCopier.Elsewhere`), so a link between two parts of one document lands.
+- **Tests.** Two parts of one document keeping what either copies; three hundred single-page parts of a document of
+  three thousand named destinations, its `/Dests` or name-tree leaf read once under a 64-object cache; one file or stream
+  given twice through `PdfAssembler`, and two factories counted as two documents.
+- **Left.** [#944], the structure tree read once per document, in a parallel thread on the same seam.
+
 ## 2026-12-15 — M06 slice 11, the acceptance rows left ([#890], [#973])
 
 - **Rows written.** `CorpusAssemblyTests`: `Extracted_pages_keep_what_they_inherited` (five documents, each page

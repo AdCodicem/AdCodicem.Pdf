@@ -1049,6 +1049,158 @@ public class DestinationCopyTests
         return (new PdfReader().Open(output.ToArray()), result.Report);
     }
 
+    [Fact]
+    public void A_document_given_as_several_parts_keeps_what_any_of_them_copies()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /Dests 6 0 R /Outlines 7 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Page /Parent 2 0 R /Annots [<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] /Dest /a >>] >>",
+            "<< /a [3 0 R /Fit] /b [4 0 R /Fit] /c [5 0 R /Fit] >>",
+            "<< /Type /Outlines /First 8 0 R /Last 10 0 R /Count 3 >>",
+            "<< /Title (a) /Parent 7 0 R /Next 9 0 R /Dest [3 0 R /Fit] >>",
+            "<< /Title (b) /Parent 7 0 R /Prev 8 0 R /Next 10 0 R /Dest [4 0 R /Fit] >>",
+            "<< /Title (c) /Parent 7 0 R /Prev 9 0 R /Dest [5 0 R /Fit] >>");
+
+        // The second part names the first's page, and holds the page a named destination of the document goes to: each
+        // lands on the page the other part copied, not left out because the part that met it lacks it.
+        var (merged, report) = Merge(new PageAssemblyWriter.Part(document, [0]), new PageAssemblyWriter.Part(document, [2]));
+
+        using (merged)
+        {
+            report.Count(PdfOperationCode.NamedDestinationRemoved).Should().Be(1, "only b's page is copied by no part");
+            report.Count(PdfOperationCode.OutlineItemDropped).Should().Be(1);
+            report.Count(PdfOperationCode.LinkRemoved).Should().Be(0);
+            var names = merged.Catalog!.GetDictionary(PdfName.Names)!.GetDictionary(PdfName.Dests)!.GetArray(PdfName.Get("Names"))!;
+            names.Should().HaveCount(4, "a and c, each written once");
+            PageOf(merged, names[1]).Should().Be(0);
+            PageOf(merged, names[3]).Should().Be(1);
+            var first = merged.Catalog.GetDictionary(PdfName.Outlines)!.GetDictionary(PdfName.First)!;
+            PageOf(merged, first.GetRaw(Dest)!).Should().Be(0);
+            PageOf(merged, first.GetDictionary(Next)!.GetRaw(Dest)!).Should().Be(1);
+            ((PdfString)Links(merged, 1).Single().GetRaw(Dest)!).Bytes.ToArray().Should().Equal("a"u8.ToArray(), "the link names a destination the document written holds");
+        }
+    }
+
+    [Theory]
+    [InlineData(PdfOutlinePlacement.Drop, PdfOutlinePlacement.Keep, "x>y")]
+    [InlineData(PdfOutlinePlacement.Nest, PdfOutlinePlacement.Nest, "A>w|B>x>y")]
+    [InlineData(PdfOutlinePlacement.Keep, PdfOutlinePlacement.Drop, "w")]
+    [InlineData(PdfOutlinePlacement.Keep, PdfOutlinePlacement.Nest, "w|B>x>y")]
+    public void The_outline_of_a_document_given_as_several_parts_goes_with_the_part_that_holds_each_item_s_page(
+        PdfOutlinePlacement first,
+        PdfOutlinePlacement second,
+        string expected)
+    {
+        // Item w lands on page 0, item x on page 1 with y below it, landing on page 0: an item goes, with the items below
+        // it, where its own page is copied, placed as that part's options say.
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /Outlines 5 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Outlines /First 6 0 R /Last 7 0 R /Count 3 >>",
+            "<< /Title (w) /Parent 5 0 R /Next 7 0 R /Dest [3 0 R /Fit] >>",
+            "<< /Title (x) /Parent 5 0 R /Prev 6 0 R /First 8 0 R /Last 8 0 R /Count 1 /Dest [4 0 R /Fit] >>",
+            "<< /Title (y) /Parent 7 0 R /Dest [3 0 R /Fit] >>");
+
+        var (merged, report) = Merge(
+            new PageAssemblyWriter.Part(document, [0], "A", first),
+            new PageAssemblyWriter.Part(document, [1], "B", second));
+
+        using (merged)
+        {
+            Outline(merged).Should().Be(expected);
+            report.Count(PdfOperationCode.OutlineItemDropped).Should().Be(0, "an item a part's options leave out is not reported");
+        }
+
+        static string Outline(PdfDocument merged)
+        {
+            var items = new List<string>();
+
+            for (var item = merged.Catalog!.GetDictionary(PdfName.Outlines)?.GetDictionary(PdfName.First); item is not null; item = item.GetDictionary(Next))
+            {
+                var path = item.GetText(Title)!;
+
+                for (var below = item.GetDictionary(PdfName.First); below is not null; below = below.GetDictionary(PdfName.First))
+                {
+                    path += ">" + below.GetText(Title);
+                }
+
+                items.Add(path);
+            }
+
+            return string.Join('|', items);
+        }
+    }
+
+    [Fact]
+    public void A_part_naming_a_page_its_document_s_first_part_lacks_is_refused_as_changed()
+    {
+        using var shorter = Open(
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R >>");
+        using var longer = Open(
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Page /Parent 2 0 R >>");
+
+        // The file one part opened grew before the next opened it: both are the same document, which the first counted.
+        var act = () => Merge(new PageAssemblyWriter.Part(shorter, [0]), new PageAssemblyWriter.Part(longer, [1], Origin: 0));
+
+        act.Should().Throw<ArgumentException>().WithMessage("A part changed since it was analyzed: a part of its document names a page*");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_document_given_as_a_part_a_page_is_read_once(bool tree)
+    {
+        // Three hundred single-page parts of one document of three thousand named destinations: its /Dests or its name tree's
+        // leaf, a 100 KB object the reader's small cache lets go of, is read once, and nothing is reported, as every page is
+        // copied.
+        const int Pages = 300;
+        const int Keys = 3_000;
+        var first = 4;
+        var bodies = new List<string>
+        {
+            tree ? "<< /Type /Catalog /Pages 2 0 R /Names << /Dests 3 0 R >> >>" : "<< /Type /Catalog /Pages 2 0 R /Dests 3 0 R >>",
+            $"<< /Type /Pages /Kids [{string.Join(' ', Enumerable.Range(first, Pages).Select(static n => $"{n} 0 R"))}] /Count {Pages} /MediaBox [0 0 10 10] >>",
+            tree
+                ? $"<< /Names [{string.Join(' ', Enumerable.Range(0, Keys).Select(static k => $"(d{k:D5}) [{4 + (k % Pages)} 0 R /XYZ 0 0 null]"))}] >>"
+                : $"<< {string.Join(' ', Enumerable.Range(0, Keys).Select(static k => $"/d{k:D5} [{4 + (k % Pages)} 0 R /XYZ 0 0 null]"))} >>",
+        };
+
+        for (var i = 0; i < Pages; i++)
+        {
+            bodies.Add("<< /Type /Page /Parent 2 0 R >>");
+        }
+
+        var bytes = Build([.. bodies]);
+        var source = new CountingSource(bytes);
+        using var document = new PdfReader(PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }).Open(source, ownsSource: true);
+        source.Watched = bytes.AsSpan().IndexOf("\n3 0 obj"u8) + 50_000;
+        var parts = new PageAssemblyWriter.Part[Pages];
+
+        for (var i = 0; i < Pages; i++)
+        {
+            parts[i] = new PageAssemblyWriter.Part(document, [i]);
+        }
+
+        var (merged, report) = Merge(parts);
+
+        using (merged)
+        {
+            report.Entries.Should().BeEmpty("every page a destination goes to is copied, by one part or another");
+            merged.Catalog!.GetDictionary(PdfName.Names)!.GetDictionary(PdfName.Dests).Should().NotBeNull();
+            source.WatchedReads.Should().BeLessThan(4, "the document's destinations are read once, not once a part");
+        }
+    }
+
     private static (PdfDocument Document, PdfOperationReport Report) Merge(params PageAssemblyWriter.Part[] parts)
     {
         var output = new MemoryStream();

@@ -232,6 +232,12 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     /// <summary>Gives the page of the output that page <paramref name="source"/> of the source is copied as, if it is.</summary>
     public bool TryGetPage(PdfObjectId source, out PdfObjectId target) => _pages.TryGetValue(source, out target);
 
+    /// <summary>
+    /// Gets or sets the pages of the document that other parts of it copy, each to the page of the document written that is
+    /// its first copy: a reference to one is written as that page, not dropped, though this copier copies other pages.
+    /// </summary>
+    public IReadOnlyDictionary<PdfObjectId, PdfObjectId>? Elsewhere { get; set; }
+
     /// <summary>Gets a value indicating whether object <paramref name="source"/> is a page of the source, copied or not.</summary>
     public bool IsPage(PdfObjectId source) => _allPages.Contains(source);
 
@@ -582,7 +588,7 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
             return false;
         }
 
-        if (_pages.TryGetValue(id, out mapped))
+        if (_pages.TryGetValue(id, out mapped) || (Elsewhere is { } elsewhere && elsewhere.TryGetValue(id, out mapped)))
         {
             return true;
         }

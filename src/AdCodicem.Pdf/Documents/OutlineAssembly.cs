@@ -1,3 +1,4 @@
+using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Documents;
@@ -40,20 +41,42 @@ internal sealed class OutlineAssembly
     private static readonly PdfName Xyz = PdfName.Get("XYZ");
 
     /// <summary>The items, each part's in the order its walk met them; the first is the outline's root.</summary>
-    private readonly List<Item> _items = [new Item(default, -1)];
+    private List<Item> _items = [new Item(default, -1)];
 
     /// <summary>The range of <see cref="_items"/> each part's items fill, by part.</summary>
     private readonly List<(int Start, int End)> _parts = [];
 
+    /// <summary>
+    /// The top-level items, with the items below them, of a document given as several parts that a later part of it places, by
+    /// that part: each a range of the walk that read them.
+    /// </summary>
+    private readonly Dictionary<int, List<(List<Item> Walked, int Start, int End)>> _owned = new(SeededComparer.Instance);
+
     private PdfObjectId _root;
 
-    /// <summary>Reads the outline of <paramref name="part"/>, and decides what of it stays.</summary>
-    public void Analyze(in CatalogSource part, DestinationMap map, CatalogOutput output)
+    /// <summary>
+    /// Reads the outline of <paramref name="part"/>, and decides what of it stays. A document given as several parts
+    /// (<paramref name="document"/>, its parts) has its outline read once, at its first part: each top-level item, with the
+    /// items below it, goes with the part that holds the first copy of the page it — or the first item below it that lands —
+    /// lands on, placed as that part's options say.
+    /// </summary>
+    /// <param name="part">The part.</param>
+    /// <param name="map">The part's destinations.</param>
+    /// <param name="output">The output.</param>
+    /// <param name="document">The parts of the part's document, counted from 0, in order; null or one for a document given once.</param>
+    public void Analyze(in CatalogSource part, DestinationMap map, CatalogOutput output, List<int>? document = null)
     {
         var start = _items.Count;
+        var several = document is { Count: > 1 };
+
+        if (several && part.IsOrigin)
+        {
+            Share(part, map, output, document!);
+        }
 
         if (part.Outline == PdfOutlinePlacement.Drop)
         {
+            _ = _owned.Remove(part.Index);
             _parts.Add((start, start));
             return;
         }
@@ -65,19 +88,127 @@ internal sealed class OutlineAssembly
             top = Add(new Item(default, 0) { Title = part.Title ?? string.Empty, FirstPage = part.Pages.Length > 0 ? part.FirstPage : -1 });
         }
 
-        var first = part.Catalog.GetDictionary(PdfName.Outlines)?.GetRaw(PdfName.First);
-
-        if (first is PdfReference reference)
+        if (several)
         {
-            Walk(part.Document, reference, top, map, part.Reported, output);
+            Place(part.Index, top);
         }
-        else if (first is PdfDictionary)
+        else if (part.Catalog.GetDictionary(PdfName.Outlines)?.GetRaw(PdfName.First) is { } first)
         {
-            ReportDirect(part.Reported, output);
+            if (first is PdfReference reference)
+            {
+                Walk(part.Document, reference, top, map, part.Reported, output);
+            }
+            else if (first is PdfDictionary)
+            {
+                ReportDirect(part.Reported, output);
+            }
         }
 
         Decide(start, part.Reported, output);
         _parts.Add((start, _items.Count));
+    }
+
+    /// <summary>
+    /// Walks the outline of a document given as several parts once, through its first part, and gives each top-level item,
+    /// with the items below it, to the part of <paramref name="document"/> that holds the first copy of its page: to the first
+    /// part where none of its items lands, which reports them.
+    /// </summary>
+    private void Share(in CatalogSource part, DestinationMap map, CatalogOutput output, List<int> document)
+    {
+        var walked = new List<Item> { new(default, -1) };
+
+        switch (part.Catalog.GetDictionary(PdfName.Outlines)?.GetRaw(PdfName.First))
+        {
+            case PdfReference reference:
+                var held = _items;
+                _items = walked;
+
+                try
+                {
+                    Walk(part.Document, reference, 0, map, part.Reported, output);
+                }
+                finally
+                {
+                    _items = held;
+                }
+
+                break;
+            case PdfDictionary:
+                ReportDirect(part.Reported, output);
+                return;
+            default:
+                return;
+        }
+
+        // Each page of the output a part of the document writes, by its part.
+        var parts = new Dictionary<PdfObjectId, int>();
+
+        foreach (var p in document)
+        {
+            var (_, pages, firstPage) = output.Layout[p];
+
+            for (var i = 0; i < pages.Length; i++)
+            {
+                _ = parts.TryAdd(output.Tree.Page(firstPage + i), p);
+            }
+        }
+
+        // The walk lists an item before the items below it, and these before its next: a top-level item and the items below it
+        // are a range.
+        for (var at = 1; at < walked.Count;)
+        {
+            var end = at + 1;
+
+            while (end < walked.Count && walked[end].Parent != 0)
+            {
+                end++;
+            }
+
+            var owner = part.Index;
+
+            for (var i = at; i < end; i++)
+            {
+                if (walked[i].HasDestination && walked[i].Landing is { Fate: DestinationFate.Kept, Target.Number: > 0 } landing && parts.TryGetValue(landing.Target, out var holder))
+                {
+                    owner = holder;
+                    break;
+                }
+            }
+
+            if (!_owned.TryGetValue(owner, out var ranges))
+            {
+                _owned.Add(owner, ranges = []);
+            }
+
+            ranges.Add((walked, at, end));
+            at = end;
+        }
+    }
+
+    /// <summary>Places under <paramref name="top"/> the items of its document <paramref name="part"/> was given, as the walk met them.</summary>
+    private void Place(int part, int top)
+    {
+        if (!_owned.Remove(part, out var ranges))
+        {
+            return;
+        }
+
+        foreach (var (walked, start, end) in ranges)
+        {
+            var placed = new int[end - start];
+
+            for (var i = start; i < end; i++)
+            {
+                var item = walked[i];
+                placed[i - start] = Add(new Item(item.Source, item.Parent == 0 ? top : placed[item.Parent - start])
+                {
+                    Open = item.Open,
+                    HasDestination = item.HasDestination,
+                    LostChildren = item.LostChildren,
+                    Landing = item.Landing,
+                });
+            }
+        }
     }
 
     /// <summary>Links the items that stay to one another, works their counts out and reserves the root, once every part is read.</summary>

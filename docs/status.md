@@ -187,8 +187,10 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     (`assembly.field-tree-repaired`); `adpdf info` gives the manifest's pages and `adpdf merge` the service's bytes and
     report. Extracting twenty pages of the United States Code's Title 42 (remote, 9,302 pages, 37.6 MB) holds the
     retained heap 11.6 MB above where it stood, measured on 2026-12-15 for four, twenty and two hundred pages alike —
-    the page index and the reader's caches — under a ceiling of 24 MB, in 1.1 to 1.7 s. Still to come: the
-    per-document read caches ([#926], [#944]), and the remote rows on a green `Remote corpus` run.
+    the page index and the reader's caches — under a ceiling of 24 MB, in 1.1 to 1.7 s. Its sixth reads a
+    document given as several parts once ([#926]): its destinations and outline land on whichever of its parts copies
+    their page. Still to come: the structure read once per document ([#944], a parallel thread), and the remote rows on a
+    green `Remote corpus` run.
   - **Slice 12, the command-line tool** ([#891]), done. `AdCodicem.Pdf.Tool` installs `adpdf` with its six verbs:
     `info`, `validate`, `repair` ([#894]), `pages` ([#909]), `merge` ([#947]) and `attachments` ([#954]), each with
     `--json` against a published schema and the one exit-code table, 7 added for an output not written. Its own argument

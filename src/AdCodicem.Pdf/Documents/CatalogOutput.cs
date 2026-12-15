@@ -38,6 +38,12 @@ internal sealed class CatalogOutput(
     /// <summary>Gets the report's entries, in the order they were found.</summary>
     public List<PdfOperationEntry> Entries { get; } = entries;
 
+    /// <summary>
+    /// Gets each part's place in the output and the first part of its document, by part: what a merge reading a document
+    /// given as several parts once needs of the parts after the first.
+    /// </summary>
+    public CatalogLayout[] Layout { get; init; } = [];
+
     /// <summary>Gets the output's catalog, which names its type and its pages; each merge sets the keys it carries.</summary>
     public PdfDictionary Catalog { get; } = new();
 

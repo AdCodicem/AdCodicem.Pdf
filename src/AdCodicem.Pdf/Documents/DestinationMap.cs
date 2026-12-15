@@ -67,9 +67,9 @@ internal sealed class DestinationMap : ICopyRewriter
     /// <summary>The part's pages, as its document lists them; null while the part is closed.</summary>
     private PageList? _list;
     private readonly IReadOnlyDictionary<PdfObjectId, PdfObjectId> _pages;
-    private readonly Dictionary<PdfObjectId, int> _indexes = [];
-    private readonly Dictionary<string, Named> _names = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, Named> _strings = new(StringComparer.Ordinal);
+    private readonly Dictionary<PdfObjectId, int> _indexes;
+    private readonly Dictionary<string, Named> _names;
+    private readonly Dictionary<string, Named> _strings;
     private readonly List<PdfOperationEntry> _entries;
     private readonly int? _part;
     private readonly ContainerWalk _walk = new();
@@ -112,21 +112,34 @@ internal sealed class DestinationMap : ICopyRewriter
     /// <param name="entries">The report's entries, which the links removed are added to.</param>
     /// <param name="part">The part's number in the report; null when the document written has one part.</param>
     public DestinationMap(PdfFileReader reader, PageList list, IReadOnlyDictionary<PdfObjectId, PdfObjectId> pages, List<PdfOperationEntry> entries, int? part)
+        : this(reader, list, new Document(list, pages), entries, part)
+    {
+    }
+
+    /// <summary>
+    /// Builds the map of a part of <paramref name="document"/>, a document given as several parts: the parts share its pages'
+    /// targets and its named destinations, worked out once.
+    /// </summary>
+    /// <param name="reader">The reader of the part's document, whose monitor the walks check.</param>
+    /// <param name="list">The part's pages, as its document lists them.</param>
+    /// <param name="document">What the parts of the document share.</param>
+    /// <param name="entries">The report's entries, which the links removed are added to.</param>
+    /// <param name="part">The part's number in the report; null when the document written has one part.</param>
+    public DestinationMap(PdfFileReader reader, PageList list, Document document, List<PdfOperationEntry> entries, int? part)
     {
         _reader = reader;
         _list = list;
-        _pages = pages;
+        _pages = document.Pages;
+        _indexes = document.Indexes;
+        _names = document.Names;
+        _strings = document.Strings;
         _entries = entries;
         _part = part;
-
-        for (var i = 0; i < list.Count; i++)
-        {
-            if (list[i].Id.Number > 0)
-            {
-                _ = _indexes.TryAdd(list[i].Id, i);
-            }
-        }
+        Shared = document;
     }
+
+    /// <summary>Gets what the map shares with the maps of the other parts of its document.</summary>
+    public Document Shared { get; }
 
     /// <summary>Gets how many go-to actions copied had their named destination go nowhere, their <c>/D</c> written as null.</summary>
     public int ActionsLost { get; private set; }
@@ -140,8 +153,9 @@ internal sealed class DestinationMap : ICopyRewriter
     /// <param name="key">The key's bytes, a character each.</param>
     /// <param name="written">The key in the merged name tree; null when the destination is left out.</param>
     /// <param name="page">The page, not copied, the destination left out went to.</param>
-    public void Name(bool nameObject, string key, PdfString? written, int? page) =>
-        _ = (nameObject ? _names : _strings).TryAdd(key, new Named(written, page));
+    /// <param name="target">The page of the document written a destination kept lands on; none where it lands on no page.</param>
+    public void Name(bool nameObject, string key, PdfString? written, int? page, PdfObjectId target = default) =>
+        _ = (nameObject ? _names : _strings).TryAdd(key, new Named(written, page, target));
 
     /// <summary>
     /// Records that the part's named destination <paramref name="key"/>, kept, is written under <paramref name="written"/>
@@ -149,7 +163,8 @@ internal sealed class DestinationMap : ICopyRewriter
     /// </summary>
     public void Rename(bool nameObject, string key, PdfString written)
     {
-        (nameObject ? _names : _strings)[key] = new Named(written, null);
+        var names = nameObject ? _names : _strings;
+        names[key] = new Named(written, null, names.TryGetValue(key, out var named) ? named.Target : default);
 
         // A destination looked up before every key was given lands under the key given now.
         _resolved.Clear();
@@ -428,8 +443,8 @@ internal sealed class DestinationMap : ICopyRewriter
     {
         switch (array[0])
         {
-            case PdfReference page when _pages.ContainsKey(page.Id):
-                return Landing.AsItIs;
+            case PdfReference page when _pages.TryGetValue(page.Id, out var copy):
+                return Landing.AsItIs with { Target = copy };
             case PdfReference page when _indexes.TryGetValue(page.Id, out var index):
                 return new Landing(DestinationFate.PageObjectLeftOut, null, index, null);
             case PdfInteger number when number.Value >= 0 && number.Value < _list!.Count:
@@ -445,7 +460,7 @@ internal sealed class DestinationMap : ICopyRewriter
                         written.Add(Operand(array[at]));
                     }
 
-                    return new Landing(DestinationFate.Kept, written, null, null);
+                    return new Landing(DestinationFate.Kept, written, null, null, target);
                 }
 
                 return new Landing(DestinationFate.PageLeftOut, null, index32, null);
@@ -481,8 +496,8 @@ internal sealed class DestinationMap : ICopyRewriter
 
         // A string unchanged is written as it is; a name, or a key renamed, as the merged tree's string.
         return name is PdfString same && same.Bytes.Span.SequenceEqual(written.Bytes.Span)
-            ? Landing.AsItIs
-            : new Landing(DestinationFate.Kept, written, null, null);
+            ? Landing.AsItIs with { Target = named.Target }
+            : new Landing(DestinationFate.Kept, written, null, null, named.Target);
     }
 
     /// <summary>Gives the reference to the object the destination the source holds as an object of its own is written as.</summary>
@@ -660,5 +675,35 @@ internal sealed class DestinationMap : ICopyRewriter
     }
 
     /// <summary>Where a named destination of the part lands: its key in the merged tree, or nowhere, its page not copied.</summary>
-    private readonly record struct Named(PdfString? Written, int? Page);
+    internal readonly record struct Named(PdfString? Written, int? Page, PdfObjectId Target);
+
+    /// <summary>
+    /// What the parts of one document share: each page copied and the page of the document written it lands on — the first
+    /// part's copy, where several parts copy it —, the place of each page in the document's list, and where each named
+    /// destination lands.
+    /// </summary>
+    internal sealed class Document
+    {
+        /// <summary>Builds what the parts of a document whose pages are <paramref name="list"/> share, its pages copied to <paramref name="pages"/>.</summary>
+        public Document(PageList list, IReadOnlyDictionary<PdfObjectId, PdfObjectId> pages)
+        {
+            Pages = pages;
+
+            for (var i = 0; i < list.Count; i++)
+            {
+                if (list[i].Id.Number > 0)
+                {
+                    _ = Indexes.TryAdd(list[i].Id, i);
+                }
+            }
+        }
+
+        public IReadOnlyDictionary<PdfObjectId, PdfObjectId> Pages { get; }
+
+        public Dictionary<PdfObjectId, int> Indexes { get; } = [];
+
+        public Dictionary<string, Named> Names { get; } = new(StringComparer.Ordinal);
+
+        public Dictionary<string, Named> Strings { get; } = new(StringComparer.Ordinal);
+    }
 }
