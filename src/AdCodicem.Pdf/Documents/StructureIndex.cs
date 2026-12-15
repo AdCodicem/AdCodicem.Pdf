@@ -258,9 +258,15 @@ internal sealed class StructureIndex
 
             foreach (var candidate in _candidates)
             {
+                // One a climb before it reached is walked already.
+                if (_visited.Contains(candidate))
+                {
+                    continue;
+                }
+
                 copier.Check();
 
-                if (!_visited.Contains(candidate) && IsElement(candidate) && Topmost(candidate, climbed, stale, chain) is var top && top != default)
+                if (IsElement(candidate) && Topmost(candidate, climbed, stale, chain) is var top && top != default)
                 {
                     Detach(top);
                     Detach(candidate);

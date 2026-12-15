@@ -236,20 +236,19 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
     }
 
     /// <inheritdoc/>
-    /// <remarks>The index of the part's document is let go after its last part whose structure is copied.</remarks>
+    /// <remarks>
+    /// The index of the part's document is let go after its last part whose structure is copied. A part whose structure is
+    /// not — under <see cref="PdfStructurePolicy.Drop"/>, or untagged — was counted by none, and finds no index to let go.
+    /// </remarks>
     public override void Release(in CatalogPart part)
     {
-        if (policy == PdfStructurePolicy.Drop || !Tagged(part.Source.Catalog))
-        {
-            return;
-        }
-
         // The copier may outlive the part — the write's last part's until the write ends —: it lets go of the part's
         // elements, and through them of the index.
         part.Copier.UseExclusion(null);
 
-        // A source whose tagging changed since the analysis — it is the caller's to keep unchanged — counted no part here:
-        // its index goes with this part.
+        // A source whose tagging changed since the analysis — it is the caller's to keep unchanged — counted the parts its
+        // analysis found tagged: the index goes with the last of those, or with a part the analysis did not count, and a
+        // later part builds its own from the opening it reads.
         var origin = part.Source.Origin;
 
         if (_left.TryGetValue(origin, out var left) && left > 1)

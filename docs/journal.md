@@ -33,7 +33,8 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   fixed: an object the tree names again — an element, content, an annotation, what a `/Pg` names — read once; a
   parent-tree array keyed by the number its entry names; a document changed between openings refused as such; the
   write's last copier no longer keeps the index (CI's memory budget caught it). Mutation: 57 mutants, the survivors
-  killed by eight tests, three equivalent.
+  killed by eight tests, two equivalent; the check of the candidates the parent tree names now comes after the
+  visited test, and `Release` lost a guard that only told an ill-behaved source apart.
 - **Left.** [#977]: `Drop` grows with parts × pages, each part listing every page of its document.
 
 ## 2026-12-15 — M06 slice 11, sixth pull request: a document given as several parts ([#926])
