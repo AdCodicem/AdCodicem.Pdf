@@ -175,8 +175,17 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     Every acceptance merge written twice gives the same bytes. `AssemblyBenchmarks` (short job, 2026-12-15): ten
     documents merged in 5.6 ms held open and 14.5 ms from files opened again for each pass (fifty: 29 and 72 ms), the
     price of one part at a time over documents whose reads the caller's instances already cached; twenty pages of the
-    1,000-page journal extracted in 0.5 ms, 465 KB allocated. Still to come: `WriteAsync`, the per-document read caches
-    ([#926], [#944]), and the acceptance rows a parallel thread takes.
+    1,000-page journal extracted in 0.5 ms, 465 KB allocated. Its acceptance rows left without a test are written
+    ([#973]): pages extracted alone, moved or turned keep the boxes and resources they inherited, qpdf agreeing through
+    pikepdf; every page of every committed document extracted alone and joined back shows what it showed, qpdf `--check`
+    and pdftotext agreeing; popups keep their markup and multimedia annotations are reported as active content carried;
+    only a document's latest revision is copied, pdftotext showing none of the text an earlier one held; a field tree
+    that loops, or a widget that is its own parent, is repaired and reported (`assembly.field-tree-repaired`); `adpdf
+    info` gives the manifest's pages and `adpdf merge` the service's bytes and report. Extracting twenty pages of the
+    United States Code's Title 42 (remote, 9,302 pages, 37.6 MB) holds the retained heap 11.6 MB above where it stood,
+    measured on 2026-12-15 for four, twenty and two hundred pages alike — the page index and the reader's caches —
+    under a ceiling of 24 MB, in 1.1 to 1.7 s. Still to come: `WriteAsync` ([#971]), the per-document read caches
+    ([#926], [#944]), and the remote rows on a green `Remote corpus` run.
   - **Slice 12, the command-line tool** ([#891]), done. `AdCodicem.Pdf.Tool` installs `adpdf` with its six verbs:
     `info`, `validate`, `repair` ([#894]), `pages` ([#909]), `merge` ([#947]) and `attachments` ([#954]), each with
     `--json` against a published schema and the one exit-code table, 7 added for an output not written. Its own argument
@@ -2396,4 +2405,6 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#915]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/915
 [#940]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/940
 [#962]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/962
+[#971]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/971
+[#973]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/973
 [#926]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/926

@@ -19,6 +19,13 @@ namespace AdCodicem.Pdf.Documents;
 /// left alone. A page, a node of the page tree, the catalog or the form itself is no field, whatever a <c>/Kids</c> says.
 /// </para>
 /// <para>
+/// <b>Repairs.</b> What a tree written to loop or to share takes from the walk is counted (<see cref="Repaired"/>): an entry
+/// naming a field or widget entered already — under a second parent, twice by one, or above itself —, a <c>/Kids</c> array
+/// that another field names already, and a <c>/Parent</c> that is not the link the walk found — another object, the node
+/// itself, as a widget that is its own parent, none under a field, or one on a field <c>/Fields</c> lists. The merge writes
+/// each node once, under the field that lists it first, and its <c>/Parent</c> naming that field.
+/// </para>
+/// <para>
 /// <b>Names.</b> A field's partial name is its <c>/T</c>, kept as the string read and decoded once for each string the file
 /// writes, so that <c>Prénom</c> in PDFDocEncoding and in UTF-16BE is one name, and fields that share an indirect <c>/T</c> or
 /// <c>/DA</c> share what was read of it. A fully qualified name joins the partial names from the top
@@ -45,11 +52,12 @@ internal sealed class FormFieldTree
     private static readonly PdfName Widget = PdfName.Get("Widget");
     private static readonly PdfName AP = PdfName.Get("AP");
 
-    private FormFieldTree(List<FormField> nodes, List<int> tops, int directEntries)
+    private FormFieldTree(List<FormField> nodes, List<int> tops, int directEntries, int repaired)
     {
         Nodes = nodes;
         Tops = tops;
         DirectEntries = directEntries;
+        Repaired = repaired;
     }
 
     /// <summary>Gets the fields and widgets, in the order the walk down met them: a node's kids come after it.</summary>
@@ -60,6 +68,12 @@ internal sealed class FormFieldTree
 
     /// <summary>Gets how many entries of <c>/Fields</c> and <c>/Kids</c> are direct values, which no field can be.</summary>
     public int DirectEntries { get; }
+
+    /// <summary>
+    /// Gets how many links of the tree the walk repaired: entries naming a node entered already, <c>/Kids</c> arrays another
+    /// field names already, and <c>/Parent</c> entries that are not the link the walk found.
+    /// </summary>
+    public int Repaired { get; }
 
     /// <summary>
     /// Walks the field tree of <paramref name="document"/>'s interactive form, the pages, the page tree's nodes, the catalog
@@ -117,10 +131,11 @@ internal sealed class FormFieldTree
         var nodes = new List<FormField>();
         var tops = new List<int>();
         var direct = 0;
+        var repaired = 0;
 
         if (form.GetRaw(Fields).AsArray() is not { } fields)
         {
-            return new FormFieldTree(nodes, tops, direct);
+            return new FormFieldTree(nodes, tops, direct, repaired);
         }
 
         var visited = new HashSet<PdfObjectId>();
@@ -128,21 +143,34 @@ internal sealed class FormFieldTree
         var arrays = new Dictionary<PdfObjectId, bool>();
         var strings = new Dictionary<PdfObjectId, (PdfString? Value, string? Text)>();
         var pending = new Stack<(PdfObjectId Id, int Parent)>();
-        direct += Push(fields, -1, pending, visited, excluded);
+        Push(fields, -1, pending, visited, excluded, ref direct, ref repaired);
 
         while (pending.TryPop(out var item))
         {
             monitor.Monitor.Check();
 
-            if (!visited.Add(item.Id) || document.GetObject(item.Id) is not PdfDictionary dictionary)
+            // Listed twice before it was entered: by one array, or by two parents.
+            if (!visited.Add(item.Id))
+            {
+                repaired++;
+                continue;
+            }
+
+            if (document.GetObject(item.Id) is not PdfDictionary dictionary)
             {
                 continue;
             }
 
             var parent = item.Parent < 0 ? null : nodes[item.Parent];
+
+            if (parent is null ? dictionary.GetRaw(PdfName.Parent) is not (null or PdfNull) : dictionary.GetRaw(PdfName.Parent) is not PdfReference up || up.Id != parent.Id)
+            {
+                repaired++;
+            }
+
             var (partial, name) = Text(dictionary.GetRaw(T), ends, strings, decode: true, out var nameId);
             var (appearance, _) = Text(dictionary.GetRaw(DA), ends, strings, decode: false, out var appearanceId);
-            var kids = Kids(dictionary.GetRaw(PdfName.Kids), ends, arrays, out var hasKids);
+            var kids = Kids(dictionary.GetRaw(PdfName.Kids), ends, arrays, out var hasKids, ref repaired);
             var node = new FormField(item.Id, item.Parent)
             {
                 Partial = partial,
@@ -173,11 +201,11 @@ internal sealed class FormFieldTree
 
             if (kids is not null)
             {
-                direct += Push(kids, index, pending, visited, excluded);
+                Push(kids, index, pending, visited, excluded, ref direct, ref repaired);
             }
         }
 
-        return new FormFieldTree(nodes, tops, direct);
+        return new FormFieldTree(nodes, tops, direct, repaired);
     }
 
     /// <summary>
@@ -224,9 +252,10 @@ internal sealed class FormFieldTree
     /// <summary>
     /// Gives a field's <c>/Kids</c> where the walk is to read it — a direct array, or an indirect one no field named before,
     /// directly or through a chain of references —, null otherwise; <paramref name="hasKids"/> says whether it names an entry,
-    /// which <paramref name="arrays"/> keeps for each indirect array, read once.
+    /// which <paramref name="arrays"/> keeps for each indirect array, read once. One named again with entries is counted in
+    /// <paramref name="repaired"/>: its kids are the first field's.
     /// </summary>
-    private static PdfArray? Kids(PdfObject? raw, ChainEnds ends, Dictionary<PdfObjectId, bool> arrays, out bool hasKids)
+    private static PdfArray? Kids(PdfObject? raw, ChainEnds ends, Dictionary<PdfObjectId, bool> arrays, out bool hasKids, ref int repaired)
     {
         if (raw is not PdfReference reference)
         {
@@ -239,6 +268,7 @@ internal sealed class FormFieldTree
 
         if (arrays.TryGetValue(id, out hasKids))
         {
+            repaired += hasKids ? 1 : 0;
             return null;
         }
 
@@ -281,17 +311,25 @@ internal sealed class FormFieldTree
 
     /// <summary>
     /// Pushes the indirect entries of <paramref name="array"/> not yet entered, in reverse, so that they pop in order; counts the
-    /// direct ones.
+    /// direct ones, and those entered already, under another parent or above.
     /// </summary>
-    private static int Push(PdfArray array, int parent, Stack<(PdfObjectId, int)> pending, HashSet<PdfObjectId> visited, HashSet<PdfObjectId> excluded)
+    private static void Push(
+        PdfArray array, int parent, Stack<(PdfObjectId, int)> pending, HashSet<PdfObjectId> visited, HashSet<PdfObjectId> excluded, ref int direct, ref int repaired)
     {
-        var direct = 0;
-
         for (var i = array.Count - 1; i >= 0; i--)
         {
             if (array[i] is PdfReference reference)
             {
-                if (!visited.Contains(reference.Id) && !excluded.Contains(reference.Id))
+                if (excluded.Contains(reference.Id))
+                {
+                    continue;
+                }
+
+                if (visited.Contains(reference.Id))
+                {
+                    repaired++;
+                }
+                else
                 {
                     pending.Push((reference.Id, parent));
                 }
@@ -301,7 +339,5 @@ internal sealed class FormFieldTree
                 direct++;
             }
         }
-
-        return direct;
     }
 }

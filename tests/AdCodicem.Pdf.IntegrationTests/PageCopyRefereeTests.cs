@@ -6,9 +6,9 @@ using AdCodicem.Pdf.TestSupport;
 namespace AdCodicem.Pdf.IntegrationTests;
 
 /// <summary>
-/// M06's third slice held to qpdf and poppler: each committed document's pages, extracted in two halves and joined back into
-/// one document, give a file qpdf's <c>--check</c> finds no more fault with than the original, whose text pdftotext extracts
-/// as it extracts the original's, page by page.
+/// M06's third slice, then its acceptance through the assembly service, held to qpdf and poppler: each committed document's
+/// pages, extracted in two halves, or one by one, and joined back into one document, give a file qpdf's <c>--check</c> finds no
+/// more fault with than the original, whose text pdftotext extracts as it extracts the original's, page by page.
 /// </summary>
 /// <remarks>
 /// The documents are written first, then judged in one run of the container — a script over the list of pairs —, not one
@@ -30,7 +30,22 @@ public class PageCopyRefereeTests(RefereeContainer referee, RefereeOutput output
         """;
 
     [Fact]
-    public async Task Pages_extracted_in_two_halves_and_joined_back_read_as_the_original()
+    public Task Pages_extracted_in_two_halves_and_joined_back_read_as_the_original() =>
+        JudgeAsync("copy", JoinHalves);
+
+    /// <summary>
+    /// M06's acceptance through the assembly service: every page extracted alone, and the pages joined back, one part each
+    /// (<see cref="AssemblyRoundTrips.ExtractAndRejoin"/>; <c>CorpusAssemblyTests.Extracting_and_rejoining_every_page_changes_nothing_visible</c>).
+    /// </summary>
+    [Fact]
+    public Task Pages_extracted_one_by_one_and_joined_back_by_the_assembler_read_as_the_original() =>
+        JudgeAsync("rejoin", AssemblyRoundTrips.ExtractAndRejoin);
+
+    /// <summary>
+    /// Writes each committed document's pages joined back by <paramref name="join"/>, then has qpdf and pdftotext judge them
+    /// against the originals in one run of the container.
+    /// </summary>
+    private async Task JudgeAsync(string prefix, Func<string, PdfReaderOptions, CancellationToken, byte[]> join)
     {
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
         var token = TestContext.Current.CancellationToken;
@@ -40,31 +55,12 @@ public class PageCopyRefereeTests(RefereeContainer referee, RefereeOutput output
                      document.Origin != "remote" && document.Expect.Pages is > 0 && document.Expect.CatalogRecoverable && !document.Expect.Encrypted))
         {
             var options = CorpusOptions.For(Corpus.Get(file));
-            var joined = output.PathOf(string.Create(CultureInfo.InvariantCulture, $"copy-{file.Replace('/', '_')}"));
-
-            using (var document = new PdfReader(options).Open(Corpus.PathOf(file), cancellationToken: token))
-            {
-                var count = document.Pages.Count;
-                var half = count / 2;
-                using var first = Extract(document, 0, half, options);
-                using var second = Extract(document, half, count - half, options)!;
-                var parts = new List<PageAssemblyWriter.Part>();
-
-                if (first is not null)
-                {
-                    parts.Add(new(first, [.. Enumerable.Range(0, half)]));
-                }
-
-                parts.Add(new(second, [.. Enumerable.Range(0, count - half)]));
-
-                using var stream = File.Create(joined);
-                _ = PageAssemblyWriter.Write(parts, stream, null, default);
-            }
-
+            var joined = output.PathOf(string.Create(CultureInfo.InvariantCulture, $"{prefix}-{file.Replace('/', '_')}"));
+            await File.WriteAllBytesAsync(joined, join(Corpus.PathOf(file), options, token), token);
             list.Append(file).Append('|').Append(RefereeContainer.PathInContainer(file)).Append('|').Append(referee.Map(joined)).Append('\n');
         }
 
-        var listed = output.PathOf("copy-list.txt");
+        var listed = output.PathOf($"{prefix}-list.txt");
         await File.WriteAllTextAsync(listed, list.ToString(), token);
         var (exitCode, stdout, stderr) = await referee.RunAsync("sh", "-c", Script, "judge", referee.Map(listed));
         exitCode.Should().Be(0, stderr);
@@ -93,6 +89,27 @@ public class PageCopyRefereeTests(RefereeContainer referee, RefereeOutput output
 
         judged.Should().Be(list.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries).Length, "every document is judged");
         faults.Should().BeEmpty();
+    }
+
+    /// <summary>The document's pages extracted in two halves, then joined back by the assembly's core.</summary>
+    private static byte[] JoinHalves(string path, PdfReaderOptions options, CancellationToken cancellationToken)
+    {
+        using var document = new PdfReader(options).Open(path, cancellationToken: cancellationToken);
+        var count = document.Pages.Count;
+        var half = count / 2;
+        using var first = Extract(document, 0, half, options);
+        using var second = Extract(document, half, count - half, options)!;
+        var parts = new List<PageAssemblyWriter.Part>();
+
+        if (first is not null)
+        {
+            parts.Add(new(first, [.. Enumerable.Range(0, half)]));
+        }
+
+        parts.Add(new(second, [.. Enumerable.Range(0, count - half)]));
+        var written = new MemoryStream();
+        _ = PageAssemblyWriter.Write(parts, written, null, default);
+        return written.ToArray();
     }
 
     /// <summary>qpdf's exit codes, from the best: 0 for no fault, 3 for warnings, 2 for errors.</summary>

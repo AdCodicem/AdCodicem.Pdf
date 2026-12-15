@@ -7,6 +7,34 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-15 — M06 slice 11, the acceptance rows left ([#890], [#973])
+
+- **Rows written.** `CorpusAssemblyTests`: `Extracted_pages_keep_what_they_inherited` (five documents, each page
+  extracted alone, the last moved first, the first turned, saved both ways),
+  `Extracting_and_rejoining_every_page_changes_nothing_visible` (every committed document, each page extracted alone
+  then joined back, one part a page),
+  `Annotations_keep_their_popups_and_active_content_is_carried`, `Only_the_latest_revision_is_carried`, and the two
+  remote rows, `Extracting_from_the_largest_document_holds_its_budget` (timing collection) and
+  `Hostile_field_trees_end_in_a_report`. `CorpusToolTests.Info_matches_the_manifest` (renamed) and
+  `Merge_matches_the_api`; `compare-tool.sh` holds the AOT binary's merge to the .NET tool's.
+- **Referees.** `InheritedPageRefereeTests` (pikepdf's page list, a new `pages-of` command, one run for every edit;
+  added to `PYTHON_CLASSES`), `PageCopyRefereeTests` judging the one-by-one round trip as it judged the halves, and
+  `LatestRevisionRefereeTests` (pdftotext shows no line only an earlier revision shows).
+- **Three rows proved the library short, fixed.** A popup lost its `/Parent`, as every copied object does: now kept
+  where its markup was given its number by then, which the copier looks up as it writes the popup, reading nothing.
+  Rich media went unreported: the copier counts the `/Screen`, `/Movie`, `/Sound`, `/RichMedia` and `/3D` annotations
+  it writes, reported as `assembly.active-content-carried`. A widget that is its own parent was rewritten silently:
+  `FormFieldTree` counts every link it repairs, reported under the new `assembly.field-tree-repaired`. A first version
+  read each page's annotations again for the first two: `HostileDestinationTests` caught the reads of a large shared
+  object, and the cancellation it delayed.
+- **Measured.** The United States Code's Title 42: the retained heap stands 11.6 MB above its start for four, twenty
+  or two hundred pages, bound at 24 MB. A comparison of two such measures is not asserted: the shared pools let go of
+  memory at any time, which can only lower a measure (#307). Extracting the journal's 1,000 pages one by one and
+  joining them takes 2 s; the remote documents are left out of that row, the nightly job's 80 minutes being kept.
+- **Mutation (ADR 53).** 18 mutants over the repair counts, the popup's parent and the multimedia count: all killed,
+  one by a caller's edit setting a topmost field's `/Parent` to null, which no file carries (the parser drops it).
+- **Left.** A popup written before its markup — its markup on a later page only — keeps no `/Parent`.
+
 ## 2026-12-15 — M06 slice 11, fourth pull request: the memory budget and determinism ([#890])
 
 - **Found.** The memory test showed one hundred documents leaving 65 KB each held after the write: a part's
@@ -5423,6 +5451,7 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#880]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/880
 [#891]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/891
 [#963]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/963
+[#973]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/973
 [#893]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/893
 [#940]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/940
 [#892]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/892

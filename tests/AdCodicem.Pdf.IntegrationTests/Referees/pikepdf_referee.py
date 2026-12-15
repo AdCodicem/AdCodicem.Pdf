@@ -18,6 +18,7 @@ output, read by PikepdfReferee.cs. Nothing here is the library's code: it is qpd
     pages PATH         each page once qpdf has pushed the attributes it inherits down onto it: its object, its /MediaBox,
                        /CropBox, /BleedBox, /TrimBox, /ArtBox and /Rotate as numbers, /UserUnit, and its /Resources'
                        object and keys
+    pages-of PATH...   what pages says, for each document named, in order
     rewrite SRC DST    qpdf's own full rewrite of SRC into DST, objects renumbered and streams copied as stored: a writer
                        we did not write, whose output the isomorphism must accept where qpdf changes nothing
     marked-content PATH
@@ -717,6 +718,8 @@ def main(arguments):
         answer = revision(arguments[1], arguments[2] if len(arguments) > 2 else "")
     elif command == "pages":
         answer = pages(arguments[1])
+    elif command == "pages-of":
+        answer = {"documents": [pages(path) for path in arguments[1:]]}
     elif command == "rewrite":
         answer = rewrite(arguments[1], arguments[2])
     elif command == "marked-content":
