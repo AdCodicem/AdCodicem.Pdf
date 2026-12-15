@@ -54,6 +54,14 @@ internal abstract class CatalogMerge
     {
     }
 
+    /// <summary>
+    /// Lets go of what the merge held of <paramref name="part"/> to copy it, once its copier wrote its last object: what the
+    /// merge keeps past the part is only what the parts after it and the output's catalog need.
+    /// </summary>
+    public virtual void Release(in CatalogPart part)
+    {
+    }
+
     /// <summary>Sets the merge's keys on <see cref="CatalogOutput.Catalog"/> or <see cref="CatalogOutput.Names"/>, after every part.</summary>
     public virtual void Write(CatalogOutput output)
     {

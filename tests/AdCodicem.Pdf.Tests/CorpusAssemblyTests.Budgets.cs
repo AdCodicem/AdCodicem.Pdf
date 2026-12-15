@@ -21,10 +21,11 @@ public partial class CorpusAssemblyTests
 
         /// <summary>
         /// What each document assembled may leave held once it is written, at the write's end — the plan's metadata: its
-        /// names, fields, outline and labels, and the writer's offsets. About twice the 13.5 KB measured on 2026-12-15 for
-        /// one hundred documents; before the parts let go of their readers, a closed part held 65 KB.
+        /// names, fields, outline and labels, and the writer's offsets. 13.5 KB measured on 2026-12-15 for one hundred
+        /// documents, under a bound close enough to see a part keep what it was read through: about 38 KB a part, when the
+        /// destinations' map kept its reader and copier.
         /// </summary>
-        private const long PerDocument = 32 * 1024;
+        private const long PerDocument = 20 * 1024;
 
         /// <summary>The checkpoints inside the write: every tenth of the output.</summary>
         private static readonly int[] Tenths = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100];

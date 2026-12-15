@@ -548,6 +548,7 @@ internal static class PageAssemblyWriter
 
                     signatures.Finish(document, p, several ? p : null, firstPage, built, buffer, attachments);
                     catalog.Collect(part);
+                    catalog.Release(part);
                     Report(entries, copier, several ? p : null);
                 }
                 finally

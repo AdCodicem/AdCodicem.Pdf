@@ -110,6 +110,15 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
         }
     }
 
+    /// <summary>Lets every merge let go of what it held of <paramref name="part"/>, once its copier wrote its last object.</summary>
+    public void Release(in CatalogPart part)
+    {
+        foreach (var merge in merges)
+        {
+            merge.Release(part);
+        }
+    }
+
     /// <summary>Lets every merge set its keys on the output's catalog, then sets <c>/Names</c> where a merge gave it an entry.</summary>
     /// <returns>The output's catalog, its type and its pages still to set.</returns>
     public PdfDictionary Write()

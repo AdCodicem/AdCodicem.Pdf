@@ -184,6 +184,10 @@ internal sealed class DestinationMap : ICopyRewriter
         Chain = new();
         _resolved.Clear();
         _actions.Clear();
+        _explicit.Clear();
+        _links.Clear();
+        _annotations.Clear();
+        _written.Clear();
     }
 
     /// <summary>
