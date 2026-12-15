@@ -178,7 +178,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     1,000-page journal extracted in 0.5 ms, 465 KB allocated. Its acceptance rows left without a test are written
     ([#973]): pages extracted alone, moved or turned keep the boxes and resources they inherited, qpdf agreeing through
     pikepdf; every page of every committed document extracted alone and joined back shows what it showed, qpdf `--check`
-    and pdftotext agreeing; popups keep their markup and multimedia annotations are reported as active content carried;
+    and pdftotext agreeing; popups keep their markup (but where it lies on a later page only, [#974]) and multimedia annotations are reported as active content carried;
     only a document's latest revision is copied, pdftotext showing none of the text an earlier one held; a field tree
     that loops, or a widget that is its own parent, is repaired and reported (`assembly.field-tree-repaired`); `adpdf
     info` gives the manifest's pages and `adpdf merge` the service's bytes and report. Extracting twenty pages of the
@@ -2407,4 +2407,5 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#962]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/962
 [#971]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/971
 [#973]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/973
+[#974]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/974
 [#926]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/926

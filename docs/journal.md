@@ -33,7 +33,7 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   joining them takes 2 s; the remote documents are left out of that row, the nightly job's 80 minutes being kept.
 - **Mutation (ADR 53).** 18 mutants over the repair counts, the popup's parent and the multimedia count: all killed,
   one by a caller's edit setting a topmost field's `/Parent` to null, which no file carries (the parser drops it).
-- **Left.** A popup written before its markup — its markup on a later page only — keeps no `/Parent`.
+- **Left.** A popup written before its markup — its markup on a later page only — keeps no `/Parent` ([#974], M11).
 
 ## 2026-12-15 — M06 slice 11, fourth pull request: the memory budget and determinism ([#890])
 
@@ -5452,6 +5452,7 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#891]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/891
 [#963]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/963
 [#973]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/973
+[#974]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/974
 [#893]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/893
 [#940]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/940
 [#892]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/892
