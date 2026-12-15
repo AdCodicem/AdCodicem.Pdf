@@ -178,10 +178,19 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     1,000-page journal extracted in 0.5 ms, 465 KB allocated. Its fifth adds `WriteAsync`: the writer deferred, the
     copier writes the data of the streams it meets at fixed points — after a part's preparation, after each page, after
     its catalog, and between the steps the catalog's merges take —, the same in both writes, which give the same bytes;
-    an attached original goes a buffer at a time.
-    Its sixth reads a document given as several parts once ([#926]): its destinations and outline land on whichever of
-    its parts copies their page. Still to come: the structure read once per document ([#944], a parallel thread), and the
-    acceptance rows a parallel thread takes.
+    an attached original goes a buffer at a time. Its acceptance rows left without a test are written ([#973]): pages
+    extracted alone, moved or turned keep the boxes and resources they inherited, qpdf agreeing through pikepdf; every
+    page of every committed document extracted alone and joined back shows what it showed, qpdf `--check` and pdftotext
+    agreeing; popups keep their markup (but where it lies on a later page only, [#974]) and multimedia annotations are
+    reported as active content carried; only a document's latest revision is copied, pdftotext showing none of the text
+    an earlier one held; a field tree that loops, or a widget that is its own parent, is repaired and reported
+    (`assembly.field-tree-repaired`); `adpdf info` gives the manifest's pages and `adpdf merge` the service's bytes and
+    report. Extracting twenty pages of the United States Code's Title 42 (remote, 9,302 pages, 37.6 MB) holds the
+    retained heap 11.6 MB above where it stood, measured on 2026-12-15 for four, twenty and two hundred pages alike —
+    the page index and the reader's caches — under a ceiling of 24 MB, in 1.1 to 1.7 s. Its sixth reads a
+    document given as several parts once ([#926]): its destinations and outline land on whichever of its parts copies
+    their page. Still to come: the structure read once per document ([#944], a parallel thread), and the remote rows on a
+    green `Remote corpus` run.
   - **Slice 12, the command-line tool** ([#891]), done. `AdCodicem.Pdf.Tool` installs `adpdf` with its six verbs:
     `info`, `validate`, `repair` ([#894]), `pages` ([#909]), `merge` ([#947]) and `attachments` ([#954]), each with
     `--json` against a published schema and the one exit-code table, 7 added for an output not written. Its own argument
@@ -2401,4 +2410,6 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#915]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/915
 [#940]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/940
 [#962]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/962
+[#973]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/973
+[#974]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/974
 [#926]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/926

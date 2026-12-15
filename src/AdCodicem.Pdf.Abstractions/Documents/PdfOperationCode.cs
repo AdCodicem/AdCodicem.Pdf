@@ -197,6 +197,17 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     public static readonly PdfOperationCode FieldJoined = Known(PdfOperationCodes.FieldJoined);
 
     /// <summary>
+    /// A part's field tree was written to loop or to share: it listed a field or widget met already — under a second parent,
+    /// twice under one, or above itself —, gave a second field a <c>/Kids</c> array another field names already, or gave a
+    /// field or widget a <c>/Parent</c> that is not the field that lists it — another object, itself, as a widget that is its
+    /// own parent, none under a field, or one on a field the form's <c>/Fields</c> lists. Each field and widget is written
+    /// once, under the field that lists it first as the walk goes down, its <c>/Parent</c> naming that field, and a walk up
+    /// the output's tree ends. One entry for each part, counting the links repaired.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode FieldTreeRepaired = Known(PdfOperationCodes.FieldTreeRepaired);
+
+    /// <summary>
     /// A part's interactive form asks viewers to regenerate its fields' appearances (<c>/NeedAppearances</c>), and the
     /// document written holds fields of a part that does not: set on the document, the flag makes viewers regenerate every
     /// field's appearance, those of the other parts too. One entry for each part that asks it.
@@ -278,9 +289,11 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     public static readonly PdfOperationCode NameRenamed = Known(PdfOperationCodes.NameRenamed);
 
     /// <summary>
-    /// A part's document scripts (<c>/Names /JavaScript</c>) were carried into the output as the part wrote them: a viewer
-    /// may run them when the document opens. The library never runs a script (ADR 37). One entry for each part that has
-    /// some, counting them.
+    /// Active content of a part was carried into the output as the part wrote it: its document scripts
+    /// (<c>/Names /JavaScript</c>), which a viewer may run when the document opens, or the multimedia annotations of its pages
+    /// copied — <c>/Screen</c>, <c>/Movie</c>, <c>/Sound</c>, <c>/RichMedia</c>, <c>/3D</c> —, with what they play. The library
+    /// never runs a script nor plays a medium (ADR 37). One entry for each part that has scripts, and one for each part whose
+    /// pages copied carry such annotations, each counting them.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode ActiveContentCarried = Known(PdfOperationCodes.ActiveContentCarried);

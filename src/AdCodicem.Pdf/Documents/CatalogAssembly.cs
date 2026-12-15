@@ -42,6 +42,7 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
             new MetadataMerge(intents, layers),
             new DestinationsMerge(),
             new NamesMerge(),
+            new MediaAnnotationsReport(),
             new SignatureMaterialMerge(),
             new UriMerge(),
             new RemainingKeysMerge(),

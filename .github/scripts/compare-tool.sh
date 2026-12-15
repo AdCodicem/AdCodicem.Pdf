@@ -43,4 +43,21 @@ while IFS= read -r -d '' file; do
   done
 done < <(find "$corpus/documents" "$corpus/vendor" -name '*.pdf' -print0 | LC_ALL=C sort -z)
 
+# The contract set merged whole, as M06's acceptance merges it (CorpusToolTests.Merge_matches_the_api holds the dotnet
+# tool to the assembly service): the AOT binary writes the same bytes.
+contract=(
+  "$corpus/documents/contract/chromium-contract-fr.pdf"
+  "$corpus/vendor/uk-ogl/word2019-ccs-contract-schedule.pdf"
+  "$corpus/vendor/pdf-association/indesign13-pdfua1-german-book-chapter.pdf"
+  "$corpus/documents/report/chromium-report-fr.pdf"
+)
+"$aot" merge -o "$work/aot.pdf" "${contract[@]}" --json >"$work/aot.out"
+dotnet "$dll" merge -o "$work/dll.pdf" "${contract[@]}" --json >"$work/dll.out"
+if ! cmp -s "$work/aot.out" "$work/dll.out" || ! cmp -s "$work/aot.pdf" "$work/dll.pdf"; then
+  echo "::error::adpdf merge of the contract set: the AOT binary and the dotnet tool differ." >&2
+  diff "$work/dll.out" "$work/aot.out" | head -20 >&2 || true
+  exit 1
+fi
+compared=$((compared + 1))
+
 echo "The AOT binary and the dotnet tool agree on $compared runs."

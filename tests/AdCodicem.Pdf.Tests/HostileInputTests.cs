@@ -1340,32 +1340,6 @@ public class HostileInputTests
         allocated.Should().BeLessThan(125_850_000, "the room made for rows of a reserved type is bounded by the guard");
     }
 
-    [Fact]
-    public void A_rebuild_finds_a_document_behind_millions_of_repeated_headers_of_one_object()
-    {
-        // #183: a rebuild counted every header it read, and stopped after two million, once the 1 MB piece it was reading
-        // was done, so that 2,200,000 copies of "1 0 obj" hid the document after them, which nothing reported. A header for
-        // a number the index holds takes no room: the scan reads to the file's end, and the last definition wins.
-        const int Copies = 2_200_000;
-        var prefix = Encoding.ASCII.GetBytes("%PDF-1.7\n" + string.Concat(Enumerable.Repeat("1 0 obj\n", Copies)));
-        byte[] file =
-        [
-            .. prefix,
-            .. "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n"u8,
-            .. "trailer\n<< /Root 1 0 R >>\nstartxref\n999999999\n%%EOF\n"u8,
-        ];
-
-        var allocated = GC.GetAllocatedBytesForCurrentThread();
-        using var document = Measure(() => new PdfReader().Open(file));
-        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
-
-        document.WasRepaired.Should().BeTrue();
-        document.Catalog.Required().IsOfType(PdfName.Catalog).Should().BeTrue();
-        document.ObjectCount.Should().Be(2);
-        document.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCode.LimitIndexEntries);
-        allocated.Should().BeLessThan(1024 * 1024, "a header read again replaces an entry, and allocates nothing");
-    }
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -11781,5 +11755,41 @@ public class HostileInputTests
         var walk = Validation.ArlingtonWalk.Run(document, Validation.PageTreeWalk.Run(document));
 
         (walk.ChosenByPlan + walk.ChosenByScore).Should().BeLessThan(10);
+    }
+
+    /// <summary>
+    /// A rebuild over millions of repeated headers, held to <see cref="Budget"/> in the <see cref="TimingCollection"/>,
+    /// alone: the collections another test's allocations cause run on whichever thread allocates then, this one's included,
+    /// and its processor time counted them, up to 12 s on a loaded runner (#948).
+    /// </summary>
+    [Collection(TimingCollection.Name)]
+    public sealed class RepeatedHeaders
+    {
+        [Fact]
+        public void A_rebuild_finds_a_document_behind_millions_of_repeated_headers_of_one_object()
+        {
+            // #183: a rebuild counted every header it read, and stopped after two million, once the 1 MB piece it was
+            // reading was done, so that 2,200,000 copies of "1 0 obj" hid the document after them, which nothing reported.
+            // A header for a number the index holds takes no room: the scan reads to the file's end, and the last
+            // definition wins.
+            const int Copies = 2_200_000;
+            var prefix = Encoding.ASCII.GetBytes("%PDF-1.7\n" + string.Concat(Enumerable.Repeat("1 0 obj\n", Copies)));
+            byte[] file =
+            [
+                .. prefix,
+                .. "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n"u8,
+                .. "trailer\n<< /Root 1 0 R >>\nstartxref\n999999999\n%%EOF\n"u8,
+            ];
+
+            var allocated = GC.GetAllocatedBytesForCurrentThread();
+            using var document = Measure(() => new PdfReader().Open(file));
+            allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+
+            document.WasRepaired.Should().BeTrue();
+            document.Catalog.Required().IsOfType(PdfName.Catalog).Should().BeTrue();
+            document.ObjectCount.Should().Be(2);
+            document.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCode.LimitIndexEntries);
+            allocated.Should().BeLessThan(1024 * 1024, "a header read again replaces an entry, and allocates nothing");
+        }
     }
 }
