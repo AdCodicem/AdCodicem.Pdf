@@ -90,15 +90,25 @@ public class CorpusToolTests
         using var directory = new TempDirectory();
         var output = Path.Combine(directory.Path, "repaired.pdf");
 
+        var entry = Corpus.Get(file);
+
         var run = ToolRun.Of("repair", Corpus.PathOf(file), "-o", output, "--json");
+
+        if (run.ExitCode == ToolExitCode.Refused && Corpus.Locks(entry))
+        {
+            // A remedy that changes what a certification or a field lock covers is written only for a caller that insists.
+            run.Error.Should().Contain("Pass --allow-invalidating-signatures to write it anyway.", file);
+            run = ToolRun.Of("repair", Corpus.PathOf(file), "-o", output, "--json", "--allow-invalidating-signatures");
+        }
 
         run.ExitCode.Should().BeOneOf([ToolExitCode.Success, ToolExitCode.Findings], $"{file}: {run.Error}");
         using var json = JsonDocument.Parse(run.Output);
         Evaluate(RepairSchema.Value, json, file);
         json.RootElement.GetProperty("bytesWritten").GetInt64().Should().Be(new FileInfo(output).Length, file);
 
+        // A document whose catalog the reader cannot find is repaired conservatively, and still has none.
         using var repaired = new PdfReader().Open(output);
-        repaired.Catalog.Should().NotBeNull(file);
+        (repaired.Catalog is not null).Should().Be(entry.Expect.CatalogRecoverable, file);
     }
 
     [Theory]
