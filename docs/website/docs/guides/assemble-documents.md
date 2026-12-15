@@ -42,8 +42,9 @@ Parts that name the same document — the same `IPdfDocument`, the same file pat
 document given in pieces. Its outline and named destinations are read once, through its first part, and land on the
 first copy any of its parts makes of their pages; a link from one part to a page another part copies lands there, and
 one to a page its own part copies stays in that copy. A top-level outline item goes, with the items below it, with the
-part that holds its page, placed as that part's `Outline` says. Pass the same factory instance, not two lambdas, for the
-parts of one stream.
+part that holds its page, placed as that part's `Outline` says. Its structure tree is walked once too: each part keeps
+the elements whose content lies on its own pages, with the elements above them. Pass the same factory instance, not two
+lambdas, for the parts of one stream.
 
 ## Title the parts and set their labels
 

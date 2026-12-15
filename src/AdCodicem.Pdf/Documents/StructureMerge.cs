@@ -16,6 +16,11 @@ namespace AdCodicem.Pdf.Documents;
 /// elements are copied by <see cref="StructurePart"/>, which prunes what lay only on pages the part does not give.
 /// </para>
 /// <para>
+/// <b>A document given as several parts.</b> What a document's structure holds is worked out once
+/// (<see cref="StructureIndex"/>), by the first of its parts copied, and shared by the others, each deriving from it what its
+/// own pages keep; it is let go once the document's last part is copied (#944).
+/// </para>
+/// <para>
 /// <b>What the parts share.</b> The parent tree's keys are given in the order the copy meets them, one run across the
 /// volume, so that no part's keys can reach another's; <c>/ParentTreeNextKey</c> follows the last. The role map, the class
 /// map and the identifiers of the elements are unioned, a later part's name renamed where an earlier part means another
@@ -53,6 +58,13 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
     private static readonly PdfName StructElem = PdfName.Get("StructElem");
     private static readonly PdfName Suspects = PdfName.Get("Suspects");
     private static readonly PdfName UserProperties = PdfName.Get("UserProperties");
+
+    /// <summary>
+    /// How many parts whose structure is copied each document given as parts has still to copy, by its first part
+    /// (<see cref="CatalogSource.Origin"/>), and the index they share once built.
+    /// </summary>
+    private readonly Dictionary<int, int> _left = new(SeededComparer.Instance);
+    private readonly Dictionary<int, StructureIndex> _indexes = new(SeededComparer.Instance);
 
     private int _parts;
     private bool _anyTagged;
@@ -130,7 +142,13 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
     public override void Analyze(in CatalogSource part, CatalogOutput output)
     {
         _parts++;
-        _anyTagged |= Tagged(part.Catalog);
+        var tagged = Tagged(part.Catalog);
+        _anyTagged |= tagged;
+
+        if (tagged && policy != PdfStructurePolicy.Drop)
+        {
+            _left[part.Origin] = _left.GetValueOrDefault(part.Origin) + 1;
+        }
 
         if (part.IsBase)
         {
@@ -159,7 +177,15 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
             }
         }
 
-        _current = new StructurePart(this, part, output);
+        var origin = part.Source.Origin;
+
+        if (!_indexes.TryGetValue(origin, out var index))
+        {
+            index = StructureIndex.Build(part.Copier, part.Source.Catalog);
+            _indexes.Add(origin, index);
+        }
+
+        _current = new StructurePart(this, part, output, index);
         _current.Prepare();
         part.Copier.UseStructureKeys(_current);
     }
@@ -207,6 +233,28 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
                 "The catalog's /Lang is not carried: the document written takes the base part's, and no structure element of the part is written to carry the part's own.",
                 source.Reported);
         }
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>The index of the part's document is let go after its last part whose structure is copied.</remarks>
+    public override void Release(in CatalogPart part)
+    {
+        if (policy == PdfStructurePolicy.Drop || !Tagged(part.Source.Catalog))
+        {
+            return;
+        }
+
+        var origin = part.Source.Origin;
+        var left = _left[origin] - 1;
+
+        if (left > 0)
+        {
+            _left[origin] = left;
+            return;
+        }
+
+        _ = _left.Remove(origin);
+        _ = _indexes.Remove(origin);
     }
 
     /// <summary>Tells whether the part's structure is collected, or reports why it has none.</summary>

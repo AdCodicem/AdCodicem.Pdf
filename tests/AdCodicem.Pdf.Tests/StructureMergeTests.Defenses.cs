@@ -498,10 +498,10 @@ public partial class StructureMergeTests
     }
 
     [Fact]
-    public void Each_key_of_the_parent_tree_is_checked_for_cancellation_as_it_is_searched_and_as_it_is_rewritten()
+    public void Each_key_of_the_parent_tree_is_checked_for_cancellation_as_the_document_s_index_reads_it()
     {
-        // Each key is checked as the search for elements outside the tree visits it, and as the parent tree is rewritten.
-        (Checks(KeyedArray(400)) - Checks(KeyedArray(200))).Should().BeGreaterThanOrEqualTo(2 * 200);
+        // Each key is checked as the index reads it, once; the rewrite takes the keys the copy met alone, from the index.
+        (Checks(KeyedArray(400)) - Checks(KeyedArray(200))).Should().BeGreaterThanOrEqualTo(200);
 
         // Every key names one array of elements.
         static Func<PdfDocument> KeyedArray(int keys) => () => Open(

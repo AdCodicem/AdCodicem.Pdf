@@ -14,12 +14,16 @@ public class StructurePikepdfRefereeTests(PythonRefereeContainer referee, Refere
 {
     private readonly PikepdfReferee _pikepdf = new(referee);
 
-    [Fact]
-    public async Task Every_marked_content_identifier_of_the_merged_volume_is_reached_once()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Every_marked_content_identifier_of_the_merged_volume_is_reached_once(bool paged)
     {
+        // Given page by page, each page a part, a document's elements are written once for each part whose pages hold them,
+        // from one reading of its structure: what a part reached is reached from one of them, once.
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
-        var volume = output.PathOf("tagged-volume-walk.pdf");
-        TaggedVolume.Write(volume);
+        var volume = output.PathOf(paged ? "tagged-volume-paged-walk.pdf" : "tagged-volume-walk.pdf");
+        TaggedVolume.Write(volume, paged);
         var (marked, unnamed, unreached) = (0, 0, 0);
 
         foreach (var file in TaggedVolume.Files)

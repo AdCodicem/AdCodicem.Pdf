@@ -3,20 +3,22 @@ using AdCodicem.Pdf.Documents;
 namespace AdCodicem.Pdf.IntegrationTests;
 
 /// <summary>
-/// M06's ninth slice held to veraPDF: the three PDF/UA-1 documents of <see cref="TaggedVolume"/>, merged, fail no rule of its
-/// PDF/UA-1 profile that none of them failed, nor does a LiveCycle form copied whole.
+/// M06's ninth slice held to veraPDF: the three PDF/UA-1 documents of <see cref="TaggedVolume"/>, merged — each whole, or page
+/// by page —, fail no rule of its PDF/UA-1 profile that none of them failed, nor does a LiveCycle form copied whole.
 /// </summary>
 [Collection(VeraPdfCollection.Name)]
 public class StructureVeraPdfRefereeTests(VeraPdfContainer referee, RefereeOutput output)
 {
     private readonly VeraPdfReferee _veraPdf = new(referee);
 
-    [Fact]
-    public async Task Merged_tagged_documents_fail_no_PDF_UA_rule_their_parts_passed()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Merged_tagged_documents_fail_no_PDF_UA_rule_their_parts_passed(bool paged)
     {
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
-        var volume = output.PathOf("tagged-volume.pdf");
-        TaggedVolume.Write(volume);
+        var volume = output.PathOf(paged ? "tagged-volume-paged.pdf" : "tagged-volume.pdf");
+        TaggedVolume.Write(volume, paged);
         var before = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var file in TaggedVolume.Files)
