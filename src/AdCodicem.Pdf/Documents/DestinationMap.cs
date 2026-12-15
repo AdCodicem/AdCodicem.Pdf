@@ -61,8 +61,11 @@ internal sealed class DestinationMap : ICopyRewriter
     /// </summary>
     private const int MaxOperands = 5;
 
-    private PdfFileReader _reader;
-    private PageList _list;
+    /// <summary>The reader of the part's document; null while the part is closed (<see cref="Detach"/>).</summary>
+    private PdfFileReader? _reader;
+
+    /// <summary>The part's pages, as its document lists them; null while the part is closed.</summary>
+    private PageList? _list;
     private readonly IReadOnlyDictionary<PdfObjectId, PdfObjectId> _pages;
     private readonly Dictionary<PdfObjectId, int> _indexes = [];
     private readonly Dictionary<string, Named> _names = new(StringComparer.Ordinal);
@@ -163,6 +166,21 @@ internal sealed class DestinationMap : ICopyRewriter
     {
         _reader = reader;
         _list = list;
+        Chain = new();
+        _resolved.Clear();
+        _actions.Clear();
+    }
+
+    /// <summary>
+    /// Lets go of the part's document, closed or done with: its reader, its pages, its copier and what was met through them,
+    /// so that a closed part holds no memory but the names and pages the map gives the parts after it. A part opened again
+    /// is bound to its new instance (<see cref="Rebind"/>) before the map reads it again.
+    /// </summary>
+    public void Detach()
+    {
+        _reader = null;
+        _list = null;
+        _copier = null;
         Chain = new();
         _resolved.Clear();
         _actions.Clear();
@@ -410,10 +428,10 @@ internal sealed class DestinationMap : ICopyRewriter
                 return Landing.AsItIs;
             case PdfReference page when _indexes.TryGetValue(page.Id, out var index):
                 return new Landing(DestinationFate.PageObjectLeftOut, null, index, null);
-            case PdfInteger number when number.Value >= 0 && number.Value < _list.Count:
+            case PdfInteger number when number.Value >= 0 && number.Value < _list!.Count:
                 var index32 = (int)number.Value;
 
-                if (_list[index32].Id is { Number: > 0 } id && _pages.TryGetValue(id, out var target))
+                if (_list![index32].Id is { Number: > 0 } id && _pages.TryGetValue(id, out var target))
                 {
                     var written = new PdfArray(Math.Min(array.Count, MaxOperands + 1));
                     written.Add(PdfObjectCopier.Own(target));
@@ -489,7 +507,7 @@ internal sealed class DestinationMap : ICopyRewriter
 
         for (var at = 0; at < array.Count; at++)
         {
-            _reader.Monitor.Check();
+            _reader!.Monitor.Check();
             var element = array[at];
             var (landing, link) = LinkOf(element);
 

@@ -327,6 +327,19 @@ internal static class PageAssemblyWriter
     /// <param name="plan">The name of the parameter the refusal names, the plan of its write.</param>
     internal static ArgumentException Changed(string what, string plan = "plan") => new($"A part changed since it was analyzed: {what}.", plan);
 
+    /// <summary>
+    /// Lets go of the document of part <paramref name="p"/> once it is closed, so that the parts written hold no memory of
+    /// the parts before them: nothing reads its source again until the part is opened again, which gives it its new
+    /// instance.
+    /// </summary>
+    private static void Forget(CatalogSource[] sources, int p, bool reopened)
+    {
+        if (reopened)
+        {
+            sources[p] = sources[p] with { Document = null!, Catalog = new PdfDictionary(0) };
+        }
+    }
+
     /// <summary>Ends and closes what <see cref="Take"/> opened: nothing for a document held throughout.</summary>
     private static void Release(Taken taken)
     {
@@ -405,6 +418,7 @@ internal static class PageAssemblyWriter
                 finally
                 {
                     Release(taken);
+                    Forget(sources, p, parts[p].Open is not null);
                 }
             }
 
@@ -539,6 +553,7 @@ internal static class PageAssemblyWriter
                 finally
                 {
                     Release(taken);
+                    Forget(sources, p, parts[p].Open is not null);
                 }
             }
 

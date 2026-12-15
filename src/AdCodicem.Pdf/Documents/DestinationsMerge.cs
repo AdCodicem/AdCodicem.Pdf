@@ -93,6 +93,12 @@ internal sealed class DestinationsMerge : CatalogMerge
 
         _outlines.Analyze(part, map, output);
         DocumentRewriter.ThrowIfCut(document.Reader, cuts);
+
+        // A part opened again for its copy is closed after its analysis: the map holds nothing of it until it is rebound.
+        if (part.Reopened)
+        {
+            map.Detach();
+        }
     }
 
     /// <inheritdoc/>
@@ -142,6 +148,9 @@ internal sealed class DestinationsMerge : CatalogMerge
                 $"{map.ActionsLost.ToString(CultureInfo.InvariantCulture)} {(map.ActionsLost == 1 ? "go-to action or link" : "go-to actions or links")} named a destination the document written does not hold: each goes nowhere.",
                 source.Reported);
         }
+
+        // The part is copied: what the map read it through is let go, and only the names the parts after it follow are kept.
+        map.Detach();
     }
 
     /// <summary>The value <paramref name="candidate"/> had when analyzed, as read again: refused when the part changed since.</summary>

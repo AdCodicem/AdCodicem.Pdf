@@ -1,12 +1,13 @@
 namespace AdCodicem.Pdf.Tests;
 
 /// <summary>
-/// A stream that keeps nothing, and measures the retained heap at the first write that takes the output past 10 % and
-/// 50 % of <c>total</c>, and at the write that ends it: inside the save, whatever it holds still held.
+/// A stream that keeps nothing, and measures the retained heap at the first write that takes the output past each of
+/// <c>percents</c> of <c>total</c> — by default 10 % and 50 %, and the write that ends it: inside the save, whatever it
+/// holds still held.
 /// </summary>
-internal sealed class CheckpointStream(long total) : Stream
+internal sealed class CheckpointStream(long total, int[]? percents = null) : Stream
 {
-    private static readonly int[] Percents = [10, 50, 100];
+    private readonly int[] _percents = percents ?? [10, 50, 100];
     private long _written;
 
     public List<long> Checkpoints { get; } = [];
@@ -40,7 +41,7 @@ internal sealed class CheckpointStream(long total) : Stream
     {
         _written += buffer.Length;
 
-        while (Checkpoints.Count < Percents.Length && _written * 100 >= total * Percents[Checkpoints.Count])
+        while (Checkpoints.Count < _percents.Length && _written * 100 >= total * _percents[Checkpoints.Count])
         {
             Checkpoints.Add(Retained());
         }
