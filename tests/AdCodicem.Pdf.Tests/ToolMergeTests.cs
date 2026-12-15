@@ -233,5 +233,8 @@ public class ToolMergeTests
             output.WriteByte((byte)'%');
             throw new IOException("There is not enough space on the disk.");
         }
+
+        public ValueTask<PdfOperationReport> WriteAsync(IPdfAssemblyPlan plan, Stream output, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException("The tool writes synchronously.");
     }
 }

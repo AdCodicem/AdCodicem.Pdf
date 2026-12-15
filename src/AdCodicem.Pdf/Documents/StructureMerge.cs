@@ -169,7 +169,7 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
     /// The part's structure is written once every merge collected the part, so that each object copied — a field's widget
     /// written by the form's merge, a template page — has its key into the parent tree.
     /// </remarks>
-    public override void Complete(in CatalogPart part, CatalogOutput output)
+    public override IEnumerable<bool> Complete(CatalogPart part, CatalogOutput output)
     {
         var source = part.Source;
         var catalog = source.Catalog;
@@ -179,7 +179,26 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
             _lang = part.Copier.Carry(lang, part.Buffer);
         }
 
-        var carried = CollectStructure(part, output);
+        var carried = false;
+
+        if (Collectable(part, output))
+        {
+            var marks = catalog.GetDictionary(PdfName.MarkInfo);
+            _suspects |= marks.GetBoolean(Suspects, false);
+            _userProperties |= marks.GetBoolean(UserProperties, false);
+            var current = _current!;
+            _current = null;
+
+            // The streams the caller settles at each step take their keys into the parent tree, which are taken right after.
+            foreach (var step in current.Collect())
+            {
+                yield return step;
+            }
+
+            // The parent tree's entries are taken: a key a later merge's copy met would point at none.
+            part.Copier.UseStructureKeys(NoKeys.Instance);
+            carried = current.LanguageCarried;
+        }
 
         if (!source.IsBase && !carried && catalog.GetText(PdfName.Lang) is { } own && !string.Equals(own, Language, StringComparison.OrdinalIgnoreCase))
         {
@@ -190,8 +209,8 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
         }
     }
 
-    /// <summary>Collects the part's structure, or reports why it has none; tells whether an element carries its language.</summary>
-    private bool CollectStructure(in CatalogPart part, CatalogOutput output)
+    /// <summary>Tells whether the part's structure is collected, or reports why it has none.</summary>
+    private bool Collectable(in CatalogPart part, CatalogOutput output)
     {
         var source = part.Source;
         var catalog = source.Catalog;
@@ -226,16 +245,7 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
             return false;
         }
 
-        var marks = catalog.GetDictionary(PdfName.MarkInfo);
-        _suspects |= marks.GetBoolean(Suspects, false);
-        _userProperties |= marks.GetBoolean(UserProperties, false);
-        var current = _current!;
-        _current = null;
-        current.Collect();
-
-        // The parent tree's entries are taken: a key a later merge's copy met would point at none.
-        part.Copier.UseStructureKeys(NoKeys.Instance);
-        return current.LanguageCarried;
+        return true;
     }
 
     /// <inheritdoc/>

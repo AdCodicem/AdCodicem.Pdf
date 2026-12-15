@@ -278,6 +278,7 @@ namespace AdCodicem.Pdf.Documents
         AdCodicem.Pdf.Documents.PdfAssemblyOptions Options { get; }
         AdCodicem.Pdf.Documents.IPdfAssemblyPlan Analyze(System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Documents.PdfAssemblyPart> parts, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default);
         AdCodicem.Pdf.Documents.PdfOperationReport Write(AdCodicem.Pdf.Documents.IPdfAssemblyPlan plan, System.IO.Stream output, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default);
+        System.Threading.Tasks.ValueTask<AdCodicem.Pdf.Documents.PdfOperationReport> WriteAsync(AdCodicem.Pdf.Documents.IPdfAssemblyPlan plan, System.IO.Stream output, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default);
     }
     public interface IPdfAssemblyPlan
     {

@@ -19,6 +19,7 @@ namespace AdCodicem.Pdf.Documents
         public AdCodicem.Pdf.Documents.PdfAssemblyOptions Options { get; }
         public AdCodicem.Pdf.Documents.IPdfAssemblyPlan Analyze(System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Documents.PdfAssemblyPart> parts, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default) { }
         public AdCodicem.Pdf.Documents.PdfOperationReport Write(AdCodicem.Pdf.Documents.IPdfAssemblyPlan plan, System.IO.Stream output, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default) { }
+        public System.Threading.Tasks.ValueTask<AdCodicem.Pdf.Documents.PdfOperationReport> WriteAsync(AdCodicem.Pdf.Documents.IPdfAssemblyPlan plan, System.IO.Stream output, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default) { }
     }
     public sealed class PdfAttachmentCollection : AdCodicem.Pdf.Documents.IPdfAttachmentCollection, System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Documents.PdfAttachment>, System.Collections.Generic.IReadOnlyCollection<AdCodicem.Pdf.Documents.PdfAttachment>, System.Collections.IEnumerable
     {

@@ -78,8 +78,16 @@ equal copies is written once. `PdfAssemblyOptions.SaveOptions` set the version, 
 streams; the same parts and options write the same bytes.
 
 No signature of a part survives into the document written, which is new bytes: each is left out and reported. A
-certified part is refused — `Write` throws `PdfSignatureInvalidationException` before writing anything — unless
+certified part is refused — `Analyze` throws `PdfSignatureInvalidationException`, before anything is written — unless
 `SaveOptions.AllowInvalidatingSignatures` is set, and its certification is then reported void.
+
+To a stream that takes only asynchronous writes — an ASP.NET Core response body, a cloud blob —, write with
+`WriteAsync`: the same bytes and the same report, the bytes given to the stream as its buffer fills, between pages and
+between the pieces of a stream's data. Reading the parts stays synchronous.
+
+```csharp
+var report = await assembler.WriteAsync(plan, response.Body, cancellationToken: cancellationToken);
+```
 
 ## Read the report
 

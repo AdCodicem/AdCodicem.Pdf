@@ -71,16 +71,24 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
     /// Lets every merge carry what it keeps of <paramref name="part"/>, then complete it, then reports each key of its catalog
     /// that none owns.
     /// </summary>
-    public void Collect(in CatalogPart part)
+    /// <returns>
+    /// A step after each merge's collection and each object of some size a completion writes, where the caller settles the
+    /// copier's streams and, writing asynchronously, flushes the writer: the merges' sync code yields there.
+    /// </returns>
+    public IEnumerable<bool> Collect(CatalogPart part)
     {
         foreach (var merge in merges)
         {
             merge.Collect(part, output);
+            yield return true;
         }
 
         foreach (var merge in merges)
         {
-            merge.Complete(part, output);
+            foreach (var step in merge.Complete(part, output))
+            {
+                yield return step;
+            }
         }
 
         var source = part.Source;
@@ -121,12 +129,16 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
     }
 
     /// <summary>Lets every merge set its keys on the output's catalog, then sets <c>/Names</c> where a merge gave it an entry.</summary>
-    /// <returns>The output's catalog, its type and its pages still to set.</returns>
-    public PdfDictionary Write()
+    /// <returns>
+    /// A step after each merge's writing, where the caller writing asynchronously flushes the writer; once done,
+    /// <see cref="CatalogOutput.Catalog"/> is the output's catalog, its type and its pages still to set.
+    /// </returns>
+    public IEnumerable<bool> Write()
     {
         foreach (var merge in merges)
         {
             merge.Write(output);
+            yield return true;
         }
 
         foreach (var merge in merges)
@@ -138,8 +150,6 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
         {
             output.Catalog.Set(PdfName.Names, output.Names);
         }
-
-        return output.Catalog;
     }
 
     private bool Owns(PdfName key)

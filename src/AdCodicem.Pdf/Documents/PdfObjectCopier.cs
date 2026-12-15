@@ -107,6 +107,9 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     private readonly Dictionary<PdfObjectId, Dictionary<PdfName, PdfObject?>> _replaced = [];
 
     private readonly Queue<Item> _queue = new();
+
+    /// <summary>The streams met and not yet written: their data goes where the writer settles the copy (<see cref="Settle"/>).</summary>
+    private readonly List<Pending> _streams = [];
     private readonly Stack<PdfObject> _walk = new();
     private readonly StructuralKeys _keys;
 
@@ -651,6 +654,39 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     /// <inheritdoc/>
     public void Dispose() => _keys.Dispose();
 
+    /// <summary>
+    /// Writes the streams the copy met and has not written, in the order they were met, and what their dictionaries lead to:
+    /// the point where a write gives its bytes to the stream, asynchronously when <paramref name="flush"/> is set — between
+    /// the pieces of each stream's data, and once all are written.
+    /// </summary>
+    /// <param name="buffer">The copy buffer.</param>
+    /// <param name="flush">Whether the writer is deferred, and given to the stream through its asynchronous writes.</param>
+    /// <param name="cancellationToken">Given to the stream's writes.</param>
+    /// <exception cref="IOException">A source ended before a stream's data: the file changed since it was read.</exception>
+    /// <exception cref="OperationCanceledException">The token was canceled.</exception>
+    public async ValueTask Settle(byte[] buffer, bool flush, CancellationToken cancellationToken)
+    {
+        // A stream's dictionary may lead to streams of its own: added as it is written, and written after it.
+        for (var i = 0; i < _streams.Count; i++)
+        {
+            _monitor.Monitor.Check();
+            var (target, stream, shared) = _streams[i];
+            _shared = shared;
+            await StreamCopy.Write(_writer, _monitor, target, stream, buffer, this, flush, cancellationToken).ConfigureAwait(false);
+
+            // A cancellation the data's last piece met stops the write here, before what the stream's dictionary leads to.
+            _monitor.Monitor.Check();
+            Drain(buffer);
+        }
+
+        _streams.Clear();
+
+        if (flush)
+        {
+            await _writer.FlushAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
     /// <summary>Writes the objects given a number and not yet written, those they lead to included, in the order they were met.</summary>
     private void Drain(byte[] buffer)
     {
@@ -679,9 +715,8 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
                         stream = new PdfStream(dictionary, stream.Data);
                     }
 
-                    var copy = StreamCopy.Write(_writer, _monitor, item.Target, stream, buffer, this, flush: false, default);
-                    Debug.Assert(copy.IsCompleted, "A copy that does not flush awaits nothing.");
-                    copy.GetAwaiter().GetResult();
+                    // Its data is written where the writer settles the copy (Settle), which an asynchronous write awaits.
+                    _streams.Add(new Pending(item.Target, stream, item.Shared));
                     break;
                 case PdfDictionary read:
                     var rewritten = item.Shared ? read : (PdfDictionary)Rewritten(read);
@@ -923,6 +958,9 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
 
     /// <summary>An object to write: its target, and the object of the source or the direct value it is written from.</summary>
     private readonly record struct Item(PdfObjectId Target, PdfObjectId Source, PdfObject? Direct, bool Shared);
+
+    /// <summary>A stream met and given its number, written when the copy settles.</summary>
+    private readonly record struct Pending(PdfObjectId Target, PdfStream Stream, bool Shared);
 
     /// <summary>The source of the references the copier builds to objects of the output itself.</summary>
     internal sealed class Written : IPdfObjectSource
