@@ -138,12 +138,12 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     type a part remaps too, in a volume; a type mapped to itself kept), each reported; elements whose content lies only on
     pages left out pruned; an untagged part reported. Elements the parent tree names that the tree does not reach, as
     LiveCycle forms' `Form` elements, are written outside the tree; those of an old tree a save left behind are not.
-    `StructurePart` walks each tree twice with explicit stacks, each element once. veraPDF's PDF/UA-1 profile passes the
+    A document's tree is walked once per assembly however many parts give it (`StructureIndex`, [#944]), with an explicit
+    stack, each element once; each part writes the elements over its own pages. veraPDF's PDF/UA-1 profile passes the
     volume of the three PDF/UA-1 documents, slice 7's catalog included ([#921] closed), and fails on the IRS 1040 copied
     no rule its source passes. pikepdf reaches the volume's 1,605 marked-content identifiers once each, but the one a
     source's orphan figure held (run locally; the Python container cannot reach its package index here). Reviewed in
-    seven rounds and mutated. Debt: [#939], [#944] (a document given as many parts walks its tree once per part, for
-    slice 11), [#951].
+    seven rounds and mutated. Debt: [#939], [#951]; [#944] paid with slice 11.
   - **Slice 10** ([#889]) is done in its pull request: no signature survives a copy of pages. `PdfSignedPartPolicy`
     (`CarryUnsigned` by default, `AttachOriginal`, `Refuse`) and `PdfCertifiedPartPolicy` (`Refuse` by default, `Insist`),
     public for slice 11's options, decide before a byte is written; each signature value is left out of the copy and its
@@ -187,10 +187,15 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     (`assembly.field-tree-repaired`); `adpdf info` gives the manifest's pages and `adpdf merge` the service's bytes and
     report. Extracting twenty pages of the United States Code's Title 42 (remote, 9,302 pages, 37.6 MB) holds the
     retained heap 11.6 MB above where it stood, measured on 2026-12-15 for four, twenty and two hundred pages alike —
-    the page index and the reader's caches — under a ceiling of 24 MB, in 1.1 to 1.7 s. Its sixth reads a
-    document given as several parts once ([#926]): its destinations and outline land on whichever of its parts copies
-    their page. Still to come: the structure read once per document ([#944], a parallel thread), and the remote rows on a
-    green `Remote corpus` run.
+    the page index and the reader's caches — under a ceiling of 24 MB, in 1.1 to 1.7 s.
+    Its sixth reads a document given as several parts once ([#926]): its destinations and outline land on whichever of
+    its parts copies their page. The structure tree is read once per document too ([#944]): the document's first tagged
+    part builds a `StructureIndex` — the elements in the order a walk enters them, each one's first parent and place, the
+    content each page holds and the parent tree's entries, numbers only —, its last lets it go, and each part writes the
+    elements over its own pages. Six hundred one-page parts of a tagged 600-page document: 43.7 s before, 0.2 s after;
+    `StructureAssemblyBenchmarks` (short job): 150, 300 and 600 parts nested in 16, 39 and 207 ms, dropped in 6, 24 and
+    90 ms. A part still lists every page of its document, which [#977] takes. Still to come: the remote rows on a green
+    `Remote corpus` run.
   - **Slice 12, the command-line tool** ([#891]), done. `AdCodicem.Pdf.Tool` installs `adpdf` with its six verbs:
     `info`, `validate`, `repair` ([#894]), `pages` ([#909]), `merge` ([#947]) and `attachments` ([#954]), each with
     `--json` against a published schema and the one exit-code table, 7 added for an output not written. Its own argument
@@ -2405,6 +2410,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#921]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/921
 [#939]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/939
 [#944]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/944
+[#977]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/977
 [#951]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/951
 [#914]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/914
 [#915]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/915

@@ -45,8 +45,8 @@ namespace AdCodicem.Pdf.Documents;
 /// </para>
 /// <para>
 /// <b>Structure keys.</b> The structure merge (<see cref="StructureMerge"/>) premaps the elements of a part's structure that
-/// live to the numbers it reserved for them (<see cref="Premap"/>), and excludes those it pruned (<see cref="Exclude"/>), before
-/// the first page: a reference copied to an element resolves to the element written, or to nothing. The keys a copied page,
+/// live to the numbers it reserved for them (<see cref="Premap"/>), and excludes those it pruned (<see cref="UseExclusion"/>),
+/// before the first page: a reference copied to an element resolves to the element written, or to nothing. The keys a copied page,
 /// annotation or XObject holds into the parent tree — <c>/StructParents</c>, <c>/StructParent</c> — are given anew through
 /// its <see cref="IStructureKeys"/> (<see cref="UseStructureKeys"/>), or left out where it maps none; with none given, they
 /// are copied as they are.
@@ -159,6 +159,9 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     /// <summary>What gives the keys into the output's parent tree; null to copy them as they are.</summary>
     private IStructureKeys? _structureKeys;
 
+    /// <summary>What tells the objects of the source written as nothing besides the page tree's nodes and the catalog; null for none.</summary>
+    private IExclusion? _exclusion;
+
     /// <summary>
     /// Gives each key into the source's parent tree that an object copied carries — a page's <c>/StructParents</c>, an
     /// annotation's or an XObject's <c>/StructParent</c> or <c>/StructParents</c> — the key the output's parent tree holds
@@ -173,6 +176,19 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
         /// <summary>Gets a value indicating whether object <paramref name="source"/> of the source is an element the merge writes.</summary>
         bool Writes(PdfObjectId source);
     }
+
+    /// <summary>
+    /// Tells the objects of the source a reference to which is written as nothing, for as long as the copier lives: the
+    /// structure elements a part leaves out, and the root they hang from (M06, #944).
+    /// </summary>
+    internal interface IExclusion
+    {
+        /// <summary>Gets a value indicating whether a reference to object <paramref name="source"/> is written as nothing.</summary>
+        bool Excludes(PdfObjectId source);
+    }
+
+    /// <summary>Gets the pages of the source the copy writes, by their numbers.</summary>
+    public IReadOnlyCollection<PdfObjectId> SourcePages => _pages.Keys;
 
     /// <summary>Gets how many pages of the source that are not copied were referred to, each reference written as nothing.</summary>
     public int DroppedPageReferences => _droppedPages.Count;
@@ -241,8 +257,12 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     /// <summary>Gets a value indicating whether object <paramref name="source"/> is a page of the source, copied or not.</summary>
     public bool IsPage(PdfObjectId source) => _allPages.Contains(source);
 
-    /// <summary>Has a reference to object <paramref name="source"/> of the source written as a reference to nothing.</summary>
-    public void Exclude(PdfObjectId source) => _ = _structural.Add(source);
+    /// <summary>
+    /// Has a reference to each object of the source <paramref name="exclusion"/> excludes written as a reference to nothing,
+    /// as one to a node of the page tree is, until another exclusion, or none (<see langword="null"/>), is used: a set the
+    /// copier asks rather than one it is given, so that excluding costs nothing per object excluded.
+    /// </summary>
+    public void UseExclusion(IExclusion? exclusion) => _exclusion = exclusion;
 
     /// <summary>
     /// Writes page <paramref name="page"/> of the source as object <paramref name="target"/> under node
@@ -503,6 +523,9 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
         return value;
     }
 
+    /// <summary>Gets a value indicating whether a reference to object <paramref name="id"/> is written as nothing.</summary>
+    private bool Excluded(PdfObjectId id) => _structural.Contains(id) || _exclusion?.Excludes(id) == true;
+
     /// <summary>
     /// Whether object <paramref name="id"/>, whose value is <paramref name="value"/>, may be shared: no page, node of the
     /// page tree or catalog, nothing that carries <c>/StructParent</c> or <c>/StructParents</c>, and no parameters of a file
@@ -510,7 +533,7 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     /// </summary>
     public bool Shareable(PdfObjectId id, PdfObject value)
     {
-        if (_allPages.Contains(id) || _structural.Contains(id) || _document.IsAddedFileParameters(id))
+        if (_allPages.Contains(id) || Excluded(id) || _document.IsAddedFileParameters(id))
         {
             return false;
         }
@@ -599,7 +622,7 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
             return false;
         }
 
-        if (_structural.Contains(id) || _nothing.Contains(id))
+        if (Excluded(id) || _nothing.Contains(id))
         {
             return false;
         }

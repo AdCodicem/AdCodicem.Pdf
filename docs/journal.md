@@ -7,6 +7,36 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-15 — M06 slice 11: a document's structure tree read once ([#944])
+
+- **Found.** A document given as many parts walked its whole structure tree once per part, twice: which elements
+  live, then writing them. Six hundred one-page parts of a tagged 600-page document took 43.7 s, 300 took 2.1 s.
+- **Done.** `StructureIndex` walks a document's tree once per assembly — built by its first tagged part, shared by
+  those after through `CatalogSource.Origin` ([#926]), let go by `StructureMerge.Release` after its last. It keeps
+  numbers only: each element entered, in that order, its first parent and its place among that parent's kids; each
+  piece of content with its page; the elements that list nothing; the parent tree's first entry for each key. Each
+  part (`StructurePart`) takes the content on its own pages, climbs to the elements above, groups them by parent in
+  the index's order and writes them, reading each from its own instance of the document; the parent tree it writes
+  holds the keys its copy met. The copier leaves out what the walk entered and the part does not keep
+  (`PdfObjectCopier.UseExclusion`, replacing `Exclude`).
+- **Measured.** 600 parts: 0.2 s. `StructureAssemblyBenchmarks` (short job, nested against dropped): 150 parts 16 and
+  6 ms, 300 39 and 24, 600 207 and 90, 1,200 827 and 427. Past the reader's cache (8,192 objects) a structure
+  element is parsed again when copied, which makes the step from 300 to 600; the structure's own phases grow 2.2
+  times from 1,200 to 2,400 parts. A part whose page the document's top element lists rereads that element's kids
+  once the cache let it go: about once in 120 parts.
+- **Tests.** Each shape a document can give — elements over two pages, an element the parent tree alone names, content
+  on what is no page — written alike for the same instance and for three instances, under `Nest` and `Keep`; three
+  hundred one-page parts read the watched structure fewer than four times (600 before); veraPDF and pikepdf (run
+  locally) over the tagged volume given a page a part.
+- **Review** (two rounds). A blocker: a part's walk read a parent's array of kids again for each kid written directly,
+  once the cache let it go (81 reads for 40 sections under a cache of 64); the kids are now held on the path. Minors
+  fixed: an object the tree names again — an element, content, an annotation, what a `/Pg` names — read once; a
+  parent-tree array keyed by the number its entry names; a document changed between openings refused as such; the
+  write's last copier no longer keeps the index (CI's memory budget caught it). Mutation: 57 mutants, the survivors
+  killed by eight tests, two equivalent; the check of the candidates the parent tree names now comes after the
+  visited test, and `Release` lost a guard that only told an ill-behaved source apart.
+- **Left.** [#977]: `Drop` grows with parts × pages, each part listing every page of its document.
+
 ## 2026-12-15 — M06 slice 11, sixth pull request: a document given as several parts ([#926])
 
 - **Done.** Parts that name one document — the same instance, file path or stream factory — are one document given in
@@ -5511,6 +5541,7 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#921]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/921
 [#939]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/939
 [#944]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/944
+[#977]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/977
 [#951]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/951
 [#885]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/885
 [#929]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/929

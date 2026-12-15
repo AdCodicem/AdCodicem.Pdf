@@ -498,10 +498,10 @@ public partial class StructureMergeTests
     }
 
     [Fact]
-    public void Each_key_of_the_parent_tree_is_checked_for_cancellation_as_it_is_searched_and_as_it_is_rewritten()
+    public void Each_key_of_the_parent_tree_is_checked_for_cancellation_as_the_document_s_index_reads_it()
     {
-        // Each key is checked as the search for elements outside the tree visits it, and as the parent tree is rewritten.
-        (Checks(KeyedArray(400)) - Checks(KeyedArray(200))).Should().BeGreaterThanOrEqualTo(2 * 200);
+        // Each key is checked as the index reads it, once; the rewrite takes the keys the copy met alone, from the index.
+        (Checks(KeyedArray(400)) - Checks(KeyedArray(200))).Should().BeGreaterThanOrEqualTo(200);
 
         // Every key names one array of elements.
         static Func<PdfDocument> KeyedArray(int keys) => () => Open(
@@ -512,6 +512,99 @@ public partial class StructureMergeTests
             $"<< /Type /StructTreeRoot /K 6 0 R /ParentTree << /Nums [{string.Concat(Enumerable.Range(0, keys).Select(key => $"{key} 7 0 R "))}] >> >>",
             Paragraph0,
             "[6 0 R]");
+    }
+
+    [Fact]
+    public void Each_object_the_parent_tree_names_that_the_tree_does_not_reach_is_checked_for_cancellation()
+    {
+        // Each is checked as the index tells whether it is an element, and as the reader reads it: none is here, so none is
+        // walked.
+        (Checks(Named(400)) - Checks(Named(200))).Should().BeGreaterThanOrEqualTo(2 * 200);
+
+        static Func<PdfDocument> Named(int objects) => () => Open(
+        [
+            Catalog,
+            OnePage,
+            KeyedPage,
+            string.Empty,
+            $"<< /Type /StructTreeRoot /K 6 0 R /ParentTree << /Nums [0 [6 0 R {string.Concat(Enumerable.Range(7, objects).Select(i => $"{i} 0 R "))}]] >> >>",
+            Paragraph0,
+            .. Enumerable.Range(0, objects).Select(_ => "<< /Padding 0 >>"),
+        ]);
+    }
+
+    [Fact]
+    public void Each_kid_of_an_element_is_checked_for_cancellation()
+    {
+        // Each kid is checked as the index takes it, and as the reader reads it: none is an element here, so none is entered.
+        (Checks(Listing(400)) - Checks(Listing(200))).Should().BeGreaterThanOrEqualTo(2 * 200);
+
+        static Func<PdfDocument> Listing(int kids) => () => Open(
+        [
+            Catalog,
+            OnePage,
+            KeyedPage,
+            string.Empty,
+            "<< /Type /StructTreeRoot /K 6 0 R /ParentTree << /Nums [0 [6 0 R]] >> >>",
+            $"<< /Type /StructElem /S /P /P 5 0 R /Pg 3 0 R /K [0 {string.Concat(Enumerable.Range(7, kids).Select(i => $"{i} 0 R "))}] >>",
+            .. Enumerable.Range(0, kids).Select(_ => "<< /Padding 0 >>"),
+        ]);
+    }
+
+    [Fact]
+    public void Each_element_a_part_writes_is_checked_for_cancellation()
+    {
+        // One tree, its elements on the page copied or on the page left out: the index's walk is the same, and each element the
+        // part keeps is checked as it is made to live, and as each of the part's two walks leaves it — a kid, as each enters it.
+        const int Elements = 400;
+        (Checks(On(3)) - Checks(On(4))).Should().BeGreaterThanOrEqualTo(4 * Elements);
+
+        static Func<PdfDocument> On(int page) => () => Open(
+        [
+            Catalog,
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            $"<< /Type /StructTreeRoot /K [{string.Concat(Enumerable.Range(6, Elements).Select(i => $"{i} 0 R "))}] >>",
+            .. Enumerable.Range(0, Elements).Select(i => $"<< /Type /StructElem /S /P /P 5 0 R /Pg {page} 0 R /K {i} >>"),
+        ]);
+    }
+
+    [Fact]
+    public void Each_element_the_index_enters_is_checked_for_cancellation()
+    {
+        // Elements on a page the part leaves out, which it keeps none of: each is checked as the index takes it as a kid and as
+        // it enters it, besides the two checks the reader makes as it reads it.
+        (Checks(Elements(400)) - Checks(Elements(200))).Should().BeGreaterThanOrEqualTo(4 * 200);
+
+        static Func<PdfDocument> Elements(int elements) => () => Open(
+        [
+            Catalog,
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            $"<< /Type /StructTreeRoot /K [{string.Concat(Enumerable.Range(6, elements).Select(i => $"{i} 0 R "))}] >>",
+            .. Enumerable.Range(0, elements).Select(i => $"<< /Type /StructElem /S /P /P 5 0 R /Pg 4 0 R /K {i} >>"),
+        ]);
+    }
+
+    [Fact]
+    public void A_part_climbs_through_each_element_above_its_content_once()
+    {
+        // Content under a chain of a hundred elements: the first piece kept climbs the chain, each step checked; the others stop
+        // at the element that lives already, so that the checks follow the content and the chain, not their product.
+        (Checks(Under(400)) - Checks(Under(200))).Should().BeLessThan(4 * 200);
+
+        static Func<PdfDocument> Under(int items) => () => Open(
+        [
+            Catalog,
+            OnePage,
+            "<< /Type /Page /Parent 2 0 R >>",
+            string.Empty,
+            "<< /Type /StructTreeRoot /K 6 0 R >>",
+            .. Enumerable.Range(6, 100).Select(i => $"<< /Type /StructElem /S /Div /P {i - 1} 0 R /Pg 3 0 R /K {i + 1} 0 R >>"),
+            $"<< /Type /StructElem /S /P /P 105 0 R /Pg 3 0 R /K [{string.Join(' ', Enumerable.Range(0, items))}] >>",
+        ]);
     }
 
     [Fact]
@@ -553,6 +646,94 @@ public partial class StructureMergeTests
         static Func<PdfDocument> Classes(int classes) => () => Tagged(
             "en",
             $"/ClassMap << {string.Concat(Enumerable.Range(0, classes).Select(i => $"/C{i} << /O /Layout /Padding {i} >> "))}>>");
+    }
+
+    [Fact]
+    public void An_array_of_kids_written_directly_is_read_once_a_walk_however_often_the_cache_lets_go_of_it()
+    {
+        // A Document element whose kids, an array of its own, are forty sections written directly, each over seventy
+        // paragraphs: entering a section's paragraphs reads more objects than a cache of 64 holds, which lets go of the array.
+        // It is read once by the index's walk and once by each of the part's two, not once a section.
+        const int Sections = 40;
+        const int Paragraphs = 70;
+        var sections = new List<string>();
+        var objects = new List<string>();
+        var next = 7;
+
+        for (var section = 0; section < Sections; section++)
+        {
+            var kids = next;
+            sections.Add($"<< /S /Sect /K {kids} 0 R >>");
+            objects.Add($"[{string.Join(' ', Enumerable.Range(kids + 1, Paragraphs).Select(p => $"{p} 0 R"))}]");
+
+            for (var paragraph = 0; paragraph < Paragraphs; paragraph++)
+            {
+                objects.Add($"<< /Type /StructElem /S /P /P 5 0 R /Pg 3 0 R /K {(section * Paragraphs) + paragraph} >>");
+            }
+
+            next += Paragraphs + 1;
+        }
+
+        var bytes = Builder(
+        [
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 4 0 R /MarkInfo << /Marked true >> >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /StructTreeRoot /K 5 0 R >>",
+            "<< /Type /StructElem /S /Document /P 4 0 R /K 6 0 R >>",
+            $"[{string.Join(' ', sections)} ({new string('x', 200_000)})]",
+            .. objects,
+        ]).BuildClassic(rootNumber: 1);
+        var source = new CountingSource(bytes);
+        using var document = new PdfReader(PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }).Open(source, ownsSource: true);
+        source.Watched = bytes.AsSpan().IndexOf("\n6 0 obj"u8) + 100_000;
+
+        var (_, merged) = Merge(PdfStructurePolicy.Nest, new PageAssemblyWriter.Part(document, [0]));
+
+        using (merged)
+        {
+            Top(merged).GetArray(K).Should().HaveCount(Sections, "each section lives, its paragraphs on the page");
+            source.WatchedReads.Should().BeLessThan(5, "the array is read once a walk, not once for each section it holds");
+        }
+    }
+
+    [Theory]
+    [InlineData("element", "<< /Type /StructElem /S /Span /Pg 3 0 R /K 0 {0} >>", "/K [4 0 R]")]
+    [InlineData("content", "<< /Type /MCR /Pg 3 0 R /MCID 0 {0} >>", "/K [4 0 R]")]
+    [InlineData("annotation", "<< /Type /Annot /Subtype /Square /Rect [0 0 1 1] /P 3 0 R {0} >>", "/K [<< /Type /OBJR /Obj 4 0 R >>]")]
+    [InlineData("object a page entry names", "<< /Type /Thumb {0} >>", "/Pg 4 0 R /K 0")]
+    public void An_object_the_tree_names_again_is_read_once_however_often_the_cache_lets_go_of_it(string what, string watched, string kids)
+    {
+        // Two thousand elements each naming one 200 KB object — an element, content, an annotation, what is no page named as
+        // one —, under a reader's cache of 64 objects that lets go of it between two elements: it is read once by the index's
+        // walk, and once more where the copy writes it, not once an element.
+        const int Elements = 2_000;
+        var bodies = new List<string>
+        {
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 5 0 R /MarkInfo << /Marked true >> >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            string.Format(System.Globalization.CultureInfo.InvariantCulture, watched, $"/Padding ({new string('x', 200_000)})"),
+            $"<< /Type /StructTreeRoot /K [{string.Join(' ', Enumerable.Range(6, Elements).Select(e => $"{e} 0 R"))}] >>",
+        };
+
+        for (var e = 0; e < Elements; e++)
+        {
+            bodies.Add($"<< /Type /StructElem /S /P /P 5 0 R {kids} >>");
+        }
+
+        var bytes = Builder([.. bodies]).BuildClassic(rootNumber: 1);
+        var source = new CountingSource(bytes);
+        using var document = new PdfReader(PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }).Open(source, ownsSource: true);
+        source.Watched = bytes.AsSpan().IndexOf("\n4 0 obj"u8) + 100_000;
+
+        var (_, merged) = Merge(PdfStructurePolicy.Nest, new PageAssemblyWriter.Part(document, [0]));
+
+        using (merged)
+        {
+            Root(merged).GetRaw(K).Should().NotBeNull($"the elements naming the {what} are written");
+            source.WatchedReads.Should().BeLessThan(5, $"the {what} is read once by the walk, not once for each element that names it");
+        }
     }
 
     /// <summary>The checks for cancellation a copy of the first page of what <paramref name="open"/> gives makes.</summary>
