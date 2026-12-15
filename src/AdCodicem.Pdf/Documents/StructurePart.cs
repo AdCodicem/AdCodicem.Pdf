@@ -31,8 +31,8 @@ namespace AdCodicem.Pdf.Documents;
 /// <para>
 /// <b>Bounds.</b> The index's walk bounds the elements and their kids (<see cref="StructureIndex"/>). The elements written
 /// are read down paths of the tree that lives, an element written directly found again by its place among its parent's
-/// kids, so that what is held follows the depth of the tree and the elements kept; each step checks the operation's
-/// cancellation. An element that lives is read whole, its own kids' array with it where it writes them directly, which
+/// kids, read once a walk for all of them, so that what is held follows the depth of the tree and the widths along one
+/// path, and what is read the elements kept; each step checks the operation's cancellation. An element that lives is read whole, its own kids' array with it where it writes them directly, which
 /// lists every kid of its, however few a part keeps: what a part reads follows the elements it keeps and their size, never
 /// the kids' objects of an element.
 /// </para>
@@ -396,17 +396,20 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys, PdfObjectC
 
     /// <summary>
     /// Walks the elements that live under <paramref name="roots"/>, in order, each kid after its parent: a step as each is
-    /// entered, read, and one as it is left, its kids done. The path holds the elements read down to the one entered, as an
-    /// element written directly is read in its parent.
+    /// entered, read, and one as it is left, its kids done. The path holds the elements read down to the one entered, and
+    /// the kids of each, read once the first of them written directly is entered, as such an element is read in its parent:
+    /// an array of kids that is an object of its own is read once for all its kids, however many the reader's cache let go
+    /// of it in between.
     /// </summary>
     private IEnumerable<(int Node, PdfDictionary Element, bool Leaving)> Forest(List<int> roots)
     {
         var path = new List<Frame>();
+        PdfObject? tops = null;
 
         foreach (var root in roots)
         {
-            var element = ElementOf(root, _root);
-            path.Add(new Frame(root, element, _children.GetValueOrDefault(root), 0));
+            var element = ElementOf(root, _root, ref tops);
+            path.Add(new Frame(root, element, _children.GetValueOrDefault(root), 0, null));
             yield return (root, element, false);
 
             while (path.Count > 0)
@@ -416,10 +419,11 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys, PdfObjectC
 
                 if (frame.Children is { } children && frame.Next < children.Count)
                 {
-                    path[^1] = frame with { Next = frame.Next + 1 };
                     var child = children[frame.Next];
-                    var kid = ElementOf(child, frame.Element);
-                    path.Add(new Frame(child, kid, _children.GetValueOrDefault(child), 0));
+                    var kids = frame.Kids;
+                    var kid = ElementOf(child, frame.Element, ref kids);
+                    path[^1] = frame with { Next = frame.Next + 1, Kids = kids };
+                    path.Add(new Frame(child, kid, _children.GetValueOrDefault(child), 0, null));
                     yield return (child, kid, false);
                     continue;
                 }
@@ -432,20 +436,24 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys, PdfObjectC
 
     /// <summary>
     /// Reads element <paramref name="node"/>: by its number, or, written directly, as the kid of <paramref name="parent"/> it
-    /// is — the root for an element the root lists.
+    /// is — the root for an element the root lists —, in <paramref name="kids"/>, the parent's kids, read here the first time.
     /// </summary>
-    private PdfDictionary ElementOf(int node, PdfDictionary parent)
+    /// <exception cref="ArgumentException">The element is not where the index found it: the part's document changed.</exception>
+    private PdfDictionary ElementOf(int node, PdfDictionary parent, ref PdfObject? kids)
     {
         var id = _index.IdOf(node);
 
         if (id != default)
         {
-            return (PdfDictionary)_copier.Read(id);
+            return _copier.Read(id) as PdfDictionary ?? throw PageAssemblyWriter.Changed("a structure element is gone");
         }
 
-        // The walk took the kid there for an element written directly: the same file reads the same there.
-        var raw = parent.GetRaw(K);
-        return (PdfDictionary)((raw is PdfReference reference ? _copier.Read(reference.Id) : raw) is PdfArray array ? array[_index.AtOf(node)] : raw!);
+        // The walk took the kid there for an element written directly: the same file reads the same there, and an opening
+        // of another file is told.
+        kids ??= parent.GetRaw(K) is PdfReference reference ? _copier.Read(reference.Id) : parent.GetRaw(K);
+        var at = _index.AtOf(node);
+        var kid = kids is PdfArray array ? (uint)at < (uint)array.Count ? array[at] : null : kids;
+        return kid as PdfDictionary ?? throw PageAssemblyWriter.Changed("a structure element is gone");
     }
 
     /// <summary>Notes the type, classes and identifier an element that lives names.</summary>
@@ -1457,6 +1465,9 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys, PdfObjectC
         }
     }
 
-    /// <summary>An element on the path of <see cref="Forest"/>: read, with its kids that live and the next to enter.</summary>
-    private readonly record struct Frame(int Node, PdfDictionary Element, List<int>? Children, int Next);
+    /// <summary>
+    /// An element on the path of <see cref="Forest"/>: read, with its kids that live, the next to enter, and its kids as it
+    /// lists them, once one written directly was read there.
+    /// </summary>
+    private readonly record struct Frame(int Node, PdfDictionary Element, List<int>? Children, int Next, PdfObject? Kids);
 }

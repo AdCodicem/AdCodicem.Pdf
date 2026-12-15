@@ -555,6 +555,55 @@ public partial class StructureMergeTests
             $"/ClassMap << {string.Concat(Enumerable.Range(0, classes).Select(i => $"/C{i} << /O /Layout /Padding {i} >> "))}>>");
     }
 
+    [Fact]
+    public void An_array_of_kids_written_directly_is_read_once_a_walk_however_often_the_cache_lets_go_of_it()
+    {
+        // A Document element whose kids, an array of its own, are forty sections written directly, each over seventy
+        // paragraphs: entering a section's paragraphs reads more objects than a cache of 64 holds, which lets go of the array.
+        // It is read once by the index's walk and once by each of the part's two, not once a section.
+        const int Sections = 40;
+        const int Paragraphs = 70;
+        var sections = new List<string>();
+        var objects = new List<string>();
+        var next = 7;
+
+        for (var section = 0; section < Sections; section++)
+        {
+            var kids = next;
+            sections.Add($"<< /S /Sect /K {kids} 0 R >>");
+            objects.Add($"[{string.Join(' ', Enumerable.Range(kids + 1, Paragraphs).Select(p => $"{p} 0 R"))}]");
+
+            for (var paragraph = 0; paragraph < Paragraphs; paragraph++)
+            {
+                objects.Add($"<< /Type /StructElem /S /P /P 5 0 R /Pg 3 0 R /K {(section * Paragraphs) + paragraph} >>");
+            }
+
+            next += Paragraphs + 1;
+        }
+
+        var bytes = Builder(
+        [
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 4 0 R /MarkInfo << /Marked true >> >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /StructTreeRoot /K 5 0 R >>",
+            "<< /Type /StructElem /S /Document /P 4 0 R /K 6 0 R >>",
+            $"[{string.Join(' ', sections)} ({new string('x', 200_000)})]",
+            .. objects,
+        ]).BuildClassic(rootNumber: 1);
+        var source = new CountingSource(bytes);
+        using var document = new PdfReader(PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }).Open(source, ownsSource: true);
+        source.Watched = bytes.AsSpan().IndexOf("\n6 0 obj"u8) + 100_000;
+
+        var (_, merged) = Merge(PdfStructurePolicy.Nest, new PageAssemblyWriter.Part(document, [0]));
+
+        using (merged)
+        {
+            Top(merged).GetArray(K).Should().HaveCount(Sections, "each section lives, its paragraphs on the page");
+            source.WatchedReads.Should().BeLessThan(5, "the array is read once a walk, not once for each section it holds");
+        }
+    }
+
     /// <summary>The checks for cancellation a copy of the first page of what <paramref name="open"/> gives makes.</summary>
     private static long Checks(Func<PdfDocument> open)
     {

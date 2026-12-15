@@ -17,10 +17,11 @@ namespace AdCodicem.Pdf.Documents;
 /// own once, under the element that names it first; an array met again is told by its number, unread. A page, a node of a
 /// tree, the catalog or a root listed as a kid is no element. The stack is explicit, never recursion, and holds an indirect
 /// element by its number, read when it is entered, so that it follows the tree's depth and the widths along one path; each
-/// step, and each entry of the parent tree, checks the operation's cancellation. An element the parent tree names that the
-/// tree does not reach — as LiveCycle writes a widget's <c>Form</c> element — is walked after the tree, from its topmost
-/// ancestor the tree does not reach either, each element climbed through once. No page is read: where content lies is told
-/// by its page's number, which each part gives or leaves out.
+/// element entered, kid taken, entry of the parent tree and element it names checks the operation's cancellation. An
+/// element the parent tree names that the tree does not reach — as LiveCycle writes a widget's <c>Form</c> element — is
+/// walked after the tree, from its topmost ancestor the tree does not reach either, each element climbed through once. No
+/// page of the tree is read: where content lies is told by its page's number, which each part gives or leaves out; a
+/// <c>/Pg</c> naming another object is read to tell a page the tree no longer holds, which every part leaves out.
 /// </para>
 /// <para>
 /// <b>What it keeps.</b> Numbers and object numbers only, never an object read: a part whose document is opened again for
@@ -242,6 +243,8 @@ internal sealed class StructureIndex
 
             foreach (var candidate in _candidates)
             {
+                copier.Check();
+
                 if (!_visited.Contains(candidate) && IsElement(candidate) && Topmost(candidate, climbed, stale, chain) is var top && top != default)
                 {
                     Detach(top);
@@ -442,6 +445,7 @@ internal sealed class StructureIndex
 
             for (var at = 0; at < kids.Count; at++)
             {
+                copier.Check();
                 var kid = kids[at];
 
                 switch (Classify(kid, root, out var dictionary, out var own))

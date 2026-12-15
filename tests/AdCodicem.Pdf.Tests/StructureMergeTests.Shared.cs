@@ -242,4 +242,82 @@ public partial class StructureMergeTests
             }
         }
     }
+
+    [Fact]
+    public void A_document_tagged_or_untagged_only_after_its_analysis_is_written_by_each_of_its_parts()
+    {
+        // The caller's stream is to stay unchanged; one that gives a document untagged, then tagged, at any of its openings
+        // has its parts written still, the structure followed or not as each opening has it.
+        var tagged = Builder(TaggedBodies("/StructTreeRoot 5 0 R /MarkInfo << /Marked true >>")).BuildClassic(rootNumber: 1);
+        var untagged = Builder(TaggedBodies(string.Empty)).BuildClassic(rootNumber: 1);
+        var assembler = new PdfAssembler();
+        var calls = 0;
+        var limit = int.MaxValue;
+        Func<Stream> factory = () => new MemoryStream(++calls <= limit ? untagged : tagged);
+        PdfAssemblyPart[] parts =
+        [
+            PdfAssemblyPart.FromStream(factory, new PdfAssemblyPartOptions { Pages = [PdfPageRange.Of((PdfPageIndex)0)] }),
+            PdfAssemblyPart.FromStream(factory, new PdfAssemblyPartOptions { Pages = [PdfPageRange.Of((PdfPageIndex)1)] }),
+        ];
+
+        _ = assembler.Write(assembler.Analyze(parts), new MemoryStream());
+        var openings = calls;
+
+        for (limit = 0; limit <= openings; limit++)
+        {
+            calls = 0;
+            var act = () => assembler.Write(assembler.Analyze(parts), new MemoryStream());
+            act.Should().NotThrow($"the document is untagged at its first {limit} openings");
+        }
+
+        static string[] TaggedBodies(string tree) =>
+        [
+            $"<< /Type /Catalog /Pages 2 0 R {tree} >>",
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R /StructParents 0 >>",
+            "<< /Type /Page /Parent 2 0 R /StructParents 1 >>",
+            "<< /Type /StructTreeRoot /K 6 0 R /ParentTree 9 0 R /ParentTreeNextKey 2 >>",
+            "<< /Type /StructElem /S /Document /P 5 0 R /K [7 0 R 8 0 R] >>",
+            "<< /Type /StructElem /S /P /P 6 0 R /Pg 3 0 R /K 0 >>",
+            "<< /Type /StructElem /S /P /P 6 0 R /Pg 4 0 R /K 0 >>",
+            "<< /Nums [0 [7 0 R] 1 [8 0 R]] >>",
+        ];
+    }
+
+    [Fact]
+    public void An_element_another_opening_of_the_document_holds_no_more_refuses_the_write()
+    {
+        // A stream whose later openings give another document under the same numbers: the element the first part's walk found
+        // is no element there, which tells the document changed.
+        var first = Builder(Bodies("<< /Type /StructElem /S /P /P 6 0 R /Pg 4 0 R /K 0 >>")).BuildClassic(rootNumber: 1);
+        var changed = Builder(Bodies("42")).BuildClassic(rootNumber: 1);
+        var calls = 0;
+        var limit = int.MaxValue;
+        Func<Stream> factory = () => new MemoryStream(++calls <= limit ? first : changed);
+        var assembler = new PdfAssembler();
+        PdfAssemblyPart[] parts =
+        [
+            PdfAssemblyPart.FromStream(factory, new PdfAssemblyPartOptions { Pages = [PdfPageRange.Of((PdfPageIndex)0)] }),
+            PdfAssemblyPart.FromStream(factory, new PdfAssemblyPartOptions { Pages = [PdfPageRange.Of((PdfPageIndex)1)] }),
+        ];
+
+        _ = assembler.Write(assembler.Analyze(parts), new MemoryStream());
+        limit = calls - 1;
+        calls = 0;
+        var act = () => assembler.Write(assembler.Analyze(parts), new MemoryStream());
+
+        act.Should().Throw<ArgumentException>().WithMessage("A part changed since it was analyzed: a structure element is gone.*");
+
+        static string[] Bodies(string second) =>
+        [
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 5 0 R /MarkInfo << /Marked true >> >>",
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /StructTreeRoot /K 6 0 R >>",
+            "<< /Type /StructElem /S /Document /P 5 0 R /K [7 0 R 8 0 R] >>",
+            "<< /Type /StructElem /S /P /P 6 0 R /Pg 3 0 R /K 0 >>",
+            second,
+        ];
+    }
 }
