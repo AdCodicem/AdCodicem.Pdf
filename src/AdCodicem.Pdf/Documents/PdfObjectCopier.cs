@@ -16,9 +16,11 @@ namespace AdCodicem.Pdf.Documents;
 /// <b>What a copy never follows.</b> A reference to a page of the source resolves through the page map: to the page written
 /// in its place, or to nothing when the page is not copied, which <see cref="DroppedPageReferences"/> counts and the
 /// reference's owner reads as a reference to an object the file lacks. A reference to a node of the page tree or to the
-/// catalog resolves to nothing, and <c>/Parent</c> is left out of every object copied — a field's, a popup's —, though not
-/// of a dictionary written inside another, nor where the caller gives it (<see cref="Replace"/>): the structures it leads
-/// into belong to a document's catalog, whose merges give the links they keep.
+/// catalog resolves to nothing, and <c>/Parent</c> is left out of every object copied — a field's —, though not of a
+/// dictionary written inside another, nor where the caller gives it (<see cref="Replace"/>): the structures it leads into
+/// belong to a document's catalog, whose merges give the links they keep. A popup's is kept where it names an annotation the
+/// copy has given its number by then — its markup, listed by the page the popup lies on, or written before it —, so that it
+/// still opens over its markup; elsewhere it is left out.
 /// </para>
 /// <para>
 /// <b>What a caller decides.</b> A merge of the catalog reserves the number of an object it will write itself
@@ -59,6 +61,13 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     private static readonly PdfName Ocg = PdfName.Get("OCG");
     private static readonly PdfName Ocmd = PdfName.Get("OCMD");
     private static readonly PdfName AF = PdfName.Get("AF");
+    private static readonly PdfName Popup = PdfName.Get("Popup");
+    private static readonly PdfName Screen = PdfName.Get("Screen");
+    private static readonly PdfName Movie = PdfName.Get("Movie");
+    private static readonly PdfName Sound = PdfName.Get("Sound");
+    private static readonly PdfName RichMedia = PdfName.Get("RichMedia");
+    private static readonly PdfName ThreeD = PdfName.Get("3D");
+    private static readonly PdfName Rect = PdfName.Get("Rect");
 
     private readonly PdfDocument _document;
     private readonly PdfFileReader _reader;
@@ -167,6 +176,13 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
 
     /// <summary>Gets how many pages of the source that are not copied were referred to, each reference written as nothing.</summary>
     public int DroppedPageReferences => _droppedPages.Count;
+
+    /// <summary>
+    /// Gets how many multimedia annotations — <c>/Screen</c>, <c>/Movie</c>, <c>/Sound</c>, <c>/RichMedia</c>, <c>/3D</c> —
+    /// the copy wrote, each an object of its own, as ISO 32000 has a page list its annotations: what they play is carried with
+    /// them, as written (ADR 37).
+    /// </summary>
+    public int MediaAnnotations { get; private set; }
 
     /// <summary>
     /// Gets or sets where the source's destinations land in the document written: with one, a link going nowhere is left out
@@ -293,8 +309,8 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     /// Has the entry <paramref name="key"/> of dictionary <paramref name="source"/> of the source written as
     /// <paramref name="value"/> when the copy writes that dictionary, or left out when <paramref name="value"/> is null — its
     /// other entries copied as they are, in place, with no copy of the dictionary made. The value is a scalar or an array of
-    /// scalars, written as a value of the source is, its references mapped by the copier: one built with <see cref="Own"/>
-    /// names an object of the output. Not for a page, which <see cref="WritePage"/> writes, nor a stream. Called before the
+    /// scalars, written as it is: a reference in it names an object of the output, built with <see cref="Own"/>, for the
+    /// copier does not map it. Not for a page, which <see cref="WritePage"/> writes, nor a stream. Called before the
     /// copy writes that dictionary; a later call for the same key replaces the earlier, and the entries are forgotten once
     /// the dictionary is written.
     /// </summary>
@@ -705,6 +721,14 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
                 case PdfDictionary read:
                     var rewritten = item.Shared ? read : (PdfDictionary)Rewritten(read);
 
+                    // An annotation has a /Rect; a rich media instance or configuration of the same /Subtype has none.
+                    if (read.GetRaw(PdfName.Subtype) is PdfName subtype &&
+                        (subtype == Screen || subtype == Movie || subtype == Sound || subtype == RichMedia || subtype == ThreeD) &&
+                        read.ContainsKey(Rect))
+                    {
+                        MediaAnnotations++;
+                    }
+
                     if (!item.Shared && rewritten.GetRaw(AP) is { } appearances)
                     {
                         // An annotation's appearances are resources of a kind: shared, where the annotation is not.
@@ -733,8 +757,9 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
 
     /// <summary>
     /// Gives what <paramref name="dictionary"/> is written with in place of its own entries: those the caller replaces
-    /// (<see cref="Replace"/>), <paramref name="given"/>; no <c>/Parent</c> unless the caller gives it; and its keys into the
-    /// parent tree mapped or left out, unless the caller gives them.
+    /// (<see cref="Replace"/>), <paramref name="given"/>; no <c>/Parent</c> unless the caller gives it, or unless the dictionary
+    /// is a popup whose markup the copy has given its number; and its keys into the parent tree mapped or left out, unless the
+    /// caller gives them.
     /// </summary>
     private ReadOnlySpan<KeyValuePair<PdfName, PdfObject?>> Replaced(PdfDictionary dictionary, Dictionary<PdfName, PdfObject?>? given)
     {
@@ -742,9 +767,14 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
         {
             var count = 0;
 
-            if (dictionary.ContainsKey(PdfName.Parent))
+            if (dictionary.GetRaw(PdfName.Parent) is { } parent)
             {
-                _entries[count++] = new(PdfName.Parent, null);
+                // A popup opens over its markup: listed by the popup's page, the markup was given its number with it, and
+                // looking it up reads nothing.
+                _entries[count++] = new(
+                    PdfName.Parent,
+                    parent is PdfReference markup && dictionary.GetRaw(PdfName.Subtype) is PdfName subtype && subtype == Popup &&
+                    _targets.TryGetValue(markup.Id, out var written) ? Own(written) : null);
             }
 
             count = StructureKeys(dictionary, _entries, count, null);
