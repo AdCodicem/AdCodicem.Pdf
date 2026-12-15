@@ -602,6 +602,36 @@ public class PageEditTests
         FluentActions.Invoking(() => new PdfOperationReport([null!])).Should().Throw<ArgumentNullException>();
     }
 
+    [Fact]
+    public void The_report_carries_its_diagnostics_and_writes_them_as_json()
+    {
+        var report = new PdfOperationReport(
+            [
+                new PdfOperationEntry(PdfOperationCode.LinkRemoved, "one"),
+                new PdfOperationEntry(PdfOperationCode.LinkRemoved, "two \"é\"", (PdfPageIndex)3, new PdfObjectId(7, 1), 2),
+            ],
+            [
+                new PdfOperationDiagnostic(new PdfDiagnostic(PdfDiagnosticSeverity.Repair, PdfDiagnosticCode.StreamLengthInvalid, "short", 12), 1),
+                new PdfOperationDiagnostic(new PdfDiagnostic(PdfDiagnosticSeverity.Information, PdfDiagnosticCode.WriteVersionRaised, "raised")),
+                new PdfOperationDiagnostic(new PdfDiagnostic(PdfDiagnosticSeverity.Warning, PdfDiagnosticCode.StreamLengthInvalid, "w")),
+                new PdfOperationDiagnostic(new PdfDiagnostic(PdfDiagnosticSeverity.ConformanceLoss, PdfDiagnosticCode.StreamLengthInvalid, "c", 0)),
+            ]);
+
+        report.Diagnostics.Should().HaveCount(4);
+        report.ToJson().Should().Be(
+            """{"entries":[{"code":"assembly.link-removed","message":"one"},{"code":"assembly.link-removed","part":2,"pageIndex":3,"object":{"number":7,"generation":1},"message":"two \u0022\u00E9\u0022"}],"diagnostics":[{"severity":"repair","code":"stream.length-invalid","part":1,"position":12,"message":"short"},{"severity":"information","code":"write.version-raised","message":"raised"},{"severity":"warning","code":"stream.length-invalid","message":"w"},{"severity":"conformanceLoss","code":"stream.length-invalid","position":0,"message":"c"}]}""");
+        PdfOperationReport.Empty.ToJson().Should().Be("""{"entries":[],"diagnostics":[]}""");
+        new PdfOperationReport([], [new PdfOperationDiagnostic(default(PdfDiagnostic) with { Code = PdfDiagnosticCode.StreamLengthInvalid, Message = "m" })])
+            .IsEmpty.Should().BeFalse("a diagnostic is something to say");
+        PdfOperationReport.Empty.IsEmpty.Should().BeTrue();
+
+        var unknown = new PdfOperationReport([], [new PdfOperationDiagnostic(new PdfDiagnostic((PdfDiagnosticSeverity)9, PdfDiagnosticCode.StreamLengthInvalid, "m"))]);
+        unknown.Invoking(r => r.ToJson()).Should().Throw<ArgumentOutOfRangeException>();
+        PdfOperationReport.Empty.Invoking(r => r.WriteTo(null!)).Should().Throw<ArgumentNullException>();
+        FluentActions.Invoking(() => new PdfOperationReport([], null!)).Should().Throw<ArgumentNullException>();
+        FluentActions.Invoking(() => new PdfOperationReport([], [null!])).Should().Throw<ArgumentNullException>();
+    }
+
     // ---- Signed documents ----
 
     [Fact]

@@ -501,6 +501,42 @@ public class PdfAssemblerTests
     }
 
     [Fact]
+    public void The_report_carries_what_reading_a_part_raised_under_the_part_and_the_raised_version()
+    {
+        var damaged = Damaged();
+
+        using var output = new MemoryStream();
+        var plan = _assembler.Analyze([PdfAssemblyPart.FromStream(() => new MemoryStream(Bytes(1, 'a'))), PdfAssemblyPart.FromStream(() => new MemoryStream(damaged))]);
+        var report = _assembler.Write(plan, output);
+
+        report.Diagnostics.Should().Contain(d => d.Part == 1 && d.Diagnostic.Code == PdfDiagnosticCode.StreamLengthInvalid);
+        report.Diagnostics.Should().NotContain(d => d.Part == 0);
+        report.Diagnostics.Should().ContainSingle(d => d.Diagnostic.Code == PdfDiagnosticCode.WriteVersionRaised)
+            .Which.Part.Should().BeNull("the writer raised it, the message naming the part");
+        report.Diagnostics[^1].Diagnostic.Code.Should().Be(PdfDiagnosticCode.WriteVersionRaised, "the writer's follow the parts'");
+        report.IsEmpty.Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_document_given_as_parts_carries_only_what_the_write_raised_and_once()
+    {
+        // Offsets shifted by what comes before the header: opening the document repairs them, before any assembly.
+        using var document = new PdfReader().Open("junk\n"u8.ToArray().Concat(Damaged()).ToArray());
+        var opened = document.Diagnostics.Count;
+        opened.Should().BePositive();
+        using var output = new MemoryStream();
+        var plan = _assembler.Analyze([PdfAssemblyPart.FromDocument(document), PdfAssemblyPart.FromDocument(document)]);
+        var before = document.Diagnostics.Count;
+
+        var report = _assembler.Write(plan, output);
+
+        var raised = document.Diagnostics.Count - before;
+        raised.Should().BePositive("copying the stream repairs its length");
+        report.Diagnostics.Where(d => d.Part is not null).Should().HaveCount(raised).And.OnlyContain(d => d.Part == 0);
+        report.Diagnostics.Should().NotContain(d => document.Diagnostics.Take(opened).Contains(d.Diagnostic));
+    }
+
+    [Fact]
     public void The_options_become_the_policies_of_the_catalog_s_merges()
     {
         var assembler = new PdfAssembler(new PdfAssemblyOptions
@@ -646,6 +682,13 @@ public class PdfAssemblerTests
 
         return builder.BuildClassic(rootNumber: 1);
     }
+
+    private static byte[] Damaged() => new TestPdfBuilder()
+        .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /Version /2.0 >>")
+        .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>")
+        .WithObject(3, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>")
+        .WithObject(4, "<< /Length 99 >>\nstream\nq Q\nendstream")
+        .BuildClassic(rootNumber: 1);
 
     private static byte[] Encrypted() =>
         new TestPdfBuilder()

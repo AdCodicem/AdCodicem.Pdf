@@ -87,5 +87,9 @@ catalog left out, each page the file lacked written blank, each link, outline it
 not taken, each named destination renamed where two parts' collide, and the open action of a first page not taken; an
 entry about one part names it in `Part`, counted from 0. [Assembly report codes](../reference/assembly-report-codes.md)
 lists the codes. Each part's outline, named destinations and links come with its pages, and its
-catalog's structures merge under the policies above. A part that needs a later version raises the output's, reported
-as `write.version-raised` with the part named.
+catalog's structures merge under the policies above.
+
+`Diagnostics` adds what reading the parts raised during the write — a stream whose length its file got wrong, for one —,
+each under its `Part`, then the writer's own: a part that needs a later version raises the output's, under
+`write.version-raised`, its message naming the part. `ToJson` (or `WriteTo`, into a `Utf8JsonWriter`) gives the whole report in a
+stable JSON shape, for a log or another program.

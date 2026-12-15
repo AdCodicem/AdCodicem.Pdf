@@ -816,6 +816,12 @@ namespace AdCodicem.Pdf.Documents
             public override object? ConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object? value, System.Type destinationType) { }
         }
     }
+    public sealed record PdfOperationDiagnostic : System.IEquatable<AdCodicem.Pdf.Documents.PdfOperationDiagnostic>
+    {
+        public PdfOperationDiagnostic(AdCodicem.Pdf.Diagnostics.PdfDiagnostic Diagnostic, int? Part = default) { }
+        public AdCodicem.Pdf.Diagnostics.PdfDiagnostic Diagnostic { get; init; }
+        public int? Part { get; init; }
+    }
     public sealed record PdfOperationEntry : System.IEquatable<AdCodicem.Pdf.Documents.PdfOperationEntry>
     {
         public PdfOperationEntry(AdCodicem.Pdf.Documents.PdfOperationCode Code, string Message, AdCodicem.Pdf.Documents.PdfPageIndex? PageIndex = default, AdCodicem.Pdf.Objects.PdfObjectId? ObjectId = default, int? Part = default) { }
@@ -829,10 +835,14 @@ namespace AdCodicem.Pdf.Documents
     {
         public static readonly AdCodicem.Pdf.Documents.PdfOperationReport Empty;
         public PdfOperationReport(System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Documents.PdfOperationEntry> entries) { }
+        public PdfOperationReport(System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Documents.PdfOperationEntry> entries, System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Documents.PdfOperationDiagnostic> diagnostics) { }
+        public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Documents.PdfOperationDiagnostic> Diagnostics { get; }
         public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Documents.PdfOperationEntry> Entries { get; }
         public bool IsEmpty { get; }
         public bool Contains(AdCodicem.Pdf.Documents.PdfOperationCode code) { }
         public int Count(AdCodicem.Pdf.Documents.PdfOperationCode code) { }
+        public string ToJson() { }
+        public void WriteTo(System.Text.Json.Utf8JsonWriter writer) { }
     }
     public enum PdfOutlinePlacement
     {
@@ -2222,6 +2232,13 @@ namespace AdCodicem.Pdf.Validation
 // AdCodicem.Pdf.Documents.PdfFileRange.ToString() : System.String
 // AdCodicem.Pdf.Documents.PdfFileRange.op_Equality(AdCodicem.Pdf.Documents.PdfFileRange left, AdCodicem.Pdf.Documents.PdfFileRange right) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfFileRange.op_Inequality(AdCodicem.Pdf.Documents.PdfFileRange left, AdCodicem.Pdf.Documents.PdfFileRange right) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfOperationDiagnostic.Deconstruct(out AdCodicem.Pdf.Diagnostics.PdfDiagnostic Diagnostic, out System.Nullable<System.Int32> Part) : System.Void
+// AdCodicem.Pdf.Documents.PdfOperationDiagnostic.Equals(AdCodicem.Pdf.Documents.PdfOperationDiagnostic other) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfOperationDiagnostic.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfOperationDiagnostic.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Documents.PdfOperationDiagnostic.ToString() : System.String
+// AdCodicem.Pdf.Documents.PdfOperationDiagnostic.op_Equality(AdCodicem.Pdf.Documents.PdfOperationDiagnostic left, AdCodicem.Pdf.Documents.PdfOperationDiagnostic right) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfOperationDiagnostic.op_Inequality(AdCodicem.Pdf.Documents.PdfOperationDiagnostic left, AdCodicem.Pdf.Documents.PdfOperationDiagnostic right) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfOperationEntry.Deconstruct(out AdCodicem.Pdf.Documents.PdfOperationCode Code, out System.String Message, out System.Nullable<AdCodicem.Pdf.Documents.PdfPageIndex> PageIndex, out System.Nullable<AdCodicem.Pdf.Objects.PdfObjectId> ObjectId, out System.Nullable<System.Int32> Part) : System.Void
 // AdCodicem.Pdf.Documents.PdfOperationEntry.Equals(AdCodicem.Pdf.Documents.PdfOperationEntry other) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfOperationEntry.Equals(System.Object obj) : System.Boolean

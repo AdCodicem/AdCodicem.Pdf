@@ -7,6 +7,21 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-15 — M06 slice 11, third pull request: the report's diagnostics and JSON ([#890])
+
+- **Done.** `PdfOperationReport` carries `Diagnostics` (`PdfOperationDiagnostic`: a `PdfDiagnostic` and the part whose
+  reading raised it), as M06's assembly API asks: "a reader diagnostic raised while a part is read is carried into the
+  report under that part". `PdfAssembler.Write` takes each document's diagnostics from where they stood when it took the
+  part (none for a part it opens), a document given as several parts once, under the first; then the writer's — the
+  version raised, which the report lost until now. `IsEmpty` now means no entry and no diagnostic.
+- **JSON**: `WriteTo(Utf8JsonWriter)` and `ToJson()` write `{ entries, diagnostics }` in the order met, the tool's
+  entry shape, severities in camel case; no dependency, `System.Text.Json`'s writer being the runtime's.
+- **Audit for one part open at a time**: Structure, Names, labels and ten more merges hold only values across phases;
+  `AcroFormMerge` (the `/AcroForm` dictionary), `AttachmentsMerge` (the tree's values), `DestinationsMerge` with its
+  `DestinationMap` (values, reader and page list), `PartSignaturePolicy` (keyed by document) and the writer (the first
+  part's reader as monitor, sources built once) do not. That change, and `WriteAsync` which reshapes the same loop, are
+  the next pull request.
+
 ## 2026-12-14 — M06 slice 11, second pull request: the assembly's options ([#890], [#962])
 
 - **Done.** The policies slices 4 to 10 left internal become `PdfAssemblyOptions`' and `PdfAssemblyPartOptions`'

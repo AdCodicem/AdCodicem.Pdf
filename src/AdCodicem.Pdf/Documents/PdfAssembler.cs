@@ -109,7 +109,10 @@ public sealed class PdfAssembler : IPdfAssembler
     /// <returns>
     /// What the assembly changed beyond what was asked of it: each reference to a page not taken written as nothing, each key of
     /// a part's catalog left out, each page the file lacked written blank, each link, outline item or named destination that
-    /// led to a page not taken, each named destination renamed; an entry about one part names it.
+    /// led to a page not taken, each named destination renamed; an entry about one part names it. Then each diagnostic the
+    /// reading of a part raised during the write, under that part where there are several — a document given as a part is
+    /// read from where its diagnostics stood, and one given as several parts carries its own under the first —, and the
+    /// writer's, the version written raised for one.
     /// </returns>
     /// <remarks>
     /// The pages follow one another in the plan's order, under a balanced page tree; the document information dictionary is the
@@ -145,6 +148,9 @@ public sealed class PdfAssembler : IPdfAssembler
         var parts = new PageAssemblyWriter.Part[own.Parts.Count];
         var opened = new List<Opened>(parts.Length);
 
+        // Each document's diagnostics from where they stood when the write took it: a document given as several parts is read once.
+        var read = new List<(PdfDocument Document, int From, int Part)>(parts.Length);
+
         try
         {
             for (var p = 0; p < parts.Length; p++)
@@ -165,11 +171,17 @@ public sealed class PdfAssembler : IPdfAssembler
 
                 var options = expected.Part.Options;
                 parts[p] = new PageAssemblyWriter.Part(document, own.Pages[p], options.Title, Placement(options));
+
+                if (!read.Exists(taken => ReferenceEquals(taken.Document, document)))
+                {
+                    read.Add((document, part.From, p));
+                }
             }
 
             try
             {
-                return PageAssemblyWriter.Write(parts, output, Options.SaveOptions, new OperationMonitor(progress, cancellationToken), Settings(own)).Report;
+                var result = PageAssemblyWriter.Write(parts, output, Options.SaveOptions, new OperationMonitor(progress, cancellationToken), Settings(own));
+                return Report(result, read, parts.Length > 1);
             }
             catch (ArgumentException exception) when (exception.ParamName == "indexes")
             {
@@ -182,6 +194,32 @@ public sealed class PdfAssembler : IPdfAssembler
         {
             Dispose(opened, 0);
         }
+    }
+
+    /// <summary>
+    /// Gives the writer's report with the diagnostics the reading of each part raised during the write, under the part — none
+    /// where there is one part —, then the writer's own.
+    /// </summary>
+    private static PdfOperationReport Report(PdfSaveResult result, List<(PdfDocument Document, int From, int Part)> read, bool several)
+    {
+        var diagnostics = new List<PdfOperationDiagnostic>();
+
+        foreach (var (document, from, part) in read)
+        {
+            var raised = document.Diagnostics;
+
+            for (var i = from; i < raised.Count; i++)
+            {
+                diagnostics.Add(new PdfOperationDiagnostic(raised[i], several ? part : null));
+            }
+        }
+
+        foreach (var diagnostic in result.Diagnostics)
+        {
+            diagnostics.Add(new PdfOperationDiagnostic(diagnostic));
+        }
+
+        return new PdfOperationReport(result.Report.Entries, diagnostics);
     }
 
     /// <summary>Gives where a part's outline goes: one with no title to nest under keeps its outline at the top level.</summary>
@@ -320,14 +358,14 @@ public sealed class PdfAssembler : IPdfAssembler
         switch (part.Source)
         {
             case PdfAssemblyPartSource.File:
-                return new Opened(new PdfReader(Options.ReaderOptions).Open(part.Path!, null, cancellationToken), null, true);
+                return new Opened(new PdfReader(Options.ReaderOptions).Open(part.Path!, null, cancellationToken), null, true, 0);
 
             case PdfAssemblyPartSource.Stream:
                 var stream = part.OpenStream!() ?? throw new InvalidOperationException("A part's stream factory gave no stream.");
 
                 try
                 {
-                    return new Opened(new PdfReader(Options.ReaderOptions).Open(stream, null, cancellationToken), stream, true);
+                    return new Opened(new PdfReader(Options.ReaderOptions).Open(stream, null, cancellationToken), stream, true, 0);
                 }
                 catch
                 {
@@ -336,7 +374,8 @@ public sealed class PdfAssembler : IPdfAssembler
                 }
 
             default:
-                return new Opened(PdfDocument.Of(part.Document!, "parts"), null, false);
+                var document = PdfDocument.Of(part.Document!, "parts");
+                return new Opened(document, null, false, document.Diagnostics.Count);
         }
     }
 
@@ -348,8 +387,11 @@ public sealed class PdfAssembler : IPdfAssembler
 
     private static string Text(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
 
-    /// <summary>A part's document, with what the assembler opened for it, which it disposes: the document, then its stream.</summary>
-    private readonly record struct Opened(PdfDocument Document, Stream? Stream, bool Owned) : IDisposable
+    /// <summary>
+    /// A part's document, with what the assembler opened for it, which it disposes — the document, then its stream —, and where
+    /// its diagnostics stood when the assembler took it: at none for a document it opened, since opening is reading the part.
+    /// </summary>
+    private readonly record struct Opened(PdfDocument Document, Stream? Stream, bool Owned, int From) : IDisposable
     {
         public void Dispose()
         {

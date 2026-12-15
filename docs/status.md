@@ -162,9 +162,11 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     `CertifiedParts`, `PageMode` (`UseOutlines` by default), `PageLayout` and `ViewerPreferences` (`DisplayDocTitle` by
     default); `PdfAssemblyPartOptions` a part's `Title` (its bookmark, its `Part` element's `/T`, its layer group),
     `Outline` (`PdfOutlinePlacement`, now public), `LabelPrefix` and `FieldGroupName`. A part's `/Version` is no longer
-    reported dropped ([#962]). Still to come: one part open at a time while writing (every part is open for the whole
-    write yet), per-part reader diagnostics, `WriteAsync`, the report's JSON, the per-document read caches ([#926],
-    [#944]), `AssemblyBenchmarks` and the memory test.
+    reported dropped ([#962]). Its third carries into the report the diagnostics reading each part raised during the write,
+    under the part, and the writer's (`PdfOperationReport.Diagnostics`, `PdfOperationDiagnostic`), and gives the report as
+    JSON (`WriteTo`, `ToJson`). Still to come: one part open at a time while writing (every part is open for the whole
+    write yet; four merges, the signature policy and the writer keep a part's objects across phases), `WriteAsync`, the
+    per-document read caches ([#926], [#944]), `AssemblyBenchmarks` and the memory test.
   - **Slice 12, the command-line tool** ([#891]), done. `AdCodicem.Pdf.Tool` installs `adpdf` with its six verbs:
     `info`, `validate`, `repair` ([#894]), `pages` ([#909]), `merge` ([#947]) and `attachments` ([#954]), each with
     `--json` against a published schema and the one exit-code table, 7 added for an output not written. Its own argument
