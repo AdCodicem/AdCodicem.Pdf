@@ -479,9 +479,10 @@ internal static class PageAssemblyWriter
 
     /// <summary>
     /// Copies each part's pages, a part taken at a time, then writes the page tree, the catalog and the trailer. The data of
-    /// the streams met is written at fixed points — after the merges prepared a part, after each page, after the part's
-    /// catalog —, the same in a synchronous write and an asynchronous one, so that both write the same bytes; asynchronous,
-    /// the buffer is given to the stream there.
+    /// the streams met is written at fixed points — after the merges prepared a part, after each page, at each step the
+    /// merges take as they collect and complete the part's catalog (<see cref="CatalogAssembly.Collect"/>) —, the same in a
+    /// synchronous write and an asynchronous one, so that both write the same bytes; asynchronous, the buffer is given to
+    /// the stream there, and between the page tree's nodes and the merges' writing of the output's catalog.
     /// </summary>
     private static async ValueTask<PdfSaveResult> Copy(
         IReadOnlyList<Part> parts,

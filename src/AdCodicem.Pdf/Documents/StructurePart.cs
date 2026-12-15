@@ -1461,7 +1461,7 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
     /// <returns>A step after each entry, whose array of elements may be written.</returns>
     private IEnumerable<bool> WriteParentTree()
     {
-        // The entries are taken first, as the tree gives them, then written one a step.
+        // The entries the copy met are taken first, as the tree gives them, then written one a step.
         var read = new List<NumberTree.Entry>();
         var visitor = new ParentTreeVisitor(this, read);
         NumberTree.Read(_root.GetRaw(ParentTree), ref visitor);
@@ -1838,7 +1838,13 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
         {
             // Each entry checks cancellation: the tree holds every page's of the document, not the part's alone.
             part._copier.Check();
-            entries.Add(new NumberTree.Entry(key, value));
+
+            // Only the entries whose keys the copy met: no key is taken while they are written.
+            if (part._keys.ContainsKey(key))
+            {
+                entries.Add(new NumberTree.Entry(key, value));
+            }
+
             return true;
         }
     }
