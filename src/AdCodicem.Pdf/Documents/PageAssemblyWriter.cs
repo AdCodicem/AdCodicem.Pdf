@@ -439,12 +439,8 @@ internal static class PageAssemblyWriter
 
                 for (var i = 0; i < given.Length; i++)
                 {
-                    // Each part's pages were counted against its own opening of the document: the first's may count fewer.
-                    if (given[i] >= list.Count)
-                    {
-                        throw Changed("a part of its document names a page the first part's opening lacks");
-                    }
-
+                    // DestinationsMerge, which every assembly runs, refused a part naming a page the first part's opening
+                    // lacks before any copy.
                     if (list[given[i]].Id is { Number: > 0 } id)
                     {
                         _ = pages.TryAdd(id, tree.Page(first + i));
