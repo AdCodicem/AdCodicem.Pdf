@@ -58,8 +58,9 @@ public sealed class PdfAssemblyPart
     /// <summary>Gives a part that reads the streams <paramref name="openStream"/> gives.</summary>
     /// <remarks>
     /// A stream other than a <see cref="MemoryStream"/> that exposes its buffer is read into memory, as a document opened from a
-    /// stream is, and held while the part is read: for the whole of a write. To keep a large part out of memory, give its
-    /// file (<see cref="FromFile"/>).
+    /// stream is, and held while the part is read: once for the analysis, then twice in a write — for its catalog, then its
+    /// pages —, one such part at a time. Each read calls <paramref name="openStream"/> again. To keep a large part out of
+    /// memory, give its file (<see cref="FromFile"/>).
     /// </remarks>
     /// <param name="openStream">Gives a readable, seekable stream of the part's file each time it is called.</param>
     /// <param name="options">What is taken of it; every page, in order, when null.</param>

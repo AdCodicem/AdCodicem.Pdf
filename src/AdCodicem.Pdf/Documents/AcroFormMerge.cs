@@ -121,7 +121,10 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
 
         var reader = document.Reader;
         var cuts = reader.WalkCuts;
-        analyzed.Form = form;
+        // A part opened again for its copy reads its form again then: this one leads into a document closed.
+        analyzed.Form = part.Reopened ? null : form;
+        analyzed.HasForm = true;
+        analyzed.NeedsAppearances = form.GetRaw(NeedAppearances).AsBoolean() == true;
         analyzed.Dynamic = part.Catalog.GetRaw(NeedsRendering).AsBoolean() == true;
         var pages = new Dictionary<PdfObjectId, int>();
         var tree = FormFieldTree.Of(document, pages)!;
@@ -195,11 +198,14 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
     {
         var analyzed = _parts[part.Source.Index];
 
-        if (analyzed.Form is not { } form)
+        if (!analyzed.HasForm)
         {
             return;
         }
 
+        var form = analyzed.Form
+            ?? part.Source.Catalog.GetRaw(AcroForm).AsDictionary()
+            ?? throw PageAssemblyWriter.Changed("its interactive form is gone");
         var reported = part.Source.Reported;
 
         if (form.ContainsKey(Xfa))
@@ -314,7 +320,7 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
             if (part.Gives)
             {
                 given++;
-                asked += part.Form!.GetRaw(NeedAppearances).AsBoolean() == true ? 1 : 0;
+                asked += part.NeedsAppearances ? 1 : 0;
             }
         }
 
@@ -329,7 +335,7 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
             {
                 foreach (var part in _parts)
                 {
-                    if (part.Gives && part.Form!.GetRaw(NeedAppearances).AsBoolean() == true)
+                    if (part.Gives && part.NeedsAppearances)
                     {
                         output.Report(
                             PdfOperationCode.NeedAppearancesSet,
@@ -1344,7 +1350,14 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
 
         public int? Reported { get; } = reported;
 
+        /// <summary>Gets or sets the part's form, as analyzed: null where the part has none, or is opened again for its copy.</summary>
         public PdfDictionary? Form { get; set; }
+
+        /// <summary>Gets or sets a value indicating whether the part's catalog holds a form, a dictionary.</summary>
+        public bool HasForm { get; set; }
+
+        /// <summary>Gets or sets a value indicating whether the part's form asks viewers to regenerate its appearances.</summary>
+        public bool NeedsAppearances { get; set; }
 
         public FormFieldTree? Tree { get; set; }
 

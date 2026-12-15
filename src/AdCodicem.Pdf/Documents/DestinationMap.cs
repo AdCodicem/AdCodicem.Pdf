@@ -61,8 +61,8 @@ internal sealed class DestinationMap : ICopyRewriter
     /// </summary>
     private const int MaxOperands = 5;
 
-    private readonly PdfFileReader _reader;
-    private readonly PageList _list;
+    private PdfFileReader _reader;
+    private PageList _list;
     private readonly IReadOnlyDictionary<PdfObjectId, PdfObjectId> _pages;
     private readonly Dictionary<PdfObjectId, int> _indexes = [];
     private readonly Dictionary<string, Named> _names = new(StringComparer.Ordinal);
@@ -154,6 +154,21 @@ internal sealed class DestinationMap : ICopyRewriter
     }
 
     /// <summary>
+    /// Reads the part, from now on, through another instance of its document, opened again for its copy: the chains met lead
+    /// into the one analyzed, now closed, and are forgotten, and so are the landings met: one can hold an operand read there.
+    /// </summary>
+    /// <param name="reader">The reader of the document opened again.</param>
+    /// <param name="list">Its pages, as it lists them: the same objects, the file unchanged since its analysis.</param>
+    public void Rebind(PdfFileReader reader, PageList list)
+    {
+        _reader = reader;
+        _list = list;
+        Chain = new();
+        _resolved.Clear();
+        _actions.Clear();
+    }
+
+    /// <summary>
     /// Makes this map one of the rewrites of <paramref name="copier"/>, the copier of its part, which writes once what a
     /// destination the source holds as an object of its own is rewritten as.
     /// </summary>
@@ -165,7 +180,7 @@ internal sealed class DestinationMap : ICopyRewriter
     }
 
     /// <summary>Gets the chains of references the copy of the part met, which every memo of the part's looks up through.</summary>
-    public ReferenceChain Chain { get; } = new();
+    public ReferenceChain Chain { get; private set; } = new();
 
     /// <summary>
     /// Recalls what <paramref name="memo"/>, a memo of the part's, holds for what <paramref name="reference"/> reaches, as

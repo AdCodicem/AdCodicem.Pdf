@@ -42,7 +42,8 @@ public class PdfAssemblerTests
             using var merged = Write(plan);
 
             Marks(merged).Should().Equal("a0", "a1", "a2", "b1", "c2", "c3", "c0");
-            streams.Should().HaveCount(2).And.OnlyContain(s => s.Disposed, "the write closes what it opened");
+            streams.Should().HaveCount(3, "the write opens a part again for the merges' analysis, then for its copy")
+                .And.OnlyContain(s => s.Disposed, "the write closes what it opened");
             open.Pages.Count.Should().Be(4, "a document the caller gave is read, and left open");
             File.Delete(path);
             File.Exists(path).Should().BeFalse("the file the part read was closed");
@@ -57,11 +58,9 @@ public class PdfAssemblerTests
     public void A_certified_part_is_written_only_where_the_save_options_allow_voiding_its_certification()
     {
         var certified = PdfAssemblyPart.FromFile(Corpus.PathOf("documents/signed/pyhanko-contract-certified-p2-annotated.pdf"));
-        var refusing = _assembler.Analyze([certified]);
         var output = new MemoryStream();
 
-        FluentActions.Invoking(() => _assembler.Write(refusing, output)).Should().Throw<PdfSignatureInvalidationException>();
-        output.Length.Should().Be(0, "nothing is written");
+        FluentActions.Invoking(() => _assembler.Analyze([certified])).Should().Throw<PdfSignatureInvalidationException>("the plan refuses it, before a byte is written");
 
         var insisting = new PdfAssembler(new PdfAssemblyOptions { SaveOptions = new PdfSaveOptions { AllowInvalidatingSignatures = true } });
         var report = insisting.Write(insisting.Analyze([certified]), output);
@@ -410,16 +409,99 @@ public class PdfAssemblerTests
         var calls = 0;
         var plan = _assembler.Analyze(
         [
-            PdfAssemblyPart.FromStream(() => ++calls == 1 ? new MemoryStream(Bytes(1, 'a')) : new FailingStream(Bytes(1, 'a'))),
-            PdfAssemblyPart.FromStream(() => Track(streams, Bytes(1, 'b'))),
+            PdfAssemblyPart.FromStream(() => Track(streams, Bytes(1, 'a'))),
+            PdfAssemblyPart.FromStream(() => ++calls == 1 ? new MemoryStream(Bytes(1, 'b')) : new FailingStream(Bytes(1, 'b'))),
         ]);
         streams.Clear();
 
         var act = () => _assembler.Write(plan, new MemoryStream());
 
         act.Should().Throw<IOException>();
-        streams.Should().ContainSingle().Which.Disposed.Should().BeTrue("a part closed after one that failed to");
+        streams.Should().ContainSingle("the first part is closed before the second opens").Which.Disposed.Should().BeTrue();
     }
+
+    [Theory]
+    [InlineData("/Dests << /x [3 0 R /Fit] >>")]
+    [InlineData("/AcroForm << /Fields [] >>")]
+    public void A_part_that_lost_what_its_analysis_read_before_its_copy_is_refused(string entry)
+    {
+        var calls = 0;
+        var plan = _assembler.Analyze(
+        [
+            PdfAssemblyPart.FromStream(() => new MemoryStream(Bytes(1, 'a'))),
+            PdfAssemblyPart.FromStream(() => new MemoryStream(++calls < 3 ? With(entry) : With(string.Empty))),
+        ]);
+
+        var act = () => _assembler.Write(plan, new MemoryStream());
+
+        act.Should().Throw<ArgumentException>().WithParameterName("plan").WithMessage("A part changed since it was analyzed*");
+    }
+
+    [Fact]
+    public void A_part_opened_again_writes_a_destination_whose_operand_is_an_object_of_its_own()
+    {
+        var bytes = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /Outlines 5 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>")
+            .Stream(4, string.Empty, "a0")
+            .WithObject(5, "<< /Type /Outlines /First 6 0 R /Last 6 0 R /Count 1 >>")
+            .WithObject(6, "<< /Title (One) /Parent 5 0 R /Dest 8 0 R >>")
+            .WithObject(7, "5")
+            .WithObject(8, "[0 /XYZ 7 0 R null null]")
+            .BuildClassic(rootNumber: 1);
+        var plan = _assembler.Analyze([PdfAssemblyPart.FromStream(() => new MemoryStream(bytes))]);
+
+        using var merged = Write(plan);
+
+        merged.Pages.Count.Should().Be(1);
+        merged.Catalog!.GetDictionary(PdfName.Get("Outlines")).Should().NotBeNull();
+    }
+
+    [Fact]
+    public void A_part_opened_again_with_other_pages_is_refused_and_closed()
+    {
+        var streams = new List<TrackingStream>();
+        var calls = 0;
+        var other = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R 3 0 R] /Count 2 /MediaBox [0 0 10 10] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R >>")
+            .BuildClassic(rootNumber: 1);
+        var plan = _assembler.Analyze([PdfAssemblyPart.FromStream(() => Track(streams, ++calls == 1 ? Bytes(2, 'a') : other))]);
+
+        var act = () => _assembler.Write(plan, new MemoryStream());
+
+        act.Should().Throw<ArgumentException>().WithParameterName("plan");
+        streams.Should().HaveCount(2).And.OnlyContain(stream => stream.Disposed);
+    }
+
+    [Fact]
+    public void A_part_encrypted_since_its_analysis_is_refused_and_closed()
+    {
+        var streams = new List<TrackingStream>();
+        var calls = 0;
+        var encrypted = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [4 0 R] /Count 1 /MediaBox [0 0 10 10] >>")
+            .WithObject(3, "<< /Filter /Standard /V 1 /R 2 /O <00> /U <00> /P -4 >>")
+            .WithObject(4, "<< /Type /Page /Parent 2 0 R >>")
+            .BuildClassic(rootNumber: 1, trailerEntries: "/Encrypt 3 0 R /ID [<01> <01>]");
+        var plan = _assembler.Analyze([PdfAssemblyPart.FromStream(() => Track(streams, ++calls == 1 ? Bytes(1, 'a') : encrypted))]);
+
+        var act = () => _assembler.Write(plan, new MemoryStream());
+
+        act.Should().Throw<PdfEncryptedException>();
+        streams.Should().HaveCount(2).And.OnlyContain(stream => stream.Disposed);
+    }
+
+    /// <summary>A one-page document whose catalog holds <paramref name="entry"/>.</summary>
+    private static byte[] With(string entry) => new TestPdfBuilder()
+        .WithObject(1, $"<< /Type /Catalog /Pages 2 0 R {entry} >>")
+        .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>")
+        .WithObject(3, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>")
+        .Stream(4, string.Empty, "b0")
+        .BuildClassic(rootNumber: 1);
 
     [Fact]
     public void A_write_whose_output_does_not_write_is_refused()
@@ -498,6 +580,46 @@ public class PdfAssemblerTests
 
         Encoding.ASCII.GetString(output.ToArray(), 0, 8).Should().Be("%PDF-2.0");
         report.Entries.Should().NotContain(e => e.Code == PdfOperationCode.CatalogEntryDropped);
+    }
+
+    [Fact]
+    public void The_report_carries_what_reading_a_part_raised_under_the_part_and_the_raised_version()
+    {
+        var damaged = Damaged();
+
+        using var output = new MemoryStream();
+        var plan = _assembler.Analyze([PdfAssemblyPart.FromStream(() => new MemoryStream(Bytes(1, 'a'))), PdfAssemblyPart.FromStream(() => new MemoryStream(damaged))]);
+        var report = _assembler.Write(plan, output);
+
+        report.Diagnostics.Should().Contain(d => d.Part == 1 && d.Diagnostic.Code == PdfDiagnosticCode.StreamLengthInvalid);
+        report.Diagnostics.Should().NotContain(d => d.Part == 0);
+        report.Diagnostics.Should().ContainSingle(d => d.Diagnostic.Code == PdfDiagnosticCode.WriteVersionRaised)
+            .Which.Part.Should().BeNull("the writer raised it, the message naming the part");
+        report.Diagnostics[^1].Diagnostic.Code.Should().Be(PdfDiagnosticCode.WriteVersionRaised, "the writer's follow the parts'");
+        report.IsEmpty.Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_document_given_as_parts_carries_only_what_the_write_raised_and_once()
+    {
+        // Offsets shifted by what comes before the header: opening the document repairs them, before any assembly.
+        using var document = new PdfReader().Open("junk\n"u8.ToArray().Concat(Damaged()).ToArray());
+        var opened = document.Diagnostics.Count;
+        opened.Should().BePositive();
+        using var output = new MemoryStream();
+        var plan = _assembler.Analyze([PdfAssemblyPart.FromDocument(document), PdfAssemblyPart.FromDocument(document)]);
+        var before = document.Diagnostics.Count;
+
+        var report = _assembler.Write(plan, output);
+
+        var raised = document.Diagnostics.Count - before;
+        raised.Should().BePositive("copying the stream repairs its length");
+        report.Diagnostics.Where(d => d.Part is not null).Should().HaveCount(raised).And.OnlyContain(d => d.Part == 0);
+
+        using var alone = new PdfReader().Open(Damaged());
+        var single = _assembler.Write(_assembler.Analyze([PdfAssemblyPart.FromDocument(alone)]), new MemoryStream());
+        single.Diagnostics.Should().Contain(d => d.Part == 0 && d.Diagnostic.Code == PdfDiagnosticCode.StreamLengthInvalid, "a single part is part 0");
+        report.Diagnostics.Should().NotContain(d => document.Diagnostics.Take(opened).Contains(d.Diagnostic));
     }
 
     [Fact]
@@ -646,6 +768,13 @@ public class PdfAssemblerTests
 
         return builder.BuildClassic(rootNumber: 1);
     }
+
+    private static byte[] Damaged() => new TestPdfBuilder()
+        .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /Version /2.0 >>")
+        .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>")
+        .WithObject(3, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>")
+        .WithObject(4, "<< /Length 99 >>\nstream\nq Q\nendstream")
+        .BuildClassic(rootNumber: 1);
 
     private static byte[] Encrypted() =>
         new TestPdfBuilder()

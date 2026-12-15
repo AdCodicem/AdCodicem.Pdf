@@ -105,7 +105,14 @@ internal sealed class DestinationsMerge : CatalogMerge
             _outlines.Link(output);
         }
 
-        _maps[part.Source.Index].Attach(part.Copier);
+        var map = _maps[part.Source.Index];
+
+        if (part.Source.Reopened)
+        {
+            map.Rebind(part.Source.Document.Reader, part.Source.Document.Pages.Listed());
+        }
+
+        map.Attach(part.Copier);
     }
 
     /// <inheritdoc/>
@@ -115,12 +122,14 @@ internal sealed class DestinationsMerge : CatalogMerge
         var map = _maps[source.Index];
         var (start, end) = _parts[source.Index];
         var values = new Dictionary<PdfObjectId, PdfObject>();
+        var reread = source.Reopened && start < end ? Reread(source) : null;
 
         for (var i = start; i < end; i++)
         {
             source.Document.Reader.Monitor.Check();
             var candidate = _candidates[i];
-            _tree.Add((candidate.WrittenKey ?? candidate.Key, Value(candidate.Value, map, part, values)));
+            var value = candidate.Value ?? Again(reread!, candidate);
+            _tree.Add((candidate.WrittenKey ?? candidate.Key, Value(value, map, part, values)));
         }
 
         _outlines.Write(part, output);
@@ -133,6 +142,42 @@ internal sealed class DestinationsMerge : CatalogMerge
                 $"{map.ActionsLost.ToString(CultureInfo.InvariantCulture)} {(map.ActionsLost == 1 ? "go-to action or link" : "go-to actions or links")} named a destination the document written does not hold: each goes nowhere.",
                 source.Reported);
         }
+    }
+
+    /// <summary>The value <paramref name="candidate"/> had when analyzed, as read again: refused when the part changed since.</summary>
+    private static PdfObject Again(Dictionary<(bool Name, string Text), PdfObject> reread, Candidate candidate) =>
+        reread.TryGetValue((candidate.Name is PdfName, candidate.Text), out var value)
+            ? value
+            : throw PageAssemblyWriter.Changed("a named destination it held is gone");
+
+    /// <summary>
+    /// Reads again the named destinations of a part opened again for its copy, each key's first value, as
+    /// <see cref="Analyze"/> met them: the values it read lead into the document it analyzed, now closed.
+    /// </summary>
+    private static Dictionary<(bool Name, string Text), PdfObject> Reread(in CatalogSource part)
+    {
+        var values = new Dictionary<(bool Name, string Text), PdfObject>();
+        var document = part.Document;
+
+        if (part.Catalog.GetDictionary(PdfName.Names) is { } names && names.GetRaw(PdfName.Dests) is { } tree)
+        {
+            foreach (var (key, value) in NameTreeReader.Read(document, tree))
+            {
+                document.Reader.Monitor.Check();
+                _ = values.TryAdd((false, DestinationMap.Key(key)), value);
+            }
+        }
+
+        if (part.Catalog.GetDictionary(PdfName.Dests) is { } dests)
+        {
+            foreach (var (key, value) in dests)
+            {
+                document.Reader.Monitor.Check();
+                _ = values.TryAdd((true, key.Value), value);
+            }
+        }
+
+        return values;
     }
 
     /// <summary>Carries the base's open action, its destination remapped; another part's is left out and reported.</summary>
@@ -227,7 +272,8 @@ internal sealed class DestinationsMerge : CatalogMerge
         {
             var written = name as PdfString ?? new PdfString(Encoding.Latin1.GetBytes(key));
             map.Name(nameObject, key, written, null);
-            _candidates.Add(new Candidate(part.Index, part.Reported, name, key, written, value));
+            // A part opened again for its copy reads its value again then: this one leads into a document closed.
+            _candidates.Add(new Candidate(part.Index, part.Reported, name, key, written, part.Reopened ? null : value));
             return;
         }
 
@@ -312,8 +358,8 @@ internal sealed class DestinationsMerge : CatalogMerge
     /// <param name="Name">The key, a name of <c>/Dests</c> or a string of the name tree.</param>
     /// <param name="Text">The key's bytes, a character each.</param>
     /// <param name="Key">The key as the name tree holds it, a string.</param>
-    /// <param name="Value">The value, as its part holds it.</param>
-    private sealed record Candidate(int Part, int? Reported, PdfObject Name, string Text, PdfString Key, PdfObject Value)
+    /// <param name="Value">The value, as its part holds it; null where the part is opened again for its copy, and read again then.</param>
+    private sealed record Candidate(int Part, int? Reported, PdfObject Name, string Text, PdfString Key, PdfObject? Value)
     {
         /// <summary>Gets or sets the key the destination is renamed to, where it collides; null where it keeps its own.</summary>
         public PdfString? WrittenKey { get; set; }

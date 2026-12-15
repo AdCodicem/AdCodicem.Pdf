@@ -19,6 +19,11 @@ public interface IPdfAssembler
     /// <param name="progress">Where the analysis reports how far it has gone, or null.</param>
     /// <param name="cancellationToken">Cancels the analysis.</param>
     /// <returns>The plan.</returns>
+    /// <exception cref="AdCodicem.Pdf.Diagnostics.PdfSignatureInvalidationException">
+    /// A part is certified and the options' <see cref="PdfAssemblyOptions.CertifiedParts"/> refuse it — a copy of its pages
+    /// voids the certification —, or a part is signed and <see cref="PdfAssemblyOptions.SignedParts"/> refuse it: the plan
+    /// refuses it, before a byte is written. A part's signatures are never carried, each left out and reported.
+    /// </exception>
     IPdfAssemblyPlan Analyze(IReadOnlyList<PdfAssemblyPart> parts, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default);
 
     /// <summary>Writes the document <paramref name="plan"/> makes into <paramref name="output"/>.</summary>
@@ -26,10 +31,8 @@ public interface IPdfAssembler
     /// <param name="output">The stream to write to, from where it stands, left open.</param>
     /// <param name="progress">Where the write reports how far it has gone, or null.</param>
     /// <param name="cancellationToken">Cancels the write.</param>
-    /// <returns>What the assembly changed beyond what was asked of it.</returns>
-    /// <exception cref="AdCodicem.Pdf.Diagnostics.PdfSignatureInvalidationException">
-    /// A part is certified, and the options' <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not set: a copy of its
-    /// pages voids the certification. Nothing is written. A part's signatures are never carried, each left out and reported.
-    /// </exception>
+    /// <returns>
+    /// What the assembly changed beyond what was asked of it, and the diagnostics reading the parts and writing raised.
+    /// </returns>
     PdfOperationReport Write(IPdfAssemblyPlan plan, Stream output, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default);
 }
