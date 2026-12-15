@@ -179,7 +179,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     copier writes the data of the streams it meets at fixed points — after a part's preparation, after each page, after
     its catalog, and between the steps the catalog's merges take —, the same in both writes, which give the same bytes;
     an attached original goes a buffer at a time.
-    Still to come: the per-document read caches ([#926], [#944]), and the acceptance rows a parallel thread takes.
+    Its sixth reads a document given as several parts once ([#926]): its destinations and outline land on whichever of
+    its parts copies their page. Still to come: the structure read once per document ([#944], a parallel thread), and the
+    acceptance rows a parallel thread takes.
   - **Slice 12, the command-line tool** ([#891]), done. `AdCodicem.Pdf.Tool` installs `adpdf` with its six verbs:
     `info`, `validate`, `repair` ([#894]), `pages` ([#909]), `merge` ([#947]) and `attachments` ([#954]), each with
     `--json` against a published schema and the one exit-code table, 7 added for an output not written. Its own argument

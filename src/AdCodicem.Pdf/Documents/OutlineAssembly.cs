@@ -65,7 +65,9 @@ internal sealed class OutlineAssembly
             top = Add(new Item(default, 0) { Title = part.Title ?? string.Empty, FirstPage = part.Pages.Length > 0 ? part.FirstPage : -1 });
         }
 
-        var first = part.Catalog.GetDictionary(PdfName.Outlines)?.GetRaw(PdfName.First);
+        // A document given as several parts has its outline read once, through its first part, whose items land on the parts'
+        // pages: an item stays where any part copies its page.
+        var first = part.IsOrigin ? part.Catalog.GetDictionary(PdfName.Outlines)?.GetRaw(PdfName.First) : null;
 
         if (first is PdfReference reference)
         {

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Documents;
@@ -42,6 +43,9 @@ internal sealed class DestinationsMerge : CatalogMerge
     private readonly List<(PdfString Key, PdfObject Value)> _tree = [];
     private readonly OutlineAssembly _outlines = new();
     private bool _given;
+
+    /// <summary>The parts of each document, by the document's first part: built once, at the first part's analysis.</summary>
+    private Dictionary<int, List<int>>? _documents;
     private PdfObject? _openAction;
 
     /// <inheritdoc/>
@@ -51,27 +55,24 @@ internal sealed class DestinationsMerge : CatalogMerge
     public override bool OwnsName(PdfName key) => key == PdfName.Dests;
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// A document given as several parts is read once, through its first part (<see cref="CatalogSource.Origin"/>): its named
+    /// destinations and its outline land on the first copy of their page any of its parts makes, and are left out only where
+    /// none copies it; its other parts share the first's pages and names.
+    /// </remarks>
     public override void Analyze(in CatalogSource part, CatalogOutput output)
     {
         var document = part.Document;
         var cuts = document.Reader.WalkCuts;
         var list = document.Pages.Listed();
-        var pages = new Dictionary<PdfObjectId, PdfObjectId>();
-
-        for (var i = 0; i < part.Pages.Length; i++)
-        {
-            if (list[part.Pages[i]].Id is { Number: > 0 } id)
-            {
-                _ = pages.TryAdd(id, output.Tree.Page(part.FirstPage + i));
-            }
-        }
-
-        var map = new DestinationMap(document.Reader, list, pages, output.Entries, part.Reported);
+        var map = part.IsOrigin
+            ? new DestinationMap(document.Reader, list, Pages(part, list, output), output.Entries, part.Reported)
+            : new DestinationMap(document.Reader, list, _maps[part.Origin].Shared, output.Entries, part.Reported);
         _maps.Add(map);
         var start = _candidates.Count;
         var considered = new Dictionary<PdfObjectId, (bool Explicitly, Landing Landing)>();
 
-        if (part.Catalog.GetDictionary(PdfName.Names) is { } names && names.GetRaw(PdfName.Dests) is { } tree)
+        if (part.IsOrigin && part.Catalog.GetDictionary(PdfName.Names) is { } names && names.GetRaw(PdfName.Dests) is { } tree)
         {
             foreach (var (key, value) in NameTreeReader.Read(document, tree))
             {
@@ -80,7 +81,7 @@ internal sealed class DestinationsMerge : CatalogMerge
             }
         }
 
-        if (part.Catalog.GetDictionary(PdfName.Dests) is { } dests)
+        if (part.IsOrigin && part.Catalog.GetDictionary(PdfName.Dests) is { } dests)
         {
             foreach (var (key, value) in dests)
             {
@@ -98,6 +99,58 @@ internal sealed class DestinationsMerge : CatalogMerge
         if (part.Reopened)
         {
             map.Detach();
+        }
+    }
+
+    /// <summary>
+    /// Gives each page of <paramref name="part"/>'s document that a part of it copies the page of the document written it
+    /// lands on: the first copy, where several parts copy it, so that a destination lands once.
+    /// </summary>
+    private Dictionary<PdfObjectId, PdfObjectId> Pages(in CatalogSource part, PageList list, CatalogOutput output)
+    {
+        var pages = new Dictionary<PdfObjectId, PdfObjectId>();
+
+        if (output.Layout.Length == 0)
+        {
+            Add(pages, list, part.Pages, part.FirstPage, output);
+            return pages;
+        }
+
+        // The parts of each document, listed once for every document.
+        if (_documents is null)
+        {
+            _documents = new Dictionary<int, List<int>>(SeededComparer.Instance);
+
+            for (var p = 0; p < output.Layout.Length; p++)
+            {
+                var origin = output.Layout[p].Origin;
+
+                if (!_documents.TryGetValue(origin, out var parts))
+                {
+                    _documents.Add(origin, parts = []);
+                }
+
+                parts.Add(p);
+            }
+        }
+
+        foreach (var p in _documents[part.Index])
+        {
+            var (_, given, first) = output.Layout[p];
+            Add(pages, list, given, first, output);
+        }
+
+        return pages;
+
+        static void Add(Dictionary<PdfObjectId, PdfObjectId> pages, PageList list, int[] given, int first, CatalogOutput output)
+        {
+            for (var i = 0; i < given.Length; i++)
+            {
+                if (list[given[i]].Id is { Number: > 0 } id)
+                {
+                    _ = pages.TryAdd(id, output.Tree.Page(first + i));
+                }
+            }
         }
     }
 

@@ -219,6 +219,8 @@ public sealed class PdfAssembler : IPdfAssembler
     {
         const string plan = nameof(plan);
         var parts = new PageAssemblyWriter.Part[own.Parts.Count];
+        var files = new Dictionary<string, int>(StringComparer.Ordinal);
+        var streams = new Dictionary<Func<Stream>, int>(ReferenceEqualityComparer.Instance);
 
         for (var p = 0; p < parts.Length; p++)
         {
@@ -239,13 +241,22 @@ public sealed class PdfAssembler : IPdfAssembler
             }
             else
             {
-                // A file or a stream is opened again for each pass, and closed after it: one such part open at a time.
-                parts[p] = new PageAssemblyWriter.Part(null, own.Pages[p], options.Title, Placement(options), () => Reopen(expected, index, read[index], plan, cancellationToken));
+                // A file or a stream is opened again for each pass, and closed after it: one such part open at a time. The same
+                // file, or the same factory, given as several parts is one document, which the merges read once.
+                var origin = expected.Part.Source == PdfAssemblyPartSource.File
+                    ? Origin(files, System.IO.Path.GetFullPath(expected.Part.Path!), p)
+                    : Origin(streams, expected.Part.OpenStream!, p);
+                parts[p] = new PageAssemblyWriter.Part(null, own.Pages[p], options.Title, Placement(options), () => Reopen(expected, index, read[index], plan, cancellationToken), origin);
             }
         }
 
         return parts;
     }
+
+    /// <summary>Gives the first part that named <paramref name="source"/>: <paramref name="part"/> where none did before it.</summary>
+    private static int Origin<T>(Dictionary<T, int> seen, T source, int part)
+        where T : notnull =>
+        seen.TryAdd(source, part) ? part : seen[source];
 
     /// <summary>
     /// Opens part <paramref name="index"/> again for one pass of the write, checked against the plan, its diagnostics kept in

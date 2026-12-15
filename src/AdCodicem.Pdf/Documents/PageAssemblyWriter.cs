@@ -42,12 +42,17 @@ internal static class PageAssemblyWriter
     /// Where the part's document is opened again for each pass — once for the merges' analysis, once for the copy —, and closed
     /// after it, so that one such part is open at a time; null where <paramref name="Document"/> is held throughout.
     /// </param>
+    /// <param name="Origin">
+    /// The first part whose document is this part's — the same file, stream or instance —, counted from 0; negative where
+    /// the writer works it out, from the instance a part holds (<see cref="CatalogSource.Origin"/>).
+    /// </param>
     internal readonly record struct Part(
         PdfDocument? Document,
         int[] Pages,
         string? Title = null,
         PdfOutlinePlacement Outline = PdfOutlinePlacement.Keep,
-        PartOpener? Open = null);
+        PartOpener? Open = null,
+        int Origin = -1);
 
     /// <summary>A part's document opened again, and what closes it: the document, then the stream it reads.</summary>
     internal readonly record struct PartLease(PdfDocument Document, IDisposable Owner);
@@ -383,6 +388,91 @@ internal static class PageAssemblyWriter
         }
     }
 
+    /// <summary>
+    /// Gives each part its place in the output and the first part of its document — the one the caller named, or else the
+    /// first that holds the same instance —, so that the merges read a document given as several parts once.
+    /// </summary>
+    private static CatalogLayout[] Layout(IReadOnlyList<Part> parts)
+    {
+        var layout = new CatalogLayout[parts.Count];
+        var held = new Dictionary<PdfDocument, int>(ReferenceEqualityComparer.Instance);
+        var start = 0;
+
+        for (var p = 0; p < parts.Count; p++)
+        {
+            var part = parts[p];
+            var origin = part.Origin >= 0 ? part.Origin : part.Document is { } document ? held.TryAdd(document, p) ? p : held[document] : p;
+            layout[p] = new CatalogLayout(origin, part.Pages, start);
+            start += part.Pages.Length;
+        }
+
+        return layout;
+    }
+
+    /// <summary>
+    /// Gives the pages of part <paramref name="p"/>'s document that any of its parts copies, each to its first copy, so that
+    /// a reference from one part to a page another copies lands there: null for a document given once. Built at the
+    /// document's first part, the numbers the same in every instance of it, and let go of at its last.
+    /// </summary>
+    private static Dictionary<PdfObjectId, PdfObjectId>? Elsewhere(
+        CatalogLayout[] layout,
+        int[] next,
+        int p,
+        PageList list,
+        BalancedPageTree tree,
+        Dictionary<int, Dictionary<PdfObjectId, PdfObjectId>> shared)
+    {
+        var origin = layout[p].Origin;
+
+        if (next[origin] < 0)
+        {
+            return null;
+        }
+
+        if (!shared.TryGetValue(origin, out var pages))
+        {
+            pages = [];
+
+            for (var q = origin; q >= 0; q = next[q])
+            {
+                var (_, given, first) = layout[q];
+
+                for (var i = 0; i < given.Length; i++)
+                {
+                    if (list[given[i]].Id is { Number: > 0 } id)
+                    {
+                        _ = pages.TryAdd(id, tree.Page(first + i));
+                    }
+                }
+            }
+
+            shared.Add(origin, pages);
+        }
+
+        // The document's last part lets the pages go.
+        if (next[p] < 0)
+        {
+            _ = shared.Remove(origin);
+        }
+
+        return pages;
+    }
+
+    /// <summary>Gives, for each part, the next part of its document, counted from 0; negative for the last.</summary>
+    private static int[] Next(CatalogLayout[] layout)
+    {
+        var next = new int[layout.Length];
+        var after = new Dictionary<int, int>(SeededComparer.Instance);
+
+        for (var p = layout.Length - 1; p >= 0; p--)
+        {
+            next[p] = after.TryGetValue(layout[p].Origin, out var q) ? q : -1;
+            after[layout[p].Origin] = p;
+        }
+
+        return next;
+    }
+
     /// <summary>Ends and closes what <see cref="Take"/> opened: nothing for a document held throughout.</summary>
     private static void Release(Taken taken)
     {
@@ -424,6 +514,7 @@ internal static class PageAssemblyWriter
         var catalogId = default(PdfObjectId);
         var version = string.Empty;
         var start = 0;
+        var layout = Layout(parts);
 
         try
         {
@@ -450,14 +541,14 @@ internal static class PageAssemblyWriter
                             objectStreams: plan.ObjectStreams);
                         catalogId = writer.Reserve();
                         tree = BalancedPageTree.Reserve(writer, total);
-                        built = new CatalogOutput(writer, plan.ObjectStreams, tree, entries, settings, number);
+                        built = new CatalogOutput(writer, plan.ObjectStreams, tree, entries, settings, number) { Layout = layout };
                         built.Catalog.Set(PdfName.Type, PdfName.Catalog);
                         built.Catalog.Set(PdfName.Pages, PdfObjectCopier.Own(tree.Root));
                         catalog = new CatalogAssembly(built, merges);
                     }
 
-                    var (_, pages, title, outline, open) = parts[p];
-                    sources[p] = new CatalogSource(p, several ? p : null, p == 0, document, document.Catalog ?? new PdfDictionary(0), pages, start, title, outline, open is not null);
+                    var (_, pages, title, outline, open, _) = parts[p];
+                    sources[p] = new CatalogSource(p, several ? p : null, p == 0, document, document.Catalog ?? new PdfDictionary(0), pages, start, title, outline, open is not null, layout[p].Origin);
                     start += pages.Length;
                     catalog!.Analyze(sources[p]);
                 }
@@ -513,6 +604,10 @@ internal static class PageAssemblyWriter
         var infoId = default(PdfObjectId);
         var progress = monitor;
 
+        // The pages of each document given as several parts, the parts' copies of them, while a part of it is still to copy.
+        var shared = new Dictionary<int, Dictionary<PdfObjectId, PdfObjectId>>(SeededComparer.Instance);
+        var next = Next(built.Layout);
+
         try
         {
             progress.Start(PdfProgressStage.Writing, total);
@@ -561,7 +656,10 @@ internal static class PageAssemblyWriter
                         }
                     }
 
-                    using var copier = new PdfObjectCopier(document, document.Reader, writer, plan.ObjectStreams, map, all, structural, index);
+                    using var copier = new PdfObjectCopier(document, document.Reader, writer, plan.ObjectStreams, map, all, structural, index)
+                    {
+                        Elsewhere = Elsewhere(built.Layout, next, p, list, tree, shared),
+                    };
                     var associated = signatures.Prepare(p, copier, writer);
                     var firstPage = written;
                     var part = new CatalogPart(sources[p], copier, buffer);

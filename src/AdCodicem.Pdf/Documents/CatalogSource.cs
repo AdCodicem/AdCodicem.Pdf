@@ -23,6 +23,11 @@ namespace AdCodicem.Pdf.Documents;
 /// a merge then keeps from <see cref="CatalogMerge.Analyze"/> to the later phases values, never an object read from it,
 /// which leads into a document closed.
 /// </param>
+/// <param name="Origin">
+/// The first part whose document is this part's — the same file, stream or instance —, counted from 0: <see cref="Index"/>
+/// for a document given once. A merge reads what a document holds once, through that part, for all of its parts
+/// (<see cref="CatalogOutput.Layout"/>).
+/// </param>
 internal readonly record struct CatalogSource(
     int Index,
     int? Reported,
@@ -33,4 +38,9 @@ internal readonly record struct CatalogSource(
     int FirstPage,
     string? Title = null,
     PdfOutlinePlacement Outline = PdfOutlinePlacement.Keep,
-    bool Reopened = false);
+    bool Reopened = false,
+    int Origin = 0)
+{
+    /// <summary>Gets whether the part is the first of its document: the one whose merges read what its document holds.</summary>
+    public bool IsOrigin => Origin == Index;
+}

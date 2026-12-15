@@ -336,6 +336,45 @@ public class PdfAssemblerTests
     }
 
     [Fact]
+    public void A_file_or_a_stream_given_as_several_parts_is_one_document()
+    {
+        // Each part copies the page the other's named destination goes to: one document, read once, keeps both.
+        var bytes = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /Dests << /a [3 0 R /Fit] /b [4 0 R /Fit] >> >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 10 10] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R >>")
+            .WithObject(4, "<< /Type /Page /Parent 2 0 R >>")
+            .BuildClassic(rootNumber: 1);
+        var path = System.IO.Path.GetTempFileName();
+        var first = new PdfAssemblyPartOptions { Pages = [PdfPageRange.Of((PdfPageIndex)0)] };
+        var second = new PdfAssemblyPartOptions { Pages = [PdfPageRange.Of((PdfPageIndex)1)] };
+        Func<Stream> open = () => new MemoryStream(bytes);
+
+        try
+        {
+            File.WriteAllBytes(path, bytes);
+
+            foreach (var parts in new[]
+            {
+                new[] { PdfAssemblyPart.FromFile(path, first), PdfAssemblyPart.FromFile(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(path)!, ".", System.IO.Path.GetFileName(path)), second) },
+                [PdfAssemblyPart.FromStream(open, first), PdfAssemblyPart.FromStream(open, second)],
+            })
+            {
+                var report = _assembler.Write(_assembler.Analyze(parts), new MemoryStream());
+
+                report.Entries.Should().NotContain(entry => entry.Code == PdfOperationCode.NamedDestinationRemoved, "each destination's page is copied by one part of its document");
+            }
+
+            var apart = _assembler.Write(_assembler.Analyze([PdfAssemblyPart.FromStream(() => new MemoryStream(bytes), first), PdfAssemblyPart.FromStream(() => new MemoryStream(bytes), second)]), new MemoryStream());
+            apart.Entries.Count(entry => entry.Code == PdfOperationCode.NamedDestinationRemoved).Should().Be(2, "two factories are two documents, each lacking a page");
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void A_file_part_that_changed_since_its_analysis_is_refused_and_closed()
     {
         var path = System.IO.Path.GetTempFileName();
