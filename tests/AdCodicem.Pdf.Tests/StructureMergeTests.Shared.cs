@@ -157,10 +157,13 @@ public partial class StructureMergeTests
         }
     }
 
-    [Fact]
-    public void Content_on_what_is_no_page_is_kept_by_every_part()
+    [Theory]
+    [InlineData("8 0 R")]
+    [InlineData("8")]
+    public void Content_on_what_is_no_page_is_kept_by_every_part(string page)
     {
-        // The element's /Pg names an integer: its content lies on no page the copy can name, which each part keeps.
+        // The element's /Pg names an integer, through an object or directly: its content lies on no page the copy can
+        // name, which each part keeps.
         using var document = Open(
             "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 5 0 R /MarkInfo << /Marked true >> >>",
             "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 10 10] >>",
@@ -168,7 +171,7 @@ public partial class StructureMergeTests
             "<< /Type /Page /Parent 2 0 R /StructParents 1 >>",
             "<< /Type /StructTreeRoot /K [6 0 R 7 0 R] >>",
             "<< /Type /StructElem /S /P /P 5 0 R /Pg 3 0 R /K 0 >>",
-            "<< /Type /StructElem /S /Note /P 5 0 R /Pg 8 0 R /K 0 >>",
+            $"<< /Type /StructElem /S /Note /P 5 0 R /Pg {page} /K 0 >>",
             "7");
 
         var (result, merged) = Merge(PdfStructurePolicy.Nest, new PageAssemblyWriter.Part(document, [0]), new PageAssemblyWriter.Part(document, [1]));
