@@ -14,6 +14,11 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   the queue — each stream's data a piece at a time, then what its dictionary leads to — after a part's preparation,
   after each page and after its catalog, in both writes: the synchronous write's object order changed with it. An
   attached signed original goes to the stream a buffer at a time. Merges let go of a part after the last settle.
+- **Review.** One major: the deferred buffer held a part's whole structure, then the whole output catalog (2.4 MB in one
+  write for a tagged Word export). The catalog's merges now take steps — a merge's collection, each structure element,
+  each parent-tree entry, each page-tree node, each merge's writing — where the writer settles and flushes; the same
+  steps in both writes. The largest write of that export is one object, 220 KB. A stream the structure alone leads to
+  is settled before the parent tree is read, so the forms it draws keep their keys.
 - **Tests.** Nine acceptance merges written by both give the same bytes and entries to a stream that takes only
   asynchronous writes, its largest write within three buffers; refusals at the call, a part changed under the plan, a
   cancellation before the start. `HostileDestinationTests`' canceled extract now stops at the stream's copy, which

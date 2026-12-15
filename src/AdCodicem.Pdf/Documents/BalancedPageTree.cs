@@ -71,16 +71,6 @@ internal sealed class BalancedPageTree
         return new BalancedPageTree([.. levels], ids);
     }
 
-    /// <summary>Writes every node of the tree into <paramref name="writer"/>.</summary>
-    /// <param name="writer">The writer.</param>
-    /// <param name="compressed">Whether the nodes go into object streams.</param>
-    public void WriteNodes(PdfWriter writer, bool compressed)
-    {
-        foreach (var _ in Nodes(writer, compressed))
-        {
-        }
-    }
-
     /// <summary>
     /// Writes the nodes of the tree into <paramref name="writer"/> one at a time, as the enumeration reaches each, giving its
     /// number once written: a save counts each, and gives the stream its bytes, between two.

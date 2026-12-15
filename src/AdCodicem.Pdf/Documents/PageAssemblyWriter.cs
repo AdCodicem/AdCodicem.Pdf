@@ -604,7 +604,13 @@ internal static class PageAssemblyWriter
                     }
 
                     await signatures.Finish(document, p, several ? p : null, firstPage, built, buffer, attachments, async, cancellationToken).ConfigureAwait(false);
-                    catalog.Collect(part);
+                    // The merges write a part's catalog — its structure most, an element a step — between flushes, so that a writer
+                    // that is deferred holds no more than a piece of it.
+                    foreach (var _ in catalog.Collect(part))
+                    {
+                        await copier.Settle(buffer, async, cancellationToken).ConfigureAwait(false);
+                    }
+
                     await copier.Settle(buffer, async, cancellationToken).ConfigureAwait(false);
 
                     // The streams settled, the copier has written its last object: the merges let go of the part.
@@ -618,8 +624,17 @@ internal static class PageAssemblyWriter
                 }
             }
 
-            tree.WriteNodes(writer, plan.ObjectStreams);
-            writer.WriteObject(catalogId, catalog.Write(), BalancedPageTree.OwnNumbers.Instance, plan.ObjectStreams);
+            foreach (var _ in tree.Nodes(writer, plan.ObjectStreams))
+            {
+                await Flush(writer, async, cancellationToken).ConfigureAwait(false);
+            }
+
+            foreach (var _ in catalog.Write())
+            {
+                await Flush(writer, async, cancellationToken).ConfigureAwait(false);
+            }
+
+            writer.WriteObject(catalogId, built.Catalog, BalancedPageTree.OwnNumbers.Instance, plan.ObjectStreams);
             progress.End(written);
         }
         finally
@@ -648,6 +663,10 @@ internal static class PageAssemblyWriter
 
         return new PdfSaveResult(writer.Position, version, PdfSaveMode.FullRewrite, writer.Count, diagnostics, plan) { Report = new PdfOperationReport(entries) };
     }
+
+    /// <summary>Gives the stream what a deferred writer holds, once it holds a buffer's worth; nothing for a writer that is not.</summary>
+    private static ValueTask Flush(PdfWriter writer, bool async, CancellationToken cancellationToken) =>
+        async ? writer.FlushAsync(cancellationToken) : ValueTask.CompletedTask;
 
     /// <summary>
     /// Gives the version written (ADR 40): the caller's choice, or else what the base — the first part — needs, raised to the

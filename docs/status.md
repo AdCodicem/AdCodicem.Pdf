@@ -177,7 +177,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     price of one part at a time over documents whose reads the caller's instances already cached; twenty pages of the
     1,000-page journal extracted in 0.5 ms, 465 KB allocated. Its fifth adds `WriteAsync`: the writer deferred, the
     copier writes the data of the streams it meets at fixed points — after a part's preparation, after each page, after
-    its catalog —, the same in both writes, which give the same bytes; an attached original goes a buffer at a time.
+    its catalog, and between the steps the catalog's merges take —, the same in both writes, which give the same bytes;
+    an attached original goes a buffer at a time.
     Still to come: the per-document read caches ([#926], [#944]), and the acceptance rows a parallel thread takes.
   - **Slice 12, the command-line tool** ([#891]), done. `AdCodicem.Pdf.Tool` installs `adpdf` with its six verbs:
     `info`, `validate`, `repair` ([#894]), `pages` ([#909]), `merge` ([#947]) and `attachments` ([#954]), each with
