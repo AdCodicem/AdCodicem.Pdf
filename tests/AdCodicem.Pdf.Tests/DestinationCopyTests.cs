@@ -1085,6 +1085,77 @@ public class DestinationCopyTests
     }
 
     [Theory]
+    [InlineData(PdfOutlinePlacement.Drop, PdfOutlinePlacement.Keep, "x>y")]
+    [InlineData(PdfOutlinePlacement.Nest, PdfOutlinePlacement.Nest, "A>w|B>x>y")]
+    [InlineData(PdfOutlinePlacement.Keep, PdfOutlinePlacement.Drop, "w")]
+    [InlineData(PdfOutlinePlacement.Keep, PdfOutlinePlacement.Nest, "w|B>x>y")]
+    public void The_outline_of_a_document_given_as_several_parts_goes_with_the_part_that_holds_each_item_s_page(
+        PdfOutlinePlacement first,
+        PdfOutlinePlacement second,
+        string expected)
+    {
+        // Item w lands on page 0, item x on page 1 with y below it, landing on page 0: an item goes, with the items below
+        // it, where its own page is copied, placed as that part's options say.
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /Outlines 5 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Outlines /First 6 0 R /Last 7 0 R /Count 3 >>",
+            "<< /Title (w) /Parent 5 0 R /Next 7 0 R /Dest [3 0 R /Fit] >>",
+            "<< /Title (x) /Parent 5 0 R /Prev 6 0 R /First 8 0 R /Last 8 0 R /Count 1 /Dest [4 0 R /Fit] >>",
+            "<< /Title (y) /Parent 7 0 R /Dest [3 0 R /Fit] >>");
+
+        var (merged, report) = Merge(
+            new PageAssemblyWriter.Part(document, [0], "A", first),
+            new PageAssemblyWriter.Part(document, [1], "B", second));
+
+        using (merged)
+        {
+            Outline(merged).Should().Be(expected);
+            report.Count(PdfOperationCode.OutlineItemDropped).Should().Be(0, "an item a part's options leave out is not reported");
+        }
+
+        static string Outline(PdfDocument merged)
+        {
+            var items = new List<string>();
+
+            for (var item = merged.Catalog!.GetDictionary(PdfName.Outlines)?.GetDictionary(PdfName.First); item is not null; item = item.GetDictionary(Next))
+            {
+                var path = item.GetText(Title)!;
+
+                for (var below = item.GetDictionary(PdfName.First); below is not null; below = below.GetDictionary(PdfName.First))
+                {
+                    path += ">" + below.GetText(Title);
+                }
+
+                items.Add(path);
+            }
+
+            return string.Join('|', items);
+        }
+    }
+
+    [Fact]
+    public void A_part_naming_a_page_its_document_s_first_part_lacks_is_refused_as_changed()
+    {
+        using var shorter = Open(
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R >>");
+        using var longer = Open(
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Page /Parent 2 0 R >>");
+
+        // The file one part opened grew before the next opened it: both are the same document, which the first counted.
+        var act = () => Merge(new PageAssemblyWriter.Part(shorter, [0]), new PageAssemblyWriter.Part(longer, [1], Origin: 0));
+
+        act.Should().Throw<ArgumentException>().WithMessage("A part changed since it was analyzed: a part of its document names a page*");
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void A_document_given_as_a_part_a_page_is_read_once(bool tree)

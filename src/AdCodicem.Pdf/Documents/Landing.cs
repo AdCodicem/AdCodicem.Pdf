@@ -10,7 +10,11 @@ namespace AdCodicem.Pdf.Documents;
 /// The key of the named destination it named and that goes nowhere, a name or a string as the source holds it, for a report's
 /// message (<see cref="DestinationMap.Quote"/>).
 /// </param>
-internal readonly record struct Landing(DestinationFate Fate, PdfObject? Written, int? Page, PdfObject? Name)
+/// <param name="Target">
+/// The page of the document written it lands on, where it lands on a page copied; none otherwise, or where it lands on no
+/// page at all.
+/// </param>
+internal readonly record struct Landing(DestinationFate Fate, PdfObject? Written, int? Page, PdfObject? Name, PdfObjectId Target = default)
 {
     /// <summary>Gets the landing of a destination written as the source holds it.</summary>
     public static Landing AsItIs => default;

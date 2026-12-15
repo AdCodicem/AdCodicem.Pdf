@@ -92,7 +92,7 @@ internal sealed class DestinationsMerge : CatalogMerge
 
         _parts.Add((start, _candidates.Count));
 
-        _outlines.Analyze(part, map, output);
+        _outlines.Analyze(part, map, output, _documents?.GetValueOrDefault(part.Origin));
         DocumentRewriter.ThrowIfCut(document.Reader, cuts);
 
         // A part opened again for its copy is closed after its analysis: the map holds nothing of it until it is rebound.
@@ -146,6 +146,12 @@ internal sealed class DestinationsMerge : CatalogMerge
         {
             for (var i = 0; i < given.Length; i++)
             {
+                // Each part's pages were counted against its own opening of the document: the first's may count fewer.
+                if (given[i] >= list.Count)
+                {
+                    throw PageAssemblyWriter.Changed("a part of its document names a page the first part's opening lacks");
+                }
+
                 if (list[given[i]].Id is { Number: > 0 } id)
                 {
                     _ = pages.TryAdd(id, output.Tree.Page(first + i));
@@ -337,7 +343,7 @@ internal sealed class DestinationsMerge : CatalogMerge
         if (landing.Fate == DestinationFate.Kept)
         {
             var written = name as PdfString ?? new PdfString(Encoding.Latin1.GetBytes(key));
-            map.Name(nameObject, key, written, null);
+            map.Name(nameObject, key, written, null, landing.Target);
             // A part opened again for its copy reads its value again then: this one leads into a document closed.
             _candidates.Add(new Candidate(part.Index, part.Reported, name, key, written, part.Reopened ? null : value));
             return;
