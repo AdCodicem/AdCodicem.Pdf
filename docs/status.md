@@ -172,8 +172,11 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     the retained heap sampled at every tenth of the output. Measured on 2026-12-15: 0.4, 2.4 and 4.6 MB at the peak,
     while a large part is open (ceiling 10 MB); 13.5 KB a document left held at the end, the plan's metadata (budget
     32 KB). A part copied had kept its reader through its destination map, 65 KB a document, before this pull request.
-    Every acceptance merge written twice gives the same bytes. Still to come: `WriteAsync`, the per-document read caches
-    ([#926], [#944]), `AssemblyBenchmarks`, and the acceptance rows a parallel thread takes.
+    Every acceptance merge written twice gives the same bytes. `AssemblyBenchmarks` (short job, 2026-12-15): ten
+    documents merged in 5.6 ms held open and 14.5 ms from files opened again for each pass (fifty: 29 and 72 ms), the
+    price of one part at a time over documents whose reads the caller's instances already cached; twenty pages of the
+    1,000-page journal extracted in 0.5 ms, 465 KB allocated. Still to come: `WriteAsync`, the per-document read caches
+    ([#926], [#944]), and the acceptance rows a parallel thread takes.
   - **Slice 12, the command-line tool** ([#891]), done. `AdCodicem.Pdf.Tool` installs `adpdf` with its six verbs:
     `info`, `validate`, `repair` ([#894]), `pages` ([#909]), `merge` ([#947]) and `attachments` ([#954]), each with
     `--json` against a published schema and the one exit-code table, 7 added for an output not written. Its own argument

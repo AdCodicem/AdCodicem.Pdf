@@ -16,8 +16,10 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Tests.** `CorpusAssemblyTests.Budgets` (timing collection): 10, 50, 100 committed documents, checkpoints at every
   tenth of the output, peak under 10 MB (4.6 MB measured), 32 KB a document held at the end.
   `Assembly_is_deterministic`: nine merges of the acceptance table, each written twice by two assemblers, same bytes.
-- **Left.** `WriteAsync`, the read caches ([#926], [#944]), `AssemblyBenchmarks`; the acceptance rows without a test
-  go to a parallel thread.
+- **Benchmarks.** `AssemblyBenchmarks`: merging held documents against files opened again for each pass (2.5 times
+  the time, the price of one part at a time), and twenty pages of the journal extracted.
+- **Left.** `WriteAsync`, the read caches ([#926], [#944]); the acceptance rows without a test go to a parallel
+  thread.
 
 ## 2026-12-15 — M06 slice 11, third pull request: the report's diagnostics and JSON ([#890])
 
