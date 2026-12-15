@@ -549,8 +549,8 @@ public class HostileDestinationTests
     [Fact]
     public void An_extract_canceled_while_a_name_s_stream_is_copied_stops_before_the_next_name()
     {
-        // Name /a's destination names a stream, the read of whose last byte cancels the extract as it is copied; name /b's
-        // names an object past white space: the extract stops before /b, never reading that object.
+        // Name /a's destination names a stream, the read of whose last byte cancels the extract as its data is copied, once
+        // the part's names are carried: the extract stops there, reading nothing after.
         var bytes = Build(
             "<< /Type /Catalog /Pages 2 0 R /Dests << /a 5 0 R /b [3 0 R /XYZ 7 0 R 0 0] >> >>",
             "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>",
@@ -567,7 +567,7 @@ public class HostileDestinationTests
         FluentActions.Invoking(() => document.Pages.Extract(new MemoryStream(), [(PdfPageIndex)0], cancellationToken: cancellation.Token))
             .Should().Throw<OperationCanceledException>();
 
-        source.BytesSinceCancel.Should().BeLessThan(500_000, "the extract stops before /b, never reading the object it names");
+        source.BytesSinceCancel.Should().BeLessThan(500_000, "the extract stops once the stream's data is copied, reading nothing after");
     }
 
     [Fact]

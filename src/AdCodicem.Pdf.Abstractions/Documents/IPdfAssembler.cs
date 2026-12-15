@@ -35,4 +35,15 @@ public interface IPdfAssembler
     /// What the assembly changed beyond what was asked of it, and the diagnostics reading the parts and writing raised.
     /// </returns>
     PdfOperationReport Write(IPdfAssemblyPlan plan, Stream output, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Writes the document <paramref name="plan"/> makes into <paramref name="output"/> as <see cref="Write"/> does, the same
+    /// bytes, giving them to the stream through its asynchronous writes: an HTTP response, a cloud blob.
+    /// </summary>
+    /// <param name="plan">A plan <see cref="Analyze"/> made, of parts unchanged since.</param>
+    /// <param name="output">The stream to write to, from where it stands, left open.</param>
+    /// <param name="progress">Where the write reports how far it has gone, or null.</param>
+    /// <param name="cancellationToken">Cancels the write, and is given to the stream's writes.</param>
+    /// <returns>The task of the write, whose result is <see cref="Write"/>'s report.</returns>
+    ValueTask<PdfOperationReport> WriteAsync(IPdfAssemblyPlan plan, Stream output, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default);
 }
