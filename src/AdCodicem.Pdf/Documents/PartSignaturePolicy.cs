@@ -84,9 +84,10 @@ internal sealed class PartSignaturePolicy
     }
 
     /// <summary>
-    /// Gives the policy of parts whose signatures were found and checked before (<see cref="Find"/>): the first part of a
-    /// document held gives its signatures to the others.
+    /// Gives the policy of parts whose signatures were found before (<see cref="Find"/>), checked again under
+    /// <paramref name="settings"/>: the first part of a document held gives its signatures to the others.
     /// </summary>
+    /// <exception cref="PdfSignatureInvalidationException">A part is certified, or signed, and its policy refuses it.</exception>
     public static PartSignaturePolicy Of(IReadOnlyList<PageAssemblyWriter.Part> parts, IReadOnlyList<PartSignatures> signatures, AssemblySettings settings)
     {
         var first = First(parts);
@@ -95,6 +96,12 @@ internal sealed class PartSignaturePolicy
         for (var p = 0; p < parts.Count; p++)
         {
             found[p] = signatures[first[p]];
+
+            // The plan found them under the analyzing assembler's policy: the writing one's may refuse what it took.
+            if (first[p] == p)
+            {
+                Refuse(found[p], p, parts.Count > 1, settings);
+            }
         }
 
         return new PartSignaturePolicy(settings, found, first);
@@ -125,6 +132,14 @@ internal sealed class PartSignaturePolicy
     public static PartSignatures Find(PdfDocument document, int index, bool several, AssemblySettings settings)
     {
         var signatures = PartSignatures.Find(document);
+        Refuse(signatures, index, several, settings);
+        return signatures;
+    }
+
+    /// <summary>Refuses part <paramref name="index"/> where <paramref name="settings"/>' policy refuses its <paramref name="signatures"/>.</summary>
+    /// <exception cref="PdfSignatureInvalidationException">The part is certified, or signed, and its policy refuses it.</exception>
+    public static void Refuse(PartSignatures signatures, int index, bool several, AssemblySettings settings)
+    {
         var part = several ? string.Create(CultureInfo.InvariantCulture, $"part {index}") : "the document";
 
         if (signatures.Certification is { } certification && settings.CertifiedParts == PdfCertifiedPartPolicy.Refuse)
@@ -142,8 +157,6 @@ internal sealed class PartSignaturePolicy
                 signed.Name,
                 null);
         }
-
-        return signatures;
     }
 
     /// <summary>

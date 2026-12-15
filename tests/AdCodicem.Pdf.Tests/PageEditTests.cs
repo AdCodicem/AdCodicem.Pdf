@@ -619,8 +619,13 @@ public class PageEditTests
 
         report.Diagnostics.Should().HaveCount(4);
         report.ToJson().Should().Be(
-            """{"entries":[{"code":"assembly.link-removed","message":"one"},{"code":"assembly.link-removed","part":2,"pageIndex":3,"object":{"number":7,"generation":1},"message":"two \u0022\u00E9\u0022"}],"diagnostics":[{"severity":"repair","code":"stream.length-invalid","part":1,"position":12,"message":"short"},{"severity":"information","code":"write.version-raised","message":"raised"},{"severity":"warning","code":"stream.length-invalid","message":"w"},{"severity":"conformanceLoss","code":"stream.length-invalid","position":0,"message":"c"}]}""");
-        PdfOperationReport.Empty.ToJson().Should().Be("""{"entries":[],"diagnostics":[]}""");
+            """{"entries":[{"code":"assembly.link-removed","message":"one"},{"code":"assembly.link-removed","part":2,"pageIndex":3,"object":{"number":7,"generation":1},"message":"two \u0022\u00E9\u0022"}],"diagnostics":[{"severity":"repair","code":"stream.length-invalid","part":1,"position":12,"message":"short"},{"severity":"information","code":"write.version-raised","message":"raised"},{"severity":"warning","code":"stream.length-invalid","message":"w"},{"severity":"conformanceLoss","code":"stream.length-invalid","position":0,"message":"c"}],"suppressed":0}""");
+        PdfOperationReport.Empty.ToJson().Should().Be("""{"entries":[],"diagnostics":[],"suppressed":0}""");
+        var counted = new PdfOperationReport([], [], 1_200);
+        counted.SuppressedCount.Should().Be(1_200);
+        counted.IsEmpty.Should().BeFalse("a diagnostic counted and not kept is something to say");
+        counted.ToJson().Should().Be("""{"entries":[],"diagnostics":[],"suppressed":1200}""");
+        FluentActions.Invoking(() => new PdfOperationReport([], [], -1)).Should().Throw<ArgumentOutOfRangeException>();
         new PdfOperationReport([], [new PdfOperationDiagnostic(default(PdfDiagnostic) with { Code = PdfDiagnosticCode.StreamLengthInvalid, Message = "m" })])
             .IsEmpty.Should().BeFalse("a diagnostic is something to say");
         PdfOperationReport.Empty.IsEmpty.Should().BeTrue();
