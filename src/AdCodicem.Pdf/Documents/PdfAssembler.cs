@@ -47,7 +47,12 @@ public sealed class PdfAssembler : IPdfAssembler
     /// <exception cref="ObjectDisposedException">A part's document was disposed.</exception>
     /// <exception cref="PdfFormatException">A part's file holds no object.</exception>
     /// <exception cref="PdfEncryptedException">A part's document is encrypted.</exception>
-    /// <exception cref="PdfLimitExceededException">A read reached one of the reader's limits, which throw.</exception>
+    /// <exception cref="PdfSignatureInvalidationException">
+    /// A part is certified and <see cref="PdfAssemblyOptions.CertifiedParts"/> refuse it, unless the save options allow
+    /// invalidating signatures; or a part is signed and <see cref="PdfAssemblyOptions.SignedParts"/> refuse it.
+    /// </exception>
+    /// <exception cref="PdfLimitExceededException">A read reached one of the reader's limits, which throw; or cut a read of a
+    /// part's signatures, which could then have been missed.</exception>
     /// <exception cref="IOException">A part's file cannot be read.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     public IPdfAssemblyPlan Analyze(IReadOnlyList<PdfAssemblyPart> parts, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default)
@@ -63,6 +68,8 @@ public sealed class PdfAssembler : IPdfAssembler
         monitor.Start(PdfProgressStage.Analyzing, -1);
         var plans = new PdfAssemblyPartPlan[parts.Count];
         var pages = new int[parts.Count][];
+        var prelude = new PageAssemblyWriter.Prelude(new PartSignatures[parts.Count], new VersionNeed[parts.Count]);
+        var signing = AssemblySettings.Default with { SignedParts = Options.SignedParts, CertifiedParts = CertifiedParts };
         var total = 0;
 
         for (var p = 0; p < parts.Count; p++)
@@ -84,6 +91,9 @@ public sealed class PdfAssembler : IPdfAssembler
                 var count = document.Pages.Count;
                 pages[p] = Select(part.Options.Pages, count, p, nameof(parts));
                 Distinct(document, pages[p], p, nameof(parts));
+
+                // A part its signature policy refuses is refused here, before a byte is written.
+                (prelude.Signatures[p], prelude.Versions[p]) = PageAssemblyWriter.Inspect(document, p, parts.Count > 1, signing, monitor);
                 plans[p] = new PdfAssemblyPartPlan(part, count, pages[p].Length);
                 total = checked(total + pages[p].Length);
                 monitor.Advance(total);
@@ -95,7 +105,7 @@ public sealed class PdfAssembler : IPdfAssembler
         }
 
         monitor.End(total);
-        return new PdfAssemblyPlan(plans, pages, total);
+        return new PdfAssemblyPlan(plans, pages, total, prelude);
     }
 
     /// <summary>Writes the document <paramref name="plan"/> makes into <paramref name="output"/>.</summary>
@@ -116,9 +126,10 @@ public sealed class PdfAssembler : IPdfAssembler
     /// </returns>
     /// <remarks>
     /// The pages follow one another in the plan's order, under a balanced page tree; the document information dictionary is the
-    /// first part's. The same parts and options write the same bytes. The parts given as files or streams are open for the
-    /// whole of the write — a part given as a stream held in memory meanwhile (<see cref="PdfAssemblyPart.FromStream"/>) —,
-    /// one handle each.
+    /// first part's. The same parts and options write the same bytes. A part given as a file or a stream is opened twice, one
+    /// such part at a time — once for the analysis of its catalog, once for the copy of its pages —, and closed after each:
+    /// the memory a write holds follows the heaviest part's page and the plan, not the number of parts. A document given is
+    /// held throughout, as the caller keeps it.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="plan"/> or <paramref name="output"/> is null.</exception>
     /// <exception cref="ArgumentException">
@@ -146,53 +157,75 @@ public sealed class PdfAssembler : IPdfAssembler
         }
 
         var parts = new PageAssemblyWriter.Part[own.Parts.Count];
-        var opened = new List<Opened>(parts.Length);
+        var read = new Read[parts.Length];
 
-        // Each document's diagnostics from where they stood when the write took it: a document given as several parts is read once.
-        var read = new List<(PdfDocument Document, int From, int Part)>(parts.Length);
+        for (var p = 0; p < parts.Length; p++)
+        {
+            var expected = own.Parts[p];
+            var options = expected.Part.Options;
+            var index = p;
+            read[p] = new Read();
+
+            if (expected.Part.Source == PdfAssemblyPartSource.Document)
+            {
+                // A document given is held throughout, read from where its diagnostics stand: given as several parts, once.
+                var document = PdfDocument.Of(expected.Part.Document!, "parts");
+                document.ThrowIfDisposed();
+                Count(document, expected, p, nameof(plan));
+                read[p].Held = document;
+                read[p].From = Array.FindIndex(read, 0, p, other => ReferenceEquals(other.Held, document)) < 0 ? document.Diagnostics.Count : -1;
+                parts[p] = new PageAssemblyWriter.Part(document, own.Pages[p], options.Title, Placement(options));
+            }
+            else
+            {
+                // A file or a stream is opened again for each pass, and closed after it: one such part open at a time.
+                parts[p] = new PageAssemblyWriter.Part(null, own.Pages[p], options.Title, Placement(options), () => Reopen(expected, index, read[index], nameof(plan), cancellationToken));
+            }
+        }
 
         try
         {
-            for (var p = 0; p < parts.Length; p++)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                var expected = own.Parts[p];
-                var part = Open(expected.Part, cancellationToken);
-                opened.Add(part);
-                var document = part.Document;
-                document.ThrowIfDisposed();
-
-                if (document.Pages.Count != expected.SourcePageCount)
-                {
-                    throw new ArgumentException(
-                        Text($"Part {p} has {document.Pages.Count} pages, and the plan counted {expected.SourcePageCount}: the part changed since it was analyzed. Analyze the parts again."),
-                        nameof(plan));
-                }
-
-                var options = expected.Part.Options;
-                parts[p] = new PageAssemblyWriter.Part(document, own.Pages[p], options.Title, Placement(options));
-
-                if (!read.Exists(taken => ReferenceEquals(taken.Document, document)))
-                {
-                    read.Add((document, part.From, p));
-                }
-            }
-
-            try
-            {
-                var result = PageAssemblyWriter.Write(parts, output, Options.SaveOptions, new OperationMonitor(progress, cancellationToken), Settings(own));
-                return Report(result, read);
-            }
-            catch (ArgumentException exception) when (exception.ParamName == "indexes")
-            {
-                // The pages are checked again against the trees as the settled indexes give them: a part read differently
-                // since its analysis is the plan's fault, not the writer's.
-                throw new ArgumentException(Text($"A part no longer gives the pages the plan found: {exception.Message}"), nameof(plan), exception);
-            }
+            var result = PageAssemblyWriter.Write(parts, output, Options.SaveOptions, new OperationMonitor(progress, cancellationToken), Settings(own), prelude: own.Prelude);
+            return Report(result, read);
         }
-        finally
+        catch (ArgumentException exception) when (exception.ParamName == "indexes")
         {
-            Dispose(opened, 0);
+            // The pages are checked again against the trees as the settled indexes give them: a part read differently since its
+            // analysis is the plan's fault, not the writer's.
+            throw new ArgumentException(Text($"A part no longer gives the pages the plan found: {exception.Message}"), nameof(plan), exception);
+        }
+    }
+
+    /// <summary>
+    /// Opens part <paramref name="index"/> again for one pass of the write, checked against the plan, its diagnostics kept in
+    /// <paramref name="read"/> when it is closed.
+    /// </summary>
+    private PageAssemblyWriter.PartLease Reopen(PdfAssemblyPartPlan expected, int index, Read read, string parameter, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var opened = Open(expected.Part, cancellationToken);
+
+        try
+        {
+            Count(opened.Document, expected, index, parameter);
+        }
+        catch
+        {
+            opened.Dispose();
+            throw;
+        }
+
+        return new PageAssemblyWriter.PartLease(opened.Document, new Closing(opened, read));
+    }
+
+    /// <summary>Refuses a part whose document no longer has the pages the plan counted.</summary>
+    private static void Count(PdfDocument document, PdfAssemblyPartPlan expected, int index, string parameter)
+    {
+        if (document.Pages.Count != expected.SourcePageCount)
+        {
+            throw new ArgumentException(
+                Text($"Part {index} has {document.Pages.Count} pages, and the plan counted {expected.SourcePageCount}: the part changed since it was analyzed. Analyze the parts again."),
+                parameter);
         }
     }
 
@@ -200,17 +233,27 @@ public sealed class PdfAssembler : IPdfAssembler
     /// Gives the writer's report with the diagnostics the reading of each part raised during the write, under the part, then
     /// the writer's own.
     /// </summary>
-    private static PdfOperationReport Report(PdfSaveResult result, List<(PdfDocument Document, int From, int Part)> read)
+    private static PdfOperationReport Report(PdfSaveResult result, Read[] read)
     {
         var diagnostics = new List<PdfOperationDiagnostic>();
 
-        foreach (var (document, from, part) in read)
+        for (var p = 0; p < read.Length; p++)
         {
-            var raised = document.Diagnostics;
+            var part = read[p];
 
-            for (var i = from; i < raised.Count; i++)
+            if (part.Held is { } document)
             {
-                diagnostics.Add(new PdfOperationDiagnostic(raised[i], part));
+                var raised = document.Diagnostics;
+
+                for (var i = part.From; i >= 0 && i < raised.Count; i++)
+                {
+                    diagnostics.Add(new PdfOperationDiagnostic(raised[i], p));
+                }
+            }
+
+            foreach (var diagnostic in part.Raised)
+            {
+                diagnostics.Add(new PdfOperationDiagnostic(diagnostic, p));
             }
         }
 
@@ -250,9 +293,13 @@ public sealed class PdfAssembler : IPdfAssembler
             PageMode = Options.PageMode,
             PageLayout = Options.PageLayout,
             SignedParts = Options.SignedParts,
-            CertifiedParts = Options.SaveOptions.AllowInvalidatingSignatures ? PdfCertifiedPartPolicy.Insist : Options.CertifiedParts,
+            CertifiedParts = CertifiedParts,
         };
     }
+
+    /// <summary>Gets the policy for certified parts: <see cref="PdfCertifiedPartPolicy.Insist"/> where the save may invalidate signatures.</summary>
+    private PdfCertifiedPartPolicy CertifiedParts =>
+        Options.SaveOptions.AllowInvalidatingSignatures ? PdfCertifiedPartPolicy.Insist : Options.CertifiedParts;
 
     /// <summary>Gives the pages <paramref name="ranges"/> name in a document of <paramref name="count"/> pages, in order.</summary>
     internal static int[] Select(IReadOnlyList<PdfPageRange>? ranges, int count, int part, string parameter)
@@ -335,37 +382,20 @@ public sealed class PdfAssembler : IPdfAssembler
         }
     }
 
-    /// <summary>Disposes every part of <paramref name="opened"/> from <paramref name="from"/>, each though one before throws.</summary>
-    private static void Dispose(List<Opened> opened, int from)
-    {
-        for (var i = from; i < opened.Count; i++)
-        {
-            try
-            {
-                opened[i].Dispose();
-            }
-            catch when (i + 1 < opened.Count)
-            {
-                Dispose(opened, i + 1);
-                throw;
-            }
-        }
-    }
-
     /// <summary>Gives the document <paramref name="part"/> reads, opening it where the part names a file or a stream.</summary>
     private Opened Open(PdfAssemblyPart part, CancellationToken cancellationToken)
     {
         switch (part.Source)
         {
             case PdfAssemblyPartSource.File:
-                return new Opened(new PdfReader(Options.ReaderOptions).Open(part.Path!, null, cancellationToken), null, true, 0);
+                return new Opened(new PdfReader(Options.ReaderOptions).Open(part.Path!, null, cancellationToken), null, true);
 
             case PdfAssemblyPartSource.Stream:
                 var stream = part.OpenStream!() ?? throw new InvalidOperationException("A part's stream factory gave no stream.");
 
                 try
                 {
-                    return new Opened(new PdfReader(Options.ReaderOptions).Open(stream, null, cancellationToken), stream, true, 0);
+                    return new Opened(new PdfReader(Options.ReaderOptions).Open(stream, null, cancellationToken), stream, true);
                 }
                 catch
                 {
@@ -374,8 +404,7 @@ public sealed class PdfAssembler : IPdfAssembler
                 }
 
             default:
-                var document = PdfDocument.Of(part.Document!, "parts");
-                return new Opened(document, null, false, document.Diagnostics.Count);
+                return new Opened(PdfDocument.Of(part.Document!, "parts"), null, false);
         }
     }
 
@@ -387,11 +416,8 @@ public sealed class PdfAssembler : IPdfAssembler
 
     private static string Text(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
 
-    /// <summary>
-    /// A part's document, with what the assembler opened for it, which it disposes — the document, then its stream —, and where
-    /// its diagnostics stood when the assembler took it: at none for a document it opened, since opening is reading the part.
-    /// </summary>
-    private readonly record struct Opened(PdfDocument Document, Stream? Stream, bool Owned, int From) : IDisposable
+    /// <summary>A part's document, with what the assembler opened for it, which it disposes: the document, then its stream.</summary>
+    private readonly record struct Opened(PdfDocument Document, Stream? Stream, bool Owned) : IDisposable
     {
         public void Dispose()
         {
@@ -405,6 +431,49 @@ public sealed class PdfAssembler : IPdfAssembler
             finally
             {
                 Stream?.Dispose();
+            }
+        }
+    }
+
+    /// <summary>
+    /// What the write read of one part: the document held throughout and where its diagnostics stood — -1 where an earlier
+    /// part gives the same document —, or what each pass that opened it again raised, each diagnostic once.
+    /// </summary>
+    private sealed class Read
+    {
+        private readonly HashSet<PdfDiagnostic> _seen = [];
+
+        public PdfDocument? Held { get; set; }
+
+        public int From { get; set; }
+
+        public List<PdfDiagnostic> Raised { get; } = [];
+
+        /// <summary>Keeps what <paramref name="document"/> raised, but what an earlier pass raised alike: opening it again repairs it again.</summary>
+        public void Keep(PdfDocument document)
+        {
+            foreach (var diagnostic in document.Diagnostics)
+            {
+                if (_seen.Add(diagnostic))
+                {
+                    Raised.Add(diagnostic);
+                }
+            }
+        }
+    }
+
+    /// <summary>Closes a part opened again, its diagnostics kept first.</summary>
+    private sealed class Closing(Opened opened, Read read) : IDisposable
+    {
+        public void Dispose()
+        {
+            try
+            {
+                read.Keep(opened.Document);
+            }
+            finally
+            {
+                opened.Dispose();
             }
         }
     }

@@ -40,7 +40,7 @@ internal sealed class AttachmentsMerge : CatalogMerge
     private static readonly PdfName EmbeddedFiles = PdfName.Get("EmbeddedFiles");
 
     /// <summary>Each part's tree, as read before any page is copied, by part index.</summary>
-    private readonly Dictionary<int, List<(PdfString Key, PdfObject Value)>> _trees = new(SeededComparer.Instance);
+    private readonly Dictionary<int, List<(PdfString Key, PdfObject Value)>?> _trees = new(SeededComparer.Instance);
 
     /// <summary>
     /// The entries carried, each with its part, in the order they came: a part's tree in its order, the entries added in theirs.
@@ -81,7 +81,8 @@ internal sealed class AttachmentsMerge : CatalogMerge
             _ = _held.Add(key.ToText());
         }
 
-        _trees.Add(part.Index, tree);
+        // A part opened again for its copy reads its tree again then: the values read here lead into a document closed.
+        _trees.Add(part.Index, part.Reopened ? null : tree);
     }
 
     /// <inheritdoc/>
@@ -89,8 +90,10 @@ internal sealed class AttachmentsMerge : CatalogMerge
     {
         var source = part.Source;
 
-        if (_trees.Remove(source.Index, out var tree))
+        if (_trees.Remove(source.Index, out var analyzed))
         {
+            var tree = analyzed ?? source.Document.Attachments.Tree(source.Catalog);
+
             foreach (var (key, value) in tree)
             {
                 if (part.Copier.Carry(value, part.Buffer, shared: true) is not PdfNull and var carried)

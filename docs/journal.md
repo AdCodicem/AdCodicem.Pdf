@@ -16,11 +16,15 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   version raised, which the report lost until now. `IsEmpty` now means no entry and no diagnostic.
 - **JSON**: `WriteTo(Utf8JsonWriter)` and `ToJson()` write `{ entries, diagnostics }` in the order met, the tool's
   entry shape, severities in camel case; no dependency, `System.Text.Json`'s writer being the runtime's.
-- **Audit for one part open at a time**: Structure, Names, labels and ten more merges hold only values across phases;
-  `AcroFormMerge` (the `/AcroForm` dictionary), `AttachmentsMerge` (the tree's values), `DestinationsMerge` with its
-  `DestinationMap` (values, reader and page list), `PartSignaturePolicy` (keyed by document) and the writer (the first
-  part's reader as monitor, sources built once) do not. That change, and `WriteAsync` which reshapes the same loop, are
-  the next pull request.
+- **One part open at a time** (Clément chose it on a card, 2026-12-15, over keeping every part open with its cache
+  emptied, or as is; measured on 100 corpus documents: ~15 MB held open, ~1.3 ms an open). `PageAssemblyWriter.Part`
+  takes an opener: the writer opens such a part for the merges' analysis and closes it, then again for its copy; a
+  document the caller gives is held throughout. An audit found what kept a part's objects across phases:
+  `AcroFormMerge` keeps the form's flags and reads `/AcroForm` again, `AttachmentsMerge` and `DestinationsMerge` read
+  their trees' values again, `DestinationMap.Rebind` takes the new reader and page list, `PartSignaturePolicy` keys by
+  the part's identity, and the plan finds the signatures (refusing there, before a byte) and each part's
+  `VersionNeed`. Parts opened again write the same bytes as parts held (`CorpusAssemblyTests`, four sets). The diagnostics
+  of a part opened again are kept from each pass, once each. `adpdf merge` maps a refusal from the plan to its exit code.
 - **Review** (one round, no blocker, no major): a single part's diagnostics carry part 0; docs tightened. Debt: [#966]
   (what `Analyze` raised for a `FromDocument` part, and a record at capacity) and [#967] (`adpdf merge --json` leaves the
   diagnostics out). No mutation: the pull request adds no defense against a file.

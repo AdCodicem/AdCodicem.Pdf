@@ -30,8 +30,9 @@ var report = assembler.Write(plan, output);
 ## Name the parts
 
 A part reads a file (`FromFile`), the streams a factory gives (`FromStream`), or a document you opened and keep
-(`FromDocument`). The assembler opens a file or a stream under `PdfAssemblyOptions.ReaderOptions` when it reads the part,
-and closes it once done; a document you give is read where it stands and left open.
+(`FromDocument`). The assembler opens a file or a stream under `PdfAssemblyOptions.ReaderOptions` each time it reads the
+part — once to analyze it, then once for its catalog and once for its pages as it writes —, one at a time, and closes it
+after each: a case file of a hundred documents holds one open. A document you give is read where it stands and left open.
 
 `PdfAssemblyPartOptions.Pages` takes ranges of pages, counted from 0, in the order given; left null, the part gives every
 page. `Analyze` refuses a part that names a page its document lacks, or one page twice: give the document as two parts to

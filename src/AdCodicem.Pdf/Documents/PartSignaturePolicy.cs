@@ -39,15 +39,15 @@ internal sealed class PartSignaturePolicy
     private static readonly PdfName ApplicationPdf = PdfName.Get("application/pdf");
 
     private readonly AssemblySettings _settings;
-    private readonly Dictionary<PdfDocument, PartSignatures> _found;
+    private readonly Dictionary<object, PartSignatures> _found;
 
     /// <summary>The file specification of each document's original, reserved by the first part that attaches it.</summary>
-    private readonly Dictionary<PdfDocument, Original> _originals = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<object, Original> _originals = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>The keys the originals written are listed under.</summary>
     private readonly HashSet<string> _keys = new(StringComparer.Ordinal);
 
-    private PartSignaturePolicy(AssemblySettings settings, Dictionary<PdfDocument, PartSignatures> found)
+    private PartSignaturePolicy(AssemblySettings settings, Dictionary<object, PartSignatures> found)
     {
         _settings = settings;
         _found = found;
@@ -62,36 +62,16 @@ internal sealed class PartSignaturePolicy
     /// <exception cref="OperationCanceledException">The token was canceled.</exception>
     public static PartSignaturePolicy Check(IReadOnlyList<PageAssemblyWriter.Part> parts, AssemblySettings settings)
     {
-        var found = new Dictionary<PdfDocument, PartSignatures>(ReferenceEqualityComparer.Instance);
+        var found = new Dictionary<object, PartSignatures>(ReferenceEqualityComparer.Instance);
         var several = parts.Count > 1;
 
         for (var p = 0; p < parts.Count; p++)
         {
-            var document = parts[p].Document;
+            var document = parts[p].Document!;
 
-            if (found.ContainsKey(document))
+            if (!found.ContainsKey(document))
             {
-                continue;
-            }
-
-            var signatures = PartSignatures.Find(document);
-            found.Add(document, signatures);
-            var part = several ? string.Create(CultureInfo.InvariantCulture, $"part {p}") : "the document";
-
-            if (signatures.Certification is { } certification && settings.CertifiedParts == PdfCertifiedPartPolicy.Refuse)
-            {
-                throw new PdfSignatureInvalidationException(
-                    $"The pages of {part} are certified — {certification.Where} is the signature its /Perms /DocMDP names —, and a copy of them voids the certification: the policy for certified parts refuses it. PdfCertifiedPartPolicy.Insist copies it all the same, as PdfSaveOptions.AllowInvalidatingSignatures does for an extraction.",
-                    certification.Name,
-                    PdfSignaturePermissionKind.DocMdp);
-            }
-
-            if (settings.SignedParts == PdfSignedPartPolicy.Refuse && FirstSigned(signatures) is { } signed)
-            {
-                throw new PdfSignatureInvalidationException(
-                    $"The pages of {part} are signed — {signed.Where} holds a signature —, and a copy of them carries no signature: the policy for signed parts, PdfSignedPartPolicy.Refuse, refuses it.",
-                    signed.Name,
-                    null);
+                found.Add(document, Find(document, p, several, settings));
             }
         }
 
@@ -99,13 +79,58 @@ internal sealed class PartSignaturePolicy
     }
 
     /// <summary>
-    /// Readies the copy of <paramref name="document"/>'s pages by <paramref name="copier"/>: every signature value left out,
+    /// Gives the policy of parts whose signatures were found and checked before (<see cref="Find"/>), each under the identity
+    /// the writer knows its part by: the first part of an identity gives its signatures.
+    /// </summary>
+    public static PartSignaturePolicy Of(IReadOnlyList<object> identities, IReadOnlyList<PartSignatures> signatures, AssemblySettings settings)
+    {
+        var found = new Dictionary<object, PartSignatures>(ReferenceEqualityComparer.Instance);
+
+        for (var p = 0; p < identities.Count; p++)
+        {
+            _ = found.TryAdd(identities[p], signatures[p]);
+        }
+
+        return new PartSignaturePolicy(settings, found);
+    }
+
+    /// <summary>
+    /// Finds the signatures of part <paramref name="index"/>'s document, and refuses the part where <paramref name="settings"/>'
+    /// policy for it does.
+    /// </summary>
+    /// <exception cref="PdfSignatureInvalidationException">The part is certified, or signed, and its policy refuses it.</exception>
+    public static PartSignatures Find(PdfDocument document, int index, bool several, AssemblySettings settings)
+    {
+        var signatures = PartSignatures.Find(document);
+        var part = several ? string.Create(CultureInfo.InvariantCulture, $"part {index}") : "the document";
+
+        if (signatures.Certification is { } certification && settings.CertifiedParts == PdfCertifiedPartPolicy.Refuse)
+        {
+            throw new PdfSignatureInvalidationException(
+                $"The pages of {part} are certified — {certification.Where} is the signature its /Perms /DocMDP names —, and a copy of them voids the certification: the policy for certified parts refuses it. PdfCertifiedPartPolicy.Insist copies it all the same, as PdfSaveOptions.AllowInvalidatingSignatures does for an extraction.",
+                certification.Name,
+                PdfSignaturePermissionKind.DocMdp);
+        }
+
+        if (settings.SignedParts == PdfSignedPartPolicy.Refuse && FirstSigned(signatures) is { } signed)
+        {
+            throw new PdfSignatureInvalidationException(
+                $"The pages of {part} are signed — {signed.Where} holds a signature —, and a copy of them carries no signature: the policy for signed parts, PdfSignedPartPolicy.Refuse, refuses it.",
+                signed.Name,
+                null);
+        }
+
+        return signatures;
+    }
+
+    /// <summary>
+    /// Readies the copy of the pages of the document known as <paramref name="identity"/> by <paramref name="copier"/>: every signature value left out,
     /// and, where the part's original is attached, the number of its file specification reserved.
     /// </summary>
     /// <returns>The file specification the part's first page names as an associated file; default for none.</returns>
-    public PdfObjectId Prepare(PdfDocument document, PdfObjectCopier copier, PdfWriter writer)
+    public PdfObjectId Prepare(object identity, PdfObjectCopier copier, PdfWriter writer)
     {
-        var signatures = _found[document];
+        var signatures = _found[identity];
 
         foreach (var value in signatures.Values)
         {
@@ -122,10 +147,10 @@ internal sealed class PartSignaturePolicy
             return default;
         }
 
-        if (!_originals.TryGetValue(document, out var original))
+        if (!_originals.TryGetValue(identity, out var original))
         {
             original = new Original(writer.Reserve(), Written: false);
-            _originals.Add(document, original);
+            _originals.Add(identity, original);
         }
 
         return original.FileSpecification;
@@ -135,7 +160,8 @@ internal sealed class PartSignaturePolicy
     /// Ends the copy of <paramref name="document"/>'s pages for part <paramref name="index"/>: its original written, the first
     /// time it is attached, and the report's entries made — the certification voided, each signature field's value left out.
     /// </summary>
-    /// <param name="document">The part's document.</param>
+    /// <param name="identity">What the writer knows the part's document by across its passes.</param>
+    /// <param name="document">The part's document, open for its copy.</param>
     /// <param name="index">The part's place in the plan.</param>
     /// <param name="reported">The part a report entry names, or null for a document of one part.</param>
     /// <param name="firstPage">The page of the output the part's first page was written as.</param>
@@ -147,15 +173,15 @@ internal sealed class PartSignaturePolicy
     /// </param>
     /// <exception cref="IOException">The source ended before its length: the file changed since it was read.</exception>
     /// <exception cref="OperationCanceledException">The token was canceled.</exception>
-    public void Finish(PdfDocument document, int index, int? reported, int firstPage, CatalogOutput output, byte[] buffer, AttachmentsMerge? attachments)
+    public void Finish(object identity, PdfDocument document, int index, int? reported, int firstPage, CatalogOutput output, byte[] buffer, AttachmentsMerge? attachments)
     {
-        var signatures = _found[document];
-        var attached = _originals.TryGetValue(document, out var original);
+        var signatures = _found[identity];
+        var attached = _originals.TryGetValue(identity, out var original);
 
         if (attached && !original.Written)
         {
             var name = WriteOriginal(document, index, reported, original.FileSpecification, output, buffer);
-            _originals[document] = original with { Written = true };
+            _originals[identity] = original with { Written = true };
             attachments?.Add(index, reported, PdfString.FromText(KeyOf(name)), original.FileSpecification);
         }
 

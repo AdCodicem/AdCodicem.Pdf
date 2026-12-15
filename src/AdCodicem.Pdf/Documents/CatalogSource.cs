@@ -18,6 +18,11 @@ namespace AdCodicem.Pdf.Documents;
 /// <param name="FirstPage">The page of the output the part's first page is written as, counted from 0.</param>
 /// <param name="Title">The part's title, which groups what it gives under one heading — its layers, its bookmarks —; null where the caller gave none.</param>
 /// <param name="Outline">Where the part's outline goes.</param>
+/// <param name="Reopened">
+/// Whether the part's document is closed once every merge analyzed it, and opened again, as another instance, for its copy:
+/// a merge then keeps from <see cref="CatalogMerge.Analyze"/> to the later phases values, never an object read from it,
+/// which leads into a document closed.
+/// </param>
 internal readonly record struct CatalogSource(
     int Index,
     int? Reported,
@@ -27,4 +32,5 @@ internal readonly record struct CatalogSource(
     int[] Pages,
     int FirstPage,
     string? Title = null,
-    PdfOutlinePlacement Outline = PdfOutlinePlacement.Keep);
+    PdfOutlinePlacement Outline = PdfOutlinePlacement.Keep,
+    bool Reopened = false);

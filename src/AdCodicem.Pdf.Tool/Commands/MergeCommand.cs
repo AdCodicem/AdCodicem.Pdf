@@ -165,7 +165,8 @@ internal sealed class MergeCommand(IDocumentOpener opener, Func<PdfAssemblyOptio
         {
             throw new ToolInputException($"{exception.Message} A part cannot be encrypted until M16.", exception);
         }
-        catch (Exception exception) when (exception is PdfException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        // A part its signature policy refuses is refused by the plan, before a byte is written: the refusal's own exit code.
+        catch (Exception exception) when (exception is (PdfException and not PdfSignatureInvalidationException) or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             throw new ToolInputException(exception.Message, exception);
         }

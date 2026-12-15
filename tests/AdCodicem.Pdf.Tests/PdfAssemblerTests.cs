@@ -42,7 +42,8 @@ public class PdfAssemblerTests
             using var merged = Write(plan);
 
             Marks(merged).Should().Equal("a0", "a1", "a2", "b1", "c2", "c3", "c0");
-            streams.Should().HaveCount(2).And.OnlyContain(s => s.Disposed, "the write closes what it opened");
+            streams.Should().HaveCount(3, "the write opens a part again for the merges' analysis, then for its copy")
+                .And.OnlyContain(s => s.Disposed, "the write closes what it opened");
             open.Pages.Count.Should().Be(4, "a document the caller gave is read, and left open");
             File.Delete(path);
             File.Exists(path).Should().BeFalse("the file the part read was closed");
@@ -57,11 +58,9 @@ public class PdfAssemblerTests
     public void A_certified_part_is_written_only_where_the_save_options_allow_voiding_its_certification()
     {
         var certified = PdfAssemblyPart.FromFile(Corpus.PathOf("documents/signed/pyhanko-contract-certified-p2-annotated.pdf"));
-        var refusing = _assembler.Analyze([certified]);
         var output = new MemoryStream();
 
-        FluentActions.Invoking(() => _assembler.Write(refusing, output)).Should().Throw<PdfSignatureInvalidationException>();
-        output.Length.Should().Be(0, "nothing is written");
+        FluentActions.Invoking(() => _assembler.Analyze([certified])).Should().Throw<PdfSignatureInvalidationException>("the plan refuses it, before a byte is written");
 
         var insisting = new PdfAssembler(new PdfAssemblyOptions { SaveOptions = new PdfSaveOptions { AllowInvalidatingSignatures = true } });
         var report = insisting.Write(insisting.Analyze([certified]), output);
@@ -410,15 +409,15 @@ public class PdfAssemblerTests
         var calls = 0;
         var plan = _assembler.Analyze(
         [
-            PdfAssemblyPart.FromStream(() => ++calls == 1 ? new MemoryStream(Bytes(1, 'a')) : new FailingStream(Bytes(1, 'a'))),
-            PdfAssemblyPart.FromStream(() => Track(streams, Bytes(1, 'b'))),
+            PdfAssemblyPart.FromStream(() => Track(streams, Bytes(1, 'a'))),
+            PdfAssemblyPart.FromStream(() => ++calls == 1 ? new MemoryStream(Bytes(1, 'b')) : new FailingStream(Bytes(1, 'b'))),
         ]);
         streams.Clear();
 
         var act = () => _assembler.Write(plan, new MemoryStream());
 
         act.Should().Throw<IOException>();
-        streams.Should().ContainSingle().Which.Disposed.Should().BeTrue("a part closed after one that failed to");
+        streams.Should().ContainSingle("the first part is closed before the second opens").Which.Disposed.Should().BeTrue();
     }
 
     [Fact]

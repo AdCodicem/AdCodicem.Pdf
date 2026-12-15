@@ -33,11 +33,39 @@ namespace AdCodicem.Pdf.Documents;
 internal static class PageAssemblyWriter
 {
     /// <summary>The pages of one document to copy, in order, counted from 0, and the part's title, if it has one.</summary>
-    /// <param name="Document">The document.</param>
+    /// <param name="Document">The document, held open throughout; null where <paramref name="Open"/> opens it for each pass.</param>
     /// <param name="Pages">The pages, counted from 0, in the order they are written.</param>
     /// <param name="Title">The part's title, which groups what it gives under one heading; null for none.</param>
     /// <param name="Outline">Where the part's outline goes.</param>
-    internal readonly record struct Part(PdfDocument Document, int[] Pages, string? Title = null, PdfOutlinePlacement Outline = PdfOutlinePlacement.Keep);
+    /// <param name="Open">
+    /// Where the part's document is opened again for each pass — once for the merges' analysis, once for the copy —, and closed
+    /// after it, so that one such part is open at a time; null where <paramref name="Document"/> is held throughout.
+    /// </param>
+    internal readonly record struct Part(
+        PdfDocument? Document,
+        int[] Pages,
+        string? Title = null,
+        PdfOutlinePlacement Outline = PdfOutlinePlacement.Keep,
+        PartOpener? Open = null)
+    {
+        /// <summary>Gets what the part's document is known by across its passes: the document held, or its opener.</summary>
+        public object Identity => (object?)Document ?? Open!;
+    }
+
+    /// <summary>A part's document opened again, and what closes it: the document, then the stream it reads.</summary>
+    internal readonly record struct PartLease(PdfDocument Document, IDisposable Owner);
+
+    /// <summary>Opens a part's document again, a new instance of the same file, unchanged since its analysis.</summary>
+    internal delegate PartLease PartOpener();
+
+    /// <summary>
+    /// What the analysis of parts opened again found that the writer needs before its first byte: each part's signatures, its
+    /// policy checked, and the version each needs.
+    /// </summary>
+    internal sealed record Prelude(PartSignatures[] Signatures, VersionNeed[] Versions);
+
+    /// <summary>A part taken for a pass, and what closes it: null for a document held throughout.</summary>
+    private readonly record struct Taken(PdfDocument Document, IDisposable? Owner);
 
     /// <summary>Writes the pages of <paramref name="parts"/>, in order, as a new document into <paramref name="output"/>.</summary>
     /// <exception cref="ArgumentException">
@@ -61,13 +89,18 @@ internal static class PageAssemblyWriter
     /// <param name="monitor">The operation's progress and cancellation.</param>
     /// <param name="settings">The policies of the catalog's merges and of the parts' signatures; the defaults where null.</param>
     /// <param name="merges">The merges of the catalog; the table's own (<see cref="CatalogAssembly.Table"/>) where null.</param>
+    /// <param name="prelude">
+    /// What the analysis of the parts found, for parts opened again for each pass; found here, where null, from the documents
+    /// held, every part's.
+    /// </param>
     public static PdfSaveResult Write(
         IReadOnlyList<Part> parts,
         Stream output,
         PdfSaveOptions? options,
         OperationMonitor monitor,
         AssemblySettings? settings = null,
-        CatalogMerge[]? merges = null)
+        CatalogMerge[]? merges = null,
+        Prelude? prelude = null)
     {
         ArgumentNullException.ThrowIfNull(output);
         options ??= PdfSaveOptions.Default;
@@ -83,19 +116,25 @@ internal static class PageAssemblyWriter
         }
 
         CrossReferencePlan.Check(options);
-        var documents = new List<PdfDocument>();
+        var held = new List<PdfDocument>();
+        var total = 0;
 
         foreach (var part in parts)
         {
-            part.Document.ThrowIfDisposed();
+            total += part.Pages.Length;
 
-            if (!documents.Contains(part.Document))
+            if (part.Document is { } document)
             {
-                documents.Add(part.Document);
+                document.ThrowIfDisposed();
+
+                if (!held.Contains(document))
+                {
+                    held.Add(document);
+                }
             }
         }
 
-        foreach (var document in documents)
+        foreach (var document in held)
         {
             document.ThrowIfBusy(PdfDocument.SaveOperation);
 
@@ -110,25 +149,18 @@ internal static class PageAssemblyWriter
 
         try
         {
-            foreach (var document in documents)
+            foreach (var document in held)
             {
-                document.BeginOperation(PdfDocument.SaveOperation);
-                var reader = document.Reader;
-                reader.BeginOperation(monitor);
-                started++;
-                reader.Monitor.Check();
-                reader.SettleIndex();
-                reader.BeginWalk("save");
-                walked++;
+                Begin(document, monitor, ref started, ref walked);
             }
 
-            // The pages are named against the trees as the settled indexes give them.
-            var total = 0;
-
+            // The pages a document held throughout names are checked against its tree as the settled index gives it.
             foreach (var part in parts)
             {
-                Check(part, "indexes");
-                total += part.Pages.Length;
+                if (part.Document is not null)
+                {
+                    Check(part.Document, part.Pages, "indexes");
+                }
             }
 
             if (total == 0)
@@ -138,36 +170,99 @@ internal static class PageAssemblyWriter
 
             settings ??= AssemblySettings.Default;
 
-            // A part its policy refuses is refused before the header, the first bytes written.
-            var signatures = PartSignaturePolicy.Check(parts, settings);
-            return WriteStarted(parts, output, options, total, settings, merges ?? CatalogAssembly.Table(settings), signatures);
+            // A part its policy refuses is refused before the header, the first bytes written: here, or in the plan that
+            // found the signatures of parts opened again.
+            if (prelude is null)
+            {
+                prelude = new Prelude(new PartSignatures[parts.Count], new VersionNeed[parts.Count]);
+
+                for (var p = 0; p < parts.Count; p++)
+                {
+                    var document = parts[p].Document ?? throw new ArgumentException("A part opened again needs its prelude, found when it was analyzed.", nameof(prelude));
+                    prelude.Versions[p] = VersionNeed.Of(document);
+                }
+
+                var checkedPolicy = PartSignaturePolicy.Check(parts, settings);
+                return WriteStarted(parts, output, options, total, settings, merges ?? CatalogAssembly.Table(settings), checkedPolicy, prelude, monitor);
+            }
+
+            var identities = new object[parts.Count];
+
+            for (var p = 0; p < parts.Count; p++)
+            {
+                identities[p] = parts[p].Identity;
+            }
+
+            var signatures = PartSignaturePolicy.Of(identities, prelude.Signatures, settings);
+            return WriteStarted(parts, output, options, total, settings, merges ?? CatalogAssembly.Table(settings), signatures, prelude, monitor);
         }
         finally
         {
-            for (var i = started - 1; i >= 0; i--)
-            {
-                var reader = documents[i].Reader;
-
-                // Only a walk begun is ended: one the index's settling stopped short of was never begun.
-                if (i < walked)
-                {
-                    reader.EndWalk();
-                }
-
-                reader.EndOperation();
-                documents[i].EndOperation();
-            }
+            End(held, started, walked);
         }
     }
 
-    /// <summary>Refuses a part that names a page its document does not have, or one page twice.</summary>
-    private static void Check(Part part, string parameter)
+    /// <summary>
+    /// Finds what the writer needs of part <paramref name="index"/>'s document before its first byte — its signatures, its
+    /// policy checked, and the version it needs —, under an operation and a walk of their own.
+    /// </summary>
+    /// <exception cref="PdfSignatureInvalidationException">The part is certified, or signed, and its policy refuses it.</exception>
+    public static (PartSignatures Signatures, VersionNeed Version) Inspect(PdfDocument document, int index, bool several, AssemblySettings settings, OperationMonitor monitor)
     {
-        var list = part.Document.Pages.Listed();
+        var started = 0;
+        var walked = 0;
+        List<PdfDocument> documents = [document];
+
+        try
+        {
+            Begin(document, monitor.WithoutProgress(), ref started, ref walked);
+            return (PartSignaturePolicy.Find(document, index, several, settings), VersionNeed.Of(document));
+        }
+        finally
+        {
+            End(documents, started, walked);
+        }
+    }
+
+    /// <summary>Begins the save's operation and walk on <paramref name="document"/>, its index settled, counting what began.</summary>
+    private static void Begin(PdfDocument document, OperationMonitor monitor, ref int started, ref int walked)
+    {
+        document.BeginOperation(PdfDocument.SaveOperation);
+        var reader = document.Reader;
+        reader.BeginOperation(monitor);
+        started++;
+        reader.Monitor.Check();
+        reader.SettleIndex();
+        reader.BeginWalk("save");
+        walked++;
+    }
+
+    /// <summary>Ends what <see cref="Begin"/> began on the first <paramref name="started"/> of <paramref name="documents"/>, last first.</summary>
+    private static void End(List<PdfDocument> documents, int started, int walked)
+    {
+        for (var i = started - 1; i >= 0; i--)
+        {
+            var reader = documents[i].Reader;
+
+            // Only a walk begun is ended: one the index's settling stopped short of was never begun.
+            if (i < walked)
+            {
+                reader.EndWalk();
+            }
+
+            reader.EndOperation();
+            documents[i].EndOperation();
+        }
+    }
+
+    /// <summary>Refuses pages that name a page <paramref name="document"/> does not have, or one page twice.</summary>
+    private static void Check(PdfDocument document, int[] pages, string parameter)
+    {
+        var list = document.Pages.Listed();
         var seen = new HashSet<int>(SeededComparer.Instance);
         var objects = new HashSet<PdfObjectId>();
 
-        foreach (var index in part.Pages)
+        foreach (var index in pages)
         {
             ArgumentOutOfRangeException.ThrowIfNegative(index, parameter);
             ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, list.Count, parameter);
@@ -189,6 +284,61 @@ internal static class PageAssemblyWriter
         }
     }
 
+    /// <summary>
+    /// Opens part <paramref name="part"/>'s document where it is opened again for each pass, its operation and walk begun, or
+    /// gives the one held throughout, begun already.
+    /// </summary>
+    private static Taken Take(Part part, OperationMonitor monitor)
+    {
+        if (part.Document is { } held)
+        {
+            return new Taken(held, null);
+        }
+
+        var lease = part.Open!();
+        var document = lease.Document;
+        var started = 0;
+        var walked = 0;
+
+        try
+        {
+            document.ThrowIfDisposed();
+
+            if (document.IsEncrypted)
+            {
+                throw new PdfEncryptedException("A document is encrypted: copying its pages needs the file key to write its strings and streams back, which the library cannot use yet.");
+            }
+
+            Begin(document, monitor, ref started, ref walked);
+
+            // The pages are checked against the tree as this instance's settled index gives it.
+            Check(document, part.Pages, "indexes");
+            return new Taken(document, lease.Owner);
+        }
+        catch
+        {
+            End([document], started, walked);
+            lease.Owner.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>Ends and closes what <see cref="Take"/> opened: nothing for a document held throughout.</summary>
+    private static void Release(Taken taken)
+    {
+        if (taken.Owner is { } owner)
+        {
+            try
+            {
+                End([taken.Document], 1, 1);
+            }
+            finally
+            {
+                owner.Dispose();
+            }
+        }
+    }
+
     private static PdfSaveResult WriteStarted(
         IReadOnlyList<Part> parts,
         Stream output,
@@ -196,138 +346,202 @@ internal static class PageAssemblyWriter
         int total,
         AssemblySettings settings,
         CatalogMerge[] merges,
-        PartSignaturePolicy signatures)
+        PartSignaturePolicy signatures,
+        Prelude prelude,
+        OperationMonitor monitor)
     {
-        var first = parts[0].Document;
-        var monitor = first.Reader;
         var diagnostics = new PdfDiagnostics();
-        var plan = CrossReferencePlan.For(first, first.Catalog ?? new PdfDictionary(0), options, diagnostics);
-        var number = Version(parts, options, plan, diagnostics);
-        var version = PdfVersionRequirements.Format(number);
         var entries = new List<PdfOperationEntry>();
         var several = parts.Count > 1;
-
-        using var writer = new PdfWriter(
-            output,
-            version,
-            Math.Max(2, monitor.Guard.Bound(PdfLimit.NestingDepth)),
-            crossReferenceStream: plan.Stream,
-            objectStreams: plan.ObjectStreams);
-        var catalogId = writer.Reserve();
-        var tree = BalancedPageTree.Reserve(writer, total);
-        var built = new CatalogOutput(writer, plan.ObjectStreams, tree, entries, settings, number);
-        built.Catalog.Set(PdfName.Type, PdfName.Catalog);
-        built.Catalog.Set(PdfName.Pages, PdfObjectCopier.Own(tree.Root));
-
-        var catalog = new CatalogAssembly(built, merges);
-
-        // The parts' originals, where they are attached, are listed in the embedded files' tree that merge writes.
-        var attachments = Array.Find(merges, static merge => merge is AttachmentsMerge) as AttachmentsMerge;
         var sources = new CatalogSource[parts.Count];
+        PdfWriter? writer = null;
+        CatalogOutput? built = null;
+        CatalogAssembly? catalog = null;
+        BalancedPageTree? tree = null;
+        CrossReferencePlan plan = default;
+        var catalogId = default(PdfObjectId);
+        var version = string.Empty;
         var start = 0;
-
-        for (var p = 0; p < parts.Count; p++)
-        {
-            var (document, pages, title, outline) = parts[p];
-            sources[p] = new CatalogSource(p, several ? p : null, p == 0, document, document.Catalog ?? new PdfDictionary(0), pages, start, title, outline);
-            start += pages.Length;
-            catalog.Analyze(sources[p]);
-        }
-
-        var index = new Dictionary<ObjectKey, PdfObjectId>(SeededComparer.Instance);
-        var buffer = ArrayPool<byte>.Shared.Rent(DocumentRewriter.CopyBufferLength);
-        var infoId = default(PdfObjectId);
 
         try
         {
-            monitor.Monitor.Start(PdfProgressStage.Writing, total);
+            // Analysis: each part taken in turn — a part opened again for each pass closed once every merge analyzed it.
+            for (var p = 0; p < parts.Count; p++)
+            {
+                var taken = Take(parts[p], monitor);
+
+                try
+                {
+                    var document = taken.Document;
+
+                    if (p == 0)
+                    {
+                        plan = CrossReferencePlan.For(document, document.Catalog ?? new PdfDictionary(0), options, diagnostics);
+                        var number = Version(prelude.Versions, options, plan, diagnostics);
+                        version = PdfVersionRequirements.Format(number);
+                        writer = new PdfWriter(
+                            output,
+                            version,
+                            Math.Max(2, document.Reader.Guard.Bound(PdfLimit.NestingDepth)),
+                            crossReferenceStream: plan.Stream,
+                            objectStreams: plan.ObjectStreams);
+                        catalogId = writer.Reserve();
+                        tree = BalancedPageTree.Reserve(writer, total);
+                        built = new CatalogOutput(writer, plan.ObjectStreams, tree, entries, settings, number);
+                        built.Catalog.Set(PdfName.Type, PdfName.Catalog);
+                        built.Catalog.Set(PdfName.Pages, PdfObjectCopier.Own(tree.Root));
+                        catalog = new CatalogAssembly(built, merges);
+                    }
+
+                    var (_, pages, title, outline, open) = parts[p];
+                    sources[p] = new CatalogSource(p, several ? p : null, p == 0, document, document.Catalog ?? new PdfDictionary(0), pages, start, title, outline, open is not null);
+                    start += pages.Length;
+                    catalog!.Analyze(sources[p]);
+                }
+                finally
+                {
+                    Release(taken);
+                }
+            }
+
+            return Copy(parts, options, writer!, built!, catalog!, tree!, plan, catalogId, version, total, sources, signatures, merges, entries, diagnostics, monitor);
+        }
+        finally
+        {
+            writer?.Dispose();
+        }
+    }
+
+    /// <summary>Copies each part's pages, a part taken at a time, then writes the page tree, the catalog and the trailer.</summary>
+    private static PdfSaveResult Copy(
+        IReadOnlyList<Part> parts,
+        PdfSaveOptions options,
+        PdfWriter writer,
+        CatalogOutput built,
+        CatalogAssembly catalog,
+        BalancedPageTree tree,
+        CrossReferencePlan plan,
+        PdfObjectId catalogId,
+        string version,
+        int total,
+        CatalogSource[] sources,
+        PartSignaturePolicy signatures,
+        CatalogMerge[] merges,
+        List<PdfOperationEntry> entries,
+        PdfDiagnostics diagnostics,
+        OperationMonitor monitor)
+    {
+        var several = parts.Count > 1;
+
+        // The parts' originals, where they are attached, are listed in the embedded files' tree that merge writes.
+        var attachments = Array.Find(merges, static merge => merge is AttachmentsMerge) as AttachmentsMerge;
+        var index = new Dictionary<ObjectKey, PdfObjectId>(SeededComparer.Instance);
+        var buffer = ArrayPool<byte>.Shared.Rent(DocumentRewriter.CopyBufferLength);
+        var infoId = default(PdfObjectId);
+        var progress = monitor;
+
+        try
+        {
+            progress.Start(PdfProgressStage.Writing, total);
             var written = 0;
 
             for (var p = 0; p < parts.Count; p++)
             {
-                var (document, pages, _, _) = parts[p];
-                var list = document.Pages.Listed();
-                var map = new Dictionary<PdfObjectId, PdfObjectId>();
-                var all = new HashSet<PdfObjectId>();
-                var structural = new HashSet<PdfObjectId>();
+                var taken = Take(parts[p], monitor);
 
-                for (var i = 0; i < list.Count; i++)
+                try
                 {
-                    // A kid that is no page — a missing object, a font a damaged tree names — is not one a reference must avoid.
-                    if (list[i].Id.Number > 0 && !document.Pages[(PdfPageIndex)i].IsStandIn)
+                    var document = taken.Document;
+                    var pages = parts[p].Pages;
+                    var identity = parts[p].Identity;
+                    sources[p] = sources[p] with { Document = document, Catalog = document.Catalog ?? new PdfDictionary(0) };
+                    var list = document.Pages.Listed();
+                    var map = new Dictionary<PdfObjectId, PdfObjectId>();
+                    var all = new HashSet<PdfObjectId>();
+                    var structural = new HashSet<PdfObjectId>();
+
+                    for (var i = 0; i < list.Count; i++)
                     {
-                        _ = all.Add(list[i].Id);
-                    }
-                }
-
-                for (var i = 0; i < list.NodeCount; i++)
-                {
-                    _ = structural.Add(list.NodeAt(i).Id);
-                }
-
-                if (document.Trailer.GetRaw(PdfName.Root) is PdfReference root)
-                {
-                    _ = structural.Add(root.Id);
-                }
-
-                for (var i = 0; i < pages.Length; i++)
-                {
-                    var id = list[pages[i]].Id;
-
-                    if (id.Number > 0)
-                    {
-                        _ = map.TryAdd(id, tree.Page(written + i));
-                    }
-                }
-
-                using var copier = new PdfObjectCopier(document, monitor, writer, plan.ObjectStreams, map, all, structural, index);
-                var associated = signatures.Prepare(document, copier, writer);
-                var firstPage = written;
-                var part = new CatalogPart(sources[p], copier, buffer);
-                catalog.Prepare(part);
-
-                // After the merges prepared the part, which map the objects a value must not lead the copy to — a structure
-                // element, which an /Info that names one would otherwise copy with the tree above it.
-                if (p == 0 && document.Info is { } info)
-                {
-                    infoId = copier.WriteDirect(info, buffer);
-                }
-
-                foreach (var source in pages)
-                {
-                    monitor.Monitor.Advance(written);
-                    var page = document.Pages[(PdfPageIndex)source];
-                    var target = tree.Page(written);
-
-                    // The part's original, where it is attached, is an associated file of the part's first page.
-                    var file = written == firstPage ? associated : default;
-
-                    if (page.IsStandIn)
-                    {
-                        copier.WriteBlank(target, tree.ParentOf(written), file);
-                        entries.Add(new PdfOperationEntry(
-                            PdfOperationCode.BlankPageWritten,
-                            string.Create(CultureInfo.InvariantCulture, $"Page {source} is a kid the page tree names that the file lacks, or that is no page: page {written} was written blank, of US Letter size."),
-                            (PdfPageIndex)written,
-                            null,
-                            several ? p : null));
-                    }
-                    else
-                    {
-                        copier.WritePage(target, page, tree.ParentOf(written), written, buffer, file);
+                        // A kid that is no page — a missing object, a font a damaged tree names — is not one a reference must avoid.
+                        if (list[i].Id.Number > 0 && !document.Pages[(PdfPageIndex)i].IsStandIn)
+                        {
+                            _ = all.Add(list[i].Id);
+                        }
                     }
 
-                    written++;
-                }
+                    for (var i = 0; i < list.NodeCount; i++)
+                    {
+                        _ = structural.Add(list.NodeAt(i).Id);
+                    }
 
-                signatures.Finish(document, p, several ? p : null, firstPage, built, buffer, attachments);
-                catalog.Collect(part);
-                Report(entries, copier, several ? p : null);
+                    if (document.Trailer.GetRaw(PdfName.Root) is PdfReference root)
+                    {
+                        _ = structural.Add(root.Id);
+                    }
+
+                    for (var i = 0; i < pages.Length; i++)
+                    {
+                        var id = list[pages[i]].Id;
+
+                        if (id.Number > 0)
+                        {
+                            _ = map.TryAdd(id, tree.Page(written + i));
+                        }
+                    }
+
+                    using var copier = new PdfObjectCopier(document, document.Reader, writer, plan.ObjectStreams, map, all, structural, index);
+                    var associated = signatures.Prepare(identity, copier, writer);
+                    var firstPage = written;
+                    var part = new CatalogPart(sources[p], copier, buffer);
+                    catalog.Prepare(part);
+
+                    // After the merges prepared the part, which map the objects a value must not lead the copy to — a structure
+                    // element, which an /Info that names one would otherwise copy with the tree above it.
+                    if (p == 0 && document.Info is { } info)
+                    {
+                        infoId = copier.WriteDirect(info, buffer);
+                    }
+
+                    foreach (var source in pages)
+                    {
+                        progress.Advance(written);
+                        var page = document.Pages[(PdfPageIndex)source];
+                        var target = tree.Page(written);
+
+                        // The part's original, where it is attached, is an associated file of the part's first page.
+                        var file = written == firstPage ? associated : default;
+
+                        if (page.IsStandIn)
+                        {
+                            copier.WriteBlank(target, tree.ParentOf(written), file);
+                            entries.Add(new PdfOperationEntry(
+                                PdfOperationCode.BlankPageWritten,
+                                string.Create(CultureInfo.InvariantCulture, $"Page {source} is a kid the page tree names that the file lacks, or that is no page: page {written} was written blank, of US Letter size."),
+                                (PdfPageIndex)written,
+                                null,
+                                several ? p : null));
+                        }
+                        else
+                        {
+                            copier.WritePage(target, page, tree.ParentOf(written), written, buffer, file);
+                        }
+
+                        written++;
+                    }
+
+                    signatures.Finish(identity, document, p, several ? p : null, firstPage, built, buffer, attachments);
+                    catalog.Collect(part);
+                    Report(entries, copier, several ? p : null);
+                }
+                finally
+                {
+                    Release(taken);
+                }
             }
 
             tree.WriteNodes(writer, plan.ObjectStreams);
             writer.WriteObject(catalogId, catalog.Write(), BalancedPageTree.OwnNumbers.Instance, plan.ObjectStreams);
-            monitor.Monitor.End(written);
+            progress.End(written);
         }
         finally
         {
@@ -352,32 +566,25 @@ internal static class PageAssemblyWriter
     /// highest any part needs — the version it declares, its developer extensions, what the cross-reference plan asks — where
     /// that is later, and the raise reported, naming the part and what needs it.
     /// </summary>
-    private static int Version(IReadOnlyList<Part> parts, PdfSaveOptions options, CrossReferencePlan plan, PdfDiagnostics diagnostics)
+    private static int Version(VersionNeed[] needs, PdfSaveOptions options, CrossReferencePlan plan, PdfDiagnostics diagnostics)
     {
         var minimum = 10;
         var needing = 0;
         var cause = string.Empty;
-        var scratch = new PdfDiagnostics();
         var baseNeeds = 0;
 
-        for (var p = 0; p < parts.Count; p++)
+        for (var p = 0; p < needs.Length; p++)
         {
-            var needs = PdfVersionRequirements.Resolve(parts[p].Document, null, plan.NeedsPdf15, scratch, out _, out var why);
-
-            // The catalog's /Dests is carried as a name tree, which PDF 1.2 brought (ISO 32000-1, 12.3.2.3).
-            if (needs < 12 && parts[p].Document.Catalog?.GetRaw(PdfName.Dests) is not null)
-            {
-                (needs, why) = (12, "the catalog's /Dests, written as a name tree,");
-            }
+            var (version, why) = needs[p].Under(plan.NeedsPdf15);
 
             if (p == 0)
             {
-                baseNeeds = needs;
+                baseNeeds = version;
             }
 
-            if (needs > minimum)
+            if (version > minimum)
             {
-                (minimum, needing, cause) = (needs, p, why);
+                (minimum, needing, cause) = (version, p, why);
             }
         }
 
@@ -393,7 +600,7 @@ internal static class PageAssemblyWriter
             return target;
         }
 
-        var where = parts.Count > 1 ? string.Create(CultureInfo.InvariantCulture, $"in part {needing}, ") : string.Empty;
+        var where = needs.Length > 1 ? string.Create(CultureInfo.InvariantCulture, $"in part {needing}, ") : string.Empty;
         diagnostics.Add(
             PdfDiagnosticSeverity.Information,
             PdfDiagnosticCode.WriteVersionRaised,

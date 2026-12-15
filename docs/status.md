@@ -164,8 +164,10 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     `Outline` (`PdfOutlinePlacement`, now public), `LabelPrefix` and `FieldGroupName`. A part's `/Version` is no longer
     reported dropped ([#962]). Its third carries into the report the diagnostics reading each part raised during the write,
     under the part, and the writer's (`PdfOperationReport.Diagnostics`, `PdfOperationDiagnostic`), and gives the report as
-    JSON (`WriteTo`, `ToJson`). Still to come: one part open at a time while writing (every part is open for the whole
-    write yet; four merges, the signature policy and the writer keep a part's objects across phases), `WriteAsync`, the
+    JSON (`WriteTo`, `ToJson`). The write now holds one part open at a time (Clément's choice, 2026-12-15): a file or a
+    stream is opened for the merges' analysis, closed, opened again for its copy, closed; the plan finds each part's
+    signatures, refuses what its policy refuses and finds the version each needs, before a byte is written. Measured on
+    100 corpus documents: holding them open costs about 15 MB, an open about 1.3 ms. Still to come: `WriteAsync`, the
     per-document read caches ([#926], [#944]), `AssemblyBenchmarks` and the memory test.
   - **Slice 12, the command-line tool** ([#891]), done. `AdCodicem.Pdf.Tool` installs `adpdf` with its six verbs:
     `info`, `validate`, `repair` ([#894]), `pages` ([#909]), `merge` ([#947]) and `attachments` ([#954]), each with
