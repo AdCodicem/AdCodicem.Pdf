@@ -1363,6 +1363,161 @@ public partial class StructureMergeTests
         once.Should().Equal(twice);
     }
 
+    [Fact]
+    public async Task An_asynchronous_write_gives_the_stream_a_large_structure_a_buffer_at_a_time()
+    {
+        // Twenty sections of a thousand elements, some 1.5 MB written: the writer, deferred, would hold them all but for the
+        // steps the structure's writing yields.
+        const int Sections = 20;
+        const int Each = 1_000;
+        var first = 7 + Sections;
+        var bodies = new List<string>
+        {
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 4 0 R /MarkInfo << /Marked true >> >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /StructTreeRoot /K 5 0 R /ParentTree 6 0 R >>",
+            $"<< /Type /StructElem /S /Document /P 4 0 R /K [{string.Join(' ', Enumerable.Range(7, Sections).Select(static n => $"{n} 0 R"))}] >>",
+            "<< /Nums [] >>",
+        };
+
+        for (var section = 0; section < Sections; section++)
+        {
+            var kids = string.Join(' ', Enumerable.Range(first + (section * Each), Each).Select(static n => $"{n} 0 R"));
+            bodies.Add($"<< /Type /StructElem /S /Sect /P 5 0 R /K [{kids}] >>");
+        }
+
+        for (var i = 0; i < Sections * Each; i++)
+        {
+            bodies.Add($"<< /Type /StructElem /S /P /P {7 + (i / Each)} 0 R /Pg 3 0 R /K {i} >>");
+        }
+
+        var document = Open([.. bodies]);
+        var output = new AsyncOnlyWriteStream(yields: true);
+
+        _ = await PageAssemblyWriter.WriteAsync([new PageAssemblyWriter.Part(document, [0])], output, null, default, new AssemblySettings(), null, TestContext.Current.CancellationToken);
+
+        output.Written.Should().Equal(Write(PdfStructurePolicy.Nest, new PageAssemblyWriter.Part(document, [0])), "both writes settle at the same steps");
+        output.Written.Length.Should().BeGreaterThan(20 * PdfOutputBuffer.Capacity);
+        output.LargestWrite.Should().BeLessThanOrEqualTo(3 * PdfOutputBuffer.Capacity, "the stream gets the structure as the buffer fills");
+    }
+
+    [Fact]
+    public async Task An_asynchronous_write_gives_the_stream_the_output_s_catalog_a_merge_at_a_time()
+    {
+        // Eight thousand tagged pages and five thousand named destinations: the page tree's nodes, the parent tree and the
+        // destinations' name tree, each under three buffers, some 400 KB together, which the writer gives the stream
+        // between the nodes and between the merges.
+        const int Pages = 8_000;
+        const int Names = 5_000;
+        var first = 7;
+        var element = first + Pages;
+        var bodies = new List<string>
+        {
+            $"<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 4 0 R /MarkInfo << /Marked true >> /Dests 6 0 R >>",
+            $"<< /Type /Pages /Kids [{string.Join(' ', Enumerable.Range(first, Pages).Select(static n => $"{n} 0 R"))}] /Count {Pages} /MediaBox [0 0 10 10] >>",
+            "<< >>",
+            $"<< /Type /StructTreeRoot /K 5 0 R /ParentTree {element + Pages} 0 R /ParentTreeNextKey {Pages} >>",
+            $"<< /Type /StructElem /S /Document /P 4 0 R /K [{string.Join(' ', Enumerable.Range(element, Pages).Select(static n => $"{n} 0 R"))}] >>",
+            $"<< {string.Join(' ', Enumerable.Range(0, Names).Select(n => $"/d{n:D5} [{first + (n % Pages)} 0 R /Fit]"))} >>",
+        };
+
+        for (var i = 0; i < Pages; i++)
+        {
+            bodies.Add($"<< /Type /Page /Parent 2 0 R /StructParents {i} >>");
+        }
+
+        for (var i = 0; i < Pages; i++)
+        {
+            bodies.Add($"<< /Type /StructElem /S /P /P 5 0 R /Pg {first + i} 0 R /K 0 >>");
+        }
+
+        bodies.Add($"<< /Nums [{string.Join(' ', Enumerable.Range(0, Pages).Select(i => $"{i} [{element + i} 0 R]"))}] >>");
+        var document = Open([.. bodies]);
+        var output = new AsyncOnlyWriteStream(yields: true);
+        int[] all = [.. Enumerable.Range(0, Pages)];
+
+        _ = await PageAssemblyWriter.WriteAsync([new PageAssemblyWriter.Part(document, all)], output, null, default, new AssemblySettings(), null, TestContext.Current.CancellationToken);
+
+        output.Written.Should().Equal(Write(PdfStructurePolicy.Nest, new PageAssemblyWriter.Part(document, all)), "both writes take the same steps");
+        output.LargestWrite.Should().BeLessThanOrEqualTo(3 * PdfOutputBuffer.Capacity, "the stream gets the catalog's trees as the buffer fills");
+    }
+
+    [Fact]
+    public async Task An_asynchronous_write_gives_the_stream_a_part_s_catalog_a_merge_at_a_time()
+    {
+        // An outline and an article thread of fifteen hundred items each, each merge's under three buffers, some 250 KB
+        // together, which the writer gives the stream between the merges that collect them.
+        const int Items = 1_500;
+        var item = 10;
+        var bead = item + Items;
+        var bodies = new List<string>
+        {
+            "<< /Type /Catalog /Pages 2 0 R /Outlines 4 0 R /Threads [5 0 R] >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>",
+            $"<< /Type /Page /Parent 2 0 R /B [{string.Join(' ', Enumerable.Range(bead, Items).Select(static n => $"{n} 0 R"))}] >>",
+            $"<< /Type /Outlines /First {item} 0 R /Last {item + Items - 1} 0 R /Count {Items} >>",
+            $"<< /Type /Thread /F {bead} 0 R /I << /Title (Thread) >> >>",
+            "<< >>", "<< >>", "<< >>", "<< >>",
+        };
+
+        for (var i = 0; i < Items; i++)
+        {
+            var links = (i > 0 ? $"/Prev {item + i - 1} 0 R " : string.Empty) + (i < Items - 1 ? $"/Next {item + i + 1} 0 R" : string.Empty);
+            bodies.Add($"<< /Title (Item {i}) /Parent 4 0 R {links} /Dest [3 0 R /Fit] >>");
+        }
+
+        for (var i = 0; i < Items; i++)
+        {
+            bodies.Add($"<< /Type /Bead /T 5 0 R /N {bead + ((i + 1) % Items)} 0 R /V {bead + ((i + Items - 1) % Items)} 0 R /P 3 0 R /R [0 0 1 1] >>");
+        }
+
+        var document = Open([.. bodies]);
+        var output = new AsyncOnlyWriteStream(yields: true);
+
+        _ = await PageAssemblyWriter.WriteAsync([new PageAssemblyWriter.Part(document, [0])], output, null, default, new AssemblySettings(), null, TestContext.Current.CancellationToken);
+
+        output.Written.Should().Equal(Write(PdfStructurePolicy.Nest, new PageAssemblyWriter.Part(document, [0])), "both writes take the same steps");
+        output.Written.Length.Should().BeGreaterThan(3 * PdfOutputBuffer.Capacity);
+        output.LargestWrite.Should().BeLessThanOrEqualTo(3 * PdfOutputBuffer.Capacity, "the stream gets each merge's objects as the buffer fills");
+    }
+
+    [Theory]
+    [InlineData("<< /Type /OBJR /Obj 7 0 R /Pg 3 0 R >>", "")]
+    [InlineData("0 /Pg 3 0 R", "/AF [9 0 R]")]
+    public void A_stream_the_structure_alone_leads_to_keeps_the_keys_of_the_forms_it_draws(string kids, string root)
+    {
+        // The stream is met first as the structure is written — by an element's object reference, or by the root's associated
+        // files, carried after the last element —: the form it draws is written once the copier settles the stream's data,
+        // while the part's keys are still in force.
+        var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 4 0 R /MarkInfo << /Marked true >> >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            $"<< /Type /StructTreeRoot /K 5 0 R /ParentTree 6 0 R /ParentTreeNextKey 2 {root} >>",
+            $"<< /Type /StructElem /S /Figure /P 4 0 R /K {kids} >>",
+            "<< /Nums [0 5 0 R 1 [5 0 R]] >>",
+            "<< /Type /XObject /Subtype /Form /BBox [0 0 1 1] /StructParent 0 /Resources << /XObject << /X 8 0 R >> >> /Length 0 >>\nstream\n\nendstream",
+            "<< /Type /XObject /Subtype /Form /BBox [0 0 1 1] /StructParents 1 /Length 0 >>\nstream\n\nendstream",
+            "<< /Type /Filespec /F (a) /EF << /F 7 0 R >> >>");
+
+        var merged = new PdfReader().Open(Write(PdfStructurePolicy.Nest, new PageAssemblyWriter.Part(document, [0])));
+
+        var form = root.Length > 0
+            ? ((PdfDictionary)Root(merged).GetArray(PdfName.Get("AF"))!.Resolved(0)!).GetDictionary(PdfName.Get("EF"))!.GetRaw(PdfName.Get("F"))!.Resolve()
+            : Figure(merged).GetDictionary(K)!.GetRaw(PdfName.Get("Obj"))!.Resolve();
+        var drawn = (PdfStream)((PdfStream)form!).Dictionary.GetDictionary(PdfName.Resources)!.GetDictionary(PdfName.XObject)!.GetRaw(PdfName.Get("X"))!.Resolve()!;
+        var key = drawn.Dictionary.GetInteger(PdfName.Get("StructParents"));
+        key.Should().NotBeNull("the form drawn keeps its key into the parent tree");
+        ParentTreeEntries(merged).Should().ContainKey(key!.Value);
+
+        static PdfDictionary Figure(PdfDocument merged)
+        {
+            var top = Root(merged).GetRaw(K)!.Resolve();
+            return top is PdfArray tops ? (PdfDictionary)tops.Resolved(0)! : (PdfDictionary)top!;
+        }
+    }
+
     /// <summary>
     /// A tagged document of two pages: a top-level element of type <c>Document</c> holding one element on each page, of type
     /// <paramref name="type"/> with <paramref name="entries"/>, each marking content 0 of its page; <paramref name="more"/>

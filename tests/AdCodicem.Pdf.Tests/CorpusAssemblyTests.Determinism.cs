@@ -1,4 +1,5 @@
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.IO;
 
 namespace AdCodicem.Pdf.Tests;
 
@@ -41,16 +42,43 @@ public partial class CorpusAssemblyTests
         first.Should().Equal(second, "the same parts and options write the same bytes, each write by an assembler of its own");
     }
 
+    [Theory]
+    [MemberData(nameof(MergedSets))]
+    public async Task An_asynchronous_write_gives_the_synchronous_write_s_bytes_a_buffer_at_a_time(string set)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var parts = new List<PdfAssemblyPart>();
+        var files = set.Split('|');
+
+        for (var i = 0; i < files.Length; i++)
+        {
+            parts.Add(PdfAssemblyPart.FromFile(Corpus.PathOf(files[i]), new PdfAssemblyPartOptions { Title = $"Part {i}" }));
+        }
+
+        var assembler = Assembler();
+        var plan = assembler.Analyze(parts, cancellationToken: token);
+        var output = new AsyncOnlyWriteStream(yields: true);
+
+        var report = await assembler.WriteAsync(plan, output, cancellationToken: token);
+
+        output.Written.Should().Equal(Merge(parts, token), "the asynchronous write settles its streams where the synchronous one does");
+        report.Entries.Should().Equal(assembler.Write(plan, Stream.Null, cancellationToken: token).Entries);
+        output.LargestWrite.Should().BeLessThanOrEqualTo(3 * PdfOutputBuffer.Capacity, "the stream gets the buffer as it fills, not the document");
+    }
+
+    /// <summary>The assembler of these tests, under every policy that writes.</summary>
+    private static PdfAssembler Assembler() => new(new PdfAssemblyOptions
+    {
+        SignedParts = PdfSignedPartPolicy.AttachOriginal,
+        CertifiedParts = PdfCertifiedPartPolicy.Insist,
+        FieldCollisions = PdfFieldCollisionPolicy.Nest,
+        PageLabels = PdfPageLabelPlan.Continuous,
+    });
+
     /// <summary>Analyzes and writes <paramref name="parts"/> with an assembler of its own, under every policy that writes.</summary>
     private static byte[] Merge(List<PdfAssemblyPart> parts, CancellationToken token)
     {
-        var assembler = new PdfAssembler(new PdfAssemblyOptions
-        {
-            SignedParts = PdfSignedPartPolicy.AttachOriginal,
-            CertifiedParts = PdfCertifiedPartPolicy.Insist,
-            FieldCollisions = PdfFieldCollisionPolicy.Nest,
-            PageLabels = PdfPageLabelPlan.Continuous,
-        });
+        var assembler = Assembler();
         var output = new MemoryStream();
         _ = assembler.Write(assembler.Analyze(parts, cancellationToken: token), output, cancellationToken: token);
         return output.ToArray();

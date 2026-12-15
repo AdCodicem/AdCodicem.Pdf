@@ -195,9 +195,14 @@ internal sealed class PartSignaturePolicy
     /// The merge of the embedded files' tree, which lists the original, so that a tool that lists a document's attachments by
     /// that tree finds it; none for a table without one.
     /// </param>
+    /// <param name="flush">
+    /// Whether the writer is deferred, and the original given to the stream through its asynchronous writes as it goes.
+    /// </param>
+    /// <param name="cancellationToken">Given to the stream's writes.</param>
     /// <exception cref="IOException">The source ended before its length: the file changed since it was read.</exception>
     /// <exception cref="OperationCanceledException">The token was canceled.</exception>
-    public void Finish(PdfDocument document, int index, int? reported, int firstPage, CatalogOutput output, byte[] buffer, AttachmentsMerge? attachments)
+    public async ValueTask Finish(
+        PdfDocument document, int index, int? reported, int firstPage, CatalogOutput output, byte[] buffer, AttachmentsMerge? attachments, bool flush, CancellationToken cancellationToken)
     {
         var signatures = _found[index];
         var first = _first[index];
@@ -205,7 +210,7 @@ internal sealed class PartSignaturePolicy
 
         if (_originals[first] is { Written: false } original)
         {
-            var name = WriteOriginal(document, index, reported, original.FileSpecification, output, buffer);
+            var name = await WriteOriginal(document, index, reported, original.FileSpecification, output, buffer, flush, cancellationToken).ConfigureAwait(false);
             _originals[first] = original with { Written = true };
             attachments?.Add(index, reported, PdfString.FromText(KeyOf(name)), original.FileSpecification);
         }
@@ -279,7 +284,8 @@ internal sealed class PartSignaturePolicy
     /// <paramref name="specification"/> that names it with <c>/AFRelationship /Source</c>.
     /// </summary>
     /// <returns>The name the file specification gives the original.</returns>
-    private static string WriteOriginal(PdfDocument document, int index, int? reported, PdfObjectId specification, CatalogOutput output, byte[] buffer)
+    private static async ValueTask<string> WriteOriginal(
+        PdfDocument document, int index, int? reported, PdfObjectId specification, CatalogOutput output, byte[] buffer, bool flush, CancellationToken cancellationToken)
     {
         var reader = document.Reader;
         var source = reader.Source;
@@ -308,7 +314,19 @@ internal sealed class PartSignaturePolicy
                     $"The source ended at byte {copied + read}, {length - copied - read} bytes short of the {length} it held when the document was read: the file changed since."));
             }
 
-            data.Write(buffer, 0, read);
+            // Asynchronous, the piece goes as much as the buffer has room for at a time, given to the stream in between.
+            for (var at = 0; at < read;)
+            {
+                if (flush)
+                {
+                    await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
+                }
+
+                var room = flush ? Math.Min(read - at, writer.Room) : read - at;
+                data.Write(buffer, at, room);
+                at += room;
+            }
+
             copied += read;
         }
 

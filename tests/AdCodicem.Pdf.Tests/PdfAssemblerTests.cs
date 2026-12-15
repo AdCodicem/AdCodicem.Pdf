@@ -516,6 +516,56 @@ public class PdfAssemblerTests
         merged.Pages.Count.Should().Be(2, "the part's catalog is carried while its copier writes, after the destinations' merge collected it");
     }
 
+    [Fact]
+    public void An_asynchronous_write_refuses_at_the_call_what_no_write_takes()
+    {
+        FluentNull(() => _ = _assembler.WriteAsync(null!, new MemoryStream()).AsTask(), "plan");
+        FluentNull(() => _ = _assembler.WriteAsync(Substitute.For<IPdfAssemblyPlan>(), null!).AsTask(), "output");
+
+        Action foreign = () => _ = _assembler.WriteAsync(Substitute.For<IPdfAssemblyPlan>(), new MemoryStream()).AsTask();
+
+        foreign.Should().Throw<ArgumentException>().WithParameterName("plan");
+    }
+
+    [Fact]
+    public async Task An_asynchronous_write_refuses_a_part_that_changed_under_the_plan()
+    {
+        var calls = 0;
+        var plan = _assembler.Analyze([PdfAssemblyPart.FromStream(() => new MemoryStream(++calls < 3 ? With("/Dests << /x [3 0 R /Fit] >>") : With(string.Empty)))]);
+
+        var act = async () => await _assembler.WriteAsync(plan, new AsyncOnlyWriteStream(yields: true), cancellationToken: TestContext.Current.CancellationToken);
+
+        (await act.Should().ThrowAsync<ArgumentException>()).WithParameterName("plan");
+    }
+
+    [Fact]
+    public async Task An_asynchronous_write_whose_pages_moved_names_the_plan()
+    {
+        var calls = 0;
+        var other = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R 3 0 R] /Count 2 /MediaBox [0 0 10 10] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R >>")
+            .BuildClassic(rootNumber: 1);
+        var plan = _assembler.Analyze([PdfAssemblyPart.FromStream(() => new MemoryStream(++calls == 1 ? Bytes(2, 'a') : other))]);
+
+        var act = async () => await _assembler.WriteAsync(plan, new AsyncOnlyWriteStream(), cancellationToken: TestContext.Current.CancellationToken);
+
+        (await act.Should().ThrowAsync<ArgumentException>()).WithMessage("A part no longer gives the pages the plan found*").WithParameterName("plan");
+    }
+
+    [Fact]
+    public async Task An_asynchronous_write_canceled_before_it_starts_writes_nothing()
+    {
+        var plan = _assembler.Analyze([PdfAssemblyPart.FromStream(() => new MemoryStream(Bytes(2, 'a')))]);
+        var output = new AsyncOnlyWriteStream();
+
+        var act = async () => await _assembler.WriteAsync(plan, output, cancellationToken: new CancellationToken(canceled: true));
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
+        output.AsyncWrites.Should().Be(0);
+    }
+
     /// <summary>A one-page document whose catalog holds <paramref name="entry"/>.</summary>
     private static byte[] With(string entry) => new TestPdfBuilder()
         .WithObject(1, $"<< /Type /Catalog /Pages 2 0 R {entry} >>")

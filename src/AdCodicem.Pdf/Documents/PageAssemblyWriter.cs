@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Diagnostics;
 using System.Globalization;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.IO;
@@ -98,6 +99,46 @@ internal static class PageAssemblyWriter
         CatalogMerge[]? merges = null,
         Prelude? prelude = null)
     {
+        var task = Run(parts, output, options, monitor, settings, merges, prelude, async: false, default);
+
+        // A synchronous write awaits nothing: its task is complete, its result or its exception there to take.
+        Debug.Assert(task.IsCompleted, "A synchronous write awaits nothing.");
+        return task.GetAwaiter().GetResult();
+    }
+
+    /// <summary>
+    /// Writes the pages of <paramref name="parts"/> as <see cref="Write"/> does, the same bytes, giving them to
+    /// <paramref name="output"/> through its asynchronous writes: between pages, and between the pieces of a stream's data.
+    /// </summary>
+    /// <param name="parts">The parts, in order.</param>
+    /// <param name="output">The stream the document is written to.</param>
+    /// <param name="options">The save's options; the defaults where null.</param>
+    /// <param name="monitor">The operation's progress and cancellation.</param>
+    /// <param name="settings">The policies of the catalog's merges and of the parts' signatures; the defaults where null.</param>
+    /// <param name="prelude">What the analysis of the parts found, as <see cref="Write"/> takes it.</param>
+    /// <param name="cancellationToken">Given to the stream's writes.</param>
+    /// <returns>The task of the write; it fails as <see cref="Write"/> throws.</returns>
+    public static ValueTask<PdfSaveResult> WriteAsync(
+        IReadOnlyList<Part> parts,
+        Stream output,
+        PdfSaveOptions? options,
+        OperationMonitor monitor,
+        AssemblySettings? settings,
+        Prelude? prelude,
+        CancellationToken cancellationToken) =>
+        Run(parts, output, options, monitor, settings, null, prelude, async: true, cancellationToken);
+
+    private static async ValueTask<PdfSaveResult> Run(
+        IReadOnlyList<Part> parts,
+        Stream output,
+        PdfSaveOptions? options,
+        OperationMonitor monitor,
+        AssemblySettings? settings,
+        CatalogMerge[]? merges,
+        Prelude? prelude,
+        bool async,
+        CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(output);
         options ??= PdfSaveOptions.Default;
 
@@ -179,11 +220,13 @@ internal static class PageAssemblyWriter
                 }
 
                 var checkedPolicy = PartSignaturePolicy.Check(parts, settings);
-                return WriteStarted(parts, output, options, total, settings, merges ?? CatalogAssembly.Table(settings), checkedPolicy, prelude, monitor);
+                return await WriteStarted(parts, output, options, total, settings, merges ?? CatalogAssembly.Table(settings), checkedPolicy, prelude, monitor, async, cancellationToken)
+                    .ConfigureAwait(false);
             }
 
             var signatures = PartSignaturePolicy.Of(parts, prelude.Signatures, settings);
-            return WriteStarted(parts, output, options, total, settings, merges ?? CatalogAssembly.Table(settings), signatures, prelude, monitor);
+            return await WriteStarted(parts, output, options, total, settings, merges ?? CatalogAssembly.Table(settings), signatures, prelude, monitor, async, cancellationToken)
+                .ConfigureAwait(false);
         }
         finally
         {
@@ -356,7 +399,7 @@ internal static class PageAssemblyWriter
         }
     }
 
-    private static PdfSaveResult WriteStarted(
+    private static async ValueTask<PdfSaveResult> WriteStarted(
         IReadOnlyList<Part> parts,
         Stream output,
         PdfSaveOptions options,
@@ -365,7 +408,9 @@ internal static class PageAssemblyWriter
         CatalogMerge[] merges,
         PartSignaturePolicy signatures,
         Prelude prelude,
-        OperationMonitor monitor)
+        OperationMonitor monitor,
+        bool async,
+        CancellationToken cancellationToken)
     {
         var diagnostics = new PdfDiagnostics();
         var entries = new List<PdfOperationEntry>();
@@ -400,6 +445,7 @@ internal static class PageAssemblyWriter
                             output,
                             version,
                             Math.Max(2, document.Reader.Guard.Bound(PdfLimit.NestingDepth)),
+                            deferred: async,
                             crossReferenceStream: plan.Stream,
                             objectStreams: plan.ObjectStreams);
                         catalogId = writer.Reserve();
@@ -422,7 +468,8 @@ internal static class PageAssemblyWriter
                 }
             }
 
-            return Copy(parts, options, writer!, built!, catalog!, tree!, plan, catalogId, version, total, sources, signatures, merges, entries, diagnostics, monitor);
+            return await Copy(parts, options, writer!, built!, catalog!, tree!, plan, catalogId, version, total, sources, signatures, merges, entries, diagnostics, monitor, async, cancellationToken)
+                .ConfigureAwait(false);
         }
         finally
         {
@@ -430,8 +477,14 @@ internal static class PageAssemblyWriter
         }
     }
 
-    /// <summary>Copies each part's pages, a part taken at a time, then writes the page tree, the catalog and the trailer.</summary>
-    private static PdfSaveResult Copy(
+    /// <summary>
+    /// Copies each part's pages, a part taken at a time, then writes the page tree, the catalog and the trailer. The data of
+    /// the streams met is written at fixed points — after the merges prepared a part, after each page, at each step the
+    /// merges take as they collect and complete the part's catalog (<see cref="CatalogAssembly.Collect"/>) —, the same in a
+    /// synchronous write and an asynchronous one, so that both write the same bytes; asynchronous, the buffer is given to
+    /// the stream there, and between the page tree's nodes and the merges' writing of the output's catalog.
+    /// </summary>
+    private static async ValueTask<PdfSaveResult> Copy(
         IReadOnlyList<Part> parts,
         PdfSaveOptions options,
         PdfWriter writer,
@@ -447,7 +500,9 @@ internal static class PageAssemblyWriter
         CatalogMerge[] merges,
         List<PdfOperationEntry> entries,
         PdfDiagnostics diagnostics,
-        OperationMonitor monitor)
+        OperationMonitor monitor,
+        bool async,
+        CancellationToken cancellationToken)
     {
         var several = parts.Count > 1;
 
@@ -519,6 +574,8 @@ internal static class PageAssemblyWriter
                         infoId = copier.WriteDirect(info, buffer);
                     }
 
+                    await copier.Settle(buffer, async, cancellationToken).ConfigureAwait(false);
+
                     foreach (var source in pages)
                     {
                         progress.Advance(written);
@@ -544,10 +601,20 @@ internal static class PageAssemblyWriter
                         }
 
                         written++;
+                        await copier.Settle(buffer, async, cancellationToken).ConfigureAwait(false);
                     }
 
-                    signatures.Finish(document, p, several ? p : null, firstPage, built, buffer, attachments);
-                    catalog.Collect(part);
+                    await signatures.Finish(document, p, several ? p : null, firstPage, built, buffer, attachments, async, cancellationToken).ConfigureAwait(false);
+                    // The merges write a part's catalog — its structure most, an element a step — between flushes, so that a writer
+                    // that is deferred holds no more than a piece of it.
+                    foreach (var _ in catalog.Collect(part))
+                    {
+                        await copier.Settle(buffer, async, cancellationToken).ConfigureAwait(false);
+                    }
+
+                    await copier.Settle(buffer, async, cancellationToken).ConfigureAwait(false);
+
+                    // The streams settled, the copier has written its last object: the merges let go of the part.
                     catalog.Release(part);
                     Report(entries, copier, several ? p : null);
                 }
@@ -558,8 +625,17 @@ internal static class PageAssemblyWriter
                 }
             }
 
-            tree.WriteNodes(writer, plan.ObjectStreams);
-            writer.WriteObject(catalogId, catalog.Write(), BalancedPageTree.OwnNumbers.Instance, plan.ObjectStreams);
+            foreach (var _ in tree.Nodes(writer, plan.ObjectStreams))
+            {
+                await Flush(writer, async, cancellationToken).ConfigureAwait(false);
+            }
+
+            foreach (var _ in catalog.Write())
+            {
+                await Flush(writer, async, cancellationToken).ConfigureAwait(false);
+            }
+
+            writer.WriteObject(catalogId, built.Catalog, BalancedPageTree.OwnNumbers.Instance, plan.ObjectStreams);
             progress.End(written);
         }
         finally
@@ -576,9 +652,22 @@ internal static class PageAssemblyWriter
         }
 
         var identifier = options.DocumentId;
-        writer.Finish(trailer, identifier is null ? default : identifier.Permanent.Span, identifier is null ? default : identifier.Changing.Span);
+
+        if (async)
+        {
+            await writer.FinishAsync(trailer, identifier?.Permanent ?? default, identifier?.Changing ?? default, cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            writer.Finish(trailer, identifier is null ? default : identifier.Permanent.Span, identifier is null ? default : identifier.Changing.Span);
+        }
+
         return new PdfSaveResult(writer.Position, version, PdfSaveMode.FullRewrite, writer.Count, diagnostics, plan) { Report = new PdfOperationReport(entries) };
     }
+
+    /// <summary>Gives the stream what a deferred writer holds, once it holds a buffer's worth; nothing for a writer that is not.</summary>
+    private static ValueTask Flush(PdfWriter writer, bool async, CancellationToken cancellationToken) =>
+        async ? writer.FlushAsync(cancellationToken) : ValueTask.CompletedTask;
 
     /// <summary>
     /// Gives the version written (ADR 40): the caller's choice, or else what the base — the first part — needs, raised to the

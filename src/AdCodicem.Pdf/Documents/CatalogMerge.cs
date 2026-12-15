@@ -50,9 +50,11 @@ internal abstract class CatalogMerge
     /// Completes <paramref name="part"/> once every merge collected it, its copier still open: for what must follow every copy
     /// the part's merges make — the logical structure, whose parent tree holds a key for each object copied that has one.
     /// </summary>
-    public virtual void Complete(in CatalogPart part, CatalogOutput output)
-    {
-    }
+    /// <returns>
+    /// A step each time the merge has written an object of some size: the caller settles the copier's streams and, writing
+    /// asynchronously, gives the stream what the writer holds, so that the buffer does not grow with the part's structure.
+    /// </returns>
+    public virtual IEnumerable<bool> Complete(CatalogPart part, CatalogOutput output) => [];
 
     /// <summary>
     /// Lets go of what the merge held of <paramref name="part"/> to copy it, once its copier wrote its last object: what the

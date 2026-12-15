@@ -148,16 +148,77 @@ public sealed class PdfAssembler : IPdfAssembler
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     public PdfOperationReport Write(IPdfAssemblyPlan plan, Stream output, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default)
     {
+        var own = Own(plan, output);
+        var read = new Read[own.Parts.Count];
+        var parts = Parts(own, read, cancellationToken);
+
+        try
+        {
+            var result = PageAssemblyWriter.Write(parts, output, Options.SaveOptions, new OperationMonitor(progress, cancellationToken), Settings(own), prelude: own.Prelude);
+            return Report(result, read);
+        }
+        catch (ArgumentException exception) when (exception.ParamName == "indexes")
+        {
+            throw Unfound(exception);
+        }
+    }
+
+    /// <inheritdoc cref="Write"/>
+    /// <summary>
+    /// Writes the document <paramref name="plan"/> makes into <paramref name="output"/> as <see cref="Write"/> does, the same
+    /// bytes, giving them to the stream through its asynchronous writes: between pages, and between the pieces of a stream's
+    /// data. Opening and reading the parts stays synchronous.
+    /// </summary>
+    /// <returns>The task of the write, whose result is <see cref="Write"/>'s report; it fails as <see cref="Write"/> throws.</returns>
+    public ValueTask<PdfOperationReport> WriteAsync(IPdfAssemblyPlan plan, Stream output, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default)
+    {
+        // Refused at the call, not when the task is awaited.
+        var own = Own(plan, output);
+        var read = new Read[own.Parts.Count];
+        var parts = Parts(own, read, cancellationToken);
+        return Written(PageAssemblyWriter.WriteAsync(parts, output, Options.SaveOptions, new OperationMonitor(progress, cancellationToken), Settings(own), own.Prelude, cancellationToken), read);
+    }
+
+    /// <summary>Gives <paramref name="plan"/> as this assembler made it, refusing what no write takes.</summary>
+    private static PdfAssemblyPlan Own(IPdfAssemblyPlan plan, Stream output)
+    {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(output);
 
-        if (plan is not PdfAssemblyPlan own)
-        {
-            throw new ArgumentException("The plan is not one a PdfAssembler made: give the plan Analyze returned.", nameof(plan));
-        }
+        return plan as PdfAssemblyPlan
+            ?? throw new ArgumentException("The plan is not one a PdfAssembler made: give the plan Analyze returned.", nameof(plan));
+    }
 
+    /// <summary>Awaits the asynchronous write and gives its report, as <see cref="Write"/> does.</summary>
+    private static async ValueTask<PdfOperationReport> Written(ValueTask<PdfSaveResult> writing, Read[] read)
+    {
+        try
+        {
+            return Report(await writing.ConfigureAwait(false), read);
+        }
+        catch (ArgumentException exception) when (exception.ParamName == "indexes")
+        {
+            throw Unfound(exception);
+        }
+    }
+
+    /// <summary>
+    /// The refusal of a plan whose part no longer gives the pages it found: they are checked again against the trees as the
+    /// settled indexes give them, and a part read differently since its analysis is the plan's fault, not the writer's.
+    /// </summary>
+    /// <param name="exception">The writer's refusal.</param>
+    /// <param name="plan">The name of the parameter the refusal names, the plan of the write.</param>
+    private static ArgumentException Unfound(ArgumentException exception, string plan = "plan") =>
+        new(Text($"A part no longer gives the pages the plan found: {exception.Message}"), plan, exception);
+
+    /// <summary>
+    /// Gives the writer the parts of <paramref name="own"/>: a document held throughout, a file or a stream opened again for
+    /// each pass, what each reading raises kept in <paramref name="read"/>.
+    /// </summary>
+    private PageAssemblyWriter.Part[] Parts(PdfAssemblyPlan own, Read[] read, CancellationToken cancellationToken)
+    {
+        const string plan = nameof(plan);
         var parts = new PageAssemblyWriter.Part[own.Parts.Count];
-        var read = new Read[parts.Length];
 
         for (var p = 0; p < parts.Length; p++)
         {
@@ -171,7 +232,7 @@ public sealed class PdfAssembler : IPdfAssembler
                 // A document given is held throughout, read from where its diagnostics stand: given as several parts, once.
                 var document = PdfDocument.Of(expected.Part.Document!, "parts");
                 document.ThrowIfDisposed();
-                Count(document, expected, p, nameof(plan));
+                Count(document, expected, p, plan);
                 read[p].Held = document;
                 read[p].From = Array.FindIndex(read, 0, p, other => ReferenceEquals(other.Held, document)) < 0 ? document.Diagnostics.Count : -1;
                 parts[p] = new PageAssemblyWriter.Part(document, own.Pages[p], options.Title, Placement(options));
@@ -179,21 +240,11 @@ public sealed class PdfAssembler : IPdfAssembler
             else
             {
                 // A file or a stream is opened again for each pass, and closed after it: one such part open at a time.
-                parts[p] = new PageAssemblyWriter.Part(null, own.Pages[p], options.Title, Placement(options), () => Reopen(expected, index, read[index], nameof(plan), cancellationToken));
+                parts[p] = new PageAssemblyWriter.Part(null, own.Pages[p], options.Title, Placement(options), () => Reopen(expected, index, read[index], plan, cancellationToken));
             }
         }
 
-        try
-        {
-            var result = PageAssemblyWriter.Write(parts, output, Options.SaveOptions, new OperationMonitor(progress, cancellationToken), Settings(own), prelude: own.Prelude);
-            return Report(result, read);
-        }
-        catch (ArgumentException exception) when (exception.ParamName == "indexes")
-        {
-            // The pages are checked again against the trees as the settled indexes give them: a part read differently since its
-            // analysis is the plan's fault, not the writer's.
-            throw new ArgumentException(Text($"A part no longer gives the pages the plan found: {exception.Message}"), nameof(plan), exception);
-        }
+        return parts;
     }
 
     /// <summary>

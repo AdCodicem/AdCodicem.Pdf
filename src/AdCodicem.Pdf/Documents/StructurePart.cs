@@ -252,15 +252,33 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
     /// Writes the part's structure once its pages are copied, its classes renamed where they collide, and reports what it
     /// left out or renamed.
     /// </summary>
-    public void Collect()
+    /// <returns>
+    /// A step after each element written, and one before the parent tree is read, where the caller settles the copier's
+    /// streams and flushes the writer.
+    /// </returns>
+    public IEnumerable<bool> Collect()
     {
         _language = Language();
 
         // Once the pages are copied, as a class is compared as written, which may write a value it names.
         RenameClasses();
-        WriteElements();
+
+        foreach (var step in WriteElements())
+        {
+            yield return step;
+        }
+
         CarryRoot();
-        WriteParentTree();
+
+        // The streams the elements and the root lead to settled, each object they lead to has its key: the parent tree is
+        // read for those the copy met.
+        yield return true;
+
+        foreach (var step in WriteParentTree())
+        {
+            yield return step;
+        }
+
         Report();
     }
 
@@ -833,7 +851,7 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
         return _language;
     }
 
-    private void WriteElements()
+    private IEnumerable<bool> WriteElements()
     {
         var visited = new HashSet<PdfObjectId>();
 
@@ -878,7 +896,10 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
                 }
             }
 
-            WriteFrom(pending, visited, language);
+            foreach (var step in WriteFrom(pending, visited, language))
+            {
+                yield return step;
+            }
 
             if (_part != default)
             {
@@ -887,17 +908,22 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
         }
 
         // An element outside the tree that names the root as its parent names where the part's top-level elements go.
-        WriteDetached(pending, visited, parent != default ? parent : _merge.Single ? _merge.Root : _merge.DocumentElement);
+        foreach (var step in WriteDetached(pending, visited, parent != default ? parent : _merge.Single ? _merge.Root : _merge.DocumentElement))
+        {
+            yield return step;
+        }
+
         WriteLeftOver();
     }
 
     /// <summary>Writes the elements on <paramref name="pending"/> and those below them; a top-level one takes <paramref name="language"/>.</summary>
-    private void WriteFrom(Stack<Writing> pending, HashSet<PdfObjectId> visited, PdfObject? language)
+    private IEnumerable<bool> WriteFrom(Stack<Writing> pending, HashSet<PdfObjectId> visited, PdfObject? language)
     {
         while (pending.TryPop(out var item))
         {
             _copier.Check();
             WriteElement(item, item.Top ? language : null, visited, pending);
+            yield return true;
         }
     }
 
@@ -906,7 +932,7 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
     /// lists them —: each with its <c>/P</c> where it names an element written, or <paramref name="top"/> where it names the
     /// root, and the part's language where it differs from the output's.
     /// </summary>
-    private void WriteDetached(Stack<Writing> pending, HashSet<PdfObjectId> visited, PdfObjectId top)
+    private IEnumerable<bool> WriteDetached(Stack<Writing> pending, HashSet<PdfObjectId> visited, PdfObjectId top)
     {
         foreach (var id in _detached)
         {
@@ -920,7 +946,11 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
                 : default;
             LanguageCarried |= _language is not null && !_merge.Single;
             pending.Push(new Writing(null, target, id, 0, parent, Top: true));
-            WriteFrom(pending, visited, _merge.Single ? null : SharedLanguage());
+
+            foreach (var step in WriteFrom(pending, visited, _merge.Single ? null : SharedLanguage()))
+            {
+                yield return step;
+            }
         }
     }
 
@@ -1428,11 +1458,22 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
     /// Writes the entries of the part's parent tree whose keys the copy met, under the output's keys: an element that lives
     /// as its number, one pruned as null; an entry whose element is pruned is left out.
     /// </summary>
-    private void WriteParentTree()
+    /// <returns>A step after each entry, whose array of elements may be written.</returns>
+    private IEnumerable<bool> WriteParentTree()
     {
-        var entries = new List<NumberTree.Entry>();
-        var visitor = new ParentTreeVisitor(this, entries, new HashSet<int>(SeededComparer.Instance));
+        // The entries the copy met are taken first, as the tree gives them, then written one a step.
+        var read = new List<NumberTree.Entry>();
+        var visitor = new ParentTreeVisitor(this, read);
         NumberTree.Read(_root.GetRaw(ParentTree), ref visitor);
+        var entries = new List<NumberTree.Entry>();
+        var written = new HashSet<int>(SeededComparer.Instance);
+
+        foreach (var (key, raw) in read)
+        {
+            ParentEntry(key, raw, entries, written);
+            yield return true;
+        }
+
         entries.Sort(static (left, right) => left.Key.CompareTo(right.Key));
         _merge.ParentTreeEntries.AddRange(entries);
     }
@@ -1791,11 +1832,19 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys
     }
 
     /// <summary>Hands the entries of the part's parent tree to <see cref="ParentEntry"/>.</summary>
-    private readonly struct ParentTreeVisitor(StructurePart part, List<NumberTree.Entry> entries, HashSet<int> written) : NumberTree.IVisitor
+    private readonly struct ParentTreeVisitor(StructurePart part, List<NumberTree.Entry> entries) : NumberTree.IVisitor
     {
         public bool Visit(long key, PdfObject value)
         {
-            part.ParentEntry(key, value, entries, written);
+            // Each entry checks cancellation: the tree holds every page's of the document, not the part's alone.
+            part._copier.Check();
+
+            // Only the entries whose keys the copy met: no key is taken while they are written.
+            if (part._keys.ContainsKey(key))
+            {
+                entries.Add(new NumberTree.Entry(key, value));
+            }
+
             return true;
         }
     }
