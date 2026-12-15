@@ -7,8 +7,9 @@ namespace AdCodicem.Pdf.Cli;
 
 /// <summary>
 /// <c>adpdf info FILE</c>: what a file says about itself — its version, its encryption, its document information, its
-/// revisions and its signatures' coverage (M04), and what the reader met opening it. Pages, labels, the outline, fields,
-/// attachments and conformance claims join as the slices that read them land.
+/// revisions and its signatures' coverage (M04), its pages, their labels, its page mode and layout and the files it carries
+/// (M06), and what the reader met opening it. The outline, the form fields and the conformance claims join when the
+/// library reads them through a public API.
 /// </summary>
 internal sealed class InfoCommand(IDocumentOpener opener) : IToolCommand
 {
@@ -31,7 +32,7 @@ internal sealed class InfoCommand(IDocumentOpener opener) : IToolCommand
     public string Name => "info";
 
     /// <inheritdoc/>
-    public string Summary => "Describe a file: version, encryption, metadata, revisions, signatures.";
+    public string Summary => "Describe a file: version, encryption, metadata, pages, attachments, revisions, signatures.";
 
     /// <inheritdoc/>
     public string Synopsis => "info FILE";
@@ -74,8 +75,27 @@ internal sealed class InfoCommand(IDocumentOpener opener) : IToolCommand
         var history = document.GetRevisions(cancellationToken: cancellationToken);
         var signatures = document.GetSignatures(cancellationToken: cancellationToken);
 
-        // Read last: the revisions and the signatures may read objects, and what the reader met doing so is reported too.
-        return new DocumentSummary(document.Version?.Value, document.IsEncrypted, document.ObjectCount, metadata, history, signatures, document.WasRepaired, document.Diagnostics);
+        // An encrypted document's page tree may sit in object streams, and its labels and files are strings and streams,
+        // which the library cannot decrypt yet (M16): none is described.
+        var encrypted = document.IsEncrypted;
+        var labels = encrypted ? null : document.Pages.Labels;
+        PdfAttachment[]? attachments = encrypted ? null : [.. document.Attachments];
+        var associated = 0;
+
+        foreach (var attachment in attachments ?? [])
+        {
+            associated += attachment.IsAssociated ? 1 : 0;
+        }
+
+        var contents = new DocumentContents(
+            encrypted ? null : document.Pages.Count,
+            labels,
+            document.PageMode?.Value,
+            document.PageLayout?.Value,
+            attachments is null ? null : (attachments.Length, associated));
+
+        // Read last: what the reader met reading all the above is reported too.
+        return new DocumentSummary(document.Version?.Value, document.IsEncrypted, document.ObjectCount, metadata, contents, history, signatures, document.WasRepaired, document.Diagnostics);
     }
 
     private static void WriteText(TextWriter writer, DocumentSummary summary)
@@ -87,6 +107,28 @@ internal sealed class InfoCommand(IDocumentOpener opener) : IToolCommand
         foreach (var (name, value) in summary.Metadata)
         {
             writer.WriteLine($"{char.ToUpperInvariant(name[0]) + name[1..] + ":",-16}{value.Printable()}");
+        }
+
+        var contents = summary.Contents;
+        var ranges = contents.Labels?.Ranges.Count ?? 0;
+        if (contents.Pages is { } pages)
+        {
+            writer.WriteLine($"{"Pages:",-16}{pages}{(ranges == 0 ? "" : ranges == 1 ? ", labeled in 1 range" : $", labeled in {ranges} ranges")}");
+        }
+
+        if (contents.PageMode is { } mode)
+        {
+            writer.WriteLine($"{"Page mode:",-16}{mode.Printable()}");
+        }
+
+        if (contents.PageLayout is { } layout)
+        {
+            writer.WriteLine($"{"Page layout:",-16}{layout.Printable()}");
+        }
+
+        if (contents.Attachments is var (count, associated))
+        {
+            writer.WriteLine($"{"Attachments:",-16}{count}{(associated > 0 ? $", {associated} associated" : "")}");
         }
 
         var history = summary.History;
@@ -130,6 +172,52 @@ internal sealed class InfoCommand(IDocumentOpener opener) : IToolCommand
         }
 
         writer.WriteEndObject();
+
+        var contents = summary.Contents;
+        if (contents.Pages is { } pages)
+        {
+            writer.WriteNumber("pages", pages);
+        }
+
+        if (contents.Labels is { Ranges.Count: > 0 } labels)
+        {
+            writer.WriteStartArray("pageLabels");
+
+            foreach (var range in labels.Ranges)
+            {
+                writer.WriteStartObject();
+                writer.WriteNumber("startIndex", range.StartIndex);
+                writer.WriteString("style", range.Style.ToCamelCase());
+
+                if (range.Prefix.Length > 0)
+                {
+                    writer.WriteString("prefix", range.Prefix);
+                }
+
+                writer.WriteNumber("firstNumber", range.FirstNumber);
+                writer.WriteEndObject();
+            }
+
+            writer.WriteEndArray();
+        }
+
+        if (contents.PageMode is { } mode)
+        {
+            writer.WriteString("pageMode", mode);
+        }
+
+        if (contents.PageLayout is { } layout)
+        {
+            writer.WriteString("pageLayout", layout);
+        }
+
+        if (contents.Attachments is var (count, associated))
+        {
+            writer.WriteStartObject("attachments");
+            writer.WriteNumber("count", count);
+            writer.WriteNumber("associated", associated);
+            writer.WriteEndObject();
+        }
 
         writer.WriteStartObject("revisions");
         writer.WriteNumber("count", summary.History.Revisions.Count);
@@ -194,8 +282,12 @@ internal sealed class InfoCommand(IDocumentOpener opener) : IToolCommand
         bool Encrypted,
         int Objects,
         IReadOnlyList<(string Name, string Value)> Metadata,
+        DocumentContents Contents,
         IPdfRevisionHistory History,
         IReadOnlyList<PdfSignatureInfo> Signatures,
         bool Repaired,
         PdfDiagnostics Diagnostics);
+
+    /// <summary>What M06 reads of the document: its pages, their labels, how it opens, and the files it carries.</summary>
+    private sealed record DocumentContents(int? Pages, PdfPageLabels? Labels, string? PageMode, string? PageLayout, (int Count, int Associated)? Attachments);
 }

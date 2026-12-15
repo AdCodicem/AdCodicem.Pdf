@@ -165,15 +165,13 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     reported dropped ([#962]). Still to come: one part open at a time while writing (every part is open for the whole
     write yet), per-part reader diagnostics, `WriteAsync`, the report's JSON, the per-document read caches ([#926],
     [#944]), `AssemblyBenchmarks` and the memory test.
-  - **Slice 12, the command-line tool** ([#891]), in progress. Merged ([#894]): `AdCodicem.Pdf.Tool` installs `adpdf`
-    with `info`, `validate` and `repair`, `--json` against the published schemas `adpdf-info-1.json` and
-    `adpdf-repair-1.json`, and the exit-code table, 7 added for an output not written. Its own argument parser, measured:
-    the AOT binary weighs 9.79 MB, System.CommandLine would add 0.7 MB. `ci.yml`'s `tool` job builds the AOT binary for
-    `linux-x64`, `win-x64` and `osx-arm64` and holds the Linux one to the .NET tool over the corpus.  `pages`
-    (`select`, `remove`, `rotate`, `move`, `insert-blank`, M06's page ranges `1-3,7,z`) merged ([#909]). `merge -o OUT
-    IN[:PAGES]...` over slice 11's `IPdfAssembler`, its JSON `adpdf-merge-1.json`, merged ([#947]). `attachments FILE
-    list|extract|add|remove` over slice 8's `PdfDocument.Attachments`, its JSON `adpdf-attachments-1.json`, on its own
-    branch. Left: `info`'s M06 members (pages, labels, outline, fields, attachments, claims) and `merge --plan`.
+  - **Slice 12, the command-line tool** ([#891]), done. `AdCodicem.Pdf.Tool` installs `adpdf` with its six verbs:
+    `info`, `validate`, `repair` ([#894]), `pages` ([#909]), `merge` ([#947]) and `attachments` ([#954]), each with
+    `--json` against a published schema and the one exit-code table, 7 added for an output not written. Its own argument
+    parser, measured: the AOT binary weighs 9.79 MB, System.CommandLine would add 0.7 MB. `ci.yml`'s `tool` job builds
+    the AOT binary for `linux-x64`, `win-x64` and `osx-arm64` and holds the Linux one to the .NET tool over the corpus.
+    `info` gives the pages, their labels, page mode and layout and the files carried; the outline, form fields,
+    conformance claims and `merge --plan` wait for public APIs ([#963]).
 - **Nightly fuzzing** (2026-12-12): night 90 found a crash of the change classification on a form whose `/Fields` names a
   field under a generation it does not carry, fixed in `ChangeClassifier.CompareField` ([#906]). Nights 88 to 90 took 43
   to 47 minutes where earlier nights took 7 to 26, and night 89 was canceled at the job's 60-minute bound: the Flate
@@ -2349,6 +2347,8 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#894]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/894
 [#909]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/909
 [#947]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/947
+[#954]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/954
+[#963]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/963
 [#892]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/892
 [#903]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/903
 [#885]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/885
