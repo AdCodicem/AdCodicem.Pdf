@@ -7,6 +7,20 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-16 — M06 debt #972: the outline and the structure's trees written in steps ([#972])
+
+- **Found** (#972, in #971's review). Under `WriteAsync`, two merges wrote a large tree in one step, which the deferred
+  writer held whole before its next flush: a part's outline (`DestinationsMerge.Collect`, 514 KB for 10,982 bookmarks)
+  and the output's parent tree and identifier tree (`StructureMerge.Write`, 449 KB on one corpus file).
+- **Done.** `CatalogMerge` gains `Collecting` and `Writing`, stepped forms of `Collect` and `Write` that run them in one
+  step by default; `CatalogAssembly` walks their steps, where the writer settles and flushes. `DestinationsMerge`
+  collects through `Collecting`, `OutlineAssembly.Write` yielding every 64 items (`ItemsAStep`). `StructureMerge` writes
+  through `Writing`: `NumberTree.Build` and `NameTreeWriter.Writing` yield after each node placed, their one-step forms
+  draining the same steps, so both writes give the same bytes.
+- **Tests.** Two asynchronous writes in `StructureMergeTests`, each failing before: 8,000 bookmarks (883 KB in one
+  write before), and 3,000 pages of eight identified spans (720 KB before); each now under three buffers, and equal
+  to the synchronous write's bytes.
+
 ## 2026-12-16 — M06 debt #815: the tables a rebuild's scan found, read again ([#815])
 
 - **Found** (#815, in #814's review). Where the chain gave no index, the rebuild read again only the cross-reference
@@ -5705,6 +5719,7 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#939]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/939
 [#944]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/944
 [#977]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/977
+[#972]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/972
 [#951]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/951
 [#885]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/885
 [#929]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/929
