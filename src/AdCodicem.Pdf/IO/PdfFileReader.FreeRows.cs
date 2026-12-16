@@ -26,7 +26,8 @@ internal sealed partial class PdfFileReader
     /// <see cref="PdfDiagnosticCode.LimitXRefSectionCount"/> at the newest section it leaves out. A table is lexed as the
     /// revision history lexes one (<see cref="RevisionDefinitions.ReadTableRows"/>), within
     /// <see cref="PdfReaderLimits.MaxXRefSectionLength"/>, which a table the scan found reports
-    /// (<see cref="PdfDiagnosticCode.LimitXRefSectionLength"/>) where it cuts it; a stream is the object the rebuilt index
+    /// (<see cref="PdfDiagnosticCode.LimitXRefSectionLength"/>) where it cuts it, read up to the newer section at most
+    /// (<see cref="ReadTableAgain"/>); a stream is the object the rebuilt index
     /// serves where the section lies, read as any object is, its data decoded apart, reporting nothing and throwing at no
     /// guard (<see cref="Filters.PdfFilterPipeline.DecodeApart"/>). What a section gives is kept for the objects asked about
     /// alone, one entry each.
@@ -50,9 +51,10 @@ internal sealed partial class PdfFileReader
     /// </para>
     /// <para>
     /// The rebuild knows all that the updates deleted (<see cref="FreeingIncomplete"/> false) only where the reading went
-    /// through every section, no row the first section past a definition gives under its next generation was kept from freeing
-    /// it, and, where the chain gave no index, every <c>trailer</c> keyword the scan met ends a table read whole: a table the
-    /// scan could not find frees nothing.
+    /// through every section — or, where the chain gave no index, the scan found a single revision, which no update follows —,
+    /// no row the first section past a definition gives under its next generation was kept from freeing it, and, where the
+    /// chain gave no index, every <c>trailer</c> keyword the scan met ends a table read whole: a table the scan could not find
+    /// frees nothing.
     /// </para>
     /// </remarks>
     /// <returns>The exception a guard reached reading a section held, for a document opened to throw on one; or null.</returns>
@@ -77,6 +79,12 @@ internal sealed partial class PdfFileReader
         var exhausted = true;
         var trailersEnded = 0;
 
+        // A table the scan found is read up to the newer section read before it at most, which a table's rows and trailer
+        // precede in any file: the tables the scan takes in data whose length it cannot confirm, or a comment there, may
+        // otherwise share their rows and their trailer, each lexing them all again (#815). So no two tables read whole end at
+        // one trailer keyword.
+        var newer = long.MaxValue;
+
         foreach (var section in sections)
         {
             if (sink.Undecided == 0)
@@ -92,7 +100,7 @@ internal sealed partial class PdfFileReader
                 whole = section.Stream
                     ? served.TryGetValue(section.Position, out var number) && GetIndexedObject(number) is PdfStream stream &&
                         RevisionDefinitions.ReadStreamRows(this, stream, sink, apart: true)
-                    : ReadTableAgain(definitions, section, sink, ref trailersEnded);
+                    : ReadTableAgain(definitions, section, sink, section.Scanned ? newer : long.MaxValue, ref trailersEnded);
             }
             catch (PdfLimitExceededException exception)
             {
@@ -101,10 +109,13 @@ internal sealed partial class PdfFileReader
                 whole = false;
             }
 
+            newer = section.Position;
+
+            // Where the scan found one revision, no update deleted anything a section that does not read whole may hold back.
             if (!sink.Commit(whole))
             {
                 exhausted = false;
-                _freeingIncomplete = true;
+                _freeingIncomplete = _structure.ChainRead || ScannedPastOneRevision;
                 break;
             }
         }
@@ -112,6 +123,7 @@ internal sealed partial class PdfFileReader
         // The reading would have gone on to the newest section the section count's guard left out — every object the rebuild
         // defines is asked about, which none decides all of, so only a section that does not read whole ends it early: what
         // that section and the older ones free is not applied, which the guard reports where they may free (invariant 12).
+        // In a hybrid file they free nothing, but what they delete, which the sections read would have withheld, is unknown.
         if (exhausted && leftOut)
         {
             _freeingIncomplete = true;
@@ -136,8 +148,7 @@ internal sealed partial class PdfFileReader
 
         // A trailer keyword no table read whole ends at is a table the scan could not find, whose free rows are not known — in a
         // file of more than one revision, where an update may have deleted something.
-        if (!_structure.ChainRead && exhausted && !leftOut && trailersEnded < ScannedTrailerKeywords.Count &&
-            ScannedTrailerKeywords.Count + ScannedCrossReferenceStreams.Count > 1)
+        if (!_structure.ChainRead && exhausted && !leftOut && trailersEnded < ScannedTrailerKeywords.Count && ScannedPastOneRevision)
         {
             _freeingIncomplete = true;
         }
@@ -156,35 +167,46 @@ internal sealed partial class PdfFileReader
 
     /// <summary>
     /// Reads again into <paramref name="sink"/> the classic table <paramref name="section"/> names, as
-    /// <see cref="FreeWhatLaterSectionsFreed"/> says: false where it does not read whole. A table the scan found is judged by
-    /// the form of its rows, cut by <see cref="PdfReaderLimits.MaxXRefSectionLength"/> reported, its trailer read
-    /// (<see cref="ScannedTrailerSound"/>), and counted in <paramref name="trailersEnded"/> where it ends at a <c>trailer</c>
-    /// keyword the scan met.
+    /// <see cref="FreeWhatLaterSectionsFreed"/> says: false where it does not read whole. A table the scan found is read up
+    /// to <paramref name="until"/> at most, judged by the form of its rows, cut by
+    /// <see cref="PdfReaderLimits.MaxXRefSectionLength"/> reported, its trailer read (<see cref="ScannedTrailerSound"/>),
+    /// and counted in <paramref name="trailersEnded"/> where it ends at a <c>trailer</c> keyword the scan met; an <c>xref</c>
+    /// keyword no subsection follows is no table, and gives nothing — a table whose numbering is damaged so still leaves the
+    /// trailer keyword it ends at to no table, which the reading counts.
     /// </summary>
+    /// <param name="definitions">Lexes the table.</param>
+    /// <param name="section">The table.</param>
+    /// <param name="sink">Takes its rows.</param>
+    /// <param name="until">Where the newer section read before it starts; <see cref="long.MaxValue"/> for the newest, or one the chain found.</param>
+    /// <param name="trailersEnded">How many <c>trailer</c> keywords the scan met a table read whole ends at.</param>
     /// <exception cref="PdfLimitExceededException">A guard cut a table the scan found, and the document was opened to throw on one.</exception>
-    private bool ReadTableAgain(RevisionDefinitions definitions, SectionToRead section, FreedRows sink, ref int trailersEnded)
+    private bool ReadTableAgain(RevisionDefinitions definitions, SectionToRead section, FreedRows sink, long until, ref int trailersEnded)
     {
-        using var window = definitions.ReadTableRows(section.Position, sink, out var read, out var trailerEnd, out var cut);
+        using var window = definitions.ReadTableRows(section.Position, sink, out var read, out var trailerEnd, until);
 
-        if (!section.Scanned || read == RevisionDefinitions.TableRead.Unreadable)
+        if (!section.Scanned)
         {
             return read == RevisionDefinitions.TableRead.Whole;
         }
 
-        if (read == RevisionDefinitions.TableRead.Cut)
+        switch (read)
         {
-            if (ChainCutTableAt(section.Position))
-            {
+            case RevisionDefinitions.TableRead.NoTable:
+                return true;
+            case RevisionDefinitions.TableRead.Unreadable:
                 return false;
-            }
+            case RevisionDefinitions.TableRead.Cut:
+                if (!ChainCutTableAt(section.Position))
+                {
+                    ReachLimit(
+                        PdfLimit.XRefSectionLength,
+                        string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"The cross-reference table the rebuild's scan found runs past {PdfLimitGuard.FormatLength(_guard.Bound(PdfLimit.XRefSectionLength))}; what it and the older sections free was not applied."),
+                        section.Position);
+                }
 
-            ReachLimit(
-                PdfLimit.XRefSectionLength,
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"The cross-reference table the rebuild's scan found runs past {PdfLimitGuard.FormatLength(_guard.Bound(PdfLimit.XRefSectionLength))}; what it and the older sections free was not applied."),
-                section.Position);
-            return false;
+                return false;
         }
 
         var keyword = window.Offset + trailerEnd;
@@ -200,7 +222,7 @@ internal sealed partial class PdfFileReader
             return true;
         }
 
-        switch (ScannedTrailerSound(window, trailerEnd, cut))
+        switch (ScannedTrailerSound(window, trailerEnd, until))
         {
             case null:
                 ReachLimit(
@@ -242,18 +264,21 @@ internal sealed partial class PdfFileReader
     /// Determines whether the <c>trailer</c> keyword that ends at <paramref name="trailerEnd"/> in <paramref name="window"/>,
     /// that of a table the scan found, is followed by a dictionary that gives no <c>/XRefStm</c>, as the chain reads a
     /// table's trailer: from the bytes the table's window holds, or, where they cut it short of
-    /// <see cref="PdfReaderLimits.MaxTrailerLength"/>, from a window of that length. Null where the guard cuts it.
+    /// <see cref="PdfReaderLimits.MaxTrailerLength"/>, from a window of that length, ending at <paramref name="until"/> at
+    /// most. Null where the guard cuts it; false where it runs on to <paramref name="until"/>, into a newer section.
     /// </summary>
     /// <param name="window">The table's window, from its keyword on.</param>
     /// <param name="trailerEnd">Where in <paramref name="window"/> the keyword ends.</param>
-    /// <param name="cut">Whether the file goes on past <paramref name="window"/>.</param>
-    private bool? ScannedTrailerSound(in PdfWindow window, int trailerEnd, bool cut)
+    /// <param name="until">Where the newer section read before the table starts; <see cref="long.MaxValue"/> for the newest.</param>
+    private bool? ScannedTrailerSound(in PdfWindow window, int trailerEnd, long until)
     {
         var bound = _guard.Bound(PdfLimit.Trailer);
         var position = window.Offset + trailerEnd;
+        var end = Math.Min(until, _source.Length);
         var held = window.Memory[trailerEnd..];
 
-        if (Parse(held.Length > bound ? held[..bound] : held, position, !cut && held.Length <= bound, out var parsed))
+        // Only the end of the file's data ends a dictionary the bytes leave open, as the chain reads one there.
+        if (Parse(held.Length > bound ? held[..bound] : held, position, held.Length <= bound && position + held.Length >= _source.Length, out var parsed))
         {
             return Judge(parsed);
         }
@@ -263,9 +288,20 @@ internal sealed partial class PdfFileReader
             return null;
         }
 
-        var asked = (int)Math.Min(bound, _source.Length - position);
+        if (position + held.Length >= end)
+        {
+            return false;
+        }
+
+        var asked = (int)Math.Min(bound, end - position);
         using var again = _source.GetWindow(position, asked);
-        return Parse(again.Memory, position, again.Length < asked || position + again.Length >= _source.Length, out parsed) ? Judge(parsed) : null;
+
+        if (Parse(again.Memory, position, again.Length < asked || position + again.Length >= _source.Length, out parsed))
+        {
+            return Judge(parsed);
+        }
+
+        return asked == bound ? null : false;
 
         bool Parse(ReadOnlyMemory<byte> bytes, long at, bool endsData, out PdfObject value)
         {
@@ -276,6 +312,13 @@ internal sealed partial class PdfFileReader
 
         static bool Judge(PdfObject value) => value is PdfDictionary trailer && trailer.GetRaw(PdfName.XRefStm) is null;
     }
+
+    /// <summary>
+    /// Gets a value indicating whether the last rebuild's scan found more than one revision: more than one <c>trailer</c>
+    /// keyword or classic table, its cross-reference streams counted. In a file of one, no update deleted anything.
+    /// </summary>
+    private bool ScannedPastOneRevision =>
+        Math.Max(ScannedTrailerKeywords.Count, ScannedTables.Count) + ScannedCrossReferenceStreams.Count > 1;
 
     /// <summary>
     /// Gives the sections the chain found, newest first, and in <paramref name="asked"/> the numbers the chain's index frees

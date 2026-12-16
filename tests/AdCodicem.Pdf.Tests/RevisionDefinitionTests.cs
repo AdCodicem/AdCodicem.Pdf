@@ -727,6 +727,17 @@ public sealed class RevisionDefinitionTests
 
     [Theory]
     [InlineData("xref\n/N 1\n0000000017 00000 n\r\ntrailer")]
+    [InlineData("xref ET\nendstream")]
+    public void An_xref_keyword_no_subsection_number_follows_is_no_table(string table)
+    {
+        var sink = new CollectingSink();
+        var monitor = default(OperationMonitor);
+
+        RevisionDefinitions.ParseTable(Encoding.ASCII.GetBytes(table), cut: false, headerOffset: 0, sink, ref monitor, out _).Should().Be(RevisionDefinitions.TableRead.NoTable);
+        sink.Rows.Should().BeEmpty();
+    }
+
+    [Theory]
     [InlineData("xref\n-1 1\n0000000017 00000 n\r\ntrailer")]
     [InlineData("xref\n0 -1\ntrailer")]
     [InlineData("xref\n2147483647 1\n0000000017 00000 n\r\ntrailer")]

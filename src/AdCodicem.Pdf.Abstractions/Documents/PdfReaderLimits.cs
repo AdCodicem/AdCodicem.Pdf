@@ -161,8 +161,9 @@ public sealed record PdfReaderLimits
     /// too the cross-reference sections the rebuild's scan found — classic tables and streams together — that are read for
     /// the objects a later update deleted: the newest are read, and reaching it reports the same code — but in a hybrid file,
     /// whose scanned sections free nothing, and where a newer scanned section does not read whole, which ends the reading
-    /// before the bound does (#815). The scan keeps the starts of the newest tables alone, so that a file of keywords by the
-    /// million costs what the bound reads, not what the file holds. It bounds as well the
+    /// before the bound does (#815). The scan keeps the starts of the newest tables alone, and each is read up to the newer
+    /// section at most, so that a file of keywords by the million keeps what the bound reads, and is read a few times. It
+    /// bounds as well the
     /// revisions of such an index's history, reconstructed from the trailers and streams the scan found: the newest are kept,
     /// and reaching it reports the same code at the newest left out (<see cref="IPdfDocument.GetRevisions"/>).
     /// </remarks>

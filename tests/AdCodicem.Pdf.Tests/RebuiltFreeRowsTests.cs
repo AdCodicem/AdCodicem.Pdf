@@ -798,7 +798,7 @@ public sealed class RebuiltFreeRowsTests
         using var document = new PdfReader(options).Open(file.Bytes);
 
         document.WasRepaired.Should().BeTrue();
-        document.Reader.FreeingIncomplete.Should().BeTrue();
+        document.Reader.FreeingIncomplete.Should().BeFalse("no update follows a single revision");
         document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCode.LimitXRefSectionLength);
     }
 
@@ -930,7 +930,7 @@ public sealed class RebuiltFreeRowsTests
     [Fact]
     public void Scanned_trailers_keep_every_table_where_the_section_count_is_unbounded()
     {
-        var trailers = new ScannedTrailers();
+        var trailers = new ScannedTrailers(int.MaxValue);
 
         for (var position = 0L; position < 10; position++)
         {
@@ -1024,6 +1024,67 @@ public sealed class RebuiltFreeRowsTests
         document.WasRepaired.Should().BeTrue();
         document.Reader.FreeingIncomplete.Should().BeFalse();
         Text(document.Reader.GetObject(Four)).Should().Be("old");
+    }
+
+    [Theory]
+    [InlineData("0 2\n0000000000 65535 f \ntrailer\n<< /Size 5 /Root 1 0 R >>\n", false, false)]
+    [InlineData("0 1\n0000000000 65535 f \n", false, false)]
+    [InlineData("0 2\n0000000000 65535 f \ntrailer\n<< /Size 5 /Root 1 0 R >>\n", true, true)]
+    [InlineData("0 1\n0000000000 65535 f \n", true, true)]
+    public void A_table_the_scan_found_that_does_not_read_whole_leaves_the_deletions_unknown_past_one_revision(string rest, bool update, bool incomplete)
+    {
+        // The newest table declares a row it lacks, or the file ends before its trailer; with or without an older revision.
+        var file = new RevisionFile();
+        file.Raw("4 0 obj\n(old)\nendobj\n");
+
+        if (update)
+        {
+            file.Table("/Size 5 /Root 1 0 R", tail: "startxref\n999999\n%%EOF\n");
+        }
+
+        file.Raw("xref\n" + rest);
+
+        using var document = new PdfReader().Open(file.Bytes);
+
+        document.WasRepaired.Should().BeTrue();
+        Text(document.Reader.GetObject(Four)).Should().Be("old");
+        document.Reader.FreeingIncomplete.Should().Be(incomplete, "no update follows a single revision");
+    }
+
+    [Fact]
+    public void A_table_the_scan_found_whose_trailer_runs_into_the_newer_section_frees_nothing()
+    {
+        // The update that frees object 4 leaves its trailer's dictionary open up to a newer update's table.
+        var file = new RevisionFile();
+        file.Raw("4 0 obj\n(old)\nendobj\n");
+        file.Table("/Size 5 /Root 1 0 R", tail: "startxref\n999999\n%%EOF\n");
+        file.Raw("xref\n4 1\n0000000000 00001 f \ntrailer\n<< /Size 5 /Root 1 0 R\n");
+        file.Table("/Size 5 /Root 1 0 R", subsections: "0 1\n0000000000 65535 f \n", tail: "startxref\n999999\n%%EOF\n");
+
+        using var document = new PdfReader().Open(file.Bytes);
+
+        document.WasRepaired.Should().BeTrue();
+        document.Reader.ScannedTables.Should().HaveCount(3);
+        Text(document.Reader.GetObject(Four)).Should().Be("old");
+        document.Reader.FreeingIncomplete.Should().BeTrue("a deletion withheld leaves what the updates deleted unknown");
+    }
+
+    [Fact]
+    public void An_xref_keyword_no_subsection_follows_in_data_whose_length_a_rebuild_cannot_confirm_ends_no_reading()
+    {
+        // Past the update that frees object 4, a stream whose length is too short holds the word xref, which the scan takes for
+        // a table's keyword: it gives nothing, and the reading goes on to the update.
+        var file = StreamFile(
+            update: Rows((0, 0, 0, 255), (4, 0, 0, 1)),
+            index: "[0 1 4 1]",
+            after: "9 0 obj\n<< /Length 1 >>\nstream\nBT (see) Tj xref ET\nendstream\nendobj\n");
+
+        using var document = new PdfReader().Open(file);
+
+        document.WasRepaired.Should().BeTrue();
+        document.Reader.ScannedTables.Should().ContainSingle();
+        document.Reader.GetObject(Four).Should().Be(PdfNull.Instance, "the update deleted object 4 under its next generation");
+        document.Reader.FreeingIncomplete.Should().BeFalse();
     }
 
     /// <summary>

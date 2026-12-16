@@ -14,7 +14,7 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   table's free rows freed nothing, and an object a later table deleted was served as its last definition.
 - **Done.** The scan notes each table's `xref` keyword in a rebuild too, as the memo already told it — a token a load
   lexes, outside an attached file's data — and keeps the newest `MaxXRefSectionCount` and one more, twice as many at
-  most, the older let go in halves (`ScannedTrailers.Tables`): 16 KB at the default bound, however many keywords.
+  most, the older let go in halves (`ScannedTrailers.Tables`): 32 KB at most at the default bound, however many keywords.
   `FreeWhatLaterSectionsFreed` reads tables and streams together, newest first in the order of the file, under the same
   section count. A scanned table frees only where the chain would mark nothing: every row in its 20 bytes, none in use
   past generation 65,535 (`RowSink.JudgesRowForm`, sharing the chain's `FormOf`), its `trailer` keyword followed by a

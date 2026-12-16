@@ -2795,12 +2795,13 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// <summary>
     /// Gets a value indicating whether the last rebuild could not apply all that the cross-reference sections free
     /// (<see cref="FreeWhatLaterSectionsFreed"/>): a section it read again did not read whole — its rows broken off, data a
-    /// guard or the file cut short —, which ends the reading; <see cref="PdfReaderLimits.MaxXRefSectionCount"/> left out
-    /// sections the scan found; the first row past a definition freed it under its next generation, and its section was kept
-    /// from freeing it — a hybrid file's, one the chain had to correct, one that gives a row the chain refuses, a table's
-    /// trailer found wanting, or a table for an object an object stream holds —; or, where the chain gave no index, the scan
-    /// met a <c>trailer</c> keyword no table read whole ends at, in a file of more than one revision. An object an older
-    /// section deleted may then stand in the rebuilt index.
+    /// guard or the file cut short —, which ends the reading, where the chain gave the index or the scan found more than one
+    /// revision; <see cref="PdfReaderLimits.MaxXRefSectionCount"/> left out sections the scan found; the first row past a
+    /// definition freed it under its next generation, and its section was kept from freeing it — a hybrid file's, one the
+    /// chain had to correct, one that gives a row the chain refuses or a table's row out of its 20 bytes, a table's trailer
+    /// found wanting, or a table for an object an object stream holds —; or, where the chain gave no index, the scan met a
+    /// <c>trailer</c> keyword no table read whole ends at, in a file of more than one revision.
+    /// An object an older section deleted may then stand in the rebuilt index.
     /// </summary>
     internal bool FreeingIncomplete => _freeingIncomplete;
 

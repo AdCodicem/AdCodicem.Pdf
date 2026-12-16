@@ -7813,6 +7813,41 @@ public class HostileInputTests
     }
 
     [Fact]
+    public void Tables_a_rebuild_takes_among_one_table_s_rows_read_its_rows_a_bounded_number_of_times()
+    {
+        // A stream with no length holds a table of 100,000 rows, a thousand of them followed by a comment "% xref 0 n", and the
+        // file's one trailer: the scan takes each comment's keyword for a table, in data whose length it cannot confirm, and
+        // each table shared the rows past it and the trailer, lexing them again — 11 seconds for 2 MB. A table the scan found
+        // is read up to the newer one read before it at most (#815): the file is read about four times, by the scan and the
+        // newest table, whose window grows until it holds the trailer.
+        const int Keywords = 1000;
+        const int Rows = 100_000;
+        var text = new StringBuilder(RevisionFile.Objects.Insert(0, "%PDF-1.4\n"));
+        text.Append("4 0 obj\n<< >>\nstream\nxref\n0 ").Append(Rows).Append('\n');
+
+        for (var row = 0; row < Rows; row++)
+        {
+            text.Append("0000000000 65535 f \n");
+
+            if (row < Keywords)
+            {
+                text.Append(CultureInfo.InvariantCulture, $"% xref 0 {Rows - row - 1}\n");
+            }
+        }
+
+        text.Append("trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n999999999\n%%EOF\n");
+        var file = Encoding.Latin1.GetBytes(text.ToString());
+        using var source = new StrictCountingSource(file);
+
+        using var document = new PdfReader().Open(source, ownsSource: false);
+
+        document.WasRepaired.Should().BeTrue();
+        document.Reader.ScannedTables.Should().HaveCount(Keywords + 1);
+        document.Reader.FreeingIncomplete.Should().BeTrue("the tables cut short by the newer ones do not read whole");
+        source.BytesRead.Should().BeLessThan(5L * file.Length);
+    }
+
+    [Fact]
     public void Settling_rows_that_lead_into_one_long_comment_reads_no_more_than_twice_the_file_of_them_before_it_rebuilds()
     {
         // Forty rows place their objects a byte apart at the start of one comment longer than the object guard, of a

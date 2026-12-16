@@ -95,6 +95,7 @@ internal sealed partial class PdfFileReader
             MergeScannedTrailers(trailers, ref reached);
             _scannedCrossReferenceStreams = trailers.Streams;
             _scannedTables = trailers.Tables;
+            _scannedTables.TrimExcess();
             _scannedTrailerKeywords = trailers.Keywords;
             ReportEncryptFoundLate();
 

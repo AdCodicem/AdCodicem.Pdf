@@ -24,7 +24,8 @@ namespace AdCodicem.Pdf.IO;
 /// takes no slot, and 8 for each cross-reference stream's header beside its slot, in lists grown by doubling and
 /// trimmed once the scan ends, which keep up to a ninth more room than they use; and 8 for each of the newest classic
 /// tables' <c>xref</c> keywords beside their slots, twice <see cref="PdfReaderLimits.MaxXRefSectionCount"/> and two at
-/// most — 16 KB at the default bound —, however many the file writes (<see cref="ScannedTrailers.Tables"/>, #815). A
+/// most — a list of 32 KB at most at the default bound, trimmed too —, however many the file writes
+/// (<see cref="ScannedTrailers.Tables"/>, #815). A
 /// place so costs 16 bytes at most for
 /// a header or an <c>xref</c> keyword, under 9 for a <c>trailer</c> keyword, and under 25 for a cross-reference
 /// stream's header: about 201 MB at most at the default bound, where the slots take 134 MB and the list of those

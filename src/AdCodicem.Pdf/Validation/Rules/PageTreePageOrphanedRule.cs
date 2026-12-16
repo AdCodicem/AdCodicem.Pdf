@@ -30,10 +30,9 @@ namespace AdCodicem.Pdf.Validation.Rules;
 /// a limit cut or hid, the index full, an object stream cut before its members, an entry left unchecked, or a node, a page,
 /// an array of kids or the catalog a limit cut —, nor in an encrypted document, whose object streams it cannot read: a page
 /// the tree seems not to list may lie below what is hidden, and one the index seems to hold may be one an update the guard
-/// hid deleted. Nor does it inspect an index a rebuild made without knowing all that the updates deleted: one that could
-/// not apply all that the sections it read again free — a section that did not read whole, sections the section count's
-/// guard left out, a deletion a section it may not trust wrote, or, without the chain, a <c>trailer</c> keyword no table the
-/// scan found ends at (#815). An object the index seems to hold may be one such an update deleted.
+/// hid deleted. Nor does it inspect an index a rebuild made without knowing all that the updates deleted
+/// (<see cref="IO.PdfFileReader.FreeingIncomplete"/>, #815): an object the index seems to hold may be one such an update
+/// deleted.
 /// </para>
 /// </remarks>
 internal sealed class PageTreePageOrphanedRule : IValidationRule
@@ -189,10 +188,8 @@ internal sealed class PageTreePageOrphanedRule : IValidationRule
     }
 
     /// <summary>
-    /// Determines whether the index is one a rebuild made without knowing all that the updates deleted: one that could not
-    /// apply all that the sections it read again free (<see cref="IO.PdfFileReader.FreeingIncomplete"/>) — a section that did
-    /// not read whole, sections the section count's guard left out, a deletion a section was kept from applying, or a table
-    /// the scan could not find. An object an update deleted may stand in use there.
+    /// Determines whether the index is one a rebuild made without knowing all that the updates deleted
+    /// (<see cref="IO.PdfFileReader.FreeingIncomplete"/>): an object an update deleted may stand in use there.
     /// </summary>
     private static bool DeletionsUnknown(ValidationContext context) => context.Document.Reader.FreeingIncomplete;
 }

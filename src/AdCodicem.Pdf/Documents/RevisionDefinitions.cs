@@ -260,7 +260,7 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
     /// </summary>
     private bool ReadTable(long at, RowSink sink, long until = long.MaxValue)
     {
-        using var window = ReadTableRows(at, sink, out var read, out _, out _, until);
+        using var window = ReadTableRows(at, sink, out var read, out _, until);
         return read == TableRead.Whole;
     }
 
@@ -274,16 +274,15 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
     /// <param name="sink">Takes the rows.</param>
     /// <param name="read">
     /// How the table read: <see cref="TableRead.Whole"/> up to its trailer, <see cref="TableRead.Cut"/> where the guard cut
-    /// it, <see cref="TableRead.Unreadable"/> otherwise.
+    /// it, <see cref="TableRead.NoTable"/> where no subsection follows its keyword, <see cref="TableRead.Unreadable"/>
+    /// otherwise.
     /// </param>
     /// <param name="trailerEnd">Where in the window the table's <c>trailer</c> keyword ends; -1 for a table not read whole.</param>
-    /// <param name="cut">Whether the file goes on past the window.</param>
     /// <param name="until">Where the bytes read end at the latest; the file's end where it is not given.</param>
-    internal PdfWindow ReadTableRows(long at, RowSink sink, out TableRead read, out int trailerEnd, out bool cut, long until = long.MaxValue)
+    internal PdfWindow ReadTableRows(long at, RowSink sink, out TableRead read, out int trailerEnd, long until = long.MaxValue)
     {
         var end = Math.Min(until, reader.Source.Length);
         trailerEnd = -1;
-        cut = false;
         read = TableRead.Unreadable;
 
         if (at < 0 || at >= end)
@@ -297,8 +296,18 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
         while (true)
         {
             var window = reader.Source.GetWindow(at, size);
-            cut = window.Length == size && at + window.Length < end;
-            read = ParseTable(window.Memory.Span, cut, reader.HeaderOffset, sink, ref reader.Monitor, out trailerEnd);
+            var cut = window.Length == size && at + window.Length < end;
+
+            try
+            {
+                read = ParseTable(window.Memory.Span, cut, reader.HeaderOffset, sink, ref reader.Monitor, out trailerEnd);
+            }
+            catch
+            {
+                // The window goes back to its pool, the reading canceled or a sink's guard reached.
+                window.Dispose();
+                throw;
+            }
 
             if (read == TableRead.Whole)
             {
@@ -329,6 +338,12 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
 
         /// <summary>No table: no <c>xref</c> keyword, or rows that break off.</summary>
         Unreadable,
+
+        /// <summary>
+        /// No table: the <c>xref</c> keyword is followed neither by a subsection's first number nor by <c>trailer</c> — a word
+        /// that some text holds, which gives no row.
+        /// </summary>
+        NoTable,
     }
 
     /// <summary>
@@ -379,6 +394,11 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
             if (cut && count.End >= span.Length)
             {
                 return TableRead.Cut;
+            }
+
+            if (rows == 0 && first.Kind != PdfTokenKind.Integer)
+            {
+                return TableRead.NoTable;
             }
 
             if (first.Kind != PdfTokenKind.Integer || count.Kind != PdfTokenKind.Integer
