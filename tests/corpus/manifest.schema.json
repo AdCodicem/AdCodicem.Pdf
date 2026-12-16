@@ -287,6 +287,10 @@
           "const": false,
           "description": "Only for a file with no catalog at all, which the reader must open and hand back none; such a file has no page count to expect. Every other entry leaves the field out."
         },
+        "pagesLost": {
+          "const": true,
+          "description": "Only for a file whose catalog's /Pages names no page tree the reader reads, its pages lying outside it: a save writes no page and reports write.pages-lost, and only a repair gathers them (#869). Every other entry leaves the field out."
+        },
         "requiredDiagnostics": {
           "type": "array",
           "description": "Diagnostic codes the reader must report (PdfDiagnosticCodes).",
@@ -350,6 +354,7 @@
               "write.linearization-dropped",
               "write.signature-invalidated",
               "write.conformance-lost",
+              "write.pages-lost",
               "write.version-raised",
               "write.version-unknown",
               "write.metadata-moved-to-xmp",

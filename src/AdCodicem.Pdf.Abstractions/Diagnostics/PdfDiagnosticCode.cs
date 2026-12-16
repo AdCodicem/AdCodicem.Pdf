@@ -941,6 +941,15 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     public static readonly PdfDiagnosticCode WriteConformanceLost = Known(PdfDiagnosticCodes.WriteConformanceLost);
 
     /// <summary>
+    /// A save wrote a document whose catalog's <c>/Pages</c> names no page tree — no entry, an object the index lost, or a
+    /// value that is no dictionary —: the file written has no page, whatever pages the file read holds outside the tree. A
+    /// save writes what the reader reads, and does not repair, nor does a conservative repair; one in
+    /// <see cref="Repair.PdfRepairMode.Rebuild"/> gathers the pages a file holds under a new root. A warning, reported once a save, full rewrite or incremental update.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode WritePagesLost = Known(PdfDiagnosticCodes.WritePagesLost);
+
+    /// <summary>
     /// A revision's end could not be found (<see cref="Documents.IPdfDocument.GetRevisions"/>): no <c>%%EOF</c> marker follows
     /// its last-written cross-reference section within the bytes read after it — its trailer, or a cross-reference stream's
     /// data, then at most the <c>endstream</c> and <c>endobj</c> keywords, a <c>startxref</c> and its offset, and any amount

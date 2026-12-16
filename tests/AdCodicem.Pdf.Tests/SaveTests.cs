@@ -817,6 +817,38 @@ public sealed class SaveTests
         text.Should().NotContain("/A ").And.MatchRegex(@"/C \[\d+ 0 R\]").And.MatchRegex(@"/B \d+ 0 R");
     }
 
+    [Theory]
+    [InlineData("<< /Type /Catalog >>", PdfSaveMode.FullRewrite)]
+    [InlineData("<< /Type /Catalog /Pages 9 0 R >>", PdfSaveMode.FullRewrite)]
+    [InlineData("<< /Type /Catalog /Pages [2 0 R] >>", PdfSaveMode.FullRewrite)]
+    [InlineData("<< /Type /Catalog /Pages 9 0 R >>", PdfSaveMode.Incremental)]
+    public void A_save_of_a_document_whose_catalog_names_no_page_tree_says_the_file_written_has_no_page(string catalog, PdfSaveMode mode)
+    {
+        var bytes = new TestPdfBuilder()
+            .WithObject(1, catalog)
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>")
+            .BuildClassic(1);
+        using var document = new PdfReader().Open(bytes);
+
+        var result = document.Save(new MemoryStream(), new PdfSaveOptions { Mode = mode });
+
+        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.WritePagesLost)
+            .Which.Severity.Should().Be(PdfDiagnosticSeverity.Warning);
+    }
+
+    [Theory]
+    [InlineData(PdfSaveMode.FullRewrite)]
+    [InlineData(PdfSaveMode.Incremental)]
+    public void A_save_of_a_document_with_a_page_tree_says_nothing_of_its_pages(PdfSaveMode mode)
+    {
+        using var document = new PdfReader().Open(Minimal().BuildClassic(1));
+
+        var result = document.Save(new MemoryStream(), new PdfSaveOptions { Mode = mode });
+
+        result.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCode.WritePagesLost);
+    }
+
     [Fact]
     public void Objects_nothing_refers_to_are_left_out_and_reported()
     {

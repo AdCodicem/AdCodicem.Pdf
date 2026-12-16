@@ -11,7 +11,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
 - **Current milestone**: M06 — Pages and case-file assembly (`docs/milestones/M06.md`), opened on 2026-12-12: its
   slices are issues [#880] to [#891], the adversarial review [#892] last, beside the debts already filed under the
   [M06 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/7) — [#815], [#869], and the `help wanted`
-  [#65] and [#66]. The maintainer's decisions of 2026-12-12, recorded in ADR 63 (accepted the same day): the assembly is a service,
+  [#65] and [#66]. [#869] is paid (2026-12-16, Clément's choice): a save of a document whose catalog's `/Pages` names no
+  page tree reports `write.pages-lost` and points to a repair, and the referees expect the loss on the corpus's one such
+  file. The maintainer's decisions of 2026-12-12, recorded in ADR 63 (accepted the same day): the assembly is a service,
   `IPdfAssembler` and `PdfAssembler`, as repair is; page edits go through `PdfDocument.Pages` and wait for the save;
   slices 1 to 3 run in order, then 4 to 10 in parallel threads, the tool (slice 12) from the start. Accepting ADR 63,
   the maintainer made every service an interface and an implementation, never a static class; the services already
@@ -1328,8 +1330,7 @@ M06 — pages and case-file assembly (`docs/milestones/M06.md`), the first busin
 debt [#815] is paid in its pull request — where the chain gave no index, the rebuild reads again the classic tables its
 scan found, by their `xref` keyword, under the soundness a cross-reference stream's reading asks, so that what a later
 table deleted stays deleted, and the orphaned-page sweep runs where the rebuild knows every deletion, two shapes left
-in [#993] —; [#869] is in its
-own; the adversarial review [#892] follows, in a fresh session (ADR 46).
+in [#993] —; [#869] is paid; the adversarial review [#892] follows, in a fresh session (ADR 46).
 
 M05 — repair (`docs/milestones/M05.md`), closed on 2026-12-12: the twelve issues its review filed under it, [#817] to
 [#828], paid in [#831], [#834], [#836], [#843] and [#845], and the debts their reviews and the referees found, [#832] to

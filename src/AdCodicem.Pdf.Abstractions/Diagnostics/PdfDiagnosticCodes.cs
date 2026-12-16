@@ -70,6 +70,7 @@ internal static class PdfDiagnosticCodes
     internal const string WriteMetadataNotMoved = "write.metadata-not-moved";
     internal const string WriteMetadataSynchronized = "write.metadata-synchronized";
     internal const string WriteConformanceLost = "write.conformance-lost";
+    internal const string WritePagesLost = "write.pages-lost";
     internal const string RevisionEndNotFound = "revision.end-not-found";
     internal const string RevisionTrailingBytes = "revision.trailing-bytes";
     internal const string RevisionUnattributedBytes = "revision.unattributed-bytes";

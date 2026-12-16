@@ -390,8 +390,8 @@ public class ToolCommandTests
         var run = ToolRun.Of("repair", Corpus.PathOf("documents/damaged/pdfmaker707-word-va-esig-developer-guide-zeroed-block.pdf"), "-o", output, "--json");
         using var json = JsonDocument.Parse(run.Output);
         var diagnostic = json.RootElement.GetProperty("diagnostics")[0];
-        diagnostic.GetProperty("severity").GetString().Should().Be("information");
-        diagnostic.GetProperty("code").GetString().Should().Be("write.metadata-synchronized");
+        diagnostic.GetProperty("severity").GetString().Should().Be("warning");
+        diagnostic.GetProperty("code").GetString().Should().Be("write.pages-lost", "a conservative repair does not gather the pages a lost page tree held");
         diagnostic.TryGetProperty("position", out _).Should().BeFalse("the diagnostic names no place in the file");
     }
 

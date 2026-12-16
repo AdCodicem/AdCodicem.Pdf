@@ -205,6 +205,8 @@ internal sealed class UpdateWriter : IPdfReferenceMap
         var cuts = reader.WalkCuts;
         var source = reader.Source;
         var diagnostics = new PdfDiagnostics();
+        DocumentRewriter.ReportPagesLost(document.Catalog, diagnostics);
+        DocumentRewriter.ThrowIfCut(reader, cuts);
         var changes = document.Changes;
         var empty = changes is null || changes.IsEmpty;
         // A repair's index remedies take no section of the file for the index: the revision lists every object, as after a

@@ -42,7 +42,19 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   checked by a second agent.
 - **Tests.** `RebuiltFreeRowsTests`, `RevisionDefinitionTests`, `PageTreeRuleTests`, `HostileInputTests`;
   `RevisionHistoryTests`' throwing case now ends the free-row reading early.
-- **Left.** [#993]: a free row under another generation than the definition's, and an update cut before its table.
+- **Left.** [#993], a free row under another generation than the definition's and an update cut before its table.
+
+## 2026-12-16 — A save that writes no page says so ([#869])
+
+- **Found** (#869, while paying #865). `pdfmaker707-word-va-esig-developer-guide-zeroed-block.pdf` loses its page tree's
+  root and nodes to the zeroed block; a repair gathers the 49 pages under a new root, but a plain save writes what the
+  reader reads, a catalog whose `/Pages` names nothing, and three referee tests skipped the file.
+- **Decided** (Clément, 2026-12-16): report and require a repair, rather than serve the pages a repair would gather or
+  refuse the save. M05 made repair explicit (`IPdfRepairer`).
+- **Done.** A full rewrite and an incremental update report `write.pages-lost` (a warning) where the catalog's `/Pages`
+  names no page tree — no entry, an object the index lost, or no dictionary. The manifest marks the file `pagesLost`
+  instead of unsupported, and the three referee tests hold its saves to the loss: the code reported, and no page
+  poppler finds. Mutation: the two calls and the condition, each killed.
 
 ## 2026-12-16 — M06's documentation pages ([#989])
 
@@ -5659,6 +5671,7 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#811]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/811
 [#814]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/814
 [#815]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/815
+[#993]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/993
 [#880]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/880
 [#891]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/891
 [#963]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/963

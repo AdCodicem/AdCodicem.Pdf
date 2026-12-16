@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 
 namespace AdCodicem.Pdf.IntegrationTests;
@@ -30,6 +31,13 @@ public partial class RewriteRefereeTests(RefereeContainer referee, RefereeOutput
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
 
         var (written, result) = await RewriteAsync(file);
+
+        if (entry.Expect.PagesLost)
+        {
+            await PagesLostAsync(referee, file, written, result, "rewritten");
+            return;
+        }
+
         var path = referee.Map(written);
         var original = RefereeContainer.PathInContainer(file);
 
@@ -115,6 +123,18 @@ public partial class RewriteRefereeTests(RefereeContainer referee, RefereeOutput
         mutoolVersion.Repairs.Should().BeEmpty("MuPDF reads the rewrite as written");
         popplerVersion.Value.Should().Be("1.7");
         popplerVersion.Repairs.Should().BeEmpty("poppler reads the rewrite as written");
+    }
+
+    /// <summary>
+    /// Holds a save of a document whose page tree the index lost (<see cref="CorpusExpectation.PagesLost"/>) to what it
+    /// says: the save reports the loss, and the file written has no page poppler finds, where it scans the original for its
+    /// pages (#869).
+    /// </summary>
+    internal static async Task PagesLostAsync(RefereeContainer referee, string file, string written, PdfSaveResult result, string how)
+    {
+        result.Diagnostics.Contains(PdfDiagnosticCode.WritePagesLost).Should().BeTrue($"the save of {file} {how} says the file written has no page");
+        var pageCount = await new PopplerReferee(referee).PageCountAsync(written);
+        (pageCount.Value ?? 0).Should().Be(0, $"poppler finds no page in {file} {how}, a save writing what the reader reads");
     }
 
     /// <summary>
