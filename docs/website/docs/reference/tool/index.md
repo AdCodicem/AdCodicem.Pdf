@@ -56,9 +56,10 @@ in UTF-8 with line feeds. A control character a file's text holds, such as an es
 | `attachments` | `-o`, `--output OUT` | `extract`: the directory to write the files in, created if missing. `add`, `remove`: the file to write, required, written beside its final place and moved into it, as for `repair`. |
 | `attachments` | `--key KEY` | `add`, one file only: the file's key in the document's embedded files. Its name by default. |
 | `attachments` | `--rename` | `add`: where the key is taken, takes the first free one, `name~2`, `name~3`; refused with exit code 2 otherwise. |
-| `attachments` | `--mime TYPE` | `add`: the file's media type, as `text/xml`. None by default: the tool does not guess it. |
+| `attachments` | `--mime TYPE` | `add`: the file's media type, as `text/xml`. None by default: the tool does not guess it. A document that claims PDF/A-3 or PDF/A-4 asks for one, and for `--relationship`. |
 | `attachments` | `--description TEXT` | `add`: the file's description. |
 | `attachments` | `--relationship NAME` | `add`: associates the file with the document, in its `/AF`, under this relationship — `Source`, `Data`, `Alternative`, `Supplement`, `Unspecified`, as ISO 32000-2 writes them, or any other name. A Factur-X invoice's XML is `Alternative`. |
+| `attachments` | `--pdfa` | `add`: vouches that the files are PDF/A themselves, which a document that claims PDF/A-2 or PDF/A-4 asks; the tool reads none of them. |
 | `attachments` | `--page N` | `add`: attaches the files to page `N`, in its `/AF`, rather than to the document; a page's files have no key, so `--key` and `--rename` go without it. |
 | `attachments` | `--incremental`, `--allow-invalidating-signatures` | `add`, `remove`: as for `pages`. |
 
@@ -112,7 +113,7 @@ One table for every verb. A later verb uses it and never gives a code a second m
 | 1 | Findings at error severity: `validate` found one; `repair` left one it counts as a fault — one only a rebuild repairs, one that cannot be restored. |
 | 2 | Usage: an unknown verb or option, a missing argument, a value outside its set. |
 | 3 | The input could not be read: missing, not a PDF the reader can open, encrypted where the verb needs to decrypt it (`repair`, `pages`, `merge` and `attachments`, until M16), a page tree `pages` cannot edit in place or a catalog `attachments` cannot, a part `merge` finds no page in, or a file to attach that does not exist. |
-| 4 | Refused by policy: a repair, a page edit or an attachment edit that would void a signature, or a merge of a certified part, without `--allow-invalidating-signatures`. |
+| 4 | Refused by policy: a repair, a page edit or an attachment edit that would void a signature, or a merge of a certified part, without `--allow-invalidating-signatures`; or an attachment the document's PDF/A claim does not admit. |
 | 5 | Undecided: nothing failed, and a verdict waits for a person, for missing material or for a check that could not run. No verb answers it yet. |
 | 6 | Done at a lower level than asked, as the caller allowed. No verb answers it yet. |
 | 7 | The input was read, and the output could not be written. |

@@ -3,6 +3,10 @@
 [assembly: System.Reflection.AssemblyMetadata("RepositoryUrl", "https://github.com/adcodicem/adcodicem.pdf")]
 namespace AdCodicem.Pdf.Diagnostics
 {
+    public sealed class PdfConformanceException : AdCodicem.Pdf.Diagnostics.PdfException
+    {
+        public PdfConformanceException(string message) { }
+    }
     public readonly struct PdfDiagnostic : System.IEquatable<AdCodicem.Pdf.Diagnostics.PdfDiagnostic>
     {
         public PdfDiagnostic(AdCodicem.Pdf.Diagnostics.PdfDiagnosticSeverity Severity, AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode Code, string Message, long Position = -1) { }
@@ -526,6 +530,7 @@ namespace AdCodicem.Pdf.Documents
         public System.DateTimeOffset? CreationDate { get; init; }
         public string? Description { get; init; }
         public string FileName { get; }
+        public bool IsPdfA { get; init; }
         public string? Key { get; init; }
         public string? MimeType { get; init; }
         public System.DateTimeOffset? ModificationDate { get; init; }

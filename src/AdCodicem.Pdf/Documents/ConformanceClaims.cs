@@ -1,5 +1,8 @@
 using System.Globalization;
+using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.IO.Filters;
 using AdCodicem.Pdf.Metadata;
+using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Documents;
 
@@ -47,6 +50,45 @@ internal sealed record ConformanceClaims(int PdfAPart, string? PdfAConformance, 
         var level = conformance?.Trim();
         return new ConformanceClaims(Part(pdfAPart), string.IsNullOrEmpty(level) ? null : level.ToUpperInvariant(), Part(pdfUAPart));
     }
+
+    /// <summary>
+    /// Reads the claims of <paramref name="catalog"/>'s packet: <see cref="None"/> where it has none, null where it does not
+    /// decode whole or parse.
+    /// </summary>
+    public static ConformanceClaims? Read(PdfDictionary catalog)
+    {
+        if (catalog.Get(PdfName.Metadata) is not PdfStream stream)
+        {
+            return None;
+        }
+
+        var bytes = Decode(stream, out var whole);
+        return whole && XmpPacketReader.Read(bytes.Span, out _) is { } packet ? Of(packet) : null;
+    }
+
+    /// <summary>
+    /// Decodes a metadata stream aside, and says whether it decoded whole: no guard ended or cut it, every filter was known,
+    /// and decoding met no fault — a warning or worse.
+    /// </summary>
+    public static ReadOnlyMemory<byte> Decode(PdfStream stream, out bool whole)
+    {
+        try
+        {
+            var decoding = new PdfDiagnostics();
+            var bytes = PdfFilterPipeline.Decode(stream, decoding, endHidden: false, reachedBefore: false, out var leftEncoded, out var cut, out var undecoded);
+            whole = !leftEncoded && !cut && !undecoded && !Faulted(decoding);
+            return bytes;
+        }
+        catch (PdfLimitExceededException)
+        {
+            // A document opened to throw at a guard: the packet is read as one that does not decode whole.
+            whole = false;
+            return ReadOnlyMemory<byte>.Empty;
+        }
+    }
+
+    /// <summary>Whether decoding met a fault, a warning or worse: one past the diagnostics' capacity counts.</summary>
+    private static bool Faulted(PdfDiagnostics decoding) => decoding.HasWarnings || decoding.HasConformanceLoss;
 
     private static int Part(string? value) =>
         int.TryParse(value?.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var part) && part > 0 ? part : 0;

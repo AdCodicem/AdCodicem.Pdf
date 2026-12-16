@@ -109,6 +109,26 @@ document.Attachments.Add(new PdfAttachmentSpec("factur-x.xml", () => File.OpenRe
 name a file may use. `/AF` and `/AFRelationship` are written in PDF 1.7 output too, as PDF/A-3 brought them there, without
 raising the version.
 
+## Attach a file to a PDF/A document
+
+A document whose metadata claims PDF/A keeps its claim: an attachment the claim does not admit throws
+`PdfConformanceException` before anything changes, its message naming the rule and what to set. PDF/A-3 and PDF/A-4 ask
+every file for a media type and a relationship, as the invoice's XML above has; `application/octet-stream` serves where
+the type is not known. PDF/A-2, and PDF/A-4 but at its levels e and f, admit only a file that is PDF/A itself, which you
+vouch for, the library reading none of it:
+
+```csharp
+document.Attachments.Add(new PdfAttachmentSpec("annex.pdf", () => File.OpenRead("annex.pdf"))
+{
+    MimeType = "application/pdf",
+    Relationship = PdfAssociatedFileRelationship.Supplement,
+    IsPdfA = true,
+});
+```
+
+PDF/A-1 admits no file at all. `IPdfAttachmentCollection`'s
+[reference](../reference/api/AdCodicem.Pdf.Documents.IPdfAttachmentCollection.md) gives each rule.
+
 ## Attach a file to a page or an annotation
 
 A page's or an annotation's file is always associated with it, its relationship `Unspecified` unless the specification
@@ -137,7 +157,7 @@ document.Attachments.Add((PdfPageIndex)0, new PdfRectangle(500, 700, 520, 720),
 
 The library draws annotations' appearances from M11: until then, the annotation has none, and a viewer draws its own
 icon. PDF/A and PDF/UA admit no such annotation, nor PDF 2.0 over an area, so a document that claims either, or declares
-PDF 2.0 and is given an area, refuses the pin with `InvalidOperationException`; associate the file with the page instead
+PDF 2.0 and is given an area, refuses the pin with `PdfConformanceException`; associate the file with the page instead
 where the document admits associated files, as PDF/A-3 does. On a tagged document that claims no PDF/UA, the annotation
 stays outside the logical structure. A pinned file is not an associated file: a relationship given is written in its file
 specification alone. `Replace` gives the annotation the new file's description, or its name, where it held the old one's.

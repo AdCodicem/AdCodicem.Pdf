@@ -1195,7 +1195,7 @@ public sealed class AttachmentTests
 
         if (refused)
         {
-            pin.Should().Throw<InvalidOperationException>().WithMessage("The document is PDF 2.0, which asks every annotation over an area*");
+            pin.Should().Throw<PdfConformanceException>().WithMessage("The document is PDF 2.0, which asks every annotation over an area*");
         }
         else
         {
@@ -1337,23 +1337,144 @@ public sealed class AttachmentTests
     [InlineData("pdfuaid:part=\"1\"", "PDF/UA-1")]
     public void A_file_is_not_pinned_on_a_document_that_claims_what_an_annotation_without_appearance_breaks(string claim, string named)
     {
-        var packet = Encoding.UTF8.GetBytes($"""
-            <?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
-            <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
-            <rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" xmlns:pdfuaid="http://www.aiim.org/pdfua/ns/id/" {claim}/>
-            </rdf:RDF></x:xmpmeta>
-            <?xpacket end="w"?>
-            """);
-        var builder = Builder("<< /Type /Catalog /Pages 2 0 R /Metadata 4 0 R >>", Pages, Page);
-        builder.Stream(4, "/Type /Metadata /Subtype /XML", packet);
-        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1), cancellationToken: TestContext.Current.CancellationToken);
+        using var document = Claiming(claim);
         var version = document.ChangeVersion;
 
         FluentActions.Invoking(() => document.Attachments.Add((PdfPageIndex)0, new PdfRectangle(0, 0, 20, 20), Spec("a.txt", "a")))
-            .Should().Throw<InvalidOperationException>().WithMessage($"The document claims {named}*Add(page, spec)*where the document admits associated files*");
+            .Should().Throw<PdfConformanceException>().WithMessage($"The document claims {named}*Add(page, spec)*where the document admits associated files*");
 
         document.ChangeVersion.Should().Be(version, "nothing changed");
-        _ = document.Attachments.Add((PdfPageIndex)0, Spec("a.txt", "a")).Level.Should().Be(PdfAttachmentLevel.Page);
+        _ = document.Attachments.Add((PdfPageIndex)0, Spec("a.txt", "a") with { MimeType = "text/plain" }).Level.Should().Be(PdfAttachmentLevel.Page);
+    }
+
+    /// <summary>
+    /// The claims a document makes, each with an <c>Add</c> at the document's level and what it gives: null where the file is
+    /// attached, otherwise the start of the reason the refusal names.
+    /// </summary>
+    public static TheoryData<string, string, bool, bool, bool, string?> Claims => new()
+    {
+        { string.Empty, "-", false, false, false, null },
+        { "pdfuaid:part=\"1\"", "-", false, false, false, null },
+        { "pdfaid:part=\"1\" pdfaid:conformance=\"B\"", "PDF/A-1b", true, true, true, "forbids embedded files" },
+        { "/><!-- pdfaid:part=\"1\" --><rdf:Description rdf:about=\"\"", "PDF/A-1", true, true, true, "forbids embedded files" },
+        { "pdfaid:part=\"2\" pdfaid:conformance=\"B\"", "PDF/A-2b", true, true, false, "admits an embedded file only where it is itself PDF/A-1 or PDF/A-2" },
+        { "pdfaid:part=\"2\" pdfaid:conformance=\"U\"", "PDF/A-2u", false, false, true, null },
+        { "pdfaid:part=\"3\" pdfaid:conformance=\"B\"", "PDF/A-3b", false, true, false, "asks an embedded file for its media type" },
+        { "pdfaid:part=\"3\" pdfaid:conformance=\"A\"", "PDF/A-3a", true, false, true, "asks an embedded file for its relationship" },
+        { "pdfaid:part=\"3\" pdfaid:conformance=\"U\"", "PDF/A-3u", true, true, false, null },
+        { "pdfaid:part=\"4\"", "PDF/A-4", true, true, false, "admits an embedded file only where it is itself PDF/A-1, PDF/A-2 or PDF/A-4" },
+        { "pdfaid:part=\"4\"", "PDF/A-4", true, true, true, null },
+        { "pdfaid:part=\"4\" pdfaid:conformance=\"E\"", "PDF/A-4e", true, true, false, null },
+        { "pdfaid:part=\"4\" pdfaid:conformance=\"F\"", "PDF/A-4f", true, true, false, null },
+        { "pdfaid:part=\"4\" pdfaid:conformance=\"F\"", "PDF/A-4f", false, true, false, "asks an embedded file for its media type" },
+    };
+
+    [Theory]
+    [MemberData(nameof(Claims))]
+    public void A_file_the_documents_pdf_a_claim_does_not_admit_is_refused_before_anything_changes(
+        string claim, string named, bool mime, bool related, bool pdfA, string? reason)
+    {
+        using var document = Claiming(claim);
+        var version = document.ChangeVersion;
+        var spec = Spec("a.txt", "a") with
+        {
+            MimeType = mime ? "text/plain" : null,
+            Relationship = related ? PdfAssociatedFileRelationship.Data : null,
+            IsPdfA = pdfA,
+        };
+
+        var add = () => document.Attachments.Add(spec);
+
+        if (reason is null)
+        {
+            _ = add.Should().NotThrow().Which.Level.Should().Be(PdfAttachmentLevel.Document);
+            return;
+        }
+
+        add.Should().Throw<PdfConformanceException>().WithMessage(
+            $"The document claims {named}, which {reason}*. Attached as it is, the file would leave the document's metadata claiming a conformance it no longer has.");
+        document.ChangeVersion.Should().Be(version, "nothing changed");
+        document.Attachments.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("pdfaid:part=\"1\"", "PDF/A-1", "forbids embedded files")]
+    [InlineData("pdfaid:part=\"2\"", "PDF/A-2", "admits an embedded file only where it is itself PDF/A-1 or PDF/A-2")]
+    [InlineData("pdfaid:part=\"3\"", "PDF/A-3", "asks an embedded file for its media type")]
+    public void A_file_associated_with_a_page_or_an_annotation_is_judged_alike(string claim, string named, string reason)
+    {
+        using var document = Claiming(claim, "<< /Type /Page /Parent 2 0 R /Annots [5 0 R] >>", "<< /Type /Annot /Subtype /Square /Rect [0 0 10 10] >>");
+        var version = document.ChangeVersion;
+
+        FluentActions.Invoking(() => document.Attachments.Add((PdfPageIndex)0, Spec("a.txt", "a")))
+            .Should().Throw<PdfConformanceException>().WithMessage($"The document claims {named}, which {reason}*");
+        FluentActions.Invoking(() => document.Attachments.Add(new PdfObjectId(5, 0), Spec("a.txt", "a")))
+            .Should().Throw<PdfConformanceException>().WithMessage($"The document claims {named}, which {reason}*");
+
+        document.ChangeVersion.Should().Be(version, "nothing changed");
+    }
+
+    [Fact]
+    public void A_file_associated_with_a_page_or_an_annotation_takes_the_unspecified_relationship_pdf_a_3_asks_for()
+    {
+        using var document = Claiming("pdfaid:part=\"3\" pdfaid:conformance=\"B\"", "<< /Type /Page /Parent 2 0 R /Annots [5 0 R] >>", "<< /Type /Annot /Subtype /Square /Rect [0 0 10 10] >>");
+        var spec = Spec("a.txt", "a") with { MimeType = "text/plain" };
+
+        document.Attachments.Add((PdfPageIndex)0, spec).Relationship.Should().Be(PdfAssociatedFileRelationship.Unspecified);
+        document.Attachments.Add(new PdfObjectId(5, 0), spec).Relationship.Should().Be(PdfAssociatedFileRelationship.Unspecified);
+    }
+
+    [Fact]
+    public void A_packet_that_does_not_parse_holds_pdf_a_4_to_its_base_level()
+    {
+        using var document = Claiming("pdfaid:part=\"4\" pdfaid:conformance=\"F\"", parses: false);
+        var spec = Spec("a.txt", "a") with { MimeType = "text/plain", Relationship = PdfAssociatedFileRelationship.Data };
+
+        FluentActions.Invoking(() => document.Attachments.Add(spec)).Should().Throw<PdfConformanceException>()
+            .WithMessage("The document claims PDF/A-4, which admits an embedded file only where it is itself PDF/A-1, PDF/A-2 or PDF/A-4*");
+        document.Attachments.Add(spec with { IsPdfA = true }).Level.Should().Be(PdfAttachmentLevel.Document);
+    }
+
+    [Fact]
+    public void A_file_put_in_another_files_place_is_judged_as_it_would_be_written()
+    {
+        var file = "<< /Type /Filespec /F (a.txt) /UF (a.txt) /AFRelationship /Source /EF << /F 6 0 R >> >>";
+        using var document = Claiming(
+            "pdfaid:part=\"3\" pdfaid:conformance=\"B\"",
+            Page,
+            file,
+            Data("/Type /EmbeddedFile /Subtype /text#2Fplain", "a"),
+            catalog: "/Names << /EmbeddedFiles << /Names [(a.txt) 5 0 R (b.txt) 7 0 R] >> >> /AF [5 0 R]",
+            more: ["<< /Type /Filespec /F (b.txt) /UF (b.txt) /EF << /F 6 0 R >> >>"]);
+        var associated = document.Attachments.Find("a.txt")!;
+        var held = document.Attachments.Find("b.txt")!;
+        var version = document.ChangeVersion;
+
+        FluentActions.Invoking(() => document.Attachments.Replace(associated, Spec("c.txt", "c")))
+            .Should().Throw<PdfConformanceException>().WithMessage("The document claims PDF/A-3b, which asks an embedded file for its media type*");
+        FluentActions.Invoking(() => document.Attachments.Replace(held, Spec("c.txt", "c") with { MimeType = "text/plain" }))
+            .Should().Throw<PdfConformanceException>().WithMessage("The document claims PDF/A-3b, which asks an embedded file for its relationship*");
+        FluentActions.Invoking(() => document.Attachments.Replace(held, Spec("c.txt", "c") with { MimeType = "text/plain", Relationship = PdfAssociatedFileRelationship.Data }))
+            .Should().Throw<PdfConformanceException>().WithMessage("The document claims PDF/A-3b, which asks an embedded file to be associated*remove it, and add the file with a relationship*");
+        document.ChangeVersion.Should().Be(version, "nothing changed");
+
+        document.Attachments.Replace(associated, Spec("c.txt", "c") with { MimeType = "text/plain" }).Relationship
+            .Should().Be(PdfAssociatedFileRelationship.Source, "the file takes the relationship of the one it replaces");
+    }
+
+    [Fact]
+    public void A_removal_and_a_file_held_already_are_not_judged()
+    {
+        using var document = Claiming(
+            "pdfaid:part=\"1\" pdfaid:conformance=\"B\"",
+            Page,
+            "<< /Type /Filespec /F (a.txt) /EF << /F 6 0 R >> >>",
+            Data("/Type /EmbeddedFile", "a"),
+            catalog: "/Names << /EmbeddedFiles << /Names [(a.txt) 5 0 R] >> >>");
+
+        document.Attachments.Remove(document.Attachments.Single());
+
+        document.Attachments.Should().BeEmpty();
     }
 
     [Fact]
@@ -1617,6 +1738,37 @@ public sealed class AttachmentTests
         }
 
         return builder;
+    }
+
+    /// <summary>
+    /// Opens a document whose catalog's metadata makes <paramref name="claim"/>, written as attributes of its description, in a
+    /// packet that parses or not: objects 1 to 3 its catalog, page tree and <paramref name="page"/>, 4 the packet, then
+    /// <paramref name="more"/> from 5 on; <paramref name="catalog"/> adds entries to the catalog.
+    /// </summary>
+    private static PdfDocument Claiming(string claim, string page = Page, string? fifth = null, string? sixth = null, string catalog = "", bool parses = true, string[]? more = null)
+    {
+        var packet = $"""
+            <?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
+            <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+            <rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" xmlns:pdfuaid="http://www.aiim.org/pdfua/ns/id/" {claim}/>
+            </rdf:RDF></x:xmpmeta>
+            <?xpacket end="w"?>
+            """;
+        var builder = Builder($"<< /Type /Catalog /Pages 2 0 R /Metadata 4 0 R {catalog} >>", Pages, page);
+        builder.Stream(4, "/Type /Metadata /Subtype /XML", Encoding.UTF8.GetBytes(parses ? packet : packet.Replace("</rdf:RDF>", string.Empty, StringComparison.Ordinal)));
+        var number = 5;
+
+        foreach (var body in (string?[])[fifth, sixth, .. more ?? []])
+        {
+            if (body is not null)
+            {
+                _ = builder.WithObject(number, body);
+            }
+
+            number++;
+        }
+
+        return new PdfReader().Open(builder.BuildClassic(rootNumber: 1), cancellationToken: TestContext.Current.CancellationToken);
     }
 
     private static PdfDocument Open(params string[] bodies) =>

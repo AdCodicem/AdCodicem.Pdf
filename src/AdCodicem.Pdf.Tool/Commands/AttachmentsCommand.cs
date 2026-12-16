@@ -23,16 +23,19 @@ internal sealed class AttachmentsCommand(IDocumentOpener opener) : IToolCommand
         new("--output", "-o", "OUT", "add, remove: the file to write, which may be FILE; extract: the directory to write the files in.");
     private static readonly ToolOption Key = new("--key", null, "KEY", "add: the key of the file in the document; its name by default.");
     private static readonly ToolOption Rename = new("--rename", null, null, "add: take the first free key, as name~2, where the key is taken.");
-    private static readonly ToolOption Mime = new("--mime", null, "TYPE", "add: the media type of the file, as text/xml.");
+    private static readonly ToolOption Mime =
+        new("--mime", null, "TYPE", "add: the media type of the file, as text/xml, which a document claiming PDF/A-3 or PDF/A-4 asks for.");
     private static readonly ToolOption Description = new("--description", null, "TEXT", "add: a description of the file.");
     private static readonly ToolOption Relationship =
         new("--relationship", null, "NAME", "add: associate the file, as Source, Data, Alternative, Supplement or Unspecified.");
     private static readonly ToolOption Page = new("--page", null, "N", "add: attach the files to page N rather than to the document.");
+    private static readonly ToolOption PdfA =
+        new("--pdfa", null, null, "add: vouch that the files are PDF/A themselves, which a document claiming PDF/A-2 or PDF/A-4 asks.");
     private static readonly ToolOption Incremental = new("--incremental", null, null, "add, remove: save as an incremental update, which leaves the signed revisions as they are.");
     private static readonly ToolOption AllowInvalidating =
         new("--allow-invalidating-signatures", null, null, "add, remove: write the edit even where it voids a signature.");
 
-    private static readonly ToolOption[] AddOptions = [Key, Rename, Mime, Description, Relationship, Page];
+    private static readonly ToolOption[] AddOptions = [Key, Rename, Mime, Description, Relationship, Page, PdfA];
 
     private static readonly ToolOption[] EditOptions = [Incremental, AllowInvalidating];
 
@@ -54,7 +57,7 @@ internal sealed class AttachmentsCommand(IDocumentOpener opener) : IToolCommand
 
     /// <inheritdoc/>
     public IReadOnlyList<ToolOption> Options { get; } =
-        [Output, Key, Rename, Mime, Description, Relationship, Page, Incremental, AllowInvalidating, ToolOption.Json];
+        [Output, Key, Rename, Mime, Description, Relationship, Page, PdfA, Incremental, AllowInvalidating, ToolOption.Json];
 
     /// <inheritdoc/>
     public ToolExitCode Run(ToolArguments arguments, ToolConsole console, CancellationToken cancellationToken)
@@ -438,6 +441,7 @@ internal sealed class AttachmentsCommand(IDocumentOpener opener) : IToolCommand
                     Key = key,
                     Description = arguments.Value(Description.Name),
                     Relationship = relationship,
+                    IsPdfA = arguments.Has(PdfA.Name),
                     Collision = arguments.Has(Rename.Name) ? PdfAttachmentCollision.Rename : PdfAttachmentCollision.Refuse,
                 };
             }

@@ -103,6 +103,7 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
         ArgumentNullException.ThrowIfNull(spec);
         var catalogId = CatalogId();
         var catalog = Catalog();
+        ThrowIfClaimBroken(spec, spec.Relationship, associated: spec.Relationship is not null);
         var pairs = Tree(catalog);
         var key = Key(spec, pairs);
 
@@ -128,6 +129,7 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
     {
         ArgumentNullException.ThrowIfNull(spec);
         var id = PageId(page);
+        ThrowIfClaimBroken(spec, spec.Relationship ?? PdfAssociatedFileRelationship.Unspecified, associated: true);
 
         return Edit(() =>
         {
@@ -146,7 +148,7 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
         // An annotation without appearance breaks what PDF 2.0, PDF/A and PDF/UA ask of it: refused before anything changes.
         if (Unpinnable(area) is { } reason)
         {
-            throw new InvalidOperationException(
+            throw new PdfConformanceException(
                 $"The document {reason}: a FileAttachment annotation pinned now would break it. Add(page, spec) associates the file with the page instead, where the document admits associated files.");
         }
 
@@ -186,6 +188,8 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
                 nameof(annotation));
         }
 
+        ThrowIfClaimBroken(spec, spec.Relationship ?? PdfAssociatedFileRelationship.Unspecified, associated: true);
+
         return Edit(() =>
         {
             var file = WriteFile(spec, spec.Relationship ?? PdfAssociatedFileRelationship.Unspecified);
@@ -206,6 +210,8 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
         {
             relationship ??= PdfAssociatedFileRelationship.Unspecified;
         }
+
+        ThrowIfClaimBroken(spec, relationship, listed.IsAssociated);
 
         return Edit(() =>
         {
@@ -450,6 +456,61 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
         return _document.Version is { } version && version.CompareTo(PdfVersion.Pdf20) >= 0 && (area.Width > 0 || area.Height > 0)
             ? $"is PDF {version}, which asks every annotation over an area for an appearance, and the library draws none before M11"
             : null;
+    }
+
+    /// <summary>
+    /// Refuses, before anything changes, a file whose writing would break the PDF/A claim of the document's metadata (#957), as
+    /// <see cref="IPdfAttachmentCollection"/> says: <paramref name="relationship"/> is the one its file specification would be
+    /// written with, and <paramref name="associated"/> whether an <c>/AF</c> array would list it.
+    /// </summary>
+    /// <exception cref="PdfConformanceException">The file breaks the claim.</exception>
+    private void ThrowIfClaimBroken(PdfAttachmentSpec spec, PdfAssociatedFileRelationship? relationship, bool associated)
+    {
+        var claims = PdfAClaimed();
+        var reason = claims.PdfAPart switch
+        {
+            1 => "forbids embedded files (ISO 19005-1, 6.1.11)",
+            2 when !spec.IsPdfA =>
+                "admits an embedded file only where it is itself PDF/A-1 or PDF/A-2 (ISO 19005-2, 6.8): set PdfAttachmentSpec.IsPdfA where it is one",
+            3 or 4 when spec.MimeType is null =>
+                "asks an embedded file for its media type (ISO 19005-3, 6.8; ISO 19005-4, 6.9): set PdfAttachmentSpec.MimeType, application/octet-stream where it is not known",
+            3 or 4 when relationship is null =>
+                "asks an embedded file for its relationship (ISO 19005-3, 6.8; ISO 19005-4, 6.9): set PdfAttachmentSpec.Relationship, which lists a file attached to the document in the catalog's /AF",
+            3 when !associated =>
+                "asks an embedded file to be associated with the document or a part of it through /AF (ISO 19005-3, 6.8), which this attachment is not: remove it, and add the file with a relationship",
+            4 when claims.PdfAConformance is not ("E" or "F") && !spec.IsPdfA =>
+                "admits an embedded file only where it is itself PDF/A-1, PDF/A-2 or PDF/A-4 (ISO 19005-4, 6.9): set PdfAttachmentSpec.IsPdfA where it is one",
+            _ => null,
+        };
+
+        if (reason is not null)
+        {
+            throw new PdfConformanceException($"The document claims {claims.PdfA}, which {reason}. Attached as it is, the file would leave the document's metadata claiming a conformance it no longer has.");
+        }
+    }
+
+    /// <summary>
+    /// Reads the PDF/A claim of the document's metadata: its part, as <see cref="PdfAClaim"/> scans the packet, and, where the
+    /// packet parses, its level, which tells PDF/A-4 from PDF/A-4e and PDF/A-4f; none where the scan finds no part.
+    /// </summary>
+    private ConformanceClaims PdfAClaimed()
+    {
+        if (Catalog().Get(PdfName.Metadata) is not PdfStream stream)
+        {
+            return ConformanceClaims.None;
+        }
+
+        var bytes = ConformanceClaims.Decode(stream, out var whole);
+
+        // The packet is parsed only where the scan finds a claim: most documents make none, and pay the scan alone.
+        if (PdfAClaim.Part(bytes.Span) is not (> 0 and var part))
+        {
+            return ConformanceClaims.None;
+        }
+
+        return whole && XmpPacketReader.Read(bytes.Span, out _) is { } packet && ConformanceClaims.Of(packet) is { PdfAPart: > 0 } read
+            ? read
+            : new ConformanceClaims(part, null, 0);
     }
 
     /// <summary>The identifier of page <paramref name="page"/>'s object, which an edit at the page's level writes.</summary>

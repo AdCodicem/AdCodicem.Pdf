@@ -134,6 +134,13 @@ public sealed record PdfAttachmentSpec
     public DateTimeOffset? ModificationDate { get; init; }
 
     /// <summary>
+    /// Gets a value indicating whether the file is itself a PDF/A document, as the caller vouches; false, the default. Read only
+    /// where the document claims PDF/A-2 or PDF/A-4, which admit an embedded file only where it is one — of part 1 or 2, or of
+    /// part 1, 2 or 4 (<see cref="IPdfAttachmentCollection"/>); the library does not read the file to check.
+    /// </summary>
+    public bool IsPdfA { get; init; }
+
+    /// <summary>
     /// Gets what adding the file to the document does when its key names an attachment already; the default refuses it.
     /// </summary>
     public PdfAttachmentCollision Collision { get; init; }

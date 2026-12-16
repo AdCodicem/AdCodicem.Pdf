@@ -18,7 +18,10 @@ internal enum ToolExitCode
     /// <summary>The input could not be read: missing, not a PDF the reader can open, or encrypted.</summary>
     Unreadable = 3,
 
-    /// <summary>The library refused the operation by policy: a repair that would void a signature, unless allowed.</summary>
+    /// <summary>
+    /// The library refused the operation by policy: an edit or a repair that would void a signature, unless allowed, or an edit
+    /// that would break the conformance the document claims.
+    /// </summary>
     Refused = 4,
 
     /// <summary>Nothing failed, and a verdict waits for a person, for missing material or for a check that could not run.</summary>
