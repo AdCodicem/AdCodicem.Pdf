@@ -35,7 +35,8 @@ internal sealed class NameKeys(HashSet<string> held)
 {
     /// <summary>
     /// The characters, each a byte, PDFDocEncoding reads as themselves: every code from 00 to FF but its eight accents
-    /// (18 to 1F) and its codes 80 to A0. A character past FF is no byte, and a key written from it holds another.
+    /// (18 to 1F) and its codes 80 to A0, 9F, undefined, reading as itself. A character past FF is no byte, and a key written
+    /// from it holds another.
     /// </summary>
     private static readonly SearchValues<char> Unchanged = SearchValues.Create(UnchangedCharacters());
 
@@ -138,7 +139,7 @@ internal sealed class NameKeys(HashSet<string> held)
 
         for (var code = 0; code <= 0xFF; code++)
         {
-            if (code is not (>= 0x18 and <= 0x1F or >= 0x80 and <= 0xA0))
+            if (code is not (>= 0x18 and <= 0x1F or >= 0x80 and <= 0xA0) or 0x9F)
             {
                 characters.Add((char)code);
             }

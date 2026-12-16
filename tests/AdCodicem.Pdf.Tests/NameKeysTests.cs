@@ -198,6 +198,7 @@ public class NameKeysTests
     [InlineData("chapter", "chapter", true)]
     [InlineData("\u0000\u0017\u007F\u00A1\u00FF", "\u0000\u0017\u007F\u00A1\u00FF", true)]
     [InlineData("\u00FE", "\u00FE", true)]
+    [InlineData("\u009F", "\u009F", true)]
     [InlineData("\u00EF\u00BB", "\u00EF\u00BB", true)]
     [InlineData("\u00FE\u00FF\u0000a", "a", false)]
     [InlineData("\u00FF\u00FEa\u0000", "a", false)]
