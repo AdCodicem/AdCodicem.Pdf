@@ -1,0 +1,403 @@
+using System.Globalization;
+using System.IO.Compression;
+using System.Text;
+using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Objects;
+
+namespace AdCodicem.Pdf.Tests;
+
+/// <summary>
+/// Absurd counts in what the catalog merges read (#1010, #1011, #1012): a portfolio whose name-tree nodes share their arrays, a
+/// layer configuration with a huge category or intent array, and color profiles many intents name or many streams hold, each
+/// copied inside a budget of allocations or time.
+/// </summary>
+public class HostileCatalogCountsTests
+{
+    private const string Tree = "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>";
+    private const string Page = "<< /Type /Page /Parent 2 0 R >>";
+
+    [Fact]
+    public void A_portfolio_whose_nodes_share_one_kids_array_is_counted_once_a_node()
+    {
+        // Every node of the tree names object 5 as its kids, and object 5 lists every node: each is entered once.
+        const int Nodes = 8_000;
+        var kids = new StringBuilder();
+        var objects = new List<(int, string)> { (4, "<< /Kids 5 0 R >>") };
+
+        for (var i = 0; i < Nodes; i++)
+        {
+            _ = kids.Append(10 + i).Append(" 0 R ");
+            objects.Add((10 + i, "<< /Kids 5 0 R >>"));
+        }
+
+        objects.Add((5, $"[{kids}]"));
+        using var document = Portfolio([.. objects]);
+
+        var allocated = Allocations.Least(() => Extract(document), out var report);
+
+        report.Should().ContainSingle(entry => entry.Code == PdfOperationCode.PortfolioCoverOnly)
+            .Which.Message.Should().Contain("its 0 members are not unpacked");
+        allocated.Should().BeLessThan(48L * 1024 * 1024, "each node is entered once, not once for each node that names its kids");
+    }
+
+    [Fact]
+    public void A_portfolio_whose_leaves_share_one_names_array_counts_its_members_once()
+    {
+        // Every leaf names object 5 as its names: the two members it lists are counted once, not once a leaf.
+        const int Leaves = 8_000;
+        var kids = new StringBuilder();
+        var objects = new List<(int, string)>();
+
+        for (var i = 0; i < Leaves; i++)
+        {
+            _ = kids.Append(10 + i).Append(" 0 R ");
+            objects.Add((10 + i, "<< /Names 5 0 R >>"));
+        }
+
+        objects.Add((4, $"<< /Kids [{kids}] >>"));
+        objects.Add((5, "[(a) 6 0 R (b) 6 0 R]"));
+        objects.Add((6, "<< /Type /Filespec /F (a.txt) >>"));
+        using var document = Portfolio([.. objects]);
+
+        var allocated = Allocations.Least(() => Extract(document), out var report);
+
+        report.Should().ContainSingle(entry => entry.Code == PdfOperationCode.PortfolioCoverOnly)
+            .Which.Message.Should().Contain("its 2 members are not unpacked");
+        allocated.Should().BeLessThan(48L * 1024 * 1024, "the shared array is read once");
+    }
+
+    [Fact]
+    public void A_usage_application_of_many_categories_builds_its_key_in_linear_allocations()
+    {
+        // 50,000 categories: concatenating one string a category would copy some 10^10 characters.
+        const int Count = 50_000;
+        var categories = new StringBuilder();
+
+        for (var i = 0; i < Count; i++)
+        {
+            _ = categories.Append("/a ");
+        }
+
+        using var document = Layers($"/AS [<< /Event /View /OCGs [4 0 R] /Category [{categories}] >>]");
+
+        var allocated = Allocations.Least(() => Extract(document), out _);
+
+        allocated.Should().BeLessThan(64L * 1024 * 1024);
+    }
+
+    [Fact]
+    public void One_profile_many_documents_and_output_intents_name_is_decoded_once()
+    {
+        // Four parts of 300 intents each name one profile, written alike, that decodes to 4 MB: decoded once for each intent
+        // it would take 4.8 GB, once for each document 16 MB.
+        const int Intents = 300;
+        var intents = new StringBuilder();
+
+        for (var i = 0; i < Intents; i++)
+        {
+            _ = intents.Append(string.Create(CultureInfo.InvariantCulture, $"<< /Type /OutputIntent /S /GTS_PDFA1 /OutputConditionIdentifier (C{i}) /DestOutputProfile 5 0 R >> "));
+        }
+
+        var profile = Deflate(new byte[4 * 1024 * 1024]);
+        using var first = Profiles($"[{intents}]", (5, profile));
+        using var second = Profiles($"[{intents}]", (5, profile));
+        using var third = Profiles($"[{intents}]", (5, profile));
+
+        var allocated = Allocations.Least(() => Merge(first, second, third, first), out var written);
+
+        allocated.Should().BeLessThan(14L * 1024 * 1024, "the encoding is decoded once for the operation");
+        using var merged = new PdfReader().Open(written);
+        merged.Catalog!.GetArray(PdfName.OutputIntents)!.Count.Should().Be(1, "every intent is of one subtype, and their profiles are equal");
+    }
+
+    [Fact]
+    public void Many_distinct_profiles_are_decoded_within_one_budget()
+    {
+        // Forty profiles that each decode to the largest a profile may: the budget decodes eight, the others are keyed as encoded.
+        const int Count = 40;
+        var objects = new (int, byte[])[Count];
+        var intents = new StringBuilder();
+
+        for (var i = 0; i < Count; i++)
+        {
+            objects[i] = (10 + i, Large(i));
+            _ = intents.Append(string.Create(CultureInfo.InvariantCulture, $"<< /Type /OutputIntent /S /GTS_PDFX /OutputConditionIdentifier (C{i}) /DestOutputProfile {10 + i} 0 R >> "));
+        }
+
+        using var document = Profiles($"[{intents}]", objects);
+        var profiles = new ProfileDecoding();
+
+        for (var i = 0; i < Count; i++)
+        {
+            profiles.DigestOf(Stream(document, 10 + i)).HasValue.Should().Be(i < Fit, "profile {0}", i);
+        }
+
+        profiles.Decoded.Should().Be(Fit);
+        profiles.Left.Should().Be(0);
+
+        var allocated = Allocations.Least(() => Merge(document), out _);
+        allocated.Should().BeLessThan(3 * ProfileDecoding.Budget, "the decoding is budgeted for the operation, not for each profile");
+    }
+
+    [Fact]
+    public void A_profile_past_the_decoded_bound_is_keyed_as_encoded_and_charged_what_it_decoded()
+    {
+        using var document = Profiles("[]", (5, Deflate(new byte[ProfileDecoding.MaxDecodedLength + 1])), (6, Large(0)));
+        var profiles = new ProfileDecoding();
+
+        profiles.DigestOf(Stream(document, 5)).Should().BeNull();
+        profiles.Left.Should().BeLessThanOrEqualTo(ProfileDecoding.Budget - ProfileDecoding.MaxDecodedLength);
+        profiles.DigestOf(Stream(document, 6)).Should().NotBeNull("a profile of the bound's length decodes");
+    }
+
+    [Fact]
+    public void An_encoding_met_again_is_decoded_once_and_another_encoding_of_the_profile_keys_alike()
+    {
+        var bytes = new byte[1024];
+        bytes[7] = 7;
+        var builder = Builder("[]");
+        builder.Stream(5, "/N 3 /Filter /FlateDecode", Deflate(bytes));
+        builder.Stream(6, "/N 3 /Filter /FlateDecode", Deflate(bytes));
+        builder.Stream(7, "/N 3", bytes);
+        builder.Stream(8, "/N 3 /Filter /FlateDecode /DecodeParms << /Predictor 1 >>", Deflate(bytes));
+        builder.Stream(9, "/N 3 /Filter /FlateDecode", Deflate(new byte[1024]));
+        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
+        var profiles = new ProfileDecoding();
+
+        var digest = profiles.DigestOf(Stream(document, 5));
+        profiles.DigestOf(Stream(document, 6)).Should().Be(digest);
+        profiles.Decoded.Should().Be(1, "object 6 is written as object 5 is");
+        profiles.DigestOf(Stream(document, 7)).Should().Be(digest);
+        profiles.DigestOf(Stream(document, 8)).Should().Be(digest);
+        profiles.Decoded.Should().Be(3, "an encoding without filters, or with other parameters, is another encoding");
+        profiles.DigestOf(Stream(document, 9)).Should().NotBe(digest);
+        profiles.Left.Should().Be(ProfileDecoding.Budget - (3 * 1024), "a profile with no filter produces nothing to charge");
+    }
+
+    [Fact]
+    public void An_encoding_met_before_keeps_its_digest_once_the_budget_is_spent()
+    {
+        var objects = new (int, byte[])[Fit + 1];
+
+        for (var i = 0; i < Fit; i++)
+        {
+            objects[i] = (10 + i, Large(i));
+        }
+
+        objects[Fit] = (5, Deflate(new byte[1]));
+        using var document = Profiles("[]", objects);
+        var profiles = new ProfileDecoding();
+        var first = profiles.DigestOf(Stream(document, 10));
+
+        for (var i = 1; i < Fit; i++)
+        {
+            profiles.DigestOf(Stream(document, 10 + i)).Should().NotBeNull();
+        }
+
+        profiles.DigestOf(Stream(document, 5)).Should().BeNull("nothing is left");
+        profiles.DigestOf(Stream(document, 10)).Should().Be(first, "its encoding was decoded already");
+        profiles.Decoded.Should().Be(Fit);
+    }
+
+    [Fact]
+    public void A_profile_past_what_the_budget_has_left_is_keyed_as_encoded()
+    {
+        // A kilobyte decoded first, then seven profiles of the largest size: the eighth would take more than is left.
+        var objects = new (int, byte[])[Fit + 1];
+
+        for (var i = 0; i < Fit; i++)
+        {
+            objects[i] = (10 + i, Large(i));
+        }
+
+        objects[Fit] = (5, Deflate(new byte[1024]));
+        using var document = Profiles("[]", objects);
+        var profiles = new ProfileDecoding();
+        profiles.DigestOf(Stream(document, 5)).Should().NotBeNull();
+
+        for (var i = 1; i < Fit; i++)
+        {
+            profiles.DigestOf(Stream(document, 10 + i)).Should().NotBeNull();
+        }
+
+        profiles.DigestOf(Stream(document, 10)).Should().BeNull("only the budget's rest may be decoded");
+        profiles.Left.Should().Be(0);
+    }
+
+    [Fact]
+    public void Every_filter_s_output_is_charged_to_the_budget()
+    {
+        // The first filter inflates to a small zlib stream and megabytes of padding, which the second stops before: what the
+        // last filter gives is tiny, what the decoding did is not.
+        var inner = Deflate(new byte[16]);
+        var padded = new byte[inner.Length + (4 * 1024 * 1024)];
+        inner.CopyTo(padded, 0);
+        var builder = Builder("[]");
+        builder.Stream(5, "/N 3 /Filter [/FlateDecode /FlateDecode]", Deflate(padded));
+        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
+        var profiles = new ProfileDecoding();
+
+        _ = profiles.DigestOf(Stream(document, 5));
+
+        profiles.Left.Should().BeLessThanOrEqualTo(ProfileDecoding.Budget - padded.Length);
+    }
+
+    [Fact]
+    public void An_encoding_whose_parameters_nest_deeper_than_a_description_is_decoded_each_time()
+    {
+        var builder = Builder("[]");
+        builder.Stream(5, "/N 3 /Filter /FlateDecode /DecodeParms << /A << /B << /C << /D << /E 1 >> >> >> >> >>", Deflate(new byte[64]));
+        builder.Stream(6, "/N 3 /Filter /FlateDecode /DecodeParms << /A << /B << /C << /D 1 >> >> >> >>", Deflate(new byte[64]));
+        builder.Stream(7, "/N 3 /Filter /FlateDecode /DecodeParms [1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65]", Deflate(new byte[64]));
+        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
+        var profiles = new ProfileDecoding();
+
+        var digest = profiles.DigestOf(Stream(document, 5));
+        profiles.DigestOf(Stream(document, 5)).Should().Be(digest);
+        profiles.Decoded.Should().Be(2, "parameters past the depth are not described, and the encoding not remembered");
+        profiles.DigestOf(Stream(document, 6)).Should().Be(digest);
+        profiles.DigestOf(Stream(document, 6)).Should().Be(digest);
+        profiles.Decoded.Should().Be(3, "parameters at the depth are described");
+        _ = profiles.DigestOf(Stream(document, 7));
+        _ = profiles.DigestOf(Stream(document, 7));
+        profiles.Decoded.Should().Be(5, "an array past the width is not described");
+    }
+
+    [Fact]
+    public void A_stream_that_is_no_profile_is_neither_decoded_nor_remembered()
+    {
+        var builder = Builder("[]");
+        builder.Stream(5, "/N 3 /Subtype /Image", new byte[4]);
+        builder.Stream(6, "/N 3", new byte[StructuralKeys.MaxProfileLength + 1]);
+        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
+        var profiles = new ProfileDecoding();
+
+        profiles.DigestOf(Stream(document, 5)).Should().BeNull();
+        profiles.DigestOf(Stream(document, 6)).Should().BeNull();
+        profiles.Decoded.Should().Be(0);
+    }
+
+    /// <summary>How many profiles of the largest size the budget decodes.</summary>
+    private static int Fit => (int)(ProfileDecoding.Budget / ProfileDecoding.MaxDecodedLength);
+
+    /// <summary>A profile that decodes to the largest size, its first byte <paramref name="mark"/>: one encoding for each mark.</summary>
+    private static byte[] Large(int mark)
+    {
+        var bytes = new byte[ProfileDecoding.MaxDecodedLength];
+        bytes[0] = (byte)mark;
+        return Deflate(bytes);
+    }
+
+    private static PdfStream Stream(PdfDocument document, int number) => (PdfStream)document.GetObject(new PdfObjectId(number))!;
+
+    /// <summary>A layer configuration's intent array of many names, timed alone: each name is tested once against a set.</summary>
+    [Collection(TimingCollection.Name)]
+    public sealed class Intents
+    {
+        [Fact]
+        public void An_intent_array_four_times_longer_costs_about_four_times_more()
+        {
+            var shorter = Measure(Count / 4);
+            var longer = Measure(Count);
+
+            longer.Should().BeLessThan((8 * shorter) + TimeSpan.FromMilliseconds(250), "a list's search would make it sixteen times");
+        }
+
+        private const int Count = 200_000;
+
+        private static TimeSpan Measure(int count)
+        {
+            var names = new StringBuilder();
+
+            for (var i = 0; i < count; i++)
+            {
+                _ = names.Append(string.Create(CultureInfo.InvariantCulture, $"/i{i} "));
+            }
+
+            using var document = Layers($"/Intent [{names}]");
+
+            var started = ThreadCpuTime.Used;
+            _ = Extract(document);
+            return ThreadCpuTime.Used - started;
+        }
+    }
+
+    /// <summary>A one-page portfolio whose embedded-files tree is object 4, with <paramref name="objects"/>.</summary>
+    private static PdfDocument Portfolio(params (int Number, string Body)[] objects)
+    {
+        var builder = new TestPdfBuilder();
+        builder.WithObject(1, "<< /Type /Catalog /Pages 2 0 R /Collection << >> /Names << /EmbeddedFiles 4 0 R >> >>");
+        builder.WithObject(2, Tree);
+        builder.WithObject(3, Page);
+
+        foreach (var (number, body) in objects)
+        {
+            builder.WithObject(number, body);
+        }
+
+        return new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
+    }
+
+    /// <summary>A one-page document of one layer, object 4, whose default configuration holds <paramref name="entries"/>.</summary>
+    private static PdfDocument Layers(string entries)
+    {
+        var builder = new TestPdfBuilder();
+        builder.WithObject(1, $"<< /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs [4 0 R] /D << /Order [4 0 R] {entries} >> >> >>");
+        builder.WithObject(2, Tree);
+        builder.WithObject(3, "<< /Type /Page /Parent 2 0 R /Resources << /Properties << /L 4 0 R >> >> >>");
+        builder.WithObject(4, "<< /Type /OCG /Name (Layer) >>");
+        return new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
+    }
+
+    /// <summary>A one-page document whose output intents are <paramref name="intents"/>, with the profile streams given.</summary>
+    private static PdfDocument Profiles(string intents, params (int Number, byte[] Data)[] profiles)
+    {
+        var builder = Builder(intents);
+
+        foreach (var (number, data) in profiles)
+        {
+            builder.Stream(number, "/N 3 /Filter /FlateDecode", data);
+        }
+
+        return new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
+    }
+
+    /// <summary>A builder of a one-page document whose output intents are <paramref name="intents"/>.</summary>
+    private static TestPdfBuilder Builder(string intents)
+    {
+        var builder = new TestPdfBuilder();
+        builder.WithObject(1, $"<< /Type /Catalog /Pages 2 0 R /OutputIntents {intents} >>");
+        builder.WithObject(2, Tree);
+        builder.WithObject(3, Page);
+        return builder;
+    }
+
+    private static byte[] Deflate(byte[] bytes)
+    {
+        using var output = new MemoryStream();
+
+        using (var zlib = new ZLibStream(output, CompressionLevel.Optimal, leaveOpen: true))
+        {
+            zlib.Write(bytes);
+        }
+
+        return output.ToArray();
+    }
+
+    private static IReadOnlyList<PdfOperationEntry> Extract(PdfDocument document) =>
+        document.Pages.Extract(new MemoryStream(), [(PdfPageIndex)0]).Report.Entries;
+
+    private static byte[] Merge(params PdfDocument[] documents)
+    {
+        var parts = new PageAssemblyWriter.Part[documents.Length];
+
+        for (var i = 0; i < documents.Length; i++)
+        {
+            parts[i] = new(documents[i], [0]);
+        }
+
+        var output = new MemoryStream();
+        _ = PageAssemblyWriter.Write(parts, output, null, default);
+        return output.ToArray();
+    }
+}

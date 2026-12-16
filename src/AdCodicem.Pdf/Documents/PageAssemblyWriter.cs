@@ -659,6 +659,7 @@ internal static class PageAssemblyWriter
         // The parts' originals, where they are attached, are listed in the embedded files' tree that merge writes.
         var attachments = Array.Find(merges, static merge => merge is AttachmentsMerge) as AttachmentsMerge;
         var index = new Dictionary<ObjectKey, PdfObjectId>(SeededComparer.Instance);
+        var profiles = new ProfileDecoding();
         var buffer = ArrayPool<byte>.Shared.Rent(DocumentRewriter.CopyBufferLength);
         var infoId = default(PdfObjectId);
         var progress = monitor;
@@ -699,6 +700,7 @@ internal static class PageAssemblyWriter
                     using var copier = new PdfObjectCopier(document, document.Reader, writer, plan.ObjectStreams, map, all, structural, index)
                     {
                         Elsewhere = Elsewhere(built.Layout, next, p, list, tree, shared),
+                        Profiles = profiles,
                     };
                     var associated = signatures.Prepare(p, copier, writer);
                     var firstPage = written;

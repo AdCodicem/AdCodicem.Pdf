@@ -167,6 +167,30 @@ internal static class PdfFilterPipeline
             out undecoded,
             out _);
 
+    /// <summary>
+    /// Decodes a stream's data apart, as <see cref="DecodeApart"/> does, each filter's output bounded by
+    /// <paramref name="maxDecodedLength"/> where that is below the document's own bound: for a decoding the caller budgets.
+    /// </summary>
+    /// <param name="stream">The stream to decode.</param>
+    /// <param name="maxDecodedLength">The most bytes a filter may produce.</param>
+    /// <param name="leftEncoded">Whether a guard, or a value the filters read, ended decoding.</param>
+    /// <param name="cutByGuard">Whether the data decoded is cut by a guard, the bound given included.</param>
+    /// <param name="undecoded">Whether the filters left the data undecoded.</param>
+    /// <param name="produced">How many bytes the filters produced, every filter's output counted.</param>
+    internal static ReadOnlyMemory<byte> DecodeWithin(
+        PdfStream stream, int maxDecodedLength, out bool leftEncoded, out bool cutByGuard, out bool undecoded, out long produced) =>
+        Decode(
+            stream,
+            new PdfDiagnostics { Capacity = int.MaxValue },
+            stream.Data.LimitGuard.Within(maxDecodedLength),
+            endHidden: false,
+            reachedBefore: false,
+            discard: false,
+            out leftEncoded,
+            out cutByGuard,
+            out undecoded,
+            out produced);
+
     private static ReadOnlyMemory<byte> Decode(
         PdfStream stream,
         PdfDiagnostics? diagnostics,

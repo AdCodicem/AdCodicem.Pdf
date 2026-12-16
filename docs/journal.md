@@ -7,6 +7,26 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-16 — M06 debts #1010, #1011 and #1012: absurd counts in the catalog merges ([#1010], [#1011], [#1012])
+
+- **Found** (in M06's review, stopped before its triage). A portfolio's members were counted by a walk of its own that
+  pushed a shared `/Kids` array once per node (quadratic, 541 MB at 8,000 nodes) and counted a shared `/Names` array
+  once per leaf ([#1010]); `OptionalContentMerge` concatenated one string per `/Category` name and searched a list for
+  each `/Intent` name (14 s at 200,000 names, [#1011]); a color profile was decoded whole each time a key or an output
+  intent named it, under the reader's 256 MB guard alone (1.6 MB of input gave 2 GB, [#1012]).
+- **Done.** The member count reads the tree through `NameTreeReader`, each object of its own entered once. The usage key
+  is built in one pass, the intents tested through a set, both loops checking the operation's monitor. Profiles decode
+  through `ProfileDecoding`, one per operation shared by the copiers: each encoding (filters, parameters, data) once,
+  a profile to 8 MB decoded (`MaxDecodedLength`), every filter's output to 64 MB in all (`Budget`), a guard
+  `PdfLimitGuard.Within` lowering the decoded bound; the keys keep a profile's SHA-256 rather than its bytes. An encoding
+  met again keeps its digest past the budget, so the profile case files repeat compares equal; both bounds are internal
+  constants (ADR 34).
+- **Review.** Round 1: the last filter's output alone was charged (a two-filter chain decoded megabytes for free), and
+  memoizing by document let a long case file exhaust the budget and report equal output intents as conflicting; both fixed.
+- **Tests.** `HostileCatalogCountsTests`: allocation budgets for the two portfolio shapes, the category array, one
+  profile 300 intents name in two parts, and 40 distinct 8 MB profiles; the budget's accounting; a timing ratio for the
+  intent array in the `timing` collection.
+
 ## 2026-12-16 — M06 debt #972: the outline and the structure's trees written in steps ([#972])
 
 - **Found** (#972, in #971's review). Under `WriteAsync`, two merges wrote a large tree in one step, which the deferred
@@ -5753,6 +5773,9 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#972]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/972
 [#976]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/976
 [#983]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/983
+[#1010]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1010
+[#1011]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1011
+[#1012]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1012
 [#951]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/951
 [#885]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/885
 [#929]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/929

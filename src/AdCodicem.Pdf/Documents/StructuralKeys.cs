@@ -26,8 +26,8 @@ namespace AdCodicem.Pdf.Documents;
 /// (<see cref="PdfObjectCopier.Shareable"/>), when it is missing, when it holds a stream as a direct value or a reference
 /// that reads no object of the source — one of the caller's with no source, or into another document —, or when its
 /// closure holds one that has no key, a cycle included: a cycle falls back to identity. A color profile of at most
-/// <see cref="MaxProfileLength"/> bytes encoded is decoded whole to be keyed, under the reader's
-/// <c>MaxDecodedStreamLength</c>: the one stream the keys hold, as profiles are small. Keys are worked out with an explicit stack, never recursion, each object once:
+/// <see cref="MaxProfileLength"/> bytes encoded is decoded to be keyed through the operation's <see cref="ProfileDecoding"/>,
+/// each encoding once and all within one budget, and only the digest of its bytes is kept. Keys are worked out with an explicit stack, never recursion, each object once:
 /// what is kept is a key, or its absence, per object met.
 /// </para>
 /// </remarks>
@@ -38,6 +38,9 @@ internal sealed class StructuralKeys(PdfObjectCopier copier) : IDisposable
 
     /// <summary>The objects whose key is being worked out: one met again closes a cycle.</summary>
     private readonly HashSet<PdfObjectId> _open = [];
+
+    /// <summary>The key of each profile an output intent names (<see cref="ProfileKeyOf"/>), worked out once.</summary>
+    private readonly Dictionary<PdfObjectId, ObjectKey?> _profileKeys = [];
 
     private readonly Stack<Frame> _frames = new();
     private readonly Stack<PdfObject> _walk = new();
@@ -77,7 +80,7 @@ internal sealed class StructuralKeys(PdfObjectCopier copier) : IDisposable
             if (frame.Value is { } value)
             {
                 _ = _open.Remove(frame.Id);
-                _keys[frame.Id] = Hash(value);
+                _keys[frame.Id] = value is PdfStream stream ? HashStream(frame.Id, stream) : Hash(value);
                 continue;
             }
 
@@ -230,11 +233,6 @@ internal sealed class StructuralKeys(PdfObjectCopier copier) : IDisposable
     /// <summary>Gives the key of <paramref name="value"/>, whose references are keyed already, or null when one has no key.</summary>
     private ObjectKey? Hash(PdfObject value)
     {
-        if (value is PdfStream stream)
-        {
-            return HashStream(stream);
-        }
-
         if (!Append(value, streamDictionary: false, profile: false))
         {
             Reset();
@@ -252,18 +250,29 @@ internal sealed class StructuralKeys(PdfObjectCopier copier) : IDisposable
     /// <exception cref="Diagnostics.PdfLimitExceededException">A read was cut by a guard, as <see cref="PdfObjectCopier.Read"/> says.</exception>
     public ObjectKey? ProfileKeyOf(PdfObjectId id)
     {
-        if (copier.Read(id) is not PdfStream stream || !TryDecodeProfile(stream, out var decoded))
+        if (_profileKeys.TryGetValue(id, out var known))
         {
-            return KeyOf(id);
+            return known;
         }
 
-        Tag((byte)'P');
-        Length(decoded.Length);
-        _hash.AppendData(decoded.Span);
-        return Finish();
+        ObjectKey? key;
+
+        if (copier.Read(id) is not PdfStream stream || copier.Profiles.DigestOf(stream) is not { } digest)
+        {
+            key = KeyOf(id);
+        }
+        else
+        {
+            Tag((byte)'P');
+            Digest(digest);
+            key = Finish();
+        }
+
+        _profileKeys.Add(id, key);
+        return key;
     }
 
-    private ObjectKey? HashStream(PdfStream stream)
+    private ObjectKey? HashStream(PdfObjectId id, PdfStream stream)
     {
         // An attachment the caller added is read once by the copy that writes it, never to be keyed.
         if (stream.Data is AttachmentContent)
@@ -271,7 +280,8 @@ internal sealed class StructuralKeys(PdfObjectCopier copier) : IDisposable
             return null;
         }
 
-        var profile = TryDecodeProfile(stream, out var decoded);
+        var digest = copier.Profiles.DigestOf(stream);
+        var profile = digest is not null;
         Tag((byte)(profile ? 'I' : 'S'));
 
         if (!Append(stream.Dictionary, streamDictionary: true, profile))
@@ -280,10 +290,9 @@ internal sealed class StructuralKeys(PdfObjectCopier copier) : IDisposable
             return null;
         }
 
-        if (profile)
+        if (digest is { } decoded)
         {
-            Length(decoded.Length);
-            _hash.AppendData(decoded.Span);
+            Digest(decoded);
             return Finish();
         }
 
@@ -315,34 +324,6 @@ internal sealed class StructuralKeys(PdfObjectCopier copier) : IDisposable
         }
 
         return Finish();
-    }
-
-    /// <summary>
-    /// Decodes <paramref name="stream"/> where it is a color profile of at most <see cref="MaxProfileLength"/> bytes encoded
-    /// whose filters decode it whole; false otherwise, the profile then keyed as encoded.
-    /// </summary>
-    private static bool TryDecodeProfile(PdfStream stream, out ReadOnlyMemory<byte> decoded)
-    {
-        decoded = ReadOnlyMemory<byte>.Empty;
-
-        // A profile larger than MaxProfileLength encoded is keyed as encoded: the copy never decodes, and keying one must not
-        // cost what a small bomb shaped like a profile would.
-        if (!IsProfile(stream.Dictionary) || stream.Data.Length > MaxProfileLength)
-        {
-            return false;
-        }
-
-        try
-        {
-            // Decoded aside: what decoding meets is the copy's affair, not the source's diagnostics.
-            decoded = PdfFilterPipeline.Decode(stream, new PdfDiagnostics(), endHidden: false, reachedBefore: false, out var leftEncoded, out var cut, out var undecoded);
-            return !leftEncoded && !cut && !undecoded;
-        }
-        catch (PdfLimitExceededException)
-        {
-            // A document opened to throw at a guard: the profile is keyed as encoded, which the copy needs no guard for.
-            return false;
-        }
     }
 
     /// <summary>
@@ -482,6 +463,13 @@ internal sealed class StructuralKeys(PdfObjectCopier copier) : IDisposable
     }
 
     private void Length(long length) => Word(length);
+
+    private void Digest(ObjectKey digest)
+    {
+        Span<byte> bytes = stackalloc byte[ObjectKey.Length];
+        digest.CopyTo(bytes);
+        _hash.AppendData(bytes);
+    }
 
     private void Word(long word)
     {
