@@ -278,6 +278,57 @@ public class HostileCatalogCountsTests
     }
 
     [Fact]
+    public void Parameters_that_differ_in_any_value_are_another_encoding()
+    {
+        var parameters = new[]
+        {
+            "/A 1.5 /B true /C (s) /D null /E /N /F 7 0 R",
+            "/A 1.25 /B true /C (s) /D null /E /N /F 7 0 R",
+            "/A 1.5 /B false /C (s) /D null /E /N /F 7 0 R",
+            "/A 1.5 /B true /C (t) /D null /E /N /F 7 0 R",
+            "/A 1.5 /B true /C (s) /D 0 /E /N /F 7 0 R",
+            "/A 1.5 /B true /C (s) /D null /E /M /F 7 0 R",
+            "/A 1.5 /B true /C (s) /D null /E /N /F 8 0 R",
+        };
+        var builder = Builder("[]");
+        builder.WithObject(7, "[1 2]");
+        builder.WithObject(8, "[1 3]");
+
+        for (var i = 0; i < parameters.Length; i++)
+        {
+            builder.Stream(10 + i, $"/N 3 /Filter /FlateDecode /DecodeParms << {parameters[i]} >>", Deflate(new byte[64]));
+            builder.Stream(20 + i, $"/N 3 /Filter /FlateDecode /DecodeParms << {parameters[i]} >>", Deflate(new byte[64]));
+        }
+
+        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
+        var profiles = new ProfileDecoding();
+
+        for (var i = 0; i < parameters.Length; i++)
+        {
+            profiles.DigestOf(Stream(document, 10 + i)).Should().NotBeNull();
+            profiles.DigestOf(Stream(document, 20 + i)).Should().NotBeNull();
+            profiles.Decoded.Should().Be(i + 1, "parameters {0} are an encoding of their own, met twice", i);
+        }
+    }
+
+    [Theory]
+    [InlineData(256, true)]
+    [InlineData(257, false)]
+    public void A_description_holds_strings_and_names_of_256_bytes_at_most(int length, bool described)
+    {
+        // A long string many streams' parameters reach through a shared array would be hashed once for each path to it.
+        var builder = Builder("[]");
+        builder.WithObject(7, $"({new string('s', length)})");
+        builder.Stream(5, "/N 3 /Filter /FlateDecode /DecodeParms << /S [7 0 R 7 0 R] >>", Deflate(new byte[64]));
+        builder.Stream(6, $"/N 3 /Filter /FlateDecode /DecodeParms << /{new string('n', length)} 1 >>", Deflate(new byte[64]));
+        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
+        var profiles = new ProfileDecoding();
+
+        profiles.DigestOf(Stream(document, 5)).HasValue.Should().Be(described, "a string");
+        profiles.DigestOf(Stream(document, 6)).HasValue.Should().Be(described, "a name");
+    }
+
+    [Fact]
     public void A_stream_that_is_no_profile_is_neither_decoded_nor_remembered()
     {
         var builder = Builder("[]");
