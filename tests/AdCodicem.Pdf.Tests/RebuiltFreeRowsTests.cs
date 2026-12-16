@@ -109,12 +109,14 @@ public sealed class RebuiltFreeRowsTests
         Text(document.Reader.GetObject(Four)).Should().Be("old", "what the newer update gives object 4 is not known");
     }
 
-    [Fact]
-    public void A_rebuild_after_the_chain_was_read_frees_what_a_later_stream_named_past_a_comment_deleted()
+    [Theory]
+    [InlineData("")]
+    [InlineData("junk before the header\n")]
+    public void A_rebuild_after_the_chain_was_read_frees_what_a_later_stream_named_past_a_comment_deleted(string prefix)
     {
         // The update's stream is named where a comment before its header starts; its row for object 5, far from its header,
-        // rebuilds the index.
-        var file = new RevisionFile();
+        // rebuilds the index. The chain's sections are where it read them, whatever precedes the header.
+        var file = new RevisionFile(prefix);
         file.Raw("4 0 obj\n(old)\nendobj\n");
         var original = file.Stream(6, "/Root 1 0 R");
         file.Raw(Padding + "5 0 obj\n(five)\nendobj\n");
@@ -785,14 +787,20 @@ public sealed class RebuiltFreeRowsTests
         open.Should().Throw<PdfLimitExceededException>().Which.Code.Should().Be(PdfDiagnosticCode.LimitXRefSectionLength);
     }
 
-    [Fact]
-    public void A_table_the_chain_read_and_a_guard_cut_is_reported_once_where_the_rebuild_reads_it_again()
+    [Theory]
+    [InlineData("", 0)]
+    [InlineData("", 600)]
+    [InlineData("junk before the header\n", 600)]
+    public void A_table_the_chain_read_and_a_guard_cut_is_reported_once_where_the_rebuild_reads_it_again(string prefix, int spaces)
     {
-        // Startxref names a table the guard cuts before its first row: the chain reports it and gives no index; the rebuild,
-        // reading the table again, reaches the same guard from the same keyword.
-        var file = new RevisionFile();
+        // Startxref names a table the guard cuts before its first row, or white space before it: the chain reports it where it
+        // was named and gives no index; the rebuild, reading the table again, reaches the same guard from the same keyword,
+        // whatever precedes the header.
+        var file = new RevisionFile(prefix);
         file.Raw("4 0 obj\n(old)\nendobj\n");
-        file.Table("/Size 5 /Root 1 0 R");
+        var named = file.Position;
+        file.Raw(new string(' ', spaces));
+        file.Table("/Size 5 /Root 1 0 R", tail: $"startxref\n{named}\n%%EOF\n");
         var options = new PdfReaderOptions { Limits = new PdfReaderLimits { MaxXRefSectionLength = 8 } };
 
         using var document = new PdfReader(options).Open(file.Bytes);
@@ -925,6 +933,23 @@ public sealed class RebuiltFreeRowsTests
         kept.Count.Should().BeInRange(bound + 1, 2 * (bound + 1));
         kept.Should().Equal(tables[^kept.Count..]);
         document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCode.LimitXRefSectionCount).Which.Position.Should().Be(tables[^(bound + 1)]);
+    }
+
+    [Fact]
+    public void A_table_at_the_file_s_first_byte_is_one_the_scan_found()
+    {
+        // A table before the header, then the document and its table, which startxref does not name: the rebuild reads both,
+        // of two revisions, and frees nothing; the page nothing lists is judged.
+        var file = new RevisionFile("xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 1 >>\n");
+        file.Raw("4 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>\nendobj\n");
+        file.Table("/Size 5 /Root 1 0 R", subsections: "0 1\n0000000000 65535 f \n", tail: "startxref\n999999\n%%EOF\n");
+
+        using var document = new PdfReader().Open(file.Bytes);
+
+        document.WasRepaired.Should().BeTrue();
+        document.Reader.ScannedTables.Should().HaveCount(2).And.StartWith(0L);
+        document.Reader.FreeingIncomplete.Should().BeFalse();
+        new Validation.PdfValidator().Validate(document).Contains(Validation.PdfValidationRuleId.PageTreePageOrphaned).Should().BeTrue();
     }
 
     [Fact]

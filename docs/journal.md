@@ -35,11 +35,13 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   `/Linearized` now takes its turn in the walk, and two shapes got their tests; a lone stream a later table names by
   `/XRefStm`, which no writer is known to write, stays one revision. Declined: counting a free row under another
   generation as a withheld deletion silenced 113 damaged openings of real hybrid files.
-- **Mutation** (ADR 53): 129 mutants over the kept tables, the scan's notes, the reading, the trailer's soundness, the
-  count of revisions and the stray words. 29 survived the first pass: 19 killed by tests added (the memo's and an
-  attached file's tables, the linearization walk's edges, a table cut by its newer section), 3 by a trailer the newer
-  section closes off exactly at `MaxTrailerLength`, no longer reported as the guard's, and 7 classed equivalent,
-  checked by a second agent.
+- **Mutation** (ADR 53): 131 mutants over the kept tables, the scan's notes, the reading, the trailer's soundness, the
+  count of revisions and the stray words. 31 survived: 20 killed by tests added (the memo's and an attached file's
+  tables, a table at the file's first byte, the linearization walk's edges, a table cut by its newer section), 3 by a
+  trailer the newer section closes off exactly at `MaxTrailerLength`, no longer reported as the guard's, and 8 classed
+  equivalent, checked by a second agent. That agent found the chain's sections read again, and a cut table matched, as
+  many bytes off as precede the header — the first a slip older than this change —: both now take the section's offset
+  as the position it is.
 - **Tests.** `RebuiltFreeRowsTests`, `RevisionDefinitionTests`, `PageTreeRuleTests`, `HostileInputTests`;
   `RevisionHistoryTests`' throwing case now ends the free-row reading early.
 - **Left.** [#993], a free row under another generation than the definition's and an update cut before its table.

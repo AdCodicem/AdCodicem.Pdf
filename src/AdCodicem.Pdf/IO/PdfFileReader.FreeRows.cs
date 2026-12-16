@@ -251,8 +251,8 @@ internal sealed partial class PdfFileReader
     {
         foreach (var record in _structure.Sections)
         {
-            if (record.Kind == XRefSectionKind.Table && record.CutByLimit &&
-                PositionOf(record.Offset) is >= 0 and < long.MaxValue and var at && at + record.Padding == keyword)
+            if (record.Kind == XRefSectionKind.Table && record.CutByLimit && record.Offset is >= 0 and < long.MaxValue and var at &&
+                at + record.Padding == keyword)
             {
                 return true;
             }
@@ -447,7 +447,7 @@ internal sealed partial class PdfFileReader
         foreach (var record in _structure.Sections)
         {
             if (record.State is XRefSectionState.Read or XRefSectionState.Relocated && record.Kind != XRefSectionKind.Unknown &&
-                PositionOf(record.Offset) is >= 0 and < long.MaxValue and var at)
+                record.Offset is >= 0 and < long.MaxValue and var at)
             {
                 sections.Add(new SectionToRead(at + record.Padding, record.Kind == XRefSectionKind.Stream, MayFree(record), Scanned: false));
             }
