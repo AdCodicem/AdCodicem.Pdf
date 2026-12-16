@@ -366,7 +366,7 @@ public sealed partial class PdfDocument : IPdfDocument
         var ids = new PdfObjectId[count];
         var candidate = _nextNumber == 0 ? Math.Max(changes.HighestNumber, named.Highest) + 1L : _nextNumber;
 
-        // Every number found before the first is recorded: a refusal records none.
+        // Every number is found before the first is recorded: a refusal records none.
         for (var at = 0; at < count; at++)
         {
             var number = named.Next(candidate);

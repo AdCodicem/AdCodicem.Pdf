@@ -798,9 +798,42 @@ public class PageEditTests
         arrayLoads.Should().BeInRange(1, 3, "the array is read once for each search, and once more as the first edit begins");
         document.Pages.Count.Should().Be(Pages / 2);
         document.GetObject(3).Should().BeOfType<PdfArray>().Which.Count.Should().Be(Annotations, "no link leads to the page removed");
+    }
 
-        static string References(int first, int count) =>
-            string.Join(' ', Enumerable.Range(first, count).Select(number => $"{number} 0 R"));
+    [Fact]
+    public void A_removal_judges_an_annotation_many_arrays_name_once()
+    {
+        // Two hundred pages each have an /Annots array of their own naming the same two hundred text annotations, read
+        // through a cache of 64 objects, and half of them are removed: each annotation is judged once for the widgets of the
+        // pages removed and once for the links of those that stay, however many arrays name it (#936).
+        const int Pages = 200;
+        const int Annotations = 200;
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, $"<< /Type /Pages /Kids [{References(10, Pages)}] /Count {Pages} >>"),
+        };
+
+        for (var page = 0; page < Pages; page++)
+        {
+            rows[10 + page] = file.Object(10 + page, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Annots [{References(1000, Annotations)}] >>");
+        }
+
+        for (var annotation = 0; annotation < Annotations; annotation++)
+        {
+            rows[1000 + annotation] = file.Object(1000 + annotation, "<< /Type /Annot /Subtype /Text /Rect [0 0 1 1] >>");
+        }
+
+        file.Table(1000 + Annotations, rows, "/Root 1 0 R");
+        using var source = new OffsetCountingSource(file.Bytes);
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(source, ownsSource: false, cancellationToken: TestContext.Current.CancellationToken);
+
+        document.Pages.RemoveAt([.. Enumerable.Range(0, Pages / 2).Select(index => (PdfPageIndex)index)]);
+
+        var loads = Enumerable.Range(1000, Annotations).Select(number => source.Reads.GetValueOrDefault(rows[number] - 1)).Max();
+        loads.Should().BeInRange(1, 3, "each annotation is read once for the widgets, once for the links");
+        document.Pages.Count.Should().Be(Pages / 2);
     }
 
     [Fact]
@@ -855,14 +888,14 @@ public class PageEditTests
     [Fact]
     public void A_widget_two_pages_removed_name_goes_once_and_annotations_that_are_no_array_are_passed_by()
     {
-        // Pages 3 and 4, both removed, each name widget 8 in an array of their own, which a valid file would not, page 3 after
-        // naming its number under another generation, which reads as null; page 5, removed, and page 6, which stays, have
-        // /Annots that are no array.
+        // Pages 3 and 4, both removed, each name widget 8 in an array of their own, which a valid file would not, after naming
+        // its number under another generation, which reads as null; page 5, removed, and page 6, which stays, have /Annots
+        // that are no array.
         using var document = Open(
             "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [7 0 R 9 0 R] >> >>",
             "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R 6 0 R] /Count 4 >>",
             "<< /Type /Page /Parent 2 0 R /Annots [8 1 R 8 0 R] >>",
-            "<< /Type /Page /Parent 2 0 R /Annots [8 0 R] >>",
+            "<< /Type /Page /Parent 2 0 R /Annots [8 1 R 8 0 R] >>",
             "<< /Type /Page /Parent 2 0 R /Annots (none) >>",
             "<< /Type /Page /Parent 2 0 R /Annots 10 0 R >>",
             "<< /T (Gone) /FT /Tx /Kids [8 0 R] >>",
@@ -878,6 +911,9 @@ public class PageEditTests
         report.Count(PdfOperationCode.WidgetRemoved).Should().Be(1);
         report.Count(PdfOperationCode.FieldRemoved).Should().Be(1);
     }
+
+    private static string References(int first, int count) =>
+        string.Join(' ', Enumerable.Range(first, count).Select(number => $"{number} 0 R"));
 
     private static List<long> Marks(PdfDocument document)
     {

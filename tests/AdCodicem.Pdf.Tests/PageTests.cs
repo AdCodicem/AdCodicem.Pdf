@@ -486,13 +486,16 @@ public class PageTests
         int Loads() => source.Reads.GetValueOrDefault(rows[2] - 1);
     }
 
-    [Fact]
-    public void Pages_made_in_order_keep_what_the_root_gave_past_many_nodes_that_each_give_their_own()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void Pages_made_in_order_keep_what_the_root_gave_past_many_nodes_that_each_give_their_own(int levels)
     {
-        // Below the root, object 2, which gives resources, thirty times over a page that takes them from it, then forty nodes
-        // that each give resources and list one node giving its own to one page. The values kept are those of the nodes above
-        // the page made last: each node's let go of past its page, so that the root's stays however many pass, rather than
-        // being let go of with the oldest once a quarter of the cache's count of values piles up, and read again (#937).
+        // Below the root, object 2, which gives resources, thirty times over a page that takes them from it, then forty
+        // paths of one or two nodes, each node giving resources of its own, the last listing one page. The values kept are
+        // those of the nodes above the page made last: each node's let go of past its page, so that the root's stays however
+        // many pass, rather than being let go of with the oldest once a quarter of the cache's count of values piles up, and
+        // read again (#937).
         const int Groups = 30;
         const int Nodes = 40;
         var file = new HandWrittenFile();
@@ -506,12 +509,17 @@ public class PageTests
             rows[number] = file.Object(number, "<< /Type /Page /Parent 2 0 R >>");
             number++;
 
-            for (var node = 0; node < Nodes; node++, number += 3)
+            for (var node = 0; node < Nodes; node++, number += levels + 1)
             {
                 kids.Append(number).Append(" 0 R ");
-                rows[number] = file.Object(number, $"<< /Type /Pages /Parent 2 0 R /Kids [{number + 1} 0 R] /Count 1 /Resources << /Font << >> >> >>");
-                rows[number + 1] = file.Object(number + 1, $"<< /Type /Pages /Parent {number} 0 R /Kids [{number + 2} 0 R] /Count 1 /Resources << /Font << >> >> >>");
-                rows[number + 2] = file.Object(number + 2, $"<< /Type /Page /Parent {number + 1} 0 R >>");
+
+                for (var level = 0; level < levels; level++)
+                {
+                    var parent = level == 0 ? 2 : number + level - 1;
+                    rows[number + level] = file.Object(number + level, $"<< /Type /Pages /Parent {parent} 0 R /Kids [{number + level + 1} 0 R] /Count 1 /Resources << /Font << >> >> >>");
+                }
+
+                rows[number + levels] = file.Object(number + levels, $"<< /Type /Page /Parent {number + levels - 1} 0 R >>");
             }
         }
 

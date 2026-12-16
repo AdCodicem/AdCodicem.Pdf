@@ -15,10 +15,10 @@ namespace AdCodicem.Pdf.Documents;
 /// A page or a node the tree lists again is listed again, each page it holds taking one slot more, as the walk counts it.
 /// </para>
 /// <para>
-/// A node is kept by number, and only the keys it gives are noted, never their values: a page's attributes are read again
-/// when the page is asked for, so that the list holds a few bytes a page and a few a node, whatever the nodes hold. Only a
-/// node written inside another object, which only the root written in the catalog or a file that breaks ISO 32000-1 writes,
-/// is held whole.
+/// A node is kept by number, and only the keys it gives are noted, their values only as the next paragraph says: a
+/// page's attributes are read again when the page is asked for, so that the list holds a few bytes a page and a few a
+/// node, whatever the nodes hold. Only a node written inside another object, which only the root written in the catalog
+/// or a file that breaks ISO 32000-1 writes, is held whole.
 /// </para>
 /// <para>
 /// For each of the four keys, the list keeps the values the nodes above the page made last gave, root first (#937):
@@ -64,7 +64,9 @@ internal sealed class PageList
     private readonly List<Slot> _slots = [];
     private readonly List<Node> _nodes = [];
 
-    /// <summary>For each node, by index, the last node entered below it: <see cref="int.MaxValue"/> until the walk leaves it.</summary>
+    /// <summary>
+    /// For each node, by index, the last node entered at or below it: <see cref="int.MaxValue"/> until the walk leaves it.
+    /// </summary>
     private readonly List<int> _ends = [];
     private readonly List<PdfDictionary> _held = [];
     private readonly Dictionary<int, int> _firstSlot = new(SeededComparer.Instance);
