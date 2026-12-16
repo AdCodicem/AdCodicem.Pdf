@@ -194,6 +194,29 @@ public class NameKeysTests
         }));
     }
 
+    [Theory]
+    [InlineData("chapter", "chapter", true)]
+    [InlineData("\u0000\u0017\u007F\u00A1\u00FF", "\u0000\u0017\u007F\u00A1\u00FF", true)]
+    [InlineData("\u00FE", "\u00FE", true)]
+    [InlineData("\u00EF\u00BB", "\u00EF\u00BB", true)]
+    [InlineData("\u00FE\u00FF\u0000a", "a", false)]
+    [InlineData("\u00FF\u00FEa\u0000", "a", false)]
+    [InlineData("\u00EF\u00BB\u00BFa", "a", false)]
+    [InlineData("a\u0018", "a\u02D8", false)]
+    [InlineData("a\u001F", "a\u02DC", false)]
+    [InlineData("\u0080", "\u2022", false)]
+    [InlineData("\u00A0", "\u20AC", false)]
+    [InlineData("\u03A9", "?", false)]
+    public void A_key_reads_as_its_bytes_unless_a_mark_starts_it_or_a_byte_reads_as_another_character(string bytes, string text, bool itself)
+    {
+        // A key's bytes, a character each, as a name or a merged tree's key holds them; a character past FF is written as ?.
+        var read = NameKeys.TextOf(bytes);
+
+        read.Should().Be(text);
+        ReferenceEquals(read, bytes).Should().Be(itself, "a key that reads as its bytes is its own text, allocating nothing");
+        NameKeys.ReadsAsItsBytes(bytes).Should().Be(itself);
+    }
+
     private static string Give(NameKeys keys, string key) => keys.Give(PdfString.FromText(key), key).ToText();
 
     private static PdfString Encode(string text, bool utf16)

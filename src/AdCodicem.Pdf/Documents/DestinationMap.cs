@@ -505,19 +505,24 @@ internal sealed class DestinationMap : ICopyRewriter
     /// bytes of, up by the text it reads as: missing where no key reads so either.
     /// </summary>
     /// <remarks>
-    /// A name that reads as its bytes reads as another key only where that key reads otherwise than its own bytes: where
-    /// the document holds none (<see cref="Document.Recoded"/>), the table of texts is not made.
+    /// Where every key of the document reads as its bytes (<see cref="Document.Recoded"/>), each is its own text, and the text
+    /// is looked up as a key, a string's before a name's: a name that reads as its bytes finds none its bytes did not. The
+    /// table of texts is made only where a key reads otherwise.
     /// </remarks>
     private Landing ByText(string key, PdfObject name)
     {
         var text = NameKeys.TextOf(key);
 
-        if ((!Shared.Recoded && ReferenceEquals(text, key)) || !(Shared.Texts ??= Texts(_names, _strings)).TryGetValue(text, out var found))
+        if (!Shared.Recoded)
         {
-            return new Landing(DestinationFate.Missing, null, null, name);
+            return !ReferenceEquals(text, key) && (_strings.TryGetValue(text, out var named) || _names.TryGetValue(text, out named))
+                ? LandingOf(named, name)
+                : new Landing(DestinationFate.Missing, null, null, name);
         }
 
-        return LandingOf((found.NameObject ? _names : _strings)[found.Key], name);
+        return (Shared.Texts ??= Texts(_names, _strings)).TryGetValue(text, out var found)
+            ? LandingOf((found.NameObject ? _names : _strings)[found.Key], name)
+            : new Landing(DestinationFate.Missing, null, null, name);
     }
 
     /// <summary>

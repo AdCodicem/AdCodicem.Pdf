@@ -33,10 +33,11 @@ namespace AdCodicem.Pdf.Documents;
 /// <param name="held">The text of every key any part holds, the keys of entries left out included.</param>
 internal sealed class NameKeys(HashSet<string> held)
 {
-    /// <summary>The characters, each a byte, PDFDocEncoding reads as another character: its eight accents and its codes 80 to A0.</summary>
-    private static readonly SearchValues<char> Recoded = SearchValues.Create(
-        "\u0018\u0019\u001A\u001B\u001C\u001D\u001E\u001F\u0080\u0081\u0082\u0083\u0084\u0085\u0086\u0087\u0088\u0089\u008A\u008B\u008C\u008D\u008E\u008F" +
-        "\u0090\u0091\u0092\u0093\u0094\u0095\u0096\u0097\u0098\u0099\u009A\u009B\u009C\u009D\u009E\u009F\u00A0");
+    /// <summary>
+    /// The characters, each a byte, PDFDocEncoding reads as themselves: every code from 00 to FF but its eight accents
+    /// (18 to 1F) and its codes 80 to A0. A character past FF is no byte, and a key written from it holds another.
+    /// </summary>
+    private static readonly SearchValues<char> Unchanged = SearchValues.Create(UnchangedCharacters());
 
     private readonly HashSet<string> _given = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _next = new(StringComparer.Ordinal);
@@ -56,7 +57,7 @@ internal sealed class NameKeys(HashSet<string> held)
     {
         ArgumentNullException.ThrowIfNull(bytes);
         return bytes is not (['\u00FE', '\u00FF', ..] or ['\u00FF', '\u00FE', ..] or ['\u00EF', '\u00BB', '\u00BF', ..])
-            && !bytes.AsSpan().ContainsAny(Recoded);
+            && !bytes.AsSpan().ContainsAnyExcept(Unchanged);
     }
 
     /// <summary>Gives the key <paramref name="key"/> is written under, and takes its text: <paramref name="key"/> itself where it is free.</summary>
@@ -129,5 +130,20 @@ internal sealed class NameKeys(HashSet<string> held)
         }
 
         return new PdfString(ascii, key.IsHexadecimal);
+    }
+
+    private static char[] UnchangedCharacters()
+    {
+        var characters = new List<char>(256);
+
+        for (var code = 0; code <= 0xFF; code++)
+        {
+            if (code is not (>= 0x18 and <= 0x1F or >= 0x80 and <= 0xA0))
+            {
+                characters.Add((char)code);
+            }
+        }
+
+        return [.. characters];
     }
 }

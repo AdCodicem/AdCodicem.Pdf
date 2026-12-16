@@ -408,6 +408,38 @@ public class DestinationCopyTests
         report.Count(PdfOperationCode.ActionDestinationRemoved).Should().Be(0);
     }
 
+    [Theory]
+    [InlineData("/Names << /Dests << /Names [(chapter) [4 0 R /Fit]] >> >>", "<FEFF0063006800610070007400650072>", true)]
+    [InlineData("/Dests << /chapter [4 0 R /Fit] >>", "<FEFF0063006800610070007400650072>", true)]
+    [InlineData("/Names << /Dests << /Names [(chapter) [4 0 R /Fit]] >> >>", "<FEFF006300680061007000740065>", false)]
+    [InlineData("/Names << /Dests << /Names [(chapter) [4 0 R /Fit]] >> >>", "(chapters)", false)]
+    public void A_link_in_another_encoding_finds_a_key_that_reads_as_its_bytes_by_its_text(string dests, string target, bool lands)
+    {
+        // Every key reads as its bytes: the link's text is looked up as a key, a string's or a name's.
+        using var document = Open(
+            $"<< /Type /Catalog /Pages 2 0 R {dests} >>",
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R /Annots [5 0 R] >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            $"<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] /Dest {target} >>");
+
+        var (extracted, report) = Extract(document, 0, 1);
+
+        using (extracted)
+        {
+            if (lands)
+            {
+                PageOf(extracted, Links(extracted, 0).Should().ContainSingle().Subject.GetRaw(Dest)!).Should().Be(1);
+            }
+            else
+            {
+                Links(extracted, 0).Should().BeEmpty("a name no key reads as goes nowhere");
+            }
+        }
+
+        report.Count(PdfOperationCode.LinkRemoved).Should().Be(lands ? 0 : 1);
+    }
+
     [Fact]
     public void A_link_naming_a_text_no_key_reads_as_goes()
     {
@@ -1121,6 +1153,30 @@ public class DestinationCopyTests
         }
 
         return string.Join(' ', elements);
+    }
+
+    [Fact]
+    public void Names_a_caller_gave_past_latin1_are_written_as_their_bytes_and_renamed_apart()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /Dests 4 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /a [3 0 R /Fit] >>");
+        var read = (PdfDictionary)document.GetObject(4);
+        var dests = new PdfDictionary();
+        dests.Set(PdfName.Get("\u03A9"), read.GetRaw(PdfName.Get("a"))!);
+        dests.Set(PdfName.Get("\u0416"), read.GetRaw(PdfName.Get("a"))!);
+        document.SetObject(new PdfObjectId(4), dests);
+
+        // A name is written as Latin-1 writes its characters, both as ?: one key's text, so the second is renamed.
+        var (extracted, report) = Extract(document, 0);
+
+        using (extracted)
+        {
+            Names(extracted).Keys.Should().Equal("?", "?~2");
+            report.Count(PdfOperationCode.DestinationRenamed).Should().Be(1);
+        }
     }
 
     /// <summary>The named destinations of the document's name tree, by key as text, in the tree's order.</summary>
