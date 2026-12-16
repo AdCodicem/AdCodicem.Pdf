@@ -18,12 +18,13 @@ namespace AdCodicem.Pdf.Documents;
 /// </para>
 /// <para>
 /// <b>Order.</b> The keys are sorted by the text they read as (<see cref="PdfString.ToText"/>), a scalar value after another,
-/// and keys of one text by their bytes (#931). ISO 32000 sorts a tree's keys by their bytes, its
-/// keys in one encoding; producers mix them — Acrobat writes an attachment's key in UTF-16BE even when it is ASCII —, and
-/// readers then disagree: qpdf and pdfium compare the keys decoded, a tree sorted by bytes being one qpdf reports unsorted
-/// and repairs and pdfium searches past what a leaf holds, while pdf.js compares bytes but reads the trees it lists whole
-/// and looks a destination its search misses up in the whole tree. Sorted by text, a tree is one every reader finds a key
-/// in, and the order of bytes wherever its keys are ASCII or all in UTF-16BE below the surrogates.
+/// and keys of one text by their bytes: the maintainer's choice of 2026-12-16 (#931). ISO 32000 sorts a tree's keys by their
+/// bytes, its keys in one encoding; producers mix them — Acrobat writes an attachment's key in UTF-16BE even when it is
+/// ASCII —, and readers then disagree: qpdf and pdfium compare the keys decoded, a tree sorted by bytes being one qpdf reports
+/// unsorted and repairs and pdfium searches past what a leaf holds, while pdf.js compares bytes but reads the trees it lists
+/// whole and looks a destination its search misses up in the whole tree. Sorted by text, a tree is one every reader finds a
+/// key in, and the order of bytes wherever its keys are ASCII or all in UTF-16BE below the surrogates. Keys that are no text,
+/// the digests of <c>/IDS</c>, are sorted by their bytes alone.
 /// </para>
 /// </remarks>
 internal static class NameTreeWriter

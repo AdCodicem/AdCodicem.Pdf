@@ -392,6 +392,19 @@ public class NameTreeTests
         };
     }
 
+    [Theory]
+    [InlineData("FEFF001B007A001B", "FEFF001B006E")]
+    [InlineData("FEFF0061001B007A001B", "FEFF0061001B006E")]
+    public void A_language_escape_the_keys_share_the_opening_of_is_removed_before_they_are_compared(string first, string second)
+    {
+        // The first key's escape closes after the units the two share: it reads as nothing, or as a, before the second's text.
+        var one = new PdfString(Convert.FromHexString(first));
+        var other = new PdfString(Convert.FromHexString(second));
+
+        NameTreeWriter.Compare(one, other).Should().BeNegative($"{one} reads as {one.ToText()}, {other} as {other.ToText()}");
+        NameTreeWriter.Compare(other, one).Should().BePositive();
+    }
+
     [Fact]
     public void Pairs_sorted_are_in_the_order_a_tree_is_built_from()
     {

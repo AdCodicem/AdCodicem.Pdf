@@ -1334,9 +1334,10 @@ table deleted stays deleted, and the orphaned-page sweep runs where the rebuild 
 in [#993] —; [#869] is paid; the adversarial review [#892] follows, in a fresh session (ADR 46). The names batch pays
 [#931], [#933] and [#945] in its pull request: a merge compares name-tree keys as the text they read as, a later key of a
 text held renamed in its own encoding, a link's name no key holds by its bytes found by its text, as pdf.js does; trees
-are written sorted by text, keys of one text by their bytes, which qpdf and pdfium search (`NameTreeOrderBenchmarks`,
-10,000 keys: 2.3 to 2.5 ms against 2.0 by bytes in PDFDocEncoding, 3.9 against 1.7 in UTF-16BE, nothing allocated);
-[#996] is left, the validator still finding a name by its bytes.
+are written sorted by text, keys of one text by their bytes, which qpdf and pdfium search, `/IDS` and `/URLS` by their
+bytes (`NameTreeOrderBenchmarks`, 10,000 keys: 2.3 ms against 2.1 by bytes in PDFDocEncoding, about twice the bytes' time
+in UTF-16BE, 5 to 7.5 ms for mixed encodings or keys starting with Ü, nothing allocated); [#996] is left, the validator
+still finding a name by its bytes.
 
 M05 — repair (`docs/milestones/M05.md`), closed on 2026-12-12: the twelve issues its review filed under it, [#817] to
 [#828], paid in [#831], [#834], [#836], [#843] and [#845], and the debts their reviews and the referees found, [#832] to

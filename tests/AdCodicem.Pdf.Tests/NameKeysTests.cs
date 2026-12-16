@@ -136,15 +136,18 @@ public class NameKeysTests
     public void Many_parts_holding_one_key_cost_one_step_a_key()
     {
         var keys = new NameKeys(["k"]);
-        var given = new List<string>();
+        var given = new List<string>(20_000);
+        var before = GC.GetAllocatedBytesForCurrentThread();
 
-        for (var i = 0; i < 100_000; i++)
+        for (var i = 0; i < 20_000; i++)
         {
             given.Add(Give(keys, "k"));
         }
 
-        given[^1].Should().Be("k~100000");
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        given[^1].Should().Be("k~20000");
         given.Should().OnlyHaveUniqueItems();
+        allocated.Should().BeLessThan(40_000_000, "each key tries one suffix, where trying them again from ~2 would try some 200 million");
     }
 
     [Fact]
