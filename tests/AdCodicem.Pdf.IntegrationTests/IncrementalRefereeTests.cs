@@ -65,7 +65,13 @@ public partial class IncrementalRefereeTests(RefereeContainer referee, RefereeOu
         Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(Poppler_counts_the_pages_and_extracts_the_text_of_an_update_as_of_the_original)), $"{entry.Name}: {entry.Expect.Unsupported}");
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
 
-        var written = IncrementalOutput.Write(output, file, "poppler-update", out _);
+        var written = IncrementalOutput.Write(output, file, "poppler-update", out var result);
+
+        if (entry.Expect.PagesLost)
+        {
+            await RewriteRefereeTests.PagesLostAsync(referee, file, written, result, "updated");
+            return;
+        }
 
         await RewriteRefereeTests.PopplerReadsAsItReadsTheOriginalAsync(referee, file, written, "updated", keepsTheOriginalsBytes: true);
     }

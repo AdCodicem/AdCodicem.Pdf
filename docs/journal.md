@@ -7,6 +7,18 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-16 — A save that writes no page says so ([#869])
+
+- **Found** (#869, while paying #865). `pdfmaker707-word-va-esig-developer-guide-zeroed-block.pdf` loses its page tree's
+  root and nodes to the zeroed block; a repair gathers the 49 pages under a new root, but a plain save writes what the
+  reader reads, a catalog whose `/Pages` names nothing, and three referee tests skipped the file.
+- **Decided** (Clément, 2026-12-16): report and require a repair, rather than serve the pages a repair would gather or
+  refuse the save. M05 made repair explicit (`IPdfRepairer`).
+- **Done.** A full rewrite and an incremental update report `write.pages-lost` (a warning) where the catalog's `/Pages`
+  names no page tree — no entry, an object the index lost, or no dictionary. The manifest marks the file `pagesLost`
+  instead of unsupported, and the three referee tests hold its saves to the loss: the code reported, and no page
+  poppler finds. Mutation: the two calls and the condition, each killed.
+
 ## 2026-12-16 — M06's documentation pages ([#989])
 
 - **Found** (#989, before the review #892). The milestone's list named a tutorial and an explanation the site did not

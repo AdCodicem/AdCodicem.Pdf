@@ -11,7 +11,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
 - **Current milestone**: M06 — Pages and case-file assembly (`docs/milestones/M06.md`), opened on 2026-12-12: its
   slices are issues [#880] to [#891], the adversarial review [#892] last, beside the debts already filed under the
   [M06 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/7) — [#815], [#869], and the `help wanted`
-  [#65] and [#66]. The maintainer's decisions of 2026-12-12, recorded in ADR 63 (accepted the same day): the assembly is a service,
+  [#65] and [#66]. [#869] is paid (2026-12-16, Clément's choice): a save of a document whose catalog's `/Pages` names no
+  page tree reports `write.pages-lost` and points to a repair, and the referees expect the loss on the corpus's one such
+  file. The maintainer's decisions of 2026-12-12, recorded in ADR 63 (accepted the same day): the assembly is a service,
   `IPdfAssembler` and `PdfAssembler`, as repair is; page edits go through `PdfDocument.Pages` and wait for the save;
   slices 1 to 3 run in order, then 4 to 10 in parallel threads, the tool (slice 12) from the start. Accepting ADR 63,
   the maintainer made every service an interface and an implementation, never a static class; the services already

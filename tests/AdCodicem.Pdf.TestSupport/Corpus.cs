@@ -24,6 +24,12 @@ public sealed record CorpusExpectation
     /// </summary>
     public bool CatalogRecoverable { get; init; } = true;
 
+    /// <summary>
+    /// Whether the catalog's <c>/Pages</c> names no page tree the reader reads, the file holding pages outside it: a save
+    /// writes no page and says so (<c>write.pages-lost</c>), and only a repair gathers them (#869).
+    /// </summary>
+    public bool PagesLost { get; init; }
+
     /// <summary>Diagnostic codes the reader must report for this document.</summary>
     public string[] RequiredDiagnostics { get; init; } = [];
 
