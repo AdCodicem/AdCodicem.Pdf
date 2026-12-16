@@ -77,6 +77,18 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
     private readonly Dictionary<PdfObjectId, PdfObject> _edited = [];
 
     /// <summary>
+    /// The value an object of <see cref="_edited"/> held before the collection changed it over a change of another's — the
+    /// caller's —, which its release puts back; none where the file's value was the one changed.
+    /// </summary>
+    private readonly Dictionary<PdfObjectId, PdfObject> _before = [];
+
+    /// <summary>
+    /// The entries of <see cref="_edited"/> and <see cref="_before"/> the edit under way replaced, in order, each with what it
+    /// held — none: null —, put back where it fails.
+    /// </summary>
+    private readonly List<(PdfObjectId Id, PdfObject? Edited, PdfObject? Before)> _changedNow = [];
+
+    /// <summary>
     /// The nodes of the <c>/EmbeddedFiles</c> tree the collection wrote last, each with the value it was added with, the root
     /// last: the collection's own, which its next edit of the tree withdraws with no walk (<see cref="WithdrawTree"/>).
     /// </summary>
@@ -92,6 +104,7 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
     private List<PdfAttachment>? _listed;
     private Dictionary<PdfAttachment, Place>? _places;
     private HashSet<PdfObjectId>? _annotated;
+    private HashSet<PdfObjectId>? _arrays;
     private int _version = -1;
 
     internal PdfAttachmentCollection(PdfDocument document) => _document = document;
@@ -358,6 +371,7 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
         _listed = listing.Attachments;
         _places = listing.Places;
         _annotated = listing.Annotations;
+        _arrays = listing.Arrays;
         _version = _document.ChangeVersion;
         return _listed;
     }
@@ -443,6 +457,14 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
                 _ = _made.Remove(id);
             }
 
+            // The changes the edit recorded are undone: those before it are the collection's again, or not.
+            for (var i = _changedNow.Count - 1; i >= 0; i--)
+            {
+                var (id, edited, before) = _changedNow[i];
+                Put(_edited, id, edited);
+                Put(_before, id, before);
+            }
+
             throw;
         }
         finally
@@ -450,6 +472,19 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
             _letGo.Clear();
             _released.Clear();
             _madeNow.Clear();
+            _changedNow.Clear();
+        }
+
+        static void Put(Dictionary<PdfObjectId, PdfObject> values, PdfObjectId id, PdfObject? value)
+        {
+            if (value is null)
+            {
+                _ = values.Remove(id);
+            }
+            else
+            {
+                values[id] = value;
+            }
         }
     }
 
@@ -457,7 +492,7 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
     /// Withdraws the objects added in the session that what the edit let go reaches and nothing else does, so that an
     /// incremental update writes none of them (#958).
     /// </summary>
-    private void Withdraw() => OrphanedAdditions.Withdraw(_document, _letGo, _released, _made, Still);
+    private void Withdraw() => OrphanedAdditions.Withdraw(_document, _letGo, _released, _made, _before, Still);
 
     /// <summary>Adds <paramref name="value"/> to the document as an object the collection made (<see cref="_made"/>).</summary>
     private PdfReference Make(PdfObject value)
@@ -468,17 +503,36 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
         return added;
     }
 
-    /// <summary>Records <paramref name="value"/> as object <paramref name="id"/>, a change of the collection's (<see cref="_edited"/>).</summary>
+    /// <summary>
+    /// Records <paramref name="value"/> as object <paramref name="id"/>, a change of the collection's (<see cref="_edited"/>),
+    /// and, where the change it replaces is another's, that change (<see cref="_before"/>).
+    /// </summary>
     private void Change(PdfObjectId id, PdfObject value)
     {
+        _changedNow.Add((id, _edited.GetValueOrDefault(id), _before.GetValueOrDefault(id)));
+
+        if (!Edited(id))
+        {
+            if (_document.Changes is { } changes && changes.TryGet(id.Number, out var held) && held.Kind == PdfChangeKind.Changed && held.Id == id
+                && held.Value is { } another)
+            {
+                _before[id] = another;
+            }
+            else
+            {
+                _ = _before.Remove(id);
+            }
+        }
+
         _document.SetObject(id, value);
         _edited[id] = value;
     }
 
     /// <summary>
     /// Names released the annotation <paramref name="annotation"/>, which the edit took off its page, where the collection
-    /// changed it and nothing did since, and so the array of associated files it names directly as an object of its own: what
-    /// the collection gave them goes with them, unless the document still holds it (<see cref="OrphanedAdditions"/>).
+    /// changed it and nothing did since, and so the array of associated files it names as an object of its own, at the end of
+    /// a chain of references: what the collection gave them goes with them, unless the document still holds them; they are
+    /// put back as they were before the collection changed them (<see cref="OrphanedAdditions"/>).
     /// </summary>
     private void Release(PdfObjectId annotation)
     {
@@ -487,50 +541,42 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
             _released.Add(annotation);
         }
 
-        if (_document.GetObject(annotation) is PdfDictionary held && held.GetRaw(AF) is PdfReference files && Edited(files.Id))
+        // The array at the end of the chain, which the collection changes (EditArray).
+        if (_document.GetObject(annotation) is PdfDictionary held && held.GetRaw(AF) is PdfReference files && files.Target() is var array
+            && Edited(array))
         {
-            _released.Add(files.Id);
+            _released.Add(array);
         }
     }
 
     /// <summary>Tells whether the change the document records for object <paramref name="id"/> is the one the collection made last.</summary>
     private bool Edited(PdfObjectId id) =>
-        _document.Changes!.TryGet(id.Number, out var change) && change.Kind == PdfChangeKind.Changed && change.Id == id
+        _document.Changes is { } changes && changes.TryGet(id.Number, out var change) && change.Kind == PdfChangeKind.Changed && change.Id == id
         && _edited.TryGetValue(id, out var value) && ReferenceEquals(change.Value, value);
 
     /// <summary>
-    /// Gives what holds the attachments the document lists after the edit, which stays whatever object of the file it
-    /// released: each file specification — a reference to one of its own, one written directly —, each annotation of its own
-    /// that holds one, and the <c>/AF</c> of each holder that lists one, as the holder names it, each holder once.
+    /// Gives what the document holds after the edit, which stays whatever object of the file it released: each file
+    /// specification it lists — a reference to one of its own, one written directly —, each annotation of its own its pages
+    /// list, and each array of its own the listing walked — an <c>/AF</c>, an <c>/Annots</c> —, each once.
     /// </summary>
     private List<PdfObject> Still()
     {
-        var still = new List<PdfObject>();
-        var holders = new HashSet<(PdfObjectId Holder, int Slot)>();
+        var list = List();
+        var still = new List<PdfObject>(list.Count + _annotated!.Count + _arrays!.Count);
 
-        foreach (var attachment in List())
+        foreach (var attachment in list)
         {
             still.Add(attachment.Id is { } id ? new PdfReference(id) : attachment.FileSpecification);
+        }
 
-            if (!holders.Add((attachment.Holder, attachment.Annotation is null ? attachment.Slot : -1)))
-            {
-                continue;
-            }
+        foreach (var id in _annotated)
+        {
+            still.Add(new PdfReference(id));
+        }
 
-            if (attachment.Annotation is { } annotation)
-            {
-                still.Add(new PdfReference(annotation));
-            }
-
-            // An annotation written directly in its page's /Annots holds its /AF itself.
-            var holder = attachment.Annotation is null && attachment.Slot >= 0
-                ? ((PdfDictionary)_document.GetObject(attachment.Holder)).GetArray(Annots)?.Resolved(attachment.Slot) as PdfDictionary
-                : _document.GetObject(attachment.Holder) as PdfDictionary;
-
-            if (attachment.IsAssociated && holder?.GetRaw(AF) is { } files)
-            {
-                still.Add(files);
-            }
+        foreach (var id in _arrays)
+        {
+            still.Add(new PdfReference(id));
         }
 
         return still;
@@ -1130,11 +1176,12 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
     {
         private readonly PdfDocument _document = collection._document;
 
-        /// <summary>The arrays of files or annotations that are objects of their own, each walked once, at its first holder.</summary>
-        private readonly HashSet<PdfObjectId> _arrays = [];
 
         /// <summary>The annotations of their own the pages list, each walked once, at the first page that lists it.</summary>
         public HashSet<PdfObjectId> Annotations { get; } = [];
+
+        /// <summary>The arrays of files or annotations that are objects of their own, each walked once, at its first holder.</summary>
+        public HashSet<PdfObjectId> Arrays { get; } = [];
 
         public List<PdfAttachment> Attachments { get; } = [];
 
@@ -1264,7 +1311,7 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
         /// of references — not walked yet, so that an array many holders name lists its entries once, not once a holder.
         /// </summary>
         private PdfArray? Walked(PdfObject? raw) =>
-            raw is PdfReference reference && !_arrays.Add(reference.Target()) ? null : raw.AsArray();
+            raw is PdfReference reference && !Arrays.Add(reference.Target()) ? null : raw.AsArray();
 
         private void Add(
             PdfObject value,

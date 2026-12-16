@@ -1418,9 +1418,10 @@ public sealed class AttachmentTests
 
     /// <summary>
     /// The ways the session changes a file annotation of the file's own before it is removed: its file replaced, a file
-    /// associated with it in an <c>/AF</c> it holds directly, and one in an <c>/AF</c> array that is an object of its own.
+    /// associated with it in an <c>/AF</c> it holds directly, one in an <c>/AF</c> array that is an object of its own, and one
+    /// in such an array named through a chain of references.
     /// </summary>
-    public static TheoryData<int> AnnotationEdits => new() { 0, 1, 2 };
+    public static TheoryData<int> AnnotationEdits => new() { 0, 1, 2, 3 };
 
     [Theory]
     [MemberData(nameof(AnnotationEdits))]
@@ -1430,10 +1431,11 @@ public sealed class AttachmentTests
             Catalog,
             Pages,
             "<< /Type /Page /Parent 2 0 R /Annots [4 0 R] >>",
-            $"<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS 5 0 R {(edit == 2 ? "/AF 7 0 R" : string.Empty)} >>",
+            $"<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS 5 0 R {edit switch { 2 => "/AF 7 0 R", 3 => "/AF 8 0 R", _ => string.Empty }} >>",
             "<< /Type /Filespec /F (old.txt) /EF << /F 6 0 R >> >>",
             Data(string.Empty, "old"),
-            "[]");
+            "[]",
+            "7 0 R");
         var content = new MemoryStream("do-not-ship-0b5e"u8.ToArray());
         var spec = new PdfAttachmentSpec("secret-6c1d.txt", content) { Compress = false };
         var annotation = document.Attachments.Single();
@@ -1463,9 +1465,11 @@ public sealed class AttachmentTests
 
     /// <summary>
     /// What still holds a file annotation removed, or the <c>/AF</c> array it holds: another page of the file that lists the
-    /// annotation, an object the session changed that refers to it, another annotation of the file that names the array.
+    /// annotation, an object the session changed that refers to it, another annotation of the file that names the array, one
+    /// written directly in another page, a file annotation so written, and another page that lists the annotation and
+    /// associates a file of its own.
     /// </summary>
-    public static TheoryData<int> Holding => new() { 0, 1, 2, 3 };
+    public static TheoryData<int> Holding => new() { 0, 1, 2, 3, 4, 5 };
 
     [Theory]
     [MemberData(nameof(Holding))]
@@ -1474,16 +1478,26 @@ public sealed class AttachmentTests
         using var document = Open(
             Catalog,
             "<< /Type /Pages /Kids [3 0 R 7 0 R] /Count 2 /MediaBox [0 0 200 200] >>",
-            $"<< /Type /Page /Parent 2 0 R /Annots [4 0 R {holding switch { 2 => "9 0 R", 3 => "<< /Type /Annot /Subtype /Square /Rect [0 0 10 10] /AF 8 0 R >>", _ => string.Empty }}] >>",
-            $"<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS 5 0 R {(holding >= 2 ? "/AF 8 0 R" : string.Empty)} >>",
+            $"<< /Type /Page /Parent 2 0 R /Annots [4 0 R {(holding == 2 ? "9 0 R" : string.Empty)}] >>",
+            $"<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS 5 0 R {(holding is >= 2 and <= 4 ? "/AF 8 0 R" : string.Empty)} >>",
             "<< /Type /Filespec /F (old.txt) /EF << /F 6 0 R >> >>",
             Data(string.Empty, "old"),
-            $"<< /Type /Page /Parent 2 0 R {(holding == 0 ? "/Annots [4 0 R]" : string.Empty)} >>",
+            $$"""
+            << /Type /Page /Parent 2 0 R {{holding switch
+            {
+                0 => "/Annots [4 0 R]",
+                3 => "/Annots [<< /Type /Annot /Subtype /Square /Rect [0 0 10 10] /AF 8 0 R >>]",
+                4 => "/Annots [<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS 5 0 R /AF 8 0 R >>]",
+                5 => "/AF [10 0 R] /Annots [4 0 R]",
+                _ => string.Empty,
+            }}} >>
+            """,
             "[]",
-            "<< /Type /Annot /Subtype /Square /Rect [0 0 10 10] /AF 8 0 R >>");
+            "<< /Type /Annot /Subtype /Square /Rect [0 0 10 10] /AF 8 0 R >>",
+            "<< /Type /Filespec /F (page.txt) /EF << /F 6 0 R >> >>");
         var spec = new PdfAttachmentSpec("kept-4e2a.txt", () => new MemoryStream("kept-bytes-9d1c"u8.ToArray())) { Compress = false };
         var annotation = document.Attachments.First(attachment => attachment.Page == (PdfPageIndex)0 && !attachment.IsAssociated);
-        var kept = holding >= 2 ? document.Attachments.Add(new PdfObjectId(4, 0), spec) : document.Attachments.Replace(annotation, spec);
+        var kept = holding is >= 2 and <= 4 ? document.Attachments.Add(new PdfObjectId(4, 0), spec) : document.Attachments.Replace(annotation, spec);
 
         if (holding == 1)
         {
@@ -1502,13 +1516,13 @@ public sealed class AttachmentTests
 
         if (holding != 1)
         {
-            var still = saved.Attachments.Should().ContainSingle().Subject;
+            var still = saved.Attachments.Should().ContainSingle(attachment => attachment.FileName == "kept-4e2a.txt").Subject;
             Text(still).Should().Be("kept-bytes-9d1c");
             (still.Page, still.Annotation).Should().Be(holding switch
             {
-                0 => ((PdfPageIndex)1, new PdfObjectId(4, 0)),
+                0 or 5 => ((PdfPageIndex)1, new PdfObjectId(4, 0)),
                 2 => ((PdfPageIndex)0, new PdfObjectId(9, 0)),
-                _ => ((PdfPageIndex)0, (PdfObjectId?)null),
+                _ => ((PdfPageIndex)1, (PdfObjectId?)null),
             });
         }
     }
@@ -1630,6 +1644,77 @@ public sealed class AttachmentTests
 
         document.GetObject(popup.Id).Should().BeOfType<PdfDictionary>("the caller's object stays the caller's");
         document.GetObject(4).Should().BeSameAs(annotation, "the caller changed the annotation after the collection did");
+    }
+
+    [Fact]
+    public void A_file_annotation_removed_is_put_back_as_the_caller_recorded_it_before_the_collection_changed_it()
+    {
+        using var document = Open(
+            Catalog,
+            Pages,
+            "<< /Type /Page /Parent 2 0 R /Annots [4 0 R] >>",
+            "<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS 5 0 R >>",
+            "<< /Type /Filespec /F (old.txt) /EF << /F 6 0 R >> >>",
+            Data(string.Empty, "old"));
+        var first = document.Attachments.Add(new PdfObjectId(4, 0), Spec("first.txt", "first"));
+        var annotation = ((PdfDictionary)document.GetObject(4)).Clone();
+        annotation.Set(PdfName.Get("NM"), PdfString.FromText("named"));
+        document.SetObject(new PdfObjectId(4, 0), annotation);
+        var second = document.Attachments.Add(new PdfObjectId(4, 0), Spec("second.txt", "second"));
+
+        document.Attachments.Remove(document.Attachments.Single(attachment => !attachment.IsAssociated));
+
+        document.GetObject(4).Should().BeSameAs(annotation, "the annotation is put back as the caller recorded it");
+        Added(document).Should().Contain(first.Id!.Value.Number, "the caller's value still names the first file")
+            .And.NotContain(second.Id!.Value.Number, "nothing names the second");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_file_annotation_removed_leaves_removed_a_file_taken_out_of_the_associated_files_another_holder_shares_with_it(bool catalog)
+    {
+        using var document = Open(
+            catalog ? "<< /Type /Catalog /Pages 2 0 R /AF 8 0 R >>" : Catalog,
+            "<< /Type /Pages /Kids [3 0 R 10 0 R] /Count 2 /MediaBox [0 0 200 200] >>",
+            $"<< /Type /Page /Parent 2 0 R {(catalog ? string.Empty : "/AF 8 0 R")} >>",
+            "<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS 5 0 R /AF 8 0 R >>",
+            "<< /Type /Filespec /F (old.txt) /EF << /F 6 0 R >> >>",
+            Data(string.Empty, "old"),
+            "<< /Type /Filespec /F (x.txt) /EF << /F 9 0 R >> >>",
+            "[7 0 R]",
+            Data(string.Empty, "x"),
+            "<< /Type /Page /Parent 2 0 R /Annots [4 0 R] >>");
+        document.Attachments.Remove(document.Attachments.Single(attachment => attachment.FileName == "x.txt"));
+
+        document.Attachments.Remove(document.Attachments.Single());
+
+        document.Attachments.Should().BeEmpty("the array the annotation names is still the holder's, as the removal left it");
+        using var saved = Reopen(document, PdfSaveMode.Incremental);
+        saved.Attachments.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_file_annotation_removed_after_a_refused_edit_of_it_leaves_none_of_the_session_s_bytes()
+    {
+        using var document = Claiming(
+            "pdfaid:part=\"3\" pdfaid:conformance=\"B\"",
+            "<< /Type /Page /Parent 2 0 R /Annots [7 0 R] >>",
+            "<< /Type /Filespec /F (a.txt) /UF (a.txt) /AFRelationship /Data /EF << /F 6 0 R >> >>",
+            Data("/Type /EmbeddedFile /Subtype /text#2Fplain", "a"),
+            more: ["<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS 5 0 R /AF [5 0 R] >>"]);
+        var content = new MemoryStream("do-not-ship-71aa"u8.ToArray());
+        _ = document.Attachments.Add(new PdfObjectId(7, 0), new PdfAttachmentSpec("added-3f0e.txt", content) { Compress = false, MimeType = "text/plain" });
+        var association = document.Attachments.Single(attachment => attachment.Level == PdfAttachmentLevel.Annotation && attachment.FileName == "a.txt");
+        FluentActions.Invoking(() => document.Attachments.Remove(association)).Should().Throw<PdfConformanceException>();
+
+        document.Attachments.Remove(document.Attachments.Single(attachment => attachment.Level == PdfAttachmentLevel.Page));
+
+        Added(document).Should().BeEmpty("the refused edit left the annotation's change the collection's");
+        content.Dispose();
+        using var output = new MemoryStream();
+        _ = document.Save(output, new PdfSaveOptions { Mode = PdfSaveMode.Incremental }, cancellationToken: TestContext.Current.CancellationToken);
+        output.ToArray().AsSpan().IndexOf("do-not-ship-71aa"u8).Should().Be(-1);
     }
 
     [Fact]

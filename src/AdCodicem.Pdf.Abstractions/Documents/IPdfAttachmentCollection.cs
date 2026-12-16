@@ -27,8 +27,8 @@ namespace AdCodicem.Pdf.Documents;
 /// or a <c>FileAttachment</c> annotation alone, is not. PDF/A-4 asks the same media type and relationship, and, but at its
 /// levels e and f, a file that is itself PDF/A-1, PDF/A-2 or PDF/A-4. The claim is read from the metadata packet; where the
 /// packet does not decode whole or parse, its part alone is known, and PDF/A-4 is held to its base level, as under a level it
-/// does not define. Only the file an edit writes is judged, one the document held already is not; a removal is refused only
-/// where it breaks the claim itself, as <see cref="Remove"/> says.
+/// does not define. Only the file an edit writes is judged, one the document held already is not; an edit that takes a file
+/// out — a removal, a <see cref="Replace"/> — is refused only where it breaks the claim itself, as <see cref="Remove"/> says.
 /// </para>
 /// </remarks>
 public interface IPdfAttachmentCollection : IReadOnlyCollection<PdfAttachment>
@@ -179,9 +179,12 @@ public interface IPdfAttachmentCollection : IReadOnlyCollection<PdfAttachment>
     /// object the session added, then writes none of the file's bytes, as a full rewrite does, and no later save reads its
     /// content. <see cref="Replace"/> takes the file it replaces out alike. An object the caller added is never taken out. An
     /// annotation of the file whose change is still the one an edit of this collection made — its file replaced, a file
-    /// associated with it —, and the array of associated files it names, stay the file's objects, put back as the file holds
-    /// them unless the document still holds them: an object of the file that still refers to the annotation — a structure
-    /// element's object reference, a pop-up's parent — finds it so. One the caller changed since keeps the caller's change.
+    /// associated with it —, and the array of associated files it names, stay the file's objects, put back as they were
+    /// before the collection changed them — as the file holds them, or as the caller's <see cref="IPdfDocument.SetObject"/>
+    /// recorded them — unless the document still holds them: an object of the file that still refers to the annotation — a
+    /// structure element's object reference, a pop-up's parent — finds it so. One the caller recorded again since keeps the
+    /// caller's change; a change made in place to the value the collection recorded, which <see cref="IPdfDocument.GetObject(Objects.PdfObjectId)"/>
+    /// serves, is taken for the collection's, and goes with it.
     /// The nodes of the name tree the collection writes are its own: each edit of the tree writes it anew and takes out the
     /// nodes it wrote before, which a reference another object was given to one of them then reads as null.
     /// </para>
