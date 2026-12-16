@@ -254,6 +254,7 @@ public class CorpusToolTests
     [InlineData("adpdf-repair-1.json", RepairCommand.SchemaUri)]
     [InlineData("adpdf-pages-1.json", PagesCommand.SchemaUri)]
     [InlineData("adpdf-merge-1.json", MergeCommand.SchemaUri)]
+    [InlineData("adpdf-merge-plan-1.json", MergePlan.SchemaUri)]
     public void The_schemas_are_draft_2020_12_schemas_published_where_the_json_says(string name, string uri)
     {
         using var schema = JsonDocument.Parse(File.ReadAllText(SchemaPath(name)));

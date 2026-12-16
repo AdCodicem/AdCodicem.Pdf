@@ -98,6 +98,27 @@ writing the file raised; `--json` lists each, with the part it comes from. The o
 is merged without its signatures, each reported; a certified part is refused unless you add
 `--allow-invalidating-signatures`.
 
+To set the assembly's options — each part's bookmark title and label prefix, the page labels, the form fields' collisions,
+the page mode, the viewer preferences —, write them in a plan and give it with `--plan`:
+
+```json
+{
+  "$schema": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-merge-plan-1.json",
+  "parts": [
+    { "file": "contract.pdf", "title": "Contract", "labelPrefix": "C-" },
+    { "file": "annexes.pdf", "pages": "1-4", "title": "Annexes", "labelPrefix": "A-" }
+  ],
+  "pageLabels": "perPart"
+}
+```
+
+```bash
+adpdf merge -o case-file.pdf --plan case-file.json
+```
+
+A plan that names no parts takes them from the command line, after it. [The merge plan](../reference/tool/index.md#merge-plan)
+lists every member.
+
 ## Take out or attach files
 
 ```bash
