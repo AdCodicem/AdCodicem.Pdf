@@ -7,6 +7,27 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-16 — M06 debts of the tool, the repair and a flaky test ([#895], [#967], [#952])
+
+- **[#895].** `IPdfRepairer.Apply(plan, path)` said the path may be the document's own file, which the save it writes
+  through refuses: the document holds it open until disposed. The documentation now says it must not be; `Apply`
+  cannot dispose a document its caller owns, so the behavior stays. `RepairTests` holds the refusal.
+- **[#967].** `adpdf merge --json` left out the report's diagnostics. They are added within `adpdf-merge-1.json`, beside
+  `report` as `pages` and `attachments` lay theirs out, in `PdfOperationReport.WriteTo`'s shape, with
+  `suppressedDiagnostics`; the text counts their codes after the entries'. A `-2` schema writing `report` through
+  `WriteTo` was rejected: it breaks version 1 for a layout unlike the other verbs'. The tests hold the tool's JSON to
+  `ToJson` as compact text, so that the order of members counts.
+- **[#952].** The holder test compared allocations of two walks of about 54 MB, within 800 KB over 50 holders. Measured:
+  alone and beside the issue's ten classes the values are stable; under a small gen0 budget every measure is paused and
+  single measures of the same work vary by up to 1.2 MB, which the least of paused measures does not remove. It now
+  counts the bytes the walk reads — 26 and 27 KB a holder at 16 and 64 steps, the same on every run —, between one read
+  window and sixteen.
+- **Review** (ADR 54, one round, two lenses): no blocker nor major; the nits fixed. **Mutation**: no defense changed. A
+  mutant dropping #315's kept outcomes survives the holder test, old measure and new, the nests' links of #181 keeping
+  that shape flat alone; `ObjectRuleTests` kills it.
+- **[#963]** waits on the maintainer: `merge --plan` can be written now that `PdfAssemblyOptions` carries the policies;
+  the outline, fields and claims of `info` wait for M07, M16 and M15's read APIs.
+
 ## 2026-12-16 — M06 debt #815: the tables a rebuild's scan found, read again ([#815])
 
 - **Found** (#815, in #814's review). Where the chain gave no index, the rebuild read again only the cross-reference
@@ -5731,3 +5752,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#989]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/989
 [#965]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/965
 [#969]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/969
+[#895]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/895

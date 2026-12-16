@@ -213,7 +213,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     parser, measured: the AOT binary weighs 9.79 MB, System.CommandLine would add 0.7 MB. `ci.yml`'s `tool` job builds
     the AOT binary for `linux-x64`, `win-x64` and `osx-arm64` and holds the Linux one to the .NET tool over the corpus.
     `info` gives the pages, their labels, page mode and layout and the files carried; the outline, form fields,
-    conformance claims and `merge --plan` wait for public APIs ([#963]).
+    conformance claims and `merge --plan` wait for public APIs ([#963]). `merge --json` lists the assembly report's
+    diagnostics beside its entries, within `adpdf-merge-1.json`, and its text counts them ([#967]).
   - **Documentation** ([#989]): the pages the milestone names are written, each in its Diátaxis section. The tutorial
     *Assemble your first case file* (`tutorials/first-case-file.md`) makes one case file of two received documents — a
     contract labeled `i` to `3` with three bookmarks, an annex labeled `A-1` and `A-2`, written by ReportLab in
@@ -2404,6 +2405,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#947]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/947
 [#954]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/954
 [#963]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/963
+[#967]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/967
 [#892]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/892
 [#903]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/903
 [#885]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/885
