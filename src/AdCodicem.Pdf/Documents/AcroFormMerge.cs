@@ -312,9 +312,9 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
 
             if (node.Role == FormFieldRole.Parted)
             {
-                fieldActions = triggers.Part(node, part, output);
+                _ = triggers.Part(node, part, output, keep: true, out fieldActions);
             }
-            else if (node.Role == FormFieldRole.Widget && triggers.Part(node, part, output) is not null)
+            else if (node.Role == FormFieldRole.Widget && triggers.Part(node, part, output, keep: false, out _))
             {
                 // A widget joined to an earlier part's field holds triggers of the field it was merged with, which that
                 // field's own replace: they are lost with its value.
@@ -1084,7 +1084,7 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
             var node = tree.Nodes[index];
             var lost = node.Role == FormFieldRole.Widget
                 ? taken?.Contains(index) == true
-                : triggers.Holds(((PdfDictionary)copier.Read(node.Id)).GetRaw(AA));
+                : triggers.Holds(NodeOf(copier, node).GetRaw(AA));
             output.Report(
                 PdfOperationCode.FieldJoined,
                 lost
@@ -1266,7 +1266,7 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
         PdfObject? alignment = null;
         List<(PdfName Key, PdfObject Value)>? entries = null;
 
-        if (node.Appearance is null && above.Appearance is { } inherited && (given.Appearance is not { } other || !chain.Same(inherited, other)))
+        if (node.Appearance is null && above.Appearance is { } inherited && (given.Appearance is not { } other || !Chain.Alike(inherited, other)))
         {
             appearance = chain.Pushed(inherited, output);
         }
@@ -1281,7 +1281,7 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
             return new Inheritance(appearance, alignment, null);
         }
 
-        var own = (PdfDictionary)part.Copier.Read(node.Id);
+        var own = NodeOf(part.Copier, node);
 
         if (!own.ContainsKey(FT) && above.Type is { } type && type != given.Type)
         {
@@ -1315,7 +1315,7 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
 
             var carried = chain.Carried(inherited);
 
-            if (carried is not PdfNull && (given is null || !chain.Same(carried, given)))
+            if (carried is not PdfNull && (given is null || !Chain.Alike(carried, given)))
             {
                 (entries ??= []).Add((key, chain.Pushed(carried, output)));
             }
@@ -1328,6 +1328,13 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
         Value = resolved.Value is { } value ? chain.Carried(value) : null,
         Default = resolved.Default is { } defaultValue ? chain.Carried(defaultValue) : null,
     };
+
+    /// <summary>
+    /// Gives the dictionary of <paramref name="node"/> as its part's copier reads it: the analysis read one there, or the part
+    /// changed since.
+    /// </summary>
+    private static PdfDictionary NodeOf(PdfObjectCopier copier, FormField node) =>
+        copier.Read(node.Id).AsDictionary() ?? throw PageAssemblyWriter.Changed("a field or a widget is no longer a dictionary");
 
     /// <summary>Writes <paramref name="value"/> as an object of its own, and gives a reference to it.</summary>
     private static PdfReference Write(PdfObject value, CatalogOutput output)
@@ -1352,7 +1359,7 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
         PdfObject? actions,
         List<(PdfName Key, PdfObject Value)>? inherited)
     {
-        var source = (PdfDictionary)part.Copier.Read(node.Id);
+        var source = NodeOf(part.Copier, node);
         var field = new PdfDictionary(FieldKeys.Length);
 
         foreach (var key in FieldKeys)
@@ -1627,39 +1634,50 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
     private sealed class Triggers
     {
         private readonly ChainEnds _ends = new();
-        private readonly Dictionary<PdfObjectId, (PdfObject? Widget, PdfObject? Field)> _parted = [];
+        private readonly Dictionary<PdfObjectId, Split?> _parted = [];
         private readonly Dictionary<PdfObjectId, bool> _held = [];
 
         /// <summary>
         /// Parts the additional actions of <paramref name="node"/>, a widget merged with its field, before it is written: the
-        /// annotation's stay on the widget, the field's are given back, as an object of the output; null where it has none.
+        /// annotation's stay on the widget; the field's are given in <paramref name="field"/>, as an object of the output,
+        /// where <paramref name="keep"/> asks — a widget joined to another part's field loses them —. Gives whether it held
+        /// any.
         /// </summary>
-        public PdfObject? Part(FormField node, in CatalogPart part, CatalogOutput output)
+        public bool Part(FormField node, in CatalogPart part, CatalogOutput output, bool keep, out PdfObject? field)
         {
-            var raw = ((PdfDictionary)part.Copier.Read(node.Id)).GetRaw(AA);
-            (PdfObject? Widget, PdfObject? Field) parted;
+            var raw = NodeOf(part.Copier, node).GetRaw(AA);
+            Split? split;
 
             if (raw is not PdfReference reference)
             {
-                parted = Parted(raw.AsDictionary(), part, output);
+                split = Split.Of(raw.AsDictionary());
             }
             else
             {
                 var end = _ends.Of(reference);
 
-                if (!_parted.TryGetValue(end, out parted))
+                if (!_parted.TryGetValue(end, out split))
                 {
-                    parted = Parted(raw.AsDictionary(), part, output);
-                    _parted.Add(end, parted);
+                    split = Split.Of(raw.AsDictionary());
+                    _parted.Add(end, split);
                 }
             }
 
-            if (parted.Field is not null)
+            field = null;
+
+            if (split is null)
             {
-                part.Copier.Replace(node.Id, AA, parted.Widget);
+                return false;
             }
 
-            return parted.Field;
+            part.Copier.Replace(node.Id, AA, split.Widget(part, output));
+
+            if (keep)
+            {
+                field = split.Field(part, output);
+            }
+
+            return true;
         }
 
         /// <summary>Whether the additional actions <paramref name="raw"/> hold a field trigger: tested once for each object.</summary>
@@ -1681,24 +1699,6 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
             return held;
         }
 
-        private static (PdfObject? Widget, PdfObject? Field) Parted(PdfDictionary? actions, in CatalogPart part, CatalogOutput output)
-        {
-            if (!Triggered(actions))
-            {
-                return default;
-            }
-
-            var field = new PdfDictionary(FieldTriggers.Length);
-            var widget = new PdfDictionary(actions!.Count);
-
-            foreach (var (key, value) in actions)
-            {
-                (Array.IndexOf(FieldTriggers, key) >= 0 ? field : widget).Set(key, value);
-            }
-
-            return (widget.Count > 0 ? Write(part.Copier.Carry(widget, part.Buffer), output) : null, Write(part.Copier.Carry(field, part.Buffer), output));
-        }
-
         private static bool Triggered(PdfDictionary? actions)
         {
             foreach (var trigger in FieldTriggers)
@@ -1710,6 +1710,42 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
             }
 
             return false;
+        }
+
+        /// <summary>Actions that hold a field trigger, parted: each half written once, when it is first asked for.</summary>
+        /// <param name="widget">The annotation's triggers.</param>
+        /// <param name="field">The field's triggers.</param>
+        private sealed class Split(PdfDictionary widget, PdfDictionary field)
+        {
+            private PdfObject? _widget;
+            private PdfObject? _field;
+
+            /// <summary>Gives <paramref name="actions"/> parted; null where they hold no field trigger.</summary>
+            public static Split? Of(PdfDictionary? actions)
+            {
+                if (!Triggered(actions))
+                {
+                    return null;
+                }
+
+                var field = new PdfDictionary(FieldTriggers.Length);
+                var widget = new PdfDictionary(actions!.Count);
+
+                foreach (var (key, value) in actions)
+                {
+                    (Array.IndexOf(FieldTriggers, key) >= 0 ? field : widget).Set(key, value);
+                }
+
+                return new Split(widget, field);
+            }
+
+            /// <summary>Gives the annotation's triggers as an object of the output; null for none.</summary>
+            public PdfObject? Widget(in CatalogPart part, CatalogOutput output) =>
+                widget.Count == 0 ? null : _widget ??= Write(part.Copier.Carry(widget, part.Buffer), output);
+
+            /// <summary>Gives the field's triggers as an object of the output.</summary>
+            public PdfObject Field(in CatalogPart part, CatalogOutput output) =>
+                _field ??= Write(part.Copier.Carry(field, part.Buffer), output);
         }
     }
 
@@ -1764,9 +1800,10 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
     /// </summary>
     /// <remarks>
     /// What the nodes below a field inherit of it is the same object for each: a <c>/DA</c> fields share is rewritten once,
-    /// a value carried once, two objects compared once, and an object pushed down onto fields written once — past
-    /// <see cref="CopiedBytes"/> for a string, always for an array or a dictionary —, so that what a join writes and
-    /// compares follows the objects the files write, not the fields that inherit them.
+    /// a value carried once, and an object pushed down onto fields written once — past <see cref="CopiedBytes"/> for a
+    /// string, always for an array or a dictionary —, so that what a join writes follows the objects the files write, not
+    /// the fields that inherit them. Two such objects are compared only as one: a comparison costs at most
+    /// <see cref="CopiedBytes"/>.
     /// </remarks>
     /// <param name="tree">The part's field tree.</param>
     /// <param name="copier">The part's copier, which reads its nodes.</param>
@@ -1778,7 +1815,6 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
         private readonly Dictionary<int, Inherited> _resolved = new(SeededComparer.Instance);
         private readonly Dictionary<PdfObjectId, PdfString> _appearances = [];
         private readonly Dictionary<PdfObject, PdfObject> _carried = new(ReferenceEqualityComparer.Instance);
-        private readonly Dictionary<PdfObject, Dictionary<PdfObject, bool>> _compared = new(ReferenceEqualityComparer.Instance);
         private readonly Dictionary<PdfObject, PdfObject> _pushed = new(ReferenceEqualityComparer.Instance);
 
         /// <summary>Gets what the part's form gives a topmost field.</summary>
@@ -1805,7 +1841,7 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
             while (path.TryPop(out var at))
             {
                 var node = tree.Nodes[at];
-                var dictionary = (PdfDictionary)copier.Read(node.Id);
+                var dictionary = NodeOf(copier, node);
                 above = new Inherited(
                     node.Type,
                     node.Flags,
@@ -1832,23 +1868,14 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
             return carried;
         }
 
-        /// <summary>Whether <paramref name="first"/> and <paramref name="second"/>, as the output holds them, are written alike: compared once.</summary>
-        public bool Same(PdfObject first, PdfObject second)
-        {
-            if (!_compared.TryGetValue(first, out var compared))
-            {
-                compared = new Dictionary<PdfObject, bool>(ReferenceEqualityComparer.Instance);
-                _compared.Add(first, compared);
-            }
-
-            if (!compared.TryGetValue(second, out var same))
-            {
-                same = AcroFormMerge.Same(first, second);
-                compared.Add(second, same);
-            }
-
-            return same;
-        }
+        /// <summary>
+        /// Whether <paramref name="first"/> and <paramref name="second"/>, as the output holds them, are known to be written
+        /// alike: two values <see cref="Pushed"/> keeps as they are are compared; any other is alike only to itself, so that a
+        /// comparison costs at most <see cref="CopiedBytes"/>, and a value pushed down where it is not known alike costs one
+        /// reference to an object written once.
+        /// </summary>
+        public static bool Alike(PdfObject first, PdfObject second) =>
+            ReferenceEquals(first, second) || (Kept(first) && Kept(second) && Same(first, second));
 
         /// <summary>
         /// Gives <paramref name="value"/>, as the output holds it, as the fields it is pushed down onto name it: itself, or an
@@ -1856,7 +1883,7 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
         /// </summary>
         public PdfObject Pushed(PdfObject value, CatalogOutput output)
         {
-            if (value is not (PdfArray or PdfDictionary) && (value is not PdfString text || text.Bytes.Length <= CopiedBytes))
+            if (Kept(value))
             {
                 return value;
             }
@@ -1886,6 +1913,10 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
 
             return rewritten;
         }
+
+        /// <summary>Whether <paramref name="value"/> is pushed down as it is: neither an array, nor a dictionary, nor a string past <see cref="CopiedBytes"/>.</summary>
+        private static bool Kept(PdfObject value) =>
+            value is not (PdfArray or PdfDictionary) && (value is not PdfString text || text.Bytes.Length <= CopiedBytes);
 
         private static PdfObject? Entry(PdfDictionary dictionary, PdfName key) =>
             dictionary.GetRaw(key) is { } value and not PdfNull ? value : null;
@@ -2026,11 +2057,12 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
         /// <summary>
         /// Gives the hash of a text of hash <paramref name="hash"/> and <paramref name="next"/> after it, modulo
         /// <see cref="Prime"/>: at most 2⁶¹, a remainder or the remainder plus the prime, which a hash may be, a text always
-        /// giving the same.
+        /// giving the same. Each character counts one more than its code, so that no character, <c>\0</c> first, leaves a
+        /// hash as it was: two texts hash alike only where the base is a root of their difference, which no file can choose.
         /// </summary>
         private static ulong Mix(ulong hash, char next)
         {
-            var product = ((UInt128)hash * Base) + next;
+            var product = ((UInt128)hash * Base) + next + 1UL;
             var folded = ((ulong)product & Prime) + (ulong)(product >> 61);
             return (folded & Prime) + (folded >> 61);
         }

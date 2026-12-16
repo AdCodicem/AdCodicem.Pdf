@@ -477,6 +477,33 @@ public class PdfAssemblerTests
     }
 
     [Fact]
+    public void A_part_whose_joined_field_is_no_dictionary_at_its_copy_is_refused()
+    {
+        // The second part's Nom, a field merged with its widget, joins the first's: its actions are parted as it is copied,
+        // when it is no longer a dictionary.
+        var calls = 0;
+        var assembler = new PdfAssembler(new PdfAssemblyOptions { FieldCollisions = PdfFieldCollisionPolicy.Join });
+        var plan = assembler.Analyze(
+        [
+            PdfAssemblyPart.FromStream(() => new MemoryStream(Field("<< /Type /Annot /Subtype /Widget /FT /Tx /T (Nom) /V (1) /Rect [0 0 1 1] /P 3 0 R >>"))),
+            PdfAssemblyPart.FromStream(() => new MemoryStream(Field(++calls < 3
+                ? "<< /Type /Annot /Subtype /Widget /FT /Tx /T (Nom) /V (2) /Rect [0 0 1 1] /P 3 0 R /AA << /K << /S /JavaScript /JS (k) >> >> >>"
+                : "(gone)"))),
+        ]);
+
+        var act = () => assembler.Write(plan, new MemoryStream());
+
+        act.Should().Throw<ArgumentException>().WithParameterName("plan").WithMessage("A part changed since it was analyzed: a field or a widget*");
+
+        static byte[] Field(string body) => new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [5 0 R] >> >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /Annots [5 0 R] >>")
+            .WithObject(5, body)
+            .BuildClassic(rootNumber: 1);
+    }
+
+    [Fact]
     public void A_part_opened_again_writes_a_destination_whose_operand_is_an_object_of_its_own()
     {
         var bytes = new TestPdfBuilder()

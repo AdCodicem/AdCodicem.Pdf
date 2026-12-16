@@ -34,11 +34,16 @@ public partial class FormMergeTests
     [InlineData("", "/Q 2", "Q", "2")]
     [InlineData("/Q 1", "", "Q", "0")]
     [InlineData("/Q 2", "/Q 2", "Q", null)]
+    [InlineData("/V /Yes", "/V /Yes", "V", null)]
+    [InlineData("", "/V [(a) (b)]", "V", "[(a) (b)]")]
+    [InlineData("/V [(a)]", "/V [(a)]", "V", "[(a)]")]
+    [InlineData("", "/DV << /A 1 >>", "DV", "<< /A 1 >>")]
+    [InlineData("/DA (/Helv 12 Tf 0 g                                                                        )", "/DA (/Helv 12 Tf 0 g)", "DA", "(/Helv 12 Tf 0 g)")]
     public void A_kid_a_join_puts_under_an_earlier_group_keeps_what_it_inherited_where_the_groups_differ(string first, string second, string key, string? written)
     {
         // The second part's group A is joined to the first's and dropped: its kid c goes under the first's A, and holds what it
         // inherited from its own A — or from its form, which writes /Helv 0 Tf 0 g as the first's does — where the first's A
-        // gives another.
+        // gives another, or one alike only past 64 bytes, an array or a dictionary.
         using var one = Form(
             ($"<< /T (A) /Kids [8 0 R] {first} >>", -1),
             ("<< /Type /Annot /Subtype /Widget /FT /Tx /T (b) /V (1) /Parent 7 0 R /Rect [0 0 1 1] /P 3 0 R >>", 0));
@@ -52,7 +57,7 @@ public partial class FormMergeTests
         {
             var group = (PdfDictionary)Form(merged).GetArray(PdfName.Get("Fields"))!.Resolved(0);
             var c = Kid(group, "c");
-            Written(c.GetRaw(PdfName.Get(key))).Should().Be(written);
+            Written(c.GetRaw(PdfName.Get(key)).Resolved()).Should().Be(written);
         }
     }
 
@@ -610,11 +615,12 @@ public partial class FormMergeTests
     }
 
     [Fact]
-    public void Values_groups_inherit_alike_in_both_parts_are_compared_once_inside_their_budget()
+    public void Values_groups_inherit_in_both_parts_are_carried_and_written_once_inside_their_budget()
     {
         // Under each part's R, a thousand groups inherit its /V of 200,000 entries, equal in both: each of the second's goes
-        // under the first's of its name with its kid, whose value then needs nothing. Carried and compared for each group and
-        // kid, the values would take about ten gigabytes.
+        // under the first's of its name with its kid, which names the second's value, written once — two values past 64
+        // bytes are alike only as one object. Carried and compared for each group and kid, the values would take about ten
+        // gigabytes.
         const int Count = 1_000;
         var value = "[" + string.Concat(Enumerable.Repeat("(a) ", 200_000)) + "]";
         using var one = Nested("b");
@@ -624,10 +630,11 @@ public partial class FormMergeTests
         var bytes = Write(Joining, one, two);
 
         (ThreadCpuTime.Used - started).Should().BeLessThan(Budget);
+        bytes.Length.Should().BeLessThan(3 * value.Length);
         using var merged = new PdfReader().Open(bytes);
         var r = (PdfDictionary)Form(merged).GetArray(PdfName.Get("Fields"))!.Resolved(0);
         r.GetArray(PdfName.Kids)!.Should().HaveCount(Count);
-        Kid(Kid(r, "S0"), "c").ContainsKey(PdfName.Get("V")).Should().BeFalse();
+        Enumerable.Range(0, Count).Select(i => ((PdfReference)Kid(Kid(r, $"S{i}"), "c").GetRaw(PdfName.Get("V"))!).Id).Distinct().Should().ContainSingle();
 
         PdfDocument Nested(string kid)
         {
@@ -652,9 +659,10 @@ public partial class FormMergeTests
     [InlineData("/K", true)]
     public void Actions_joined_widgets_share_are_written_once(string trigger, bool lost)
     {
-        // Four hundred widgets of the second part share one /AA of 100 KB: each joins the first's field of its name.
+        // Four hundred widgets of the second part share one /AA of 1 MB: each joins the first's field of its name. The
+        // trigger, written once where the widgets keep it, is not written where they lose it.
         const int Count = 400;
-        var script = new string('s', 100_000);
+        var script = new string('s', 1_000_000);
         using var one = Form([.. Enumerable.Range(0, Count).Select(i => Text(string.Create(CultureInfo.InvariantCulture, $"N{i}"), "1"))]);
         var widgets = Enumerable.Range(0, Count)
             .Select(i => (Number: 7 + i, Body: $"<< /Type /Annot /Subtype /Widget /FT /Tx /T (N{i}) /V (2) /AA {7 + Count} 0 R /Rect [0 0 1 1] /P 3 0 R >>"))
@@ -668,13 +676,62 @@ public partial class FormMergeTests
         var output = new MemoryStream();
         var result = PageAssemblyWriter.Write(Parts([one, two]), output, null, default, Joining);
 
-        output.Length.Should().BeLessThan(4 * script.Length);
+        output.Length.Should().BeInRange(lost ? 0 : script.Length, lost ? script.Length : 2L * script.Length);
         using var merged = new PdfReader().Open(output.ToArray());
         var fields = Form(merged).GetArray(PdfName.Get("Fields"))!;
         var actions = Enumerable.Range(0, Count).Select(i => (PdfReference)((PdfDictionary)((PdfDictionary)fields.Resolved(i)).GetArray(PdfName.Kids)!.Resolved(1)).GetRaw(PdfName.Get("AA"))!).ToList();
         actions.Select(reference => reference.Id).Distinct().Should().ContainSingle();
         ((PdfDictionary)merged.GetObject(actions[0].Id)!).ContainsKey(PdfName.Get("K")).Should().BeFalse();
         result.Report.Entries.Count(entry => entry.Code == PdfOperationCode.FieldJoined && entry.Message.Contains("field actions", StringComparison.Ordinal)).Should().Be(lost ? Count : 0);
+    }
+
+    /// <summary>
+    /// The exact rule's test of a name against many names that hold a period, timed alone: names that differ in what they
+    /// start with cost what names that differ elsewhere do.
+    /// </summary>
+    [Collection(TimingCollection.Name)]
+    public sealed class NameStarts
+    {
+        [Fact]
+        public void Names_that_differ_by_leading_nuls_cost_what_names_that_differ_otherwise_do()
+        {
+            // The first part writes ¤a.a, ¤a.a.a… and ¤¤a.a, the second a.a.….x many times: each start of the second's names
+            // is tested once, whether ¤ is a NUL, which a hash that let it count for nothing would take for the start, or #.
+            var nul = Measure('\0');
+            var other = Measure('#');
+
+            nul.Should().BeLessThan((3 * other) + TimeSpan.FromMilliseconds(250));
+        }
+
+        private static TimeSpan Measure(char mark)
+        {
+            const int Depth = 2_000;
+            var stem = new StringBuilder("a");
+            var first = new List<(string Body, int Page)> { Text("a.z", "1", -1), Text($"{mark}{mark}a.a", "1", -1) };
+
+            for (var i = 1; i < Depth; i++)
+            {
+                stem.Append(".a");
+                first.Add(Text(mark + stem.ToString(), "1", -1));
+            }
+
+            var second = new List<(string Body, int Page)>(Depth);
+
+            for (var i = 0; i < Depth; i++)
+            {
+                second.Add(Text(stem + ".x", "2", -1));
+            }
+
+            second.Add(Text("a.z", "2", -1));
+            using var one = Form([.. first]);
+            using var two = Form([.. second]);
+
+            var started = ThreadCpuTime.Used;
+            var act = () => Write(new AssemblySettings { FieldCollision = PdfFieldCollisionPolicy.Refuse }, one, two);
+
+            act.Should().Throw<InvalidOperationException>().WithMessage("*“a.z” of part 1 collides*");
+            return ThreadCpuTime.Used - started;
+        }
     }
 
     /// <summary>
@@ -725,6 +782,8 @@ public partial class FormMergeTests
         PdfName name => "/" + name.Value,
         PdfString text => $"({text.ToText()})",
         PdfInteger integer => integer.Value.ToString(CultureInfo.InvariantCulture),
+        PdfArray array => $"[{string.Join(' ', Enumerable.Range(0, array.Count).Select(i => Written(array[i])))}]",
+        PdfDictionary dictionary => $"<< {string.Concat(dictionary.Select(entry => $"/{entry.Key.Value} {Written(entry.Value)} "))}>>",
         _ => value.ToString(),
     };
 
