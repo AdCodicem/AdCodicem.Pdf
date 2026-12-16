@@ -83,10 +83,12 @@ public sealed class AttachmentMergeTests
 
         using (written)
         {
-            // Sorted by their bytes, the renamed key in PDFDocEncoding comes before the one in UTF-16BE.
-            written.Attachments.Select(file => (file.Key, Text(file))).Should().Equal(("MathML.xml~2", "second"), ("MathML.xml", "first"));
+            // Sorted by their text, the renamed key, in PDFDocEncoding as its part wrote it, comes after the one in UTF-16BE.
+            written.Attachments.Select(file => (file.Key, Text(file))).Should().Equal(("MathML.xml", "first"), ("MathML.xml~2", "second"));
+            var keys = NameTreeReader.Read(written, written.Catalog!.GetDictionary(PdfName.Names)!.GetRaw(PdfName.Get("EmbeddedFiles")));
+            keys[1].Key.Bytes.ToArray().Should().Equal("MathML.xml~2"u8.ToArray());
             written.Attachments.Remove(written.Attachments.ToList()[0]);
-            written.Attachments.Select(file => file.Key).Should().Equal("MathML.xml");
+            written.Attachments.Select(file => file.Key).Should().Equal("MathML.xml~2");
         }
 
         result.Report.Count(PdfOperationCode.AttachmentKeyRenamed).Should().Be(1);

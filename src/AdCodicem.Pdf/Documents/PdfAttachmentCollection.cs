@@ -42,9 +42,6 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
     /// <summary>The embedded files whose streamed decoding reported a fault, so that reading one again reports none twice.</summary>
     private readonly HashSet<PdfStreamData> _reportedFaults = new(ReferenceEqualityComparer.Instance);
 
-    /// <summary>Whether the entries the tree's walk left out were reported, so that a tree read again reports none twice.</summary>
-    private bool _reportedTree;
-
     /// <summary>The objects holding the parameters of the files added, which their copy fills as it writes them.</summary>
     private readonly HashSet<PdfObjectId> _addedParameters = [];
 
@@ -98,7 +95,7 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
         {
             var file = WriteFile(spec, spec.Relationship);
             pairs.Add((key, file));
-            pairs.Sort(static (left, right) => NameTreeWriter.Compare(left.Key, right.Key));
+            NameTreeWriter.Sort(pairs);
             WriteTree(catalogId, pairs);
 
             if (spec.Relationship is not null)
@@ -447,16 +444,13 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
     {
         var pairs = NameTreeReader.Read(_document, catalog.GetDictionary(PdfName.Names)?.GetRaw(EmbeddedFiles), out var faults);
 
-        if (!faults.IsClean && !_reportedTree)
-        {
-            _reportedTree = true;
-            _document.Diagnostics.Record(
-                PdfDiagnosticSeverity.Warning,
-                PdfDiagnosticCode.AttachmentTreeEntriesIgnored,
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"The embedded files' name tree holds {faults.Keys} key(s) met again, {faults.Pairs} pair(s) whose key is no string and {faults.Nodes} node(s) met again or no dictionary: the files they name are not listed, and a change to the tree writes them no more."));
-        }
+        NameTreeReader.Report(
+            _document,
+            EmbeddedFiles,
+            faults,
+            PdfDiagnosticCode.AttachmentTreeEntriesIgnored,
+            "The embedded files' name tree",
+            "the files they name are not listed, and a change to the tree writes them no more.");
 
         return pairs;
     }

@@ -356,6 +356,105 @@ public class DestinationCopyTests
     }
 
     [Fact]
+    public void Named_destinations_that_read_alike_in_two_encodings_are_one_key_and_each_part_s_links_follow_its_own()
+    {
+        // One producer writes the tree's keys in UTF-16BE, another in PDFDocEncoding: viewers read both as "chapter" (#933).
+        using var first = Chapter("<FEFF0063006800610070007400650072>");
+        using var second = Chapter("(chapter)");
+
+        var (merged, report) = Merge(new(first, [0, 1]), new(second, [0, 1]));
+
+        using (merged)
+        {
+            var keys = NameTreeReader.Read(merged, merged.Catalog!.GetDictionary(PdfName.Names)!.GetRaw(PdfName.Dests)).Select(pair => pair.Key).ToList();
+            keys.Select(key => key.ToText()).Should().Equal("chapter", "chapter~2");
+            keys[0].Bytes.ToArray().Should().Equal(Utf16("chapter"), "the base keeps its key as it wrote it");
+            keys[1].Bytes.ToArray().Should().Equal("chapter~2"u8.ToArray(), "the later key is renamed in its own encoding");
+
+            ((PdfString)Links(merged, 0)[0].GetRaw(Dest)!).Bytes.ToArray().Should().Equal(Utf16("chapter"));
+            ((PdfString)Links(merged, 2)[0].GetRaw(Dest)!).Bytes.ToArray().Should().Equal("chapter~2"u8.ToArray());
+            PageOf(merged, Links(merged, 0)[0].GetRaw(Dest)!).Should().Be(1);
+            PageOf(merged, Links(merged, 2)[0].GetRaw(Dest)!).Should().Be(3, "the second part's link opens its own chapter");
+        }
+
+        report.Entries.Single(entry => entry.Code == PdfOperationCode.DestinationRenamed).Part.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData("/Dest (chapter)")]
+    [InlineData("/Dest /chapter")]
+    [InlineData("/A << /S /GoTo /D <FFFE6300680061007000740065007200> >>")]
+    public void A_link_naming_a_destination_in_another_encoding_finds_it_by_its_text_and_names_it_as_the_tree_does(string target)
+    {
+        // The tree holds the key in UTF-16BE; the link names it in PDFDocEncoding, as a name, or in UTF-16LE.
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /Names << /Dests << /Names [<FEFF0063006800610070007400650072> [4 0 R /Fit]] >> >> >>",
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R /Annots [5 0 R] >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            $"<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] {target} >>");
+
+        var (extracted, report) = Extract(document, 0, 1);
+
+        using (extracted)
+        {
+            var link = Links(extracted, 0).Should().ContainSingle().Subject;
+            var named = link.GetRaw(Dest) ?? link.GetDictionary(A)!.GetRaw(D)!;
+            named.Should().BeOfType<PdfString>().Which.Bytes.ToArray().Should().Equal(Utf16("chapter"), "the link names the key the tree holds");
+            PageOf(extracted, named).Should().Be(1);
+        }
+
+        report.Count(PdfOperationCode.LinkRemoved).Should().Be(0);
+        report.Count(PdfOperationCode.ActionDestinationRemoved).Should().Be(0);
+    }
+
+    [Fact]
+    public void A_link_naming_a_text_no_key_reads_as_goes()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /Names << /Dests << /Names [<FEFF0063006800610070007400650072> [4 0 R /Fit]] >> >> >>",
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R /Annots [5 0 R 6 0 R] >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] /Dest (chapitre) >>",
+            "<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] /Dest (chapter) >>");
+
+        var (extracted, report) = Extract(document, 0, 1);
+
+        using (extracted)
+        {
+            Links(extracted, 0).Should().ContainSingle().Which.GetRaw(Dest).Should().BeOfType<PdfString>().Which.ToText().Should().Be("chapter");
+        }
+
+        report.Entries.Single(entry => entry.Code == PdfOperationCode.LinkRemoved).Message.Should().Contain("(chapitre), which its document does not hold");
+    }
+
+    [Fact]
+    public void Keys_of_one_part_that_read_alike_are_two_destinations_and_a_link_in_a_third_encoding_lands_on_the_first()
+    {
+        // (a) and <FEFF0061> are one key to a viewer: the second is renamed; a link in UTF-16LE finds the one its bytes order first.
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /Names << /Dests << /Names [(a) [3 0 R /Fit] <FEFF0061> [4 0 R /Fit]] >> >> >>",
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R /Annots [5 0 R 6 0 R 7 0 R] >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] /Dest (a) >>",
+            "<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] /Dest <FEFF0061> >>",
+            "<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] /Dest <FFFE6100> >>");
+
+        var (extracted, report) = Extract(document, 0, 1);
+
+        using (extracted)
+        {
+            Names(extracted).Keys.Should().Equal("a", "a~2");
+            Links(extracted, 0).Select(link => PageOf(extracted, link.GetRaw(Dest)!)).Should().Equal(0, 1, 0);
+            ((PdfString)Links(extracted, 0)[1].GetRaw(Dest)!).Bytes.ToArray().Should().Equal(Utf16("a~2"), "renamed in UTF-16BE, its encoding");
+        }
+
+        report.Count(PdfOperationCode.DestinationRenamed).Should().Be(1);
+    }
+
+    [Fact]
     public void A_name_and_a_string_alike_in_one_part_are_two_destinations()
     {
         using var document = Open(
@@ -891,6 +990,20 @@ public class DestinationCopyTests
 
         return new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
     }
+
+    /// <summary>
+    /// A document of two pages whose name tree holds the key <paramref name="key"/>, written as given, to its second page, and
+    /// whose first page links to it under that key.
+    /// </summary>
+    private static PdfDocument Chapter(string key) => Open(
+        $"<< /Type /Catalog /Pages 2 0 R /Names << /Dests << /Names [{key} [4 0 R /Fit]] >> >> >>",
+        "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 10 10] >>",
+        "<< /Type /Page /Parent 2 0 R /Annots [5 0 R] >>",
+        "<< /Type /Page /Parent 2 0 R >>",
+        $"<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] /Dest {key} >>");
+
+    /// <summary>The bytes of <paramref name="text"/> in UTF-16BE, behind its byte order mark.</summary>
+    private static byte[] Utf16(string text) => [0xFE, 0xFF, .. Encoding.BigEndianUnicode.GetBytes(text)];
 
     /// <summary>A document of two pages whose outline has one item, titled <paramref name="title"/>, leading to its second page.</summary>
     private static PdfDocument Outlined(string title) => Open(

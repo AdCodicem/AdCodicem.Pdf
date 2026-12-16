@@ -1,12 +1,14 @@
+using System.Text;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Objects;
 using FsCheck;
 using FsCheck.Fluent;
 
 namespace AdCodicem.Pdf.Tests;
 
 /// <summary>
-/// M06: the keys of a merged name tree — the base keeps its own, a later colliding key takes the smallest suffix that collides
-/// with nothing, the same every run.
+/// M06: the keys of a merged name tree — the base keeps its own, a later key whose text collides takes the smallest suffix
+/// that collides with nothing, in its own encoding, the same every run.
 /// </summary>
 public class NameKeysTests
 {
@@ -18,11 +20,21 @@ public class NameKeysTests
     {
         var keys = new NameKeys(["chap1", "chap2"]);
 
-        keys.Give("chap1").Should().Be("chap1");
-        keys.Give("chap2").Should().Be("chap2");
-        keys.Give("chap1").Should().Be("chap1~2");
-        keys.Give("chap1").Should().Be("chap1~3");
-        keys.Give("chap2").Should().Be("chap2~2");
+        Give(keys, "chap1").Should().Be("chap1");
+        Give(keys, "chap2").Should().Be("chap2");
+        Give(keys, "chap1").Should().Be("chap1~2");
+        Give(keys, "chap1").Should().Be("chap1~3");
+        Give(keys, "chap2").Should().Be("chap2~2");
+    }
+
+    [Fact]
+    public void A_key_free_is_given_as_the_instance_held()
+    {
+        var keys = new NameKeys([]);
+        var key = PdfString.FromText("a");
+
+        keys.Give(key, "a").Should().BeSameAs(key);
+        keys.Give(key, "a").Should().NotBeSameAs(key);
     }
 
     [Fact]
@@ -31,9 +43,9 @@ public class NameKeysTests
         // The second part holds "a" and "a~2": its "a" must not land on the key it also keeps.
         var keys = new NameKeys(["a", "a~2"]);
 
-        keys.Give("a").Should().Be("a");
-        keys.Give("a").Should().Be("a~3");
-        keys.Give("a~2").Should().Be("a~2");
+        Give(keys, "a").Should().Be("a");
+        Give(keys, "a").Should().Be("a~3");
+        Give(keys, "a~2").Should().Be("a~2");
     }
 
     [Fact]
@@ -41,31 +53,84 @@ public class NameKeysTests
     {
         var keys = new NameKeys(["a"]);
 
-        keys.Give("a").Should().Be("a");
-        keys.Give("a").Should().Be("a~2");
+        Give(keys, "a").Should().Be("a");
+        Give(keys, "a").Should().Be("a~2");
 
         // "a~2" was given as a suffix; a key written so later is renamed in its turn.
-        keys.Give("a~2").Should().Be("a~2~2");
+        Give(keys, "a~2").Should().Be("a~2~2");
     }
 
     [Fact]
-    public void A_key_in_utf16_takes_its_suffix_in_utf16()
+    public void Keys_that_read_alike_in_two_encodings_are_one_key_and_the_later_takes_its_suffix_in_its_own_encoding()
     {
-        const string Key = "þÿ\0A";
-        var keys = new NameKeys([Key]);
+        // A producer writing UTF-16BE keys and another writing PDFDocEncoding: viewers read the two as one key.
+        var utf16 = new PdfString((byte[])[0xFE, 0xFF, 0x00, (byte)'c', 0x00, (byte)'h'], hexadecimal: true);
+        var plain = new PdfString("ch"u8.ToArray());
+        var keys = new NameKeys(["ch"]);
 
-        _ = keys.Give(Key);
+        keys.Give(utf16, utf16.ToText()).Should().BeSameAs(utf16);
+        var renamed = keys.Give(plain, plain.ToText());
 
-        keys.Give(Key).Should().Be("þÿ\0A\0~\02");
-        NameKeys.Suffixed(Key, 12).Should().Be("þÿ\0A\0~\01\02");
+        renamed.Bytes.ToArray().Should().Equal("ch~2"u8.ToArray(), "the later key keeps PDFDocEncoding");
+        renamed.IsHexadecimal.Should().BeFalse();
+        keys.Give(utf16, utf16.ToText()).Bytes.ToArray().Should().Equal(
+            [0xFE, 0xFF, 0x00, (byte)'c', 0x00, (byte)'h', 0x00, (byte)'~', 0x00, (byte)'3'],
+            "a key in UTF-16BE takes its suffix in UTF-16BE, past the text ch~2 given before");
+    }
+
+    [Fact]
+    public void A_key_in_utf16_takes_its_suffix_in_units_of_its_byte_order()
+    {
+        byte[] big = [0xFE, 0xFF, 0x00, (byte)'A'];
+        byte[] little = [0xFF, 0xFE, (byte)'A', 0x00];
+
+        NameKeys.Suffixed(new PdfString(big), "A", 12).Bytes.ToArray().Should().Equal(
+            [0xFE, 0xFF, 0x00, (byte)'A', 0x00, (byte)'~', 0x00, (byte)'1', 0x00, (byte)'2']);
+        NameKeys.Suffixed(new PdfString(little), "A", 2).Bytes.ToArray().Should().Equal(
+            [0xFF, 0xFE, (byte)'A', 0x00, (byte)'~', 0x00, (byte)'2', 0x00]);
+        NameKeys.Suffixed(new PdfString(little), "A", 2).ToText().Should().Be("A~2");
+    }
+
+    [Fact]
+    public void A_key_in_utf16_of_an_odd_length_is_written_anew_with_its_suffix()
+    {
+        // The last byte is half a unit: an ASCII suffix after it would be read in a unit with it.
+        var key = new PdfString((byte[])[0xFE, 0xFF, 0x00, (byte)'A', 0x42]);
+
+        var suffixed = NameKeys.Suffixed(key, key.ToText(), 2);
+
+        suffixed.ToText().Should().Be(key.ToText() + "~2");
     }
 
     [Theory]
-    [InlineData("þÿ\0", "þÿ\0~3")]
-    [InlineData("þ", "þ~3")]
-    [InlineData("", "~3")]
-    public void A_key_that_is_not_utf16_takes_its_suffix_in_ascii(string key, string expected) =>
-        NameKeys.Suffixed(key, 3).Should().Be(expected);
+    [InlineData(new byte[] { 0xFE }, "þ~3")]
+    [InlineData(new byte[] { 0xFF }, "ÿ~3")]
+    [InlineData(new byte[] { 0xEF, 0xBB }, "ï»~3")]
+    [InlineData(new byte[] { }, "~3")]
+    [InlineData(new byte[] { 0xEF, 0xBB, 0xBF, (byte)'k' }, "k~3")]
+    public void A_key_that_is_not_utf16_takes_its_suffix_in_ascii(byte[] bytes, string expected)
+    {
+        var key = new PdfString(bytes);
+
+        var suffixed = NameKeys.Suffixed(key, key.ToText(), 3);
+
+        suffixed.Bytes.ToArray().Should().Equal([.. bytes, (byte)'~', (byte)'3']);
+        suffixed.ToText().Should().Be(expected);
+    }
+
+    [Fact]
+    public void A_key_whose_language_escape_has_no_end_still_takes_a_suffix_of_its_own()
+    {
+        // U+001B then "en": an escape the suffix does not close, so the suffix reads as text after it.
+        var key = new PdfString((byte[])[0xFE, 0xFF, 0x00, (byte)'a', 0x00, 0x1B, 0x00, (byte)'e', 0x00, (byte)'n']);
+        var text = key.ToText();
+        var keys = new NameKeys([text]);
+
+        _ = keys.Give(key, text);
+        var renamed = keys.Give(key, text);
+
+        renamed.ToText().Should().Be(text + "~2");
+    }
 
     [Fact]
     public void Many_parts_holding_one_key_cost_one_step_a_key()
@@ -75,7 +140,7 @@ public class NameKeysTests
 
         for (var i = 0; i < 100_000; i++)
         {
-            given.Add(keys.Give("k"));
+            given.Add(Give(keys, "k"));
         }
 
         given[^1].Should().Be("k~100000");
@@ -83,31 +148,36 @@ public class NameKeysTests
     }
 
     [Fact]
-    public void Every_key_given_is_distinct_and_lands_on_no_key_held_but_its_own()
+    public void Every_key_given_reads_as_a_text_of_its_own_and_lands_on_no_text_held_but_its_own()
     {
+        // Each key in PDFDocEncoding or in UTF-16BE: two of one text collide whatever their encodings.
         var alphabet = Gen.Elements("a", "b", "a~2", "b~2", "a~3", "c");
+        var encoded = Gen.Zip(alphabet, Gen.Elements(false, true)).Select(pair => Encode(pair.Item1, pair.Item2));
 
-        Check.One(Settings, Prop.ForAll(Gen.ListOf(alphabet).ToArbitrary(), sequence =>
+        Check.One(Settings, Prop.ForAll(Gen.ListOf(encoded).ToArbitrary(), sequence =>
         {
-            var held = new HashSet<string>(sequence, StringComparer.Ordinal);
+            var held = new HashSet<string>(sequence.Select(key => key.ToText()), StringComparer.Ordinal);
             var keys = new NameKeys(held);
             var given = new HashSet<string>(StringComparer.Ordinal);
             var order = new List<string>();
 
             foreach (var key in sequence)
             {
-                var free = !given.Contains(key);
-                var written = keys.Give(key);
-                given.Add(written).Should().BeTrue("a key is given once");
-                order.Add(written);
+                var text = key.ToText();
+                var free = !given.Contains(text);
+                var written = keys.Give(key, text);
+                var writtenText = written.ToText();
+                given.Add(writtenText).Should().BeTrue("a text is given once");
+                order.Add(Encoding.Latin1.GetString(written.Bytes.Span));
+                PdfTextDecoder.FormOf(written.Bytes.Span, out _).Should().Be(PdfTextDecoder.FormOf(key.Bytes.Span, out _), "a key keeps its encoding");
 
                 if (free)
                 {
-                    written.Should().Be(key, "a key not given yet keeps itself");
+                    written.Should().BeSameAs(key, "a key whose text is not given yet keeps itself");
                 }
                 else
                 {
-                    held.Should().NotContain(written, "a suffix never lands on a key a part holds");
+                    held.Should().NotContain(writtenText, "a suffix never lands on a text a part holds");
                 }
             }
 
@@ -117,10 +187,22 @@ public class NameKeysTests
 
             foreach (var key in sequence)
             {
-                replay.Add(again.Give(key));
+                replay.Add(Encoding.Latin1.GetString(again.Give(key, key.ToText()).Bytes.Span));
             }
 
             replay.Should().Equal(order);
         }));
+    }
+
+    private static string Give(NameKeys keys, string key) => keys.Give(PdfString.FromText(key), key).ToText();
+
+    private static PdfString Encode(string text, bool utf16)
+    {
+        if (!utf16)
+        {
+            return new PdfString(Encoding.ASCII.GetBytes(text));
+        }
+
+        return new PdfString((byte[])[0xFE, 0xFF, .. Encoding.BigEndianUnicode.GetBytes(text)]);
     }
 }

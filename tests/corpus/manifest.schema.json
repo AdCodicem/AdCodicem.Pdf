@@ -366,7 +366,8 @@
               "revision.unattributed-bytes",
               "pages.repeats-cut",
               "attachment.related-files-ignored",
-              "attachment.tree-entries-ignored"
+              "attachment.tree-entries-ignored",
+              "names.tree-entries-ignored"
             ]
           },
           "uniqueItems": true

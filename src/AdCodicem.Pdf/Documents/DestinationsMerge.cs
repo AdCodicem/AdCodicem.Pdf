@@ -15,8 +15,12 @@ namespace AdCodicem.Pdf.Documents;
 /// <b>Analysis.</b> Each part's named destinations are read — the name tree's strings, then <c>/Dests</c>'s names, a key met
 /// twice kept at its first —, and each lands through the part's page map (<see cref="DestinationMap"/>): one whose page is not
 /// copied is left out and reported. Once every part is analyzed, every key kept is given the key it is written under
-/// (<see cref="NameKeys"/>): the base keeps its own, a later colliding key is renamed and reported, and every link, action and
-/// item naming it follows. A name object becomes a string, the key the name tree holds.
+/// (<see cref="NameKeys"/>): the base keeps its own, a later key whose text collides with one given is renamed in its own
+/// encoding and reported, and every link, action and item naming it follows. Keys are compared as the text they read as, as
+/// viewers compare them (#933): <c>(chapter)</c> and <c>&lt;FEFF0063…&gt;</c> are one key, which two parts holding it in the two
+/// encodings would otherwise each write, a link of the later part opening the earlier part's destination. A name object
+/// becomes a string, the key the name tree holds. What a name tree's walk left out is reported among the part's diagnostics
+/// (<see cref="Diagnostics.PdfDiagnosticCode.NameTreeEntriesIgnored"/>).
 /// </para>
 /// <para>
 /// <b>Copy.</b> Each part's copier is given its map, so that the links of its pages that go nowhere are left out and the
@@ -39,6 +43,8 @@ internal sealed class DestinationsMerge : CatalogMerge
 
     /// <summary>The range of <see cref="_candidates"/> each part's named destinations fill, by part.</summary>
     private readonly List<(int Start, int End)> _parts = [];
+
+    /// <summary>The text of every named destination any part holds, those left out included, until the keys are given.</summary>
     private readonly HashSet<string> _held = new(StringComparer.Ordinal);
     private readonly List<(PdfString Key, PdfObject Value)> _tree = [];
     private readonly OutlineAssembly _outlines = new();
@@ -74,7 +80,7 @@ internal sealed class DestinationsMerge : CatalogMerge
 
         if (part.IsOrigin && part.Catalog.GetDictionary(PdfName.Names) is { } names && names.GetRaw(PdfName.Dests) is { } tree)
         {
-            foreach (var (key, value) in NameTreeReader.Read(document, tree))
+            foreach (var (key, value) in NameTreeReader.Read(document, tree, PdfName.Dests))
             {
                 document.Reader.Monitor.Check();
                 Consider(part, map, key, DestinationMap.Key(key), value, considered, output);
@@ -227,7 +233,7 @@ internal sealed class DestinationsMerge : CatalogMerge
 
         if (part.Catalog.GetDictionary(PdfName.Names) is { } names && names.GetRaw(PdfName.Dests) is { } tree)
         {
-            foreach (var (key, value) in NameTreeReader.Read(document, tree))
+            foreach (var (key, value) in NameTreeReader.Read(document, tree, PdfName.Dests))
             {
                 document.Reader.Monitor.Check();
                 _ = values.TryAdd((false, DestinationMap.Key(key)), value);
@@ -284,7 +290,7 @@ internal sealed class DestinationsMerge : CatalogMerge
     {
         if (_tree.Count > 0)
         {
-            _tree.Sort(static (x, y) => NameTreeWriter.Compare(x.Key, y.Key));
+            NameTreeWriter.Sort(_tree);
             var root = NameTreeWriter.Write(output.Writer, _tree, BalancedPageTree.OwnNumbers.Instance, output.ObjectStreams);
             output.Names.Set(PdfName.Dests, PdfObjectCopier.Own(root));
         }
@@ -315,7 +321,10 @@ internal sealed class DestinationsMerge : CatalogMerge
         CatalogOutput output)
     {
         var nameObject = name is PdfName;
-        _ = _held.Add(key);
+
+        // The key as the name tree holds it, a string: a name's bytes, written as a string.
+        var written = name as PdfString ?? new PdfString(Encoding.Latin1.GetBytes(key));
+        _ = _held.Add(written.ToText());
         PdfObjectId? shared = null;
 
         if (value is not PdfReference reference || !map.TryRecall(reference, considered, out shared, out var looked))
@@ -336,7 +345,6 @@ internal sealed class DestinationsMerge : CatalogMerge
 
         if (landing.Fate == DestinationFate.Kept)
         {
-            var written = name as PdfString ?? new PdfString(Encoding.Latin1.GetBytes(key));
             map.Name(nameObject, key, written, null, landing.Target);
             // A part opened again for its copy reads its value again then: this one leads into a document closed.
             _candidates.Add(new Candidate(part.Index, part.Reported, name, key, written, part.Reopened ? null : value));
@@ -359,11 +367,10 @@ internal sealed class DestinationsMerge : CatalogMerge
 
         foreach (var candidate in _candidates)
         {
-            var given = keys.Give(candidate.Text);
+            var renamed = keys.Give(candidate.Key, candidate.Key.ToText());
 
-            if (given != candidate.Text)
+            if (!ReferenceEquals(renamed, candidate.Key))
             {
-                var renamed = new PdfString(Encoding.Latin1.GetBytes(given));
                 candidate.WrittenKey = renamed;
                 _maps[candidate.Part].Rename(candidate.Name is PdfName, candidate.Text, renamed);
                 output.Report(
@@ -372,6 +379,10 @@ internal sealed class DestinationsMerge : CatalogMerge
                     candidate.Reported);
             }
         }
+
+        // The texts were needed only to give the keys: the write holds none of them from here on.
+        _held.Clear();
+        _held.TrimExcess();
     }
 
     /// <summary>

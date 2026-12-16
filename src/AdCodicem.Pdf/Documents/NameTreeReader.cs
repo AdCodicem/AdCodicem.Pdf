@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Text;
+using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Documents;
@@ -25,6 +27,12 @@ namespace AdCodicem.Pdf.Documents;
 /// <see cref="NameTreeFaults"/> the walk gives back. The values are given as the tree holds them, references unresolved. What
 /// the walk keeps is one entry per pair, the pairs the file holds, and a number or an identity per node.
 /// </para>
+/// <para>
+/// <b>Reported.</b> Every reader of a catalog's name tree reports what the walk left out the same way: a warning recorded on
+/// the document, once for the document and the tree however many times it is read (<see cref="Report"/>), which an assembly
+/// carries into its report under the part. The embedded files' tree is reported under its own code, by the attachments that
+/// list it; every other tree under <see cref="PdfDiagnosticCode.NameTreeEntriesIgnored"/> (<see cref="Read(PdfDocument, PdfObject?, PdfName)"/>).
+/// </para>
 /// </remarks>
 internal static class NameTreeReader
 {
@@ -34,6 +42,49 @@ internal static class NameTreeReader
     /// <returns>The pairs, in the tree's order, each key once.</returns>
     /// <exception cref="OperationCanceledException">The monitor's token was canceled.</exception>
     public static List<(PdfString Key, PdfObject Value)> Read(PdfDocument document, PdfObject? root) => Read(document, root, out _);
+
+    /// <summary>
+    /// Reads the pairs of the name tree the catalog's <c>/Names</c> holds under <paramref name="tree"/>, whose root is
+    /// <paramref name="root"/>, reporting what the walk left out (<see cref="PdfDiagnosticCode.NameTreeEntriesIgnored"/>).
+    /// </summary>
+    /// <param name="document">The document the tree is read from, whose operation's monitor is checked at each node.</param>
+    /// <param name="root">The tree's root, as its holder holds it: a reference, a dictionary, or null for no tree.</param>
+    /// <param name="tree">The key of <c>/Names</c> that holds the tree.</param>
+    /// <returns>The pairs, in the tree's order, each key once.</returns>
+    /// <exception cref="OperationCanceledException">The monitor's token was canceled.</exception>
+    public static List<(PdfString Key, PdfObject Value)> Read(PdfDocument document, PdfObject? root, PdfName tree)
+    {
+        var pairs = Read(document, root, out var faults);
+        Report(document, tree, faults, PdfDiagnosticCode.NameTreeEntriesIgnored, $"The name tree /Names {tree}", "what they hold is not read, and a merge carries none of it.");
+        return pairs;
+    }
+
+    /// <summary>
+    /// Records on <paramref name="document"/> what a walk of the name tree <paramref name="tree"/> left out, the first time the
+    /// document's walks of that tree leave something out: a warning under <paramref name="code"/>, with no position.
+    /// </summary>
+    /// <param name="document">The document the tree was read from.</param>
+    /// <param name="tree">The key of <c>/Names</c> that holds the tree.</param>
+    /// <param name="faults">What the walk left out.</param>
+    /// <param name="code">The code the faults are reported under.</param>
+    /// <param name="subject">What the message names, as its subject: the tree.</param>
+    /// <param name="consequence">What the message says follows, after its colon.</param>
+    public static void Report(PdfDocument document, PdfName tree, NameTreeFaults faults, PdfDiagnosticCode code, string subject, string consequence)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+
+        if (faults.IsClean || !document.FirstNameTreeReport(tree))
+        {
+            return;
+        }
+
+        document.Diagnostics.Record(
+            PdfDiagnosticSeverity.Warning,
+            code,
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"{subject} holds {faults.Keys} key(s) met again, {faults.Pairs} pair(s) whose key is no string and {faults.Nodes} node(s) met again or no dictionary: {consequence}"));
+    }
 
     /// <summary>Reads the pairs of the name tree whose root is <paramref name="root"/>, counting what it left out.</summary>
     /// <param name="document">The document the tree is read from, whose operation's monitor is checked at each node.</param>

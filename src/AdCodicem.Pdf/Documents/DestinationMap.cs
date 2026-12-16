@@ -21,8 +21,11 @@ namespace AdCodicem.Pdf.Documents;
 /// <para>
 /// <b>A named destination</b> is looked up in the part's own names, which the merge of the name trees filled
 /// (<see cref="DestinationsMerge"/>): a name object and a string are two keys, as the catalog's <c>/Dests</c> and the
-/// <c>/Dests</c> name tree hold them. Every name lands in the merged name tree as a string, renamed where it collided; one the
-/// part lacks, or whose page was not copied, goes nowhere — written as it was, it could name another part's destination.
+/// <c>/Dests</c> name tree hold them, each looked up by its bytes among its kind's keys, then among the other kind's, then —
+/// where no key has its bytes — by the text it reads as, as viewers compare keys (#933): a link naming <c>(chapter)</c> lands
+/// on a key held as <c>&lt;FEFF0063…&gt;</c>, and is written as the merged tree names it. Every name lands in the merged name
+/// tree as a string, renamed where it collided; one the part lacks, or whose page was not copied, goes nowhere — written as it
+/// was, it could name another part's destination.
 /// </para>
 /// <para>
 /// <b>What is rewritten.</b> A link annotation whose destination goes nowhere means nothing, and is taken out of its page's
@@ -154,8 +157,13 @@ internal sealed class DestinationMap : ICopyRewriter
     /// <param name="written">The key in the merged name tree; null when the destination is left out.</param>
     /// <param name="page">The page, not copied, the destination left out went to.</param>
     /// <param name="target">The page of the document written a destination kept lands on; none where it lands on no page.</param>
-    public void Name(bool nameObject, string key, PdfString? written, int? page, PdfObjectId target = default) =>
-        _ = (nameObject ? _names : _strings).TryAdd(key, new Named(written, page, target));
+    public void Name(bool nameObject, string key, PdfString? written, int? page, PdfObjectId target = default)
+    {
+        if ((nameObject ? _names : _strings).TryAdd(key, new Named(written, page, target)) && Shared.Texts is { } texts)
+        {
+            Prefer(texts, TextOf(key), nameObject, key);
+        }
+    }
 
     /// <summary>
     /// Records that the part's named destination <paramref name="key"/>, kept, is written under <paramref name="written"/>
@@ -434,8 +442,8 @@ internal sealed class DestinationMap : ICopyRewriter
     private Landing Land(PdfObject? destination) => destination switch
     {
         PdfArray { Count: > 0 } explicitly => Explicit(explicitly),
-        PdfName name => Look(_names, _strings, name.Value, name),
-        PdfString text => Look(_strings, _names, Key(text), text),
+        PdfName name => Look(_names, _strings, name.Value, name) ?? ByText(TextOf(name.Value), name),
+        PdfString text => Look(_strings, _names, Key(text), text) ?? ByText(text.ToText(), text),
         _ => Landing.AsItIs,
     };
 
@@ -480,15 +488,65 @@ internal sealed class DestinationMap : ICopyRewriter
     /// <summary>
     /// Looks the named destination <paramref name="name"/>, whose key is <paramref name="key"/>, up among the keys of its
     /// kind — the catalog's <c>/Dests</c> for a name, the name tree for a string — and, where they lack it, among the other
-    /// kind's, as viewers do.
+    /// kind's, as viewers do: null where no key has its bytes.
     /// </summary>
-    private static Landing Look(Dictionary<string, Named> keys, Dictionary<string, Named> others, string key, PdfObject name)
+    private static Landing? Look(Dictionary<string, Named> keys, Dictionary<string, Named> others, string key, PdfObject name) =>
+        keys.TryGetValue(key, out var named) || others.TryGetValue(key, out named) ? LandingOf(named, name) : null;
+
+    /// <summary>
+    /// Looks the named destination <paramref name="name"/>, which no key has the bytes of, up by the text it reads as,
+    /// <paramref name="text"/>: missing where no key reads so either.
+    /// </summary>
+    private Landing ByText(string text, PdfObject name)
     {
-        if (!keys.TryGetValue(key, out var named) && !others.TryGetValue(key, out named))
+        var texts = Shared.Texts ??= Texts(_names, _strings);
+
+        if (!texts.TryGetValue(text, out var key))
         {
             return new Landing(DestinationFate.Missing, null, null, name);
         }
 
+        return LandingOf((key.NameObject ? _names : _strings)[key.Key], name);
+    }
+
+    /// <summary>
+    /// Gives each text a key of the part's document reads as, its key: among keys that read alike, a string's before a
+    /// name's, then the one whose bytes come first, whatever order the keys were recorded in.
+    /// </summary>
+    private static Dictionary<string, (bool NameObject, string Key)> Texts(Dictionary<string, Named> names, Dictionary<string, Named> strings)
+    {
+        var texts = new Dictionary<string, (bool NameObject, string Key)>(names.Count + strings.Count, StringComparer.Ordinal);
+
+        foreach (var (key, _) in strings)
+        {
+            Prefer(texts, TextOf(key), false, key);
+        }
+
+        foreach (var (key, _) in names)
+        {
+            Prefer(texts, TextOf(key), true, key);
+        }
+
+        return texts;
+    }
+
+    /// <summary>Holds <paramref name="key"/> as the key of <paramref name="text"/> where it comes before the one held.</summary>
+    private static void Prefer(Dictionary<string, (bool NameObject, string Key)> texts, string text, bool nameObject, string key)
+    {
+        if (!texts.TryGetValue(text, out var held)
+            || (held.NameObject && !nameObject)
+            || (held.NameObject == nameObject && string.CompareOrdinal(key, held.Key) < 0))
+        {
+            texts[text] = (nameObject, key);
+        }
+    }
+
+    /// <summary>Gives the text a key, its bytes a character each, reads as once a string of the name tree.</summary>
+    private static string TextOf(string key) => new PdfString(Encoding.Latin1.GetBytes(key)).ToText();
+
+    /// <summary>Gives where the named destination <paramref name="name"/>, found as <paramref name="named"/>, lands.</summary>
+    private static Landing LandingOf(Named named, PdfObject name)
+    {
         if (named.Written is not { } written)
         {
             return new Landing(DestinationFate.PageLeftOut, null, named.Page, name);
@@ -705,5 +763,11 @@ internal sealed class DestinationMap : ICopyRewriter
         public Dictionary<string, Named> Names { get; } = new(StringComparer.Ordinal);
 
         public Dictionary<string, Named> Strings { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>
+        /// Gets or sets the key of each text the keys read as: made at the first name looked up that no key has the bytes of,
+        /// which a document whose links name its keys as it holds them never makes.
+        /// </summary>
+        public Dictionary<string, (bool NameObject, string Key)>? Texts { get; set; }
     }
 }
