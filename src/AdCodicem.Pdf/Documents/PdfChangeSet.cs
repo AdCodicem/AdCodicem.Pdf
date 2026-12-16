@@ -78,6 +78,9 @@ internal sealed class PdfChangeSet
     /// </summary>
     public bool TryGet(int number, out PdfChange change) => _changes.TryGetValue(number, out change);
 
+    /// <summary>Gets every change, in no order: what a walk of the values reads, where the order is not written.</summary>
+    public Dictionary<int, PdfChange>.ValueCollection Recorded => _changes.Values;
+
     /// <summary>Whether the save writes object <paramref name="number"/> from the change set: a change recorded, or a page attached again.</summary>
     public bool Holds(int number) =>
         _changes.ContainsKey(number) || Reattachment?.Rewrites(number) == true || Array.BinarySearch(Restated, number) >= 0;

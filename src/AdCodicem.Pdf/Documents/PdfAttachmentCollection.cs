@@ -48,6 +48,18 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
     /// <summary>The objects holding the parameters of the files added, which their copy fills as it writes them.</summary>
     private readonly HashSet<PdfObjectId> _addedParameters = [];
 
+    /// <summary>
+    /// What the edit under way took out of the document — the entries it removed or replaced, the root of a tree it wrote
+    /// anew —, whose objects added in the session it withdraws before it ends (<see cref="OrphanedAdditions"/>).
+    /// </summary>
+    private readonly List<PdfObject> _letGo = [];
+
+    /// <summary>
+    /// The nodes of the <c>/EmbeddedFiles</c> tree the collection wrote last, each with the value it was added with, the root
+    /// last: the collection's own, which its next edit of the tree withdraws with no walk (<see cref="WithdrawTree"/>).
+    /// </summary>
+    private (PdfObjectId Id, PdfObject Node)[] _treeNodes = [];
+
     private List<PdfAttachment>? _listed;
     private Dictionary<PdfAttachment, Place>? _places;
     private HashSet<PdfObjectId>? _annotated;
@@ -106,6 +118,7 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
                 EditArray(new Place(catalogId), AF, array => array.Add(file));
             }
 
+            Withdraw();
             return Listed(file.Id, PdfAttachmentLevel.Document);
         });
     }
@@ -203,19 +216,25 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
                 var catalogId = CatalogId();
                 var pairs = Tree(Catalog());
                 var at = Pair(pairs, listed);
+                _letGo.Add(pairs[at].Value);
                 pairs[at] = (pairs[at].Key, file);
                 WriteTree(catalogId, pairs);
             }
 
             if (listed.IsAssociated)
             {
-                EditArray(place, AF, array => Swap(array, listed, file));
+                EditArray(place, AF, array => Swap(array, listed, file, _letGo));
             }
             else if (listed.Level == PdfAttachmentLevel.Page)
             {
                 // A FileAttachment annotation: its object, or the page's /Annots that holds it directly.
                 EditHolder(listed.Annotation is { } annotation ? new Place(annotation) : place, held =>
                 {
+                    if (held.GetRaw(FS) is { } previous)
+                    {
+                        _letGo.Add(previous);
+                    }
+
                     held.Set(FS, file);
 
                     // The text the library writes follows the file; an author's stays, unless a description takes its place.
@@ -227,6 +246,7 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
                 });
             }
 
+            Withdraw();
             return Listed(file.Id, listed.Level);
         });
     }
@@ -242,20 +262,27 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
             if (listed.Level == PdfAttachmentLevel.Document && listed.Key is not null)
             {
                 var pairs = Tree(Catalog());
-                pairs.RemoveAt(Pair(pairs, listed));
+                var at = Pair(pairs, listed);
+                _letGo.Add(pairs[at].Value);
+                pairs.RemoveAt(at);
                 WriteTree(CatalogId(), pairs);
             }
 
             if (listed.IsAssociated)
             {
-                EditArray(place, AF, array => Swap(array, listed, null));
+                EditArray(place, AF, array => Swap(array, listed, null, _letGo));
             }
             else if (listed.Level == PdfAttachmentLevel.Page)
             {
                 // A FileAttachment annotation: the page no longer lists it.
-                EditArray(place with { Annotation = -1 }, Annots, array => array.RemoveAt(place.Annotation));
+                EditArray(place with { Annotation = -1 }, Annots, array =>
+                {
+                    _letGo.Add(array[place.Annotation]);
+                    array.RemoveAt(place.Annotation);
+                });
             }
 
+            Withdraw();
             return listed;
         });
     }
@@ -347,6 +374,7 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
     private PdfAttachment Edit(Func<PdfAttachment> edit)
     {
         var mark = _document.MarkChanges();
+        var tree = _treeNodes;
 
         try
         {
@@ -355,10 +383,21 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
         catch
         {
             _document.RestoreChanges(mark);
+            _treeNodes = tree;
             _listed = null;
             throw;
         }
+        finally
+        {
+            _letGo.Clear();
+        }
     }
+
+    /// <summary>
+    /// Withdraws the objects added in the session that what the edit let go reaches and nothing else does, so that an
+    /// incremental update writes none of them (#958).
+    /// </summary>
+    private void Withdraw() => OrphanedAdditions.Withdraw(_document, _letGo);
 
     /// <summary>
     /// Gives the attachment the listing made after an edit holds for file specification <paramref name="id"/>: at
@@ -588,14 +627,28 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
     /// </summary>
     private void WriteTree(PdfObjectId catalogId, List<(PdfString Key, PdfObject Value)> pairs)
     {
+        var catalog = (PdfDictionary)_document.GetObject(catalogId);
+        var previous = catalog.GetDictionary(PdfName.Names)?.GetRaw(EmbeddedFiles);
+        var written = _treeNodes;
         PdfReference? root = null;
+        _treeNodes = [];
 
         if (pairs.Count > 0)
         {
-            root = _document.AddObject(NameTreeWriter.Build(pairs, _document.AddObject));
+            var nodes = new List<(PdfObjectId, PdfObject)>();
+            var built = NameTreeWriter.Build(pairs, node =>
+            {
+                var added = _document.AddObject(node);
+                nodes.Add((added.Id, node));
+                return added;
+            });
+            root = _document.AddObject(built);
+            nodes.Add((root.Id, built));
+            _treeNodes = [.. nodes];
         }
 
-        var catalog = (PdfDictionary)_document.GetObject(catalogId);
+        WithdrawTree(previous, written);
+        catalog = (PdfDictionary)_document.GetObject(catalogId);
 
         if (catalog.GetRaw(PdfName.Names) is PdfReference names && _document.GetObject(names.Id) is PdfDictionary shared)
         {
@@ -634,6 +687,39 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
     }
 
     /// <summary>
+    /// Lets go the tree <paramref name="previous"/>, which the catalog named before the edit wrote the tree anew. One the
+    /// collection wrote, <paramref name="written"/> — the nodes its last edit of the tree added, still the change set's —, is
+    /// withdrawn node by node, its values left to the edit: the pairs the new tree holds again, and the one it let go. Any other
+    /// is let go whole (<see cref="OrphanedAdditions"/>): a tree of the file's holds nothing the session added, and one of the
+    /// caller's is walked.
+    /// </summary>
+    private void WithdrawTree(PdfObject? previous, (PdfObjectId Id, PdfObject Node)[] written)
+    {
+        if (previous is null)
+        {
+            return;
+        }
+
+        // The root was added last: the catalog names it while no other edit of the tree has replaced it.
+        if (written.Length == 0 || previous is not PdfReference reference || reference.Id != written[^1].Id)
+        {
+            _letGo.Add(previous);
+            return;
+        }
+
+        var changes = _document.Changes!;
+
+        foreach (var (id, node) in written)
+        {
+            // A number a failed edit gave back and another object took since is not the node's.
+            if (changes.TryGet(id.Number, out var change) && change.Kind == PdfChangeKind.Added && change.Id == id && ReferenceEquals(change.Value, node))
+            {
+                _document.RemoveObject(id);
+            }
+        }
+    }
+
+    /// <summary>
     /// Gives the index of the pair of <paramref name="pairs"/> that holds <paramref name="listed"/>: its key, the same bytes,
     /// which the tree holds once, and its file specification — the same object, or one written there directly. The listing
     /// read the same tree, so the pair is there.
@@ -644,9 +730,10 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
 
     /// <summary>
     /// Puts <paramref name="file"/> in place of every entry of <paramref name="array"/> that is <paramref name="listed"/>'s file
-    /// — each reference to its object, or the one it was written as directly —, or removes them for null.
+    /// — each reference to its object, or the one it was written as directly —, or removes them for null; adds each entry
+    /// taken out to <paramref name="letGo"/>.
     /// </summary>
-    private static void Swap(PdfArray array, PdfAttachment listed, PdfReference? file)
+    private static void Swap(PdfArray array, PdfAttachment listed, PdfReference? file, List<PdfObject> letGo)
     {
         for (var i = array.Count - 1; i >= 0; i--)
         {
@@ -654,6 +741,8 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
             {
                 continue;
             }
+
+            letGo.Add(array[i]);
 
             if (file is null)
             {

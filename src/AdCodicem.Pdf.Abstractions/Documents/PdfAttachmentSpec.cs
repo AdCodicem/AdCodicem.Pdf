@@ -49,8 +49,8 @@ public sealed record PdfAttachmentSpec
     /// <param name="content">
     /// The file's bytes, from the position the stream stands at now, read forward by each save that writes them — and by a
     /// read of the attachment before one —, and never disposed of by the library: the caller keeps the stream open until the
-    /// document's last save has ended, and disposes of it after; an incremental update writes the file even once it was
-    /// removed or replaced. A stream that seeks is sought back to that position for each read;
+    /// document's last save has ended, and disposes of it after — or once the file is removed or replaced, which no later save
+    /// writes (<see cref="IPdfAttachmentCollection.Remove"/>). A stream that seeks is sought back to that position for each read;
     /// one that does not is read once, a second read throwing <see cref="InvalidOperationException"/>, as a read of a stream
     /// disposed of or closed does: a document saved more than once from a stream that does not seek takes a callback
     /// (<see cref="PdfAttachmentSpec(string, Func{Stream})"/>).

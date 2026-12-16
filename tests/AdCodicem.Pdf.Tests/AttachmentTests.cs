@@ -34,6 +34,13 @@ public sealed class AttachmentTests
         { PdfSaveMode.Incremental, PdfObjectStreamMode.Never },
     };
 
+    /// <summary>The five ways a file is added — tree, tree and <c>/AF</c>, page, pinned, annotation —, each removed and replaced.</summary>
+    public static TheoryData<int, bool> LettingGo => new()
+    {
+        { 0, false }, { 1, false }, { 2, false }, { 3, false }, { 4, false },
+        { 0, true }, { 1, true }, { 2, true }, { 3, true }, { 4, true },
+    };
+
     private static Config Settings => Config.QuickThrowOnFailure.WithMaxTest(40).WithReplay(0x5EED_8887UL, 0x9E37_79B9_7F4A_7C15UL).WithQuietOnSuccess(true);
 
     [Theory]
@@ -1196,6 +1203,122 @@ public sealed class AttachmentTests
         }
     }
 
+    [Theory]
+    [MemberData(nameof(LettingGo))]
+    public void A_file_added_then_removed_or_replaced_leaves_none_of_its_bytes_in_an_incremental_update(int level, bool replaced)
+    {
+        using var document = Open(Catalog, Pages, "<< /Type /Page /Parent 2 0 R /Annots [4 0 R] >>", "<< /Type /Annot /Subtype /Text /Rect [0 0 5 5] >>");
+        var content = new MemoryStream("do-not-ship-0b5e"u8.ToArray());
+        var spec = new PdfAttachmentSpec("secret-6c1d.txt", content) { Compress = false, Description = "secret-desc-77f2", Key = "key" };
+        var added = level switch
+        {
+            0 => document.Attachments.Add(spec),
+            1 => document.Attachments.Add(spec with { Relationship = PdfAssociatedFileRelationship.Data }),
+            2 => document.Attachments.Add((PdfPageIndex)0, spec),
+            3 => document.Attachments.Add((PdfPageIndex)0, new PdfRectangle(0, 0, 20, 20), spec),
+            _ => document.Attachments.Add(new PdfObjectId(4, 0), spec),
+        };
+        // A pinned file replaced keeps its annotation, which takes the new file.
+        var numbers = Added(document).Where(number => !(replaced && number == added.Annotation?.Number)).ToArray();
+
+        if (replaced)
+        {
+            _ = document.Attachments.Replace(added, Spec("kept.txt", "kept"));
+        }
+        else
+        {
+            document.Attachments.Remove(added);
+        }
+
+        // The caller disposes of the stream once the document no longer holds the file: no save reads it again.
+        content.Dispose();
+        using var output = new MemoryStream();
+        _ = document.Save(output, new PdfSaveOptions { Mode = PdfSaveMode.Incremental }, cancellationToken: TestContext.Current.CancellationToken);
+        var bytes = output.ToArray();
+
+        foreach (var text in (string[])["do-not-ship-0b5e", "secret-6c1d", "secret-desc-77f2"])
+        {
+            bytes.AsSpan().IndexOf(Encoding.ASCII.GetBytes(text)).Should().Be(-1, $"nothing of the file let go is written: {text}");
+        }
+
+        using var saved = new PdfReader().Open(bytes, cancellationToken: TestContext.Current.CancellationToken);
+        saved.Attachments.Select(attachment => attachment.FileName).Should().Equal(replaced ? ["kept.txt"] : []);
+        numbers.Should().NotBeEmpty();
+        numbers.Select(number => saved.GetObject(number)).Should().AllBeOfType<PdfNull>("every object the file's addition made is withdrawn");
+        Added(document).Should().NotIntersectWith(numbers);
+    }
+
+    [Fact]
+    public void A_tree_written_anew_leaves_no_earlier_tree_of_the_session_in_an_incremental_update()
+    {
+        using var document = Open(Catalog, Pages, Page);
+        var secret = document.Attachments.Add(new PdfAttachmentSpec("secret-6c1d.txt", () => new MemoryStream("s"u8.ToArray())));
+        _ = document.Attachments.Add(Spec("b.txt", "b"));
+        _ = document.Attachments.Add(Spec("c.txt", "c"));
+
+        document.Attachments.Remove(secret);
+
+        using var output = new MemoryStream();
+        _ = document.Save(output, new PdfSaveOptions { Mode = PdfSaveMode.Incremental }, cancellationToken: TestContext.Current.CancellationToken);
+        output.ToArray().AsSpan().IndexOf("secret-6c1d"u8).Should().Be(-1, "no tree an earlier edit wrote is written, and with them the key");
+        using var saved = new PdfReader().Open(output.ToArray(), cancellationToken: TestContext.Current.CancellationToken);
+        saved.Attachments.Select(attachment => attachment.FileName).Should().Equal("b.txt", "c.txt");
+        Added(document).Should().HaveCount(7, "the two files left, three objects each, and the one root their tree needs");
+    }
+
+    [Fact]
+    public void An_object_added_that_another_value_reaches_stays_with_what_it_reaches()
+    {
+        using var document = Open(Catalog, Pages, Page);
+        var file = document.Attachments.Add((PdfPageIndex)0, new PdfAttachmentSpec("kept-4e2a.txt", () => new MemoryStream("kept-bytes-9d1c"u8.ToArray())) { Compress = false });
+        var catalog = document.Catalog!.Clone();
+        catalog.Set(PdfName.Get("Kept"), document.Pages[(PdfPageIndex)0].Dictionary.GetArray(PdfName.Get("AF"))![0]);
+        document.SetObject(new PdfObjectId(1, 0), catalog);
+
+        document.Attachments.Remove(file);
+
+        using var output = new MemoryStream();
+        _ = document.Save(output, new PdfSaveOptions { Mode = PdfSaveMode.Incremental }, cancellationToken: TestContext.Current.CancellationToken);
+        output.ToArray().AsSpan().IndexOf("kept-bytes-9d1c"u8).Should().BeGreaterThan(0, "the file's stream is reached through its specification, which the catalog reaches");
+        using var saved = new PdfReader().Open(output.ToArray(), cancellationToken: TestContext.Current.CancellationToken);
+        saved.Attachments.Should().BeEmpty();
+        saved.Catalog!.Get(PdfName.Get("Kept")).Should().BeOfType<PdfDictionary>();
+    }
+
+    [Fact]
+    public void An_object_added_that_the_trailers_information_reaches_stays()
+    {
+        using var document = Open(Catalog, Pages, Page);
+        var file = document.Attachments.Add((PdfPageIndex)0, Spec("a.txt", "a"));
+        var title = new PdfDictionary(1);
+        title.Set(PdfName.Get("Title"), PdfString.FromText("t"));
+        document.SetInfo(title);
+        var specification = file.FileSpecification.Clone();
+        specification.Set(PdfName.Get("Info"), document.Trailer.GetRaw(PdfName.Info)!);
+        document.SetObject(file.Id!.Value, specification);
+
+        document.Attachments.Remove(document.Attachments.Single());
+
+        using var saved = Reopen(document, PdfSaveMode.Incremental);
+        saved.Info!.Get(PdfName.Get("Title")).Should().BeOfType<PdfString>().Which.ToText().Should().Be("t");
+        saved.GetObject(file.Id!.Value).Should().BeOfType<PdfNull>("the file's specification is let go, though it reached the information dictionary");
+    }
+
+    [Fact]
+    public void An_object_of_the_file_let_go_is_never_withdrawn()
+    {
+        using var document = Open(Listing());
+
+        while (document.Attachments.Count > 0)
+        {
+            document.Attachments.Remove(document.Attachments.First());
+        }
+
+        Added(document).Should().BeEmpty("the edits added nothing that stays: every tree they wrote is let go");
+        using var saved = Reopen(document, PdfSaveMode.Incremental);
+        Enumerable.Range(4, 13).Select(number => saved.GetObject(number)).Should().NotContain(value => value is PdfNull, "an update frees no object of the file");
+    }
+
     [Fact]
     public void A_file_pinned_and_removed_takes_its_annotation_with_it()
     {
@@ -1407,6 +1530,10 @@ public sealed class AttachmentTests
         var bytes = Encoding.UTF8.GetBytes(text);
         return new PdfAttachmentSpec(name, () => new MemoryStream(bytes));
     }
+
+    /// <summary>The numbers the document's change set records as added.</summary>
+    private static int[] Added(PdfDocument document) =>
+        [.. document.Changes!.Recorded.Where(change => change.Kind == PdfChangeKind.Added).Select(change => change.Id.Number)];
 
     private static string Data(string entries, string data) => $"<< {entries} /Length {data.Length} >>\nstream\n{data}\nendstream";
 

@@ -71,8 +71,8 @@ An incremental update holds what it writes until it ends, the file included, so 
 save a large file with a full rewrite.
 
 A stream you hold already — an upload, a response body — can be given in place of the callback. The save reads it from
-where it stood when given and leaves it open, for you to dispose of once the document's last save has ended — an
-incremental update writes the file even once it was removed or replaced:
+where it stood when given and leaves it open, for you to dispose of once the document's last save has ended, or once you
+removed or replaced the file, which no later save writes:
 
 ```csharp
 using var upload = formFile.OpenReadStream(); // an ASP.NET Core IFormFile

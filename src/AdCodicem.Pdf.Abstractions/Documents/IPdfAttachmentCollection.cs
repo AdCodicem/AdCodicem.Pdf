@@ -125,6 +125,13 @@ public interface IPdfAttachmentCollection : IReadOnlyCollection<PdfAttachment>
     /// Removes an attachment from where it is held: its key from the name tree and its file from the catalog's <c>/AF</c>, its
     /// file from a page's or an annotation's <c>/AF</c>, or its <c>FileAttachment</c> annotation from its page.
     /// </summary>
+    /// <remarks>
+    /// The objects an <c>Add</c> of the same session made for the file — its specification, its embedded file and its
+    /// parameters, its annotation, the name tree it wrote — are taken out of the document with it, unless another object the
+    /// document holds still refers to them: an incremental update, which writes every object the session added, then writes
+    /// none of the file's bytes, as a full rewrite does, and no later save reads its content. <see cref="Replace"/> takes the
+    /// file it replaces out alike, and each edit of the name tree the tree it writes anew.
+    /// </remarks>
     /// <param name="attachment">
     /// The attachment, as this collection listed it: one of a listing made before an edit is found again by its level, its
     /// owner, its key and its file specification — the same object, or, for one written directly, the same name and embedded
