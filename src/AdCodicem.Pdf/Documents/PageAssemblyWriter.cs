@@ -464,6 +464,59 @@ internal static class PageAssemblyWriter
         return pages;
     }
 
+    /// <summary>
+    /// Gives the pages of part <paramref name="p"/>'s document, which the copy refuses to follow into, and its page tree's
+    /// nodes and catalog, which it never copies. A document given as several parts has them built at its first part, the
+    /// numbers the same in every instance of it, shared by the others and let go of at its last (#977), so that a part costs
+    /// its own pages rather than its document's.
+    /// </summary>
+    private static (HashSet<PdfObjectId> All, HashSet<PdfObjectId> Structural) Sets(
+        CatalogLayout[] layout,
+        int[] next,
+        int p,
+        PdfDocument document,
+        PageList list,
+        Dictionary<int, (HashSet<PdfObjectId> All, HashSet<PdfObjectId> Structural)> sets)
+    {
+        var origin = layout[p].Origin;
+
+        if (!sets.TryGetValue(origin, out var built))
+        {
+            built = (new HashSet<PdfObjectId>(), new HashSet<PdfObjectId>());
+
+            for (var i = 0; i < list.Count; i++)
+            {
+                // A kid that is no page — a missing object, a font a damaged tree names — is not one a reference must avoid.
+                if (list[i].Id.Number > 0 && !document.Pages[(PdfPageIndex)i].IsStandIn)
+                {
+                    _ = built.All.Add(list[i].Id);
+                }
+            }
+
+            for (var i = 0; i < list.NodeCount; i++)
+            {
+                _ = built.Structural.Add(list.NodeAt(i).Id);
+            }
+
+            if (document.Trailer.GetRaw(PdfName.Root) is PdfReference root)
+            {
+                _ = built.Structural.Add(root.Id);
+            }
+
+            // Kept only while a later part of the document is still to copy.
+            if (next[p] >= 0)
+            {
+                sets.Add(origin, built);
+            }
+        }
+        else if (next[p] < 0)
+        {
+            _ = sets.Remove(origin);
+        }
+
+        return built;
+    }
+
     /// <summary>Gives, for each part, the next part of its document, counted from 0; negative for the last.</summary>
     private static int[] Next(CatalogLayout[] layout)
     {
@@ -612,6 +665,7 @@ internal static class PageAssemblyWriter
 
         // The pages of each document given as several parts, the parts' copies of them, while a part of it is still to copy.
         var shared = new Dictionary<int, Dictionary<PdfObjectId, PdfObjectId>>(SeededComparer.Instance);
+        var sets = new Dictionary<int, (HashSet<PdfObjectId> All, HashSet<PdfObjectId> Structural)>(SeededComparer.Instance);
         var next = Next(built.Layout);
 
         try
@@ -630,27 +684,7 @@ internal static class PageAssemblyWriter
                     sources[p] = sources[p] with { Document = document, Catalog = document.Catalog ?? new PdfDictionary(0) };
                     var list = document.Pages.Listed();
                     var map = new Dictionary<PdfObjectId, PdfObjectId>();
-                    var all = new HashSet<PdfObjectId>();
-                    var structural = new HashSet<PdfObjectId>();
-
-                    for (var i = 0; i < list.Count; i++)
-                    {
-                        // A kid that is no page — a missing object, a font a damaged tree names — is not one a reference must avoid.
-                        if (list[i].Id.Number > 0 && !document.Pages[(PdfPageIndex)i].IsStandIn)
-                        {
-                            _ = all.Add(list[i].Id);
-                        }
-                    }
-
-                    for (var i = 0; i < list.NodeCount; i++)
-                    {
-                        _ = structural.Add(list.NodeAt(i).Id);
-                    }
-
-                    if (document.Trailer.GetRaw(PdfName.Root) is PdfReference root)
-                    {
-                        _ = structural.Add(root.Id);
-                    }
+                    var (all, structural) = Sets(built.Layout, next, p, document, list, sets);
 
                     for (var i = 0; i < pages.Length; i++)
                     {

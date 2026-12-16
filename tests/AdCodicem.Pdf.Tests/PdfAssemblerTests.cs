@@ -1007,6 +1007,52 @@ public class PdfAssemblerTests
         streams.Add(stream);
         return stream;
     }
+    [Fact]
+    public void A_document_given_a_part_a_page_costs_each_part_its_own_page()
+    {
+        // The pages and nodes the copy keeps clear of are a document's, built once for all its parts (#977): a part costs
+        // its page, so twice the parts of twice the pages cost about twice, not four times.
+        var smaller = WrittenAPageAPart(150);
+        var larger = WrittenAPageAPart(600);
+
+        ((double)larger / smaller).Should().BeLessThan(6, "four times the parts of four times the pages cost about four times what they did, not sixteen");
+    }
+
+    [Fact]
+    public void A_form_document_given_a_part_a_page_has_its_annotations_read_once()
+    {
+        // Where the document's annotations lie is read at its first part and shared (#976): a part reads its own pages.
+        var smaller = WrittenAPageAPart(150, form: true);
+        var larger = WrittenAPageAPart(600, form: true);
+
+        ((double)larger / smaller).Should().BeLessThan(6, "four times the parts of four times the pages cost about four times what they did, not sixteen");
+    }
+
+    /// <summary>A document of <paramref name="count"/> pages, each with an annotation, whose form's one field lies on the first.</summary>
+    private static byte[] FormBytes(int count)
+    {
+        var builder = new TestPdfBuilder();
+        var kids = new StringBuilder();
+        var widget = 3 + (2 * count);
+
+        for (var i = 0; i < count; i++)
+        {
+            kids.Append(3 + (2 * i)).Append(" 0 R ");
+        }
+
+        builder.WithObject(1, $"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [{widget} 0 R] >> >>");
+        builder.WithObject(2, $"<< /Type /Pages /Kids [{kids}] /Count {count} /MediaBox [0 0 10 10] >>");
+
+        for (var i = 0; i < count; i++)
+        {
+            var annotations = i == 0 ? $"{widget} 0 R {4 + (2 * i)} 0 R" : $"{4 + (2 * i)} 0 R";
+            builder.WithObject(3 + (2 * i), $"<< /Type /Page /Parent 2 0 R /Annots [{annotations}] >>");
+            builder.WithObject(4 + (2 * i), "<< /Type /Annot /Subtype /Square /Rect [0 0 1 1] >>");
+        }
+
+        builder.WithObject(widget, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (F) /Rect [0 0 1 1] /P 3 0 R >>");
+        return builder.BuildClassic(rootNumber: 1);
+    }
 
     /// <summary>A document of <paramref name="count"/> pages, each with a content stream naming it.</summary>
     private static byte[] Bytes(int count, char mark)
@@ -1029,6 +1075,23 @@ public class PdfAssemblerTests
         }
 
         return builder.BuildClassic(rootNumber: 1);
+    }
+
+    /// <summary>What writing a held document of <paramref name="count"/> pages, given a part a page, allocates.</summary>
+    private static long WrittenAPageAPart(int count, bool form = false)
+    {
+        using var document = new PdfReader().Open(form ? FormBytes(count) : Bytes(count, 'p'));
+        var parts = new PdfAssemblyPart[count];
+
+        for (var i = 0; i < count; i++)
+        {
+            parts[i] = PdfAssemblyPart.FromDocument(document, new PdfAssemblyPartOptions { Pages = [PdfPageRange.Of((PdfPageIndex)i)] });
+        }
+
+        var assembler = new PdfAssembler();
+        var plan = assembler.Analyze(parts);
+        _ = assembler.Write(plan, Stream.Null);
+        return Allocations.Least(() => assembler.Write(plan, Stream.Null), out _);
     }
 
     /// <summary>

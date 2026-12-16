@@ -7,6 +7,22 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-16 — M06 debts #977 and #976: a document given as several parts, read once ([#977], [#976])
+
+- **Found** (#977 while paying #944, #976 in #975's review). A document given as P parts still paid P times over its N
+  pages: the copy built the set of its pages and page tree nodes per part, the form merge read its field tree's
+  exclusions and every page's annotations per part, and later parts reported the field removed or the open action
+  left out that another part of the same document kept.
+- **Done.** `PageAssemblyWriter.Sets` builds the page and node sets once per document, at its first part, and lets them
+  go at its last. `AcroFormMerge` shares per document what is no field (`FormFieldTree.Excluded`), the pages' indexes
+  and where the annotations lie (`Placements`, each `/Annots` array read once); each part still walks its own field
+  tree, the kept marks being its own. A field no part of the document keeps is reported removed once, at its first part;
+  a non-dictionary `/AcroForm` and the open action left out are reported once too. Repairs of the tree stay per part.
+- **The shared outline.** An item goes to the part holding the first copy of its page, whatever that part's `Outline`
+  option, the walk running regardless; the guide says to order the parts so the wanted one copies the page first.
+- **Measured.** Six hundred one-page parts of a 600-page document allocate 4.3 MB where 150 allocate 1.08 MB (8.1 MB
+  and 120 MB before); with a form on every page, the ratio stays under the test's six. Tests hold both ratios.
+
 ## 2026-12-16 — M06 debt #815: the tables a rebuild's scan found, read again ([#815])
 
 - **Found** (#815, in #814's review). Where the chain gave no index, the rebuild read again only the cross-reference
@@ -5705,6 +5721,7 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#939]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/939
 [#944]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/944
 [#977]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/977
+[#976]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/976
 [#951]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/951
 [#885]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/885
 [#929]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/929

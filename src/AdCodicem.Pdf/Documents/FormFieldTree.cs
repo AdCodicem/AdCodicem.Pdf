@@ -81,13 +81,19 @@ internal sealed class FormFieldTree
     /// </summary>
     /// <param name="document">The document.</param>
     /// <param name="pages">Filled with each page of the document, by its object, and its index.</param>
-    public static FormFieldTree? Of(PdfDocument document, Dictionary<PdfObjectId, int>? pages = null)
-    {
-        if (document.Catalog?.GetRaw(AcroForm) is not { } raw || raw.AsDictionary() is not { } form)
-        {
-            return null;
-        }
+    public static FormFieldTree? Of(PdfDocument document, Dictionary<PdfObjectId, int>? pages = null) =>
+        document.Catalog?.GetRaw(AcroForm)?.AsDictionary() is { } form
+            ? Read(document, form, Excluded(document, pages), document.Reader)
+            : null;
 
+    /// <summary>
+    /// Gives the objects of <paramref name="document"/> that are no field: its pages, its page tree's nodes, its catalog and
+    /// its form, each by the object it is.
+    /// </summary>
+    /// <param name="document">The document.</param>
+    /// <param name="pages">Filled with each page of the document, by its object, and its index.</param>
+    public static HashSet<PdfObjectId> Excluded(PdfDocument document, Dictionary<PdfObjectId, int>? pages = null)
+    {
         var list = document.Pages.Listed();
         var excluded = new HashSet<PdfObjectId>();
 
@@ -111,12 +117,12 @@ internal sealed class FormFieldTree
             _ = excluded.Add(root.Target());
         }
 
-        if (raw is PdfReference formReference)
+        if (document.Catalog?.GetRaw(AcroForm) is PdfReference formReference)
         {
             _ = excluded.Add(formReference.Target());
         }
 
-        return Read(document, form, excluded, document.Reader);
+        return excluded;
     }
 
     /// <summary>
