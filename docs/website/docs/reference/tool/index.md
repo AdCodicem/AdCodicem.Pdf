@@ -96,7 +96,7 @@ a `file` with its [`PdfAssemblyPartOptions`](../api/AdCodicem.Pdf.Documents.PdfA
 [`PdfAssemblyOptions`](../api/AdCodicem.Pdf.Documents.PdfAssemblyOptions.md) of the assembly, each member named as the
 property is, in camel case, and an enumeration's member by its name in camel case. A member left out keeps the library's
 default; `null` for `pageMode`, `pageLayout` or `viewerPreferences` keeps the first part's. A part's `pages` are written as
-after `IN:`; a relative `file` is found from the plan's folder. `pageLabels` is `keep`, `continuous`, `perPart`, or the
+after `IN:`; a relative `file` is found from the plan's folder, or from the working directory for a plan piped in. `pageLabels` is `keep`, `continuous`, `perPart`, or the
 ranges of an explicit plan, in the shape `adpdf info --json` gives a document's; a page mode, a layout and the viewer
 preferences' names are written as PDF writes them; `printPageRange` holds `[first, last]` pairs counted from 1. The reader
 and save options are the tool's, as without a plan, `allowInvalidatingSignatures` aside. A plan is UTF-8, a byte order
@@ -117,7 +117,7 @@ mark ignored; it may be piped in, as `--plan <(jq …)`.
 
 A member the schema does not name, a member given twice, or a value it does not allow is refused with exit code 2, the
 message naming the member, as `parts[1].outline`, and so are a string escaping a lone surrogate, which is no text, and
-explicit `pageLabels` with a range past the last page merged; a plan that cannot be read, or longer than 1 MB, ends with
+explicit `pageLabels` with a range past the last page merged, and a part's `pages` past its end, naming its file; a plan that cannot be read, or longer than 1 MB, ends with
 exit code 3.
 
 ### Attachment actions

@@ -151,11 +151,11 @@ public class ToolMergeTests
     }
 
     [Theory]
-    [InlineData("Missing argument: IN, one or more.")]
-    [InlineData("Invalid pages '9': page 9 is past the last page, 5.", ":9")]
-    [InlineData("Invalid pages '1,1': page 1 is named twice.", ":1,1")]
-    [InlineData("Invalid pages '1--2'", ":1--2")]
-    public void Merge_refuses_a_command_line_that_names_no_part_or_pages_a_part_lacks(string message, params string[] suffix)
+    [InlineData("Missing argument: IN, one or more.", false)]
+    [InlineData("Invalid pages '9': page 9 is past the last page, 5.", true, ":9")]
+    [InlineData("Invalid pages '1,1': page 1 is named twice.", true, ":1,1")]
+    [InlineData("Invalid pages '1--2'", false, ":1--2")]
+    public void Merge_refuses_a_command_line_that_names_no_part_or_pages_a_part_lacks(string message, bool namesThePart, params string[] suffix)
     {
         using var directory = new TempDirectory();
         var (five, _, output) = Files(directory);
@@ -164,7 +164,7 @@ public class ToolMergeTests
         var run = ToolRun.Of(["merge", "-o", output, .. parts]);
 
         run.ExitCode.Should().Be(ToolExitCode.Usage);
-        run.Error.Should().StartWith($"adpdf: {message}");
+        run.Error.Should().StartWith($"adpdf: {(namesThePart ? five + ": " : "")}{message}");
         File.Exists(output).Should().BeFalse();
     }
 
@@ -175,9 +175,12 @@ public class ToolMergeTests
         var (five, _, _) = Files(directory);
 
         var run = ToolRun.Of("merge", five);
+        var empty = ToolRun.Of("merge", "-o", "", five);
 
         run.ExitCode.Should().Be(ToolExitCode.Usage);
         run.Error.Should().StartWith("adpdf: Missing option: -o OUT.");
+        empty.ExitCode.Should().Be(ToolExitCode.Usage, empty.Error);
+        empty.Error.Should().StartWith("adpdf: Empty option: -o OUT names nothing.");
     }
 
     [Fact]

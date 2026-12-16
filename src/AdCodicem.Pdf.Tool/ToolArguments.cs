@@ -105,9 +105,15 @@ internal sealed class ToolArguments
     };
 
     /// <summary>The value of <paramref name="option"/>, which the verb requires.</summary>
-    /// <exception cref="ToolUsageException">The option was not given.</exception>
-    public string Required(ToolOption option) =>
-        Value(option.Name) ?? throw new ToolUsageException($"Missing option: {option.Alias ?? option.Name} {option.ValueName}.");
+    /// <exception cref="ToolUsageException">The option was not given, or was given empty.</exception>
+    public string Required(ToolOption option) => Value(option.Name) switch
+    {
+        null => throw new ToolUsageException($"Missing option: {option.Alias ?? option.Name} {option.ValueName}."),
+
+        // An empty path names no file, and every path call refuses it: refused here as the caller's, not as a failure.
+        "" => throw new ToolUsageException($"Empty option: {option.Alias ?? option.Name} {option.ValueName} names nothing."),
+        var value => value,
+    };
 
     /// <summary>Whether the option named <paramref name="name"/> was given.</summary>
     public bool Has(string name) => _options.ContainsKey(name);

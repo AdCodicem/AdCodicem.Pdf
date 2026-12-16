@@ -71,7 +71,7 @@ internal sealed class MergeCommand(IDocumentOpener opener, Func<PdfAssemblyOptio
         if (plan?.Options.PageLabels is { Kind: PdfPageLabelPlanKind.Explicit, Labels.Ranges: [.., var last] } && (int)last.StartIndex >= analyzed.PageCount)
         {
             throw new ToolUsageException(
-                $"{plan.Path}: pageLabels gives a range at startIndex {(int)last.StartIndex}, past the last page merged, {analyzed.PageCount - 1}.");
+                $"{plan.Path}: pageLabels gives a range at startIndex {(int)last.StartIndex}, past the {analyzed.PageCount} pages merged.");
         }
         var file = new OutputFile(output, beside: true);
         PdfOperationReport report;
@@ -157,7 +157,17 @@ internal sealed class MergeCommand(IDocumentOpener opener, Func<PdfAssemblyOptio
             throw new ToolInputException($"{path}: the document has no page to take.");
         }
 
-        var named = pages.Resolve(count, refuseRepeats: true);
+        IReadOnlyList<int> named;
+
+        try
+        {
+            named = pages.Resolve(count, refuseRepeats: true);
+        }
+        catch (ToolUsageException exception)
+        {
+            throw new ToolUsageException($"{path}: {exception.Message}");
+        }
+
         var ranges = new List<PdfPageRange>();
         var first = named[0];
         var last = first;

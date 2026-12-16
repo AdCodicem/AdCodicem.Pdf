@@ -265,7 +265,7 @@ public class ToolMergePlanTests
         var refused = ToolRun.Of("merge", "-o", output, "--plan", past, five, two);
 
         refused.ExitCode.Should().Be(ToolExitCode.Usage, refused.Error);
-        refused.Error.Should().StartWith($"adpdf: {past}: pageLabels gives a range at startIndex 7, past the last page merged, 6.\n");
+        refused.Error.Should().StartWith($"adpdf: {past}: pageLabels gives a range at startIndex 7, past the 7 pages merged.\n");
         File.Exists(output).Should().BeFalse();
         Directory.GetFiles(directory.Path).Should().HaveCount(3);
 
@@ -295,6 +295,32 @@ public class ToolMergePlanTests
         var utf16 = ToolRun.Of("merge", "-o", output, "--plan", plan, five);
         utf16.ExitCode.Should().Be(ToolExitCode.Usage, utf16.Error);
         utf16.Error.Should().StartWith($"adpdf: {plan}: the plan is not JSON");
+    }
+
+    [Fact]
+    public void A_part_whose_pages_the_plan_names_past_its_end_is_refused_naming_its_file()
+    {
+        using var directory = new TempDirectory();
+        var (_, two, output) = Files(directory);
+        var plan = WritePlan(directory, """{ "parts": [{ "file": "two.pdf", "pages": "3" }] }""");
+
+        var run = ToolRun.Of("merge", "-o", output, "--plan", plan);
+
+        run.ExitCode.Should().Be(ToolExitCode.Usage, run.Error);
+        run.Error.Should().StartWith($"adpdf: {two}: Invalid pages '3': page 3 is past the last page, 2.");
+    }
+
+    [Fact]
+    public void A_plan_piped_in_finds_its_parts_from_the_working_directory_and_one_read_from_a_file_from_its_folder()
+    {
+        using var directory = new TempDirectory();
+        var plan = WritePlan(directory, """{ "parts": [{ "file": "a.pdf" }, { "file": "case/b.pdf" }] }""");
+
+        var piped = MergePlan.Read(new ForwardOnlyStream(File.ReadAllBytes(plan)), "/dev/fd/63");
+        var filed = MergePlan.Read(plan);
+
+        piped.Parts!.Select(part => part.Path).Should().Equal("a.pdf", "case/b.pdf");
+        filed.Parts!.Select(part => part.Path).Should().Equal(Path.Combine(directory.Path, "a.pdf"), Path.Combine(directory.Path, "case/b.pdf"));
     }
 
     [Fact]

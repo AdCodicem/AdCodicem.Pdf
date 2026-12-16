@@ -44,25 +44,49 @@ internal sealed class MergePlan
     /// <summary>Whether the plan merges a certified part although its certification is voided.</summary>
     public bool AllowInvalidatingSignatures { get; }
 
-    /// <summary>
-    /// Reads the plan at <paramref name="path"/>; a part's file is found from the plan's folder when the plan names it by a
-    /// relative path.
-    /// </summary>
+    /// <summary>Reads the plan at <paramref name="path"/>, as <see cref="Read(Stream, string)"/> does.</summary>
     /// <exception cref="ToolInputException">The plan cannot be read: missing, unreadable, or past <see cref="MaxLength"/>.</exception>
     /// <exception cref="ToolUsageException">The plan is not JSON, holds a string that is no text, or does not follow its schema.</exception>
     public static MergePlan Read(string path)
     {
-        ReadOnlyMemory<byte> bytes;
+        FileStream file;
 
         try
         {
-            using var file = File.OpenRead(path);
-            bytes = ReadAll(file, path);
+            file = File.OpenRead(path);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
         {
             throw new ToolInputException($"{path}: {exception.Message}", exception);
         }
+
+        using (file)
+        {
+            return Read(file, path);
+        }
+    }
+
+    /// <summary>
+    /// Reads the plan <paramref name="file"/> holds, opened from <paramref name="path"/>. A part the plan names by a relative
+    /// path is found from the plan's folder; a plan piped in — <c>--plan &lt;(jq …)</c> — has none, and its parts are found
+    /// from the working directory, as the command line's are.
+    /// </summary>
+    /// <exception cref="ToolInputException">The plan cannot be read: unreadable, or past <see cref="MaxLength"/>.</exception>
+    /// <exception cref="ToolUsageException">The plan is not JSON, holds a string that is no text, or does not follow its schema.</exception>
+    internal static MergePlan Read(Stream file, string path)
+    {
+        ReadOnlyMemory<byte> bytes;
+
+        try
+        {
+            bytes = ReadAll(file, path);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            throw new ToolInputException($"{path}: {exception.Message}", exception);
+        }
+
+        var folder = file.CanSeek ? System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path)) : null;
 
         // A plan is UTF-8; an editor may write a byte order mark before it, which RFC 8259 lets a reader ignore.
         if (bytes.Span.StartsWith("\uFEFF"u8))
@@ -75,7 +99,6 @@ internal sealed class MergePlan
         try
         {
             json = JsonDocument.Parse(bytes, Reading);
-            var folder = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path)) ?? ".";
             return Of(path, new Reader(path), json.RootElement, folder);
         }
         catch (JsonException exception)
@@ -140,7 +163,7 @@ internal sealed class MergePlan
         }
     }
 
-    private static MergePlan Of(string path, Reader reader, JsonElement root, string folder)
+    private static MergePlan Of(string path, Reader reader, JsonElement root, string? folder)
     {
         reader.Expect(root, JsonValueKind.Object, "the plan");
         IReadOnlyList<MergePlanPart>? parts = null;
@@ -198,7 +221,7 @@ internal sealed class MergePlan
         return new MergePlan(path, parts, options, allow);
     }
 
-    private static List<MergePlanPart> ReadParts(Reader reader, JsonElement value, string folder)
+    private static List<MergePlanPart> ReadParts(Reader reader, JsonElement value, string? folder)
     {
         reader.Expect(value, JsonValueKind.Array, "parts");
 
@@ -219,7 +242,7 @@ internal sealed class MergePlan
         return parts;
     }
 
-    private static MergePlanPart Part(Reader reader, JsonElement element, string where, string folder)
+    private static MergePlanPart Part(Reader reader, JsonElement element, string where, string? folder)
     {
         reader.Expect(element, JsonValueKind.Object, where);
         string? file = null;
@@ -274,7 +297,7 @@ internal sealed class MergePlan
             throw reader.Invalid(where, "names no file: give its file.");
         }
 
-        return new MergePlanPart(System.IO.Path.Combine(folder, file), pages, options);
+        return new MergePlanPart(folder is null ? file : System.IO.Path.Combine(folder, file), pages, options);
     }
 
     private static PdfPageLabelPlan Labels(Reader reader, JsonElement value)
