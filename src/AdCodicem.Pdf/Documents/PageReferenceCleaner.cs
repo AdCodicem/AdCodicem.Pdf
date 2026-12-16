@@ -311,7 +311,7 @@ internal sealed class PageReferenceCleaner
                 continue;
             }
 
-            // An array of its own is edited where its chain of references ends, one written in the page in the page.
+            // An array of its own is edited where its chain of references ends; one written in the page, in the page.
             Place place;
 
             if (annotsRaw is PdfReference arrayReference)
@@ -366,14 +366,14 @@ internal sealed class PageReferenceCleaner
     {
         if (item is not PdfReference reference)
         {
-            return IsLink(item);
+            return PointsAtRemoved(item);
         }
 
         var end = ends.Of(reference);
 
         if (!judged.TryGetValue(end, out var lost))
         {
-            lost = IsLink(item);
+            lost = PointsAtRemoved(item);
             judged.Add(end, lost);
         }
 
@@ -381,7 +381,7 @@ internal sealed class PageReferenceCleaner
     }
 
     /// <summary>Determines whether <paramref name="value"/> is a link to a page removed.</summary>
-    private bool IsLink(PdfObject value) =>
+    private bool PointsAtRemoved(PdfObject value) =>
         value.AsDictionary() is { } annotation && annotation.GetName(PdfName.Subtype) == Link &&
         (Target(annotation.GetRaw(Dest)) ?? ActionTarget(annotation.GetRaw(A))) is not null;
 
@@ -525,7 +525,7 @@ internal sealed class PageReferenceCleaner
         // An array the pages removed share is read once, and an annotation they name once, however many name it (#936).
         var ends = new ChainEnds();
         var arrays = new HashSet<PdfObjectId>();
-        var seen = new HashSet<int>(SeededComparer.Instance);
+        var seen = new HashSet<PdfObjectId>();
 
         foreach (var (number, _) in _removed)
         {
@@ -537,8 +537,8 @@ internal sealed class PageReferenceCleaner
 
             for (var at = 0; at < annots.Count; at++)
             {
-                if (annots[at] is PdfReference reference && seen.Add(reference.Id.Number) && reference.Resolve() is PdfDictionary annotation &&
-                    annotation.GetName(PdfName.Subtype) == Widget)
+                if (annots[at] is PdfReference reference && seen.Add(reference.Id) &&
+                    reference.Resolve() is PdfDictionary annotation && annotation.GetName(PdfName.Subtype) == Widget)
                 {
                     gone.Add(reference.Id.Number);
                 }

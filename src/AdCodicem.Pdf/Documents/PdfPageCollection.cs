@@ -191,17 +191,24 @@ public sealed class PdfPageCollection : IPdfPageCollection
         }
 
         Settle();
-        new PageReferenceCleaner(_document, list, removed).Clean();
 
-        // The page objects go too: an update would otherwise leave pages no tree lists, which a validation reports. A
-        // reference left to one, which no owner the cleaner knows holds, reads as null.
-        foreach (var page in pages)
+        try
         {
-            _document.RemoveObject(page);
+            new PageReferenceCleaner(_document, list, removed).Clean();
         }
+        finally
+        {
+            // The page objects go too: an update would otherwise leave pages no tree lists, which a validation reports. A
+            // reference left to one, which no owner the cleaner knows holds or a guard the caller asked to throw stopped it
+            // before, reads as null; the labels follow the pages, and the numbers taken for them are not left unused.
+            foreach (var page in pages)
+            {
+                _document.RemoveObject(page);
+            }
 
-        Write(labelWrite);
-        Moved();
+            Write(labelWrite);
+            Moved();
+        }
     }
 
     /// <inheritdoc/>
@@ -442,7 +449,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
             return list;
         }
 
-        list = new PageList(_document.ObjectCount);
+        list = new PageList(_document.ObjectCount, reader.CacheCapacity);
         var cuts = reader.WalkCuts;
         var walk = PageTreeWalk.Run(_document, list);
 

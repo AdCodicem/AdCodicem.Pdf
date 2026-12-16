@@ -82,9 +82,12 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// the document cannot change. Nothing has changed then.
     /// </exception>
     /// <exception cref="Diagnostics.PdfLimitExceededException">
-    /// The labels written back need an object of their own, and <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/> cut
-    /// the scan for the object numbers the file names, whatever <see cref="PdfReaderOptions.ThrowOnLimit"/> says, as
-    /// <see cref="IPdfDocument.AddObject"/> refuses. Nothing has changed then.
+    /// A guard was reached and the document was opened with <see cref="PdfReaderOptions.ThrowOnLimit"/>, or the labels written
+    /// back need an object of their own and <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/> cut the scan for the
+    /// object numbers the file names, whatever <see cref="PdfReaderOptions.ThrowOnLimit"/> says, as
+    /// <see cref="IPdfDocument.AddObject"/> refuses. Nothing has changed then, unless the guard was reached while the owners of
+    /// references to the pages drop them: the pages are removed then, their labels written back, and a reference left to one
+    /// reads as null.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     void RemoveAt(params ReadOnlySpan<PdfPageIndex> indexes);
@@ -102,7 +105,8 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// (<see cref="RemoveAt"/>), or the document cannot change. Nothing has changed then.
     /// </exception>
     /// <exception cref="Diagnostics.PdfLimitExceededException">
-    /// The scan for the object numbers the file names was cut, as <see cref="RemoveAt"/> says. Nothing has changed then.
+    /// A guard was reached and the document was opened with <see cref="PdfReaderOptions.ThrowOnLimit"/>, or the scan for the
+    /// object numbers the file names was cut, as <see cref="RemoveAt"/> says. Nothing has changed then.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     [SuppressMessage("Naming", "CA1716:Identifiers should not match keywords", Justification = "from and to say which page goes where, as the page collection has named them since M06; a Visual Basic caller passes them by position.")]
@@ -121,7 +125,8 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// then.
     /// </exception>
     /// <exception cref="Diagnostics.PdfLimitExceededException">
-    /// The scan for the object numbers the file names was cut, as <see cref="RemoveAt"/> says. Nothing has changed then.
+    /// A guard was reached and the document was opened with <see cref="PdfReaderOptions.ThrowOnLimit"/>, or the scan for the
+    /// object numbers the file names was cut, as <see cref="RemoveAt"/> says. Nothing has changed then.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     void InsertBlank(PdfPageIndex index, PdfRectangle size);
@@ -134,7 +139,8 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// then.
     /// </exception>
     /// <exception cref="Diagnostics.PdfLimitExceededException">
-    /// The scan for the object numbers the file names was cut, as <see cref="RemoveAt"/> says. Nothing has changed then.
+    /// A guard was reached and the document was opened with <see cref="PdfReaderOptions.ThrowOnLimit"/>, or the scan for the
+    /// object numbers the file names was cut, as <see cref="RemoveAt"/> says. Nothing has changed then.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     void AddBlank(PdfRectangle size);

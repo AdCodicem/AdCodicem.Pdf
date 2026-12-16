@@ -21,14 +21,19 @@ namespace AdCodicem.Pdf.Documents;
 /// is held whole.
 /// </para>
 /// <para>
-/// For each of the four keys, the list keeps the value the node a page last took it from gave, one value a key whatever the
-/// nodes (#937): pages made one after another below one node — in the list's order, as every operation over the pages makes
-/// them — read the node once, where reading it for each page would read a node the reader's cache let go of again every few
-/// thousand pages, whose <c>/Kids</c> may hold all of them, a time that grows with the square of the pages. Pages made in
-/// another order read a node again where the one before took the key from another node, which the reader's cache serves
-/// unless thousands of other objects were read since: a node of the largest size read again once every so many objects at
-/// most. Keeping every node's values instead would keep, for a tree of many nodes each giving large values written in it,
-/// a part of the file that grows with it.
+/// For each of the four keys, the list keeps the values the nodes above the page made last gave, root first (#937):
+/// pages made one after another — in the list's order, as every operation over the pages makes them — read each node
+/// that gives a key once, however the pages below it and below the nodes it lists take turns, where reading it for each
+/// page would read a node the reader's cache let go of again every few thousand pages, whose <c>/Kids</c> may hold all
+/// of them, a time that grows with the square of the pages. The walk enters a node after the pages before it and before
+/// the nodes below it: what a node gave is let go of once a page takes the key from a node entered before it, or from
+/// one entered after it that is not below it, which pages made in order never ask for again. A key keeps no more values
+/// than a quarter of the objects the reader's cache holds, the four keys no more than the cache, each a part of a node:
+/// past them the values nearest the root are let go of, half at a time, their nodes read again once at most for every
+/// quarter of the cache's nodes that give the key on a path below them. Pages made in another order read a node again
+/// where an earlier page let it go, which the reader's cache serves unless thousands of other objects were read since.
+/// Keeping every node's values instead would keep, for a tree of many nodes each giving large values written in it, a
+/// part of the file that grows with it.
 /// </para>
 /// <para>
 /// The slots a page or a node listed again adds are bounded by the number of objects the index holds: an internal bound,
@@ -51,6 +56,12 @@ internal sealed class PageList
     /// <summary>The bit that says a node gives <c>/Resources</c>.</summary>
     public const int GivesResources = 8;
 
+    /// <summary>
+    /// The fewest values the nodes gave that the list keeps for a key, whatever the reader's cache: what the paths of real
+    /// trees, a few nodes deep, hold.
+    /// </summary>
+    private const int MinimumGivenRoom = 16;
+
     private readonly List<Slot> _slots = [];
     private readonly List<Node> _nodes = [];
     private readonly List<PdfDictionary> _held = [];
@@ -60,13 +71,23 @@ internal sealed class PageList
     private long _repeated;
 
     /// <summary>
-    /// For each of the four inheritable keys, by <see cref="InheritableKey"/>, the node a page last took it from and the value
-    /// it gave (#937).
+    /// For each of the four inheritable keys, by <see cref="InheritableKey"/>, the nodes that gave it above the page made last
+    /// and the value each gave, root first: in the order the walk entered them (#937).
     /// </summary>
-    private readonly (int Node, PdfObject? Value)[] _given = [(-1, null), (-1, null), (-1, null), (-1, null)];
+    private readonly List<(int Node, PdfObject? Value)>[] _given = [[], [], [], []];
 
-    /// <summary>Initializes an empty list whose slots listed again are bounded by <paramref name="objects"/>.</summary>
-    public PageList(int objects) => _repeatRoom = Math.Max(objects, 1);
+    /// <summary>How many values <see cref="_given"/> keeps for a key: a quarter of the objects the reader's cache holds.</summary>
+    private readonly int _givenRoom;
+
+    /// <summary>
+    /// Initializes an empty list whose slots listed again are bounded by <paramref name="objects"/>, and whose values the nodes
+    /// gave by <paramref name="cached"/>, the objects the reader's cache holds.
+    /// </summary>
+    public PageList(int objects, int cached)
+    {
+        _repeatRoom = Math.Max(objects, 1);
+        _givenRoom = Math.Max(cached / 4, MinimumGivenRoom);
+    }
 
     /// <summary>Gets how many slots the list holds.</summary>
     public int Count => _slots.Count;
@@ -135,17 +156,40 @@ internal sealed class PageList
 
     /// <summary>
     /// Gives the value of inheritable key <paramref name="key"/> (<see cref="InheritableKey"/>) that node
-    /// <paramref name="node"/> gave the page made last that took that key from a node, when it was that node.
+    /// <paramref name="node"/> gave, when the list keeps it, and lets go of what the nodes listed after it gave.
     /// </summary>
     public bool TryRecall(InheritableKey key, int node, out PdfObject? value)
     {
-        var (given, held) = _given[(int)key];
-        value = held;
-        return given == node;
+        var given = _given[(int)key];
+        var kept = Below(given, node);
+
+        if (kept > 0 && given[kept - 1].Node == node)
+        {
+            value = given[kept - 1].Value;
+            return true;
+        }
+
+        value = null;
+        return false;
     }
 
-    /// <summary>Records that node <paramref name="node"/> gives <paramref name="value"/> for <paramref name="key"/>.</summary>
-    public void Recall(InheritableKey key, int node, PdfObject? value) => _given[(int)key] = (node, value);
+    /// <summary>
+    /// Records that node <paramref name="node"/> gives <paramref name="value"/> for <paramref name="key"/>, letting go of what
+    /// the nodes listed after the node above it that gives the key gave: none lies above the pages below it.
+    /// </summary>
+    public void Recall(InheritableKey key, int node, PdfObject? value)
+    {
+        var given = _given[(int)key];
+        var parent = _nodes[node].Parent;
+        Below(given, parent < 0 ? -1 : Giver(_nodes[parent], key));
+
+        if (given.Count >= _givenRoom)
+        {
+            given.RemoveRange(0, given.Count / 2);
+        }
+
+        given.Add((node, value));
+    }
 
     /// <summary>Marks the tree as one no edit changes in place: the walk that listed it did not read it whole.</summary>
     public void MarkIrregular() => Regular = false;
@@ -230,6 +274,33 @@ internal sealed class PageList
 
         return true;
     }
+
+    /// <summary>
+    /// Lets go of what the nodes listed after node <paramref name="node"/> gave: their pages lie before the page asked for, so
+    /// that pages made in order ask for none of them again.
+    /// </summary>
+    /// <returns>How many values are kept.</returns>
+    private static int Below(List<(int Node, PdfObject? Value)> given, int node)
+    {
+        var kept = given.Count;
+
+        while (kept > 0 && given[kept - 1].Node > node)
+        {
+            kept--;
+        }
+
+        given.RemoveRange(kept, given.Count - kept);
+        return kept;
+    }
+
+    /// <summary>Gives the node at or above <paramref name="node"/> that gives <paramref name="key"/>, -1 where none does.</summary>
+    private static int Giver(Node node, InheritableKey key) => key switch
+    {
+        InheritableKey.MediaBox => node.MediaBox,
+        InheritableKey.CropBox => node.CropBox,
+        InheritableKey.Rotate => node.Rotate,
+        _ => node.Resources,
+    };
 
     private int Hold(PdfDictionary dictionary)
     {

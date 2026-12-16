@@ -422,6 +422,7 @@ public class PageTests
         using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(source, ownsSource: false, cancellationToken: TestContext.Current.CancellationToken);
         var count = document.Pages.Count;
         var listed = Loads();
+        listed.Should().BePositive("the walk lists the node");
 
         foreach (var page in document.Pages)
         {
@@ -439,13 +440,61 @@ public class PageTests
     }
 
     [Fact]
+    public void Pages_made_in_order_read_each_node_that_gives_once_however_its_pages_and_its_nodes_take_turns()
+    {
+        // Below the root, object 2, which gives the media box and resources, a page that takes them from it, then a node that
+        // gives resources of its own to the page below it, five hundred times over, read through a cache of 64 objects. A
+        // list that kept one value a key would read the root again for every page below it, after the node before: the root,
+        // whose /Kids names every page and node, read again each time the cache let go of it (#937).
+        const int Pairs = 500;
+        var file = new HandWrittenFile();
+        var kids = string.Join(' ', Enumerable.Range(0, Pairs).Select(pair => $"{10 + (3 * pair)} 0 R {11 + (3 * pair)} 0 R"));
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, $"<< /Type /Pages /Kids [{kids}] /Count {2 * Pairs} /MediaBox [0 0 300 400] /Resources << /ProcSet [/PDF] >> >>"),
+        };
+
+        for (var pair = 0; pair < Pairs; pair++)
+        {
+            var first = 10 + (3 * pair);
+            rows[first] = file.Object(first, "<< /Type /Page /Parent 2 0 R >>");
+            rows[first + 1] = file.Object(first + 1, $"<< /Type /Pages /Parent 2 0 R /Kids [{first + 2} 0 R] /Count 1 /Resources << /Font << >> >> >>");
+            rows[first + 2] = file.Object(first + 2, $"<< /Type /Page /Parent {first + 1} 0 R >>");
+        }
+
+        file.Table(10 + (3 * Pairs), rows, "/Root 1 0 R");
+        using var source = new OffsetCountingSource(file.Bytes);
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(source, ownsSource: false, cancellationToken: TestContext.Current.CancellationToken);
+        var count = document.Pages.Count;
+        var listed = Loads();
+        listed.Should().BePositive("the walk lists the root");
+
+        for (var index = 0; index < count; index++)
+        {
+            var page = document.Pages[(PdfPageIndex)index];
+            page.MediaBox.Should().Be(new PdfRectangle(0, 0, 300, 400));
+            page.Resources!.ContainsKey(PdfName.Get(index % 2 == 0 ? "ProcSet" : "Font")).Should().BeTrue();
+        }
+
+        Loads().Should().BeLessThanOrEqualTo(listed + 1, "the pages made in order read the root once at most");
+
+        using var output = new MemoryStream();
+        document.Pages.Extract(output, [.. Enumerable.Range(0, count).Select(index => (PdfPageIndex)index)], cancellationToken: TestContext.Current.CancellationToken);
+        Loads().Should().BeLessThanOrEqualTo(listed + 3, "the extraction, which lists the tree's nodes, reads it once to make the pages");
+
+        int Loads() => source.Reads.GetValueOrDefault(rows[2] - 1);
+    }
+
+    [Fact]
     public void What_a_node_gave_through_the_walks_guard_s_cut_is_not_kept_past_the_walk()
     {
-        // The page tree's root, object 21, lies in object stream 11 with objects 22 and 24, and objects 23 and 25 lie in
-        // stream 10, of 17 MB each, which the reader cannot keep together. The pages are listed outside any walk, object 23
-        // read, then the cache of 64 objects lets go of both, for the 70 objects 30 to 99 read after them. Within a walk of one pass, reading 22 to 25 decodes each stream again once, all the guard allows, and the root then reads as
-        // null, the guard's cut: the page made has US Letter's box, which the walk that met the cut refuses. Once the walk
-        // ends, the page has the root's box (#937).
+        // The page tree's root, object 21, lies in object stream 11 with objects 22 and 24, and objects 23 and 25 lie
+        // in stream 10, of 17 MB each, which the reader cannot keep together. The pages are listed outside any walk,
+        // object 23 read, then the cache of 64 objects lets go of both, for the 70 objects 30 to 99 read after them.
+        // Within a walk of one pass, reading 22 to 25 decodes each stream again once, all the guard allows, and the
+        // root then reads as null, the guard's cut: the page made has US Letter's box, which the walk that met the cut
+        // refuses. Once the walk ends, the page has the root's box (#937).
         const int Decoded = 17 * 1024 * 1024;
         var file = new HandWrittenFile(version: "1.5");
         var catalog = file.Object(1, "<< /Type /Catalog /Pages 21 0 R >>");

@@ -793,7 +793,7 @@ public class PageEditTests
         document.Pages.RemoveAt([.. Enumerable.Range(0, Pages / 2).Select(index => (PdfPageIndex)index)]);
 
         var loads = Enumerable.Range(1000, Annotations).Select(number => source.Reads.GetValueOrDefault(rows[number] - 1)).Max();
-        loads.Should().BeLessThanOrEqualTo(3, "each annotation is read once for the widgets, once for the links");
+        loads.Should().BeInRange(1, 3, "each annotation is read once for the widgets, once for the links");
         document.Pages.Count.Should().Be(Pages / 2);
         document.GetObject(3).Should().BeOfType<PdfArray>().Which.Count.Should().Be(Annotations, "no link leads to the page removed");
 
@@ -848,6 +848,32 @@ public class PageEditTests
         ((PdfDictionary)document.GetObject(5)).GetArray(PdfName.Annots)!.Count.Should().Be(0);
         document.GetObject(7).Should().BeOfType<PdfArray>().Which.Should().ContainSingle();
         Report(document).Count(PdfOperationCode.LinkRemoved).Should().Be(2);
+    }
+
+    [Fact]
+    public void A_widget_two_pages_removed_name_goes_once_and_annotations_that_are_no_array_are_passed_by()
+    {
+        // Pages 3 and 4, both removed, each name widget 8 in an array of their own, which a valid file would not; page 5,
+        // removed, and page 6, which stays, have /Annots that are no array.
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [7 0 R 9 0 R] >> >>",
+            "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R 6 0 R] /Count 4 >>",
+            "<< /Type /Page /Parent 2 0 R /Annots [8 0 R] >>",
+            "<< /Type /Page /Parent 2 0 R /Annots [8 0 R] >>",
+            "<< /Type /Page /Parent 2 0 R /Annots (none) >>",
+            "<< /Type /Page /Parent 2 0 R /Annots 10 0 R >>",
+            "<< /T (Gone) /FT /Tx /Kids [8 0 R] >>",
+            "<< /Subtype /Widget /Parent 7 0 R /P 3 0 R >>",
+            "<< /T (Kept) /FT /Tx /Subtype /Widget /P 6 0 R >>",
+            "(none)");
+
+        document.Pages.RemoveAt((PdfPageIndex)0, (PdfPageIndex)1, (PdfPageIndex)2);
+
+        document.Catalog!.GetDictionary(PdfName.Get("AcroForm"))!.GetArray(PdfName.Get("Fields"))!.Count.Should().Be(1);
+        ((PdfDictionary)document.GetObject(6)).GetRaw(PdfName.Annots).Should().BeOfType<PdfReference>();
+        var report = Report(document);
+        report.Count(PdfOperationCode.WidgetRemoved).Should().Be(1);
+        report.Count(PdfOperationCode.FieldRemoved).Should().Be(1);
     }
 
     private static List<long> Marks(PdfDocument document)
