@@ -394,6 +394,114 @@ public class PageTests
         infinite.Should().Throw<ArgumentOutOfRangeException>();
     }
 
+    [Fact]
+    public void Pages_made_in_order_below_one_node_read_what_it_gives_once()
+    {
+        // A thousand pages, each an object of its own that gives nothing, below one node, object 2, whose /Kids names them
+        // all and which gives their media box and resources, read through a cache of 64 objects. Making each page read the
+        // node again each time the cache let go of it, every 64 pages or so: a node that names every page read again in
+        // proportion to the pages, a time that grows with their square. The list keeps what the node gave, so that the pages
+        // made in order, enumerated or extracted, read it once (#937). Counted, not timed, the measure does not depend on the
+        // machine.
+        const int Pages = 1000;
+        var file = new HandWrittenFile();
+        var kids = string.Join(' ', Enumerable.Range(10, Pages).Select(number => $"{number} 0 R"));
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, $"<< /Type /Pages /Kids [{kids}] /Count {Pages} /MediaBox [0 0 300 400] /Resources << /ProcSet [/PDF] >> >>"),
+        };
+
+        for (var page = 0; page < Pages; page++)
+        {
+            rows[10 + page] = file.Object(10 + page, "<< /Type /Page /Parent 2 0 R >>");
+        }
+
+        file.Table(10 + Pages, rows, "/Root 1 0 R");
+        using var source = new OffsetCountingSource(file.Bytes);
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(source, ownsSource: false, cancellationToken: TestContext.Current.CancellationToken);
+        var count = document.Pages.Count;
+        var listed = Loads();
+
+        foreach (var page in document.Pages)
+        {
+            page.MediaBox.Should().Be(new PdfRectangle(0, 0, 300, 400));
+            page.Resources!.ContainsKey(PdfName.Get("ProcSet")).Should().BeTrue();
+        }
+
+        Loads().Should().BeLessThanOrEqualTo(listed + 1, "the enumeration reads the node once at most");
+
+        using var output = new MemoryStream();
+        document.Pages.Extract(output, [.. Enumerable.Range(0, count).Select(index => (PdfPageIndex)index)], cancellationToken: TestContext.Current.CancellationToken);
+        Loads().Should().BeLessThanOrEqualTo(listed + 3, "the extraction, which lists the tree's nodes, reads it once to make the pages");
+
+        int Loads() => source.Reads.GetValueOrDefault(rows[2] - 1);
+    }
+
+    [Fact]
+    public void What_a_node_gave_through_the_walks_guard_s_cut_is_not_kept_past_the_walk()
+    {
+        // The page tree's root, object 21, lies in object stream 11 with objects 22 and 24, and objects 23 and 25 lie in
+        // stream 10, of 17 MB each, which the reader cannot keep together. The pages are listed outside any walk, object 23
+        // read, then the cache of 64 objects lets go of both, for the 70 objects 30 to 99 read after them. Within a walk of one pass, reading 22 to 25 decodes each stream again once, all the guard allows, and the root then reads as
+        // null, the guard's cut: the page made has US Letter's box, which the walk that met the cut refuses. Once the walk
+        // ends, the page has the root's box (#937).
+        const int Decoded = 17 * 1024 * 1024;
+        var file = new HandWrittenFile(version: "1.5");
+        var catalog = file.Object(1, "<< /Type /Catalog /Pages 21 0 R >>");
+        var page = file.Object(3, "<< /Type /Page /Parent 21 0 R >>");
+        var fillers = Enumerable.Range(30, 70).ToDictionary(number => number, number => file.Object(number, "(f)"));
+        var ten = file.PaddedObjectStream(10, [(23, "(x)"), (25, "(x)")], Decoded);
+        var eleven = file.PaddedObjectStream(11, [(21, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>"), (22, "(x)"), (24, "(x)")], Decoded);
+        file.CompressedCrossReferenceStream(
+            12,
+            100,
+            number => number switch
+            {
+                1 => (1, catalog, 0),
+                3 => (1, page, 0),
+                >= 30 => (1, fillers[number], 0),
+                10 => (1, ten, 0),
+                11 => (1, eleven, 0),
+                21 or 22 or 24 => (2, 11, number == 21 ? 0 : number / 2 - 10),
+                23 or 25 => (2, 10, (number - 23) / 2),
+                _ => (0, 0, 0),
+            },
+            "/Root 1 0 R");
+        var options = new PdfReaderOptions { ObjectCacheCapacity = 64, Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } };
+        using var document = new PdfReader(options).Open(file.Bytes, cancellationToken: TestContext.Current.CancellationToken);
+        document.Pages.Count.Should().Be(1);
+        _ = document.GetObject(23);
+
+        foreach (var number in fillers.Keys)
+        {
+            _ = document.GetObject(number);
+        }
+
+        PdfRectangle within;
+        int cuts;
+        document.Reader.BeginWalk("test");
+
+        try
+        {
+            for (var number = 22; number < 26; number++)
+            {
+                document.GetObject(number).Should().BeOfType<PdfString>();
+            }
+
+            cuts = document.Reader.WalkCuts;
+            within = document.Pages[(PdfPageIndex)0].MediaBox;
+        }
+        finally
+        {
+            document.Reader.EndWalk();
+        }
+
+        document.Reader.WalkCuts.Should().BeGreaterThan(cuts, "the guard cut the root's read");
+        within.Should().Be(PdfRectangle.Letter);
+        document.Pages[(PdfPageIndex)0].MediaBox.Should().Be(new PdfRectangle(0, 0, 10, 10));
+    }
+
     private static PdfDocument Open(params string[] bodies)
     {
         var builder = new TestPdfBuilder();

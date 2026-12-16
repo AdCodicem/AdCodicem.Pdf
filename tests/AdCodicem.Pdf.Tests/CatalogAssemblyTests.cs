@@ -286,6 +286,61 @@ public class CatalogAssemblyTests
     }
 
     [Fact]
+    public void A_page_list_read_through_the_walks_guard_s_cut_serves_that_walk_alone()
+    {
+        // Eight pages, objects 20 to 27, lie in turn in object streams 10 and 11 of 17 MB each: a walk of one pass that lists
+        // them reads pages 4 and 6 as null, the guard's cut. Within it, the list is the walk's, read once. Outside any walk,
+        // the pages are listed again, read whole, and the list is kept (#984).
+        using var document = new PdfReader(OnePass).Open(Alternating(), cancellationToken: TestContext.Current.CancellationToken);
+        var reader = document.Reader;
+        object cut;
+        reader.BeginWalk("test");
+
+        try
+        {
+            var before = reader.WalkCuts;
+            cut = document.Pages.Listed();
+            var after = reader.WalkCuts;
+
+            after.Should().BeGreaterThan(before, "the walk cut pages 4 and 6");
+            document.Pages.Listed().Should().BeSameAs(cut);
+            reader.WalkCuts.Should().Be(after, "the walk's list is not walked again within it");
+        }
+        finally
+        {
+            reader.EndWalk();
+        }
+
+        var whole = document.Pages.Listed();
+        whole.Should().NotBeSameAs(cut);
+        document.Pages.Listed().Should().BeSameAs(whole, "a list read whole is kept");
+        document.Pages.Should().HaveCount(8).And.OnlyContain(page => !page.IsStandIn);
+    }
+
+    [Fact]
+    public void An_extraction_after_one_the_walks_guard_refused_lists_the_pages_again()
+    {
+        // The first extraction's walk reads pages 4 and 6 as null, and is refused. The second lists the pages again, which it
+        // reads whole, the reader holding what the first read whole: no page is written blank as "a kid the page tree names
+        // that the file lacks" (#984).
+        using var document = new PdfReader(OnePass).Open(Alternating(), cancellationToken: TestContext.Current.CancellationToken);
+        PdfPageIndex[] all = [.. Enumerable.Range(0, 8).Select(index => (PdfPageIndex)index)];
+
+        FluentActions.Invoking(() => document.Pages.Extract(new MemoryStream(), all, cancellationToken: TestContext.Current.CancellationToken))
+            .Should().Throw<PdfLimitExceededException>().Which.Code.Should().Be(PdfDiagnosticCode.LimitObjectStreamDecodes);
+
+        using var output = new MemoryStream();
+        var result = document.Pages.Extract(output, all, cancellationToken: TestContext.Current.CancellationToken);
+
+        result.Report.Contains(PdfOperationCode.BlankPageWritten).Should().BeFalse();
+        using var extracted = new PdfReader().Open(output.ToArray(), cancellationToken: TestContext.Current.CancellationToken);
+        extracted.Pages.Should().HaveCount(8).And.OnlyContain(page => !page.IsStandIn && page.Dictionary.ContainsKey(PdfName.Type));
+    }
+
+    /// <summary>Eight pages, objects 20 to 27, in turn in object streams 10 and 11 of 17 MB each.</summary>
+    private static byte[] Alternating() => HostileInputTests.AlternatingPages(8, 17 * 1024 * 1024, "<< /Type /Page /Parent 2 0 R >>");
+
+    [Fact]
     public void A_walk_begun_within_another_counts_cuts_from_the_outermost_s_beginning()
     {
         using var document = CutWhenRead();

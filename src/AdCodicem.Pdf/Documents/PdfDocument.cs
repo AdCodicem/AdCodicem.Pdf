@@ -344,6 +344,52 @@ public sealed partial class PdfDocument : IPdfDocument
         return new PdfReference(id, _objectSource);
     }
 
+    /// <summary>
+    /// Numbers <paramref name="count"/> new objects at once, all or none, as <see cref="AddObject"/> numbers one: each is
+    /// recorded as an added object that reads as null until <see cref="SetObject"/> gives it its value. An edit takes them
+    /// before its first change, so that a refusal — no number left, or a scan of the numbers the file names that the walks'
+    /// guard cut — leaves the document as it was (#935).
+    /// </summary>
+    /// <exception cref="InvalidOperationException">No number is left for one of them.</exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/> cut a read of the scan for the numbers the file names.
+    /// </exception>
+    internal PdfObjectId[] NumberObjects(int count)
+    {
+        if (count == 0)
+        {
+            return [];
+        }
+
+        var changes = StartEdit();
+        var named = GetNamedNumbers();
+        var ids = new PdfObjectId[count];
+        var candidate = _nextNumber == 0 ? Math.Max(changes.HighestNumber, named.Highest) + 1L : _nextNumber;
+
+        // Every number found before the first is recorded: a refusal records none.
+        for (var at = 0; at < count; at++)
+        {
+            var number = named.Next(candidate);
+
+            if (number > int.MaxValue)
+            {
+                throw new InvalidOperationException(
+                    "No object number is left above the highest the document names or holds, 2147483647: a new object cannot be numbered.");
+            }
+
+            ids[at] = new PdfObjectId((int)number, 0);
+            candidate = number + 1L;
+        }
+
+        foreach (var id in ids)
+        {
+            _nextNumber = id.Number;
+            Record(changes, new PdfChange(id, PdfChangeKind.Added, PdfNull.Instance));
+        }
+
+        return ids;
+    }
+
     /// <inheritdoc/>
     public void RemoveObject(PdfObjectId id)
     {

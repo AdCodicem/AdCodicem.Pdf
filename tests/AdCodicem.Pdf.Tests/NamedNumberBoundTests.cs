@@ -255,6 +255,34 @@ public sealed class NamedNumberBoundTests
     }
 
     [Fact]
+    public void Numbers_taken_together_skip_the_numbers_the_file_names_as_numbers_taken_one_by_one()
+    {
+        // Numbers 25 and 26 are named past a window of 20: both ways give the same six numbers, past them.
+        using var document = new PdfReader(Limited(20)).Open(Small(extra: "[25 0 R 26 0 R]"));
+        using var alone = new PdfReader(Limited(20)).Open(Small(extra: "[25 0 R 26 0 R]"));
+        var one = Enumerable.Range(0, 6).Select(_ => alone.AddObject(PdfNull.Instance).Id).ToArray();
+
+        document.NumberObjects(6).Should().Equal(one).And.NotContain([new PdfObjectId(25), new PdfObjectId(26)]);
+        document.AddObject(PdfNull.Instance).Id.Should().Be(alone.AddObject(PdfNull.Instance).Id);
+    }
+
+    [Fact]
+    public void Numbers_taken_together_are_refused_whole_by_a_scan_the_guard_cuts()
+    {
+        // As AddObject: objects 24 and 26, which name 150, read as null past the guard, so that none is given (#667), and
+        // nothing is recorded. The next call scans again, and numbers past 150.
+        (int, string)[] members = [.. Enumerable.Range(20, 8).Select(number => (number, number is 24 or 26 ? "[150 0 R]" : "(x)"))];
+        var file = SaveTests.Alternating(members, SaveTests.Catalog(string.Empty), "/Root 1 0 R /Info 2147483647 0 R");
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } };
+        using var document = new PdfReader(options).Open(file);
+
+        FluentActions.Invoking(() => document.NumberObjects(2)).Should().Throw<PdfLimitExceededException>()
+            .Which.Code.Should().Be(PdfDiagnosticCode.LimitObjectStreamDecodes);
+        document.Changes!.IsEmpty.Should().BeTrue("nothing is recorded");
+        document.NumberObjects(2).Should().Equal(new PdfObjectId(151), new PdfObjectId(152));
+    }
+
+    [Fact]
     public void An_update_numbers_its_own_objects_past_a_number_left_out_next_to_the_window()
     {
         using var document = new PdfReader(Limited(20)).Open(Small(extra: "[25 0 R 26 0 R]"));

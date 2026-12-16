@@ -21,6 +21,16 @@ namespace AdCodicem.Pdf.Documents;
 /// is held whole.
 /// </para>
 /// <para>
+/// For each of the four keys, the list keeps the value the node a page last took it from gave, one value a key whatever the
+/// nodes (#937): pages made one after another below one node — in the list's order, as every operation over the pages makes
+/// them — read the node once, where reading it for each page would read a node the reader's cache let go of again every few
+/// thousand pages, whose <c>/Kids</c> may hold all of them, a time that grows with the square of the pages. Pages made in
+/// another order read a node again where the one before took the key from another node, which the reader's cache serves
+/// unless thousands of other objects were read since: a node of the largest size read again once every so many objects at
+/// most. Keeping every node's values instead would keep, for a tree of many nodes each giving large values written in it,
+/// a part of the file that grows with it.
+/// </para>
+/// <para>
 /// The slots a page or a node listed again adds are bounded by the number of objects the index holds: an internal bound,
 /// no guard (ADR 34). A valid tree lists each page once (ISO 32000-1, 7.7.3.2), so lists none again; only a tree listing
 /// nodes again reaches it, which may list 2^63 pages in a few hundred bytes. Past it the list stops, and the document
@@ -48,6 +58,12 @@ internal sealed class PageList
     private readonly Dictionary<int, int> _firstArraySlot = new(SeededComparer.Instance);
     private readonly long _repeatRoom;
     private long _repeated;
+
+    /// <summary>
+    /// For each of the four inheritable keys, by <see cref="InheritableKey"/>, the node a page last took it from and the value
+    /// it gave (#937).
+    /// </summary>
+    private readonly (int Node, PdfObject? Value)[] _given = [(-1, null), (-1, null), (-1, null), (-1, null)];
 
     /// <summary>Initializes an empty list whose slots listed again are bounded by <paramref name="objects"/>.</summary>
     public PageList(int objects) => _repeatRoom = Math.Max(objects, 1);
@@ -116,6 +132,20 @@ internal sealed class PageList
         Regular &= written is null && id.Number > 0 && node >= 0;
         _slots.Add(new Slot(id, written is null ? -1 : Hold(written), node));
     }
+
+    /// <summary>
+    /// Gives the value of inheritable key <paramref name="key"/> (<see cref="InheritableKey"/>) that node
+    /// <paramref name="node"/> gave the page made last that took that key from a node, when it was that node.
+    /// </summary>
+    public bool TryRecall(InheritableKey key, int node, out PdfObject? value)
+    {
+        var (given, held) = _given[(int)key];
+        value = held;
+        return given == node;
+    }
+
+    /// <summary>Records that node <paramref name="node"/> gives <paramref name="value"/> for <paramref name="key"/>.</summary>
+    public void Recall(InheritableKey key, int node, PdfObject? value) => _given[(int)key] = (node, value);
 
     /// <summary>Marks the tree as one no edit changes in place: the walk that listed it did not read it whole.</summary>
     public void MarkIrregular() => Regular = false;
@@ -205,6 +235,22 @@ internal sealed class PageList
     {
         _held.Add(dictionary);
         return _held.Count - 1;
+    }
+
+    /// <summary>One of the four keys ISO 32000-1 marks inheritable (7.7.3.4).</summary>
+    internal enum InheritableKey
+    {
+        /// <summary><c>/MediaBox</c>.</summary>
+        MediaBox,
+
+        /// <summary><c>/CropBox</c>.</summary>
+        CropBox,
+
+        /// <summary><c>/Rotate</c>.</summary>
+        Rotate,
+
+        /// <summary><c>/Resources</c>.</summary>
+        Resources,
     }
 
     /// <summary>One page of the list.</summary>

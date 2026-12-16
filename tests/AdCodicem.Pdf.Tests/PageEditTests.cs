@@ -758,6 +758,98 @@ public class PageEditTests
         ((PdfDictionary)Root(saved).GetArray(PdfName.Kids)!.Resolved(0)).GetName(PdfName.Type).Should().Be(PdfName.Pages, "node 3 is written as it was");
     }
 
+    [Fact]
+    public void A_removal_checks_an_annotation_array_pages_share_once_and_each_annotation_once()
+    {
+        // Two hundred pages name one /Annots array, object 3, of two hundred text annotations, read through a cache of 64
+        // objects, and half of them are removed. Reading the array for each page removed, to find its widgets, and for each
+        // page that stays, to find its links, would read each annotation again once the cache let go of it, some two hundred
+        // times; the removal reads the array once for each search, and each annotation once — and once more as the first
+        // edit begins (#936). Counted, not timed, the measure does not depend on the machine.
+        const int Pages = 200;
+        const int Annotations = 200;
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, $"<< /Type /Pages /Kids [{References(10, Pages)}] /Count {Pages} >>"),
+            [3] = file.Object(3, $"[{References(1000, Annotations)}]"),
+        };
+
+        for (var page = 0; page < Pages; page++)
+        {
+            rows[10 + page] = file.Object(10 + page, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Annots 3 0 R >>");
+        }
+
+        for (var annotation = 0; annotation < Annotations; annotation++)
+        {
+            rows[1000 + annotation] = file.Object(1000 + annotation, "<< /Type /Annot /Subtype /Text /Rect [0 0 1 1] >>");
+        }
+
+        file.Table(1000 + Annotations, rows, "/Root 1 0 R");
+        using var source = new OffsetCountingSource(file.Bytes);
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(source, ownsSource: false, cancellationToken: TestContext.Current.CancellationToken);
+
+        document.Pages.RemoveAt([.. Enumerable.Range(0, Pages / 2).Select(index => (PdfPageIndex)index)]);
+
+        var loads = Enumerable.Range(1000, Annotations).Select(number => source.Reads.GetValueOrDefault(rows[number] - 1)).Max();
+        loads.Should().BeLessThanOrEqualTo(3, "each annotation is read once for the widgets, once for the links");
+        document.Pages.Count.Should().Be(Pages / 2);
+        document.GetObject(3).Should().BeOfType<PdfArray>().Which.Count.Should().Be(Annotations, "no link leads to the page removed");
+
+        static string References(int first, int count) =>
+            string.Join(' ', Enumerable.Range(first, count).Select(number => $"{number} 0 R"));
+    }
+
+    [Fact]
+    public void A_link_in_an_array_two_pages_reach_through_a_chain_of_references_goes_once_where_the_chain_ends()
+    {
+        // Pages 5 and 6 name the array of object 7, one directly, the other through object 8, which refers to it: the link to
+        // page 4 is taken out of object 7, reported once, and object 8 still refers to it.
+        using var document = Open(
+            Catalog,
+            "<< /Type /Pages /Kids [4 0 R 5 0 R 6 0 R] /Count 3 >>",
+            "<< >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Page /Parent 2 0 R /Annots 8 0 R >>",
+            "<< /Type /Page /Parent 2 0 R /Annots 7 0 R >>",
+            "[9 0 R 10 0 R]",
+            "7 0 R",
+            "<< /Subtype /Link /Dest [4 0 R /Fit] >>",
+            "<< /Subtype /Link /Dest [5 0 R /Fit] >>");
+
+        document.Pages.RemoveAt((PdfPageIndex)0);
+
+        document.GetObject(7).Should().BeOfType<PdfArray>().Which.Should().ContainSingle()
+            .Which.Should().BeOfType<PdfReference>().Which.Id.Number.Should().Be(10);
+        document.GetObject(8).Should().BeOfType<PdfReference>().Which.Id.Number.Should().Be(7);
+        Report(document).Count(PdfOperationCode.LinkRemoved).Should().Be(1, "the array is checked once");
+    }
+
+    [Fact]
+    public void A_link_two_arrays_name_goes_from_each()
+    {
+        // Pages 5 and 6 each have an array of their own, and both name the link to page 4, object 9, which a valid file would
+        // not: judged once, it goes from both, each reported.
+        using var document = Open(
+            Catalog,
+            "<< /Type /Pages /Kids [4 0 R 5 0 R 6 0 R] /Count 3 >>",
+            "<< >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Page /Parent 2 0 R /Annots [9 0 R] >>",
+            "<< /Type /Page /Parent 2 0 R /Annots 7 0 R >>",
+            "[9 0 R 10 0 R]",
+            "<< >>",
+            "<< /Subtype /Link /Dest [4 0 R /Fit] >>",
+            "<< /Subtype /Link /Dest [5 0 R /Fit] >>");
+
+        document.Pages.RemoveAt((PdfPageIndex)0);
+
+        ((PdfDictionary)document.GetObject(5)).GetArray(PdfName.Annots)!.Count.Should().Be(0);
+        document.GetObject(7).Should().BeOfType<PdfArray>().Which.Should().ContainSingle();
+        Report(document).Count(PdfOperationCode.LinkRemoved).Should().Be(2);
+    }
+
     private static List<long> Marks(PdfDocument document)
     {
         var marks = new List<long>();
