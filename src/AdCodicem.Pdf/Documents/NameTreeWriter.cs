@@ -27,16 +27,38 @@ internal static class NameTreeWriter
     /// <param name="objectStreams">Whether the nodes go into object streams.</param>
     public static PdfObjectId Write(PdfWriter writer, IReadOnlyList<(PdfString Key, PdfObject Value)> sorted, IPdfReferenceMap map, bool objectStreams)
     {
-        ArgumentNullException.ThrowIfNull(writer);
-        var root = Build(sorted, node =>
+        var written = new Written();
+
+        foreach (var _ in Writing(writer, sorted, map, objectStreams, written))
         {
-            var id = writer.Reserve();
-            writer.WriteObject(id, node, map, objectStreams);
-            return PdfObjectCopier.Own(id);
-        });
+        }
+
+        return written.Root;
+    }
+
+    /// <summary>
+    /// Writes the tree into <paramref name="writer"/> as <see cref="Write"/> does, a step after each node, its root's number given to <paramref name="written"/> once the steps end.
+    /// </summary>
+    /// <param name="writer">The writer.</param>
+    /// <param name="sorted">The pairs, sorted by their keys' bytes, each key once; their values as the output holds them.</param>
+    /// <param name="map">What maps the references the values hold; the nodes' own references pass through any copier's map.</param>
+    /// <param name="objectStreams">Whether the nodes go into object streams.</param>
+    /// <param name="written">Given the root's number once the steps end.</param>
+    /// <returns>A step after each node written, where the writer may be flushed.</returns>
+    public static IEnumerable<bool> Writing(PdfWriter writer, IReadOnlyList<(PdfString Key, PdfObject Value)> sorted, IPdfReferenceMap map, bool objectStreams, Written written)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+        Check(sorted);
+        var root = new NumberTree.Built();
+
+        foreach (var step in Nodes(sorted, node => Place(writer, node, map, objectStreams), root))
+        {
+            yield return step;
+        }
+
         var rootId = writer.Reserve();
-        writer.WriteObject(rootId, root, map, objectStreams);
-        return rootId;
+        writer.WriteObject(rootId, root.Root!, map, objectStreams);
+        written.Root = rootId;
     }
 
     /// <summary>
@@ -48,8 +70,21 @@ internal static class NameTreeWriter
     /// <exception cref="ArgumentException">A key is not after the one before it.</exception>
     public static PdfDictionary Build(IReadOnlyList<(PdfString Key, PdfObject Value)> sorted, Func<PdfDictionary, PdfReference> add)
     {
-        ArgumentNullException.ThrowIfNull(sorted);
+        Check(sorted);
         ArgumentNullException.ThrowIfNull(add);
+        var root = new NumberTree.Built();
+
+        foreach (var _ in Nodes(sorted, add, root))
+        {
+        }
+
+        return root.Root!;
+    }
+
+    /// <summary>Refuses pairs whose keys are not sorted by their bytes, each once.</summary>
+    private static void Check(IReadOnlyList<(PdfString Key, PdfObject Value)> sorted)
+    {
+        ArgumentNullException.ThrowIfNull(sorted);
 
         for (var i = 1; i < sorted.Count; i++)
         {
@@ -58,10 +93,22 @@ internal static class NameTreeWriter
                 throw new ArgumentException($"Pair {i}'s key is not after the key before it: a name tree's keys are sorted by their bytes, each once.", nameof(sorted));
             }
         }
+    }
 
+    private static PdfReference Place(PdfWriter writer, PdfDictionary node, IPdfReferenceMap map, bool objectStreams)
+    {
+        var id = writer.Reserve();
+        writer.WriteObject(id, node, map, objectStreams);
+        return PdfObjectCopier.Own(id);
+    }
+
+    /// <summary>Makes the nodes of a tree over sorted pairs, a step after each node <paramref name="add"/> places.</summary>
+    private static IEnumerable<bool> Nodes(IReadOnlyList<(PdfString Key, PdfObject Value)> sorted, Func<PdfDictionary, PdfReference> add, NumberTree.Built built)
+    {
         if (sorted.Count <= FanOut)
         {
-            return Leaf(sorted, 0, sorted.Count, limits: false);
+            built.Root = Leaf(sorted, 0, sorted.Count, limits: false);
+            yield break;
         }
 
         // The leaves, then each level above them, until one level fits in the root.
@@ -71,6 +118,7 @@ internal static class NameTreeWriter
         {
             var end = Math.Min(start + FanOut, sorted.Count);
             level.Add((add(Leaf(sorted, start, end, limits: true)), sorted[start].Key, sorted[end - 1].Key));
+            yield return true;
         }
 
         while (level.Count > FanOut)
@@ -81,12 +129,20 @@ internal static class NameTreeWriter
             {
                 var end = Math.Min(start + FanOut, level.Count);
                 above.Add((add(Node(level, start, end, limits: true)), level[start].First, level[end - 1].Last));
+                yield return true;
             }
 
             level = above;
         }
 
-        return Node(level, 0, level.Count, limits: false);
+        built.Root = Node(level, 0, level.Count, limits: false);
+    }
+
+    /// <summary>The number of a tree's root written in steps, set once its steps end.</summary>
+    internal sealed class Written
+    {
+        /// <summary>Gets or sets the root's number.</summary>
+        public PdfObjectId Root { get; set; }
     }
 
     /// <summary>Compares two keys by their bytes, as a name tree orders them.</summary>

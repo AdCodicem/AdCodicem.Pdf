@@ -786,6 +786,11 @@ internal sealed class PageTreeWalk
         _stack.RemoveAt(_stack.Count - 1);
         _onPath.Remove(frame.Id.Number);
 
+        if (frame.Record >= 0)
+        {
+            _list!.LeaveNode(frame.Record);
+        }
+
         var below = _pages - frame.PagesBefore;
 
         // Past what a long holds, the pages below a node left since are no number.

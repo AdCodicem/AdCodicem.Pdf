@@ -1651,6 +1651,68 @@ public partial class FormMergeTests
 
     // ---- Builders ----
 
+    [Fact]
+    public void A_field_a_document_given_as_parts_keeps_in_one_of_them_is_not_reported_removed_by_the_others()
+    {
+        using var document = Form(Text("Haut", "1"), Text("Bas", "2", page: 1));
+
+        var report = Assembled(document, [0], [1]);
+
+        report.Count(PdfOperationCode.FieldRemoved).Should().Be(0, "each field is kept by the part that copies its page");
+        report.Count(PdfOperationCode.WidgetRemoved).Should().Be(0);
+    }
+
+    [Fact]
+    public void A_field_no_part_of_a_document_given_as_parts_keeps_is_reported_once()
+    {
+        using var document = Form(Text("Haut", "1"), Text("Bas", "2", page: 1));
+
+        var report = Assembled(document, [0], [0]);
+
+        report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.FieldRemoved)
+            .Which.Should().Match<PdfOperationEntry>(entry => entry.Part == 0 && entry.ObjectId == new PdfObjectId(8, 0));
+    }
+
+    [Fact]
+    public void A_form_that_is_no_dictionary_in_a_document_given_as_parts_is_reported_left_out_once()
+    {
+        using var document = new PdfReader().Open(new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm 7 >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 10 10] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R >>")
+            .WithObject(4, "<< /Type /Page /Parent 2 0 R >>")
+            .BuildClassic(rootNumber: 1));
+
+        var report = Assembled(document, [0], [1]);
+
+        report.Entries.Where(entry => entry.Code == PdfOperationCode.CatalogEntryDropped && entry.Message.Contains("/AcroForm", StringComparison.Ordinal))
+            .Select(entry => entry.Part).Should().Equal([0], "the document's form is left out once, at its first part");
+    }
+
+    [Fact]
+    public void The_open_action_of_a_document_given_as_parts_is_left_out_once_and_the_base_s_kept_in_silence()
+    {
+        using var opening = Form(string.Empty, "Helvetica", "/OpenAction [3 0 R /Fit]", Text("Haut", "1"));
+        using var other = Form(string.Empty, "Helvetica", "/OpenAction [3 0 R /Fit]", Text("Bas", "2"));
+        var parts = new[] { (opening, 0), (opening, 1), (other, 0), (other, 1) };
+        var assembler = new PdfAssembler();
+
+        var report = assembler.Write(
+            assembler.Analyze([.. parts.Select(part => PdfAssemblyPart.FromDocument(part.Item1, new PdfAssemblyPartOptions { Pages = [PdfPageRange.Of((PdfPageIndex)part.Item2)] }))]),
+            new MemoryStream());
+
+        report.Entries.Where(entry => entry.Code == PdfOperationCode.CatalogEntryDropped && entry.Message.Contains("/OpenAction", StringComparison.Ordinal))
+            .Select(entry => entry.Part).Should().Equal([2], "the other document's action is left out once, at its first part");
+    }
+
+    /// <summary>What assembling <paramref name="document"/> held, given as one part for each page list, reports.</summary>
+    private static PdfOperationReport Assembled(PdfDocument document, params int[][] parts)
+    {
+        var assembler = new PdfAssembler();
+        var plan = assembler.Analyze([.. parts.Select(pages => PdfAssemblyPart.FromDocument(document, new PdfAssemblyPartOptions { Pages = [.. pages.Select(page => PdfPageRange.Of((PdfPageIndex)page))] }))]);
+        return assembler.Write(plan, new MemoryStream());
+    }
+
     private static (string Body, int Page) Text(string name, string value, int page = 0) =>
         ($"<< /Type /Annot /Subtype /Widget /FT /Tx /T ({name}) /V ({value}) /Rect [0 0 100 20]{(page >= 0 ? $" /P {3 + page} 0 R" : string.Empty)} >>", page);
 
