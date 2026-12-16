@@ -21,8 +21,9 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   `PdfAssembler` with a part opened again, whose analysis walk alone reads the labels, `ExtensionsMerge` collecting such
   a part, and a cut in the reads `Extract` makes before the merges; a cut counted by an earlier walk refuses no later
   save; a walk begun within another counts from the outermost's start. The refusals fail on the code before the change.
-- **Mutation.** 8 mutants: 7 killed, the preparation's check equivalent (the copier's next read and the collection's
-  check refuse the same cut in the same walk).
+- **Mutation.** 8 mutants, all killed: the preparation's check, which a second agent showed is not redundant (a page of
+  direct values reads nothing through the copier, so the part's pages were copied and reported before the collection's
+  check), is held by the save stopping in the phase whose read was cut.
 - **Debt.** [#984] (a page list walked past a cut is kept for a later save, which writes those pages blank), [#985]
   (the assembly's inspection takes a part's version need with no cut check). `Pages.Extract` and `IPdfAssembler.Write`
   now document the refusal.

@@ -211,6 +211,7 @@ public class CatalogAssemblyTests
         FluentActions.Invoking(() => Write([new(document, [0])], merge)).Should().Throw<PdfLimitExceededException>()
             .Which.Code.Should().Be(PdfDiagnosticCode.LimitObjectStreamDecodes);
         merge.Read.Should().Contain(read => read is PdfNull, "the guard cut a read");
+        merge.Phases[^1].Should().Be(phase, "the save stops once the phase whose read was cut ends, before a page more is copied");
     }
 
     [Fact]
@@ -428,6 +429,9 @@ public class CatalogAssemblyTests
     {
         public List<PdfObject> Read { get; } = [];
 
+        /// <summary>Gets each phase the merge was called in, in order.</summary>
+        public List<CatalogPhase> Phases { get; } = [];
+
         public static List<PdfObject> ReadAll(PdfDocument document)
         {
             var read = new List<PdfObject>();
@@ -450,6 +454,8 @@ public class CatalogAssemblyTests
 
         private void ReadIn(CatalogPhase now, PdfDocument document)
         {
+            Phases.Add(now);
+
             if (now == phase)
             {
                 Read.AddRange(ReadAll(document));
