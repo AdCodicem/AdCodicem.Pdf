@@ -7,6 +7,37 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-16 — M06's page debts ([#935], [#936], [#937], [#984])
+
+- **Labels numbered before the edit** ([#935]). `RemoveAt`, `Move` and `InsertBlank` plan the label tree they write
+  back (`PageLabelEditor.Prepare`, a dry run that counts the objects it needs) and take every number, all or none
+  (`PdfDocument.NumberObjects`), before the page tree changes: no number left, or the scan for the numbers the file names
+  cut by its guard, refuses the edit with nothing changed. A removal whose cleanup throws on a guard under
+  `ThrowOnLimit` still removes the pages' objects and writes their labels back, in a `finally`.
+- **Shared `/Annots` once** ([#936]). `PageReferenceCleaner` reads an indirect array once, where its chain of references
+  ends (`ChainEnds`), and edits it there — a chain used to be left unedited while its link was reported removed —; a
+  link is judged once by its chain end, a widget once by its reference.
+- **Inherited values kept** ([#937]). `PageList` keeps, for each inheritable key, the values the nodes above the page
+  made last gave, let go of once the pages made in order are past their node (the walk now notes where each node's
+  subtree ends): a node whose `/Kids` names every page is read once, however its pages and the nodes it lists take
+  turns. A key keeps a quarter of the reader's cache at most, the values nearest the root let go of first, half at a
+  time: past that, a known gap, a path reads its upper nodes again once for every half of that count it passes.
+- **Lists read through a cut** ([#984]). A page list walked while the walks' guard cut a read serves that walk alone,
+  and a value read through a cut is not kept; `_version` is set once the walk returns.
+- **Review** (ADR 54, three rounds). Round 1 (four lenses): a blocker — a one-value memo beaten by pages that alternate
+  with nodes giving their own —, two minors — a widget keyed by number skipped behind a stale generation, numbers left
+  unused when a guard stopped the cleanup —, nits. Round 2: a blocker — values of nodes from earlier subtrees piled up
+  to the bound and pushed the root's out —, nits on the exception texts. Round 3: none above a nit. Declined: building
+  the label tree twice in the dry run, which counting with the same builder keeps exact.
+- **Mutation** (ADR 53): 38 mutants over the cut checks, the memo's hit, trim and bound, the subtree ends, the numbering,
+  the plan's count, the removal's `finally` and the annotation sets. Four survived: three killed by tests added — a
+  subtree's end one past its last node, an annotation judged again for each array naming it, a widget met again —, one
+  classed equivalent, checked by a second agent: `Recall` letting go of what `TryRecall` just let go of for its node.
+- **Tests.** `PageTests`, `PageEditTests`, `PageLabelEditTests`, `CatalogAssemblyTests`, `DanglingNumberTests`,
+  `NamedNumberBoundTests`.
+- **Left.** [#1000], a cache keyed by the change count that a restored mark can meet again (found reading, not
+  reproduced).
+
 ## 2026-12-16 — M06 debt #815: the tables a rebuild's scan found, read again ([#815])
 
 - **Found** (#815, in #814's review). Where the chain gave no index, the rebuild read again only the cross-reference
@@ -5731,3 +5762,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#989]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/989
 [#965]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/965
 [#969]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/969
+[#1000]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1000
