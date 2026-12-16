@@ -157,7 +157,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     version need raises the output's, the part named in the report. pyHanko validates every attached original as intact
     and finds no signature in the merged volume; `pdfdetach` takes each original out byte for byte. Its debt is [#928]
     (a signed widget the form does not reach keeps its value) and [#925], under M07.
-  - **Slice 11** ([#890]) begun, in its first pull request: `IPdfAssembler` and `PdfAssembler` — `Analyze` reads each
+  - **Slice 11** ([#890]), done. Its first pull request: `IPdfAssembler` and `PdfAssembler` — `Analyze` reads each
     part (a file, a stream a factory gives, or an open document; `PdfAssemblyPartOptions.Pages` takes `PdfPageRange`s) and
     returns an `IPdfAssemblyPlan`, `Write` writes it through `PageAssemblyWriter` and returns its `PdfOperationReport`;
     progress under the new `PdfProgressStage.Analyzing`, then `Writing` ([#940]). Its second pull request makes the slices'
@@ -204,7 +204,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     right ([#981]). [#934] is paid. The join of fields under `Join` ([#929]): a kid put under an earlier part's group
     keeps what it inherited where that group gives another, a third part joins what a second gave, the work follows the
     kids joined, a joined widget loses its field triggers and the report says so, and a join or a refusal acts only
-    where the milestone's rule says two names collide. Still to come: the remote rows on a green `Remote corpus` run.
+    where the milestone's rule says two names collide. The remote rows passed on a green `Remote corpus` run of `main` on 2026-12-16 ([run 49673898235](https://github.com/AdCodicem/AdCodicem.Pdf/actions/runs/49673898235)). A part whose version need a cut read lowered is refused at its analysis ([#985]). Slice 11 is done.
   - **Slice 12, the command-line tool** ([#891]), done. `AdCodicem.Pdf.Tool` installs `adpdf` with its six verbs:
     `info`, `validate`, `repair` ([#894]), `pages` ([#909]), `merge` ([#947]) and `attachments` ([#954]), each with
     `--json` against a published schema and the one exit-code table, 7 added for an output not written. Its own argument

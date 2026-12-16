@@ -253,7 +253,11 @@ internal static class PageAssemblyWriter
         try
         {
             Begin(document, monitor.WithoutProgress(), ref started, ref walked);
-            return (PartSignaturePolicy.Find(document, index, several, settings), VersionNeed.Of(document));
+            var inspected = (PartSignaturePolicy.Find(document, index, several, settings), VersionNeed.Of(document));
+
+            // A part opened again for each pass does not take its version need again: one a cut read lowered is refused here.
+            DocumentRewriter.ThrowIfCut(document.Reader, document.Reader.WalkCutsAtBegin);
+            return inspected;
         }
         finally
         {
