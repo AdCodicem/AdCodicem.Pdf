@@ -28,6 +28,26 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   (the assembly's inspection takes a part's version need with no cut check). `Pages.Extract` and `IPdfAssembler.Write`
   now document the refusal.
 
+## 2026-12-15 — M06 slice 11: a plan held to what it analyzed ([#966], [#969])
+
+- **Found.** A plan trusted its parts between `Analyze` and `Write`: a file rewritten with as many pages, or a document
+  edited, was written from what the analysis found of another; a plan analyzed under `PdfCertifiedPartPolicy.Insist`
+  was written by an assembler that refuses certified parts. The report missed what the analysis raised for a document
+  given, and said nothing of a part whose reading raised past its record's capacity (`IsEmpty` with a thousand repairs).
+- **Done.** The plan keeps, for each part, what its analysis read (`PdfAssemblyPlan.Analyzed`): for a file or a stream,
+  its fingerprint — length, last `startxref`, trailer `/ID` — and the diagnostics its reading raised; for a document
+  held, where its diagnostics stood and the version of its edits (`ChangeVersion`, as a repair plan does, ADR 62). A
+  part opened again whose fingerprint differs, or a document edited since, is refused as a changed part. The writing
+  assembler's policies apply again to the plan's signatures (`PartSignaturePolicy.Of`), before the header. A diagnostic
+  a reading raises again is kept once, as many times as one reading raised it, where a set kept it once.
+  `PdfOperationReport.SuppressedCount` (public, in its JSON as `suppressed`) counts what the parts' records counted
+  without keeping; `IsEmpty` asks it to be 0. `Write` says a failed write leaves a partial output.
+- **Tests.** Analysis diagnostics carried for a document and a stream; a record of no capacity reported as suppressed;
+  a file grown by a comment refused; a document edited refused; a certified part analyzed by an insisting assembler
+  refused by a refusing one, nothing written. The tests that changed a part under the plan now keep its length, so
+  each still reaches the check it holds.
+- **Left.** [#929] and [#934], in a parallel thread, block [#890] with the remote rows.
+
 ## 2026-12-15 — M06 slice 11: a document's structure tree read once ([#944])
 
 - **Found.** A document given as many parts walked its whole structure tree once per part, twice: which elements
@@ -5586,3 +5606,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#967]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/967
 [#984]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/984
 [#985]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/985
+[#969]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/969

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
@@ -383,7 +384,7 @@ public class PdfAssemblerTests
         {
             File.WriteAllBytes(path, Bytes(3, 'a'));
             var plan = _assembler.Analyze([PdfAssemblyPart.FromFile(path)]);
-            File.WriteAllBytes(path, Bytes(2, 'a'));
+            File.WriteAllBytes(path, Edited(Bytes(3, 'a'), "/Kids [3 0 R 5 0 R 7 0 R ] /Count 3", "/Kids [3 0 R 5 0 R ]       /Count 2"));
 
             var act = () => _assembler.Write(plan, new MemoryStream());
 
@@ -406,11 +407,7 @@ public class PdfAssemblerTests
         {
             File.WriteAllBytes(path, Bytes(2, 'a'));
             var plan = _assembler.Analyze([PdfAssemblyPart.FromFile(path)]);
-            File.WriteAllBytes(path, new TestPdfBuilder()
-                .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
-                .WithObject(2, "<< /Type /Pages /Kids [3 0 R 3 0 R] /Count 2 /MediaBox [0 0 10 10] >>")
-                .WithObject(3, "<< /Type /Page /Parent 2 0 R >>")
-                .BuildClassic(rootNumber: 1));
+            File.WriteAllBytes(path, Moved());
 
             var act = () => _assembler.Write(plan, new MemoryStream());
 
@@ -468,7 +465,7 @@ public class PdfAssemblerTests
         var plan = _assembler.Analyze(
         [
             PdfAssemblyPart.FromStream(() => new MemoryStream(Bytes(1, 'a'))),
-            PdfAssemblyPart.FromStream(() => new MemoryStream(++calls < 3 ? With(entry) : With(string.Empty))),
+            PdfAssemblyPart.FromStream(() => new MemoryStream(++calls < 3 ? With(entry) : With(new string(' ', entry.Length)))),
         ]);
 
         var act = () => _assembler.Write(plan, new MemoryStream());
@@ -581,12 +578,7 @@ public class PdfAssemblerTests
     public async Task An_asynchronous_write_whose_pages_moved_names_the_plan()
     {
         var calls = 0;
-        var other = new TestPdfBuilder()
-            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
-            .WithObject(2, "<< /Type /Pages /Kids [3 0 R 3 0 R] /Count 2 /MediaBox [0 0 10 10] >>")
-            .WithObject(3, "<< /Type /Page /Parent 2 0 R >>")
-            .BuildClassic(rootNumber: 1);
-        var plan = _assembler.Analyze([PdfAssemblyPart.FromStream(() => new MemoryStream(++calls == 1 ? Bytes(2, 'a') : other))]);
+        var plan = _assembler.Analyze([PdfAssemblyPart.FromStream(() => new MemoryStream(++calls == 1 ? Bytes(2, 'a') : Moved()))]);
 
         var act = async () => await _assembler.WriteAsync(plan, new AsyncOnlyWriteStream(), cancellationToken: TestContext.Current.CancellationToken);
 
@@ -710,7 +702,7 @@ public class PdfAssemblerTests
     }
 
     [Fact]
-    public void A_document_given_as_parts_carries_only_what_the_write_raised_and_once()
+    public void A_document_given_as_parts_carries_what_its_analysis_and_write_raised_and_once()
     {
         // Offsets shifted by what comes before the header: opening the document repairs them, before any assembly.
         using var document = new PdfReader().Open("junk\n"u8.ToArray().Concat(Damaged()).ToArray());
@@ -718,11 +710,10 @@ public class PdfAssemblerTests
         opened.Should().BePositive();
         using var output = new MemoryStream();
         var plan = _assembler.Analyze([PdfAssemblyPart.FromDocument(document), PdfAssemblyPart.FromDocument(document)]);
-        var before = document.Diagnostics.Count;
 
         var report = _assembler.Write(plan, output);
 
-        var raised = document.Diagnostics.Count - before;
+        var raised = document.Diagnostics.Count - opened;
         raised.Should().BePositive("copying the stream repairs its length");
         report.Diagnostics.Where(d => d.Part is not null).Should().HaveCount(raised).And.OnlyContain(d => d.Part == 0);
 
@@ -730,6 +721,141 @@ public class PdfAssemblerTests
         var single = _assembler.Write(_assembler.Analyze([PdfAssemblyPart.FromDocument(alone)]), new MemoryStream());
         single.Diagnostics.Should().Contain(d => d.Part == 0 && d.Diagnostic.Code == PdfDiagnosticCode.StreamLengthInvalid, "a single part is part 0");
         report.Diagnostics.Should().NotContain(d => document.Diagnostics.Take(opened).Contains(d.Diagnostic));
+    }
+
+    [Theory]
+    [InlineData(PdfAssemblyPartSource.Document)]
+    [InlineData(PdfAssemblyPartSource.Stream)]
+    public void What_the_analysis_of_a_part_raised_is_reported_under_it(PdfAssemblyPartSource source)
+    {
+        // A page tree that names its page under a generation the file does not write, reported as the analysis lists the pages.
+        var bytes = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 1 R] /Count 1 /MediaBox [0 0 10 10] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R >>")
+            .BuildClassic(rootNumber: 1);
+        using var document = new PdfReader().Open(bytes);
+        var opened = document.Diagnostics.Count;
+        var part = source == PdfAssemblyPartSource.Document ? PdfAssemblyPart.FromDocument(document) : PdfAssemblyPart.FromStream(() => new MemoryStream(bytes));
+
+        var report = _assembler.Write(_assembler.Analyze([part]), new MemoryStream());
+
+        _ = document.Pages.Count;
+        var counted = document.Diagnostics.Skip(opened).Select(d => d.Code).ToArray();
+        counted.Should().Contain(PdfDiagnosticCode.ObjectGenerationMismatch, "listing the pages resolves the kid");
+        report.Diagnostics.Where(d => d.Part == 0).Select(d => d.Diagnostic.Code).Should().Contain(counted);
+        report.Diagnostics.Where(d => d.Part == 0).Select(d => d.Diagnostic).Should().OnlyHaveUniqueItems("each reading of the tree meets it once, and the analysis and two passes read it");
+    }
+
+    [Fact]
+    public void What_only_the_analysis_of_a_part_opened_again_read_is_reported_under_it()
+    {
+        // The value of a signature field names its object under a generation the file does not write: the analysis reads it
+        // to find the part's signatures, and the write leaves it out unread.
+        var bytes = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [5 0 R] >> >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R >>")
+            .WithObject(5, "<< /FT /Sig /T (s) /V 6 1 R >>")
+            .WithObject(6, "<< /Type /Sig >>")
+            .BuildClassic(rootNumber: 1);
+
+        var report = _assembler.Write(_assembler.Analyze([PdfAssemblyPart.FromStream(() => new MemoryStream(bytes))]), new MemoryStream());
+
+        report.Diagnostics.Should().ContainSingle(d => d.Part == 0 && d.Diagnostic.Code == PdfDiagnosticCode.ObjectGenerationMismatch);
+    }
+
+    [Theory]
+    [InlineData(PdfAssemblyPartSource.Document)]
+    [InlineData(PdfAssemblyPartSource.Stream)]
+    public void What_a_part_s_reading_counted_without_keeping_is_reported_as_suppressed(PdfAssemblyPartSource source)
+    {
+        var options = PdfReaderOptions.Default with { DiagnosticCapacity = 0 };
+        var assembler = new PdfAssembler(new PdfAssemblyOptions { ReaderOptions = options });
+        using var document = new PdfReader(options).Open(Damaged());
+        var part = source == PdfAssemblyPartSource.Document ? PdfAssemblyPart.FromDocument(document) : PdfAssemblyPart.FromStream(() => new MemoryStream(Damaged()));
+
+        var report = assembler.Write(assembler.Analyze([part]), new MemoryStream());
+
+        report.Diagnostics.Should().NotContain(d => d.Part != null, "a record of no capacity keeps nothing");
+        report.SuppressedCount.Should().BePositive("copying the stream repairs its length, counted");
+        report.IsEmpty.Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_file_part_whose_reading_rebuilds_its_trailer_is_written_from_the_plan()
+    {
+        // The newest section names object 3 out of the file and has no /ID: listing the pages rebuilds the index,
+        // which takes the older trailer's /ID. The plan's fingerprint is the opening's, as each pass's is.
+        var text = new StringBuilder("%PDF-1.4\n");
+        var o1 = text.Length;
+        text.Append("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+        var o2 = text.Length;
+        text.Append("2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>\nendobj\n");
+        var o3 = text.Length;
+        text.Append("3 0 obj\n<< /Type /Page /Parent 2 0 R >>\nendobj\n");
+        var older = text.Length;
+        text.Append(CultureInfo.InvariantCulture, $"xref\n0 4\n0000000000 65535 f \n{o1:D10} 00000 n \n{o2:D10} 00000 n \n{o3:D10} 00000 n \n");
+        text.Append(CultureInfo.InvariantCulture, $"trailer\n<< /Size 4 /Root 1 0 R /ID [<AABB> <AABB>] >>\nstartxref\n{older}\n%%EOF\n");
+        var newer = text.Length;
+        text.Append(CultureInfo.InvariantCulture, $"xref\n0 4\n0000000000 65535 f \n{o1:D10} 00000 n \n{o2:D10} 00000 n \n{99999:D10} 00000 n \n");
+        text.Append(CultureInfo.InvariantCulture, $"trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n{newer}\n%%EOF\n");
+        var bytes = Encoding.Latin1.GetBytes(text.ToString());
+        var assembler = new PdfAssembler();
+        var plan = assembler.Analyze([PdfAssemblyPart.FromStream(() => new MemoryStream(bytes))]);
+        using var output = new MemoryStream();
+
+        assembler.Write(plan, output);
+
+        using var written = new PdfReader().Open(output.ToArray());
+        written.Pages.Count.Should().Be(1);
+    }
+
+    [Fact]
+    public void A_file_part_whose_bytes_changed_since_its_analysis_is_refused()
+    {
+        var path = System.IO.Path.GetTempFileName();
+
+        try
+        {
+            File.WriteAllBytes(path, Bytes(3, 'a'));
+            var plan = _assembler.Analyze([PdfAssemblyPart.FromFile(path)]);
+            File.AppendAllText(path, "% a comment the plan never saw\n");
+
+            var act = () => _assembler.Write(plan, new MemoryStream());
+
+            act.Should().Throw<ArgumentException>().WithParameterName("plan").WithMessage("Part 0's file is not the one analyzed*");
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void A_document_part_edited_since_its_analysis_is_refused()
+    {
+        using var document = new PdfReader().Open(Bytes(2, 'a'));
+        var plan = _assembler.Analyze([PdfAssemblyPart.FromDocument(document)]);
+        document.SetInfo(new PdfDictionary());
+
+        var act = () => _assembler.Write(plan, new MemoryStream());
+
+        act.Should().Throw<ArgumentException>().WithParameterName("plan").WithMessage("Part 0's document was edited since it was analyzed*");
+    }
+
+    [Fact]
+    public void The_writing_assembler_s_signature_policy_refuses_what_the_analyzing_one_took()
+    {
+        var certified = PdfAssemblyPart.FromFile(Corpus.PathOf("documents/signed/pyhanko-contract-certified-p2-annotated.pdf"));
+        var insisting = new PdfAssembler(new PdfAssemblyOptions { CertifiedParts = PdfCertifiedPartPolicy.Insist });
+        var plan = insisting.Analyze([certified]);
+        var output = new MemoryStream();
+
+        var act = () => _assembler.Write(plan, output);
+
+        act.Should().Throw<PdfSignatureInvalidationException>();
+        output.Length.Should().Be(0, "the refusal comes before the header");
     }
 
     [Fact]
@@ -878,6 +1004,21 @@ public class PdfAssemblerTests
 
         return builder.BuildClassic(rootNumber: 1);
     }
+
+    /// <summary>
+    /// Gives <paramref name="bytes"/> with <paramref name="from"/> written as <paramref name="to"/>, as long: every offset, the
+    /// length and the <c>startxref</c> kept, a change the plan's fingerprint of the file cannot see.
+    /// </summary>
+    private static byte[] Edited(byte[] bytes, string from, string to)
+    {
+        to.Length.Should().Be(from.Length);
+        var text = Encoding.Latin1.GetString(bytes);
+        text.Should().Contain(from);
+        return Encoding.Latin1.GetBytes(text.Replace(from, to, StringComparison.Ordinal));
+    }
+
+    /// <summary>Gives <see cref="Bytes"/>' two pages with the tree listing the first twice, the file as long.</summary>
+    private static byte[] Moved() => Edited(Bytes(2, 'a'), "/Kids [3 0 R 5 0 R ]", "/Kids [3 0 R 3 0 R ]");
 
     private static byte[] Damaged() => new TestPdfBuilder()
         .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /Version /2.0 >>")

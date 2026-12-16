@@ -251,8 +251,10 @@ public partial class StructureMergeTests
     {
         // The caller's stream is to stay unchanged; one that gives a document untagged, then tagged, at any of its openings
         // has its parts written still, the structure followed or not as each opening has it.
-        var tagged = Builder(TaggedBodies("/StructTreeRoot 5 0 R /MarkInfo << /Marked true >>")).BuildClassic(rootNumber: 1);
-        var untagged = Builder(TaggedBodies(string.Empty)).BuildClassic(rootNumber: 1);
+        // The two as long, so that the plan's fingerprint of the stream's bytes cannot tell them apart.
+        const string Tree = "/StructTreeRoot 5 0 R /MarkInfo << /Marked true >>";
+        var tagged = Builder(TaggedBodies(Tree)).BuildClassic(rootNumber: 1);
+        var untagged = Builder(TaggedBodies(new string(' ', Tree.Length))).BuildClassic(rootNumber: 1);
         var assembler = new PdfAssembler();
         var calls = 0;
         var limit = int.MaxValue;
@@ -296,7 +298,8 @@ public partial class StructureMergeTests
         // A stream whose last opening gives another document under the same numbers: an element the first part's walk found
         // is no element there, or holds no content where the walk found some, which tells the document changed.
         var first = Builder(Bodies(element)).BuildClassic(rootNumber: 1);
-        var other = Builder(Bodies(changed)).BuildClassic(rootNumber: 1);
+        // As long as the first, so that the plan's fingerprint of the stream's bytes cannot tell them apart.
+        var other = Builder(Bodies(changed.PadRight(element.Length))).BuildClassic(rootNumber: 1);
         var calls = 0;
         var limit = int.MaxValue;
         Func<Stream> factory = () => new MemoryStream(++calls <= limit ? first : other);

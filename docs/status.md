@@ -197,8 +197,11 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     content each page holds and the parent tree's entries, numbers only —, its last lets it go, and each part writes the
     elements over its own pages. Six hundred one-page parts of a tagged 600-page document: 43.7 s before, 0.2 s after;
     `StructureAssemblyBenchmarks` (short job): 150, 300 and 600 parts nested in 16, 39 and 207 ms, dropped in 6, 24 and
-    90 ms. A part still lists every page of its document, which [#977] takes. Still to come: the remote rows on a green
-    `Remote corpus` run.
+    90 ms. A part still lists every page of its document, which [#977] takes. The plan now holds each part to what it
+    analyzed ([#966], [#969]): a file's length, last `startxref` and `/ID`, a document's edits, and the writing
+    assembler's signature policies; the report carries what the analysis raised and counts what a full record could not
+    keep (`PdfOperationReport.SuppressedCount`). The remote rows' expectations were wrong on four documents, the library
+    right ([#981]). [#934] is paid. Still to come: [#929], then the remote rows on a green `Remote corpus` run.
   - **Slice 12, the command-line tool** ([#891]), done. `AdCodicem.Pdf.Tool` installs `adpdf` with its six verbs:
     `info`, `validate`, `repair` ([#894]), `pages` ([#909]), `merge` ([#947]) and `attachments` ([#954]), each with
     `--json` against a published schema and the one exit-code table, 7 added for an output not written. Its own argument
@@ -2424,3 +2427,6 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#926]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/926
 [#984]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/984
 [#985]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/985
+[#966]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/966
+[#969]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/969
+[#981]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/981
