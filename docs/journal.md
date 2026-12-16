@@ -21,6 +21,21 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   write before), and 3,000 pages of eight identified spans (720 KB before); each now under three buffers, and equal
   to the synchronous write's bytes.
 
+## 2026-12-16 — M06 debt #983: the assembly report's counts and the plan's fingerprint ([#983])
+
+- **Found** (#983, in #982's review): minors left. The writer's own suppressed diagnostics were not counted; the same
+  file or stream given as several parts reported its diagnostics under each of them; the plan kept each file's `/ID` in
+  full hex; an assembler with other `ReaderOptions` than the analyzing one could read a part differently and disagree on
+  its fingerprint.
+- **Done.** `PdfOperationReport.SuppressedCount` adds the writer's. A file or a stream given as several parts shares one
+  record of its readings, kept with the first part's and reported once under it, as a held document already was. The
+  fingerprint keeps a SHA-256 of the `/ID` entries, cut to 128 bits, each entry's length hashed before its bytes. The
+  plan holds the reader options it was analyzed under, and the write opens its file and stream parts under them.
+- **Kept.** A part read again takes the most one of its readings did not keep: readings repeat each other's repairs, so
+  a sum would count them again; the report's documentation calls it a lower bound.
+- **A test moved.** The test of a cut in a reopened part's collection relied on a writing assembler with other options;
+  it now cuts a catalog entry no merge owns, read in the copy's walk alone.
+
 ## 2026-12-16 — M06 debt #815: the tables a rebuild's scan found, read again ([#815])
 
 - **Found** (#815, in #814's review). Where the chain gave no index, the rebuild read again only the cross-reference
@@ -5720,6 +5735,7 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#944]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/944
 [#977]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/977
 [#972]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/972
+[#983]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/983
 [#951]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/951
 [#885]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/885
 [#929]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/929

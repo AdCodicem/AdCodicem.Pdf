@@ -83,12 +83,15 @@ public sealed class PdfOperationReport
 
     /// <summary>
     /// Gets the diagnostics the operation raised: the reader's, part by part, each part's in the order raised, then the writer's.
+    /// A document, a file or a stream given as several parts is read as one: its diagnostics come once, under the first of them.
     /// </summary>
     public IReadOnlyList<PdfOperationDiagnostic> Diagnostics => _diagnostics;
 
     /// <summary>
-    /// Gets the number of diagnostics the operation raised and did not keep: a part's reading past
+    /// Gets the number of diagnostics the operation raised and did not keep: a part's reading, or the writer's, past
     /// <see cref="PdfDiagnostics.Capacity"/> counts what it raises without keeping it (<see cref="PdfDiagnostics.SuppressedCount"/>).
+    /// A file or a stream read again for each pass counts the most one of its readings did not keep, each repeating what the
+    /// others met: a lower bound where two readings drop different diagnostics.
     /// </summary>
     public int SuppressedCount { get; }
 

@@ -77,7 +77,7 @@ public sealed class PdfAssembler : IPdfAssembler
         {
             var part = parts[p] ?? throw new ArgumentNullException(nameof(parts), Text($"Part {p} is null."));
             monitor.Check();
-            var opened = Open(part, cancellationToken);
+            var opened = Open(part, Options.ReaderOptions, cancellationToken);
 
             try
             {
@@ -117,11 +117,14 @@ public sealed class PdfAssembler : IPdfAssembler
         }
 
         monitor.End(total);
-        return new PdfAssemblyPlan(plans, pages, total, prelude, analyzed);
+        return new PdfAssemblyPlan(plans, pages, total, prelude, analyzed, Options.ReaderOptions);
     }
 
     /// <summary>Writes the document <paramref name="plan"/> makes into <paramref name="output"/>.</summary>
-    /// <param name="plan">A plan <see cref="Analyze"/> made, of parts unchanged since.</param>
+    /// <param name="plan">
+    /// A plan <see cref="Analyze"/> made, of parts unchanged since. A file or a stream is opened again under the reader options
+    /// of the assembler that analyzed it, so that the write reads the part as the analysis did.
+    /// </param>
     /// <param name="output">The stream to write to, from where it stands; it is left open.</param>
     /// <param name="progress">
     /// Where the write reports how far it has gone, or null: <see cref="PdfProgressStage.Writing"/>, one unit a page copied, out
@@ -236,7 +239,7 @@ public sealed class PdfAssembler : IPdfAssembler
     /// Gives the writer the parts of <paramref name="own"/>: a document held throughout, a file or a stream opened again for
     /// each pass, what each reading raises kept in <paramref name="read"/>.
     /// </summary>
-    private PageAssemblyWriter.Part[] Parts(PdfAssemblyPlan own, Read[] read, CancellationToken cancellationToken)
+    private static PageAssemblyWriter.Part[] Parts(PdfAssemblyPlan own, Read[] read, CancellationToken cancellationToken)
     {
         const string plan = nameof(plan);
         var parts = new PageAssemblyWriter.Part[own.Parts.Count];
@@ -272,9 +275,11 @@ public sealed class PdfAssembler : IPdfAssembler
                 var origin = expected.Part.Source == PdfAssemblyPartSource.File
                     ? Origin(files, System.IO.Path.GetFullPath(expected.Part.Path!), p)
                     : Origin(streams, expected.Part.OpenStream!, p);
+                // Its readings raise what the first part's do: they are kept with them, and reported once, under that part.
                 var analyzed = own.Read[p];
+                read[p] = read[origin];
                 read[p].Keep(analyzed.Raised, analyzed.Suppressed);
-                parts[p] = new PageAssemblyWriter.Part(null, own.Pages[p], options.Title, Placement(options), () => Reopen(expected, analyzed, index, read[index], plan, cancellationToken), origin);
+                parts[p] = new PageAssemblyWriter.Part(null, own.Pages[p], options.Title, Placement(options), () => Reopen(expected, analyzed, own.ReaderOptions, index, read[index], plan, cancellationToken), origin);
             }
         }
 
@@ -290,10 +295,10 @@ public sealed class PdfAssembler : IPdfAssembler
     /// Opens part <paramref name="index"/> again for one pass of the write, checked against the plan, its diagnostics kept in
     /// <paramref name="read"/> when it is closed.
     /// </summary>
-    private PageAssemblyWriter.PartLease Reopen(PdfAssemblyPartPlan expected, PdfAssemblyPlan.Analyzed analyzed, int index, Read read, string parameter, CancellationToken cancellationToken)
+    private static PageAssemblyWriter.PartLease Reopen(PdfAssemblyPartPlan expected, PdfAssemblyPlan.Analyzed analyzed, PdfReaderOptions options, int index, Read read, string parameter, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var opened = Open(expected.Part, cancellationToken);
+        var opened = Open(expected.Part, options, cancellationToken);
 
         try
         {
@@ -336,17 +341,25 @@ public sealed class PdfAssembler : IPdfAssembler
     }
 
     /// <summary>
-    /// Gives the writer's report with the diagnostics the reading of each part raised during the write, under the part, then
-    /// the writer's own.
+    /// Gives the writer's report with the diagnostics the reading of each part raised during the write, under the part — the
+    /// first of those that give the same document —, then the writer's own, and what each did not keep.
     /// </summary>
     private static PdfOperationReport Report(PdfSaveResult result, Read[] read)
     {
         var diagnostics = new List<PdfOperationDiagnostic>();
-        var suppressed = 0;
+        var suppressed = result.Diagnostics.SuppressedCount;
+        var reported = new HashSet<Read>(ReferenceEqualityComparer.Instance);
 
         for (var p = 0; p < read.Length; p++)
         {
             var part = read[p];
+
+            // The same file or stream given as several parts shares one record, reported under the first of them.
+            if (!reported.Add(part))
+            {
+                continue;
+            }
+
             suppressed += part.Suppressed;
 
             if (part.Held is { } document && part.From >= 0)
@@ -492,19 +505,19 @@ public sealed class PdfAssembler : IPdfAssembler
     }
 
     /// <summary>Gives the document <paramref name="part"/> reads, opening it where the part names a file or a stream.</summary>
-    private Opened Open(PdfAssemblyPart part, CancellationToken cancellationToken)
+    private static Opened Open(PdfAssemblyPart part, PdfReaderOptions options, CancellationToken cancellationToken)
     {
         switch (part.Source)
         {
             case PdfAssemblyPartSource.File:
-                return new Opened(new PdfReader(Options.ReaderOptions).Open(part.Path!, null, cancellationToken), null, true);
+                return new Opened(new PdfReader(options).Open(part.Path!, null, cancellationToken), null, true);
 
             case PdfAssemblyPartSource.Stream:
                 var stream = part.OpenStream!() ?? throw new InvalidOperationException("A part's stream factory gave no stream.");
 
                 try
                 {
-                    return new Opened(new PdfReader(Options.ReaderOptions).Open(stream, null, cancellationToken), stream, true);
+                    return new Opened(new PdfReader(options).Open(stream, null, cancellationToken), stream, true);
                 }
                 catch
                 {
