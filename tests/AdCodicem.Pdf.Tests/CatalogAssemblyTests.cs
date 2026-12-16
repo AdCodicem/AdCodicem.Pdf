@@ -261,11 +261,11 @@ public class CatalogAssemblyTests
     [Fact]
     public void A_part_opened_again_for_each_pass_is_refused_for_a_cut_in_its_collection()
     {
-        // The write opens the part for the merges' analysis, then again for its copy, each in a walk of its own. The plan
-        // comes from an assembler whose reads are not cut, which the inspection of the part's version need would refuse.
-        var bytes = CutWhenReadBytes(Extensions);
+        // The write opens the part for the merges' analysis, then again for its copy, each in a walk of its own: a catalog
+        // entry no merge owns is read as it is copied, in the copy's walk alone.
+        var bytes = CutWhenReadBytes(Carried);
         var assembler = new PdfAssembler(new PdfAssemblyOptions { ReaderOptions = OnePass });
-        var plan = new PdfAssembler().Analyze([PdfAssemblyPart.FromStream(() => new MemoryStream(bytes))]);
+        var plan = assembler.Analyze([PdfAssemblyPart.FromStream(() => new MemoryStream(bytes))]);
 
         FluentActions.Invoking(() => assembler.Write(plan, new MemoryStream())).Should().Throw<PdfLimitExceededException>()
             .Which.Code.Should().Be(PdfDiagnosticCode.LimitObjectStreamDecodes);
@@ -284,6 +284,61 @@ public class CatalogAssemblyTests
         outside.Begin.Should().Be(outside.Cuts, "outside a walk, no cut is a walk's");
         result.Report.Entries.Should().BeEmpty();
     }
+
+    [Fact]
+    public void A_page_list_read_through_the_walks_guard_s_cut_serves_that_walk_alone()
+    {
+        // Eight pages, objects 20 to 27, lie in turn in object streams 10 and 11 of 17 MB each: a walk of one pass that lists
+        // them reads pages 4 and 6 as null, the guard's cut. Within it, the list is the walk's, read once. Outside any walk,
+        // the pages are listed again, read whole, and the list is kept (#984).
+        using var document = new PdfReader(OnePass).Open(Alternating(), cancellationToken: TestContext.Current.CancellationToken);
+        var reader = document.Reader;
+        object cut;
+        reader.BeginWalk("test");
+
+        try
+        {
+            var before = reader.WalkCuts;
+            cut = document.Pages.Listed();
+            var after = reader.WalkCuts;
+
+            after.Should().BeGreaterThan(before, "the walk cut pages 4 and 6");
+            document.Pages.Listed().Should().BeSameAs(cut);
+            reader.WalkCuts.Should().Be(after, "the walk's list is not walked again within it");
+        }
+        finally
+        {
+            reader.EndWalk();
+        }
+
+        var whole = document.Pages.Listed();
+        whole.Should().NotBeSameAs(cut);
+        document.Pages.Listed().Should().BeSameAs(whole, "a list read whole is kept");
+        document.Pages.Should().HaveCount(8).And.OnlyContain(page => !page.IsStandIn);
+    }
+
+    [Fact]
+    public void An_extraction_after_one_the_walks_guard_refused_lists_the_pages_again()
+    {
+        // The first extraction's walk reads pages 4 and 6 as null, and is refused. The second lists the pages again, which it
+        // reads whole, the reader holding what the first read whole: no page is written blank as "a kid the page tree names
+        // that the file lacks" (#984).
+        using var document = new PdfReader(OnePass).Open(Alternating(), cancellationToken: TestContext.Current.CancellationToken);
+        PdfPageIndex[] all = [.. Enumerable.Range(0, 8).Select(index => (PdfPageIndex)index)];
+
+        FluentActions.Invoking(() => document.Pages.Extract(new MemoryStream(), all, cancellationToken: TestContext.Current.CancellationToken))
+            .Should().Throw<PdfLimitExceededException>().Which.Code.Should().Be(PdfDiagnosticCode.LimitObjectStreamDecodes);
+
+        using var output = new MemoryStream();
+        var result = document.Pages.Extract(output, all, cancellationToken: TestContext.Current.CancellationToken);
+
+        result.Report.Contains(PdfOperationCode.BlankPageWritten).Should().BeFalse();
+        using var extracted = new PdfReader().Open(output.ToArray(), cancellationToken: TestContext.Current.CancellationToken);
+        extracted.Pages.Should().HaveCount(8).And.OnlyContain(page => !page.IsStandIn && page.Dictionary.ContainsKey(PdfName.Type));
+    }
+
+    /// <summary>Eight pages, objects 20 to 27, in turn in object streams 10 and 11 of 17 MB each.</summary>
+    private static byte[] Alternating() => HostileInputTests.AlternatingPages(8, 17 * 1024 * 1024, "<< /Type /Page /Parent 2 0 R >>");
 
     [Fact]
     public void A_walk_begun_within_another_counts_cuts_from_the_outermost_s_beginning()
@@ -357,6 +412,9 @@ public class CatalogAssemblyTests
 
     /// <summary>Catalog entries naming objects 21 to 26 as developer extensions, each a dictionary of its level.</summary>
     private const string Extensions = "/Extensions << /AAAA 21 0 R /BBBB 22 0 R /CCCC 23 0 R /DDDD 24 0 R /EEEE 25 0 R /FFFF 26 0 R >>";
+
+    /// <summary>A catalog entry no merge owns, naming objects 21 to 26: copied as it stands.</summary>
+    private const string Carried = "/ZZZZ [21 0 R 22 0 R 23 0 R 24 0 R 25 0 R 26 0 R]";
 
     /// <summary>Catalog entries naming objects 21 to 26 as the labels of pages 0 to 5, each a dictionary with a prefix.</summary>
     private const string Labels = "/PageLabels << /Nums [0 21 0 R 1 22 0 R 2 23 0 R 3 24 0 R 4 25 0 R 5 26 0 R] >>";

@@ -98,6 +98,21 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
     private const int CopiedBytes = 64;
 
     private readonly List<Part> _parts = [];
+
+    /// <summary>
+    /// What each document given as several parts holds that its parts share, by its first part: read at that part and kept
+    /// until the last is analyzed (#976).
+    /// </summary>
+    private readonly Dictionary<int, Shared> _shared = new(SeededComparer.Instance);
+
+    /// <summary>The fields and widgets some part of each document given as several parts keeps, by its first part.</summary>
+    private readonly Dictionary<int, HashSet<PdfObjectId>> _keptByDocument = new(SeededComparer.Instance);
+
+    /// <summary>The number of parts of each document still to analyze, by its first part; built at the first analysis.</summary>
+    private Dictionary<int, int>? _left;
+
+    /// <summary>The number of parts of each document, by its first part; built with <see cref="_left"/>.</summary>
+    private Dictionary<int, int>? _counts;
     private readonly PdfDictionary _resources = new();
     private readonly PdfArray _fields = [];
     private readonly PdfArray _calculation = [];
@@ -119,14 +134,15 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
     public override void Analyze(in CatalogSource part, CatalogOutput output)
     {
         var document = part.Document;
-        var analyzed = new Part(part.Index, part.Reported);
+        var analyzed = new Part(part.Index, part.Reported) { Origin = part.Origin };
         _parts.Add(analyzed);
+        var several = Several(part, output, out var last);
 
         var raw = part.Catalog.GetRaw(AcroForm);
 
         if (raw.AsDictionary() is not { } form)
         {
-            if (raw.Resolved() is not null and not PdfNull)
+            if (raw.Resolved() is not null and not PdfNull && (!several || part.IsOrigin))
             {
                 output.Report(PdfOperationCode.CatalogEntryDropped, "The catalog's /AcroForm is no dictionary: it was left out.", part.Reported);
             }
@@ -141,16 +157,73 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
         analyzed.HasForm = true;
         analyzed.NeedsAppearances = form.GetRaw(NeedAppearances).AsBoolean() == true;
         analyzed.Dynamic = part.Catalog.GetRaw(NeedsRendering).AsBoolean() == true;
-        var pages = new Dictionary<PdfObjectId, int>();
-        var tree = FormFieldTree.Of(document, pages)!;
+
+        // The objects that are no field and where the annotations lie are the document's: read at its first part, shared.
+        if (!_shared.TryGetValue(part.Origin, out var shared))
+        {
+            shared = new Shared(document, raw!);
+
+            if (several)
+            {
+                _shared.Add(part.Origin, shared);
+            }
+        }
+
+        var tree = FormFieldTree.Read(document, form, shared.Excluded, reader);
         analyzed.Tree = tree;
 
         if (tree.Nodes.Count > 0)
         {
-            Keep(document, tree, part.Pages, pages);
+            shared.Placements ??= Placements.Of(document);
+            Keep(tree, part.Pages, shared.Pages, shared.Placements);
+
+            if (several)
+            {
+                if (!_keptByDocument.TryGetValue(part.Origin, out var kept))
+                {
+                    _keptByDocument.Add(part.Origin, kept = []);
+                }
+
+                foreach (var node in tree.Nodes)
+                {
+                    if (node.Kept)
+                    {
+                        _ = kept.Add(node.Id);
+                    }
+                }
+            }
+        }
+
+        if (last)
+        {
+            _ = _shared.Remove(part.Origin);
         }
 
         DocumentRewriter.ThrowIfCut(reader, cuts);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="part"/>'s document is given as several parts, and whether this is the last of them analyzed;
+    /// counted from the layout, which lists every part, with its first, before the first is analyzed.
+    /// </summary>
+    private bool Several(in CatalogSource part, CatalogOutput output, out bool last)
+    {
+        if (_left is null)
+        {
+            _left = new Dictionary<int, int>(SeededComparer.Instance);
+
+            foreach (var placed in output.Layout)
+            {
+                _left[placed.Origin] = _left.GetValueOrDefault(placed.Origin) + 1;
+            }
+
+            _counts = new Dictionary<int, int>(_left, SeededComparer.Instance);
+        }
+
+        var left = _left[part.Origin];
+        _left[part.Origin] = left - 1;
+        last = left == 1;
+        return _counts![part.Origin] > 1;
     }
 
     /// <inheritdoc/>
@@ -235,7 +308,7 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
 
         // Analyze walked the tree of every form it kept.
         var tree = analyzed.Tree!;
-        ReportChanges(analyzed, tree, output);
+        ReportChanges(analyzed, tree, output, _keptByDocument.GetValueOrDefault(analyzed.Origin));
 
         if (!analyzed.Gives)
         {
@@ -439,63 +512,42 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
 
     /// <summary>
     /// Marks what the part keeps of its tree: a widget on a page copied, a field one of whose kids is kept or that has none.
+    /// What the document's pages hold is read once (<see cref="Placements"/>): the part looks at its own pages.
     /// </summary>
-    private static void Keep(PdfDocument document, FormFieldTree tree, int[] copiedPages, Dictionary<PdfObjectId, int> pages)
+    private static void Keep(FormFieldTree tree, int[] copiedPages, Dictionary<PdfObjectId, int> pages, Placements placements)
     {
-        var list = document.Pages.Listed();
-        var copied = new bool[list.Count];
+        var copied = new HashSet<int>(copiedPages.Length, SeededComparer.Instance);
 
         foreach (var page in copiedPages)
         {
-            copied[page] = true;
+            _ = copied.Add(page);
         }
 
         // Where each node lies: 0 on no page, 1 only on pages left out, 2 on a page copied.
         var index = new Dictionary<PdfObjectId, int>(tree.Nodes.Count);
+        var placed = new byte[tree.Nodes.Count];
 
         for (var i = 0; i < tree.Nodes.Count; i++)
         {
             index[tree.Nodes[i].Id] = i;
+            placed[i] = placements.OnAPage.Contains(tree.Nodes[i].Id) ? (byte)1 : (byte)0;
         }
 
-        var placed = new byte[tree.Nodes.Count];
+        // An /Annots array is read once whatever number of the part's pages lead to it.
+        var seen = new HashSet<int>(SeededComparer.Instance);
 
-        // An /Annots array is read once for each placement it gives, twice at most, whatever number of pages lead to it — pages
-        // that share it, directly or through a chain of references, or one page the tree lists again —: by the object that
-        // holds it, the array's or the page's, or by the page's place among the pages the tree's nodes hold. Arrays and pages
-        // are kept apart: a page's /Annots that names another page holds no array, and leaves that page to be read.
-        var ends = new ChainEnds();
-        var arrays = new Dictionary<PdfObjectId, byte>();
-        var objects = new Dictionary<PdfObjectId, byte>();
-        var held = new Dictionary<int, byte>(SeededComparer.Instance);
-        ref var monitor = ref document.Reader.Monitor;
-
-        for (var i = 0; i < list.Count; i++)
+        foreach (var page in copiedPages)
         {
-            monitor.Check();
-            var page = document.Pages[(PdfPageIndex)i];
-
-            if (page.IsStandIn || page.Dictionary.GetRaw(PdfName.Annots) is not { } raw)
+            if (placements.At(page) is not { } at || !seen.Add(at))
             {
                 continue;
             }
 
-            var placement = copied[i] ? (byte)2 : (byte)1;
-            var slot = list[i];
-            var first = raw is PdfReference array ? Scan(arrays, ends.Of(array), placement)
-                : slot.Id.Number > 0 ? Scan(objects, slot.Id, placement)
-                : Scan(held, slot.Held, placement);
-
-            if (!first || raw.AsArray() is not { } annotations)
+            foreach (var annotation in placements.Annotations[at])
             {
-                continue;
-            }
-
-            foreach (var annotation in annotations)
-            {
-                if (annotation is PdfReference reference && index.TryGetValue(reference.Id, out var node))
+                if (index.TryGetValue(annotation, out var node))
                 {
-                    placed[node] = Math.Max(placed[node], placement);
+                    placed[node] = 2;
                 }
             }
         }
@@ -511,7 +563,7 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
                 {
                     2 => true,
                     1 => false,
-                    _ => node.Page is not { } on || !pages.TryGetValue(on, out var at) || copied[at],
+                    _ => node.Page is not { } on || !pages.TryGetValue(on, out var at) || copied.Contains(at),
                 };
             }
             else
@@ -526,33 +578,6 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
                 tree.Nodes[node.Parent].KeepsKid = true;
             }
         }
-    }
-
-    /// <summary>
-    /// Records that the annotations <paramref name="key"/> holds are read for <paramref name="placement"/>; false where they
-    /// were read for it or a higher one already.
-    /// </summary>
-    private static bool Scan(Dictionary<PdfObjectId, byte> scanned, PdfObjectId key, byte placement)
-    {
-        if (scanned.TryGetValue(key, out var given) && given >= placement)
-        {
-            return false;
-        }
-
-        scanned[key] = placement;
-        return true;
-    }
-
-    /// <inheritdoc cref="Scan(Dictionary{PdfObjectId, byte}, PdfObjectId, byte)"/>
-    private static bool Scan(Dictionary<int, byte> scanned, int key, byte placement)
-    {
-        if (scanned.TryGetValue(key, out var given) && given >= placement)
-        {
-            return false;
-        }
-
-        scanned[key] = placement;
-        return true;
     }
 
     /// <summary>Gives every kept node its number, and every part's names, once every part is analyzed.</summary>
@@ -1020,14 +1045,25 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
         return kids;
     }
 
-    /// <summary>Reports the topmost fields and widgets of the part left out, and its fields renamed.</summary>
-    private static void ReportChanges(Part part, FormFieldTree tree, CatalogOutput output)
+    /// <summary>
+    /// Reports the topmost fields and widgets of the part left out, and its fields renamed. A document given as several parts
+    /// (<paramref name="keptByDocument"/>, what any of them keeps) has a field or widget left out reported once, at its first
+    /// part, and only where no part of it keeps it (#976).
+    /// </summary>
+    private static void ReportChanges(Part part, FormFieldTree tree, CatalogOutput output, HashSet<PdfObjectId>? keptByDocument)
     {
+        var first = keptByDocument is null || part.Origin == part.Index;
+
         for (var i = 0; i < tree.Nodes.Count; i++)
         {
             var node = tree.Nodes[i];
 
             if (node.Kept || (node.Parent >= 0 && !tree.Nodes[node.Parent].Kept))
+            {
+                continue;
+            }
+
+            if (keptByDocument is not null && (!first || keptByDocument.Contains(node.Id)))
             {
                 continue;
             }
@@ -1563,10 +1599,123 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
     private static string Quote(string name) =>
         name.Length <= FormFieldTree.QuotedCharacters ? $"“{name}”" : $"“…{name.AsSpan(name.Length - FormFieldTree.QuotedCharacters)}”";
 
+    /// <summary>What the parts of one document share: what is no field, its pages' indexes and its annotations' places.</summary>
+    private sealed class Shared
+    {
+        public Shared(PdfDocument document, PdfObject form) => Excluded = FormFieldTree.Excluded(document, form, Pages);
+
+        /// <summary>Gets each page of the document, by its object, and its index.</summary>
+        public Dictionary<PdfObjectId, int> Pages { get; } = [];
+
+        /// <summary>Gets the objects that are no field (<see cref="FormFieldTree.Excluded"/>).</summary>
+        public HashSet<PdfObjectId> Excluded { get; }
+
+        /// <summary>Gets or sets where the document's annotations lie, read at the first part whose tree has a node.</summary>
+        public Placements? Placements { get; set; }
+    }
+
+    /// <summary>
+    /// Where a document's annotations lie: for each page, the annotations its <c>/Annots</c> names, each array read once
+    /// whatever number of pages lead to it — pages that share it, directly or through a chain of references, or one page
+    /// the tree lists again —, by the object that holds it, the array's or the page's, or by the page's place among the pages
+    /// the tree's nodes hold. Arrays and pages are kept apart: a page's <c>/Annots</c> that names another page holds no
+    /// array, and leaves that page to be read. Numbers only, the same in every instance of the document.
+    /// </summary>
+    private sealed class Placements
+    {
+        private readonly int[] _at;
+
+        private Placements(int[] at, List<PdfObjectId[]> annotations, HashSet<PdfObjectId> onAPage)
+        {
+            _at = at;
+            Annotations = annotations;
+            OnAPage = onAPage;
+        }
+
+        /// <summary>Gets the annotations each array names, by its place.</summary>
+        public List<PdfObjectId[]> Annotations { get; }
+
+        /// <summary>Gets every annotation some page names.</summary>
+        public HashSet<PdfObjectId> OnAPage { get; }
+
+        /// <summary>Reads where <paramref name="document"/>'s annotations lie.</summary>
+        public static Placements Of(PdfDocument document)
+        {
+            var list = document.Pages.Listed();
+            var at = new int[list.Count];
+            var annotations = new List<PdfObjectId[]>();
+            var onAPage = new HashSet<PdfObjectId>();
+            var ends = new ChainEnds();
+            var arrays = new Dictionary<PdfObjectId, int>();
+            var objects = new Dictionary<PdfObjectId, int>();
+            var held = new Dictionary<int, int>(SeededComparer.Instance);
+            ref var monitor = ref document.Reader.Monitor;
+
+            for (var i = 0; i < list.Count; i++)
+            {
+                monitor.Check();
+                at[i] = -1;
+                var page = document.Pages[(PdfPageIndex)i];
+
+                if (page.IsStandIn || page.Dictionary.GetRaw(PdfName.Annots) is not { } raw)
+                {
+                    continue;
+                }
+
+                var slot = list[i];
+                var known = raw is PdfReference array ? Find(arrays, ends.Of(array), annotations.Count, out at[i])
+                    : slot.Id.Number > 0 ? Find(objects, slot.Id, annotations.Count, out at[i])
+                    : Find(held, slot.Held, annotations.Count, out at[i]);
+
+                if (known)
+                {
+                    continue;
+                }
+
+                var named = new List<PdfObjectId>();
+
+                if (raw.AsArray() is { } listed)
+                {
+                    foreach (var annotation in listed)
+                    {
+                        if (annotation is PdfReference reference)
+                        {
+                            named.Add(reference.Id);
+                            _ = onAPage.Add(reference.Id);
+                        }
+                    }
+                }
+
+                annotations.Add([.. named]);
+            }
+
+            return new Placements(at, annotations, onAPage);
+        }
+
+        /// <summary>Gives the place of the annotations page <paramref name="page"/> names, or null where it names none.</summary>
+        public int? At(int page) => _at[page] >= 0 ? _at[page] : null;
+
+        /// <summary>Finds the place <paramref name="key"/>'s annotations were given, or gives it <paramref name="next"/>.</summary>
+        private static bool Find<TKey>(Dictionary<TKey, int> places, TKey key, int next, out int place)
+            where TKey : notnull
+        {
+            if (places.TryGetValue(key, out place))
+            {
+                return true;
+            }
+
+            places.Add(key, place = next);
+            return false;
+        }
+    }
+
     /// <summary>What the merge knows of one part.</summary>
     private sealed class Part(int index, int? reported)
     {
         public int Index { get; } = index;
+
+        /// <summary>Gets the first part of the part's document (<see cref="CatalogSource.Origin"/>).</summary>
+        public int Origin { get; init; }
 
         public int? Reported { get; } = reported;
 

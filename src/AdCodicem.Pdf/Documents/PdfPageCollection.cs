@@ -13,6 +13,12 @@ public sealed class PdfPageCollection : IPdfPageCollection
     private readonly PdfDocument _document;
     private PageList? _list;
     private int _version;
+
+    /// <summary>
+    /// What <see cref="PdfFileReader.WalkCutsAtBegin"/> was when the walks' guard cut a read of the walk that listed
+    /// <see cref="_list"/>, or -1 when it cut none: such a list serves the walk it was read within alone (#984).
+    /// </summary>
+    private int _cutIn = -1;
     private PdfPageLabels? _labels;
     private int _labelsVersion;
 
@@ -173,6 +179,8 @@ public sealed class PdfPageCollection : IPdfPageCollection
             editor.Check(list[index]);
         }
 
+        var labelWrite = LabelWrite(labels is null ? null : LabelsWithout(labels, order, before));
+
         for (var at = order.Length - 1; at >= 0; at--)
         {
             var slot = list[order[at]];
@@ -183,36 +191,24 @@ public sealed class PdfPageCollection : IPdfPageCollection
         }
 
         Settle();
-        new PageReferenceCleaner(_document, list, removed).Clean();
 
-        // The page objects go too: an update would otherwise leave pages no tree lists, which a validation reports. A
-        // reference left to one, which no owner the cleaner knows holds, reads as null.
-        foreach (var page in pages)
+        try
         {
-            _document.RemoveObject(page);
+            new PageReferenceCleaner(_document, list, removed).Clean();
         }
-
-        if (labels is not null)
+        finally
         {
-            // Each page that stays keeps its label.
-            var builder = new PageLabelBuilder();
-
-            for (int index = 0, next = 0; labels.Ranges.Count > 0 && index < before; index++)
+            // The page objects go too: an update would otherwise leave pages no tree lists, which a validation reports. A
+            // reference left to one, which no owner the cleaner knows holds or a guard the caller asked to throw stopped it
+            // before, reads as null; the labels follow the pages, and the numbers taken for them are not left unused.
+            foreach (var page in pages)
             {
-                if (next < order.Length && order[next] == index)
-                {
-                    next++;
-                }
-                else
-                {
-                    builder.Add(labels.LabelAt(index));
-                }
+                _document.RemoveObject(page);
             }
 
-            PageLabelEditor.Write(_document, builder);
+            Write(labelWrite);
+            Moved();
         }
-
-        Moved();
     }
 
     /// <inheritdoc/>
@@ -238,6 +234,8 @@ public sealed class PdfPageCollection : IPdfPageCollection
         {
             editor.Check(list[to + 1]);
         }
+
+        var labelWrite = LabelWrite(labels is null ? null : LabelsMoved(labels, from, to, list.Count));
         var reference = editor.TakeOut(slot);
         list.RemoveSlot(from);
         var node = editor.PutIn(to, reference);
@@ -248,21 +246,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
         }
 
         list.InsertSlot(to, slot with { Node = node });
-
-        if (labels is not null)
-        {
-            // The page moved takes its label along; each other keeps its own.
-            var builder = new PageLabelBuilder();
-
-            for (var index = 0; labels.Ranges.Count > 0 && index < list.Count; index++)
-            {
-                var rest = index < to ? index : index - 1;
-                builder.Add(labels.LabelAt(index == to ? from : rest < from ? rest : rest + 1));
-            }
-
-            PageLabelEditor.Write(_document, builder);
-        }
-
+        Write(labelWrite);
         Moved();
     }
 
@@ -303,32 +287,97 @@ public sealed class PdfPageCollection : IPdfPageCollection
             page.Set(PdfName.Rotate, PdfInteger.Zero);
         }
 
-        var reference = _document.AddObject(page);
+        // The page's number taken with those its labels need, all or none, before the first change (#935).
+        var labelPlan = labels is null ? null : PageLabelEditor.Prepare(_document, LabelsInserted(labels, index, list.Count + 1));
+        var numbered = _document.NumberObjects(1 + (labelPlan?.NewObjects ?? 0));
+        _document.SetObject(numbered[0], page);
+        var reference = _document.ReferenceTo(numbered[0]);
         editor.PutIn(index, reference);
         list.InsertSlot(index, new PageList.Slot(reference.Id, -1, node));
-
-        if (labels is not null)
-        {
-            // The page inserted continues the label of the page before it; first, it has none.
-            var builder = new PageLabelBuilder();
-
-            for (var at = 0; labels.Ranges.Count > 0 && at < list.Count; at++)
-            {
-                builder.Add(
-                    at < index ? labels.LabelAt(at)
-                    : at > index ? labels.LabelAt(at - 1)
-                    : index == 0 ? PageLabel.Empty
-                    : labels.LabelAt(index - 1).After(1));
-            }
-
-            PageLabelEditor.Write(_document, builder);
-        }
-
+        Write((labelPlan, numbered[1..]));
         Moved();
     }
 
     /// <inheritdoc/>
     public void AddBlank(PdfRectangle size) => InsertBlank(PdfPageIndex.Create(Count), size);
+
+    /// <summary>
+    /// Plans the write of <paramref name="kept"/>, the labels an edit leaves, and takes the numbers it needs, before the edit's
+    /// first change: a refusal to number them leaves the document as it was (#935). Nothing for no labels: the catalog holds none.
+    /// </summary>
+    private (PageLabelEditor.Plan? Plan, PdfObjectId[] Numbered) LabelWrite(PageLabelBuilder? kept)
+    {
+        if (kept is null)
+        {
+            return (null, []);
+        }
+
+        var plan = PageLabelEditor.Prepare(_document, kept);
+        return (plan, _document.NumberObjects(plan.NewObjects));
+    }
+
+    /// <summary>Writes the labels <see cref="LabelWrite"/> planned, once the edit changed the pages.</summary>
+    private void Write((PageLabelEditor.Plan? Plan, PdfObjectId[] Numbered) write)
+    {
+        if (write.Plan is { } plan)
+        {
+            PageLabelEditor.Write(_document, plan, write.Numbered);
+        }
+    }
+
+    /// <summary>The labels of the pages that stay once the pages <paramref name="order"/> names, of <paramref name="before"/>, are removed.</summary>
+    private static PageLabelBuilder LabelsWithout(PdfPageLabels labels, int[] order, int before)
+    {
+        // Each page that stays keeps its label.
+        var builder = new PageLabelBuilder();
+
+        for (int index = 0, next = 0; labels.Ranges.Count > 0 && index < before; index++)
+        {
+            if (next < order.Length && order[next] == index)
+            {
+                next++;
+            }
+            else
+            {
+                builder.Add(labels.LabelAt(index));
+            }
+        }
+
+        return builder;
+    }
+
+    /// <summary>The labels of the <paramref name="count"/> pages once page <paramref name="from"/> moved to <paramref name="to"/>.</summary>
+    private static PageLabelBuilder LabelsMoved(PdfPageLabels labels, int from, int to, int count)
+    {
+        // The page moved takes its label along; each other keeps its own.
+        var builder = new PageLabelBuilder();
+
+        for (var index = 0; labels.Ranges.Count > 0 && index < count; index++)
+        {
+            var rest = index < to ? index : index - 1;
+            builder.Add(labels.LabelAt(index == to ? from : rest < from ? rest : rest + 1));
+        }
+
+        return builder;
+    }
+
+    /// <summary>The labels of the <paramref name="count"/> pages once a page is inserted at <paramref name="index"/>.</summary>
+    private static PageLabelBuilder LabelsInserted(PdfPageLabels labels, int index, int count)
+    {
+        // The page inserted continues the label of the page before it; first, it has none.
+        var builder = new PageLabelBuilder();
+
+        for (var at = 0; labels.Ranges.Count > 0 && at < count; at++)
+        {
+            builder.Add(
+                at < index ? labels.LabelAt(at)
+                : at > index ? labels.LabelAt(at - 1)
+                : index == 0 ? PageLabel.Empty
+                : labels.LabelAt(index - 1).After(1));
+        }
+
+        return builder;
+    }
 
     /// <summary>
     /// Gives the labels an edit carries with the pages, unweighed against the guard, since an edit makes no label's text:
@@ -381,17 +430,34 @@ public sealed class PdfPageCollection : IPdfPageCollection
     internal static PdfObject Number(double value) =>
         value == Math.Floor(value) && Math.Abs(value) < 1e15 ? PdfInteger.Create((long)value) : new PdfReal(value);
 
-    /// <summary>Gives the list of pages, walking the tree again when the document changed since it was walked.</summary>
+    /// <summary>
+    /// Gives the list of pages, walking the tree again when the document changed since it was walked, or when the walks' guard
+    /// cut a read of that walk and the walk of the library it read within has ended (#984).
+    /// </summary>
+    /// <remarks>
+    /// A walk's guard cuts a read within one of the library's walks alone, and the walk that met the cut is refused once it
+    /// sees it; a list read through the cut holds a page as missing where the file holds one, so it serves that walk alone,
+    /// known by the cuts counted when it began. Outside any walk, and within a later one, the count
+    /// <see cref="PdfFileReader.WalkCutsAtBegin"/> gives has passed the cut, and is another.
+    /// </remarks>
     private PageList List()
     {
-        if (_list is { } list && _version == _document.ChangeVersion)
+        var reader = _document.Reader;
+
+        if (_list is { } list && _version == _document.ChangeVersion && (_cutIn < 0 || reader.WalkCutsAtBegin == _cutIn))
         {
             return list;
         }
 
-        list = new PageList(_document.ObjectCount);
+        list = new PageList(_document.ObjectCount, reader.CacheCapacity);
+        var cuts = reader.WalkCuts;
+        var walk = PageTreeWalk.Run(_document, list);
+
+        // Kept once walked: a walk that throws leaves no list to serve again.
         _version = _document.ChangeVersion;
-        if (PageTreeWalk.Run(_document, list).Partial)
+        _cutIn = reader.WalkCuts != cuts ? reader.WalkCutsAtBegin : -1;
+
+        if (walk.Partial)
         {
             // A guard cut the tree, or lost a kid: an edit writing back what was read would drop what was not.
             list.MarkIrregular();
@@ -424,16 +490,19 @@ public sealed class PdfPageCollection : IPdfPageCollection
             slot.Id.Number > 0 ? slot.Id : null,
             page,
             new PdfPage.Inherited(
-                Value(list, page, PdfName.MediaBox, node.MediaBox),
-                Value(list, page, PdfName.CropBox, node.CropBox),
-                Value(list, page, PdfName.Rotate, node.Rotate),
-                Value(list, page, PdfName.Resources, node.Resources)));
+                Value(list, page, PageList.InheritableKey.MediaBox, PdfName.MediaBox, node.MediaBox),
+                Value(list, page, PageList.InheritableKey.CropBox, PdfName.CropBox, node.CropBox),
+                Value(list, page, PageList.InheritableKey.Rotate, PdfName.Rotate, node.Rotate),
+                Value(list, page, PageList.InheritableKey.Resources, PdfName.Resources, node.Resources)));
     }
 
-    /// <summary>Gives the page's own value of <paramref name="key"/>, or that of node <paramref name="giver"/> above it.</summary>
-    private PdfObject? Value(PageList list, PdfDictionary page, PdfName key, int giver)
+    /// <summary>
+    /// Gives the page's own value of <paramref name="name"/>, or that of node <paramref name="giver"/> above it, which the list
+    /// keeps for the pages made after it below that node (#937).
+    /// </summary>
+    private PdfObject? Value(PageList list, PdfDictionary page, PageList.InheritableKey key, PdfName name, int giver)
     {
-        if (PdfPage.Present(page.GetRaw(key)) is { } own)
+        if (PdfPage.Present(page.GetRaw(name)) is { } own)
         {
             return own;
         }
@@ -443,8 +512,24 @@ public sealed class PdfPageCollection : IPdfPageCollection
             return null;
         }
 
+        if (list.TryRecall(key, giver, out var given))
+        {
+            return given;
+        }
+
+        var reader = _document.Reader;
+        var cuts = reader.WalkCuts;
         var node = list.NodeAt(giver);
-        return Read(list, node.Id, node.Held) is { } dictionary ? PdfPage.Present(dictionary.GetRaw(key)) : null;
+        given = Read(list, node.Id, node.Held) is { } dictionary ? PdfPage.Present(dictionary.GetRaw(name)) : null;
+
+        // A value read through the walks' guard's cut is the walk's, and the walk that met it is refused: kept, it would stand
+        // for the node's after the walk ends.
+        if (reader.WalkCuts == cuts)
+        {
+            list.Recall(key, giver, given);
+        }
+
+        return given;
     }
 
     /// <summary>Reads the dictionary of object <paramref name="id"/>, or the one held at <paramref name="held"/>.</summary>

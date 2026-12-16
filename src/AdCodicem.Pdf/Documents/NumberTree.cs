@@ -53,6 +53,13 @@ internal static class NumberTree
         PdfReference Add(PdfObject value);
     }
 
+    /// <summary>The root of a tree built in steps, set once its steps end.</summary>
+    internal sealed class Built
+    {
+        /// <summary>Gets or sets the root, null until the steps end.</summary>
+        public PdfDictionary? Root { get; set; }
+    }
+
     /// <summary>One entry of a tree to build.</summary>
     internal readonly record struct Entry(long Key, PdfObject Value);
 
@@ -114,25 +121,46 @@ internal static class NumberTree
     /// <param name="entries">The entries, sorted by key, each key once.</param>
     /// <param name="sink">What places each node but the root.</param>
     /// <returns>The root, which the caller places.</returns>
-    public static PdfDictionary Build(ReadOnlySpan<Entry> entries, ISink sink)
+    public static PdfDictionary Build(IReadOnlyList<Entry> entries, ISink sink)
     {
-        if (entries.Length <= LeafSize)
+        var root = new Built();
+
+        foreach (var _ in Build(entries, sink, root))
+        {
+        }
+
+        return root.Root!;
+    }
+
+    /// <summary>
+    /// Builds a balanced tree over <paramref name="entries"/>, sorted by key, a step after each node <paramref name="sink"/>
+    /// places, the root given to <paramref name="built"/> at the end.
+    /// </summary>
+    /// <param name="entries">The entries, sorted by key, each key once.</param>
+    /// <param name="sink">What places each node but the root.</param>
+    /// <param name="built">Given the root, which the caller places, once the steps end.</param>
+    /// <returns>A step after each node placed, where a writer may be flushed.</returns>
+    public static IEnumerable<bool> Build(IReadOnlyList<Entry> entries, ISink sink, Built built)
+    {
+        if (entries.Count <= LeafSize)
         {
             var root = new PdfDictionary(1);
-            root.Set(Nums, Pairs(entries));
-            return root;
+            root.Set(Nums, Pairs(entries, 0, entries.Count));
+            built.Root = root;
+            yield break;
         }
 
         // The leaves, each with the first and last key it holds.
-        var level = new List<(PdfReference Node, long First, long Last)>((entries.Length + LeafSize - 1) / LeafSize);
+        var level = new List<(PdfReference Node, long First, long Last)>((entries.Count + LeafSize - 1) / LeafSize);
 
-        for (var start = 0; start < entries.Length; start += LeafSize)
+        for (var start = 0; start < entries.Count; start += LeafSize)
         {
-            var leafEntries = entries.Slice(start, Math.Min(LeafSize, entries.Length - start));
+            var count = Math.Min(LeafSize, entries.Count - start);
             var leaf = new PdfDictionary(2);
-            leaf.Set(Limits, Range(leafEntries[0].Key, leafEntries[^1].Key));
-            leaf.Set(Nums, Pairs(leafEntries));
-            level.Add((sink.Add(leaf), leafEntries[0].Key, leafEntries[^1].Key));
+            leaf.Set(Limits, Range(entries[start].Key, entries[start + count - 1].Key));
+            leaf.Set(Nums, Pairs(entries, start, count));
+            level.Add((sink.Add(leaf), entries[start].Key, entries[start + count - 1].Key));
+            yield return true;
         }
 
         while (level.Count > FanOut)
@@ -146,6 +174,7 @@ internal static class NumberTree
                 node.Set(Limits, Range(level[start].First, level[start + count - 1].Last));
                 node.Set(PdfName.Kids, Kids(level, start, count));
                 above.Add((sink.Add(node), level[start].First, level[start + count - 1].Last));
+                yield return true;
             }
 
             level = above;
@@ -153,17 +182,17 @@ internal static class NumberTree
 
         var top = new PdfDictionary(1);
         top.Set(PdfName.Kids, Kids(level, 0, level.Count));
-        return top;
+        built.Root = top;
     }
 
-    private static PdfArray Pairs(ReadOnlySpan<Entry> entries)
+    private static PdfArray Pairs(IReadOnlyList<Entry> entries, int start, int count)
     {
-        var pairs = new PdfArray(entries.Length * 2);
+        var pairs = new PdfArray(count * 2);
 
-        foreach (var entry in entries)
+        for (var at = start; at < start + count; at++)
         {
-            pairs.Add(PdfInteger.Create(entry.Key));
-            pairs.Add(entry.Value);
+            pairs.Add(PdfInteger.Create(entries[at].Key));
+            pairs.Add(entries[at].Value);
         }
 
         return pairs;

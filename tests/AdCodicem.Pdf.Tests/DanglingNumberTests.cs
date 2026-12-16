@@ -435,6 +435,39 @@ public sealed class DanglingNumberTests
     }
 
     [Fact]
+    public void Numbers_taken_together_are_given_all_or_none()
+    {
+        // The caller's own object takes number 2147483645: two numbers are left, and three are refused without one taken —
+        // an edit takes the numbers it needs before its first change (#935).
+        using var document = new PdfReader().Open(Small());
+        document.SetObject(new PdfObjectId(int.MaxValue - 2), PdfNull.Instance);
+        var version = document.ChangeVersion;
+
+        FluentActions.Invoking(() => document.NumberObjects(3)).Should().Throw<InvalidOperationException>().WithMessage("*No object number is left*");
+        document.ChangeVersion.Should().Be(version, "nothing is recorded");
+
+        var taken = document.NumberObjects(2);
+
+        taken.Should().Equal(new PdfObjectId(int.MaxValue - 1), new PdfObjectId(int.MaxValue));
+        document.GetObject(int.MaxValue).Should().Be(PdfNull.Instance, "a number taken reads as null until set");
+        document.Changes!.TryGet(int.MaxValue, out var change).Should().BeTrue();
+        change.Kind.Should().Be(PdfChangeKind.Added);
+        document.SetObject(taken[0], PdfInteger.Create(7));
+        document.Changes.TryGet(int.MaxValue - 1, out change).Should().BeTrue();
+        change.Kind.Should().Be(PdfChangeKind.Added, "a value set in a number taken is still an object added");
+        FluentActions.Invoking(() => document.AddObject(PdfNull.Instance)).Should().Throw<InvalidOperationException>().WithMessage("*No object number is left*");
+    }
+
+    [Fact]
+    public void Taking_no_number_starts_no_edit()
+    {
+        using var document = new PdfReader().Open(Small());
+
+        document.NumberObjects(0).Should().BeEmpty();
+        document.Changes.Should().BeNull();
+    }
+
+    [Fact]
     public void A_reference_inside_a_value_of_the_callers_is_the_callers()
     {
         using var document = new PdfReader().Open(Small());
