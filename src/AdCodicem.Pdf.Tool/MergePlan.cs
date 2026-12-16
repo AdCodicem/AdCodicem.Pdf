@@ -119,17 +119,32 @@ internal sealed class MergePlan
     }
 
     /// <summary>
-    /// The folder a relative part is found from: the plan's own, or null — the working directory — for a plan piped in, which
-    /// a shell names under <c>/dev</c> or <c>/proc</c>, standard input or a process substitution, a pipe or a file the shell
-    /// opened, whose folder is not where the plan was written.
+    /// The folder a relative part is found from: the plan's own, or null — the working directory — for a plan piped in: a
+    /// stream that cannot seek, or a descriptor a shell names — <c>/dev/stdin</c>, <c>/dev/fd/N</c>, <c>/proc/…/fd/N</c> —, a
+    /// pipe or a file the shell opened, whose folder is not where the plan was written.
     /// </summary>
-    private static string? FolderOf(Stream file, string path)
+    internal static string? FolderOf(Stream file, string path)
     {
         var full = System.IO.Path.GetFullPath(path);
-        var piped = !file.CanSeek
-            || !OperatingSystem.IsWindows() && (full.StartsWith("/dev/", StringComparison.Ordinal) || full.StartsWith("/proc/", StringComparison.Ordinal));
+        return !file.CanSeek || Descriptor(full) ? null : System.IO.Path.GetDirectoryName(full);
 
-        return piped ? null : System.IO.Path.GetDirectoryName(full);
+        static bool Descriptor(string full)
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                return false;
+            }
+
+            if (full == "/dev/stdin" || full.StartsWith("/dev/fd/", StringComparison.Ordinal))
+            {
+                return true;
+            }
+
+            // /proc/self/fd/N, /proc/<pid>/fd/N: a segment, then fd.
+            var rest = full.StartsWith("/proc/", StringComparison.Ordinal) ? full.AsSpan("/proc/".Length) : [];
+            var slash = rest.IndexOf('/');
+            return slash > 0 && rest[slash..].StartsWith("/fd/", StringComparison.Ordinal);
+        }
     }
 
     /// <summary>

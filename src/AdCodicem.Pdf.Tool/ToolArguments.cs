@@ -92,7 +92,7 @@ internal sealed class ToolArguments
                 inline = arguments[++index];
             }
 
-            options.Add(option.Name, inline.Length > 0 ? inline : throw new ToolUsageException($"Option '{option.Name}' is given empty: {option.ValueName} names nothing."));
+            options.Add(option.Name, inline.Length > 0 || option.TakesEmpty ? inline : throw new ToolUsageException($"Option '{option.Name}' is given empty: {option.ValueName} names nothing."));
         }
 
         return new ToolArguments(positionals, options, help);

@@ -269,6 +269,9 @@ public class ToolMergePlanTests
         File.Exists(output).Should().BeFalse();
         Directory.GetFiles(directory.Path).Should().HaveCount(3);
 
+        var one = WritePlan(directory, """{ "pageLabels": [{ "startIndex": 1, "style": "decimal" }] }""");
+        ToolRun.Of("merge", "-o", output, "--plan", one, $"{five}:1").Error.Should().StartWith($"adpdf: {one}: pageLabels gives a range at startIndex 1, past the 1 page merged.\n");
+
         var last = WritePlan(directory, """{ "pageLabels": [{ "startIndex": 0, "style": "decimal" }, { "startIndex": 6, "style": "lowerRoman" }] }""");
         ToolRun.Of("merge", "-o", output, "--plan", last, five, two).ExitCode.Should().Be(ToolExitCode.Success);
         using var merged = new PdfReader().Open(output);
@@ -316,7 +319,7 @@ public class ToolMergePlanTests
         using var directory = new TempDirectory();
         var plan = WritePlan(directory, """{ "parts": [{ "file": "a.pdf" }, { "file": "case/b.pdf" }] }""");
 
-        var piped = MergePlan.Read(new ForwardOnlyStream(File.ReadAllBytes(plan)), "/dev/fd/63");
+        var piped = MergePlan.Read(new ForwardOnlyStream(File.ReadAllBytes(plan)), Path.Combine(directory.Path, "fifo"));
         var filed = MergePlan.Read(plan);
 
         piped.Parts!.Select(part => part.Path).Should().Equal("a.pdf", "case/b.pdf");
@@ -324,17 +327,23 @@ public class ToolMergePlanTests
     }
 
     [Fact]
-    public void A_plan_a_shell_names_under_dev_or_proc_finds_its_parts_from_the_working_directory_though_it_is_a_file()
+    public void A_plan_a_shell_names_as_a_descriptor_finds_its_parts_from_the_working_directory_though_it_is_a_file()
     {
-        Assert.SkipWhen(OperatingSystem.IsWindows(), "A shell names standard input under /dev and /proc on Unix only.");
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "A shell names a descriptor under /dev and /proc on Unix only.");
         using var directory = new TempDirectory();
         var plan = WritePlan(directory, """{ "parts": [{ "file": "a.pdf" }] }""");
+        using var seekable = new MemoryStream();
 
-        foreach (var name in new[] { "/dev/stdin", "/dev/fd/0", "/proc/self/fd/0" })
+        foreach (var name in new[] { "/dev/stdin", "/dev/fd/0", "/proc/self/fd/0", "/proc/4242/fd/63" })
         {
             using var file = File.OpenRead(plan);
-            MergePlan.Read(file, name).Parts![0].Path.Should().Be("a.pdf", $"{name} is standard input, redirected from a file");
+            MergePlan.Read(file, name).Parts![0].Path.Should().Be("a.pdf", $"{name} is a descriptor, standard input redirected from a file");
         }
+
+        MergePlan.FolderOf(seekable, "/dev/shm/job/plan.json").Should().Be("/dev/shm/job", "a file under /dev is no descriptor");
+        MergePlan.FolderOf(seekable, "/proc/self/plan.json").Should().Be("/proc/self");
+        MergePlan.FolderOf(seekable, "/proc/fd/plan.json").Should().Be("/proc/fd");
+        MergePlan.FolderOf(seekable, "/dev/stdin.json").Should().Be("/dev");
     }
 
     [Fact]

@@ -63,6 +63,16 @@ public class ToolArgumentsTests
     }
 
     [Fact]
+    public void An_option_of_free_text_takes_an_empty_value()
+    {
+        var text = new ToolOption("--text", null, "TEXT", "Free text.") { TakesEmpty = true };
+
+        ToolArguments.Parse(["--text", ""], [text]).Value("--text").Should().BeEmpty();
+        ToolArguments.Parse(["--text="], [text]).Value("--text").Should().BeEmpty();
+        Output.TakesEmpty.Should().BeFalse();
+    }
+
+    [Fact]
     public void An_option_names_itself_by_its_name_or_its_alias_only()
     {
         Output.Matches("--output").Should().BeTrue();
