@@ -359,7 +359,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
             diagnostics.Add(
                 PdfDiagnosticSeverity.Warning,
                 PdfDiagnosticCode.WritePagesLost,
-                "The catalog's /Pages names no page tree, so the file written has no page: repair the document (IPdfRepairer) to gather the pages it holds under a new root.");
+                "The catalog's /Pages names no page tree, so the file written has no page: a repair in PdfRepairMode.Rebuild (IPdfRepairer) gathers the pages the file holds under a new root.");
         }
     }
 

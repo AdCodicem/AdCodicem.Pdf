@@ -938,8 +938,8 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     /// <summary>
     /// A save wrote a document whose catalog's <c>/Pages</c> names no page tree — no entry, an object the index lost, or a
     /// value that is no dictionary —: the file written has no page, whatever pages the file read holds outside the tree. A
-    /// save writes what the reader reads, and does not repair; <see cref="Repair.IPdfRepairer"/> gathers the pages a file
-    /// holds under a new root. A warning, reported once a save, full rewrite or incremental update.
+    /// save writes what the reader reads, and does not repair, nor does a conservative repair; one in
+    /// <see cref="Repair.PdfRepairMode.Rebuild"/> gathers the pages a file holds under a new root. A warning, reported once a save, full rewrite or incremental update.
     /// </summary>
     [KnownValue]
     public static readonly PdfDiagnosticCode WritePagesLost = Known(PdfDiagnosticCodes.WritePagesLost);

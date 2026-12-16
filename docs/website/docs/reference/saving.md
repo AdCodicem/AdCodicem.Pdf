@@ -140,7 +140,7 @@ built and equal by value.
 | A linearized file's linearization: the file written is not linearized | `write.linearization-dropped` |
 | Each signature, when `AllowInvalidatingSignatures` lets the rewrite break them; each signature and permission an update breaks | `write.signature-invalidated` |
 | A PDF/A-1 claim, when the options ask for a cross-reference stream, object streams with it or not | `write.conformance-lost` |
-| The pages, where the catalog's `/Pages` names no page tree: a save writes what the reader reads, and does not repair; [`IPdfRepairer`](api/AdCodicem.Pdf.Repair.IPdfRepairer.md) gathers the pages a file holds under a new root | `write.pages-lost` |
+| The pages, where the catalog's `/Pages` names no page tree: a save writes what the reader reads, and does not repair, nor does a conservative repair; one in `PdfRepairMode.Rebuild` ([`IPdfRepairer`](api/AdCodicem.Pdf.Repair.IPdfRepairer.md)) gathers the pages a file holds under a new root | `write.pages-lost` |
 
 A stream an invalid file holds directly, inside an array or a dictionary, is written as an object of its own, right after
 the object that holds it, and referred to where it stood ([#613](https://github.com/AdCodicem/AdCodicem.Pdf/issues/613));
