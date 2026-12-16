@@ -186,7 +186,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     price of one part at a time over documents whose reads the caller's instances already cached; twenty pages of the
     1,000-page journal extracted in 0.5 ms, 465 KB allocated. Its fifth adds `WriteAsync`: the writer deferred, the
     copier writes the data of the streams it meets at fixed points — after a part's preparation, after each page, after
-    its catalog, and between the steps the catalog's merges take —, the same in both writes, which give the same bytes;
+    its catalog, and between the steps the catalog's merges take, the outline 64 items a step and the parent and identifier trees
+    a node a step ([#972]) —, the same in both writes, which give the same bytes;
     an attached original goes a buffer at a time. Its acceptance rows left without a test are written ([#973]): pages
     extracted alone, moved or turned keep the boxes and resources they inherited, qpdf agreeing through pikepdf; every
     page of every committed document extracted alone and joined back shows what it showed, qpdf `--check` and pdftotext
@@ -203,10 +204,12 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     content each page holds and the parent tree's entries, numbers only —, its last lets it go, and each part writes the
     elements over its own pages. Six hundred one-page parts of a tagged 600-page document: 43.7 s before, 0.2 s after;
     `StructureAssemblyBenchmarks` (short job): 150, 300 and 600 parts nested in 16, 39 and 207 ms, dropped in 6, 24 and
-    90 ms. A part still lists every page of its document, which [#977] takes. The plan now holds each part to what it
+    90 ms. A part no longer lists every page of its document ([#977]), nor reads its form's exclusions and annotations
+    again ([#976]): its report names a field removed or an open action left out once per document. The plan now holds each part to what it
     analyzed ([#966], [#969]): a file's length, last `startxref` and `/ID`, a document's edits, and the writing
     assembler's signature policies; the report carries what the analysis raised and counts what a full record could not
-    keep (`PdfOperationReport.SuppressedCount`). The remote rows' expectations were wrong on four documents, the library
+    keep (`PdfOperationReport.SuppressedCount`); a file given as several parts reports its
+    readings once, and the write reads a part under the reader options of its analysis ([#983]). The remote rows' expectations were wrong on four documents, the library
     right ([#981]). [#934] is paid. The join of fields under `Join` ([#929]): a kid put under an earlier part's group
     keeps what it inherited where that group gives another, a third part joins what a second gave, the work follows the
     kids joined, a joined widget loses its field triggers and the report says so, and a join or a refusal acts only
@@ -2439,6 +2442,9 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#939]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/939
 [#944]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/944
 [#977]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/977
+[#972]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/972
+[#976]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/976
+[#983]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/983
 [#951]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/951
 [#914]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/914
 [#915]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/915
