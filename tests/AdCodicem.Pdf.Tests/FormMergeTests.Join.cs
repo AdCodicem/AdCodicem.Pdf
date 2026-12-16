@@ -35,6 +35,8 @@ public partial class FormMergeTests
     [InlineData("/Q 1", "", "Q", "0")]
     [InlineData("/Q 2", "/Q 2", "Q", null)]
     [InlineData("/V /Yes", "/V /Yes", "V", null)]
+    [InlineData("/DA (/Helv 12 Tf 0 g                                                                      )", "/DA (/Helv 12 Tf 0 g                                                                      )", "DA", "(/Helv 12 Tf 0 g                                                                      )")]
+    [InlineData("/V (vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv)", "/V (vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv)", "V", "(vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv)")]
     [InlineData("", "/V [(a) (b)]", "V", "[(a) (b)]")]
     [InlineData("/V [(a)]", "/V [(a)]", "V", "[(a)]")]
     [InlineData("", "/DV << /A 1 >>", "DV", "<< /A 1 >>")]
