@@ -42,7 +42,7 @@ public class NameTreeTests
             "<< /Kids [4 0 R] /Names [(z) 26] >>",
             "<< /Names [(a) 1] >>");
 
-        Keys(NameTreeReader.Read(document, Tree(document))).Should().Equal("a", "z");
+        Keys(NameTreeReader.Read(document, Tree(document), out _)).Should().Equal("a", "z");
     }
 
     [Fact]
@@ -258,7 +258,7 @@ public class NameTreeTests
     {
         using var document = Open("<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [] /Count 0 >>");
 
-        NameTreeReader.Read(document, null).Should().BeEmpty();
+        NameTreeReader.Read(document, null, out _).Should().BeEmpty();
         NameTreeReader.Read(document, PdfInteger.Create(3), out var faults).Should().BeEmpty();
         faults.Nodes.Should().Be(1);
     }
@@ -275,7 +275,7 @@ public class NameTreeTests
 
         try
         {
-            var reading = () => NameTreeReader.Read(document, Tree(document));
+            var reading = () => NameTreeReader.Read(document, Tree(document), out _);
 
             reading.Should().Throw<OperationCanceledException>();
         }
@@ -314,7 +314,7 @@ public class NameTreeTests
         Nodes(root).Where(node => !ReferenceEquals(node, root)).Should().AllSatisfy(node =>
         {
             var limits = node.GetArray(PdfName.Get("Limits"))!;
-            var keys = Keys(NameTreeReader.Read(document, node));
+            var keys = Keys(NameTreeReader.Read(document, node, out _));
             limits.Resolved(0).Should().BeOfType<PdfString>().Which.ToText().Should().Be(keys[0]);
             limits.Resolved(1).Should().BeOfType<PdfString>().Which.ToText().Should().Be(keys[^1]);
         });

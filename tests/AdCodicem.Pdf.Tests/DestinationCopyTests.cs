@@ -366,7 +366,7 @@ public class DestinationCopyTests
 
         using (merged)
         {
-            var keys = NameTreeReader.Read(merged, merged.Catalog!.GetDictionary(PdfName.Names)!.GetRaw(PdfName.Dests)).Select(pair => pair.Key).ToList();
+            var keys = NameTreeReader.Read(merged, merged.Catalog!.GetDictionary(PdfName.Names)!.GetRaw(PdfName.Dests), out _).Select(pair => pair.Key).ToList();
             keys.Select(key => key.ToText()).Should().Equal("chapter", "chapter~2");
             keys[0].Bytes.ToArray().Should().Equal(Utf16("chapter"), "the base keeps its key as it wrote it");
             keys[1].Bytes.ToArray().Should().Equal("chapter~2"u8.ToArray(), "the later key is renamed in its own encoding");
@@ -1128,7 +1128,7 @@ public class DestinationCopyTests
     {
         var names = new Dictionary<string, PdfObject>(StringComparer.Ordinal);
 
-        foreach (var (key, value) in NameTreeReader.Read(document, document.Catalog!.GetDictionary(PdfName.Names)?.GetRaw(PdfName.Dests)))
+        foreach (var (key, value) in NameTreeReader.Read(document, document.Catalog!.GetDictionary(PdfName.Names)?.GetRaw(PdfName.Dests), out _))
         {
             names.Add(key.ToText(), value.Resolve());
         }

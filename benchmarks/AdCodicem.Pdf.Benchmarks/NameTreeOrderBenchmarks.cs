@@ -13,7 +13,10 @@ namespace AdCodicem.Pdf.Benchmarks;
 /// </summary>
 /// <remarks>
 /// Keys in PDFDocEncoding take the comparison's path for two such keys, which compares their bytes; keys in UTF-16BE take
-/// its path for two such keys, which compares their units. Each invocation sorts a copy of the same shuffled list.
+/// its path for two such keys, which compares their units. Keys of both encodings, every other one in UTF-16BE as an
+/// Acrobat attachment's beside keys added in PDFDocEncoding, and keys in UTF-16BE that start with <c>Ü</c>, whose unit
+/// holds the byte DC of a surrogate, are decoded a character at a time. Each invocation sorts a copy of the same shuffled
+/// list.
 /// </remarks>
 [MemoryDiagnoser]
 public class NameTreeOrderBenchmarks
@@ -22,6 +25,8 @@ public class NameTreeOrderBenchmarks
 
     private List<(PdfString Key, PdfObject Value)> _plain = [];
     private List<(PdfString Key, PdfObject Value)> _utf16 = [];
+    private List<(PdfString Key, PdfObject Value)> _mixed = [];
+    private List<(PdfString Key, PdfObject Value)> _umlaut = [];
     private List<(PdfString Key, PdfObject Value)> _sorting = [];
 
     [GlobalSetup]
@@ -37,8 +42,16 @@ public class NameTreeOrderBenchmarks
 
         random.Shuffle(texts);
         _plain = [.. texts.Select(text => (new PdfString(Encoding.ASCII.GetBytes(text)), (PdfObject)PdfNull.Instance))];
-        _utf16 = [.. texts.Select(text => (new PdfString((byte[])[0xFE, 0xFF, .. Encoding.BigEndianUnicode.GetBytes(text)]), (PdfObject)PdfNull.Instance))];
+        _utf16 = [.. texts.Select(text => (Utf16(text), (PdfObject)PdfNull.Instance))];
+        _mixed = [.. _plain.Select((pair, i) => i % 2 == 0 ? pair : _utf16[i])];
+        _umlaut = [.. texts.Select(text => (Utf16("\u00DC" + text), (PdfObject)PdfNull.Instance))];
     }
+
+    [IterationSetup(Target = nameof(MixedByText))]
+    public void CopyMixedForText() => _sorting = [.. _mixed];
+
+    [IterationSetup(Target = nameof(UmlautByText))]
+    public void CopyUmlautForText() => _sorting = [.. _umlaut];
 
     [IterationSetup(Target = nameof(PlainByBytes))]
     public void CopyPlainForBytes() => _sorting = [.. _plain];
@@ -79,4 +92,20 @@ public class NameTreeOrderBenchmarks
         NameTreeWriter.Sort(_sorting);
         return _sorting.Count;
     }
+
+    [Benchmark(Description = "Keys of both encodings, by text"), InvocationCount(1)]
+    public int MixedByText()
+    {
+        NameTreeWriter.Sort(_sorting);
+        return _sorting.Count;
+    }
+
+    [Benchmark(Description = "UTF-16BE keys starting with U+00DC, by text"), InvocationCount(1)]
+    public int UmlautByText()
+    {
+        NameTreeWriter.Sort(_sorting);
+        return _sorting.Count;
+    }
+
+    private static PdfString Utf16(string text) => new((byte[])[0xFE, 0xFF, .. Encoding.BigEndianUnicode.GetBytes(text)]);
 }

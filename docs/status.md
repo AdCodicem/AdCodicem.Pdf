@@ -114,7 +114,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     list LibreOffice writes with relative links, and its variant given a base, join the corpus. Every key the table names
     now has its merge but `/Version`, which the writer sets, and `ContainerWalk` walks a copied value's containers once
     each for both rewriters. Its debt:
-    [#945] (a name tree's faults unreported); [#934] is paid: a read the walk's guard cuts while a merge reads a part
+    [#945] is paid: what a name tree's walk leaves out is reported once a document and a tree, by every reader of a
+    tree a merge makes (`names.tree-entries-ignored`); [#934] is paid: a read the walk's guard cuts while a merge reads a part
     refuses the save, checked after each part's analysis, preparation and collection against the cuts counted when its
     walk began. Its review left [#984] (a page list walked past a cut kept for a later save) and [#985] (the assembly's
     inspection takes a version need with no cut check).
@@ -1330,7 +1331,12 @@ M06 — pages and case-file assembly (`docs/milestones/M06.md`), the first busin
 debt [#815] is paid in its pull request — where the chain gave no index, the rebuild reads again the classic tables its
 scan found, by their `xref` keyword, under the soundness a cross-reference stream's reading asks, so that what a later
 table deleted stays deleted, and the orphaned-page sweep runs where the rebuild knows every deletion, two shapes left
-in [#993] —; [#869] is paid; the adversarial review [#892] follows, in a fresh session (ADR 46).
+in [#993] —; [#869] is paid; the adversarial review [#892] follows, in a fresh session (ADR 46). The names batch pays
+[#931], [#933] and [#945] in its pull request: a merge compares name-tree keys as the text they read as, a later key of a
+text held renamed in its own encoding, a link's name no key holds by its bytes found by its text, as pdf.js does; trees
+are written sorted by text, keys of one text by their bytes, which qpdf and pdfium search (`NameTreeOrderBenchmarks`,
+10,000 keys: 2.3 to 2.5 ms against 2.0 by bytes in PDFDocEncoding, 3.9 against 1.7 in UTF-16BE, nothing allocated);
+[#996] is left, the validator still finding a name by its bytes.
 
 M05 — repair (`docs/milestones/M05.md`), closed on 2026-12-12: the twelve issues its review filed under it, [#817] to
 [#828], paid in [#831], [#834], [#836], [#843] and [#845], and the debts their reviews and the referees found, [#832] to
@@ -2450,3 +2456,6 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#969]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/969
 [#981]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/981
 [#993]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/993
+[#931]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/931
+[#933]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/933
+[#996]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/996

@@ -95,7 +95,6 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
         {
             var file = WriteFile(spec, spec.Relationship);
             pairs.Add((key, file));
-            NameTreeWriter.Sort(pairs);
             WriteTree(catalogId, pairs);
 
             if (spec.Relationship is not null)
@@ -577,11 +576,16 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
     internal bool IsAddedParameters(PdfObjectId id) => _addedParameters.Contains(id);
 
     /// <summary>
-    /// Writes the <c>/EmbeddedFiles</c> name tree anew over <paramref name="pairs"/>, sorted, into the catalog's <c>/Names</c>;
-    /// an empty tree removes the key.
+    /// Writes the <c>/EmbeddedFiles</c> name tree anew over <paramref name="pairs"/>, sorted first, into the catalog's
+    /// <c>/Names</c>; an empty tree removes the key.
     /// </summary>
+    /// <remarks>
+    /// The pairs are sorted here, whatever order the file wrote them in: a tree sorted by its keys' bytes, as ISO 32000 asks,
+    /// is not sorted by their text once its keys mix encodings, nor is a damaged file's.
+    /// </remarks>
     private void WriteTree(PdfObjectId catalogId, List<(PdfString Key, PdfObject Value)> pairs)
     {
+        NameTreeWriter.Sort(pairs);
         PdfReference? root = null;
 
         if (pairs.Count > 0)

@@ -159,9 +159,16 @@ internal sealed class DestinationMap : ICopyRewriter
     /// <param name="target">The page of the document written a destination kept lands on; none where it lands on no page.</param>
     public void Name(bool nameObject, string key, PdfString? written, int? page, PdfObjectId target = default)
     {
-        if ((nameObject ? _names : _strings).TryAdd(key, new Named(written, page, target)) && Shared.Texts is { } texts)
+        if (!(nameObject ? _names : _strings).TryAdd(key, new Named(written, page, target)))
         {
-            Prefer(texts, TextOf(key), nameObject, key);
+            return;
+        }
+
+        Shared.Recoded |= !NameKeys.ReadsAsItsBytes(key);
+
+        if (Shared.Texts is { } texts)
+        {
+            Prefer(texts, NameKeys.TextOf(key), nameObject, key);
         }
     }
 
@@ -442,8 +449,8 @@ internal sealed class DestinationMap : ICopyRewriter
     private Landing Land(PdfObject? destination) => destination switch
     {
         PdfArray { Count: > 0 } explicitly => Explicit(explicitly),
-        PdfName name => Look(_names, _strings, name.Value, name) ?? ByText(TextOf(name.Value), name),
-        PdfString text => Look(_strings, _names, Key(text), text) ?? ByText(text.ToText(), text),
+        PdfName name => Look(_names, _strings, name.Value, name),
+        PdfString text => Look(_strings, _names, Key(text), text),
         _ => Landing.AsItIs,
     };
 
@@ -488,25 +495,29 @@ internal sealed class DestinationMap : ICopyRewriter
     /// <summary>
     /// Looks the named destination <paramref name="name"/>, whose key is <paramref name="key"/>, up among the keys of its
     /// kind — the catalog's <c>/Dests</c> for a name, the name tree for a string — and, where they lack it, among the other
-    /// kind's, as viewers do: null where no key has its bytes.
+    /// kind's, as viewers do; where no key has its bytes, by the text it reads as.
     /// </summary>
-    private static Landing? Look(Dictionary<string, Named> keys, Dictionary<string, Named> others, string key, PdfObject name) =>
-        keys.TryGetValue(key, out var named) || others.TryGetValue(key, out named) ? LandingOf(named, name) : null;
+    private Landing Look(Dictionary<string, Named> keys, Dictionary<string, Named> others, string key, PdfObject name) =>
+        keys.TryGetValue(key, out var named) || others.TryGetValue(key, out named) ? LandingOf(named, name) : ByText(key, name);
 
     /// <summary>
-    /// Looks the named destination <paramref name="name"/>, which no key has the bytes of, up by the text it reads as,
-    /// <paramref name="text"/>: missing where no key reads so either.
+    /// Looks the named destination <paramref name="name"/>, whose bytes are <paramref name="key"/> and which no key has the
+    /// bytes of, up by the text it reads as: missing where no key reads so either.
     /// </summary>
-    private Landing ByText(string text, PdfObject name)
+    /// <remarks>
+    /// A name that reads as its bytes reads as another key only where that key reads otherwise than its own bytes: where
+    /// the document holds none (<see cref="Document.Recoded"/>), the table of texts is not made.
+    /// </remarks>
+    private Landing ByText(string key, PdfObject name)
     {
-        var texts = Shared.Texts ??= Texts(_names, _strings);
+        var text = NameKeys.TextOf(key);
 
-        if (!texts.TryGetValue(text, out var key))
+        if ((!Shared.Recoded && ReferenceEquals(text, key)) || !(Shared.Texts ??= Texts(_names, _strings)).TryGetValue(text, out var found))
         {
             return new Landing(DestinationFate.Missing, null, null, name);
         }
 
-        return LandingOf((key.NameObject ? _names : _strings)[key.Key], name);
+        return LandingOf((found.NameObject ? _names : _strings)[found.Key], name);
     }
 
     /// <summary>
@@ -519,12 +530,12 @@ internal sealed class DestinationMap : ICopyRewriter
 
         foreach (var (key, _) in strings)
         {
-            Prefer(texts, TextOf(key), false, key);
+            Prefer(texts, NameKeys.TextOf(key), false, key);
         }
 
         foreach (var (key, _) in names)
         {
-            Prefer(texts, TextOf(key), true, key);
+            Prefer(texts, NameKeys.TextOf(key), true, key);
         }
 
         return texts;
@@ -540,9 +551,6 @@ internal sealed class DestinationMap : ICopyRewriter
             texts[text] = (nameObject, key);
         }
     }
-
-    /// <summary>Gives the text a key, its bytes a character each, reads as once a string of the name tree.</summary>
-    private static string TextOf(string key) => new PdfString(Encoding.Latin1.GetBytes(key)).ToText();
 
     /// <summary>Gives where the named destination <paramref name="name"/>, found as <paramref name="named"/>, lands.</summary>
     private static Landing LandingOf(Named named, PdfObject name)
@@ -769,5 +777,8 @@ internal sealed class DestinationMap : ICopyRewriter
         /// which a document whose links name its keys as it holds them never makes.
         /// </summary>
         public Dictionary<string, (bool NameObject, string Key)>? Texts { get; set; }
+
+        /// <summary>Gets or sets a value indicating whether a key of the document reads otherwise than its bytes.</summary>
+        public bool Recoded { get; set; }
     }
 }

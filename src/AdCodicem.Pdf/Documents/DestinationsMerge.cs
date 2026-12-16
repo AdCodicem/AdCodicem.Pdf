@@ -324,7 +324,8 @@ internal sealed class DestinationsMerge : CatalogMerge
 
         // The key as the name tree holds it, a string: a name's bytes, written as a string.
         var written = name as PdfString ?? new PdfString(Encoding.Latin1.GetBytes(key));
-        _ = _held.Add(written.ToText());
+        var text = NameKeys.TextOf(key);
+        _ = _held.Add(text);
         PdfObjectId? shared = null;
 
         if (value is not PdfReference reference || !map.TryRecall(reference, considered, out shared, out var looked))
@@ -347,7 +348,7 @@ internal sealed class DestinationsMerge : CatalogMerge
         {
             map.Name(nameObject, key, written, null, landing.Target);
             // A part opened again for its copy reads its value again then: this one leads into a document closed.
-            _candidates.Add(new Candidate(part.Index, part.Reported, name, key, written, part.Reopened ? null : value));
+            _candidates.Add(new Candidate(part.Index, part.Reported, name, key, text, written, part.Reopened ? null : value));
             return;
         }
 
@@ -367,7 +368,7 @@ internal sealed class DestinationsMerge : CatalogMerge
 
         foreach (var candidate in _candidates)
         {
-            var renamed = keys.Give(candidate.Key, candidate.Key.ToText());
+            var renamed = keys.Give(candidate.Key, candidate.Read);
 
             if (!ReferenceEquals(renamed, candidate.Key))
             {
@@ -434,9 +435,10 @@ internal sealed class DestinationsMerge : CatalogMerge
     /// <param name="Reported">The part's number in the report.</param>
     /// <param name="Name">The key, a name of <c>/Dests</c> or a string of the name tree.</param>
     /// <param name="Text">The key's bytes, a character each.</param>
+    /// <param name="Read">The text the key reads as: <paramref name="Text"/> itself where its bytes read as themselves.</param>
     /// <param name="Key">The key as the name tree holds it, a string.</param>
     /// <param name="Value">The value, as its part holds it; null where the part is opened again for its copy, and read again then.</param>
-    private sealed record Candidate(int Part, int? Reported, PdfObject Name, string Text, PdfString Key, PdfObject? Value)
+    private sealed record Candidate(int Part, int? Reported, PdfObject Name, string Text, string Read, PdfString Key, PdfObject? Value)
     {
         /// <summary>Gets or sets the key the destination is renamed to, where it collides; null where it keeps its own.</summary>
         public PdfString? WrittenKey { get; set; }

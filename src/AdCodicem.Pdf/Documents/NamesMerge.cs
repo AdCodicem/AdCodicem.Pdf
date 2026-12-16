@@ -23,8 +23,8 @@ namespace AdCodicem.Pdf.Documents;
 /// </para>
 /// <para>
 /// <b>Web Capture.</b> <c>/IDS</c>, keyed by a digest of the content it identifies, and <c>/URLS</c>, keyed by the URL a
-/// capture came from, are unioned: a key already kept stays as the part met first gave it. Their keys are compared by their
-/// bytes: a digest is no text, and two digests that read alike once decoded are two contents.
+/// capture came from, are unioned: a key already kept stays as the part met first gave it. Their keys are compared and sorted
+/// by their bytes: a digest is no text, and two digests that read alike once decoded are two contents.
 /// </para>
 /// <para>
 /// Each part's trees merged by key are read in <see cref="Analyze"/>, through <see cref="NameTreeReader"/>'s bounded walk, and
@@ -135,8 +135,9 @@ internal sealed class NamesMerge : CatalogMerge
                 continue;
             }
 
-            NameTreeWriter.Sort(tree.Output);
-            var root = NameTreeWriter.Write(output.Writer, tree.Output, BalancedPageTree.OwnNumbers.Instance, output.ObjectStreams);
+            // A unioned tree's keys are no text: they are written in the order of their bytes, as ISO 32000 sorts a tree.
+            NameTreeWriter.Sort(tree.Output, byBytes: tree.Unioned);
+            var root = NameTreeWriter.Write(output.Writer, tree.Output, BalancedPageTree.OwnNumbers.Instance, output.ObjectStreams, byBytes: tree.Unioned);
             output.Names.Set(tree.Name, PdfObjectCopier.Own(root));
         }
     }
@@ -167,6 +168,9 @@ internal sealed class NamesMerge : CatalogMerge
         private NameKeys? _given;
 
         public PdfName Name => name;
+
+        /// <summary>Gets a value indicating whether the tree is unioned, its keys compared and sorted by their bytes.</summary>
+        public bool Unioned => unioned;
 
         /// <summary>Gets the pairs the output holds, their keys as written.</summary>
         public List<(PdfString Key, PdfObject Value)> Output { get; } = [];

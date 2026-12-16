@@ -36,13 +36,6 @@ namespace AdCodicem.Pdf.Documents;
 /// </remarks>
 internal static class NameTreeReader
 {
-    /// <summary>Reads the pairs of the name tree whose root is <paramref name="root"/>.</summary>
-    /// <param name="document">The document the tree is read from, whose operation's monitor is checked at each node.</param>
-    /// <param name="root">The tree's root, as its holder holds it: a reference, a dictionary, or null for no tree.</param>
-    /// <returns>The pairs, in the tree's order, each key once.</returns>
-    /// <exception cref="OperationCanceledException">The monitor's token was canceled.</exception>
-    public static List<(PdfString Key, PdfObject Value)> Read(PdfDocument document, PdfObject? root) => Read(document, root, out _);
-
     /// <summary>
     /// Reads the pairs of the name tree the catalog's <c>/Names</c> holds under <paramref name="tree"/>, whose root is
     /// <paramref name="root"/>, reporting what the walk left out (<see cref="PdfDiagnosticCode.NameTreeEntriesIgnored"/>).

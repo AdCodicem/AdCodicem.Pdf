@@ -41,15 +41,24 @@ internal static class NameTreeWriter
     /// <param name="sorted">The pairs, sorted by their keys (<see cref="Sort"/>), each key once; their values as the output holds them.</param>
     /// <param name="map">What maps the references the values hold; the nodes' own references pass through any copier's map.</param>
     /// <param name="objectStreams">Whether the nodes go into object streams.</param>
-    public static PdfObjectId Write(PdfWriter writer, IReadOnlyList<(PdfString Key, PdfObject Value)> sorted, IPdfReferenceMap map, bool objectStreams)
+    /// <param name="byBytes">Whether the keys are sorted by their bytes alone (<see cref="Sort"/>).</param>
+    public static PdfObjectId Write(
+        PdfWriter writer,
+        IReadOnlyList<(PdfString Key, PdfObject Value)> sorted,
+        IPdfReferenceMap map,
+        bool objectStreams,
+        bool byBytes = false)
     {
         ArgumentNullException.ThrowIfNull(writer);
-        var root = Build(sorted, node =>
-        {
-            var id = writer.Reserve();
-            writer.WriteObject(id, node, map, objectStreams);
-            return PdfObjectCopier.Own(id);
-        });
+        var root = Build(
+            sorted,
+            node =>
+            {
+                var id = writer.Reserve();
+                writer.WriteObject(id, node, map, objectStreams);
+                return PdfObjectCopier.Own(id);
+            },
+            byBytes);
         var rootId = writer.Reserve();
         writer.WriteObject(rootId, root, map, objectStreams);
         return rootId;
@@ -61,15 +70,16 @@ internal static class NameTreeWriter
     /// </summary>
     /// <param name="sorted">The pairs, sorted by their keys (<see cref="Sort"/>), each key once.</param>
     /// <param name="add">Makes a node an object, and gives the reference to it.</param>
+    /// <param name="byBytes">Whether the keys are sorted by their bytes alone (<see cref="Sort"/>).</param>
     /// <exception cref="ArgumentException">A key is not after the one before it.</exception>
-    public static PdfDictionary Build(IReadOnlyList<(PdfString Key, PdfObject Value)> sorted, Func<PdfDictionary, PdfReference> add)
+    public static PdfDictionary Build(IReadOnlyList<(PdfString Key, PdfObject Value)> sorted, Func<PdfDictionary, PdfReference> add, bool byBytes = false)
     {
         ArgumentNullException.ThrowIfNull(sorted);
         ArgumentNullException.ThrowIfNull(add);
 
         for (var i = 1; i < sorted.Count; i++)
         {
-            if (Compare(sorted[i - 1].Key, sorted[i].Key) >= 0)
+            if ((byBytes ? CompareBytes(sorted[i - 1].Key, sorted[i].Key) : Compare(sorted[i - 1].Key, sorted[i].Key)) >= 0)
             {
                 throw new ArgumentException($"Pair {i}'s key is not after the key before it: a name tree's keys are sorted, each once.", nameof(sorted));
             }
@@ -105,11 +115,22 @@ internal static class NameTreeWriter
         return Node(level, 0, level.Count, limits: false);
     }
 
-    /// <summary>Sorts <paramref name="pairs"/> by their keys, in the order a name tree holds them (<see cref="Compare"/>).</summary>
-    public static void Sort(List<(PdfString Key, PdfObject Value)> pairs)
+    /// <summary>
+    /// Sorts <paramref name="pairs"/> by their keys, in the order a name tree holds them (<see cref="Compare"/>), or by their
+    /// bytes alone where the keys are no text — the digests of <c>/IDS</c> —, as ISO 32000 sorts a tree.
+    /// </summary>
+    public static void Sort(List<(PdfString Key, PdfObject Value)> pairs, bool byBytes = false)
     {
         ArgumentNullException.ThrowIfNull(pairs);
-        pairs.Sort(static (left, right) => Compare(left.Key, right.Key));
+
+        if (byBytes)
+        {
+            pairs.Sort(static (left, right) => CompareBytes(left.Key, right.Key));
+        }
+        else
+        {
+            pairs.Sort(static (left, right) => Compare(left.Key, right.Key));
+        }
     }
 
     /// <summary>
@@ -167,6 +188,9 @@ internal static class NameTreeWriter
         return second.TryRead(out _) ? -1 : one.SequenceCompareTo(other);
     }
 
+    /// <summary>Compares two keys by their bytes alone.</summary>
+    private static int CompareBytes(PdfString left, PdfString right) => left.Bytes.Span.SequenceCompareTo(right.Bytes.Span);
+
     /// <summary>
     /// Compares two keys in UTF-16BE, both of whole units, by their units where each the comparison meets reads as itself,
     /// or gives null, to be decoded.
@@ -179,13 +203,19 @@ internal static class NameTreeWriter
         }
 
         // The byte order mark is shared: the units start after it, and the first that differs starts at an even offset. The
-        // units shared read as themselves where no byte of theirs is 1B or a surrogate's high byte, a test one search makes,
-        // which a low byte alike only sends to the decoder.
+        // units shared read as themselves where no byte of theirs is 1B or a surrogate's high byte, a test one search makes;
+        // where a byte is, a low byte alike among them, each unit is tested.
         var differing = one.CommonPrefixLength(other) & ~1;
 
         if (one[2..differing].ContainsAny(Unplain))
         {
-            return null;
+            for (var at = 2; at < differing; at += 2)
+            {
+                if (!Plain(one, at))
+                {
+                    return null;
+                }
+            }
         }
 
         if (differing == one.Length || differing == other.Length)
