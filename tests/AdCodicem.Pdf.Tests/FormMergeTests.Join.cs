@@ -370,8 +370,8 @@ public partial class FormMergeTests
         // seconds, and comparing it with each kid of the first's for each of the second's, days.
         const int Count = 5_000;
         var name = new string('x', 4_000_000);
-        using var one = Group(name + "a");
-        using var two = Group(name + "b");
+        using var one = SharingOneName(name + "a", Count);
+        using var two = SharingOneName(name + "b", Count);
 
         var started = ThreadCpuTime.Used;
         var (merged, _) = Merge(Joining, one, two);
@@ -381,33 +381,106 @@ public partial class FormMergeTests
             (ThreadCpuTime.Used - started).Should().BeLessThan(Budget);
             ((PdfDictionary)Form(merged).GetArray(PdfName.Get("Fields"))!.Resolved(0)).GetArray(PdfName.Kids)!.Should().HaveCount(2 * Count);
         }
+    }
 
-        static PdfDocument Group(string name)
+    [Fact]
+    public void Kids_that_share_one_long_name_join_the_earlier_group_s_kid_of_that_name_inside_their_budget()
+    {
+        // The second part's 5,000 kids of A share one name of four million characters, which the first part's one kid of A
+        // has: each joins that kid, the table finding the name by its hash once for the second part, where hashing and
+        // comparing it again for each kid would take about twenty seconds.
+        const int Count = 5_000;
+        var name = new string('x', 4_000_000);
+        using var one = SharingOneName(name, 1);
+        using var two = SharingOneName(name, Count);
+
+        var started = ThreadCpuTime.Used;
+        var (merged, _) = Merge(Joining, one, two);
+
+        using (merged)
         {
+            (ThreadCpuTime.Used - started).Should().BeLessThan(Budget);
+            var group = (PdfDictionary)Form(merged).GetArray(PdfName.Get("Fields"))!.Resolved(0);
+            ((PdfDictionary)group.GetArray(PdfName.Kids)!.Resolved(0)).GetArray(PdfName.Kids)!
+                .Should().HaveCount(Count + 1, "the first part's widget, parted from its field, and the second part's");
+        }
+    }
+
+    [Fact]
+    public void Kids_joined_deep_down_resolve_the_groups_above_them_once_inside_their_budget()
+    {
+        // Each part nests 10,000 groups g; the second part's deepest holds 10,000 kids of names of their own, each put under
+        // the first part's deepest: what they inherited is resolved through the groups above them once for all, where
+        // resolving it for each kid would read each group again for each, past what the reader keeps.
+        const int Depth = 10_000;
+        const int Count = 10_000;
+        using var one = Nested("a", 1);
+        using var two = Nested("k", Count);
+
+        var started = ThreadCpuTime.Used;
+        var (merged, _) = Merge(Joining, one, two);
+
+        using (merged)
+        {
+            (ThreadCpuTime.Used - started).Should().BeLessThan(Budget);
+            var group = (PdfDictionary)Form(merged).GetArray(PdfName.Get("Fields"))!.Resolved(0);
+
+            for (var i = 1; i < Depth; i++)
+            {
+                group = (PdfDictionary)group.GetArray(PdfName.Kids)!.Resolved(0);
+            }
+
+            group.GetArray(PdfName.Kids)!.Should().HaveCount(Count + 1);
+        }
+
+        static PdfDocument Nested(string kid, int count)
+        {
+            var objects = new List<(int Number, string Body)>(Depth + count);
             var kids = new StringBuilder();
 
-            for (var i = 0; i < Count; i++)
+            for (var i = 0; i < count; i++)
             {
-                kids.Append(9 + i).Append(" 0 R ");
+                kids.Append(7 + Depth + i).Append(" 0 R ");
             }
 
-            var builder = new TestPdfBuilder()
-                .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm 5 0 R >>")
-                .WithObject(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 200 200] >>")
-                .WithObject(3, $"<< /Type /Page /Parent 2 0 R /Annots [{kids}] >>")
-                .WithObject(4, "<< /Type /Page /Parent 2 0 R >>")
-                .WithObject(5, "<< /Fields [7 0 R] >>")
-                .WithObject(6, "<< >>")
-                .WithObject(7, $"<< /T (A) /Kids [{kids}] >>")
-                .WithObject(8, $"({name})");
-
-            for (var i = 0; i < Count; i++)
+            for (var i = 0; i < Depth; i++)
             {
-                builder.WithObject(9 + i, "<< /Type /Annot /Subtype /Widget /FT /Tx /T 8 0 R /Parent 7 0 R /Rect [0 0 1 1] >>");
+                var parent = i > 0 ? string.Create(CultureInfo.InvariantCulture, $" /Parent {6 + i} 0 R") : string.Empty;
+                var below = i + 1 < Depth ? string.Create(CultureInfo.InvariantCulture, $"{8 + i} 0 R") : kids.ToString();
+                objects.Add((7 + i, $"<< /T (g){parent} /Kids [{below}] >>"));
             }
 
-            return new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
+            for (var i = 0; i < count; i++)
+            {
+                objects.Add((7 + Depth + i, string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"<< /Type /Annot /Subtype /Widget /FT /Tx /T ({kid}{i}) /Parent {6 + Depth} 0 R /Rect [0 0 1 1] >>")));
+            }
+
+            return Built("<< /Fields [7 0 R] >>", string.Empty, [.. objects]);
         }
+    }
+
+    [Fact]
+    public void A_field_whose_named_kid_is_left_out_with_its_page_joins_as_a_field()
+    {
+        // The first part's F has a widget on the page copied and a kid x on the page left out: what is copied of it is a
+        // field, which the second part's F joins.
+        using var one = Built(
+            "<< /Fields [7 0 R] >>",
+            "8 0 R",
+            (7, "<< /FT /Tx /T (F) /Kids [8 0 R 9 0 R] >>"),
+            (8, "<< /Type /Annot /Subtype /Widget /Parent 7 0 R /Rect [0 0 1 1] /P 3 0 R >>"),
+            (9, "<< /Type /Annot /Subtype /Widget /T (x) /Parent 7 0 R /Rect [0 0 1 1] /P 4 0 R >>"));
+        using var two = Form(Text("F", "2"));
+        var output = new MemoryStream();
+
+        _ = PageAssemblyWriter.Write([new(one, [0]), new(two, [0])], output, null, default, Joining);
+
+        using var merged = new PdfReader().Open(output.ToArray());
+        var fields = Form(merged).GetArray(PdfName.Get("Fields"))!;
+        fields.Should().HaveCount(1);
+        ((PdfDictionary)fields.Resolved(0)).GetArray(PdfName.Kids)!.Should().HaveCount(2, "the first part's widget, and the second part's");
     }
 
     [Fact]
@@ -423,6 +496,79 @@ public partial class FormMergeTests
         var act = () => PageAssemblyWriter.Write(Parts([one, two]), new MemoryStream(), null, new OperationMonitor(progress, cancellation.Token), Joining);
 
         act.Should().Throw<OperationCanceledException>();
+    }
+
+    [Fact]
+    public void A_refusal_whose_token_is_canceled_stops_before_its_first_name()
+    {
+        // The token is canceled as the copy begins, before the names are tested: the first name checks it, where going on would
+        // refuse the second part's Nom.
+        using var one = Form(Text("Nom", "1"));
+        using var two = Form(Text("Nom", "2"));
+        using var cancellation = new CancellationTokenSource();
+        var progress = new CancelingProgress(cancellation, PdfProgressStage.Writing);
+        var refusing = new AssemblySettings { FieldCollision = PdfFieldCollisionPolicy.Refuse };
+
+        var act = () => PageAssemblyWriter.Write(Parts([one, two]), new MemoryStream(), null, new OperationMonitor(progress, cancellation.Token), refusing);
+
+        act.Should().Throw<OperationCanceledException>();
+    }
+
+    [Fact]
+    public void A_join_checks_its_token_for_each_pair_and_each_kid_it_moves()
+    {
+        // The second part's G joins the first's: G and each of its 100 fields pair with the first's, each field is a kid of G,
+        // and each widget a kid moved, checks the same parts do not make where the second's group is H. Both end in the
+        // refusal of a last field Z, of another type in each part.
+        const int Fields = 100;
+
+        (ChecksBefore("G") - ChecksBefore("H")).Should().BeGreaterThanOrEqualTo((3 * Fields) + 1);
+
+        static long ChecksBefore(string group)
+        {
+            // The last check a canceling monitor reaches before the refusal, the first one past it refusing rather than canceling.
+            var (low, high) = (1L, 1L << 20);
+
+            while (low < high)
+            {
+                var middle = (low + high) / 2;
+                using var one = Grouped("G", "/FT /Tx");
+                using var two = Grouped(group, "/FT /Btn");
+
+                var thrown = FluentActions
+                    .Invoking(() => PageAssemblyWriter.Write(Parts([one, two]), new MemoryStream(), null, new OperationMonitor(null, default, middle), Joining))
+                    .Should().Throw<Exception>().Which;
+
+                if (thrown is OperationCanceledException)
+                {
+                    low = middle + 1;
+                }
+                else
+                {
+                    thrown.Should().BeOfType<InvalidOperationException>().Which.Message.Should().Contain("“Z” of part 1 is of another type");
+                    high = middle;
+                }
+            }
+
+            return low - 1;
+        }
+
+        static PdfDocument Grouped(string group, string last)
+        {
+            var objects = new List<(int Number, string Body)>
+            {
+                (7, string.Create(CultureInfo.InvariantCulture, $"<< /T ({group}) /Kids [{string.Join(' ', Enumerable.Range(0, Fields).Select(i => $"{10 + (2 * i)} 0 R"))}] >>")),
+                (8, $"<< /Type /Annot /Subtype /Widget /T (Z) {last} /Rect [0 0 1 1] >>"),
+            };
+
+            for (var i = 0; i < Fields; i++)
+            {
+                objects.Add((10 + (2 * i), string.Create(CultureInfo.InvariantCulture, $"<< /T (f{i}) /FT /Tx /Parent 7 0 R /Kids [{11 + (2 * i)} 0 R] >>")));
+                objects.Add((11 + (2 * i), string.Create(CultureInfo.InvariantCulture, $"<< /Type /Annot /Subtype /Widget /Parent {10 + (2 * i)} 0 R /Rect [0 0 1 1] >>")));
+            }
+
+            return Built("<< /Fields [7 0 R 8 0 R] >>", string.Empty, [.. objects]);
+        }
     }
 
     [Fact]
@@ -687,6 +833,35 @@ public partial class FormMergeTests
         result.Report.Entries.Count(entry => entry.Code == PdfOperationCode.FieldJoined && entry.Message.Contains("field actions", StringComparison.Ordinal)).Should().Be(lost ? Count : 0);
     }
 
+    [Fact]
+    public void Field_triggers_fields_parted_from_their_widgets_share_are_written_once()
+    {
+        // Fifty fields of the first part, each merged with its widget, share one /AA of 1 MB whose /K is a field's trigger:
+        // each is parted from its widget as the second part's field of its name joins it, and names the one object its
+        // field's half is written in.
+        const int Count = 50;
+        var script = new string('s', 1_000_000);
+        var fields = Enumerable.Range(0, Count)
+            .Select(i => (Number: 7 + i, Body: $"<< /Type /Annot /Subtype /Widget /FT /Tx /T (N{i}) /V (1) /AA {7 + Count} 0 R /Rect [0 0 1 1] /P 3 0 R >>"))
+            .Append((7 + Count, $"<< /K << /S /JavaScript /JS ({script}) >> /Fo << /S /JavaScript /JS (focus) >> >>"))
+            .Prepend((6, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"));
+        using var one = Built(
+            $"<< /Fields [{string.Join(' ', Enumerable.Range(7, Count).Select(number => $"{number} 0 R"))}] /DR << /Font << /Helv 6 0 R >> >> /DA (/Helv 0 Tf 0 g) >>",
+            string.Empty,
+            [.. fields]);
+        using var two = Form([.. Enumerable.Range(0, Count).Select(i => Text(string.Create(CultureInfo.InvariantCulture, $"N{i}"), "2"))]);
+
+        var output = new MemoryStream();
+        _ = PageAssemblyWriter.Write(Parts([one, two]), output, null, default, Joining);
+
+        output.Length.Should().BeInRange(script.Length, 2L * script.Length);
+        using var merged = new PdfReader().Open(output.ToArray());
+        var listed = Form(merged).GetArray(PdfName.Get("Fields"))!;
+        var actions = Enumerable.Range(0, Count).Select(i => (PdfReference)((PdfDictionary)listed.Resolved(i)).GetRaw(PdfName.Get("AA"))!).ToList();
+        actions.Select(reference => reference.Id).Distinct().Should().ContainSingle();
+        ((PdfDictionary)merged.GetObject(actions[0].Id)!).ContainsKey(PdfName.Get("K")).Should().BeTrue();
+    }
+
     /// <summary>
     /// The exact rule's test of a name against many names that hold a period, timed alone: names that differ in what they
     /// start with cost what names that differ elsewhere do.
@@ -734,6 +909,105 @@ public partial class FormMergeTests
             act.Should().Throw<InvalidOperationException>().WithMessage("*“a.z” of part 1 collides*");
             return ThreadCpuTime.Used - started;
         }
+    }
+
+    /// <summary>A field many kids of a later part join is tested once for being one, whatever the number of its widgets.</summary>
+    [Collection(TimingCollection.Name)]
+    public sealed class KidsJoinedToOneField
+    {
+        [Fact]
+        public void A_field_many_kids_join_costs_what_a_field_of_one_widget_does()
+        {
+            // The first part's A holds f, which has 30,000 widgets, or one and a field beside A the others; the second part's A
+            // holds 30,000 kids f, each joined to the first's: testing f again for each would read each of its widgets for each.
+            var many = Measure(Count);
+            var one = Measure(1);
+
+            many.Should().BeLessThan((3 * one) + TimeSpan.FromMilliseconds(250));
+        }
+
+        private const int Count = 30_000;
+
+        private static TimeSpan Measure(int widgets)
+        {
+            using var first = Document(widgets, first: true);
+            using var second = Document(widgets, first: false);
+
+            var started = ThreadCpuTime.Used;
+            _ = Write(Joining, first, second);
+            return ThreadCpuTime.Used - started;
+        }
+
+        /// <summary>
+        /// The first part: A (7) holding f (8), f's widgets those of <paramref name="widgets"/> first, the others under O (9).
+        /// The second: A holding <see cref="Count"/> widgets f.
+        /// </summary>
+        private static PdfDocument Document(int widgets, bool first)
+        {
+            var objects = new List<(int Number, string Body)>(Count + 3);
+            var mine = new StringBuilder();
+            var others = new StringBuilder();
+
+            for (var i = 0; i < Count; i++)
+            {
+                (i < widgets ? mine : others).Append(10 + i).Append(" 0 R ");
+            }
+
+            if (first)
+            {
+                objects.Add((7, "<< /T (A) /Kids [8 0 R] >>"));
+                objects.Add((8, $"<< /T (f) /FT /Tx /Parent 7 0 R /Kids [{mine}] >>"));
+                objects.Add((9, $"<< /T (O) /FT /Tx /Kids [{others}] >>"));
+
+                for (var i = 0; i < Count; i++)
+                {
+                    objects.Add((10 + i, string.Create(CultureInfo.InvariantCulture, $"<< /Type /Annot /Subtype /Widget /Parent {(i < widgets ? 8 : 9)} 0 R /Rect [0 0 1 1] >>")));
+                }
+
+                return Built("<< /Fields [7 0 R 9 0 R] >>", string.Empty, [.. objects]);
+            }
+
+            objects.Add((7, $"<< /T (A) /Kids [{mine}{others}] >>"));
+            objects.Add((8, "(f)"));
+
+            for (var i = 0; i < Count; i++)
+            {
+                objects.Add((10 + i, "<< /Type /Annot /Subtype /Widget /FT /Tx /T 8 0 R /Parent 7 0 R /Rect [0 0 1 1] >>"));
+            }
+
+            return Built("<< /Fields [7 0 R] >>", string.Empty, [.. objects]);
+        }
+    }
+
+    /// <summary>
+    /// A document whose form lists one group A of <paramref name="count"/> kids, widgets that share one <c>/T</c>,
+    /// <paramref name="name"/>.
+    /// </summary>
+    private static PdfDocument SharingOneName(string name, int count)
+    {
+        var kids = new StringBuilder();
+
+        for (var i = 0; i < count; i++)
+        {
+            kids.Append(9 + i).Append(" 0 R ");
+        }
+
+        var builder = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm 5 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 200 200] >>")
+            .WithObject(3, $"<< /Type /Page /Parent 2 0 R /Annots [{kids}] >>")
+            .WithObject(4, "<< /Type /Page /Parent 2 0 R >>")
+            .WithObject(5, "<< /Fields [7 0 R] >>")
+            .WithObject(6, "<< >>")
+            .WithObject(7, $"<< /T (A) /Kids [{kids}] >>")
+            .WithObject(8, $"({name})");
+
+        for (var i = 0; i < count; i++)
+        {
+            builder.WithObject(9 + i, "<< /Type /Annot /Subtype /Widget /FT /Tx /T 8 0 R /Parent 7 0 R /Rect [0 0 1 1] >>");
+        }
+
+        return new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
     }
 
     /// <summary>
