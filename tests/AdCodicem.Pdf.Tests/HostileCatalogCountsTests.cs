@@ -243,24 +243,38 @@ public class HostileCatalogCountsTests
     }
 
     [Fact]
-    public void An_encoding_whose_parameters_nest_deeper_than_a_description_is_decoded_each_time()
+    public void An_encoding_whose_parameters_a_description_cannot_hold_is_keyed_as_encoded_undecoded()
     {
         var builder = Builder("[]");
         builder.Stream(5, "/N 3 /Filter /FlateDecode /DecodeParms << /A << /B << /C << /D << /E 1 >> >> >> >> >>", Deflate(new byte[64]));
         builder.Stream(6, "/N 3 /Filter /FlateDecode /DecodeParms << /A << /B << /C << /D 1 >> >> >> >>", Deflate(new byte[64]));
         builder.Stream(7, "/N 3 /Filter /FlateDecode /DecodeParms [1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65]", Deflate(new byte[64]));
+        builder.Stream(8, "/N 3 /Filter /FlateDecode /DecodeParms << /K0 [1 2 3 4 5] /K1 [1 2 3 4 5] /K2 [1 2 3 4 5] /K3 [1 2 3 4 5] /K4 [1 2 3 4 5] /K5 [1 2 3 4 5] /K6 [1 2 3 4 5] /K7 [1 2 3 4 5] /K8 [1 2 3 4 5] /K9 [1 2 3 4 5] /K10 [1 2 3 4 5] /K11 [1 2 3 4 5] /K12 [1 2 3 4 5] /K13 [1 2 3 4 5] /K14 [1 2 3 4 5] /K15 [1 2 3 4 5] /K16 [1 2 3 4 5] /K17 [1 2 3 4 5] /K18 [1 2 3 4 5] /K19 [1 2 3 4 5] /K20 [1 2 3 4 5] /K21 [1 2 3 4 5] /K22 [1 2 3 4 5] /K23 [1 2 3 4 5] /K24 [1 2 3 4 5] /K25 [1 2 3 4 5] /K26 [1 2 3 4 5] /K27 [1 2 3 4 5] /K28 [1 2 3 4 5] /K29 [1 2 3 4 5] /K30 [1 2 3 4 5] /K31 [1 2 3 4 5] /K32 [1 2 3 4 5] /K33 [1 2 3 4 5] /K34 [1 2 3 4 5] /K35 [1 2 3 4 5] /K36 [1 2 3 4 5] /K37 [1 2 3 4 5] /K38 [1 2 3 4 5] /K39 [1 2 3 4 5] /K40 [1 2 3 4 5] /K41 [1 2 3 4 5] /K42 [1 2 3 4 5] /K43 [1 2 3 4 5] /K44 [1 2 3 4 5] /K45 [1 2 3 4 5] /K46 [1 2 3 4 5] /K47 [1 2 3 4 5] /K48 [1 2 3 4 5] /K49 [1 2 3 4 5] /K50 [1 2 3 4 5] /K51 [1 2 3 4 5] /K52 [1 2 3 4 5] /K53 [1 2 3 4 5] /K54 [1 2 3 4 5] /K55 [1 2 3 4 5] /K56 [1 2 3 4 5] /K57 [1 2 3 4 5] /K58 [1 2 3 4 5] /K59 [1 2 3 4 5] >>", Deflate(new byte[64]));
         using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
         var profiles = new ProfileDecoding();
 
-        var digest = profiles.DigestOf(Stream(document, 5));
-        profiles.DigestOf(Stream(document, 5)).Should().Be(digest);
-        profiles.Decoded.Should().Be(2, "parameters past the depth are not described, and the encoding not remembered");
+        profiles.DigestOf(Stream(document, 5)).Should().BeNull("parameters past the depth are not described");
+        profiles.DigestOf(Stream(document, 7)).Should().BeNull("an array past the width is not described");
+        profiles.DigestOf(Stream(document, 8)).Should().BeNull("parameters of more values than a description holds are not described");
+        profiles.Decoded.Should().Be(0);
+        var digest = profiles.DigestOf(Stream(document, 6));
+        digest.Should().NotBeNull("parameters at the depth are described");
         profiles.DigestOf(Stream(document, 6)).Should().Be(digest);
-        profiles.DigestOf(Stream(document, 6)).Should().Be(digest);
-        profiles.Decoded.Should().Be(3, "parameters at the depth are described");
-        _ = profiles.DigestOf(Stream(document, 7));
-        _ = profiles.DigestOf(Stream(document, 7));
-        profiles.Decoded.Should().Be(5, "an array past the width is not described");
+        profiles.Decoded.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData(62, true)]
+    [InlineData(63, false)]
+    public void A_description_holds_256_values_at_most(int last, bool described)
+    {
+        // The filter's name, the parameters' dictionary, four arrays and 63 + 63 + 62 + last integers.
+        var arrays = string.Join(' ', new[] { 63, 63, 62, last }.Select((count, i) => $"/K{i} [{string.Join(' ', Enumerable.Repeat(1, count))}]"));
+        var builder = Builder("[]");
+        builder.Stream(5, $"/N 3 /Filter /FlateDecode /DecodeParms << {arrays} >>", Deflate(new byte[64]));
+        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
+
+        new ProfileDecoding().DigestOf(Stream(document, 5)).HasValue.Should().Be(described);
     }
 
     [Fact]

@@ -41,6 +41,12 @@ internal sealed class ProfileDecoding
     /// <summary>The most entries a container of a profile's filter parameters holds to be described.</summary>
     private const int MaxDescribedCount = 64;
 
+    /// <summary>
+    /// The most values a description holds in all, references resolved: real parameters hold a handful, and a graph of shared
+    /// containers is not walked once for each path to a value.
+    /// </summary>
+    private const int MaxDescribedValues = 256;
+
     private static readonly PdfName Filter = PdfName.Get("Filter");
     private static readonly PdfName DecodeParms = PdfName.Get("DecodeParms");
 
@@ -56,31 +62,34 @@ internal sealed class ProfileDecoding
     /// <summary>
     /// Gives the digest of the decoded bytes of profile <paramref name="stream"/>: null where it is keyed as encoded — no
     /// profile, larger than <see cref="StructuralKeys.MaxProfileLength"/> encoded, past <see cref="MaxDecodedLength"/>
-    /// decoded, an encoding first met past the budget, or filters that do not decode it whole.
+    /// decoded, an encoding first met past the budget, filters that do not decode it whole, data a guard cut or whose end it
+    /// hides, or parameters past what a description holds.
     /// </summary>
     public ObjectKey? DigestOf(PdfStream stream)
     {
         // A profile larger than MaxProfileLength encoded is keyed as encoded: the copy never decodes, and keying one must not
         // cost what a small bomb shaped like a profile would.
-        if (!StructuralKeys.IsProfile(stream.Dictionary) || stream.Data.Length > StructuralKeys.MaxProfileLength)
+        // Data a guard cut, or whose end it hides, decodes as this document's guards say, not as its encoding alone does.
+        if (!StructuralKeys.IsProfile(stream.Dictionary)
+            || stream.Data.Length > StructuralKeys.MaxProfileLength
+            || stream.Data.CutByGuard
+            || stream.Data.EndHidden)
         {
             return null;
         }
 
         try
         {
-            var encoding = EncodingOf(stream);
-
-            if (encoding is { } known && _digests.TryGetValue(known, out var digest))
+            // An encoding no description holds is keyed as encoded, never decoded: decoded, it would be on each call.
+            if (EncodingOf(stream) is not { } encoding)
             {
-                return digest;
+                return null;
             }
 
-            digest = Decode(stream);
-
-            if (encoding is { } key)
+            if (!_digests.TryGetValue(encoding, out var digest))
             {
-                _digests.Add(key, digest);
+                digest = Decode(stream);
+                _digests.Add(encoding, digest);
             }
 
             return digest;
@@ -119,13 +128,15 @@ internal sealed class ProfileDecoding
 
     /// <summary>
     /// Gives the digest of <paramref name="stream"/>'s encoding — its <c>/Filter</c>, its <c>/DecodeParms</c> and its data as
-    /// encoded —; null where its parameters are deeper or wider than a description holds, the encoding then not remembered.
+    /// encoded —; null where its parameters are deeper, wider or larger than a description holds.
     /// </summary>
     private static ObjectKey? EncodingOf(PdfStream stream)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
 
-        if (!Describe(hash, stream.Dictionary.GetRaw(Filter), 0) || !Describe(hash, stream.Dictionary.GetRaw(DecodeParms), 0))
+        var values = MaxDescribedValues;
+
+        if (!Describe(hash, stream.Dictionary.GetRaw(Filter), 0, ref values) || !Describe(hash, stream.Dictionary.GetRaw(DecodeParms), 0, ref values))
         {
             return null;
         }
@@ -162,10 +173,13 @@ internal sealed class ProfileDecoding
         return ObjectKey.From(digest);
     }
 
-    /// <summary>Appends a description of <paramref name="value"/>, each reference resolved; false past the depth or the width.</summary>
-    private static bool Describe(IncrementalHash hash, PdfObject? value, int depth)
+    /// <summary>
+    /// Appends a description of <paramref name="value"/>, each reference resolved; false past the depth, the width or the
+    /// <paramref name="values"/> left.
+    /// </summary>
+    private static bool Describe(IncrementalHash hash, PdfObject? value, int depth, ref int values)
     {
-        if (depth > MaxDescribedDepth)
+        if (depth > MaxDescribedDepth || --values < 0)
         {
             return false;
         }
@@ -201,7 +215,7 @@ internal sealed class ProfileDecoding
 
                 foreach (var item in array)
                 {
-                    if (!Describe(hash, item, depth + 1))
+                    if (!Describe(hash, item, depth + 1, ref values))
                     {
                         return false;
                     }
@@ -219,7 +233,7 @@ internal sealed class ProfileDecoding
                 {
                     Text(hash, name.Value);
 
-                    if (!Describe(hash, dictionary.GetRaw(name), depth + 1))
+                    if (!Describe(hash, dictionary.GetRaw(name), depth + 1, ref values))
                     {
                         return false;
                     }

@@ -181,7 +181,7 @@ internal static class PdfFilterPipeline
         PdfStream stream, int maxDecodedLength, out bool leftEncoded, out bool cutByGuard, out bool undecoded, out long produced) =>
         Decode(
             stream,
-            new PdfDiagnostics { Capacity = int.MaxValue },
+            new PdfDiagnostics(),
             stream.Data.LimitGuard.Within(maxDecodedLength),
             endHidden: false,
             reachedBefore: false,
