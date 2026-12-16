@@ -7,6 +7,26 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-16 — M06 slice 11: the join of form fields ([#929])
+
+- **Found** (#929, written when slice 6 kept `Join` internal). A kid a join moved under an earlier part's group lost
+  what it inherited from its own group (`/FT`, `/Ff`, `/V`, `/DV`, `/MaxLen`, `/DA`, `/Q`); a third part matched only the
+  earlier group's own kids, not those a second part gave it; a join compared every kid with every kid and tested a
+  field for being terminal again each time; a widget joined kept the field triggers of its `/AA`; a join or a refusal
+  acted on every name of one first piece, beyond what the milestone's rule says collides.
+- **Done.** `AcroFormMerge.Join` matches through a table of each group's named kids, built once and fed by the joins
+  that put kids under it, caches the terminal test on `FormField`, and checks the token for each pair and each kid.
+  What a kid inherited is resolved in its own tree, each node once (`Chain`), and written where the new parent resolves
+  another — onto the field a later join parts too —; a long `/DA` kids share is one object. A joined widget loses
+  `/K`, `/F`, `/V`, `/C`, as a parted field's do, keeps the `/DA` and `/Q` it resolved, and `assembly.field-joined`
+  says the triggers were lost. `NameSet` answers the exact rule where a join or a refusal asks it: the names holding a
+  period in ordinal order, each test a few searches, bounded by the shorter starts of the name.
+- **Measured.** Two parts of 2,000 kids each, all sharing one `/T` of 100,000 characters: the old code took 1 min 36 s,
+  the new one about half a second, under a budget of 10 s of CPU.
+- **Tests.** `FormMergeTests.Join`: 28 of its cases fail on the old code (the inherited entries, the three-part joins,
+  the budget, the cancellation, the actions, the exact rule).
+- **Left.** No new debt.
+
 ## 2026-12-15 — M06 slice 11: a document's structure tree read once ([#944])
 
 - **Found.** A document given as many parts walked its whole structure tree once per part, twice: which elements

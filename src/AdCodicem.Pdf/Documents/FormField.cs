@@ -104,4 +104,10 @@ internal sealed class FormField(PdfObjectId id, int parent)
 
     /// <summary>Gets or sets the partial name a rename gives it; null to keep its own.</summary>
     public string? NewName { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether it is a terminal field — no kid of it kept has a partial name —, as a join tests it once; null
+    /// until a join tests it.
+    /// </summary>
+    public bool? Terminal { get; set; }
 }
