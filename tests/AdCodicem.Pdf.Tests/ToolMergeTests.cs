@@ -86,21 +86,24 @@ public class ToolMergeTests
     [Fact]
     public void Merge_lists_what_reading_a_part_raised_as_the_service_reports_it()
     {
-        // The second part's startxref is spelled wrong: reading it rebuilds its index, which the report's diagnostics give
-        // under its part. The JSON lists them as the report's own JSON does; the text counts them by code with the entries.
+        // Two parts, two files of the same bytes, have their startxref spelled wrong: reading each rebuilds its index, which
+        // the report's diagnostics give under its part. The JSON lists them as the report's own JSON does; the text counts
+        // them by code with the entries, each code raised by both parts counted twice.
         using var directory = new TempDirectory();
         var (five, two, output) = Files(directory);
         var bytes = File.ReadAllBytes(two);
         var at = Encoding.Latin1.GetString(bytes).LastIndexOf("startxref", StringComparison.Ordinal);
         bytes[at + 1] = (byte)'x';
         var broken = ToolRun.WriteFile(directory, bytes, "broken.pdf");
+        var again = ToolRun.WriteFile(directory, bytes, "again.pdf");
 
-        var json = ToolRun.Of("merge", "-o", output, five, broken, "--json");
-        var text = ToolRun.Of("merge", "-o", output, five, broken);
+        var json = ToolRun.Of("merge", "-o", output, five, broken, again, "--json");
+        var text = ToolRun.Of("merge", "-o", output, five, broken, again);
 
         var assembler = new PdfAssembler();
-        var report = assembler.Write(assembler.Analyze([PdfAssemblyPart.FromFile(five), PdfAssemblyPart.FromFile(broken)], cancellationToken: TestContext.Current.CancellationToken), new MemoryStream());
-        report.Diagnostics.Should().NotBeEmpty().And.OnlyContain(diagnostic => diagnostic.Part == 1);
+        var parts = new[] { PdfAssemblyPart.FromFile(five), PdfAssemblyPart.FromFile(broken), PdfAssemblyPart.FromFile(again) };
+        var report = assembler.Write(assembler.Analyze(parts, cancellationToken: TestContext.Current.CancellationToken), new MemoryStream());
+        report.Diagnostics.Select(diagnostic => diagnostic.Part).Distinct().Should().Equal(1, 2);
         json.ExitCode.Should().Be(ToolExitCode.Success, json.Error);
         using var written = JsonDocument.Parse(json.Output);
         using var expected = JsonDocument.Parse(report.ToJson());
@@ -108,8 +111,10 @@ public class ToolMergeTests
         written.RootElement.GetProperty("suppressedDiagnostics").GetInt32().Should().Be(report.SuppressedCount);
 
         text.ExitCode.Should().Be(ToolExitCode.Success, text.Error);
-        var counts = report.Diagnostics.GroupBy(diagnostic => diagnostic.Diagnostic.Code.Value).Select(group => $"  {group.Key}: {group.Count()}\n");
-        text.Output.Should().Be($"Merged 2 parts into {output}: 7 pages, {new FileInfo(output).Length} bytes.\n" + string.Concat(counts));
+        var counts = report.Diagnostics.GroupBy(diagnostic => diagnostic.Diagnostic.Code.Value).Select(group => (group.Key, Count: group.Count())).ToList();
+        counts.Should().OnlyContain(code => code.Count == 2);
+        text.Output.Should().Be(
+            $"Merged 3 parts into {output}: 9 pages, {new FileInfo(output).Length} bytes.\n" + string.Concat(counts.Select(code => $"  {code.Key}: {code.Count}\n")));
     }
 
     [Fact]

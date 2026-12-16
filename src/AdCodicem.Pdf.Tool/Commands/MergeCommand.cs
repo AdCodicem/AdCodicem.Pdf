@@ -21,7 +21,7 @@ internal sealed class MergeCommand(IDocumentOpener opener, Func<PdfAssemblyOptio
     private static readonly ToolOption AllowInvalidating =
         new("--allow-invalidating-signatures", null, null, "Merge a certified part even though its certification is voided.");
     private static readonly ToolOption Plan =
-        new("--plan", null, "PLAN", "A JSON file giving the parts and every option of the assembly (adpdf-merge-plan-1.json).");
+        new("--plan", null, "PLAN", "A JSON file giving the parts and the assembly's policies (adpdf-merge-plan-1.json).");
 
     /// <inheritdoc/>
     public string Name => "merge";
@@ -66,6 +66,13 @@ internal sealed class MergeCommand(IDocumentOpener opener, Func<PdfAssemblyOptio
             SaveOptions = new PdfSaveOptions { AllowInvalidatingSignatures = allowInvalidating },
         });
         var analyzed = Analyze(assembler, parts, cancellationToken);
+
+        // The assembler refuses explicit ranges past the last page as it writes, once the pages are counted: named here first.
+        if (plan?.Options.PageLabels is { Kind: PdfPageLabelPlanKind.Explicit, Labels.Ranges: [.., var last] } && (int)last.StartIndex >= analyzed.PageCount)
+        {
+            throw new ToolUsageException(
+                $"{plan.Path}: pageLabels gives a range at startIndex {(int)last.StartIndex}, past the last page merged, {analyzed.PageCount - 1}.");
+        }
         var file = new OutputFile(output, beside: true);
         PdfOperationReport report;
         long bytes;

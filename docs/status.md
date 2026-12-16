@@ -215,7 +215,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     the AOT binary for `linux-x64`, `win-x64` and `osx-arm64` and holds the Linux one to the .NET tool over the corpus.
     `info` gives the pages, their labels, page mode and layout and the files carried; the outline, form fields and
     conformance claims wait for M07, M16 and M15's public APIs ([#1001], [#1003], [#1002]). `merge --plan` reads a JSON
-    plan naming every `PdfAssemblyOptions` and part option, `adpdf-merge-plan-1.json` ([#963]). `merge --json` lists
+    plan naming the assembly's and each part's policies, `adpdf-merge-plan-1.json` ([#963]). `merge --json` lists
     the assembly report's diagnostics beside its entries, within `adpdf-merge-1.json`, and its text counts them
     ([#967]).
   - **Documentation** ([#989]): the pages the milestone names are written, each in its Diátaxis section. The tutorial

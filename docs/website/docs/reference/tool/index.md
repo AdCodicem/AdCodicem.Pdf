@@ -46,7 +46,7 @@ in UTF-8 with line feeds. A control character a file's text holds, such as an es
 | `repair` | `--mode MODE` | `conservative`, the default, an incremental update that leaves the original bytes as they are; or `rebuild`, a full rewrite. |
 | `repair` | `--allow-invalidating-signatures` | Writes a repair that voids a signature — a rebuild of a signed file, or a remedy a certification forbids —, which is otherwise refused with exit code 4. |
 | `merge` | `-o`, `--output OUT` | The file to write. Required. Always written beside its final place and moved into it once whole, so that a failure leaves it as it was. |
-| `merge` | `--plan PLAN` | A JSON file giving every option of the assembly, and the parts with theirs, as [the plan](#merge-plan) below says. A plan that names its parts takes no `IN`; one that names none takes them from the command line. |
+| `merge` | `--plan PLAN` | A JSON file giving the assembly's policies, and the parts with theirs, as [the plan](#merge-plan) below says. A plan that names its parts takes no `IN`; one that names none takes them from the command line. |
 | `merge` | `--allow-invalidating-signatures` | Merges a certified part, whose certification the copy of its pages voids, which is otherwise refused with exit code 4. A part's signatures are never carried, with the option or without: each is left out and reported. |
 | `pages` | `-o`, `--output OUT` | The file to write. Required. Written beside its final place and moved into it, as for `repair`. |
 | `pages` | `--degrees N` | `rotate` only: a multiple of 90, clockwise, or counterclockwise when negative. 90 by default. |
@@ -98,7 +98,9 @@ property is, in camel case, and an enumeration's member by its name in camel cas
 default; `null` for `pageMode`, `pageLayout` or `viewerPreferences` keeps the first part's. A part's `pages` are written as
 after `IN:`; a relative `file` is found from the plan's folder. `pageLabels` is `keep`, `continuous`, `perPart`, or the
 ranges of an explicit plan, in the shape `adpdf info --json` gives a document's; a page mode, a layout and the viewer
-preferences' names are written as PDF writes them; `printPageRange` holds `[first, last]` pairs counted from 1.
+preferences' names are written as PDF writes them; `printPageRange` holds `[first, last]` pairs counted from 1. The reader
+and save options are the tool's, as without a plan, `allowInvalidatingSignatures` aside. A plan is UTF-8, a byte order
+mark ignored; it may be piped in, as `--plan <(jq …)`.
 
 ```json
 {
@@ -114,7 +116,9 @@ preferences' names are written as PDF writes them; `printPageRange` holds `[firs
 ```
 
 A member the schema does not name, a member given twice, or a value it does not allow is refused with exit code 2, the
-message naming the member, as `parts[1].outline`; a plan that cannot be read, or longer than 1 MB, ends with exit code 3.
+message naming the member, as `parts[1].outline`, and so are a string escaping a lone surrogate, which is no text, and
+explicit `pageLabels` with a range past the last page merged; a plan that cannot be read, or longer than 1 MB, ends with
+exit code 3.
 
 ### Attachment actions
 

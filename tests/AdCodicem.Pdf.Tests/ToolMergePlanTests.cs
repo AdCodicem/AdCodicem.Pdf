@@ -7,7 +7,7 @@ using Json.Schema;
 namespace AdCodicem.Pdf.Tests;
 
 /// <summary>
-/// <c>adpdf merge --plan</c> (M06, debt #963): a JSON file giving the parts and every option of the assembly, read as
+/// <c>adpdf merge --plan</c> (M06, debt #963): a JSON file giving the parts and the assembly's policies, read as
 /// <c>adpdf-merge-plan-1.json</c> describes it, and refused, naming the member at fault, where it does not follow it.
 /// </summary>
 public class ToolMergePlanTests
@@ -108,7 +108,7 @@ public class ToolMergePlanTests
     {
         using var directory = new TempDirectory();
         var (five, two, output) = Files(directory);
-        var plan = WritePlan(directory, """{ "pageLabels": [{ "startIndex": 0, "style": "lowerRoman" }, { "startIndex": 1, "style": "decimal", "prefix": "A-", "firstNumber": 5 }], "pageMode": null, "viewerPreferences": null }""");
+        var plan = WritePlan(directory, """{ "pageLabels": [{ "startIndex": 0, "style": "lowerRoman" }, { "startIndex": 1, "style": "decimal", "prefix": "A-", "firstNumber": 5 }], "pageMode": null, "pageLayout": null, "viewerPreferences": null }""");
 
         var run = ToolRun.Of("merge", "-o", output, "--plan", plan, $"{five}:z", two);
 
@@ -117,6 +117,7 @@ public class ToolMergePlanTests
         merged.Pages.Select(page => (int)page.MediaBox.Width).Should().Equal(500, 600, 700);
         merged.Pages.Select((_, index) => merged.Pages.Labels.GetLabel((PdfPageIndex)index)).Should().Equal("i", "A-5", "A-6");
         merged.PageMode.Should().BeNull("null keeps the first part's, which has none");
+        merged.PageLayout.Should().BeNull("null keeps the first part's, which has none");
         merged.ViewerPreferences.Should().Be(PdfViewerPreferences.None, "null keeps the first part's, which has none");
         Evaluate(plan);
     }
@@ -144,6 +145,8 @@ public class ToolMergePlanTests
     [InlineData("""{ "$schema": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-merge-1.json" }""", "$schema names another schema")]
     [InlineData("""{ "structures": "drop" }""", "the plan has a member 'structures' that adpdf-merge-plan-1.json does not name.")]
     [InlineData("""{ "structure": "drop", "structure": "keep" }""", "the plan is not JSON")]
+    [InlineData("""{ "pageLabels": [{ "startIndex": 0, "style": "decimal", "prefix": "\ud800" }] }""", "the plan holds a string that is no text")]
+    [InlineData("""{ "\udc00": 1 }""", "the plan holds a string that is no text")]
     [InlineData("""{ "a": [[[[[[[]]]]]]] }""", "the plan has a member 'a' that adpdf-merge-plan-1.json does not name.")]
     [InlineData("""{ "a": [[[[[[[[]]]]]]]] }""", "the plan is not JSON")]
     [InlineData("""{ "structure": "flat" }""", "structure is 'flat', none of nest, keep, drop.")]
@@ -160,17 +163,22 @@ public class ToolMergePlanTests
     [InlineData("""{ "pageLabels": "roman" }""", "pageLabels is 'roman', none of keep, continuous, perPart.")]
     [InlineData("""{ "pageLabels": {} }""", "pageLabels is not one of keep, continuous, perPart, or an array of ranges.")]
     [InlineData("""{ "pageLabels": [{ "startIndex": 0 }] }""", "pageLabels[0] needs its startIndex and its style.")]
-    [InlineData("""{ "pageLabels": [{ "startIndex": -1, "style": "decimal" }] }""", "pageLabels[0].startIndex is not a whole number from 0.")]
+    [InlineData("""{ "pageLabels": [{ "startIndex": -1, "style": "decimal" }] }""", "pageLabels[0].startIndex is not a whole number from 0 to 2147483647.")]
     [InlineData("""{ "pageLabels": [{ "startIndex": 0, "style": "decimal", "start": 1 }] }""", "pageLabels[0] has a member 'start'")]
     [InlineData("""{ "pageLabels": [{ "startIndex": 2, "style": "decimal" }, { "startIndex": 1, "style": "decimal" }] }""", "pageLabels: The range at page 1 does not start past the one before it")]
     [InlineData("""{ "pageMode": "" }""", "pageMode is '', which is no PDF name.")]
     [InlineData("""{ "viewerPreferences": { "fitWindow": "yes" } }""", "viewerPreferences.fitWindow is not true or false.")]
-    [InlineData("""{ "viewerPreferences": { "numCopies": 0 } }""", "viewerPreferences.numCopies is not a whole number from 1.")]
+    [InlineData("""{ "viewerPreferences": { "numCopies": 0 } }""", "viewerPreferences.numCopies is not a whole number from 1 to 2147483647.")]
     [InlineData("""{ "viewerPreferences": { "printPageRange": [[3, 1]] } }""", "viewerPreferences.printPageRange[0] ends before it starts.")]
     [InlineData("""{ "viewerPreferences": { "printPageRange": [[1]] } }""", "viewerPreferences.printPageRange[0] is not a [first, last] pair")]
     [InlineData("""{ "viewerPreferences": { "printPageRange": [] } }""", "viewerPreferences.printPageRange names no range")]
     [InlineData("""{ "viewerPreferences": { "enforce": [] } }""", "viewerPreferences.enforce: Enforce names each preference")]
     [InlineData("""{ "viewerPreferences": { "zoom": 2 } }""", "viewerPreferences has a member 'zoom'")]
+    [InlineData("""{ "viewerPreferences": { "numCopies": 2.5 } }""", "viewerPreferences.numCopies is not a whole number from 1 to 2147483647.")]
+    [InlineData("""{ "viewerPreferences": { "numCopies": 2147483648 } }""", "viewerPreferences.numCopies is not a whole number from 1 to 2147483647.")]
+    [InlineData("""{ "viewerPreferences": { "enforce": ["PrintScaling", ""] } }""", "viewerPreferences.enforce[1] is '', which is no PDF name.")]
+    [InlineData("""{ "viewerPreferences": { "enforce": ["A\u0000B"] } }""", "viewerPreferences.enforce[0] is 'A\\u0000B', which is no PDF name.")]
+    [InlineData("""{ "pageMode": "Use\u20ac" }""", "pageMode is 'Use€', which is no PDF name.")]
     [InlineData("""{ "allowInvalidatingSignatures": 1 }""", "allowInvalidatingSignatures is not true or false.")]
     public void A_plan_that_does_not_follow_its_schema_is_refused_naming_the_member_at_fault_and_nothing_is_written(string text, string problem)
     {
@@ -183,6 +191,124 @@ public class ToolMergePlanTests
         run.ExitCode.Should().Be(ToolExitCode.Usage, run.Error);
         run.Error.Should().StartWith($"adpdf: {plan}: {problem}");
         File.Exists(output).Should().BeFalse();
+
+        if (!BeyondTheSchema.Contains(text))
+        {
+            using var json = JsonDocument.Parse(text);
+            Schema.Value.Evaluate(json.RootElement).IsValid.Should().BeFalse("the schema refuses what the tool refuses, where it can tell");
+        }
+    }
+
+    [Fact]
+    public void A_plan_reads_each_policy_by_the_name_its_schema_gives()
+    {
+        using var directory = new TempDirectory();
+
+        foreach (var name in SchemaNames("signedParts"))
+        {
+            Read(directory, $$"""{ "signedParts": "{{name}}" }""").Options.SignedParts.Should().Be(Enum.Parse<PdfSignedPartPolicy>(name, ignoreCase: true));
+        }
+
+        foreach (var name in SchemaNames("certifiedParts"))
+        {
+            Read(directory, $$"""{ "certifiedParts": "{{name}}" }""").Options.CertifiedParts.Should().Be(Enum.Parse<PdfCertifiedPartPolicy>(name, ignoreCase: true));
+        }
+
+        foreach (var name in SchemaNames("fieldCollisions"))
+        {
+            Read(directory, $$"""{ "fieldCollisions": "{{name}}" }""").Options.FieldCollisions.Should().Be(Enum.Parse<PdfFieldCollisionPolicy>(name, ignoreCase: true));
+        }
+
+        foreach (var name in SchemaNames("structure"))
+        {
+            Read(directory, $$"""{ "structure": "{{name}}" }""").Options.Structure.Should().Be(Enum.Parse<PdfStructurePolicy>(name, ignoreCase: true));
+        }
+
+        foreach (var name in SchemaNames("parts", "items", "properties", "outline"))
+        {
+            Read(directory, $$"""{ "parts": [{ "file": "a.pdf", "outline": "{{name}}" }] }""").Parts![0].Options.Outline.Should().Be(Enum.Parse<PdfOutlinePlacement>(name, ignoreCase: true));
+        }
+
+        foreach (var name in SchemaNames("pageLabels", "oneOf", "0"))
+        {
+            Read(directory, $$"""{ "pageLabels": "{{name}}" }""").Options.PageLabels.Kind.Should().Be(Enum.Parse<PdfPageLabelPlanKind>(name, ignoreCase: true));
+        }
+
+        foreach (var name in SchemaNames("pageLabels", "oneOf", "1", "items", "properties", "style"))
+        {
+            Read(directory, $$"""{ "pageLabels": [{ "startIndex": 0, "style": "{{name}}" }] }""").Options.PageLabels.Labels!.Ranges[0].Style.Should().Be(Enum.Parse<PdfPageLabelStyle>(name, ignoreCase: true));
+        }
+
+        var part = Read(directory, """{ "parts": [{ "file": "a.pdf", "title": "A", "labelPrefix": "A-", "fieldGroupName": "annex" }] }""").Parts![0].Options;
+        part.Should().Be(PdfAssemblyPartOptions.Default with { Title = "A", LabelPrefix = "A-", FieldGroupName = "annex" });
+    }
+
+    [Fact]
+    public void A_plan_reads_a_whole_number_as_its_schema_counts_one_and_a_first_number_past_32_bits()
+    {
+        using var directory = new TempDirectory();
+
+        var plan = Read(directory, """{ "viewerPreferences": { "numCopies": 2.0, "printPageRange": [[1e0, 3.0E0]] }, "pageLabels": [{ "startIndex": 0, "style": "decimal", "firstNumber": 3000000000 }] }""");
+
+        plan.Options.ViewerPreferences!.NumCopies.Should().Be(2);
+        plan.Options.ViewerPreferences.PrintPageRange.Should().Equal(new PdfPageRange((PdfPageIndex)0, (PdfPageIndex)2));
+        plan.Options.PageLabels.Labels!.Ranges[0].FirstNumber.Should().Be(3_000_000_000);
+    }
+
+    [Fact]
+    public void Explicit_page_labels_past_the_last_page_merged_are_refused_naming_the_plan_before_anything_is_written()
+    {
+        using var directory = new TempDirectory();
+        var (five, two, output) = Files(directory);
+        var past = WritePlan(directory, """{ "pageLabels": [{ "startIndex": 0, "style": "decimal" }, { "startIndex": 7, "style": "lowerRoman" }] }""");
+
+        var refused = ToolRun.Of("merge", "-o", output, "--plan", past, five, two);
+
+        refused.ExitCode.Should().Be(ToolExitCode.Usage, refused.Error);
+        refused.Error.Should().StartWith($"adpdf: {past}: pageLabels gives a range at startIndex 7, past the last page merged, 6.\n");
+        File.Exists(output).Should().BeFalse();
+        Directory.GetFiles(directory.Path).Should().HaveCount(3);
+
+        var last = WritePlan(directory, """{ "pageLabels": [{ "startIndex": 0, "style": "decimal" }, { "startIndex": 6, "style": "lowerRoman" }] }""");
+        ToolRun.Of("merge", "-o", output, "--plan", last, five, two).ExitCode.Should().Be(ToolExitCode.Success);
+        using var merged = new PdfReader().Open(output);
+        merged.Pages.Labels.GetLabel((PdfPageIndex)6).Should().Be("i");
+    }
+
+    [Fact]
+    public void A_plan_is_read_as_utf8_with_or_without_a_byte_order_mark_and_other_encodings_are_refused()
+    {
+        using var directory = new TempDirectory();
+        var (five, _, output) = Files(directory);
+        var plan = Path.Combine(directory.Path, "plan.json");
+
+        File.WriteAllBytes(plan, [0xEF, 0xBB, 0xBF, .. "{ \"pageLayout\": \"OneColumn\" }"u8]);
+        var marked = ToolRun.Of("merge", "-o", output, "--plan", plan, five);
+        marked.ExitCode.Should().Be(ToolExitCode.Success, marked.Error);
+
+        File.WriteAllBytes(plan, [.. "{ \"parts\": [{ \"file\": \"Pi"u8, 0xE8, .. "ce.pdf\" }] }"u8]);
+        var windows1252 = ToolRun.Of("merge", "-o", output, "--plan", plan);
+        windows1252.ExitCode.Should().Be(ToolExitCode.Usage, windows1252.Error);
+        windows1252.Error.Should().StartWith($"adpdf: {plan}: the plan ");
+
+        File.WriteAllText(plan, "{}", new System.Text.UnicodeEncoding(bigEndian: false, byteOrderMark: true));
+        var utf16 = ToolRun.Of("merge", "-o", output, "--plan", plan, five);
+        utf16.ExitCode.Should().Be(ToolExitCode.Usage, utf16.Error);
+        utf16.Error.Should().StartWith($"adpdf: {plan}: the plan is not JSON");
+    }
+
+    [Fact]
+    public void A_plan_piped_in_is_read_to_its_end_within_the_same_bound()
+    {
+        var small = "{}"u8.ToArray();
+        var longest = new byte[MergePlan.MaxLength];
+        var tooLong = new byte[MergePlan.MaxLength + 1];
+
+        MergePlan.ReadAll(new ForwardOnlyStream(small), "pipe").ToArray().Should().Equal(small);
+        MergePlan.ReadAll(new ForwardOnlyStream(longest), "pipe").Length.Should().Be(MergePlan.MaxLength);
+        var refused = () => MergePlan.ReadAll(new ForwardOnlyStream(tooLong), "pipe");
+
+        refused.Should().Throw<ToolInputException>().WithMessage("pipe: the plan is longer than the 1048576 bytes a plan may take.");
     }
 
     [Fact]
@@ -237,6 +363,36 @@ public class ToolMergePlanTests
         results.IsValid.Should().BeTrue("a plan the tool reads follows its schema");
     }
 
+    /// <summary>The refusals no schema tells: text that is not JSON, a member given twice, an order, a string that is no text.</summary>
+    private static readonly HashSet<string> BeyondTheSchema =
+    [
+        "{",
+        """{ "structure": "drop", "structure": "keep" }""",
+        """{ "pageLabels": [{ "startIndex": 2, "style": "decimal" }, { "startIndex": 1, "style": "decimal" }] }""",
+        """{ "pageLabels": [{ "startIndex": 0, "style": "decimal", "prefix": "\ud800" }] }""",
+        """{ "\udc00": 1 }""",
+        """{ "viewerPreferences": { "printPageRange": [[3, 1]] } }""",
+    ];
+
+    private static MergePlan Read(TempDirectory directory, string text) => MergePlan.Read(WritePlan(directory, text));
+
+    /// <summary>The names the schema allows at a path through its properties, as its <c>enum</c> lists them.</summary>
+    private static List<string> SchemaNames(params string[] path)
+    {
+        using var schema = JsonDocument.Parse(File.ReadAllText(
+            Path.Combine(Corpus.Root, "..", "..", "docs", "website", "static", "schemas", "adpdf-merge-plan-1.json")));
+        var node = schema.RootElement.GetProperty("properties");
+
+        foreach (var step in path)
+        {
+            node = int.TryParse(step, out var index) ? node[index] : node.GetProperty(step);
+        }
+
+        var names = node.GetProperty("enum").EnumerateArray().Select(name => name.GetString()!).ToList();
+        names.Should().NotBeEmpty();
+        return names;
+    }
+
     private static string WritePlan(TempDirectory directory, string text)
     {
         var path = Path.Combine(directory.Path, "plan.json");
@@ -248,4 +404,38 @@ public class ToolMergePlanTests
         (ToolPagesTests.Write(directory, "five.pdf", ToolPagesTests.FivePages),
          ToolPagesTests.Write(directory, "two.pdf", TwoPages),
          Path.Combine(directory.Path, "out.pdf"));
+
+    /// <summary>A stream with no length and no seek, as a pipe is, giving its bytes a few at a time.</summary>
+    private sealed class ForwardOnlyStream(byte[] bytes) : Stream
+    {
+        private int _position;
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            var read = Math.Min(Math.Min(count, 1000), bytes.Length - _position);
+            Array.Copy(bytes, _position, buffer, offset, read);
+            _position += read;
+            return read;
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
 }

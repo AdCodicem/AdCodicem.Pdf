@@ -24,12 +24,16 @@ internal sealed class MergePlan
     // A plan nests four levels deep at most: the plan, its parts or its viewer preferences, an element, a pair of pages.
     private static readonly JsonDocumentOptions Reading = new() { MaxDepth = 8, AllowDuplicateProperties = false };
 
-    private MergePlan(IReadOnlyList<MergePlanPart>? parts, PdfAssemblyOptions options, bool allowInvalidatingSignatures)
+    private MergePlan(string path, IReadOnlyList<MergePlanPart>? parts, PdfAssemblyOptions options, bool allowInvalidatingSignatures)
     {
+        Path = path;
         Parts = parts;
         Options = options;
         AllowInvalidatingSignatures = allowInvalidatingSignatures;
     }
+
+    /// <summary>The plan's file, as the command line names it: what a refusal names.</summary>
+    public string Path { get; }
 
     /// <summary>The parts the plan names, in its order, or null where it names none and the command line gives them.</summary>
     public IReadOnlyList<MergePlanPart>? Parts { get; }
@@ -45,47 +49,98 @@ internal sealed class MergePlan
     /// relative path.
     /// </summary>
     /// <exception cref="ToolInputException">The plan cannot be read: missing, unreadable, or past <see cref="MaxLength"/>.</exception>
-    /// <exception cref="ToolUsageException">The plan is not JSON, or does not follow its schema.</exception>
+    /// <exception cref="ToolUsageException">The plan is not JSON, holds a string that is no text, or does not follow its schema.</exception>
     public static MergePlan Read(string path)
     {
-        byte[] bytes;
+        ReadOnlyMemory<byte> bytes;
 
         try
         {
             using var file = File.OpenRead(path);
-
-            if (file.Length > MaxLength)
-            {
-                throw new ToolInputException($"{path}: the plan is {file.Length} bytes long, past the {MaxLength} a plan may take.");
-            }
-
-            bytes = new byte[file.Length];
-            file.ReadExactly(bytes);
+            bytes = ReadAll(file, path);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
         {
             throw new ToolInputException($"{path}: {exception.Message}", exception);
         }
 
-        JsonDocument json;
+        // A plan is UTF-8; an editor may write a byte order mark before it, which RFC 8259 lets a reader ignore.
+        if (bytes.Span.StartsWith("\uFEFF"u8))
+        {
+            bytes = bytes[3..];
+        }
+
+        JsonDocument? json = null;
 
         try
         {
             json = JsonDocument.Parse(bytes, Reading);
+            var folder = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path)) ?? ".";
+            return Of(path, new Reader(path), json.RootElement, folder);
         }
         catch (JsonException exception)
         {
             throw new ToolUsageException($"{path}: the plan is not JSON: {exception.Message}");
         }
-
-        using (json)
+        catch (InvalidOperationException exception)
         {
-            var folder = Path.GetDirectoryName(Path.GetFullPath(path)) ?? ".";
-            return Of(new Reader(path), json.RootElement, folder);
+            // A parsed document keeps its escapes: a member's name or a string escaping a lone surrogate, which UTF-16 does
+            // not encode, fails when it is read as text — the names by the parse, which compares them, the strings later.
+            // Every kind is checked before it is read, so that no other read throws it.
+            throw new ToolUsageException($"{path}: the plan holds a string that is no text: {exception.Message}");
+        }
+        finally
+        {
+            json?.Dispose();
         }
     }
 
-    private static MergePlan Of(Reader reader, JsonElement root, string folder)
+    /// <summary>
+    /// Reads the whole of <paramref name="file"/>, <see cref="MaxLength"/> bytes at most: a file by its length, checked before a
+    /// byte is read; a pipe, which gives none — <c>--plan &lt;(jq …)</c> —, a chunk at a time, refused once it passes the bound.
+    /// </summary>
+    /// <exception cref="ToolInputException">The file is longer than <see cref="MaxLength"/>.</exception>
+    internal static ReadOnlyMemory<byte> ReadAll(Stream file, string path)
+    {
+        if (file.CanSeek)
+        {
+            if (file.Length > MaxLength)
+            {
+                throw new ToolInputException($"{path}: the plan is {file.Length} bytes long, past the {MaxLength} a plan may take.");
+            }
+
+            var bytes = new byte[file.Length];
+            file.ReadExactly(bytes);
+            return bytes;
+        }
+
+        var buffer = new byte[4096];
+        var count = 0;
+
+        while (true)
+        {
+            if (count == buffer.Length)
+            {
+                if (count > MaxLength)
+                {
+                    throw new ToolInputException($"{path}: the plan is longer than the {MaxLength} bytes a plan may take.");
+                }
+
+                Array.Resize(ref buffer, Math.Min(buffer.Length * 2, MaxLength + 1));
+            }
+
+            var read = file.Read(buffer, count, buffer.Length - count);
+
+            if (read == 0)
+            {
+                return buffer.AsMemory(0, count);
+            }
+
+            count += read;
+        }
+    }
+
+    private static MergePlan Of(string path, Reader reader, JsonElement root, string folder)
     {
         reader.Expect(root, JsonValueKind.Object, "the plan");
         IReadOnlyList<MergePlanPart>? parts = null;
@@ -140,7 +195,7 @@ internal sealed class MergePlan
             }
         }
 
-        return new MergePlan(parts, options, allow);
+        return new MergePlan(path, parts, options, allow);
     }
 
     private static List<MergePlanPart> ReadParts(Reader reader, JsonElement value, string folder)
@@ -219,7 +274,7 @@ internal sealed class MergePlan
             throw reader.Invalid(where, "names no file: give its file.");
         }
 
-        return new MergePlanPart(Path.Combine(folder, file), pages, options);
+        return new MergePlanPart(System.IO.Path.Combine(folder, file), pages, options);
     }
 
     private static PdfPageLabelPlan Labels(Reader reader, JsonElement value)
@@ -264,7 +319,7 @@ internal sealed class MergePlan
             switch (member.Name)
             {
                 case "startIndex":
-                    start = reader.Integer(member.Value, name, 0, int.MaxValue);
+                    start = (int)reader.Integer(member.Value, name, 0, int.MaxValue);
                     break;
                 case "style":
                     style = reader.Choice(member.Value, name, StyleChoices);
@@ -273,7 +328,7 @@ internal sealed class MergePlan
                     prefix = reader.String(member.Value, name);
                     break;
                 case "firstNumber":
-                    first = reader.Integer(member.Value, name, 1, int.MaxValue);
+                    first = reader.Integer(member.Value, name, 1, long.MaxValue);
                     break;
                 default:
                     throw reader.Unknown(member.Name, where);
@@ -285,14 +340,8 @@ internal sealed class MergePlan
             throw reader.Invalid(where, "needs its startIndex and its style.");
         }
 
-        try
-        {
-            return new PdfPageLabelRange((PdfPageIndex)start.Value, style.Value, prefix, first);
-        }
-        catch (ArgumentException exception)
-        {
-            throw reader.Rejected(where, exception.Message);
-        }
+        // The style is one of the table's, the first number 1 at least, and the prefix text: the range refuses none of them.
+        return new PdfPageLabelRange((PdfPageIndex)start.Value, style.Value, prefix, first);
     }
 
     private static PdfViewerPreferences Preferences(Reader reader, JsonElement value)
@@ -320,7 +369,7 @@ internal sealed class MergePlan
                 "duplex" => preferences with { Duplex = reader.Name<PdfDuplex>(element, name, PdfDuplex.TryCreate) },
                 "pickTrayByPdfSize" => preferences with { PickTrayByPdfSize = reader.Boolean(element, name) },
                 "printPageRange" => preferences with { PrintPageRange = PrintRanges(reader, element, name) },
-                "numCopies" => preferences with { NumCopies = reader.Integer(element, name, 1, int.MaxValue) },
+                "numCopies" => preferences with { NumCopies = (int)reader.Integer(element, name, 1, int.MaxValue) },
                 "enforce" => Enforcing(reader, preferences, element, name),
                 _ => throw reader.Unknown(member.Name, Where),
             };
@@ -351,8 +400,8 @@ internal sealed class MergePlan
                 throw reader.Invalid(name, "is not a [first, last] pair of page numbers.");
             }
 
-            var first = reader.Integer(pair[0], name, 1, int.MaxValue);
-            var last = reader.Integer(pair[1], name, 1, int.MaxValue);
+            var first = (int)reader.Integer(pair[0], name, 1, int.MaxValue);
+            var last = (int)reader.Integer(pair[1], name, 1, int.MaxValue);
 
             if (last < first)
             {
@@ -371,9 +420,12 @@ internal sealed class MergePlan
         reader.Expect(value, JsonValueKind.Array, where, "an array of preference names");
         var names = new List<PdfName>(value.GetArrayLength());
 
+        var index = 0;
+
         foreach (var element in value.EnumerateArray())
         {
-            names.Add(PdfName.Get(reader.String(element, where)));
+            names.Add(reader.PlainName(element, $"{where}[{index.ToString(CultureInfo.InvariantCulture)}]"));
+            index++;
         }
 
         try
@@ -436,14 +488,44 @@ internal sealed class MergePlan
             _ => throw Invalid(where, "is not true or false."),
         };
 
-        public int Integer(JsonElement value, string where, int least, int most)
+        /// <summary>Reads a whole number, written as JSON Schema counts one: <c>2</c>, <c>2.0</c> or <c>2e0</c>.</summary>
+        public long Integer(JsonElement value, string where, long least, long most)
         {
-            if (value.ValueKind != JsonValueKind.Number || !value.TryGetInt32(out var number) || number < least || number > most)
+            if (value.ValueKind != JsonValueKind.Number || !Whole(value, out var number) || number < least || number > most)
             {
-                throw Invalid(where, $"is not a whole number from {least.ToString(CultureInfo.InvariantCulture)}.");
+                throw Invalid(where, $"is not a whole number from {least.ToString(CultureInfo.InvariantCulture)} to {most.ToString(CultureInfo.InvariantCulture)}.");
             }
 
             return number;
+
+            static bool Whole(JsonElement value, out long number)
+            {
+                if (value.TryGetInt64(out number))
+                {
+                    return true;
+                }
+
+                if (value.TryGetDecimal(out var exact) && decimal.IsInteger(exact) && exact >= long.MinValue && exact <= long.MaxValue)
+                {
+                    number = (long)exact;
+                    return true;
+                }
+
+                return false;
+            }
+        }
+
+        /// <summary>Reads a PDF name's text: 127 bytes at most, each a character from U+0001 to U+00FF.</summary>
+        public PdfName PlainName(JsonElement value, string where)
+        {
+            var text = String(value, where);
+
+            if (text.Length is 0 or > 127 || text.AsSpan().ContainsAnyExceptInRange('\u0001', '\u00FF'))
+            {
+                throw Invalid(where, $"is '{text.Printable()}', which is no PDF name.");
+            }
+
+            return PdfName.Get(text);
         }
 
         public PageRanges Pages(JsonElement value, string where)

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-merge-plan-1.json",
   "title": "adpdf merge --plan, version 1",
-  "description": "What 'adpdf merge --plan PLAN' reads: the parts, each a file with the pages it gives and its PdfAssemblyPartOptions, and the PdfAssemblyOptions of the assembly. A member left out keeps the library's default; a member this schema does not name is refused, so that a misspelled option is not dropped unseen. A plan with no parts takes them from the command line.",
+  "description": "What 'adpdf merge --plan PLAN' reads: the parts, each a file with the pages it gives and its PdfAssemblyPartOptions, and the PdfAssemblyOptions of the assembly. A member left out keeps the library's default; a member this schema does not name is refused, so that a misspelled option is not dropped unseen. A plan with no parts takes them from the command line. A plan is UTF-8, a byte order mark ignored; the reader and save options keep the tool's defaults.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -110,7 +110,8 @@
               "startIndex": {
                 "description": "The range's first page, counted from 0.",
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 2147483647
               },
               "style": {
                 "description": "PdfPageLabelStyle.",
@@ -143,7 +144,8 @@
         "null"
       ],
       "minLength": 1,
-      "maxLength": 127
+      "maxLength": 127,
+      "pattern": "^[\\u0001-\\u00ff]+$"
     },
     "pageLayout": {
       "description": "PdfAssemblyOptions.PageLayout, a name as PDF writes it (SinglePage, OneColumn, TwoColumnLeft, TwoColumnRight, TwoPageLeft, TwoPageRight), or null, the default, to keep the first part's.",
@@ -152,7 +154,8 @@
         "null"
       ],
       "minLength": 1,
-      "maxLength": 127
+      "maxLength": 127,
+      "pattern": "^[\\u0001-\\u00ff]+$"
     },
     "viewerPreferences": {
       "description": "PdfAssemblyOptions.ViewerPreferences: each one given replaces the first part's; null keeps the first part's as they are. Left out, the window shows the document's title.",
@@ -183,25 +186,29 @@
               "description": "A page mode, as PDF writes it.",
               "type": "string",
               "minLength": 1,
-              "maxLength": 127
+              "maxLength": 127,
+              "pattern": "^[\\u0001-\\u00ff]+$"
             },
             "direction": {
               "description": "L2R or R2L.",
               "type": "string",
               "minLength": 1,
-              "maxLength": 127
+              "maxLength": 127,
+              "pattern": "^[\\u0001-\\u00ff]+$"
             },
             "printScaling": {
               "description": "None or AppDefault.",
               "type": "string",
               "minLength": 1,
-              "maxLength": 127
+              "maxLength": 127,
+              "pattern": "^[\\u0001-\\u00ff]+$"
             },
             "duplex": {
               "description": "Simplex, DuplexFlipShortEdge or DuplexFlipLongEdge.",
               "type": "string",
               "minLength": 1,
-              "maxLength": 127
+              "maxLength": 127,
+              "pattern": "^[\\u0001-\\u00ff]+$"
             },
             "pickTrayByPdfSize": {
               "type": "boolean"
@@ -215,11 +222,13 @@
                 "prefixItems": [
                   {
                     "type": "integer",
-                    "minimum": 1
+                    "minimum": 1,
+                    "maximum": 2147483647
                   },
                   {
                     "type": "integer",
-                    "minimum": 1
+                    "minimum": 1,
+                    "maximum": 2147483647
                   }
                 ],
                 "minItems": 2,
@@ -228,7 +237,8 @@
             },
             "numCopies": {
               "type": "integer",
-              "minimum": 1
+              "minimum": 1,
+              "maximum": 2147483647
             },
             "enforce": {
               "description": "The preferences a viewer must apply, by name, such as PrintScaling.",
@@ -237,7 +247,8 @@
               "items": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 127
+                "maxLength": 127,
+                "pattern": "^[\\u0001-\\u00ff]+$"
               }
             }
           }
