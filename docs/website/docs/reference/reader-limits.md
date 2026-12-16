@@ -439,6 +439,7 @@ The exception comes from whichever operation reaches the limit:
 | `HasImageFilter` | When loading a value decoding reads before the image filter — the `/Filter` entry, a filter's parameters — reaches a limit, as resolving a reference does |
 | `PdfValidator.Validate` | As it reads, like any other caller, and when its rules decode again past `MaxObjectStreamDecodePasses` the object streams the reader let go; and before its first rule, at any limit the rebuild it may run then reaches, once that rebuild is finished |
 | `PdfDocument.Save` | As it reads, like any other caller, and when it decodes again past `MaxObjectStreamDecodePasses` the object streams the reader let go — a refusal it throws whatever the document was opened with |
+| `Pages.Extract`, `IPdfAssembler.Write` | As `PdfDocument.Save` does, on each part's reader: the copy of its pages and the merges of its catalog, its analysis included |
 
 A document whose index had to be rebuilt finishes the rebuild before throwing, so it stays usable afterwards. An object
 whose load threw — or whose load another load threw through —, or an object stream whose decoding did, throws the same

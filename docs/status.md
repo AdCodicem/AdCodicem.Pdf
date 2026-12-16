@@ -112,7 +112,10 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     list LibreOffice writes with relative links, and its variant given a base, join the corpus. Every key the table names
     now has its merge but `/Version`, which the writer sets, and `ContainerWalk` walks a copied value's containers once
     each for both rewriters. Its debt:
-    [#934] (a walk cut during a catalog merge's own reads), [#945] (a name tree's faults unreported).
+    [#945] (a name tree's faults unreported); [#934] is paid: a read the walk's guard cuts while a merge reads a part
+    refuses the save, checked after each part's analysis, preparation and collection against the cuts counted when its
+    walk began. Its review left [#984] (a page list walked past a cut kept for a later save) and [#985] (the assembly's
+    inspection takes a version need with no cut check).
   - **Slice 8** ([#887]) merged ([#943]): `IPdfDocument.Attachments` lists, reads, adds, replaces and removes
     the files a document carries at its three levels — the `/EmbeddedFiles` tree and catalog `/AF`, a page's `/AF` and
     `FileAttachment` annotations, an annotation's `/AF` —, a file's bytes read from the caller's `Func<Stream>` only as a
@@ -194,11 +197,14 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     content each page holds and the parent tree's entries, numbers only —, its last lets it go, and each part writes the
     elements over its own pages. Six hundred one-page parts of a tagged 600-page document: 43.7 s before, 0.2 s after;
     `StructureAssemblyBenchmarks` (short job): 150, 300 and 600 parts nested in 16, 39 and 207 ms, dropped in 6, 24 and
-    90 ms. A part still lists every page of its document, which [#977] takes. The join of fields under `Join` ([#929]):
-    a kid put under an earlier part's group keeps what it inherited where that group gives another, a third part joins
-    what a second gave, the work follows the kids joined, a joined widget loses its field triggers and the report says
-    so, and a join or a refusal acts only where the milestone's rule says two names collide. Still to come: the remote
-    rows on a green `Remote corpus` run.
+    90 ms. A part still lists every page of its document, which [#977] takes. The plan now holds each part to what it
+    analyzed ([#966], [#969]): a file's length, last `startxref` and `/ID`, a document's edits, and the writing
+    assembler's signature policies; the report carries what the analysis raised and counts what a full record could not
+    keep (`PdfOperationReport.SuppressedCount`). The remote rows' expectations were wrong on four documents, the library
+    right ([#981]). [#934] is paid. The join of fields under `Join` ([#929]): a kid put under an earlier part's group
+    keeps what it inherited where that group gives another, a third part joins what a second gave, the work follows the
+    kids joined, a joined widget loses its field triggers and the report says so, and a join or a refusal acts only
+    where the milestone's rule says two names collide. Still to come: the remote rows on a green `Remote corpus` run.
   - **Slice 12, the command-line tool** ([#891]), done. `AdCodicem.Pdf.Tool` installs `adpdf` with its six verbs:
     `info`, `validate`, `repair` ([#894]), `pages` ([#909]), `merge` ([#947]) and `attachments` ([#954]), each with
     `--json` against a published schema and the one exit-code table, 7 added for an output not written. Its own argument
@@ -2422,3 +2428,8 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#973]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/973
 [#974]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/974
 [#926]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/926
+[#984]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/984
+[#985]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/985
+[#966]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/966
+[#969]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/969
+[#981]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/981

@@ -34,6 +34,10 @@ public interface IPdfAssembler
     /// <returns>
     /// What the assembly changed beyond what was asked of it, and the diagnostics reading the parts and writing raised.
     /// </returns>
+    /// <exception cref="AdCodicem.Pdf.Diagnostics.PdfLimitExceededException">
+    /// A read of a part — the copy of its pages, or a merge of the catalog — went past
+    /// <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/>: what it read as null is not what the part holds.
+    /// </exception>
     PdfOperationReport Write(IPdfAssemblyPlan plan, Stream output, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -45,5 +49,9 @@ public interface IPdfAssembler
     /// <param name="progress">Where the write reports how far it has gone, or null.</param>
     /// <param name="cancellationToken">Cancels the write, and is given to the stream's writes.</param>
     /// <returns>The task of the write, whose result is <see cref="Write"/>'s report.</returns>
+    /// <exception cref="AdCodicem.Pdf.Diagnostics.PdfLimitExceededException">
+    /// A read of a part — the copy of its pages, or a merge of the catalog — went past
+    /// <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/>: what it read as null is not what the part holds.
+    /// </exception>
     ValueTask<PdfOperationReport> WriteAsync(IPdfAssemblyPlan plan, Stream output, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default);
 }

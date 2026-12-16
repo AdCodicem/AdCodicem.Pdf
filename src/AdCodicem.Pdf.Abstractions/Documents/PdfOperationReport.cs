@@ -43,11 +43,29 @@ public sealed class PdfOperationReport
     /// <paramref name="entries"/> or <paramref name="diagnostics"/> is null, or holds a null element.
     /// </exception>
     public PdfOperationReport(IEnumerable<PdfOperationEntry> entries, IEnumerable<PdfOperationDiagnostic> diagnostics)
+        : this(entries, diagnostics, 0)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a report of <paramref name="entries"/> and <paramref name="diagnostics"/>, each copied in their order, and
+    /// of <paramref name="suppressedCount"/> diagnostics a record at its capacity counted without keeping them.
+    /// </summary>
+    /// <param name="entries">The entries.</param>
+    /// <param name="diagnostics">The diagnostics the operation raised and kept.</param>
+    /// <param name="suppressedCount">The diagnostics the operation raised and did not keep.</param>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="entries"/> or <paramref name="diagnostics"/> is null, or holds a null element.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="suppressedCount"/> is negative.</exception>
+    public PdfOperationReport(IEnumerable<PdfOperationEntry> entries, IEnumerable<PdfOperationDiagnostic> diagnostics, int suppressedCount)
     {
         ArgumentNullException.ThrowIfNull(entries);
         ArgumentNullException.ThrowIfNull(diagnostics);
         _entries = [.. entries];
+        ArgumentOutOfRangeException.ThrowIfNegative(suppressedCount);
         _diagnostics = [.. diagnostics];
+        SuppressedCount = suppressedCount;
 
         foreach (var entry in _entries)
         {
@@ -69,10 +87,16 @@ public sealed class PdfOperationReport
     public IReadOnlyList<PdfOperationDiagnostic> Diagnostics => _diagnostics;
 
     /// <summary>
-    /// Gets a value indicating whether the report holds no entry and no diagnostic: the operation did only what was asked, and
-    /// read and wrote with nothing to say.
+    /// Gets the number of diagnostics the operation raised and did not keep: a part's reading past
+    /// <see cref="PdfDiagnostics.Capacity"/> counts what it raises without keeping it (<see cref="PdfDiagnostics.SuppressedCount"/>).
     /// </summary>
-    public bool IsEmpty => _entries.Length == 0 && _diagnostics.Length == 0;
+    public int SuppressedCount { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether the report holds no entry and no diagnostic, kept or counted: the operation did only what
+    /// was asked, and read and wrote with nothing to say.
+    /// </summary>
+    public bool IsEmpty => _entries.Length == 0 && _diagnostics.Length == 0 && SuppressedCount == 0;
 
     /// <summary>Counts the entries of code <paramref name="code"/>.</summary>
     /// <param name="code">A code of <see cref="PdfOperationCode"/>.</param>
@@ -102,7 +126,7 @@ public sealed class PdfOperationReport
     /// <c>part</c>, <c>pageIndex</c> and <c>object</c> (<c>number</c>, <c>generation</c>) where it has them, and its
     /// <c>message</c>; then <c>diagnostics</c>, each with its <c>severity</c> (<c>information</c>, <c>repair</c>,
     /// <c>warning</c>, <c>conformanceLoss</c>), its <c>code</c>, its <c>part</c> and <c>position</c> where it has them, and its
-    /// <c>message</c>. The order is the report's.
+    /// <c>message</c>; then <c>suppressed</c>, <see cref="SuppressedCount"/>. The order is the report's.
     /// </summary>
     /// <param name="writer">The writer, where a value may stand: at its start, or after a property's name.</param>
     /// <exception cref="ArgumentNullException"><paramref name="writer"/> is null.</exception>
@@ -170,6 +194,7 @@ public sealed class PdfOperationReport
         }
 
         writer.WriteEndArray();
+        writer.WriteNumber("suppressed", SuppressedCount);
         writer.WriteEndObject();
     }
 

@@ -14,18 +14,66 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   earlier group's own kids, not those a second part gave it; a join compared every kid with every kid and tested a
   field for being terminal again each time; a widget joined kept the field triggers of its `/AA`; a join or a refusal
   acted on every name of one first piece, beyond what the milestone's rule says collides.
-- **Done.** `AcroFormMerge.Join` matches through a table of each group's named kids, built once and fed by the joins
-  that put kids under it, caches the terminal test on `FormField`, and checks the token for each pair and each kid.
-  What a kid inherited is resolved in its own tree, each node once (`Chain`), and written where the new parent resolves
-  another — onto the field a later join parts too —; a long `/DA` kids share is one object. A joined widget loses
-  `/K`, `/F`, `/V`, `/C`, as a parted field's do, keeps the `/DA` and `/Q` it resolved, and `assembly.field-joined`
-  says the triggers were lost. `NameSet` answers the exact rule where a join or a refusal asks it: the names holding a
-  period in ordinal order, each test a few searches, bounded by the shorter starts of the name.
-- **Measured.** Two parts of 2,000 kids each, all sharing one `/T` of 100,000 characters: the old code took 1 min 36 s,
-  the new one about half a second, under a budget of 10 s of CPU.
-- **Tests.** `FormMergeTests.Join`: 28 of its cases fail on the old code (the inherited entries, the three-part joins,
-  the budget, the cancellation, the actions, the exact rule).
+- **Done.** `AcroFormMerge.Join` matches through a table of each group's named kids, built once, fed by the joins
+  that put kids under it, and keyed again by the string that holds a name (`KidTable`); it caches the terminal test on
+  `FormField` and checks the token for each root, pair and kid. What a kid inherited is resolved in its own tree, each
+  node once (`Chain`), and written where the new parent resolves another, onto the field a later join parts too: a
+  shared `/DA` rewritten once, a value carried once, two values compared up to 64 bytes, a longer one, an array or a
+  dictionary alike only to itself and written once. A joined widget loses `/K`, `/F`, `/V`, `/C`, keeps the `/DA` and
+  `/Q` it resolved, and `assembly.field-joined` says the triggers were lost; actions are parted once for each object
+  (`Triggers`), the field's half written only where a field keeps it. `NameSet` answers the exact rule where a join or
+  a refusal asks it: each start of a name looked up by a rolling hash (base drawn once a process, a character counting
+  one more than its code), the names it starts by one search of the dotted names in ordinal order.
+- **Measured.** Each budget test takes under a second; on the code before its fix, 16 to 17 s of CPU (long shared
+  names, many dotted names, values inherited alike) or 20 to 40 MB written from inputs of 1 MB (a shared `/DA`, `/V` or
+  `/AA` copied for each kid). Leading NULs in names: 2.3 s against 0.3 s before the fix (`NameStarts`, timing).
+- **Review** (three rounds). Round 1: five blockers, each an amplification on a hand-made input (a shared `/AA`, `/V`
+  or `/DA` written per kid, a long `/T` hashed per kid, dotted names tested in names × names) and one minor (a name
+  and a slash counted as starting it). Round 2: two blockers (leading NULs hashed as nothing; values compared pair by
+  pair, K² × size) and two nits (the lost field triggers written unreferenced; a field read as no dictionary refused as
+  a cast). Round 3: one nit, a test. Mutation: MUTATION.
 - **Left.** No new debt.
+
+## 2026-12-16 — M06 debt #934: a walk cut during the catalog's merges refuses the assembly ([#934])
+
+- **Done.** The catalog's merges read each part outside its copier, which alone refused the save at a read the walk's
+  guard cut (`MaxObjectStreamDecodePasses`): a merge reading in `Analyze`, before any copier, or in `Collect`, after the
+  copier's last read, went on with null where the file holds an object. `CatalogAssembly` now refuses the save after each
+  part's analysis, preparation and collection once a read was cut since the part's walk began, by a merge or before it.
+- **Baseline.** `PdfFileReader.WalkCutsAtBegin`: the cuts counted when the outermost walk in progress began, so that
+  work running within a walk it did not begin compares against the walk's own start; a part opened again for each pass
+  has a walk, and a baseline, for each. `Write` and `Finish` read no part: each is released first.
+- **Tests.** `CatalogAssemblyTests`: a merge reading two object streams of 17 MB in turn, past what their first
+  decodings weighed, is refused in each phase; so are the table's `PageLabelsMerge`, through `Extract` and through
+  `PdfAssembler` with a part opened again, whose analysis walk alone reads the labels, `ExtensionsMerge` collecting such
+  a part, and a cut in the reads `Extract` makes before the merges; a cut counted by an earlier walk refuses no later
+  save; a walk begun within another counts from the outermost's start. The refusals fail on the code before the change.
+- **Mutation.** 8 mutants, all killed: the preparation's check, which a second agent showed is not redundant (a page of
+  direct values reads nothing through the copier, so the part's pages were copied and reported before the collection's
+  check), is held by the save stopping in the phase whose read was cut.
+- **Debt.** [#984] (a page list walked past a cut is kept for a later save, which writes those pages blank), [#985]
+  (the assembly's inspection takes a part's version need with no cut check). `Pages.Extract` and `IPdfAssembler.Write`
+  now document the refusal.
+
+## 2026-12-15 — M06 slice 11: a plan held to what it analyzed ([#966], [#969])
+
+- **Found.** A plan trusted its parts between `Analyze` and `Write`: a file rewritten with as many pages, or a document
+  edited, was written from what the analysis found of another; a plan analyzed under `PdfCertifiedPartPolicy.Insist`
+  was written by an assembler that refuses certified parts. The report missed what the analysis raised for a document
+  given, and said nothing of a part whose reading raised past its record's capacity (`IsEmpty` with a thousand repairs).
+- **Done.** The plan keeps, for each part, what its analysis read (`PdfAssemblyPlan.Analyzed`): for a file or a stream,
+  its fingerprint — length, last `startxref`, trailer `/ID` — and the diagnostics its reading raised; for a document
+  held, where its diagnostics stood and the version of its edits (`ChangeVersion`, as a repair plan does, ADR 62). A
+  part opened again whose fingerprint differs, or a document edited since, is refused as a changed part. The writing
+  assembler's policies apply again to the plan's signatures (`PartSignaturePolicy.Of`), before the header. A diagnostic
+  a reading raises again is kept once, as many times as one reading raised it, where a set kept it once.
+  `PdfOperationReport.SuppressedCount` (public, in its JSON as `suppressed`) counts what the parts' records counted
+  without keeping; `IsEmpty` asks it to be 0. `Write` says a failed write leaves a partial output.
+- **Tests.** Analysis diagnostics carried for a document and a stream; a record of no capacity reported as suppressed;
+  a file grown by a comment refused; a document edited refused; a certified part analyzed by an insisting assembler
+  refused by a refusing one, nothing written. The tests that changed a part under the plan now keep its length, so
+  each still reaches the check it holds.
+- **Left.** [#929] and [#934], in a parallel thread, block [#890] with the remote rows.
 
 ## 2026-12-15 — M06 slice 11: a document's structure tree read once ([#944])
 
@@ -5583,3 +5631,6 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#962]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/962
 [#966]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/966
 [#967]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/967
+[#984]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/984
+[#985]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/985
+[#969]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/969
