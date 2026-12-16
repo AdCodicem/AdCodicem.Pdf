@@ -96,7 +96,7 @@ a `file` with its [`PdfAssemblyPartOptions`](../api/AdCodicem.Pdf.Documents.PdfA
 [`PdfAssemblyOptions`](../api/AdCodicem.Pdf.Documents.PdfAssemblyOptions.md) of the assembly, each member named as the
 property is, in camel case, and an enumeration's member by its name in camel case. A member left out keeps the library's
 default; `null` for `pageMode`, `pageLayout` or `viewerPreferences` keeps the first part's. A part's `pages` are written as
-after `IN:`; a relative `file` is found from the plan's folder, or from the working directory for a plan piped in. `pageLabels` is `keep`, `continuous`, `perPart`, or the
+after `IN:`; a relative `file` is found from the plan's folder, or from the working directory for a plan piped in or read from standard input. `pageLabels` is `keep`, `continuous`, `perPart`, or the
 ranges of an explicit plan, in the shape `adpdf info --json` gives a document's; a page mode, a layout and the viewer
 preferences' names are written as PDF writes them; `printPageRange` holds `[first, last]` pairs counted from 1. The reader
 and save options are the tool's, as without a plan, `allowInvalidatingSignatures` aside. A plan is UTF-8, a byte order
@@ -144,7 +144,7 @@ One table for every verb. A later verb uses it and never gives a code a second m
 |---|---|
 | 0 | The verb did what it was asked, and found nothing at error severity. |
 | 1 | Findings at error severity: `validate` found one; `repair` left one it counts as a fault — one only a rebuild repairs, one that cannot be restored. |
-| 2 | Usage: an unknown verb or option, a missing argument, a value outside its set. |
+| 2 | Usage: an unknown verb or option, a missing or empty argument, a value outside its set, an output that names a folder. |
 | 3 | The input could not be read: missing, not a PDF the reader can open, encrypted where the verb needs to decrypt it (`repair`, `pages`, `merge` and `attachments`, until M16), a page tree `pages` cannot edit in place or a catalog `attachments` cannot, a part `merge` finds no page in, or a file to attach that does not exist. |
 | 4 | Refused by policy: a repair, a page edit or an attachment edit that would void a signature, or a merge of a certified part, without `--allow-invalidating-signatures`. |
 | 5 | Undecided: nothing failed, and a verdict waits for a person, for missing material or for a check that could not run. No verb answers it yet. |

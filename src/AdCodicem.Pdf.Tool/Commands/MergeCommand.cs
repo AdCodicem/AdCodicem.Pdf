@@ -71,7 +71,7 @@ internal sealed class MergeCommand(IDocumentOpener opener, Func<PdfAssemblyOptio
         if (plan?.Options.PageLabels is { Kind: PdfPageLabelPlanKind.Explicit, Labels.Ranges: [.., var last] } && (int)last.StartIndex >= analyzed.PageCount)
         {
             throw new ToolUsageException(
-                $"{plan.Path}: pageLabels gives a range at startIndex {(int)last.StartIndex}, past the {analyzed.PageCount} pages merged.");
+                $"{plan.Path}: pageLabels gives a range at startIndex {(int)last.StartIndex}, past the {analyzed.PageCount} page{(analyzed.PageCount == 1 ? "" : "s")} merged.");
         }
         var file = new OutputFile(output, beside: true);
         PdfOperationReport report;

@@ -15,8 +15,15 @@ internal sealed class OutputFile
     }
 
     /// <summary>Places <paramref name="output"/>, written beside its place when <paramref name="beside"/> is set.</summary>
+    /// <exception cref="ToolUsageException"><paramref name="output"/> ends in a separator, or is a root: it names a folder.</exception>
     public OutputFile(string output, bool beside)
     {
+        // A root or a path ending in a separator names a folder: no file to write there, and no name to write beside.
+        if (Path.GetFileName(output).Length == 0)
+        {
+            throw new ToolUsageException($"{output}: names a folder, not a file to write.");
+        }
+
         Output = output;
         InPlace = beside;
         WritePath = beside

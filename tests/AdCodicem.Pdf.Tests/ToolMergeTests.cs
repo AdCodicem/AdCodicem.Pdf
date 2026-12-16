@@ -169,7 +169,7 @@ public class ToolMergeTests
     }
 
     [Fact]
-    public void Merge_needs_its_output()
+    public void Merge_needs_an_output_that_names_a_file()
     {
         using var directory = new TempDirectory();
         var (five, _, _) = Files(directory);
@@ -179,8 +179,14 @@ public class ToolMergeTests
 
         run.ExitCode.Should().Be(ToolExitCode.Usage);
         run.Error.Should().StartWith("adpdf: Missing option: -o OUT.");
+        var folder = ToolRun.Of("merge", "-o", directory.Path + Path.DirectorySeparatorChar, five);
+        var root = ToolRun.Of("merge", "-o", Path.GetPathRoot(directory.Path)!, five);
+
+        folder.ExitCode.Should().Be(ToolExitCode.Usage, folder.Error);
+        folder.Error.Should().StartWith($"adpdf: {directory.Path}{Path.DirectorySeparatorChar}: names a folder, not a file to write.");
+        root.ExitCode.Should().Be(ToolExitCode.Usage, root.Error);
         empty.ExitCode.Should().Be(ToolExitCode.Usage, empty.Error);
-        empty.Error.Should().StartWith("adpdf: Empty option: -o OUT names nothing.");
+        empty.Error.Should().StartWith("adpdf: Option '--output' is given empty: OUT names nothing.");
     }
 
     [Fact]

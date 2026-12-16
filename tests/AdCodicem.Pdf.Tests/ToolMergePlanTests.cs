@@ -324,6 +324,20 @@ public class ToolMergePlanTests
     }
 
     [Fact]
+    public void A_plan_a_shell_names_under_dev_or_proc_finds_its_parts_from_the_working_directory_though_it_is_a_file()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "A shell names standard input under /dev and /proc on Unix only.");
+        using var directory = new TempDirectory();
+        var plan = WritePlan(directory, """{ "parts": [{ "file": "a.pdf" }] }""");
+
+        foreach (var name in new[] { "/dev/stdin", "/dev/fd/0", "/proc/self/fd/0" })
+        {
+            using var file = File.OpenRead(plan);
+            MergePlan.Read(file, name).Parts![0].Path.Should().Be("a.pdf", $"{name} is standard input, redirected from a file");
+        }
+    }
+
+    [Fact]
     public void A_plan_piped_in_is_read_to_its_end_within_the_same_bound()
     {
         var small = "{}"u8.ToArray();

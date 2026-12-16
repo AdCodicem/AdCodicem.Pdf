@@ -68,8 +68,8 @@ internal sealed class MergePlan
 
     /// <summary>
     /// Reads the plan <paramref name="file"/> holds, opened from <paramref name="path"/>. A part the plan names by a relative
-    /// path is found from the plan's folder; a plan piped in — <c>--plan &lt;(jq …)</c> — has none, and its parts are found
-    /// from the working directory, as the command line's are.
+    /// path is found from the plan's folder; a plan piped in — <c>--plan &lt;(jq …)</c>, <c>--plan /dev/stdin</c> — has none,
+    /// and its parts are found from the working directory, as the command line's are.
     /// </summary>
     /// <exception cref="ToolInputException">The plan cannot be read: unreadable, or past <see cref="MaxLength"/>.</exception>
     /// <exception cref="ToolUsageException">The plan is not JSON, holds a string that is no text, or does not follow its schema.</exception>
@@ -86,7 +86,7 @@ internal sealed class MergePlan
             throw new ToolInputException($"{path}: {exception.Message}", exception);
         }
 
-        var folder = file.CanSeek ? System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path)) : null;
+        var folder = FolderOf(file, path);
 
         // A plan is UTF-8; an editor may write a byte order mark before it, which RFC 8259 lets a reader ignore.
         if (bytes.Span.StartsWith("\uFEFF"u8))
@@ -116,6 +116,20 @@ internal sealed class MergePlan
         {
             json?.Dispose();
         }
+    }
+
+    /// <summary>
+    /// The folder a relative part is found from: the plan's own, or null — the working directory — for a plan piped in, which
+    /// a shell names under <c>/dev</c> or <c>/proc</c>, standard input or a process substitution, a pipe or a file the shell
+    /// opened, whose folder is not where the plan was written.
+    /// </summary>
+    private static string? FolderOf(Stream file, string path)
+    {
+        var full = System.IO.Path.GetFullPath(path);
+        var piped = !file.CanSeek
+            || !OperatingSystem.IsWindows() && (full.StartsWith("/dev/", StringComparison.Ordinal) || full.StartsWith("/proc/", StringComparison.Ordinal));
+
+        return piped ? null : System.IO.Path.GetDirectoryName(full);
     }
 
     /// <summary>
