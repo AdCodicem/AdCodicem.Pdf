@@ -809,6 +809,32 @@ public class PdfAssemblerTests
     }
 
     [Fact]
+    public void A_stream_given_as_parts_reports_what_its_readings_raised_once_under_the_first()
+    {
+        Func<Stream> open = () => new MemoryStream(Damaged());
+        var plan = _assembler.Analyze([PdfAssemblyPart.FromStream(() => new MemoryStream(Bytes(1, 'a'))), PdfAssemblyPart.FromStream(open), PdfAssemblyPart.FromStream(open)]);
+
+        var report = _assembler.Write(plan, new MemoryStream());
+
+        var read = report.Diagnostics.Where(d => d.Part is not null).ToArray();
+        read.Should().Contain(d => d.Diagnostic.Code == PdfDiagnosticCode.StreamLengthInvalid);
+        read.Should().OnlyContain(d => d.Part == 1, "the third part reads the second's document");
+        read.Select(d => d.Diagnostic).Should().OnlyHaveUniqueItems("each part's readings repeat the others'");
+    }
+
+    [Fact]
+    public void A_part_opened_again_is_read_under_the_options_of_the_analysis_whatever_assembler_writes()
+    {
+        var plan = _assembler.Analyze([PdfAssemblyPart.FromStream(() => new MemoryStream(Damaged()))]);
+        var writer = new PdfAssembler(new PdfAssemblyOptions { ReaderOptions = PdfReaderOptions.Default with { DiagnosticCapacity = 0 } });
+
+        var report = writer.Write(plan, new MemoryStream());
+
+        report.Diagnostics.Should().Contain(d => d.Part == 0 && d.Diagnostic.Code == PdfDiagnosticCode.StreamLengthInvalid, "the analysis kept what it read");
+        report.SuppressedCount.Should().Be(0, "the write reads the part as the analysis did, under a record that keeps it");
+    }
+
+    [Fact]
     public void A_file_part_whose_reading_rebuilds_its_trailer_is_written_from_the_plan()
     {
         // The newest section names object 3 out of the file and has no /ID: listing the pages rebuilds the index,
@@ -856,6 +882,29 @@ public class PdfAssemblerTests
         {
             File.Delete(path);
         }
+    }
+
+    [Theory]
+    [InlineData("[<AABB> <CC>]", "[<AA> <BBCC>]")]
+    [InlineData("[<AABB> <CC>]", "[<AABB> <CD>]")]
+    [InlineData("[<AABB> <>]", "[<AABB> 12]")]
+    public void A_file_part_whose_identifier_changed_since_its_analysis_is_refused(string analyzed, string written)
+    {
+        // As long, every offset kept: the identifier alone tells the files apart.
+        written.Length.Should().Be(analyzed.Length);
+        var bytes = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R >>")
+            .BuildClassic(rootNumber: 1, trailerEntries: $"/ID {analyzed}");
+        var current = bytes;
+        var plan = _assembler.Analyze([PdfAssemblyPart.FromStream(() => new MemoryStream(current))]);
+        _ = _assembler.Write(plan, new MemoryStream());
+        current = Edited(bytes, analyzed, written);
+
+        var act = () => _assembler.Write(plan, new MemoryStream());
+
+        act.Should().Throw<ArgumentException>().WithParameterName("plan").WithMessage("Part 0's file is not the one analyzed*");
     }
 
     [Fact]
