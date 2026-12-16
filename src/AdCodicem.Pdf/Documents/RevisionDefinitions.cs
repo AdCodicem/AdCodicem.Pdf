@@ -297,24 +297,26 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
         {
             var window = reader.Source.GetWindow(at, size);
             var cut = window.Length == size && at + window.Length < end;
+            var kept = false;
 
+            // The window goes back to its pool unless the caller takes it, the reading canceled or a sink's guard reached too.
             try
             {
                 read = ParseTable(window.Memory.Span, cut, reader.HeaderOffset, sink, ref reader.Monitor, out trailerEnd);
+                kept = read == TableRead.Whole;
             }
-            catch
+            finally
             {
-                // The window goes back to its pool, the reading canceled or a sink's guard reached.
-                window.Dispose();
-                throw;
+                if (!kept)
+                {
+                    window.Dispose();
+                }
             }
 
-            if (read == TableRead.Whole)
+            if (kept)
             {
                 return window;
             }
-
-            window.Dispose();
 
             if (read == TableRead.Cut && size < bound)
             {

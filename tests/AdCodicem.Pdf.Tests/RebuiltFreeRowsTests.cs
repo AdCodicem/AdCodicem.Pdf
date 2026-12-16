@@ -1052,6 +1052,32 @@ public sealed class RebuiltFreeRowsTests
     }
 
     [Fact]
+    public void A_document_read_through_its_chain_notes_no_table_the_scan_found()
+    {
+        var file = new RevisionFile();
+        file.Raw("4 0 obj\n(old)\nendobj\n");
+        file.Table("/Size 5 /Root 1 0 R");
+
+        using var document = new PdfReader().Open(file.Bytes);
+
+        document.WasRepaired.Should().BeFalse();
+        document.Reader.ScannedTables.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("4 1\n0000000000 00001 f \n4 1\n0000000009 00000 n \n", null)]
+    [InlineData("4 1\n0000000009 00000 n \n4 1\n0000000000 00001 f \n", "old")]
+    public void A_table_the_scan_found_that_gives_a_number_twice_is_decided_by_its_first_row(string subsections, string? expected)
+    {
+        var (file, _) = TableFile(subsections);
+
+        using var document = new PdfReader().Open(file);
+
+        document.WasRepaired.Should().BeTrue();
+        Text(document.Reader.GetObject(Four)).Should().Be(expected);
+    }
+
+    [Fact]
     public void A_table_the_scan_found_whose_trailer_runs_into_the_newer_section_frees_nothing()
     {
         // The update that frees object 4 leaves its trailer's dictionary open up to a newer update's table.
@@ -1067,6 +1093,28 @@ public sealed class RebuiltFreeRowsTests
         document.Reader.ScannedTables.Should().HaveCount(3);
         Text(document.Reader.GetObject(Four)).Should().Be("old");
         document.Reader.FreeingIncomplete.Should().BeTrue("a deletion withheld leaves what the updates deleted unknown");
+    }
+
+    [Fact]
+    public void A_table_the_scan_found_whose_trailer_its_window_cuts_and_runs_into_the_newer_section_frees_nothing()
+    {
+        // The update that frees object 4 has rows enough that its window ends inside its trailer's dictionary, which runs open,
+        // past a long comment, up to a newer update's table: read again from its keyword, it is still open there.
+        var file = new RevisionFile();
+        file.Raw("4 0 obj\n(old)\nendobj\n");
+        file.Table("/Size 5 /Root 1 0 R", tail: "startxref\n999999\n%%EOF\n");
+        var rows = new StringBuilder("4 1\n0000000000 00001 f \n10 3200\n").Insert(0, "xref\n");
+        rows.Insert(rows.Length, "0000000000 00000 f \n", 3200);
+        rows.Append("trailer\n<< /Size 3210 /Root 1 0 R\n%").Append('x', 2048).Append('\n');
+        file.Raw(rows.ToString());
+        file.Table("/Size 5 /Root 1 0 R", subsections: "0 1\n0000000000 65535 f \n", tail: "startxref\n999999\n%%EOF\n");
+
+        using var document = new PdfReader().Open(file.Bytes);
+
+        document.WasRepaired.Should().BeTrue();
+        Text(document.Reader.GetObject(Four)).Should().Be("old");
+        document.Reader.FreeingIncomplete.Should().BeTrue("a deletion withheld leaves what the updates deleted unknown");
+        document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCode.LimitTrailer);
     }
 
     [Fact]
