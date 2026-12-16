@@ -47,6 +47,11 @@ public sealed class OutputBufferTests
 
         FluentActions.Invoking(() => PdfOutputBuffer.ThrowIfPastArray(Array.MaxLength)).Should().NotThrow("an array holds that many");
         FluentActions.Invoking(() => PdfOutputBuffer.ThrowIfPastArray(Array.MaxLength + 1L)).Should().Throw<Diagnostics.PdfWriteException>();
+
+        // A limit past what an array holds spills there, before the buffer would refuse to grow.
+        PdfOutputBuffer.SpillLimit(long.MaxValue).Should().Be(Array.MaxLength);
+        PdfOutputBuffer.SpillLimit(Array.MaxLength).Should().Be(Array.MaxLength);
+        PdfOutputBuffer.SpillLimit(4096).Should().Be(4096);
     }
 
     [Fact]

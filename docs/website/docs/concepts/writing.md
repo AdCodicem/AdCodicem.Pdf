@@ -58,9 +58,10 @@ signatures; an update keeps both, and carries whatever the file already held —
 linearization, which every update leaves stale, as viewers expect. An update cannot change the header, so a version
 the edits need is raised through the catalog's `/Version`; its metadata follows the rules a rewrite's does
 ([PDF versions](pdf-versions.md)). It builds its revision whole before writing any byte, so that a refusal or a
-cancellation while it is built leaves the output untouched, and then copies the file a megabyte at a time. Memory holds
-at most 4 MB of the revision at a time: past that, a large file attached for instance, what it holds goes to a temporary
-file, beside the target of a save to a path or in a directory the caller names, deleted once the save ends.
+cancellation while it is built leaves the output untouched, and then copies the file a megabyte at a time. Given a
+directory for a temporary file — beside the target of a save to a path, or one the caller names —, memory holds at most
+4 MB of the revision at a time: past that, a large file attached for instance, what it holds goes to a temporary file
+there, deleted once the save ends. A save to a stream given none holds the revision whole.
 
 ## Edits, and what reads them
 

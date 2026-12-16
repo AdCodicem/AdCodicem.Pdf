@@ -74,8 +74,9 @@ internal sealed record ConformanceClaims(int PdfAPart, string? PdfAConformance, 
     /// <param name="whole">Whether it decoded whole.</param>
     /// <param name="guards">
     /// The diagnostics of a document whose caller's operation reads the claim, an edit judged by it: a guard decoding reaches
-    /// is reported there, or thrown where the document was opened to throw at one. Null for a save's or a merge's read, which
-    /// reads the packet as one that does not decode whole then.
+    /// is reported there once, as a decoding of the stream reports it, and counted each time, or thrown where the document was
+    /// opened to throw at one. Null for a save's or a merge's read, which reads the packet as one that does not decode whole
+    /// then.
     /// </param>
     /// <exception cref="PdfLimitExceededException">A guard was reached, the document opened to throw at one, and <paramref name="guards"/> given.</exception>
     public static ReadOnlyMemory<byte> Decode(PdfStream stream, out bool whole, PdfDiagnostics? guards = null)
@@ -97,13 +98,20 @@ internal sealed record ConformanceClaims(int PdfAPart, string? PdfAConformance, 
 
         if (guards is not null)
         {
+            // Through the document's record of its decodings, which holds each report once however often the stream is
+            // decoded (#144); data MaxStreamLength cut was reported as the reader read it.
+            var decodings = guards.Decodings;
+            var mark = decodings.GetMark();
+
             foreach (var entry in decoding)
             {
-                if (entry.Code.IsLimit)
+                if (entry.Code.IsLimit && !(entry.Code == PdfDiagnosticCode.LimitStreamLength && stream.Data.CutByGuard))
                 {
-                    guards.ReachLimit(entry.Code, entry.Message, entry.Position);
+                    decodings.ReachLimit(entry.Code, entry.Message, entry.Position);
                 }
             }
+
+            decodings.MoveDecodingReportsTo(guards, mark);
         }
 
         return bytes;

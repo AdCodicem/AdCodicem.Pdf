@@ -76,7 +76,7 @@ internal sealed class PdfOutputBuffer : IBufferWriter<byte>, IDisposable
         Deferred = deferred;
         Held = held;
         _spillDirectory = held ? spillDirectory : null;
-        _spillPast = spillPast;
+        _spillPast = SpillLimit(spillPast);
 
         if (hash)
         {
@@ -409,6 +409,13 @@ internal sealed class PdfOutputBuffer : IBufferWriter<byte>, IDisposable
         }
     }
 
+    /// <summary>
+    /// Gives how many bytes a held output with a spill directory holds in memory for a limit of <paramref name="spillPast"/>:
+    /// no more than an array holds, which the buffer could not grow past, so that a larger limit spills there rather than
+    /// refusing the revision (<see cref="ThrowIfPastArray"/>).
+    /// </summary>
+    internal static long SpillLimit(long spillPast) => Math.Min(spillPast, Array.MaxLength);
+
     /// <summary>Makes room for at least <paramref name="sizeHint"/> bytes, and returns where it starts.</summary>
     private int Reserve(int sizeHint)
     {
@@ -480,8 +487,9 @@ internal sealed class PdfOutputBuffer : IBufferWriter<byte>, IDisposable
 
     /// <summary>
     /// Makes the spool, which holds the caller's bytes: on Windows, shared with no one and deleted by the system once its
-    /// handle closes; elsewhere, where a share mode binds no other process and deletion on close is the runtime's, which a
-    /// crash skips, made readable by its owner alone and unlinked at once, the handle holding its bytes until it closes.
+    /// handle closes; elsewhere, where a share mode binds no other process and deletion on close is the runtime's — which a
+    /// crash skips, and which would unlink whatever file holds the name by then —, made readable by its owner alone and
+    /// unlinked at once, the handle holding its bytes until it closes.
     /// </summary>
     private SafeFileHandle Spool()
     {
@@ -491,7 +499,7 @@ internal sealed class PdfOutputBuffer : IBufferWriter<byte>, IDisposable
             Mode = FileMode.CreateNew,
             Access = FileAccess.ReadWrite,
             Share = FileShare.None,
-            Options = FileOptions.DeleteOnClose,
+            Options = OperatingSystem.IsWindows() ? FileOptions.DeleteOnClose : FileOptions.None,
             BufferSize = 0,
         };
 
@@ -505,7 +513,17 @@ internal sealed class PdfOutputBuffer : IBufferWriter<byte>, IDisposable
 
         if (!OperatingSystem.IsWindows())
         {
-            File.Delete(path);
+            try
+            {
+                File.Delete(path);
+            }
+            catch
+            {
+                // A directory that let the file be made and refuses its removal: the save fails, the spool closed.
+                _spoolFile.Dispose();
+                _spoolFile = null;
+                throw;
+            }
         }
 
         return handle;

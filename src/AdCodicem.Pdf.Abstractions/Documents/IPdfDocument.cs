@@ -451,8 +451,13 @@ public interface IPdfDocument : IDisposable
     /// <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/>, past which an object reads as null, which the file written
     /// cannot hold in its place.
     /// </exception>
-    /// <exception cref="IOException">The file could not be written, or the file the document reads changed since it was read.</exception>
-    /// <exception cref="UnauthorizedAccessException">The caller may not write the file, or create one in its directory.</exception>
+    /// <exception cref="IOException">
+    /// The file could not be written, or the file the document reads changed since it was read; or the temporary file of an
+    /// update's revision could not be made, written or read back.
+    /// </exception>
+    /// <exception cref="UnauthorizedAccessException">
+    /// The caller may not write the file, or create one in its directory or in <see cref="PdfSaveOptions.TemporaryDirectory"/>.
+    /// </exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     PdfSaveResult Save(
         string path, PdfSaveOptions? options = null, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default);
@@ -521,8 +526,13 @@ public interface IPdfDocument : IDisposable
     /// <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/>, past which an object reads as null, which the file written
     /// cannot hold in its place.
     /// </exception>
-    /// <exception cref="IOException">The file could not be written, or the file the document reads changed since it was read.</exception>
-    /// <exception cref="UnauthorizedAccessException">The caller may not write the file, or create one in its directory.</exception>
+    /// <exception cref="IOException">
+    /// The file could not be written, or the file the document reads changed since it was read; or the temporary file of an
+    /// update's revision could not be made, written or read back.
+    /// </exception>
+    /// <exception cref="UnauthorizedAccessException">
+    /// The caller may not write the file, or create one in its directory or in <see cref="PdfSaveOptions.TemporaryDirectory"/>.
+    /// </exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     ValueTask<PdfSaveResult> SaveAsync(
         string path, PdfSaveOptions? options = null, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default);

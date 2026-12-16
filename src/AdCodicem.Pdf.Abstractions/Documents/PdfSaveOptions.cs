@@ -152,12 +152,12 @@ public sealed record PdfSaveOptions
     /// </summary>
     /// <remarks>
     /// The library makes no file but where the caller says: in the directory named here, or beside the target of a save to a
-    /// path, where that save writes its output first anyway. Each file is made under a random name that must not exist yet.
-    /// On Windows it is shared with no other process and deleted by the system once the save closes it, whatever its end;
-    /// elsewhere it is made readable and writable by its owner alone and unlinked as soon as it is open, so that no other
-    /// process opens it by name and a crash leaves nothing behind.
+    /// path, where that save writes its output first anyway. The revision's file is made under a random name that must not
+    /// exist yet. On Windows it is shared with no other process and deleted by the system once the save closes it, whatever
+    /// its end; elsewhere it is made readable and writable by its owner alone and unlinked as soon as it is open, so that no
+    /// other user opens it, and a crash leaves nothing behind on a local file system.
     /// </remarks>
-    /// <exception cref="ArgumentException">The value is empty or white space.</exception>
+    /// <exception cref="ArgumentException">The value is empty or white space, or holds a NUL character.</exception>
     public string? TemporaryDirectory
     {
         get;
@@ -166,6 +166,11 @@ public sealed record PdfSaveOptions
             if (value is not null && string.IsNullOrWhiteSpace(value))
             {
                 throw new ArgumentException("The directory is empty: name one, or leave it null.", nameof(TemporaryDirectory));
+            }
+
+            if (value is not null && value.Contains('\0', StringComparison.Ordinal))
+            {
+                throw new ArgumentException("The directory's name holds a NUL character, which no path holds.", nameof(TemporaryDirectory));
             }
 
             field = value;
