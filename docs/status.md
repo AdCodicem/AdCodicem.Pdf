@@ -13,7 +13,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   [M06 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/7) — [#815], [#869], and the `help wanted`
   [#65] and [#66]. [#869] is paid (2026-12-16, Clément's choice): a save of a document whose catalog's `/Pages` names no
   page tree reports `write.pages-lost` and points to a repair, and the referees expect the loss on the corpus's one such
-  file. The maintainer's decisions of 2026-12-12, recorded in ADR 63 (accepted the same day): the assembly is a service,
+  file. The page debts [#935], [#936], [#937] and [#984] are paid together (2026-12-16); their review found [#1000] (a
+  cache keyed by the change count, met again after a restored mark). The maintainer's decisions of 2026-12-12, recorded in ADR 63 (accepted the same day): the assembly is a service,
   `IPdfAssembler` and `PdfAssembler`, as repair is; page edits go through `PdfDocument.Pages` and wait for the save;
   slices 1 to 3 run in order, then 4 to 10 in parallel threads, the tool (slice 12) from the start. Accepting ADR 63,
   the maintainer made every service an interface and an implementation, never a static class; the services already
@@ -81,7 +82,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     `Continuous`, `PerPart` with a prefix a part, or `Explicit` ranges checked against the pages at analysis. The
     manifest records qpdf's labels (`expect.pageLabels`) for the 32 committed documents that carry some; the reader
     agrees on each, edited or not, and qpdf and pdf.js label the merged sets as each plan asks (`PageLabelRefereeTests`,
-    `PageLabelPdfJsRefereeTests`). Its debt is [#935].
+    `PageLabelPdfJsRefereeTests`). Its debt [#935] is paid (2026-12-16): an edit plans the labels it writes back and takes
+    their object numbers, all or none, before its first change.
   - **Slice 6, forms** ([#885]) is done in its pull request: `AcroFormMerge` carries each part's form — the fields with
     a widget on a page copied, the rest pruned and reported —, renames a later part's colliding field to the smallest
     free `_n` (nest, join and refuse internal until slice 11), unites `/DR` and rewrites `/DA` where a font is renamed,
@@ -89,7 +91,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     two Cerfa forms merge into 426 names, pikepdf agreeing field by field; two fillings of the subscription form keep
     both values. Debt: the `Join` path before slice 11 ([#929], paid in slice 11), `/DR` nested direct to the parser's depth ([#930]);
     found beside it, a shared `/Annots` walked per page in page removal ([#936]), a large page tree node parsed again
-    for each page that inherits from it ([#937]).
+    for each page that inherits from it ([#937]), both paid (2026-12-16): a shared array is read once, at the end of its
+    chain of references, and the page list keeps what the nodes above the page made last gave.
   - **Slice 7, the rest of the catalog** ([#886]), done. Merged into the table: layers (groups unioned and never
     shared, `/D`'s `ON`, `OFF` and `Locked` unioned with `/BaseState /OFF` turned into `OFF`, each part's `/Order` under
     its title, `/RBGroups`, `/AS` by event and category, `/Configs`), output intents (one per subtype, profiles compared
@@ -116,7 +119,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     each for both rewriters. Its debt:
     [#945] (a name tree's faults unreported); [#934] is paid: a read the walk's guard cuts while a merge reads a part
     refuses the save, checked after each part's analysis, preparation and collection against the cuts counted when its
-    walk began. Its review left [#984] (a page list walked past a cut kept for a later save) and [#985] (the assembly's
+    walk began. Its review left [#984] (a page list walked past a cut kept for a later save, paid 2026-12-16: it serves
+    that walk alone) and [#985] (the assembly's
     inspection takes a version need with no cut check).
   - **Slice 8** ([#887]) merged ([#943]): `IPdfDocument.Attachments` lists, reads, adds, replaces and removes
     the files a document carries at its three levels — the `/EmbeddedFiles` tree and catalog `/AF`, a page's `/AF` and
@@ -2456,3 +2460,4 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#969]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/969
 [#981]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/981
 [#993]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/993
+[#1000]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1000
