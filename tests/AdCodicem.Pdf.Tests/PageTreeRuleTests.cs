@@ -1279,16 +1279,17 @@ public class PageTreeRuleTests
     public void A_page_a_classic_update_deleted_is_not_orphaned_in_an_index_a_scan_made_of_several_tables()
     {
         // The update drops page 4 from the tree and frees it in a classic table, and startxref names nothing: the scan records
-        // no start for a table, so the rebuilt index holds page 4 in use, and the rule cannot tell it from one nothing
-        // deleted. Read through the chain, the update frees it.
+        // where each table starts, so the rebuilt index frees page 4 as the chain does, and the rule judges it, finding page 5,
+        // which nothing ever listed, orphaned in both (#815).
         var file = new RevisionFile(objects: false);
         file.Raw("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>\nendobj\n" +
             "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>\nendobj\n" +
-            "4 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>\nendobj\n");
-        var original = file.Table("/Size 5 /Root 1 0 R");
+            "4 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>\nendobj\n" +
+            "5 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>\nendobj\n");
+        var original = file.Table("/Size 6 /Root 1 0 R");
         file.Raw("2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
         file.Table(
-            $"/Size 5 /Root 1 0 R /Prev {original}",
+            $"/Size 6 /Root 1 0 R /Prev {original}",
             tail: "startxref\n999999\n%%EOF\n",
             subsections: "0 1\n0000000000 65535 f \n2 1\n{two}\n4 1\n0000000000 00001 f \n");
         var text = System.Text.Encoding.Latin1.GetString(file.Bytes);
@@ -1300,12 +1301,35 @@ public class PageTreeRuleTests
             System.Text.Encoding.Latin1.GetString(bytes).Replace("startxref\n999999", $"startxref\n{text.LastIndexOf("xref\n0 1", StringComparison.Ordinal)}", StringComparison.Ordinal)));
 
         rebuilt.Reader.ChainIndex.Should().BeNull();
-        rebuilt.Reader.ScannedTrailerKeywords.Should().HaveCount(2);
+        rebuilt.Reader.ScannedTables.Should().HaveCount(2);
         rebuilt.Reader.Index.TryGet(4, out var entry).Should().BeTrue();
-        entry.Kind.Should().Be(XRefEntryKind.Regular, "the scan records no start for a table, which frees nothing");
-        new PdfValidator().Validate(rebuilt).Contains(PdfValidationRuleId.PageTreePageOrphaned).Should().BeFalse("what the table deletes is not known");
+        entry.Kind.Should().Be(XRefEntryKind.Free, "the table the scan found frees it");
+        rebuilt.Reader.FreeingIncomplete.Should().BeFalse();
+        OrphanNumbers(new PdfValidator().Validate(rebuilt)).Should().Equal(5);
         chained.Reader.ChainIndex.Should().NotBeNull();
-        new PdfValidator().Validate(chained).Contains(PdfValidationRuleId.PageTreePageOrphaned).Should().BeFalse("the table frees the page");
+        OrphanNumbers(new PdfValidator().Validate(chained)).Should().Equal(5);
+    }
+
+    [Fact]
+    public void A_page_a_classic_update_deleted_is_not_orphaned_where_the_scan_cannot_find_the_table()
+    {
+        // As above, but the update's xref keyword is damaged: the scan met two trailer keywords and one table, and what the
+        // update deletes is not known, so the rule judges nothing.
+        var file = new RevisionFile(objects: false);
+        file.Raw("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>\nendobj\n" +
+            "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>\nendobj\n" +
+            "4 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>\nendobj\n");
+        var original = file.Table("/Size 5 /Root 1 0 R");
+        file.Raw("2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
+        file.Raw($"xraf\n4 1\n0000000000 00001 f \ntrailer\n<< /Size 5 /Root 1 0 R /Prev {original} >>\nstartxref\n999999\n%%EOF\n");
+        using var document = new PdfReader().Open(file.Bytes);
+
+        var report = new PdfValidator().Validate(document);
+
+        document.Reader.ScannedTables.Should().ContainSingle();
+        document.Reader.ScannedTrailerKeywords.Should().HaveCount(2);
+        document.Reader.FreeingIncomplete.Should().BeTrue();
+        report.Contains(PdfValidationRuleId.PageTreePageOrphaned).Should().BeFalse("what the update deletes is not known");
     }
 
     [Fact]

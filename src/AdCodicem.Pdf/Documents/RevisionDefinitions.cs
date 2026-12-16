@@ -227,12 +227,6 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
         return named;
     }
 
-    /// <summary>
-    /// Reads into <paramref name="sink"/> the rows of the classic table whose <c>xref</c> keyword lies at <paramref name="at"/>
-    /// in the file, as <see cref="Resolve"/> reads one: false where it cannot be read up to its trailer.
-    /// </summary>
-    internal bool ReadTableRows(long at, RowSink sink) => ReadTable(at, sink);
-
     /// <summary>Reads one section for the objects asked for in <paramref name="revision"/> or later; the number it settles.</summary>
     private int ReadSection(PdfXRefSection section, int revision)
     {
@@ -261,15 +255,40 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
 
     /// <summary>
     /// Lexes the classic table whose <c>xref</c> keyword is at <paramref name="at"/> into <paramref name="sink"/>, reading
-    /// nothing past <paramref name="until"/>, or the file's end where it is not given.
+    /// nothing past <paramref name="until"/>, or the file's end where it is not given: false where it cannot be read up to
+    /// its trailer.
     /// </summary>
     private bool ReadTable(long at, RowSink sink, long until = long.MaxValue)
     {
+        using var window = ReadTableRows(at, sink, out var read, out _, out _, until);
+        return read == TableRead.Whole;
+    }
+
+    /// <summary>
+    /// Reads into <paramref name="sink"/> the rows of the classic table whose <c>xref</c> keyword lies at <paramref name="at"/>
+    /// in the file, as <see cref="Resolve"/> reads one, in a window grown eightfold from <see cref="PdfFileReader.XRefWindow"/>
+    /// bytes while it cuts the table, up to <see cref="PdfReaderLimits.MaxXRefSectionLength"/>; and gives the window that
+    /// holds a table read whole, from its keyword on, for the caller to dispose of — an empty one otherwise.
+    /// </summary>
+    /// <param name="at">Where the table's <c>xref</c> keyword lies.</param>
+    /// <param name="sink">Takes the rows.</param>
+    /// <param name="read">
+    /// How the table read: <see cref="TableRead.Whole"/> up to its trailer, <see cref="TableRead.Cut"/> where the guard cut
+    /// it, <see cref="TableRead.Unreadable"/> otherwise.
+    /// </param>
+    /// <param name="trailerEnd">Where in the window the table's <c>trailer</c> keyword ends; -1 for a table not read whole.</param>
+    /// <param name="cut">Whether the file goes on past the window.</param>
+    /// <param name="until">Where the bytes read end at the latest; the file's end where it is not given.</param>
+    internal PdfWindow ReadTableRows(long at, RowSink sink, out TableRead read, out int trailerEnd, out bool cut, long until = long.MaxValue)
+    {
         var end = Math.Min(until, reader.Source.Length);
+        trailerEnd = -1;
+        cut = false;
+        read = TableRead.Unreadable;
 
         if (at < 0 || at >= end)
         {
-            return false;
+            return PdfWindow.Empty;
         }
 
         var bound = (int)Math.Min(reader.Guard.Bound(PdfLimit.XRefSectionLength), end - at);
@@ -277,9 +296,16 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
 
         while (true)
         {
-            using var window = reader.Source.GetWindow(at, size);
-            var cut = window.Length == size && at + window.Length < end;
-            var read = ParseTable(window.Memory.Span, cut, reader.HeaderOffset, sink, ref reader.Monitor);
+            var window = reader.Source.GetWindow(at, size);
+            cut = window.Length == size && at + window.Length < end;
+            read = ParseTable(window.Memory.Span, cut, reader.HeaderOffset, sink, ref reader.Monitor, out trailerEnd);
+
+            if (read == TableRead.Whole)
+            {
+                return window;
+            }
+
+            window.Dispose();
 
             if (read == TableRead.Cut && size < bound)
             {
@@ -288,7 +314,7 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
                 continue;
             }
 
-            return read == TableRead.Whole;
+            return PdfWindow.Empty;
         }
     }
 
@@ -308,10 +334,21 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
     /// <summary>
     /// Lexes a classic table from its <c>xref</c> keyword to its <c>trailer</c> into <paramref name="sink"/>: each
     /// subsection's first number and count, then its rows, an offset, a generation and <c>n</c> or <c>f</c> each, however many
-    /// bytes a row takes. Offsets are counted from the header, <paramref name="headerOffset"/> added.
+    /// bytes a row takes. Offsets are counted from the header, <paramref name="headerOffset"/> added. A row in use whose
+    /// generation the chain refuses, past <see cref="PdfObjectId.MaxGeneration"/>, is <see cref="RowSink.Refused"/> once
+    /// offered, and so is any row out of its 20 bytes for a sink that judges them (<see cref="RowSink.JudgesRowForm"/>).
     /// </summary>
-    internal static TableRead ParseTable(ReadOnlySpan<byte> span, bool cut, long headerOffset, RowSink sink, ref OperationMonitor monitor)
+    /// <param name="span">The bytes from the table's keyword on.</param>
+    /// <param name="cut">Whether the file goes on past <paramref name="span"/>.</param>
+    /// <param name="headerOffset">Where the file's header lies, which offsets are counted from.</param>
+    /// <param name="sink">Takes the rows.</param>
+    /// <param name="monitor">The operation's monitor, checked every <see cref="RowsPerCheck"/> rows.</param>
+    /// <param name="trailerEnd">Where in <paramref name="span"/> the <c>trailer</c> keyword ends, for a table read whole; -1 otherwise.</param>
+    internal static TableRead ParseTable(
+        ReadOnlySpan<byte> span, bool cut, long headerOffset, RowSink sink, ref OperationMonitor monitor, out int trailerEnd)
     {
+        trailerEnd = -1;
+        var judges = sink.JudgesRowForm;
         var lexer = new PdfLexer(span);
 
         if (!lexer.Read().IsKeyword("xref"u8))
@@ -327,6 +364,7 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
 
             if (first.IsKeyword("trailer"u8))
             {
+                trailerEnd = first.End;
                 return TableRead.Whole;
             }
 
@@ -383,6 +421,16 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
                     sink.Offer(
                         number,
                         offset.Integer <= long.MaxValue - headerOffset ? XRefEntry.Regular(offset.Integer + headerOffset, (int)generation.Integer) : XRefEntry.Free);
+
+                    if (generation.Integer > PdfObjectId.MaxGeneration)
+                    {
+                        sink.Refused(number);
+                    }
+                }
+
+                if (judges && !PdfFileReader.IsRowInTwentyBytes(span, offset, generation, state, number + 1 < first.Integer + count.Integer))
+                {
+                    sink.Refused(number);
                 }
 
                 if (++rows % RowsPerCheck == 0)
@@ -647,9 +695,17 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
         public virtual void OfferFree(int number, long generation) => Offer(number, XRefEntry.Free);
 
         /// <summary>
-        /// Takes note that the row a cross-reference stream gave <paramref name="number"/>, offered already, is one the opening
-        /// chain refuses, or one of a reserved type (<see cref="ChainTakes"/>): the section says what the file means too
-        /// loosely for a sink that judges it.
+        /// Gets a value indicating whether the sink judges the rows of a classic table by their form: one out of its 20 bytes
+        /// is then <see cref="Refused"/>, as the chain's reading of a table marks it (<see cref="PdfFileReader.IsRowInTwentyBytes"/>).
+        /// </summary>
+        public virtual bool JudgesRowForm => false;
+
+        /// <summary>
+        /// Takes note that the row a section gave <paramref name="number"/>, offered already, is one the opening chain refuses
+        /// — a stream's row it does not take as written, or of a reserved type (<see cref="ChainTakes"/>), a table's row in use
+        /// of a generation past <see cref="PdfObjectId.MaxGeneration"/> —, or a table's row out of its 20 bytes, for a sink
+        /// that judges their form (<see cref="JudgesRowForm"/>): the section says what the file means too loosely for a sink
+        /// that judges it.
         /// </summary>
         public virtual void Refused(int number)
         {

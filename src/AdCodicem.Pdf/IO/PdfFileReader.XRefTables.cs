@@ -1358,6 +1358,21 @@ internal sealed partial class PdfFileReader
     }
 
     /// <summary>
+    /// Determines whether the row whose tokens are <paramref name="offset"/>, <paramref name="generation"/> and
+    /// <paramref name="kind"/> is written in its 20 bytes, or ends past what <paramref name="window"/> holds, as the chain
+    /// judges the rows of a table it reads (<see cref="NoteRowForm"/>): the revision history's lexing of a table the scan
+    /// found judges its rows so where the rebuild reads it again for what it frees (#815).
+    /// </summary>
+    /// <param name="window">The bytes the table is lexed from.</param>
+    /// <param name="offset">The row's offset.</param>
+    /// <param name="generation">The row's generation.</param>
+    /// <param name="kind">The row's <c>n</c> or <c>f</c>.</param>
+    /// <param name="followed">Whether another row of the subsection follows the row.</param>
+    internal static bool IsRowInTwentyBytes(ReadOnlySpan<byte> window, PdfToken offset, PdfToken generation, PdfToken kind, bool followed) =>
+        IsInTwentyBytes(window, offset.Start, offset.End, generation.Start, generation.End, kind.End) ||
+        FormOf(window, offset, generation, kind, followed) is RowForm.Twenty or RowForm.Unjudged;
+
+    /// <summary>
     /// Counts in <paramref name="section"/> the row for object <paramref name="number"/>, whose offset starts at
     /// <paramref name="start"/> in the window, where it departs from the 20 bytes ISO 32000-1 writes it in
     /// (<see cref="FormOf"/>), and describes the first such row of the table's reading.

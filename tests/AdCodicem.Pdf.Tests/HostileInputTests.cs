@@ -7818,7 +7818,8 @@ public class HostileInputTests
         // Forty rows place their objects a byte apart at the start of one comment longer than the object guard, of a
         // document opened to throw on a limit: a load of any of them would throw there, and rebuild nothing, and settling
         // reads each to the guard. What it consumes past the first bytes of each is twice the file's length at most, past
-        // which it rebuilds the index in one pass: without that bound it read the file 62 times (#175).
+        // which it rebuilds the index in one pass, whose sweep ahead to the table's xref keyword reads the comment once more
+        // (#815): without that bound it read the file 62 times (#175).
         const int Rows = 40;
         const int Guard = 1024 * 1024;
         var file = new HandWrittenFile();
@@ -7844,7 +7845,7 @@ public class HostileInputTests
         document.Reader.SettleIndex();
 
         document.WasRepaired.Should().BeTrue();
-        (source.BytesRead - opened).Should().BeLessThan(6L * bytes.Length);
+        (source.BytesRead - opened).Should().BeLessThan(7L * bytes.Length);
     }
 
     [Fact]

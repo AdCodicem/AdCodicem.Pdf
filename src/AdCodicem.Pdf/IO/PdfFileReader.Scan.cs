@@ -39,7 +39,7 @@ internal sealed partial class PdfFileReader
         }
 
         var builder = new ScanMemo.Builder(_guard.Bound(PdfLimit.IndexEntries));
-        var trailers = new ScannedTrailers();
+        var trailers = new ScannedTrailers(_guard.Bound(PdfLimit.XRefSectionCount));
         ScanForObjects(builder, redefinitions: null, trailers);
         return _scanMemo = builder.Complete(trailers);
     }
@@ -146,7 +146,7 @@ internal sealed partial class PdfFileReader
             return replayed;
         }
 
-        trailers = new ScannedTrailers();
+        trailers = new ScannedTrailers(_guard.Bound(PdfLimit.XRefSectionCount));
         return ScanForObjects(memo: null, redefinitions, trailers);
     }
 
@@ -356,7 +356,7 @@ internal sealed partial class PdfFileReader
     /// it takes: for a rebuild, the headers into the index, the last definition of a number winning, under the generation its
     /// header gives (<see cref="IndexScannedHeader"/>); or, for a memo, each header and each <c>xref</c> keyword with how it
     /// took them; and, for the trailers a rebuild merges, where each <c>trailer</c> keyword and each cross-reference stream it
-    /// takes lies.
+    /// takes lies, and, for what later updates deleted, where each classic table's <c>xref</c> keyword lies (#815).
     /// </summary>
     /// <remarks>
     /// <para>
@@ -425,7 +425,7 @@ internal sealed partial class PdfFileReader
     /// the memo's (<see cref="ScanMemo"/>). A scan for a memo stops at the first place the memo can no longer hold.
     /// </para>
     /// </remarks>
-    /// <param name="memo">Receives what the scan takes; null for a rebuild's scan, which looks for no <c>xref</c> keyword.</param>
+    /// <param name="memo">Receives what the scan takes; null for a rebuild's scan.</param>
     /// <param name="redefinitions">Receives the numbers defined again, for a rebuild's scan; null for a scan for a memo, which
     /// indexes nothing.</param>
     /// <param name="trailers">Receives where the trailers the scan meets lie.</param>
@@ -460,8 +460,8 @@ internal sealed partial class PdfFileReader
             var jumped = false;
 
             // The next obj, trailer and xref keyword in the bytes searched, each found once and kept until the search passes
-            // it: -1 when none lies past where its search stands, -2 before the first search. The xref keywords are looked
-            // for only for a memo, and their search keeps where it stands in the scan's state.
+            // it: -1 when none lies past where its search stands, -2 before the first search. The search for xref keywords keeps
+            // where it stands in the scan's state.
             var objAt = -2;
             var trailerAt = -2;
             scan.StartPiece(windowStart, span.Length, asked);
@@ -490,7 +490,7 @@ internal sealed partial class PdfFileReader
 
                     if (scan.PieceXRefAt >= 0 && (objAt < 0 || scan.PieceXRefAt < objAt) && (trailerAt < 0 || scan.PieceXRefAt < trailerAt))
                     {
-                        if (!NoteXRefKeyword(span, windowStart, scan.PieceXRefAt, ref scan, memo!))
+                        if (!NoteXRefKeyword(span, windowStart, scan.PieceXRefAt, ref scan, trailers, memo))
                         {
                             return reached;
                         }
@@ -943,8 +943,11 @@ internal sealed partial class PdfFileReader
     }
 
     /// <summary>
-    /// Records in the memo the <c>xref</c> keyword at <paramref name="keyword"/> in the window: a token a load lexes from
-    /// there, outside a comment or a string between objects, or taken as the bytes give it (<see cref="ScannedPlaceKind.Raw"/>).
+    /// Notes the <c>xref</c> keyword at <paramref name="keyword"/> in the window, where a classic table starts, for the
+    /// rebuild to read its rows again (<see cref="ScannedTrailers.Tables"/>, #815), and records it in the memo: a token a
+    /// load lexes from there, outside a comment or a string between objects, or taken as the bytes give it
+    /// (<see cref="ScannedPlaceKind.Raw"/>). One within an attached file's data is the memo's alone, as a <c>trailer</c>
+    /// keyword there is (<see cref="ScanState.AttachedUntil"/>).
     /// </summary>
     /// <remarks>
     /// <para>
@@ -960,13 +963,14 @@ internal sealed partial class PdfFileReader
     /// before the scan looked for it.
     /// </para>
     /// <para>
-    /// Kept out of the scan's loop, which only a scan for a memo calls it from, for the reason the search for these keywords
-    /// keeps where it stands in the scan's state (<see cref="ScanState.PieceXRefAt"/>).
+    /// Kept out of the scan's loop, for the reason the search for these keywords keeps where it stands in the scan's state
+    /// (<see cref="ScanState.PieceXRefAt"/>).
     /// </para>
     /// </remarks>
-    /// <returns>False where the memo can hold the keyword no more; true otherwise.</returns>
+    /// <returns>False where the memo can hold the keyword no more; true otherwise, and always for a rebuild's scan.</returns>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private bool NoteXRefKeyword(ReadOnlySpan<byte> span, long windowStart, int keyword, ref ScanState scan, ScanMemo.Builder memo)
+    private bool NoteXRefKeyword(
+        ReadOnlySpan<byte> span, long windowStart, int keyword, ref ScanState scan, ScannedTrailers trailers, ScanMemo.Builder? memo)
     {
         var end = keyword + XRefKeyword.Length;
 
@@ -985,7 +989,12 @@ internal sealed partial class PdfFileReader
             return true;
         }
 
-        return memo.TryAddXRefKeyword(position, KindAt(span, windowStart, position, ref scan, ahead: true), scan.TokensFrom);
+        if (position >= scan.AttachedUntil)
+        {
+            trailers.AddTable(position);
+        }
+
+        return memo?.TryAddXRefKeyword(position, KindAt(span, windowStart, position, ref scan, ahead: true), scan.TokensFrom) ?? true;
     }
 
     /// <summary>
@@ -2462,8 +2471,8 @@ internal sealed partial class PdfFileReader
     /// past a keyword that lies in a comment between a header's tokens, it would tell that header otherwise. The sweep ahead
     /// starts where the scan's own stands whenever that one has caught up with it or been moved past it, and from where it
     /// stopped otherwise, so that each sweep crosses a byte once at most. The scan's own sweep does not take up where the
-    /// sweep ahead stopped: a scan that looks for no keyword, a rebuild's, then sweeps as it did before any scan looked for
-    /// one, with no test of the sweep ahead for each header.
+    /// sweep ahead stopped: it sweeps as it did before the scan looked for <c>xref</c> keywords, with no test of the sweep
+    /// ahead for each header.
     /// </remarks>
     private bool IsHiddenAhead(ReadOnlySpan<byte> span, long windowStart, long position, ref ScanState scan)
     {
@@ -3819,15 +3828,15 @@ internal sealed partial class PdfFileReader
         /// <summary>Where the search for the next <c>trailer</c> keyword starts.</summary>
         public long TrailerFrom;
 
-        /// <summary>Where the search for the next <c>xref</c> keyword starts, for a memo.</summary>
+        /// <summary>Where the search for the next <c>xref</c> keyword starts.</summary>
         public long XRefFrom;
 
-        /// <summary>Where the search for the next <c>xref</c> keyword stands in the piece the scan reads, for a memo.</summary>
+        /// <summary>Where the search for the next <c>xref</c> keyword stands in the piece the scan reads.</summary>
         public int PieceXRefFrom;
 
         /// <summary>
         /// Where the next <c>xref</c> keyword lies in the piece the scan reads: -1 when none lies past where its search stands,
-        /// -2 before the first search; -1 throughout a rebuild's scan, which looks for none.
+        /// -2 before the first search.
         /// </summary>
         /// <remarks>
         /// Kept here with <see cref="PieceXRefFrom"/> rather than in locals of the scan's loop: the compiler inlines less in a
@@ -4094,13 +4103,13 @@ internal sealed partial class PdfFileReader
 
         /// <summary>
         /// Starts the searches of the piece that starts at <paramref name="windowStart"/> and holds <paramref name="length"/>
-        /// of the <paramref name="asked"/> bytes the scan asked for: the search for <c>xref</c> keywords, for a memo, from
-        /// where it stands; and the memo learns where a piece shorter than asked ends (<see cref="ScanMemo.Builder.ReadPiece"/>).
+        /// of the <paramref name="asked"/> bytes the scan asked for: the search for <c>xref</c> keywords from where it stands;
+        /// and the memo learns where a piece shorter than asked ends (<see cref="ScanMemo.Builder.ReadPiece"/>).
         /// </summary>
         public void StartPiece(long windowStart, int length, int asked)
         {
             PieceXRefFrom = (int)(XRefFrom - windowStart);
-            PieceXRefAt = Memo is null ? -1 : -2;
+            PieceXRefAt = -2;
             Memo?.ReadPiece(length < asked ? windowStart + length : long.MaxValue);
         }
 

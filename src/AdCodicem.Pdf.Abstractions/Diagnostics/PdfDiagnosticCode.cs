@@ -664,7 +664,9 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     /// <summary>
     /// A classic cross-reference section is longer than
     /// <see cref="Documents.PdfReaderLimits.MaxXRefSectionLength"/>, measured from its <c>xref</c> keyword, and only the
-    /// entries within it were read — none, where the bound falls before its first entry, which the message says.
+    /// entries within it were read — none, where the bound falls before its first entry, which the message says. In an
+    /// index the reader rebuilt without the chain, a classic table the rebuild's scan found that runs past it is read again
+    /// for none of the objects a later update deleted: what it and the older sections free is not applied (#815).
     /// </summary>
     [KnownValue]
     public static readonly PdfDiagnosticCode LimitXRefSectionLength = Known(PdfDiagnosticCodes.LimitXRefSectionLength);
@@ -672,8 +674,9 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     /// <summary>
     /// The chain of cross-reference sections is longer than
     /// <see cref="Documents.PdfReaderLimits.MaxXRefSectionCount"/>, and the older sections were not read; or, in an index
-    /// the reader rebuilt, the rebuild's scan found more cross-reference streams than that bound, and what the older ones
-    /// free — the objects a later update deleted — was not applied: such an object reads as its definition; or the revision
+    /// the reader rebuilt, the rebuild's scan found more cross-reference sections — classic tables and streams together —
+    /// than that bound, and what the older ones free — the objects a later update deleted — was not applied: such an object
+    /// reads as its definition; or the revision
     /// history of such an index, reconstructed from the trailers and cross-reference streams the scan found, holds the newest
     /// that bound allows, and left the older revisions out (<see cref="Documents.IPdfDocument.GetRevisions"/>).
     /// </summary>
@@ -694,7 +697,9 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     /// section is looked for as one that is not there. A place the search near an offset tries that the bound cuts before it
     /// says what it is — its header, its object before its value says, or a dictionary that gives no <c>/Type</c> that is a
     /// name — keeps the report and ends the search: the section is the guard's, cut where it is named, the chain ending at
-    /// it (#429).
+    /// it (#429). In an index the reader rebuilt without the chain, the trailer of a classic table the rebuild's scan found,
+    /// read again for the objects a later update deleted, that runs past the bound is reported at its <c>trailer</c> keyword:
+    /// what the table and the older sections free is not applied (#815).
     /// </summary>
     [KnownValue]
     public static readonly PdfDiagnosticCode LimitTrailer = Known(PdfDiagnosticCodes.LimitTrailer);

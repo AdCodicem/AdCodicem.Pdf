@@ -438,7 +438,7 @@ public sealed class RevisionDefinitionTests
     {
         var sink = new CollectingSink();
         var monitor = default(OperationMonitor);
-        var read = RevisionDefinitions.ParseTable(Encoding.ASCII.GetBytes(table), cut: false, headerOffset: 0, sink, ref monitor);
+        var read = RevisionDefinitions.ParseTable(Encoding.ASCII.GetBytes(table), cut: false, headerOffset: 0, sink, ref monitor, out _);
 
         read.ToString().Should().Be(expected);
         (read == RevisionDefinitions.TableRead.Whole ? sink.Rows.Count : 0).Should().Be(rows);
@@ -452,7 +452,7 @@ public sealed class RevisionDefinitionTests
     {
         var monitor = default(OperationMonitor);
 
-        RevisionDefinitions.ParseTable(Encoding.ASCII.GetBytes(table), cut: true, headerOffset: 0, new CollectingSink(), ref monitor)
+        RevisionDefinitions.ParseTable(Encoding.ASCII.GetBytes(table), cut: true, headerOffset: 0, new CollectingSink(), ref monitor, out _)
             .Should().Be(RevisionDefinitions.TableRead.Cut);
     }
 
@@ -464,7 +464,7 @@ public sealed class RevisionDefinitionTests
         var sink = new CollectingSink();
         var monitor = default(OperationMonitor);
 
-        RevisionDefinitions.ParseTable(table, cut: false, headerOffset: 7, sink, ref monitor).Should().Be(RevisionDefinitions.TableRead.Whole);
+        RevisionDefinitions.ParseTable(table, cut: false, headerOffset: 7, sink, ref monitor, out _).Should().Be(RevisionDefinitions.TableRead.Whole);
 
         sink.Rows[4].Should().Be(XRefEntry.Regular(17, 0));
     }
@@ -738,7 +738,7 @@ public sealed class RevisionDefinitionTests
         var sink = new CollectingSink();
         var monitor = default(OperationMonitor);
 
-        RevisionDefinitions.ParseTable(Encoding.ASCII.GetBytes(table), cut: false, headerOffset: 0, sink, ref monitor).Should().Be(RevisionDefinitions.TableRead.Unreadable);
+        RevisionDefinitions.ParseTable(Encoding.ASCII.GetBytes(table), cut: false, headerOffset: 0, sink, ref monitor, out _).Should().Be(RevisionDefinitions.TableRead.Unreadable);
         sink.Rows.Should().BeEmpty();
     }
 
@@ -753,7 +753,7 @@ public sealed class RevisionDefinitionTests
         var sink = new CollectingSink();
         var monitor = default(OperationMonitor);
 
-        RevisionDefinitions.ParseTable(Encoding.ASCII.GetBytes(table), cut: false, headerOffset, sink, ref monitor).Should().Be(RevisionDefinitions.TableRead.Whole);
+        RevisionDefinitions.ParseTable(Encoding.ASCII.GetBytes(table), cut: false, headerOffset, sink, ref monitor, out _).Should().Be(RevisionDefinitions.TableRead.Whole);
         sink.Rows.Should().Equal(new Dictionary<int, XRefEntry> { [number] = offset < 0 ? XRefEntry.Free : XRefEntry.Regular(offset, generation) });
     }
 
@@ -832,7 +832,7 @@ public sealed class RevisionDefinitionTests
 
         var monitor = default(OperationMonitor);
 
-        RevisionDefinitions.ParseTable(Encoding.ASCII.GetBytes(table.Append("trailer").ToString()), cut: false, headerOffset: 0, new CollectingSink(), ref monitor)
+        RevisionDefinitions.ParseTable(Encoding.ASCII.GetBytes(table.Append("trailer").ToString()), cut: false, headerOffset: 0, new CollectingSink(), ref monitor, out _)
             .Should().Be(RevisionDefinitions.TableRead.Whole);
         monitor.Checks.Should().Be(checks);
     }
@@ -849,7 +849,7 @@ public sealed class RevisionDefinitionTests
 
         var monitor = default(OperationMonitor);
 
-        RevisionDefinitions.ParseTable(Encoding.ASCII.GetBytes(table.Append("trailer").ToString()), cut: false, headerOffset: 0, new CollectingSink(), ref monitor)
+        RevisionDefinitions.ParseTable(Encoding.ASCII.GetBytes(table.Append("trailer").ToString()), cut: false, headerOffset: 0, new CollectingSink(), ref monitor, out _)
             .Should().Be(RevisionDefinitions.TableRead.Whole);
         monitor.Checks.Should().Be(1);
     }

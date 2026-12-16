@@ -7,6 +7,29 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-16 — M06 debt #815: the tables a rebuild's scan found, read again ([#815])
+
+- **Found** (#815, in #814's review). Where the chain gave no index, the rebuild read again only the cross-reference
+  streams its scan found for what later updates deleted: the scan did not note where a classic table starts, so a
+  table's free rows freed nothing, and an object a later table deleted was served as its last definition.
+- **Done.** The scan notes each table's `xref` keyword in a rebuild too, as the memo already told it — a token a load
+  lexes, outside an attached file's data — and keeps the newest `MaxXRefSectionCount` and one more, twice as many at
+  most, the older let go in halves (`ScannedTrailers.Tables`): 16 KB at the default bound, however many keywords.
+  `FreeWhatLaterSectionsFreed` reads tables and streams together, newest first in the order of the file, under the same
+  section count. A scanned table frees only where the chain would mark nothing: every row in its 20 bytes, none in use
+  past generation 65,535 (`RowSink.JudgesRowForm`, sharing the chain's `FormOf`), its `trailer` keyword followed by a
+  dictionary with no `/XRefStm`, read within `MaxTrailerLength`, and no trailer of the file hybrid. A table or a
+  trailer a guard cuts is reported (`limit.xref-section-length`, `limit.trailer`) and ends the reading.
+- **The orphan rule.** `FreeingIncomplete` now also says when a deletion was withheld (a section kept from freeing),
+  and, without the chain, when a `trailer` keyword ends no table read whole in a file of several revisions; the rule
+  relies on it alone, and runs on a rebuilt index of several tables where it used to stay silent.
+- **Cost.** A rebuild's scan searches the `xref` keyword in the piece it holds, and sweeps ahead to each as the memo's
+  scan did: bytes between objects that run past a piece are read once more at most — one hostile test's bound moved from
+  6 to 7 times the file (`HostileInputTests`, a 1 MB comment). The tables read again are lexed within their bound.
+- **Tests.** `RebuiltFreeRowsTests` (tables freed, refused rows, trailers wanting or cut, guards, order, bound, attached
+  data), `PageTreeRuleTests`; `RevisionHistoryTests`' throwing case now ends the free-row reading early.
+- **Left.** No new debt.
+
 ## 2026-12-16 — M06's documentation pages ([#989])
 
 - **Found** (#989, before the review #892). The milestone's list named a tutorial and an explanation the site did not
