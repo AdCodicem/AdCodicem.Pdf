@@ -219,8 +219,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     sample, as `FirstStepsTutorialTests` holds the first, both through `TutorialTests`. The explanation *Merge fidelity*
     (`concepts/merge-fidelity.md`) says what an assembly carries, the catalog's policies by kind, forms, conformance
     claims, signed and certified parts, the structure, and what M07, M09 and later milestones add. The milestone's list
-    names the guide as it exists (`guides/assemble-documents.md`); the introduction, the feature table and
-    `architecture.md` (the copier, the page map, deduplication, the catalog's merges, the tool) say what M06 built.
+    names the guide as it exists (`guides/assemble-documents.md`); the introduction and `architecture.md` (the copier,
+    the page map, deduplication, the catalog's merges, the tool) say what M06 built. The feature tables wait for
+    `roadmap.md`, which still marks M06 to do: `FeatureTablesTests` refuses an M06 feature available before it.
 - **Nightly fuzzing** (2026-12-12): night 90 found a crash of the change classification on a form whose `/Fields` names a
   field under a generation it does not carry, fixed in `ChangeClassifier.CompareField` ([#906]). Nights 88 to 90 took 43
   to 47 minutes where earlier nights took 7 to 26, and night 89 was canceled at the job's 60-minute bound: the Flate

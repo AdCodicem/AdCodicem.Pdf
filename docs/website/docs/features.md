@@ -12,8 +12,8 @@ documentation, as found on 2026-09-26, and cites it.
 
 :::warning A young library
 
-Reading, validation, saving, revisions, repair, pages and assembly exist today; everything else is planned, milestone
-by milestone. A planned feature is an intention of the roadmap, not a promise that it will ever ship: its milestone may be
+Reading and the first validation rules exist today; everything else is planned, milestone by milestone. A
+planned feature is an intention of the roadmap, not a promise that it will ever ship: its milestone may be
 delayed, reshaped or dropped, and until a release has shipped it, it is not something you can use. Choose the
 library for what it does today. **A preview carries no guarantee at all**: its API may change or disappear in
 the next preview.
@@ -71,9 +71,9 @@ the next preview.
 
 | Feature | State |
 |---|---|
-| Insert, remove, reorder, rotate and extract pages, inherited attributes kept | ✅ Available |
-| Merge that keeps bookmarks, links, forms, layers, named destinations, attachments and page labels | ✅ Available |
-| Attachments and associated files, at document, page and annotation level | ✅ Available |
+| Insert, remove, reorder, rotate and extract pages, inherited attributes kept | 📅 Planned — M06 |
+| Merge that keeps bookmarks, links, forms, layers, named destinations, attachments and page labels | 📅 Planned — M06 |
+| Attachments and associated files, at document, page and annotation level | 📅 Planned — M06 |
 | Split by bookmark, size, page count or separator page; images to pages without re-encoding | 📅 Planned — M07 |
 | Watermarks, stamps, headers, footers, overlay, N-up and imposition on existing documents | 📅 Planned — M09 |
 | Exhibit stamps ("Pièce n° 12") and Bates numbering, tagged as artifacts so accessible files stay so | 📅 Planned — M09 |
@@ -138,7 +138,7 @@ the next preview.
 |---|---|
 | A core with no native dependency, one managed package of 95 KB, and a satellite package for everything that needs more | ✅ Available |
 | Native AOT, trimming and browser WebAssembly, verified on every corpus document | 📅 Planned — M23 |
-| A command-line tool, as a dotnet tool and a Native AOT binary | ✅ Available as a dotnet tool; the binaries are built by CI, not yet released |
+| A command-line tool, as a dotnet tool and a Native AOT binary | 📅 Planned — M06 |
 | MIT license, no revenue threshold, no per-developer fee | ✅ Available |
 
 ## The market at a glance
@@ -183,7 +183,7 @@ the end of the page.
 | Opens damaged files by rebuilding the index | ✅ | ✅ | ✅ | ◐ | — | ◐ | ✅ | — | — |
 | HTML and CSS to PDF | 📅 M12 | ➕ | ✅ | ✅ | — | — | — | ✅ | ✅ |
 | CSS paged media beyond page size and margins | 📅 M12 | ➕ | ? | ? | — | n/a | — | ◐ | ◐ |
-| Merge, split and reorder pages | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | — |
+| Merge, split and reorder pages | 📅 M06 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | — |
 | Stamps and watermarks on existing pages | 📅 M09 | ✅ | ✅ | ✅ | ✅ | ✅ | ◐ | ✅ | — |
 | Text extraction | 📅 M15 | ✅ | ✅ | ✅ | ➕ | — | ✅ | ✅ | — |
 | Fill and flatten AcroForms | 📅 M16 | ✅ | ✅ | ✅ | ➕ | — | — | ✅ | — |
@@ -230,8 +230,8 @@ When the HTML engine exists, the same benchmarks will measure it against headles
   (ADR 37); Acrobat and the commercial SDKs do it.
 - **You prefer to lay out documents in C# rather than in HTML.** QuestPDF and MigraDoc are built for that; a
   code-first API is only an open question on the roadmap.
-- **You need a full command-line toolbox now.** qpdf, pdfcpu and MuPDF are mature; this library's own, `adpdf`, has
-  six verbs so far, from `info` to `merge`.
+- **You need a command-line tool now.** qpdf, pdfcpu and MuPDF are mature; this library's own starts with
+  milestone M06.
 
 ## How this page is kept honest
 

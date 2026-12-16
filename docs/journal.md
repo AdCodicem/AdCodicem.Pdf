@@ -24,9 +24,10 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Explained.** `concepts/merge-fidelity.md`: carried or reported, never silent; what travels with a page; the
   catalog's policies by kind — rebuilt, merged by name and renamed, unioned, the base's, left out —; forms; conformance
   claims; signed and certified parts; the structure; what M07, M09, M11, M16, M23 and M26 add.
-- **Aligned.** The milestone's list names `guides/assemble-documents.md`; the introduction, the feature table (pages,
-  merge, attachments and the tool available) and `architecture.md` (section 3.3, copying between documents, and the
-  tool) say what M06 built. `releasing.md` and `corpus.md` already did.
+- **Aligned.** The milestone's list names `guides/assemble-documents.md`; the introduction and `architecture.md`
+  (section 3.3, copying between documents, and the tool) say what M06 built. `releasing.md` and `corpus.md` already
+  did. The feature tables, generated from `docs/features/`, stay as they were: `FeatureTablesTests` lets an M06 feature
+  be available only once `roadmap.md` marks M06 begun, and it still marks it to do.
 - **Note.** Preview 1110, the latest on nuget.org, predates `PdfAssemblyPartOptions.Title` ([#965]): the tutorial
   compiles against the package from the next weekly preview on.
 - **Left.** No new debt.
