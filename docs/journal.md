@@ -7,6 +7,39 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-16 — M06 slice 11: the join of form fields ([#929])
+
+- **Found** (#929, written when slice 6 kept `Join` internal). A kid a join moved under an earlier part's group lost
+  what it inherited from its own group (`/FT`, `/Ff`, `/V`, `/DV`, `/MaxLen`, `/DA`, `/Q`); a third part matched only the
+  earlier group's own kids, not those a second part gave it; a join compared every kid with every kid and tested a
+  field for being terminal again each time; a widget joined kept the field triggers of its `/AA`; a join or a refusal
+  acted on every name of one first piece, beyond what the milestone's rule says collides.
+- **Done.** `AcroFormMerge.Join` matches through a table of each group's named kids, built once, fed by the joins
+  that put kids under it, and keyed again by the string that holds a name (`KidTable`); it caches the terminal test on
+  `FormField` and checks the token for each root, pair and kid. What a kid inherited is resolved in its own tree, each
+  node once (`Chain`), and written where the new parent resolves another, onto the field a later join parts too: a
+  shared `/DA` rewritten once, a value carried once, two values compared up to 64 bytes, a longer one, an array or a
+  dictionary alike only to itself and written once. A joined widget loses `/K`, `/F`, `/V`, `/C`, keeps the `/DA` and
+  `/Q` it resolved, and `assembly.field-joined` says the triggers were lost; actions are parted once for each object
+  (`Triggers`), the field's half written only where a field keeps it. `NameSet` answers the exact rule where a join or
+  a refusal asks it: each start of a name looked up by a rolling hash (a base of 61 bits drawn at random once a
+  process, a character counting one more than its code), the names it starts by one search of the dotted names in
+  ordinal order.
+- **Measured.** Each budget test takes under a second; on the code before its fix, 16 to 17 s of CPU (long shared
+  names, many dotted names, values inherited alike) or 20 to 40 MB written from inputs of 1 MB (a shared `/DA`, `/V` or
+  `/AA` copied for each kid). Leading NULs in names: 2.3 s against 0.3 s before the fix (`NameStarts`, timing).
+- **Review** (three rounds). Round 1: five blockers, each an amplification on a hand-made input (a shared `/AA`, `/V`
+  or `/DA` written per kid, a long `/T` hashed per kid, dotted names tested in names × names) and one minor (a name
+  and a slash counted as starting it). Round 2: two blockers (leading NULs hashed as nothing; values compared pair by
+  pair, K² × size) and two nits (the lost field triggers written unreferenced; a field read as no dictionary refused as
+  a cast). Round 3: one nit, a test.
+- **Mutation.** 42 mutants: 29 killed, 9 killed by tests written for them (the token's checks, the terminal test's
+  cache and its kept kids, the kid table's cache, the chain's memo, a field's half of an `/AA` written once), 3
+  equivalent, which a second agent confirmed. One is out of the catalog: it drops the check of a hash hit's text, the
+  rule's exactness rather than a defense, and no names a test can build tell it apart. That agent found the base drawn
+  from `HashCode`'s seed, of 32 bits, which a file could aim names at: it is now drawn from the system's source.
+- **Left.** No new debt.
+
 ## 2026-12-16 — M06 debt #934: a walk cut during the catalog's merges refuses the assembly ([#934])
 
 - **Done.** The catalog's merges read each part outside its copier, which alone refused the save at a read the walk's

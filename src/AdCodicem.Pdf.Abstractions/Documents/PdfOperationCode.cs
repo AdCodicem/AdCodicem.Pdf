@@ -191,7 +191,9 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// <summary>
     /// A field of a later part had the fully qualified name of a field of an earlier part, of the same type, and the fields'
     /// collision policy is to join them: its widgets became the earlier field's, and share its value, the later field's own
-    /// value lost. The message names the field; the entry names the later field and its part.
+    /// value lost, and so are the field triggers of its additional actions (<c>/K</c>, <c>/F</c>, <c>/V</c>, <c>/C</c>), which
+    /// the message then names; a widget that was its own field keeps its other actions, and the default appearance and
+    /// alignment it resolved. The message names the field; the entry names the later field and its part.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode FieldJoined = Known(PdfOperationCodes.FieldJoined);

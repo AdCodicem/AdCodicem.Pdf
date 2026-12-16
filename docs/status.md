@@ -85,7 +85,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     free `_n` (nest, join and refuse internal until slice 11), unites `/DR` and rewrites `/DA` where a font is renamed,
     sets `/NeedAppearances`, `/SigFlags` and `/CO`, removes `/XFA`. `expect.formFields` on 43 committed documents; the
     two Cerfa forms merge into 426 names, pikepdf agreeing field by field; two fillings of the subscription form keep
-    both values. Debt: the `Join` path before slice 11 ([#929]), `/DR` nested direct to the parser's depth ([#930]);
+    both values. Debt: the `Join` path before slice 11 ([#929], paid in slice 11), `/DR` nested direct to the parser's depth ([#930]);
     found beside it, a shared `/Annots` walked per page in page removal ([#936]), a large page tree node parsed again
     for each page that inherits from it ([#937]).
   - **Slice 7, the rest of the catalog** ([#886]), done. Merged into the table: layers (groups unioned and never
@@ -201,7 +201,10 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     analyzed ([#966], [#969]): a file's length, last `startxref` and `/ID`, a document's edits, and the writing
     assembler's signature policies; the report carries what the analysis raised and counts what a full record could not
     keep (`PdfOperationReport.SuppressedCount`). The remote rows' expectations were wrong on four documents, the library
-    right ([#981]). [#934] is paid. Still to come: [#929], then the remote rows on a green `Remote corpus` run.
+    right ([#981]). [#934] is paid. The join of fields under `Join` ([#929]): a kid put under an earlier part's group
+    keeps what it inherited where that group gives another, a third part joins what a second gave, the work follows the
+    kids joined, a joined widget loses its field triggers and the report says so, and a join or a refusal acts only
+    where the milestone's rule says two names collide. Still to come: the remote rows on a green `Remote corpus` run.
   - **Slice 12, the command-line tool** ([#891]), done. `AdCodicem.Pdf.Tool` installs `adpdf` with its six verbs:
     `info`, `validate`, `repair` ([#894]), `pages` ([#909]), `merge` ([#947]) and `attachments` ([#954]), each with
     `--json` against a published schema and the one exit-code table, 7 added for an output not written. Its own argument

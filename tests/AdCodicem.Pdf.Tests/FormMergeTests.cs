@@ -16,7 +16,7 @@ namespace AdCodicem.Pdf.Tests;
 /// default resources as object 6, and its fields from object 7 on, in the order given; a field whose body names no
 /// <c>/Parent</c> is one the form's <c>/Fields</c> lists, and a field given a page is listed in that page's <c>/Annots</c>.
 /// </remarks>
-public class FormMergeTests
+public partial class FormMergeTests
 {
     private static readonly PdfName AcroForm = PdfName.Get("AcroForm");
 

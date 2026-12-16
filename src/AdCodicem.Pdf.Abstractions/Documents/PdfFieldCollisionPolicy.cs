@@ -22,7 +22,9 @@ public enum PdfFieldCollisionPolicy
 
     /// <summary>
     /// Fields of equal names share one value, the earlier part's: the legacy behavior of merging tools, only when asked. Two
-    /// fields of different types, or a field and a group of fields, are refused; each join is reported
+    /// fields of different types, or a field and a group of fields, are refused; groups of equal names are joined kid by kid,
+    /// and a kid put under an earlier part's group keeps what it inherited in its own part — type, flags, value, default
+    /// value, maximum length, default appearance, alignment — where that group gives another. Each join is reported
     /// (<see cref="PdfOperationCode.FieldJoined"/>).
     /// </summary>
     Join,
