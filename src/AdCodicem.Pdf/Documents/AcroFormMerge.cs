@@ -1,5 +1,7 @@
+using System.Buffers.Binary;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
 
@@ -1941,11 +1943,11 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
         private const ulong Prime = (1UL << 61) - 1;
 
         /// <summary>
-        /// The base of the hashes of names, drawn once a process from <see cref="HashCode"/>'s seed: a file cannot choose
-        /// names whose starts hash alike.
+        /// The base of the hashes of names, drawn at random once a process, from 61 bits of the system's source: a file
+        /// cannot choose names whose starts hash alike. <see cref="HashCode"/>'s seed, of 32 bits, would let a file aim
+        /// names at each base it could take.
         /// </summary>
-        private static readonly ulong Base =
-            256 + ((((ulong)(uint)HashCode.Combine(1)) << 32) | (uint)HashCode.Combine(2)) % (Prime - 256);
+        private static readonly ulong Base = Drawn();
 
         /// <summary>Each first piece, and whether a name of that piece alone was added.</summary>
         private readonly Dictionary<string, bool> _heads = new(StringComparer.Ordinal);
@@ -2065,6 +2067,14 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
             var product = ((UInt128)hash * Base) + next + 1UL;
             var folded = ((ulong)product & Prime) + (ulong)(product >> 61);
             return (folded & Prime) + (folded >> 61);
+        }
+
+        /// <summary>Draws <see cref="Base"/>: at least 256, less than <see cref="Prime"/>.</summary>
+        private static ulong Drawn()
+        {
+            Span<byte> drawn = stackalloc byte[sizeof(ulong)];
+            RandomNumberGenerator.Fill(drawn);
+            return 256 + (BinaryPrimitives.ReadUInt64LittleEndian(drawn) % (Prime - 256));
         }
 
         private static ReadOnlySpan<char> Head(string name)

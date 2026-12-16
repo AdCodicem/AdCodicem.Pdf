@@ -22,8 +22,9 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   dictionary alike only to itself and written once. A joined widget loses `/K`, `/F`, `/V`, `/C`, keeps the `/DA` and
   `/Q` it resolved, and `assembly.field-joined` says the triggers were lost; actions are parted once for each object
   (`Triggers`), the field's half written only where a field keeps it. `NameSet` answers the exact rule where a join or
-  a refusal asks it: each start of a name looked up by a rolling hash (base drawn once a process, a character counting
-  one more than its code), the names it starts by one search of the dotted names in ordinal order.
+  a refusal asks it: each start of a name looked up by a rolling hash (a base of 61 bits drawn at random once a
+  process, a character counting one more than its code), the names it starts by one search of the dotted names in
+  ordinal order.
 - **Measured.** Each budget test takes under a second; on the code before its fix, 16 to 17 s of CPU (long shared
   names, many dotted names, values inherited alike) or 20 to 40 MB written from inputs of 1 MB (a shared `/DA`, `/V` or
   `/AA` copied for each kid). Leading NULs in names: 2.3 s against 0.3 s before the fix (`NameStarts`, timing).
@@ -31,7 +32,12 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   or `/DA` written per kid, a long `/T` hashed per kid, dotted names tested in names × names) and one minor (a name
   and a slash counted as starting it). Round 2: two blockers (leading NULs hashed as nothing; values compared pair by
   pair, K² × size) and two nits (the lost field triggers written unreferenced; a field read as no dictionary refused as
-  a cast). Round 3: one nit, a test. Mutation: MUTATION.
+  a cast). Round 3: one nit, a test.
+- **Mutation.** 42 mutants: 29 killed, 9 killed by tests written for them (the token's checks, the terminal test's
+  cache and its kept kids, the kid table's cache, the chain's memo, a field's half of an `/AA` written once), 3
+  equivalent, which a second agent confirmed. One is out of the catalog: it drops the check of a hash hit's text, the
+  rule's exactness rather than a defense, and no names a test can build tell it apart. That agent found the base drawn
+  from `HashCode`'s seed, of 32 bits, which a file could aim names at: it is now drawn from the system's source.
 - **Left.** No new debt.
 
 ## 2026-12-16 — M06 debt #934: a walk cut during the catalog's merges refuses the assembly ([#934])
