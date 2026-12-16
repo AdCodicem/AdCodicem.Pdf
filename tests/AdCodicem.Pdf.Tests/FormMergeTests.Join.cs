@@ -83,17 +83,23 @@ public partial class FormMergeTests
         }
     }
 
-    [Fact]
-    public void A_long_default_appearance_kids_keep_is_one_object_they_all_name()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_long_default_appearance_kids_keep_is_one_object_they_all_name(bool indirect)
     {
         var appearance = "/Helv 12 Tf 0 g" + new string(' ', 100);
         using var one = Form(
             ("<< /T (A) /Kids [8 0 R] >>", -1),
             ("<< /Type /Annot /Subtype /Widget /FT /Tx /T (b) /V (1) /Parent 7 0 R /Rect [0 0 1 1] /P 3 0 R >>", 0));
-        using var two = Form(
-            ($"<< /T (A) /Kids [8 0 R 9 0 R] /DA ({appearance}) >>", -1),
-            ("<< /Type /Annot /Subtype /Widget /FT /Tx /T (c) /Parent 7 0 R /Rect [0 0 1 1] /P 3 0 R >>", 0),
-            ("<< /Type /Annot /Subtype /Widget /FT /Tx /T (d) /Parent 7 0 R /Rect [0 0 1 1] /P 3 0 R >>", 0));
+        using var two = Built(
+            "<< /Fields [7 0 R] /DR << /Font << /Helv 6 0 R >> >> /DA (/Helv 0 Tf 0 g) >>",
+            string.Empty,
+            (6, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),
+            (7, $"<< /T (A) /Kids [8 0 R 9 0 R] /DA {(indirect ? "10 0 R" : $"({appearance})")} >>"),
+            (8, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (c) /Parent 7 0 R /Rect [0 0 1 1] /P 3 0 R >>"),
+            (9, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (d) /Parent 7 0 R /Rect [0 0 1 1] /P 3 0 R >>"),
+            (10, $"({appearance})"));
 
         var (merged, _) = Merge(Joining, one, two);
 
@@ -151,12 +157,13 @@ public partial class FormMergeTests
         }
     }
 
-    [Fact]
-    public void A_widget_joined_loses_its_field_s_triggers_and_the_report_says_so()
+    [Theory]
+    [InlineData("/K << /S /JavaScript /JS (keystroke) >> /E << /S /JavaScript /JS (enter) >>", "E")]
+    [InlineData("/K << /S /JavaScript /JS (keystroke) >>", null)]
+    public void A_widget_joined_loses_its_field_s_triggers_and_the_report_says_so(string actions, string? kept)
     {
         using var one = Form(Text("Nom", "Dupont"));
-        using var two = Form(("<< /Type /Annot /Subtype /Widget /FT /Tx /T (Nom) /V (Martin) /Rect [0 0 1 1] /P 3 0 R "
-            + "/AA << /K << /S /JavaScript /JS (keystroke) >> /E << /S /JavaScript /JS (enter) >> >> >>", 0));
+        using var two = Form(($"<< /Type /Annot /Subtype /Widget /FT /Tx /T (Nom) /V (Martin) /Rect [0 0 1 1] /P 3 0 R /AA << {actions} >> >>", 0));
 
         var (merged, result) = Merge(Joining, one, two);
 
@@ -164,7 +171,8 @@ public partial class FormMergeTests
         {
             var field = (PdfDictionary)Form(merged).GetArray(PdfName.Get("Fields"))!.Resolved(0);
             var widget = (PdfDictionary)field.GetArray(PdfName.Kids)!.Resolved(1);
-            widget.GetDictionary(PdfName.Get("AA"))!.Keys.Should().Equal(PdfName.Get("E"));
+            string[] expected = kept is null ? [] : [kept];
+            (widget.GetDictionary(PdfName.Get("AA"))?.Keys.Select(key => key.Value) ?? []).Should().Equal(expected);
             result.Report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.FieldJoined)
                 .Which.Message.Should().Contain("field actions (/K, /F, /V, /C) lost");
         }
@@ -204,6 +212,29 @@ public partial class FormMergeTests
         {
             result.Report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.FieldJoined)
                 .Which.Message.Contains("field actions", StringComparison.Ordinal).Should().Be(reported);
+        }
+    }
+
+    [Fact]
+    public void Fields_joined_and_dropped_that_share_their_actions_lose_their_triggers_and_the_report_says_so()
+    {
+        using var one = Form(Text("Nom", "Dupont"), Text("Prenom", "Jean"));
+        using var two = Built(
+            "<< /Fields [7 0 R 9 0 R] /DR << /Font << /Helv 6 0 R >> >> /DA (/Helv 0 Tf 0 g) >>",
+            string.Empty,
+            (6, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),
+            (7, "<< /FT /Tx /T (Nom) /V (Martin) /AA 20 0 R /Kids [8 0 R] >>"),
+            (8, "<< /Type /Annot /Subtype /Widget /Parent 7 0 R /Rect [0 0 1 1] /P 3 0 R >>"),
+            (9, "<< /FT /Tx /T (Prenom) /V (Paul) /AA 20 0 R /Kids [10 0 R] >>"),
+            (10, "<< /Type /Annot /Subtype /Widget /Parent 9 0 R /Rect [0 0 1 1] /P 3 0 R >>"),
+            (20, "<< /V << /S /JavaScript /JS (validate) >> >>"));
+
+        var (merged, result) = Merge(Joining, one, two);
+
+        using (merged)
+        {
+            result.Report.Entries.Where(entry => entry.Code == PdfOperationCode.FieldJoined)
+                .Should().HaveCount(2).And.OnlyContain(entry => entry.Message.Contains("field actions", StringComparison.Ordinal));
         }
     }
 
@@ -327,12 +358,11 @@ public partial class FormMergeTests
     [Fact]
     public void Groups_whose_kids_share_one_long_name_join_inside_their_budget()
     {
-        // The 2,000 kids of each part's group A share one name of 100,000 characters, the second's differing from the first's
-        // in its last: looked up in a table, each kid of the second goes under the first's A at the cost of hashing its name
-        // once, where comparing it with each kid of the first's would cost 4 × 10⁶ comparisons of the whole name, about twenty
-        // seconds.
-        const int Count = 2_000;
-        var name = new string('x', 100_000);
+        // The 5,000 kids of each part's group A share one name of four million characters, the second's differing from the
+        // first's in its last: the table hashes it once for each part, where hashing it for each kid would take about twenty
+        // seconds, and comparing it with each kid of the first's for each of the second's, days.
+        const int Count = 5_000;
+        var name = new string('x', 4_000_000);
         using var one = Group(name + "a");
         using var two = Group(name + "b");
 
@@ -452,6 +482,7 @@ public partial class FormMergeTests
     [InlineData("a.b-|a.c", "a.b.c")]
     [InlineData("a.b-", "a.b")]
     [InlineData("a.a|.b", "a.b")]
+    [InlineData("a.b/", "a.b")]
     public void Names_that_share_a_start_the_rule_does_not_collide_are_not_refused(string first, string second)
     {
         using var one = Form([.. first.Split('|').Select(name => Text(name, "1"))]);
@@ -496,6 +527,179 @@ public partial class FormMergeTests
         {
             Values(merged).Should().HaveCount(Count + 1);
         }
+    }
+
+    [Fact]
+    public void Many_names_sharing_ever_longer_starts_with_many_names_added_are_tested_inside_their_budget()
+    {
+        // The first part writes a.0, a.a.0, a.a.a.0… each sharing a longer start with the second's names, a.a.….a.b0,
+        // a.a.….a.b1…: a test that met each start in turn would cost the names of the first part for each of the second's,
+        // about half a minute. The second's last name is the first's last, which the merge refuses.
+        const int Depth = 2_500;
+        var stem = new StringBuilder("a");
+        var first = new List<(string Body, int Page)>(Depth);
+
+        for (var i = 1; i < Depth; i++)
+        {
+            first.Add(Text(stem + ".0", "1", -1));
+            stem.Append(".a");
+        }
+
+        var last = stem + ".0";
+        first.Add(Text(last, "1", -1));
+        var second = new List<(string Body, int Page)>(Depth);
+
+        for (var i = 0; i < Depth - 1; i++)
+        {
+            second.Add(Text(string.Create(CultureInfo.InvariantCulture, $"{stem}.b{i}"), "2", -1));
+        }
+
+        second.Add(Text(last, "2", -1));
+        using var one = Form([.. first]);
+        using var two = Form([.. second]);
+
+        var started = ThreadCpuTime.Used;
+        var act = () => Write(new AssemblySettings { FieldCollision = PdfFieldCollisionPolicy.Refuse }, one, two);
+
+        act.Should().Throw<InvalidOperationException>().WithMessage("*of part 1 collides*");
+        (ThreadCpuTime.Used - started).Should().BeLessThan(Budget);
+    }
+
+    [Fact]
+    public void A_default_appearance_groups_share_and_a_rename_rewrites_is_written_once_for_the_kids_joins_move()
+    {
+        // The second part's groups share one /DA of 100 KB, rewritten for its /Helv, which the first part's is not: each group
+        // is joined to the first's and dropped, its kid keeping the /DA it inherited, which is one object.
+        const int Count = 200;
+        var appearance = "/Helv 12 Tf 0 g" + new string(' ', 100_000);
+        using var one = Groups(Count, "Helvetica", string.Empty, "b", null);
+        using var two = Groups(Count, "Courier", $" /DA {7 + (2 * Count)} 0 R", "c", (7 + (2 * Count), $"({appearance})"));
+
+        var bytes = Write(Joining, one, two);
+
+        bytes.Length.Should().BeLessThan(4 * appearance.Length);
+        using var merged = new PdfReader().Open(bytes);
+        var fields = Form(merged).GetArray(PdfName.Get("Fields"))!;
+        var appearances = Enumerable.Range(0, Count).Select(i => ((PdfReference)Kid((PdfDictionary)fields.Resolved(i), "c").GetRaw(PdfName.Get("DA"))!).Id).Distinct().ToList();
+        appearances.Should().ContainSingle();
+        ((PdfString)merged.GetObject(appearances[0])!).ToText().Should().StartWith("/Helv_2 12 Tf");
+    }
+
+    [Fact]
+    public void A_value_a_group_gives_the_kids_a_join_moves_is_written_once()
+    {
+        const int Count = 400;
+        var value = new string('v', 100_000);
+        using var one = Form(
+            ("<< /T (A) /Kids [8 0 R] >>", -1),
+            ("<< /Type /Annot /Subtype /Widget /FT /Tx /T (b) /Parent 7 0 R /Rect [0 0 1 1] /P 3 0 R >>", 0));
+        var kids = new List<(string Body, int Page)>
+        {
+            ($"<< /T (A) /V ({value}) /Kids [{string.Join(' ', Enumerable.Range(8, Count).Select(number => $"{number} 0 R"))}] >>", -1),
+        };
+        kids.AddRange(Enumerable.Range(0, Count).Select(i => ($"<< /Type /Annot /Subtype /Widget /FT /Tx /T (c{i}) /Parent 7 0 R /Rect [0 0 1 1] /P 3 0 R >>", 0)));
+        using var two = Form([.. kids]);
+
+        var bytes = Write(Joining, one, two);
+
+        bytes.Length.Should().BeLessThan(4 * value.Length);
+        using var merged = new PdfReader().Open(bytes);
+        var group = (PdfDictionary)Form(merged).GetArray(PdfName.Get("Fields"))!.Resolved(0);
+        Enumerable.Range(0, Count).Select(i => ((PdfReference)Kid(group, $"c{i}").GetRaw(PdfName.Get("V"))!).Id).Distinct().Should().ContainSingle();
+        Kid(group, "c0").GetText(PdfName.Get("V")).Should().Be(value);
+    }
+
+    [Fact]
+    public void Values_groups_inherit_alike_in_both_parts_are_compared_once_inside_their_budget()
+    {
+        // Under each part's R, a thousand groups inherit its /V of 200,000 entries, equal in both: each of the second's goes
+        // under the first's of its name with its kid, whose value then needs nothing. Carried and compared for each group and
+        // kid, the values would take about ten gigabytes.
+        const int Count = 1_000;
+        var value = "[" + string.Concat(Enumerable.Repeat("(a) ", 200_000)) + "]";
+        using var one = Nested("b");
+        using var two = Nested("c");
+
+        var started = ThreadCpuTime.Used;
+        var bytes = Write(Joining, one, two);
+
+        (ThreadCpuTime.Used - started).Should().BeLessThan(Budget);
+        using var merged = new PdfReader().Open(bytes);
+        var r = (PdfDictionary)Form(merged).GetArray(PdfName.Get("Fields"))!.Resolved(0);
+        r.GetArray(PdfName.Kids)!.Should().HaveCount(Count);
+        Kid(Kid(r, "S0"), "c").ContainsKey(PdfName.Get("V")).Should().BeFalse();
+
+        PdfDocument Nested(string kid)
+        {
+            var objects = new List<(int Number, string Body)>
+            {
+                (6, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),
+                (7, $"<< /T (R) /FT /Ch /Ff 2097152 /V {value} /Kids [{string.Join(' ', Enumerable.Range(0, Count).Select(i => $"{8 + (2 * i)} 0 R"))}] >>"),
+            };
+
+            for (var i = 0; i < Count; i++)
+            {
+                objects.Add((8 + (2 * i), $"<< /T (S{i}) /Parent 7 0 R /Kids [{9 + (2 * i)} 0 R] >>"));
+                objects.Add((9 + (2 * i), $"<< /Type /Annot /Subtype /Widget /T ({kid}) /Parent {8 + (2 * i)} 0 R /Rect [0 0 1 1] /P 3 0 R >>"));
+            }
+
+            return Built("<< /Fields [7 0 R] /DR << /Font << /Helv 6 0 R >> >> /DA (/Helv 0 Tf 0 g) >>", string.Empty, [.. objects]);
+        }
+    }
+
+    [Theory]
+    [InlineData("/E", false)]
+    [InlineData("/K", true)]
+    public void Actions_joined_widgets_share_are_written_once(string trigger, bool lost)
+    {
+        // Four hundred widgets of the second part share one /AA of 100 KB: each joins the first's field of its name.
+        const int Count = 400;
+        var script = new string('s', 100_000);
+        using var one = Form([.. Enumerable.Range(0, Count).Select(i => Text(string.Create(CultureInfo.InvariantCulture, $"N{i}"), "1"))]);
+        var widgets = Enumerable.Range(0, Count)
+            .Select(i => (Number: 7 + i, Body: $"<< /Type /Annot /Subtype /Widget /FT /Tx /T (N{i}) /V (2) /AA {7 + Count} 0 R /Rect [0 0 1 1] /P 3 0 R >>"))
+            .Append((7 + Count, $"<< {trigger} << /S /JavaScript /JS ({script}) >> /Fo << /S /JavaScript /JS (focus) >> >>"))
+            .Prepend((6, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"));
+        using var two = Built(
+            $"<< /Fields [{string.Join(' ', Enumerable.Range(7, Count).Select(number => $"{number} 0 R"))}] /DR << /Font << /Helv 6 0 R >> >> /DA (/Helv 0 Tf 0 g) >>",
+            string.Empty,
+            [.. widgets]);
+
+        var output = new MemoryStream();
+        var result = PageAssemblyWriter.Write(Parts([one, two]), output, null, default, Joining);
+
+        output.Length.Should().BeLessThan(4 * script.Length);
+        using var merged = new PdfReader().Open(output.ToArray());
+        var fields = Form(merged).GetArray(PdfName.Get("Fields"))!;
+        var actions = Enumerable.Range(0, Count).Select(i => (PdfReference)((PdfDictionary)((PdfDictionary)fields.Resolved(i)).GetArray(PdfName.Kids)!.Resolved(1)).GetRaw(PdfName.Get("AA"))!).ToList();
+        actions.Select(reference => reference.Id).Distinct().Should().ContainSingle();
+        ((PdfDictionary)merged.GetObject(actions[0].Id)!).ContainsKey(PdfName.Get("K")).Should().BeFalse();
+        result.Report.Entries.Count(entry => entry.Code == PdfOperationCode.FieldJoined && entry.Message.Contains("field actions", StringComparison.Ordinal)).Should().Be(lost ? Count : 0);
+    }
+
+    /// <summary>
+    /// A document whose form lists <paramref name="count"/> groups A0, A1…, each with one kid named <paramref name="kid"/>,
+    /// its <c>/Helv</c> the font <paramref name="font"/>, each group's entries <paramref name="entries"/>, and one more object.
+    /// </summary>
+    private static PdfDocument Groups(int count, string font, string entries, string kid, (int Number, string Body)? more)
+    {
+        var objects = new List<(int Number, string Body)> { (6, $"<< /Type /Font /Subtype /Type1 /BaseFont /{font} >>") };
+
+        for (var i = 0; i < count; i++)
+        {
+            objects.Add((7 + (2 * i), $"<< /T (A{i}) /Kids [{8 + (2 * i)} 0 R]{entries} >>"));
+            objects.Add((8 + (2 * i), $"<< /Type /Annot /Subtype /Widget /FT /Tx /T ({kid}) /Parent {7 + (2 * i)} 0 R /Rect [0 0 1 1] /P 3 0 R >>"));
+        }
+
+        if (more is { } extra)
+        {
+            objects.Add(extra);
+        }
+
+        return Built(
+            $"<< /Fields [{string.Join(' ', Enumerable.Range(0, count).Select(i => $"{7 + (2 * i)} 0 R"))}] /DR << /Font << /Helv 6 0 R >> >> /DA (/Helv 0 Tf 0 g) >>",
+            string.Empty,
+            [.. objects]);
     }
 
     /// <summary>The kid of <paramref name="group"/> whose partial name is <paramref name="name"/>.</summary>
