@@ -35,8 +35,8 @@ public interface IPdfRepairer
     /// <summary>Applies <paramref name="plan"/>, writing the repaired file at <paramref name="path"/>.</summary>
     /// <param name="plan">A plan <see cref="Analyze"/> made, of a document unchanged since.</param>
     /// <param name="path">
-    /// The file to write: written beside, then moved into place. It may not be the file the plan's document reads, which the
-    /// document holds open until it is disposed.
+    /// The file to write: written beside, then moved into place. It must not be the file the plan's document reads, which the
+    /// document holds open until it is disposed: it is refused.
     /// </param>
     /// <param name="progress">Where the repair reports how far it has gone, or null.</param>
     /// <param name="cancellationToken">Cancels the repair.</param>

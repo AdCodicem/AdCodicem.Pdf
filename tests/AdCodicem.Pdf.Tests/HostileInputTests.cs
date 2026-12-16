@@ -5291,21 +5291,26 @@ public class HostileInputTests
         // nothing, the last naming the next level's stream: 5's standing waits on each holder in turn, its walk made again
         // once each is known. 5 also takes 16, or 64, Flate steps whose parameters are streams heading nests of 62 streams,
         // as their /Colors, /BitsPerComponent and /Columns are, each nest's last /Length naming an object another object
-        // stream holds. Each walk made again repeated 5's whole walk, every nest followed again: the 4,032 streams of 16
-        // steps' nests fit in what the walk keeps of objects, and cost a walk made again little allocation, 7.7 KB a hidden
-        // holder, but the 16,128 of 64 steps' were read again, 14.7 MB a hidden holder. It takes at once what the last walk
-        // followed without reading an object of a holder not known yet as null, and follows again only the /Length each
-        // holder hid: what one more hidden holder costs does not grow with the steps (#315), 26 and 27 KB read. The cost is
-        // counted in the bytes the walk reads, which the same file always gives, not in what it allocates: some 54 MB at 64
-        // steps, which the collections in the window inflate by up to a megabyte when other work shares the heap (#952).
+        // stream holds. Each walk made again repeated 5's whole walk, every nest followed again, and read again the 16,128
+        // streams of 64 steps' nests, past what the walk keeps of objects. It takes at once what the last walk followed
+        // without reading an object of a holder not known yet as null (#315), and the nests' links it kept (#181), and
+        // follows again only the /Length each holder hid: one more hidden holder costs about three object reads, 26 KB at
+        // 16 steps and 27 at 64, where dropping both read 262 MB a holder at 64 steps. Either one keeps this shape flat;
+        // ObjectRuleTests holds what #315 keeps. The cost is counted in the bytes the walk reads, which the same file always
+        // gives, not in what it allocates: some 54 MB at 64 steps, which the collections falling in the window inflated by
+        // up to 1.2 MB when other work shared the heap, past the 800 KB the 50 holders were allowed (#952). The budget sits
+        // under the 64 reads that reading each step's parameters again would cost; a holder read not at all, the steps past
+        // what the reader decodes, would cost nothing.
         const int Few = 6;
         const int Many = 11;
         const int Links = 10;
 
         var few = BytesTheWalkReads(Few);
         var many = BytesTheWalkReads(Many);
+        var perHolder = (many - few) / ((Many - Few) * Links);
 
-        ((many - few) / ((Many - Few) * Links)).Should().BeLessThan(4L * PdfFileReader.InitialObjectWindow, "what one more hidden holder costs is the value it hid read again, not the stream's whole walk");
+        perHolder.Should().BeLessThan(16L * PdfFileReader.InitialObjectWindow, "what one more hidden holder costs is the value it hid read again, not the stream's whole walk");
+        perHolder.Should().BeGreaterThanOrEqualTo(PdfFileReader.InitialObjectWindow, "each holder is reached, and the value it hid read");
 
         long BytesTheWalkReads(int levels)
         {

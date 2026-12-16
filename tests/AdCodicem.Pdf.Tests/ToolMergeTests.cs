@@ -104,7 +104,7 @@ public class ToolMergeTests
         json.ExitCode.Should().Be(ToolExitCode.Success, json.Error);
         using var written = JsonDocument.Parse(json.Output);
         using var expected = JsonDocument.Parse(report.ToJson());
-        JsonElement.DeepEquals(written.RootElement.GetProperty("diagnostics"), expected.RootElement.GetProperty("diagnostics")).Should().BeTrue(json.Output);
+        ToolRun.Compact(written.RootElement.GetProperty("diagnostics")).Should().Be(ToolRun.Compact(expected.RootElement.GetProperty("diagnostics")));
         written.RootElement.GetProperty("suppressedDiagnostics").GetInt32().Should().Be(report.SuppressedCount);
 
         text.ExitCode.Should().Be(ToolExitCode.Success, text.Error);

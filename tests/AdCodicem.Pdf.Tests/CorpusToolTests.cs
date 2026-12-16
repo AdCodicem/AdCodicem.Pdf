@@ -198,8 +198,8 @@ public class CorpusToolTests
         using var json = JsonDocument.Parse(run.Output);
         Evaluate(MergeSchema.Value, json, "the contract set");
         using var expected = JsonDocument.Parse(report.ToJson());
-        JsonElement.DeepEquals(json.RootElement.GetProperty("report"), expected.RootElement.GetProperty("entries")).Should().BeTrue("the JSON lists the service's report");
-        JsonElement.DeepEquals(json.RootElement.GetProperty("diagnostics"), expected.RootElement.GetProperty("diagnostics")).Should().BeTrue("the JSON lists the service's diagnostics");
+        ToolRun.Compact(json.RootElement.GetProperty("report")).Should().Be(ToolRun.Compact(expected.RootElement.GetProperty("entries")), "the JSON lists the service's report");
+        ToolRun.Compact(json.RootElement.GetProperty("diagnostics")).Should().Be(ToolRun.Compact(expected.RootElement.GetProperty("diagnostics")), "the JSON lists the service's diagnostics");
         json.RootElement.GetProperty("suppressedDiagnostics").GetInt32().Should().Be(report.SuppressedCount);
     }
 

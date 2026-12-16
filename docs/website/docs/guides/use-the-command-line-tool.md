@@ -93,8 +93,8 @@ adpdf merge -o case-file.pdf cover.pdf contract.pdf:1-4 annexes.pdf invoice.pdf:
 ```
 
 The parts follow one another in the order given; `:PAGES` after a file takes only those pages, in that order. The text
-says how many pages the file has and counts what the assembly left out of the parts, by code; `--json` lists each entry
-with the part it comes from. The output may be one of the parts: it is replaced only once written whole. A signed part
+says how many pages the file has and counts, by code, what the assembly left out of the parts and what reading them and
+writing the file raised; `--json` lists each, with the part it comes from. The output may be one of the parts: it is replaced only once written whole. A signed part
 is merged without its signatures, each reported; a certified part is refused unless you add
 `--allow-invalidating-signatures`.
 
