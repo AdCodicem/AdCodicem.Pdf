@@ -1546,6 +1546,18 @@ public sealed class AttachmentTests
     }
 
     [Fact]
+    public void The_claim_is_read_again_once_the_catalog_names_other_metadata()
+    {
+        using var document = Claiming("pdfaid:part=\"1\"");
+        FluentActions.Invoking(() => document.Attachments.Add(Spec("a.txt", "a"))).Should().Throw<PdfConformanceException>();
+        var catalog = document.Catalog!.Clone();
+        _ = catalog.Remove(PdfName.Metadata);
+        document.SetObject(new PdfObjectId(1, 0), catalog);
+
+        document.Attachments.Add(Spec("a.txt", "a")).Level.Should().Be(PdfAttachmentLevel.Document, "the document claims nothing now");
+    }
+
+    [Fact]
     public void A_removal_and_a_file_held_already_are_not_judged()
     {
         using var document = Claiming(

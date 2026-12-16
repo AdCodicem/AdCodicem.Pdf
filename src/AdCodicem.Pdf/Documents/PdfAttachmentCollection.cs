@@ -60,6 +60,12 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
     /// </summary>
     private (PdfObjectId Id, PdfObject Node)[] _treeNodes = [];
 
+    /// <summary>
+    /// The metadata stream whose claims were read last, and what it claims: read again only once the catalog names another,
+    /// so that many files added to a document decode its packet once.
+    /// </summary>
+    private (PdfStream Stream, ConformanceClaims Claims)? _claimed;
+
     private List<PdfAttachment>? _listed;
     private Dictionary<PdfAttachment, Place>? _places;
     private HashSet<PdfObjectId>? _annotated;
@@ -500,17 +506,19 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
             return ConformanceClaims.None;
         }
 
+        if (_claimed is { } claimed && ReferenceEquals(claimed.Stream, stream))
+        {
+            return claimed.Claims;
+        }
+
         var bytes = ConformanceClaims.Decode(stream, out var whole);
 
         // The packet is parsed only where the scan finds a claim: most documents make none, and pay the scan alone.
-        if (PdfAClaim.Part(bytes.Span) is not (> 0 and var part))
-        {
-            return ConformanceClaims.None;
-        }
-
-        return whole && XmpPacketReader.Read(bytes.Span, out _) is { } packet && ConformanceClaims.Of(packet) is { PdfAPart: > 0 } read
-            ? read
+        var claims = PdfAClaim.Part(bytes.Span) is not (> 0 and var part) ? ConformanceClaims.None
+            : whole && XmpPacketReader.Read(bytes.Span, out _) is { } packet && ConformanceClaims.Of(packet) is { PdfAPart: > 0 } read ? read
             : new ConformanceClaims(part, null, 0);
+        _claimed = (stream, claims);
+        return claims;
     }
 
     /// <summary>The identifier of page <paramref name="page"/>'s object, which an edit at the page's level writes.</summary>
