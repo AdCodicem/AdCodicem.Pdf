@@ -7,6 +7,18 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-16 — M06 slice 11 closed ([#890], [#985])
+
+- **Found** (#985, the review of #934's change). The inspection `PdfAssembler.Analyze` runs on each part took the
+  part's version need with no check of the walk's cuts; a part opened again for each pass does not take it again, so a
+  cut read there alone could write a header version below what the written `/Extensions` ask.
+- **Done.** `PageAssemblyWriter.Inspect` refuses a cut read before its walk ends (`limit.object-stream-decodes`), at
+  the analysis, before a byte is written. The test of a cut in the collection now takes its plan from an assembler
+  whose reads are not cut.
+- **State.** The remote rows passed on a green `Remote corpus` run of `main` (2026-12-16); the M06 row on the acceptance
+  conditions is ticked. Every pull request of the slice is merged: #940, #965, #968, #970, #971, #973, #975, #978,
+  #979, #981, #982, #986, #987. Slice 11 is closed; what is left of M06 is its debt and its review (#892).
+
 ## 2026-12-16 — M06 slice 11: the join of form fields ([#929])
 
 - **Found** (#929, written when slice 6 kept `Join` internal). A kid a join moved under an earlier part's group lost

@@ -247,12 +247,25 @@ public class CatalogAssemblyTests
     }
 
     [Fact]
-    public void A_part_opened_again_for_each_pass_is_refused_for_a_cut_in_its_collection()
+    public void A_part_whose_version_need_a_cut_read_lowered_is_refused_at_its_analysis()
     {
-        // The write opens the part for the merges' analysis, then again for its copy, each in a walk of its own.
+        // The developer extensions the inspection reads to find the part's version need are cut at the fifth.
         var bytes = CutWhenReadBytes(Extensions);
         var assembler = new PdfAssembler(new PdfAssemblyOptions { ReaderOptions = OnePass });
-        var plan = assembler.Analyze([PdfAssemblyPart.FromStream(() => new MemoryStream(bytes))]);
+
+        FluentActions.Invoking(() => assembler.Analyze([PdfAssemblyPart.FromStream(() => new MemoryStream(bytes))]))
+            .Should().Throw<PdfLimitExceededException>()
+            .Which.Code.Should().Be(PdfDiagnosticCode.LimitObjectStreamDecodes);
+    }
+
+    [Fact]
+    public void A_part_opened_again_for_each_pass_is_refused_for_a_cut_in_its_collection()
+    {
+        // The write opens the part for the merges' analysis, then again for its copy, each in a walk of its own. The plan
+        // comes from an assembler whose reads are not cut, which the inspection of the part's version need would refuse.
+        var bytes = CutWhenReadBytes(Extensions);
+        var assembler = new PdfAssembler(new PdfAssemblyOptions { ReaderOptions = OnePass });
+        var plan = new PdfAssembler().Analyze([PdfAssemblyPart.FromStream(() => new MemoryStream(bytes))]);
 
         FluentActions.Invoking(() => assembler.Write(plan, new MemoryStream())).Should().Throw<PdfLimitExceededException>()
             .Which.Code.Should().Be(PdfDiagnosticCode.LimitObjectStreamDecodes);
