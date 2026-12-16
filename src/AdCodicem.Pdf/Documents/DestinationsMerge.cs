@@ -259,7 +259,10 @@ internal sealed class DestinationsMerge : CatalogMerge
         return values;
     }
 
-    /// <summary>Carries the base's open action, its destination remapped; another part's is left out and reported.</summary>
+    /// <summary>
+    /// Carries the base's open action, its destination remapped; another document's is left out and reported once, at its first
+    /// part.
+    /// </summary>
     private void OpenActionOf(in CatalogPart part, DestinationMap map, CatalogOutput output)
     {
         var source = part.Source;
@@ -271,7 +274,13 @@ internal sealed class DestinationsMerge : CatalogMerge
 
         if (!source.IsBase)
         {
-            output.Report(PdfOperationCode.CatalogEntryDropped, "The catalog's /OpenAction is the base's alone: this part's was left out.", source.Reported);
+            // A document given as several parts is reported once, at its first part; the base's other parts carry nothing
+            // the base's action does not (#976).
+            if (source.IsOrigin)
+            {
+                output.Report(PdfOperationCode.CatalogEntryDropped, "The catalog's /OpenAction is the base's alone: this part's was left out.", source.Reported);
+            }
+
             return;
         }
 

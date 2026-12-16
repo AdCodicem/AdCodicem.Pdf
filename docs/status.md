@@ -200,7 +200,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     content each page holds and the parent tree's entries, numbers only —, its last lets it go, and each part writes the
     elements over its own pages. Six hundred one-page parts of a tagged 600-page document: 43.7 s before, 0.2 s after;
     `StructureAssemblyBenchmarks` (short job): 150, 300 and 600 parts nested in 16, 39 and 207 ms, dropped in 6, 24 and
-    90 ms. A part still lists every page of its document, which [#977] takes. The plan now holds each part to what it
+    90 ms. A part no longer lists every page of its document ([#977]), nor reads its form's exclusions and annotations
+    again ([#976]): its report names a field removed or an open action left out once per document. The plan now holds each part to what it
     analyzed ([#966], [#969]): a file's length, last `startxref` and `/ID`, a document's edits, and the writing
     assembler's signature policies; the report carries what the analysis raised and counts what a full record could not
     keep (`PdfOperationReport.SuppressedCount`); a file given as several parts reports its
@@ -2438,6 +2439,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#944]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/944
 [#977]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/977
 [#972]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/972
+[#976]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/976
 [#983]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/983
 [#951]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/951
 [#914]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/914

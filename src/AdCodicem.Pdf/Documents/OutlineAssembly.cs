@@ -110,8 +110,11 @@ internal sealed class OutlineAssembly
 
     /// <summary>
     /// Walks the outline of a document given as several parts once, through its first part, and gives each top-level item,
-    /// with the items below it, to the part of <paramref name="document"/> that holds the first copy of its page: to the first
-    /// part where none of its items lands, which reports them.
+    /// with the items below it, to the part of <paramref name="document"/> that holds the first copy of its page, whatever
+    /// that part's <see cref="CatalogSource.Outline"/>: one that drops its outline drops the item, though a later part copies
+    /// the page again (#976). An item none of whose items lands goes to the document's first part, which reports it as its
+    /// placement says — dropped with its outline where that part drops it. The walk runs whatever the parts' placements,
+    /// which the first part does not know of the others.
     /// </summary>
     private void Share(in CatalogSource part, DestinationMap map, CatalogOutput output, List<int> document)
     {
