@@ -114,6 +114,10 @@ public sealed partial class PdfDocument
             var fileOptions = async ? FileOptions.SequentialScan | FileOptions.Asynchronous : FileOptions.SequentialScan;
             var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 1, fileOptions);
 
+            // An incremental update's revision past its limit is held beside the target, where the output is written first.
+            options ??= PdfSaveOptions.Default;
+            options = options.TemporaryDirectory is null ? options with { TemporaryDirectory = Path.GetDirectoryName(temporary) } : options;
+
             try
             {
                 result = async

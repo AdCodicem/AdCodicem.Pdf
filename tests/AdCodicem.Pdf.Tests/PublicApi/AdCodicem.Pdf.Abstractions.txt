@@ -1380,8 +1380,10 @@ namespace AdCodicem.Pdf.Documents
         public bool AllowInvalidatingSignatures { get; init; }
         public AdCodicem.Pdf.Documents.PdfCrossReferenceFormat CrossReference { get; init; }
         public AdCodicem.Pdf.Documents.PdfDocumentId? DocumentId { get; init; }
+        public long? IncrementalMemoryLimit { get; init; }
         public AdCodicem.Pdf.Documents.PdfSaveMode Mode { get; init; }
         public AdCodicem.Pdf.Documents.PdfObjectStreamMode ObjectStreams { get; init; }
+        public string? TemporaryDirectory { get; init; }
         public AdCodicem.Pdf.Documents.PdfOutputVersion? Version { get; init; }
         public static AdCodicem.Pdf.Documents.PdfSaveOptions Default { get; }
     }

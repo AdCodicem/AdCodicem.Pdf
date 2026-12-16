@@ -14,7 +14,9 @@ namespace AdCodicem.Pdf.Documents;
 /// of the bytes, and a document saved twice calls <see cref="Content"/> twice; a stream may be given in place of a
 /// callback (<see cref="PdfAttachmentSpec(string, Stream)"/>). A full rewrite gives the bytes to the output as
 /// they are read; an incremental update holds the revision it writes until it is committed, so that a failure leaves the
-/// output untouched, and with it the file as written, compressed or not: a large file is saved with a full rewrite.
+/// output untouched, and with it the file as written, compressed or not: in memory up to
+/// <see cref="PdfSaveOptions.IncrementalMemoryLimit"/>, and past it in a temporary file
+/// (<see cref="PdfSaveOptions.TemporaryDirectory"/>).
 /// </para>
 /// <para>
 /// The dates are the caller's, never the clock's (invariant 6): an attachment written without them has none.

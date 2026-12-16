@@ -116,6 +116,60 @@ public sealed record PdfSaveOptions
     public bool AllowInvalidatingSignatures { get; init; }
 
     /// <summary>
+    /// Gets how many bytes of an incremental update's revision are held in memory, the rest going to a temporary file: 4 MB,
+    /// the default, or null to hold the whole revision in memory.
+    /// </summary>
+    /// <remarks>
+    /// An incremental update builds its revision whole before a byte reaches the output, so that a failure or a cancellation
+    /// leaves it untouched, and so that the revision can be judged against the document's signatures first: a file attached,
+    /// whose bytes are read as the save writes them (<see cref="PdfAttachmentSpec.Content"/>), is part of it. Past this limit,
+    /// what the revision holds goes to a temporary file in <see cref="TemporaryDirectory"/>, made under a name of its own and
+    /// deleted once the save ends, whatever its end, then copied to the output once the revision is whole. A save to a path
+    /// makes it beside the target unless <see cref="TemporaryDirectory"/> names a directory; a save to a stream holds the
+    /// revision in memory unless it does. A file that cannot be made or written there fails the save, the output untouched.
+    /// The writer's own buffer, 64 KB, is held whatever the limit, and a piece larger than the limit is held whole.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+    public long? IncrementalMemoryLimit
+    {
+        get;
+        init
+        {
+            if (value is < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(IncrementalMemoryLimit), value, "The limit is a count of bytes, zero or more.");
+            }
+
+            field = value;
+        }
+    } = 4 * 1024 * 1024;
+
+    /// <summary>
+    /// Gets the directory a save makes its temporary files in, or null — the default — for the target's directory when it saves
+    /// to a path, and none when it saves to a stream: the revision of an incremental update past
+    /// <see cref="IncrementalMemoryLimit"/>.
+    /// </summary>
+    /// <remarks>
+    /// The library makes no file but where the caller says: in the directory named here, or beside the target of a save to a
+    /// path, where that save writes its output first anyway. Each file is opened for the save alone, shared with no other
+    /// process, and deleted once closed.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The value is empty or white space.</exception>
+    public string? TemporaryDirectory
+    {
+        get;
+        init
+        {
+            if (value is not null && string.IsNullOrWhiteSpace(value))
+            {
+                throw new ArgumentException("The directory is empty: name one, or leave it null.", nameof(TemporaryDirectory));
+            }
+
+            field = value;
+        }
+    }
+
+    /// <summary>
     /// Whether an incremental update writes the index again, as a repair's index remedies ask (ADR 62): a revision is
     /// appended even with no edit, and its section lists every object where the reader found it, so that the file written
     /// opens without the repair the input needed. It names as <c>/Prev</c> the section <see cref="RewriteIndexPrevious"/>

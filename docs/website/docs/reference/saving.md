@@ -12,7 +12,7 @@ to do with the result, is in [Save a document](../guides/save-a-document.md).
 
 | Member | Writes |
 |---|---|
-| `Save(Stream output, PdfSaveOptions? options = null, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default)` | The document into `output`, forward only, from its position, through the stream's synchronous `Write`: a full rewrite in writes of up to 64 KB, an incremental update the file's bytes a megabyte at a time, then its revision whole; the stream is the caller's, left open |
+| `Save(Stream output, PdfSaveOptions? options = null, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default)` | The document into `output`, forward only, from its position, through the stream's synchronous `Write`: a full rewrite in writes of up to 64 KB, an incremental update the file's bytes a megabyte at a time, then its revision whole, what a temporary file holds of it 64 KB at a time; the stream is the caller's, left open |
 | `Save(string path, …)`, the same parameters | The document into a temporary file beside `path`, moved over `path` once written whole: a failed or canceled save deletes it and leaves `path` as it was. A `path` naming the file the document reads is refused, `ArgumentException` |
 | `SaveAsync(Stream output, …)`, `SaveAsync(string path, …)` | What `Save` writes, returned as a `ValueTask<PdfSaveResult>`, the stream given its bytes through `WriteAsync` alone, never `Write`; the file opened for asynchronous writes. The arguments, a disposed document, a path naming the file the document reads and a save started while another operation runs on the document are refused at the call |
 
@@ -41,6 +41,8 @@ An immutable record; `PdfSaveOptions.Default` is `new()`.
 | `ObjectStreams` | `Auto` | Whether objects are gathered into object streams: `Never`, `Generate`, or `Auto` — when a cross-reference stream is written and the document does not claim PDF/A-1. `Generate` makes `CrossReference = Auto` write a stream, and is refused with `Table` and with an update, which writes no object stream, `ArgumentException`. A value `PdfObjectStreamMode` does not define is refused, `ArgumentOutOfRangeException` |
 | `DocumentId` | null | The `/ID` to write. Null keeps the input's permanent identifier, its first element, and computes the second from the bytes written |
 | `AllowInvalidatingSignatures` | false | Whether a save that breaks signatures proceeds — a full rewrite of a signed document, or an update whose changes a signature's permissions forbid —, reporting each signature it breaks, rather than throwing ([ADR 60](/project/adr/a-signed-documents-full-rewrite-is-refused-unless-the-caller-insists)) |
+| `IncrementalMemoryLimit` | 4 MB | How many bytes of an update's revision memory holds; past it, the rest goes to a temporary file in `TemporaryDirectory`, deleted once the save ends. Null holds the whole revision in memory; a negative value is refused, `ArgumentOutOfRangeException` |
+| `TemporaryDirectory` | null | Where a save makes its temporary files: null makes them beside the target of `Save(string)`, and none for `Save(Stream)`, whose update then holds its revision in memory. A file that cannot be made or written there fails the save, the output untouched. An empty name is refused, `ArgumentException` |
 
 `PdfDocumentId` is an immutable pair of byte strings, `Permanent` and `Changing`, each 1 to 255 bytes, copied when it is
 built and equal by value.

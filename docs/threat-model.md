@@ -294,7 +294,10 @@ file can cause is a defect, and the ones found are in the gaps below.
 
 It opens no path, URL or process that a file names. It loads no type and writes no log. The only host access in the core
 is on the paths the caller gives: `File.OpenHandle`, read-only, for the file a document reads, and, for `Save(path)`, a
-temporary file created beside the target, moved over it and deleted on failure (*Rewriting a document*). A search of `src/` finds no `HttpClient`, `Process`,
+temporary file created beside the target, moved over it and deleted on failure (*Rewriting a document*); and, for an
+incremental update whose revision passes `PdfSaveOptions.IncrementalMemoryLimit`, a temporary file beside that target or in
+`PdfSaveOptions.TemporaryDirectory`, made under a random name that must not exist, shared with no other process and deleted
+once closed (`PdfOutputBuffer`, `OutputBufferTests`). A search of `src/` finds no `HttpClient`, `Process`,
 `Assembly.Load`, `Type.GetType`, `Activator`, P/Invoke, `Console`, `Trace` or logger.
 
 The only shared mutable state the library keeps is `PdfName`'s interned table, a `ConcurrentDictionary` safe to share

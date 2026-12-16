@@ -8,7 +8,8 @@ public sealed class UpdatedSourceTests
     [Fact]
     public void A_read_across_the_files_end_gives_the_file_then_the_revision()
     {
-        using var source = new UpdatedSource(PdfFileSource.FromMemory("file"u8.ToArray()), "+rev"u8.ToArray());
+        using var revision = PdfFileSource.FromMemory("+rev"u8.ToArray());
+        using var source = new UpdatedSource(PdfFileSource.FromMemory("file"u8.ToArray()), revision);
         var buffer = new byte[8];
 
         source.Length.Should().Be(8);
@@ -22,7 +23,8 @@ public sealed class UpdatedSourceTests
     public void A_file_that_gives_less_than_its_length_ends_the_read_there()
     {
         // A file shorter than it said, changed since it was read: what it gave is what the read gives, the revision unread.
-        using var source = new UpdatedSource(new ShortSource(declared: 6, held: 4), "+rev"u8.ToArray());
+        using var revision = PdfFileSource.FromMemory("+rev"u8.ToArray());
+        using var source = new UpdatedSource(new ShortSource(declared: 6, held: 4), revision);
         var buffer = new byte[10];
 
         source.Read(0, buffer).Should().Be(4);

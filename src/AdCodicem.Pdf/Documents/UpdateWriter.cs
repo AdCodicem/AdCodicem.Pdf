@@ -19,8 +19,9 @@ namespace AdCodicem.Pdf.Documents;
 /// direct value is written as an object of its own, under a number above every number the file names (#654), as is the
 /// cross-reference stream. The revision is built whole in the writer's held buffer before a byte reaches the stream — so that
 /// a value no file holds, or a cancellation, leaves the output untouched, and so that a region of it can be patched until
-/// it is given (ADR 18) —, then the file's bytes are copied a piece of <see cref="DocumentRewriter.CopyBufferLength"/> bytes at
-/// a time, and the revision given after them.
+/// it is given (ADR 18) —, past <see cref="PdfSaveOptions.IncrementalMemoryLimit"/> in a temporary file (#932), then the
+/// file's bytes are copied a piece of <see cref="DocumentRewriter.CopyBufferLength"/> bytes at a time, and the revision given
+/// after them.
 /// </para>
 /// <para>
 /// Offsets are written in the frame the file's own count in, from its header (#125): bytes before <c>%PDF</c> shift the
@@ -307,7 +308,9 @@ internal sealed class UpdateWriter : IPdfReferenceMap
             lineFeed,
             size,
             Math.Max(size, named.Highest + 1L),
-            named);
+            named,
+            options.IncrementalMemoryLimit is null ? null : options.TemporaryDirectory,
+            options.IncrementalMemoryLimit ?? long.MaxValue);
 
         if (raise && !raiseReported)
         {

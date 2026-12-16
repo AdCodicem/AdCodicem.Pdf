@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Security.Cryptography;
+using Microsoft.Win32.SafeHandles;
 
 namespace AdCodicem.Pdf.IO;
 
@@ -15,7 +16,9 @@ namespace AdCodicem.Pdf.IO;
 /// calls a stream's synchronous <c>Write</c>, which an ASP.NET Core response body refuses (ADR 61). A held output grows as a
 /// deferred one does and gives the stream nothing until its writer is done — an incremental update's revision, built whole
 /// so that a region of it can be patched until then (<see cref="Patch"/>) —, then everything at once, through
-/// <see cref="Flush"/> or <see cref="FlushAsync"/>. The hash, a SHA-256, takes the
+/// <see cref="Flush"/> or <see cref="FlushAsync"/>. Given a directory, a held output holds no more than its limit in memory
+/// (#932): past it, what the buffer holds goes to a temporary file there, its spool, and the buffer starts again; the spool
+/// is given to the stream first, read a buffer at a time, and deleted on <see cref="Dispose"/>. The hash, a SHA-256, takes the
 /// bytes as they leave the buffer, a whole buffer a call; <see cref="GetHash"/> takes the ones still pending too, without
 /// writing them. The buffer is rented from <see cref="ArrayPool{T}.Shared"/> and returned on <see cref="Dispose"/>; the
 /// stream is the caller's, never closed here.
@@ -27,10 +30,18 @@ internal sealed class PdfOutputBuffer : IBufferWriter<byte>, IDisposable
 
     private readonly Stream _stream;
     private readonly IncrementalHash? _hash;
+    private readonly string? _spillDirectory;
+    private readonly long _spillPast;
     private byte[]? _buffer;
     private int _pending;
     private int _hashed;
     private long _flushed;
+
+    /// <summary>The temporary file a held output gives what it holds past its limit; null until it does.</summary>
+    private SafeFileHandle? _spool;
+
+    /// <summary>How many bytes the spool holds, which come before those the buffer holds.</summary>
+    private long _spooled;
 
     /// <summary>Initializes an output over <paramref name="stream"/>.</summary>
     /// <param name="stream">The stream the bytes go to, written forward only.</param>
@@ -41,7 +52,13 @@ internal sealed class PdfOutputBuffer : IBufferWriter<byte>, IDisposable
     /// Whether the output grows to hold every byte it is given, and gives the stream none until <see cref="Flush"/> or
     /// <see cref="FlushAsync"/> is called.
     /// </param>
-    public PdfOutputBuffer(Stream stream, bool hash, ReadOnlySpan<byte> hashSeed = default, bool deferred = false, bool held = false)
+    /// <param name="spillDirectory">
+    /// Where a held output makes its spool, once it would hold more than <paramref name="spillPast"/> bytes in memory; null, the
+    /// default, for none: it then holds every byte in memory.
+    /// </param>
+    /// <param name="spillPast">How many bytes a held output with a spill directory holds in memory at most, but for one piece larger.</param>
+    public PdfOutputBuffer(
+        Stream stream, bool hash, ReadOnlySpan<byte> hashSeed = default, bool deferred = false, bool held = false, string? spillDirectory = null, long spillPast = long.MaxValue)
     {
         ArgumentNullException.ThrowIfNull(stream);
 
@@ -54,6 +71,8 @@ internal sealed class PdfOutputBuffer : IBufferWriter<byte>, IDisposable
         _buffer = ArrayPool<byte>.Shared.Rent(Capacity);
         Deferred = deferred;
         Held = held;
+        _spillDirectory = held ? spillDirectory : null;
+        _spillPast = spillPast;
 
         if (hash)
         {
@@ -62,8 +81,8 @@ internal sealed class PdfOutputBuffer : IBufferWriter<byte>, IDisposable
         }
     }
 
-    /// <summary>Gets how many bytes were written, those still in the buffer included: the position of the next byte.</summary>
-    public long Position => _flushed + _pending;
+    /// <summary>Gets how many bytes were written, those still in the spool and the buffer included: the position of the next byte.</summary>
+    public long Position => _flushed + _spooled + _pending;
 
     /// <summary>
     /// Gets whether the stream threw as it was given bytes: what it holds is then unknown, and the output gives it nothing
@@ -121,12 +140,12 @@ internal sealed class PdfOutputBuffer : IBufferWriter<byte>, IDisposable
     }
 
     /// <summary>
-    /// Overwrites the bytes written at <paramref name="position"/> with <paramref name="bytes"/>: bytes the buffer still holds,
-    /// not given to the stream yet.
+    /// Overwrites the bytes written at <paramref name="position"/> with <paramref name="bytes"/>: bytes the spool or the buffer
+    /// still holds, not given to the stream yet.
     /// </summary>
     /// <remarks>
-    /// A hash already taken of them (<see cref="GetHash"/>) is not taken again: the identifier of an update covers what its
-    /// revision held when its trailer was written, a placeholder before its patch.
+    /// A hash already taken of them — by <see cref="GetHash"/>, or as they went to the spool — is not taken again: the identifier
+    /// of an update covers what its revision held when its trailer was written, a placeholder before its patch.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">
     /// The bytes do not lie wholly between the first byte the stream was not given and the last written.
@@ -143,21 +162,66 @@ internal sealed class PdfOutputBuffer : IBufferWriter<byte>, IDisposable
                 "The bytes to patch do not lie wholly among those written and not yet given to the stream.");
         }
 
-        bytes.CopyTo(buffer.AsSpan((int)(position - _flushed)));
+        var at = position - _flushed;
+
+        if (at < _spooled)
+        {
+            var spooled = (int)Math.Min(bytes.Length, _spooled - at);
+            RandomAccess.Write(_spool!, bytes[..spooled], at);
+            bytes = bytes[spooled..];
+            at = _spooled;
+        }
+
+        bytes.CopyTo(buffer.AsSpan((int)(at - _spooled), bytes.Length));
     }
 
     /// <summary>
-    /// Gets every byte a held output holds, none given to the stream yet: a revision built whole, which the write guard reads
-    /// before it is committed.
+    /// Gets how many bytes a held output holds, none given to the stream yet: a revision built whole, which the write guard
+    /// reads through <see cref="ReadHeld"/> before it is committed.
     /// </summary>
-    public ReadOnlyMemory<byte> HeldBytes
+    public long HeldLength
     {
         get
         {
             // The writer lends a finished revision only before it commits it: a held output gives the stream nothing before.
             System.Diagnostics.Debug.Assert(Held && _flushed == 0, "Only a held output, not yet given to the stream, lends its bytes.");
-            return Buffer.AsMemory(0, _pending);
+            return _spooled + _pending;
         }
+    }
+
+    /// <summary>
+    /// Copies into <paramref name="destination"/> the bytes a held output holds from <paramref name="offset"/> on, from its spool
+    /// and its buffer, and returns how many: fewer than asked only past <see cref="HeldLength"/>.
+    /// </summary>
+    public int ReadHeld(long offset, Span<byte> destination)
+    {
+        var buffer = Buffer;
+        System.Diagnostics.Debug.Assert(Held && _flushed == 0, "Only a held output, not yet given to the stream, lends its bytes.");
+        var read = 0;
+
+        while (read < destination.Length && offset + read < _spooled)
+        {
+            var count = RandomAccess.Read(_spool!, destination.Slice(read, (int)Math.Min(destination.Length - read, _spooled - offset - read)), offset + read);
+
+            // The spool is the output's own file, written whole before it is read: it ends short only when taken from under it.
+            if (count <= 0)
+            {
+                return read;
+            }
+
+            read += count;
+        }
+
+        var at = offset + read - _spooled;
+
+        if (read < destination.Length && at < _pending)
+        {
+            var count = (int)Math.Min(destination.Length - read, _pending - at);
+            buffer.AsSpan((int)at, count).CopyTo(destination[read..]);
+            read += count;
+        }
+
+        return read;
     }
 
     /// <summary>Gives the stream every byte the buffer holds, through its synchronous <c>Write</c>.</summary>
@@ -170,6 +234,37 @@ internal sealed class PdfOutputBuffer : IBufferWriter<byte>, IDisposable
         if (Deferred)
         {
             throw new InvalidOperationException("A deferred output gives its bytes to the stream through FlushAsync alone.");
+        }
+
+        if (_spool is not null)
+        {
+            var copy = ArrayPool<byte>.Shared.Rent(Capacity);
+
+            try
+            {
+                for (long given = 0; given < _spooled;)
+                {
+                    var count = Unspool(given, copy);
+
+                    try
+                    {
+                        _stream.Write(copy, 0, count);
+                    }
+                    catch
+                    {
+                        Faulted = true;
+                        throw;
+                    }
+
+                    given += count;
+                }
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(copy);
+            }
+
+            Unspooled();
         }
 
         if (_pending == 0)
@@ -201,6 +296,37 @@ internal sealed class PdfOutputBuffer : IBufferWriter<byte>, IDisposable
     {
         var buffer = Buffer;
         ThrowIfFaulted();
+
+        if (_spool is not null)
+        {
+            var copy = ArrayPool<byte>.Shared.Rent(Capacity);
+
+            try
+            {
+                for (long given = 0; given < _spooled;)
+                {
+                    var count = Unspool(given, copy);
+
+                    try
+                    {
+                        await _stream.WriteAsync(copy.AsMemory(0, count), cancellationToken).ConfigureAwait(false);
+                    }
+                    catch
+                    {
+                        Faulted = true;
+                        throw;
+                    }
+
+                    given += count;
+                }
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(copy);
+            }
+
+            Unspooled();
+        }
 
         if (_pending == 0)
         {
@@ -239,7 +365,7 @@ internal sealed class PdfOutputBuffer : IBufferWriter<byte>, IDisposable
         return hash.AsSpan(0, Math.Min(length, hash.Length)).ToArray();
     }
 
-    /// <summary>Returns the buffer to the pool and stops hashing; the stream stays open.</summary>
+    /// <summary>Returns the buffer to the pool, deletes the spool and stops hashing; the stream stays open.</summary>
     public void Dispose()
     {
         if (_buffer is { } buffer)
@@ -247,6 +373,8 @@ internal sealed class PdfOutputBuffer : IBufferWriter<byte>, IDisposable
             _buffer = null;
             ArrayPool<byte>.Shared.Return(buffer);
             _hash?.Dispose();
+            _spool?.Dispose();
+            _spool = null;
         }
     }
 
@@ -272,7 +400,7 @@ internal sealed class PdfOutputBuffer : IBufferWriter<byte>, IDisposable
         {
             throw new Diagnostics.PdfWriteException(string.Create(
                 System.Globalization.CultureInfo.InvariantCulture,
-                $"The output must hold {needed} bytes before it gives them to the stream, more than an array holds ({Array.MaxLength}): an incremental update builds its revision whole, so that a refusal writes nothing. Save the document in full, which writes forward, or in several updates."));
+                $"The output must hold {needed} bytes before it gives them to the stream, more than an array holds ({Array.MaxLength}): an incremental update builds its revision whole, so that a refusal writes nothing. Save the document in full, which writes forward, or in several updates, or give the update a temporary file (PdfSaveOptions.IncrementalMemoryLimit)."));
         }
     }
 
@@ -289,9 +417,23 @@ internal sealed class PdfOutputBuffer : IBufferWriter<byte>, IDisposable
             {
                 // What the stream is not given yet is kept: a larger buffer takes it, at least twice the size, so that an
                 // object of many pieces grows it a few times only. Its length is bounded by what an object, or the table,
-                // holds, the writer giving the stream a buffer's worth between them — or, held, by the revision it builds.
+                // holds, the writer giving the stream a buffer's worth between them — or, held, by the revision it builds,
+                // unless its limit sends what it holds to the spool, the buffer then grown only for a piece it cannot take.
                 ThrowIfFaulted();
                 var needed = (long)_pending + size;
+
+                if (_spillDirectory is not null && needed > _spillPast)
+                {
+                    Spill(buffer);
+
+                    if (buffer.Length >= size)
+                    {
+                        return 0;
+                    }
+
+                    needed = size;
+                }
+
                 ThrowIfPastArray(needed);
                 var larger = ArrayPool<byte>.Shared.Rent((int)Math.Min(Math.Max(needed, 2L * buffer.Length), Array.MaxLength));
                 buffer.AsSpan(0, _pending).CopyTo(larger);
@@ -313,6 +455,40 @@ internal sealed class PdfOutputBuffer : IBufferWriter<byte>, IDisposable
         }
 
         return _pending;
+    }
+
+    /// <summary>
+    /// Gives the spool what the buffer holds, hashed first, made in the spill directory under a name of its own the first time,
+    /// deleted once closed.
+    /// </summary>
+    /// <exception cref="IOException">The file cannot be made or written: the save fails, the stream given nothing.</exception>
+    /// <exception cref="UnauthorizedAccessException">The directory refuses the file.</exception>
+    private void Spill(byte[] buffer)
+    {
+        HashPending(buffer);
+        _spool ??= File.OpenHandle(
+            Path.Combine(_spillDirectory!, $".{Guid.NewGuid():N}.tmp"), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, FileOptions.DeleteOnClose);
+        RandomAccess.Write(_spool, buffer.AsSpan(0, _pending), _spooled);
+        _spooled += _pending;
+        _pending = 0;
+        _hashed = 0;
+    }
+
+    /// <summary>Reads into <paramref name="copy"/> the spool's bytes from <paramref name="offset"/> on, as many as it holds, and returns how many.</summary>
+    /// <exception cref="IOException">The spool ends before what it was given: taken from under the output.</exception>
+    private int Unspool(long offset, byte[] copy)
+    {
+        var count = RandomAccess.Read(_spool!, copy.AsSpan(0, (int)Math.Min(copy.Length, _spooled - offset)), offset);
+        return count > 0 ? count : throw new IOException("The temporary file the revision was held in ended before what it was given.");
+    }
+
+    /// <summary>Counts the spool's bytes as given to the stream, and deletes it.</summary>
+    private void Unspooled()
+    {
+        _flushed += _spooled;
+        _spooled = 0;
+        _spool!.Dispose();
+        _spool = null;
     }
 
     private void HashPending(byte[] buffer)

@@ -11,7 +11,7 @@ namespace AdCodicem.Pdf.Diagnostics;
 /// one's, stream data of the caller's own whose bytes and <see cref="Objects.PdfStreamData.Length"/> disagree, and a
 /// document with no catalog — its trailer's <c>/Root</c> naming none, an object it does not hold, or one that is no
 /// dictionary —, which would be written as a file no reader opens, and an incremental update whose revision, held whole
-/// until it is written, holds more bytes than an array can; it
+/// in memory until it is written, holds more bytes than an array can; it
 /// leaves a reference to nothing, an invalid one included, out of the dictionary that holds it and writes it elsewhere as
 /// <see cref="PdfDiagnosticCode.WriteDanglingReference"/> says, and a stream that holds itself as an object that refers to
 /// itself. Nothing else the reader reads is refused: a full rewrite and an update write a stream an invalid file holds

@@ -496,6 +496,89 @@ public sealed class AttachmentTests
     }
 
     [Fact]
+    public void A_large_file_is_written_by_an_incremental_update_without_being_held()
+    {
+        const int Length = 48 * 1024 * 1024;
+        using var directory = new TempDirectory();
+        var input = Path.Combine(directory.Path, "input.pdf");
+        var path = Path.Combine(directory.Path, "updated.pdf");
+        File.WriteAllBytes(input, Builder(Catalog, Pages, Page).BuildClassic(rootNumber: 1));
+
+        using (var document = new PdfReader().Open(input, cancellationToken: TestContext.Current.CancellationToken))
+        {
+            _ = document.Attachments.Add(new PdfAttachmentSpec("large.bin", () => new PatternStream(Length)) { Compress = false });
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            _ = document.Save(path, new PdfSaveOptions { Mode = PdfSaveMode.Incremental }, cancellationToken: TestContext.Current.CancellationToken);
+            // The buffer grows by doubling to the 4 MB limit, allocating about twice it; 127 MB were held before (#932).
+            (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(3 * 4 * 1024 * 1024, "the revision past its limit is held beside the target, not in memory");
+        }
+
+        Directory.GetFiles(directory.Path).Select(Path.GetFileName).Should().BeEquivalentTo(["input.pdf", "updated.pdf"], "the temporary files are gone");
+        using var saved = new PdfReader().Open(path, cancellationToken: TestContext.Current.CancellationToken);
+        var attachment = saved.Attachments.Single();
+        attachment.Size.Should().Be(Length);
+        using var read = attachment.OpenRead();
+        using var expected = new PatternStream(Length);
+        Same(read, expected).Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_incremental_update_held_in_a_temporary_file_writes_the_bytes_one_held_in_memory_writes(bool async)
+    {
+        using var directory = new TempDirectory();
+        var data = new byte[300_000];
+        new Random(5).NextBytes(data);
+        var file = Builder(Catalog, Pages, Page).BuildClassic(rootNumber: 1);
+        var spilled = new PdfSaveOptions { Mode = PdfSaveMode.Incremental, IncrementalMemoryLimit = 0, TemporaryDirectory = directory.Path };
+
+        async Task<byte[]> Saved(PdfSaveOptions options, bool viaAsync)
+        {
+            using var document = new PdfReader().Open(file, cancellationToken: TestContext.Current.CancellationToken);
+            _ = document.Attachments.Add(new PdfAttachmentSpec("data.bin", () => new MemoryStream(data)) { Compress = false });
+            using var output = new MemoryStream();
+            _ = viaAsync
+                ? await document.SaveAsync(output, options, cancellationToken: TestContext.Current.CancellationToken)
+                : document.Save(output, options, cancellationToken: TestContext.Current.CancellationToken);
+            return output.ToArray();
+        }
+
+        var held = await Saved(spilled with { IncrementalMemoryLimit = null }, viaAsync: false);
+
+        (await Saved(spilled, async)).Should().Equal(held);
+        Directory.GetFiles(directory.Path).Should().BeEmpty("the temporary file is deleted once the save ends");
+        (await Saved(spilled with { TemporaryDirectory = null }, viaAsync: false)).Should().Equal(held, "a save to a stream given no directory holds the revision in memory");
+    }
+
+    [Fact]
+    public void An_incremental_update_whose_temporary_file_cannot_be_made_fails_and_writes_nothing()
+    {
+        using var document = Open(Catalog, Pages, Page);
+        _ = document.Attachments.Add(new PdfAttachmentSpec("data.bin", () => new MemoryStream(new byte[200_000])) { Compress = false });
+        using var output = new MemoryStream();
+        var options = new PdfSaveOptions
+        {
+            Mode = PdfSaveMode.Incremental,
+            IncrementalMemoryLimit = 0,
+            TemporaryDirectory = Path.Combine(Path.GetTempPath(), $"missing-{Guid.NewGuid():N}"),
+        };
+
+        FluentActions.Invoking(() => document.Save(output, options)).Should().Throw<IOException>();
+        output.Length.Should().Be(0, "the output is untouched");
+    }
+
+    [Fact]
+    public void The_options_of_a_temporary_file_refuse_what_names_none()
+    {
+        PdfSaveOptions.Default.IncrementalMemoryLimit.Should().Be(4 * 1024 * 1024);
+        PdfSaveOptions.Default.TemporaryDirectory.Should().BeNull();
+        FluentActions.Invoking(() => new PdfSaveOptions { IncrementalMemoryLimit = -1 }).Should().Throw<ArgumentOutOfRangeException>();
+        FluentActions.Invoking(() => new PdfSaveOptions { TemporaryDirectory = " " }).Should().Throw<ArgumentException>();
+        new PdfSaveOptions { IncrementalMemoryLimit = 0 }.IncrementalMemoryLimit.Should().Be(0);
+    }
+
+    [Fact]
     public void Any_bytes_added_read_back_as_they_were_written()
     {
         var cases = Gen.Zip(ArbMap.Default.ArbFor<byte[]>().Generator, ArbMap.Default.ArbFor<bool>().Generator);

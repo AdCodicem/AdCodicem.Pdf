@@ -58,7 +58,9 @@ signatures; an update keeps both, and carries whatever the file already held —
 linearization, which every update leaves stale, as viewers expect. An update cannot change the header, so a version
 the edits need is raised through the catalog's `/Version`; its metadata follows the rules a rewrite's does
 ([PDF versions](pdf-versions.md)). It builds its revision whole before writing any byte, so that a refusal or a
-cancellation while it is built leaves the output untouched, and then copies the file a megabyte at a time.
+cancellation while it is built leaves the output untouched, and then copies the file a megabyte at a time. Memory holds
+the first 4 MB of the revision; a larger one, a large file attached, goes on in a temporary file, beside the target of a
+save to a path or in a directory the caller names, deleted once the save ends.
 
 ## Edits, and what reads them
 
@@ -96,6 +98,6 @@ An incremental update of that journal, its `/Info` edited, holds about 2 KB over
 
 `SaveAsync` serializes each object synchronously, as `Save` does, and gives the stream its bytes through `WriteAsync`
 alone — never through `Write`, which ASP.NET Core refuses by default: a rewrite between objects and between the pieces
-of a copied stream, a buffer at a time; an update the file a megabyte at a time, then its revision whole. When the stream makes it wait, a network stream for instance, the save resumes where it stopped,
+of a copied stream, a buffer at a time; an update the file a megabyte at a time, then its revision whole, what a temporary file holds of it 64 KB at a time. When the stream makes it wait, a network stream for instance, the save resumes where it stopped,
 for about sixty bytes each time on average; nothing else differs from a synchronous save, the bytes written included
 ([Cancellation and progress](cancellation-and-progress.md)).

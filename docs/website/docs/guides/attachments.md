@@ -68,7 +68,8 @@ document.Save("invoice-with-terms.pdf");
 ```
 
 An incremental update holds what it writes until it ends, the file included, so that a failure leaves the output untouched:
-save a large file with a full rewrite.
+past 4 MB, in a temporary file beside the target of `Save(path)`. Saved to a stream, it holds the revision in memory unless
+`PdfSaveOptions.TemporaryDirectory` names a directory for that file.
 
 A stream you hold already — an upload, a response body — can be given in place of the callback. The save reads it from
 where it stood when given and leaves it open, for you to dispose of once the document's last save has ended, or once you
