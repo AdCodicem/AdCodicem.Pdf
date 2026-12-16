@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>AdCodicem.Pdf.Samples.FirstCaseFile</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <!-- The program reads contract.pdf and annex.pdf beside it, wherever dotnet run is called from. -->
+    <RunWorkingDirectory>$(MSBuildProjectDirectory)</RunWorkingDirectory>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Samples reference the source, not the published package, so they break when the API does. -->
+    <ProjectReference Include="../../src/AdCodicem.Pdf/AdCodicem.Pdf.csproj" />
+  </ItemGroup>
+
+</Project>

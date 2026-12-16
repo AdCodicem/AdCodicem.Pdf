@@ -16,7 +16,7 @@ const sidebars = {
         slug: '/tutorials',
         description: 'Lessons that take you through the library step by step, with an output to check at each.',
       },
-      items: ['tutorials/first-steps'],
+      items: ['tutorials/first-steps', 'tutorials/first-case-file'],
     },
     {
       type: 'category',
@@ -91,6 +91,7 @@ const sidebars = {
         'concepts/revisions-and-signatures',
         'concepts/repair',
         'concepts/pages',
+        'concepts/merge-fidelity',
       ],
     },
   ],
