@@ -5295,20 +5295,27 @@ public class HostileInputTests
         // steps' nests fit in what the walk keeps of objects, and cost a walk made again little allocation, 7.7 KB a hidden
         // holder, but the 16,128 of 64 steps' were read again, 14.7 MB a hidden holder. It takes at once what the last walk
         // followed without reading an object of a holder not known yet as null, and follows again only the /Length each
-        // holder hid: what one more hidden holder costs does not grow with the steps (#315).
+        // holder hid: what one more hidden holder costs does not grow with the steps (#315), 26 and 27 KB read. The cost is
+        // counted in the bytes the walk reads, which the same file always gives, not in what it allocates: some 54 MB at 64
+        // steps, which the collections in the window inflate by up to a megabyte when other work shares the heap (#952).
         const int Few = 6;
         const int Many = 11;
         const int Links = 10;
 
-        var fewAllocated = Allocations.Least(() => new PdfReader().Open(HoldersHiddenBehindTheLength(Few, Links, steps)), document => ObjectStreamDependencies.Run(document), out var fewDocument, out var fewResult);
-        var manyAllocated = Allocations.Least(() => new PdfReader().Open(HoldersHiddenBehindTheLength(Many, Links, steps)), document => ObjectStreamDependencies.Run(document), out var manyDocument, out var manyResult);
+        var few = BytesTheWalkReads(Few);
+        var many = BytesTheWalkReads(Many);
 
-        using (fewDocument)
-        using (manyDocument)
+        ((many - few) / ((Many - Few) * Links)).Should().BeLessThan(4L * PdfFileReader.InitialObjectWindow, "what one more hidden holder costs is the value it hid read again, not the stream's whole walk");
+
+        long BytesTheWalkReads(int levels)
         {
-            fewResult.CircularStreams.Should().BeEmpty();
-            manyResult.CircularStreams.Should().BeEmpty();
-            ((manyAllocated - fewAllocated) / ((Many - Few) * Links)).Should().BeLessThan(16 * 1024, "what one more hidden holder costs is the value it hid followed again, not the stream's whole walk");
+            using var source = new StrictCountingSource(HoldersHiddenBehindTheLength(levels, Links, steps));
+            using var document = new PdfReader().Open(source, ownsSource: false);
+            var opened = source.BytesRead;
+
+            ObjectStreamDependencies.Run(document).CircularStreams.Should().BeEmpty();
+
+            return source.BytesRead - opened;
         }
     }
 
