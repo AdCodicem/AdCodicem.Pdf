@@ -7,6 +7,31 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-16 — M06's documentation pages ([#989])
+
+- **Found** (#989, before the review #892). The milestone's list named a tutorial and an explanation the site did not
+  have, and a guide under another name than the one it has; the introduction still called assembly and the tool ahead.
+- **Done.** `tutorials/first-case-file.md`: two received documents made one case file, a bookmark for each, every page
+  keeping its label, checked by opening what was written. Its program is `samples/FirstCaseFile`; its two inputs,
+  `contract.pdf` (labels `i`, `1` to `3`, three bookmarks) and `annex.pdf` (`A-1`, `A-2`), are written by
+  `received.py` with ReportLab 5.0.1, the corpus build's pin, in its invariant mode, so that a rebuild gives the same
+  bytes. The library has no outline API yet ([#963], M07): the tutorial walks `/First` and `/Next` of the document it
+  wrote, and says so. `dotnet run` runs in the sample's folder (`RunWorkingDirectory`), and the case file it writes there
+  is ignored by git.
+- **Tests.** `FirstStepsTutorialTests` became `TutorialTests`, which both tutorials' classes derive from: a tutorial's
+  name, its sample's and the files its reader saves, copied into a folder of the test's own where the sample runs. A
+  block changed in the tutorial alone, or an output, fails both facts.
+- **Explained.** `concepts/merge-fidelity.md`: carried or reported, never silent; what travels with a page; the
+  catalog's policies by kind — rebuilt, merged by name and renamed, unioned, the base's, left out —; forms; conformance
+  claims; signed and certified parts; the structure; what M07, M09, M11, M16, M23 and M26 add.
+- **Aligned.** The milestone's list names `guides/assemble-documents.md`; the introduction and `architecture.md`
+  (section 3.3, copying between documents, and the tool) say what M06 built. `releasing.md` and `corpus.md` already
+  did. The feature tables, generated from `docs/features/`, stay as they were: `FeatureTablesTests` lets an M06 feature
+  be available only once `roadmap.md` marks M06 begun, and it still marks it to do.
+- **Note.** Preview 1110, the latest on nuget.org, predates `PdfAssemblyPartOptions.Title` ([#965]): the tutorial
+  compiles against the package from the next weekly preview on.
+- **Left.** No new debt.
+
 ## 2026-12-16 — M06 slice 11 closed ([#890], [#985])
 
 - **Found** (#985, the review of #934's change). The inspection `PdfAssembler.Analyze` runs on each part took the
@@ -5651,4 +5676,6 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#967]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/967
 [#984]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/984
 [#985]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/985
+[#989]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/989
+[#965]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/965
 [#969]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/969

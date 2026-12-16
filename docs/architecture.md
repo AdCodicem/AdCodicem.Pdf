@@ -45,6 +45,14 @@ The rule: **the core depends on nothing**, but the 95 KB of runtime contracts it
 memory profile and its reuse on a server as much as in a serverless function. Any temptation to let Skia,
 AngleSharp or a native dependency into it is a sign the split is wrong.
 
+The command-line tool, `AdCodicem.Pdf.Tool`, sits above the core: a .NET tool installing
+`adpdf`, and a Native AOT binary per platform that `ci.yml` builds with trimming and AOT warnings as errors. Each verb is
+an `IToolCommand` over the core's services — `info`, `validate`, `repair`, `pages`, `merge` and `attachments` —, read by
+an argument parser of its own, which kept the binary 0.7 MB smaller than System.CommandLine (M06). Every verb writes text
+or, with `--json`, a document under a schema published with the site (`docs/website/static/schemas`), and ends with a
+code of one table shared by every verb (`ToolExitCode`). It opens no socket, sends no telemetry, and writes no clock
+reading into its outputs.
+
 ## 3. The core, `AdCodicem.Pdf`
 
 The core is two assemblies, one namespace tree (ADR 64): `AdCodicem.Pdf.Abstractions` holds what a caller names — the
@@ -212,7 +220,38 @@ The writer only ever moves forward: it alone knows byte offsets. As built in M03
 - Output is deterministic: the write order follows the graph, never the reader's cache, and the `/ID` is a hash of what is
   written unless the caller supplies it.
 
-### 3.3 Fonts
+### 3.3 Copying between documents
+
+Extraction, page insertion from another document and assembly (M06) are one mechanism in `Documents/`, and the writer
+of section 3.2 is its only output:
+
+- **`PdfAssembler`** plans and writes a document made of parts ([ADR 63](adr/0063-an-assembly-is-a-plan-of-parts-behind-a-service.md)):
+  `Analyze` reads each part once, one open at a time, for what the plan needs — its page count, its catalog's keys, its
+  signatures, the version it needs — and returns an immutable plan bound to the bytes it read; `Write` opens each part
+  again, in plan order, and hands it to `PageAssemblyWriter`. Memory follows the heaviest page's closure, plus a number
+  per object copied and a key per object shared, never the parts' sizes.
+- **`PageAssemblyWriter`** reserves every number the catalog and the page tree need before a page is copied — the
+  catalog, then a fresh `BalancedPageTree` of at most 32 kids a node, then the pages in order —: that reservation is the
+  **page map**, source page to target page, so that a reference to a later page needs no second pass, and a reference to
+  a page not copied resolves to nothing, for its owner to drop and report.
+- **`PdfObjectCopier`** copies a page's closure into the writer's number space, one remap table per source, from a
+  queue, each object once, never recursing. It never follows `/Parent`, the outline's links or a reference to a page or
+  a page-tree node: each owner of such a link — the outline, the destinations, the form, the structure — rewrites it
+  through the page map. Streams travel encoded, through the save's copy, never decoded.
+- **Deduplication** is exact: `StructuralKeys` gives a shareable object a SHA-256 of its canonical form, each reference
+  replaced by its target's key, a stream keyed on its encoded data and a color profile on its decoded bytes; the copiers
+  of all the parts share one index, and the first occurrence keeps its number. What is reached from resources and
+  appearance streams may be shared; pages, content streams, annotations, layers and anything keyed into a structure
+  tree never are.
+- **`CatalogAssembly`** builds the output's catalog from `CatalogMerge`s, one per family of keys — structure first,
+  then extensions, page labels, the form, layers, output intents, viewer preferences, document actions, articles,
+  permissions, requirements, attachments, metadata and its conformance claims, destinations, the other name trees,
+  signature material, the base URI —, each reading every part before a page is copied and writing last, under numbers
+  it reserved. A key no merge owns is the base's and is reported for every other part: no key leaves a part unreported.
+  The user documentation explains the policies (Merge fidelity, `docs/website/docs/concepts/merge-fidelity.md`); each
+  merge's own documentation holds its rule.
+
+### 3.4 Fonts
 
 A PDF embeds glyphs, not characters. The chain is therefore: text → shaping (HarfBuzz, in `.Html`) → glyph
 identifiers → Identity-H encoding → an embedded subset. The core does no shaping: it receives resolved

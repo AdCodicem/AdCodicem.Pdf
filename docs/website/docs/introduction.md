@@ -22,9 +22,13 @@ and whenever `main` has moved past the latest release, the **Preview** button sh
 The reader, the validator, saving — a full rewrite or an incremental update, in PDF 1.7 or 2.0 — and a document's
 revision history — listing its revisions, opening and copying one, comparing two — and its signatures — which bytes each
 covers, what it allows after it and what later revisions changed, without any cryptography — and repair — a damaged
-document written sound, with what was changed and what was lost — are built and tested, and the command-line tool,
-[`adpdf`](reference/tool/index.md), describes, validates and repairs a file from a shell; assembly and the HTML engine are ahead, and any minor version may still change the API. The [roadmap](/project/roadmap) says what exists and
-what does not, and [status](/project/status) says where the work actually stands today.
+document written sound, with what was changed and what was lost — and a document's pages — turned, removed, moved and
+extracted — and assembly — several documents made one, with their bookmarks, labels, forms, layers, attachments and
+structure, and a report of whatever could not be carried — are built and tested, and the command-line tool,
+[`adpdf`](reference/tool/index.md), describes, validates, repairs and merges files, and edits their pages and
+attachments, from a shell; the HTML engine is ahead, and any minor version may still change the API. The
+[roadmap](/project/roadmap) says what exists and what does not, and [status](/project/status) says where the work
+actually stands today.
 
 **A preview carries no guarantee at all.** Its API, its behavior and any of its features may change or
 disappear in the next preview, without notice and without a deprecation period; compatibility promises hold
@@ -58,8 +62,9 @@ It follows [Diátaxis](https://diataxis.fr/): each page is written for one need,
 | [Reference](/docs/reference) | Look up a code, a rule, a limit or a type while you work | [Diagnostics](reference/diagnostics.md), [Validation rules](reference/validation-rules.md), the API reference |
 | [Explanation](/docs/concepts) | Understand why the library works the way it does | [Lazy reading](concepts/lazy-reading.md) |
 
-New to the library? The [tutorial](tutorials/first-steps.md) opens, repairs and validates a document in about fifteen
-minutes, with nothing to download but the package.
+New to the library? The [first tutorial](tutorials/first-steps.md) opens, repairs and validates a document in about
+fifteen minutes, with nothing to download but the package; the [second](tutorials/first-case-file.md) makes one case
+file of two documents you received, a bookmark leading to each and every page keeping its label.
 
 ## Why another PDF library
 
@@ -93,14 +98,15 @@ Writing it back works the same way: a full rewrite of that document holds 181 KB
 
 ## Packages
 
-One package exists today; the others are planned, and the milestone that brings each one is on the
+Three packages exist today, as previews; the others are planned, and the milestone that brings each one is on the
 [roadmap](/project/roadmap). Validation is part of the core package, not a satellite of its own; the
 satellite brings the PDF/A and PDF/UA profiles.
 
 | Package | Contents | Available |
 |---|---|---|
-| `AdCodicem.Pdf` | Object model, lazy reader, validation, streaming writer, revisions, pages, fonts, logical structure, security, extraction, redaction | Published — the object model, the reader, the structural validation profile and saving so far; revisions, signatures and repair with the next preview |
-| `AdCodicem.Pdf.Tool` | The command-line tool | Planned, M06 |
+| `AdCodicem.Pdf.Abstractions` | The core's contracts: the service interfaces, the object model, the options, the reports and the diagnostics | Published, with `AdCodicem.Pdf` |
+| `AdCodicem.Pdf` | Object model, lazy reader, validation, streaming writer, revisions, pages, assembly, fonts, logical structure, security, extraction, redaction | Published — each preview carries what `main` held the week it was made: the reader, validation, saving, revisions and signatures, repair, pages and assembly so far |
+| `AdCodicem.Pdf.Tool` | The command-line tool, `adpdf` | Published since M06; Native AOT binaries are built by CI, not yet attached to a release |
 | `AdCodicem.Pdf.Fonts` | The OFL font set — Liberation Sans, Serif and Mono — as WOFF2 | Planned, M08 |
 | `AdCodicem.Pdf.Barcodes` | Vector barcodes and payment codes | Planned, M10 |
 | `AdCodicem.Pdf.Html` | HTML parsing, CSS engine, layout, painting to PDF | Planned, M12 |

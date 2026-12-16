@@ -467,3 +467,6 @@ desktop.ini
 
 # BenchmarkDotNet 0.16 builds each run's generated project here.
 .bdn/
+
+# What the sample of the tutorial "Assemble your first case file" writes beside its inputs.
+samples/FirstCaseFile/case-file.pdf

@@ -212,6 +212,16 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     the AOT binary for `linux-x64`, `win-x64` and `osx-arm64` and holds the Linux one to the .NET tool over the corpus.
     `info` gives the pages, their labels, page mode and layout and the files carried; the outline, form fields,
     conformance claims and `merge --plan` wait for public APIs ([#963]).
+  - **Documentation** ([#989]): the pages the milestone names are written, each in its Diátaxis section. The tutorial
+    *Assemble your first case file* (`tutorials/first-case-file.md`) makes one case file of two received documents — a
+    contract labeled `i` to `3` with three bookmarks, an annex labeled `A-1` and `A-2`, written by ReportLab in
+    `samples/FirstCaseFile` —, a bookmark for each and every label kept; `FirstCaseFileTutorialTests` holds it to its
+    sample, as `FirstStepsTutorialTests` holds the first, both through `TutorialTests`. The explanation *Merge fidelity*
+    (`concepts/merge-fidelity.md`) says what an assembly carries, the catalog's policies by kind, forms, conformance
+    claims, signed and certified parts, the structure, and what M07, M09 and later milestones add. The milestone's list
+    names the guide as it exists (`guides/assemble-documents.md`); the introduction and `architecture.md` (the copier,
+    the page map, deduplication, the catalog's merges, the tool) say what M06 built. The feature tables wait for
+    `roadmap.md`, which still marks M06 to do: `FeatureTablesTests` refuses an M06 feature available before it.
 - **Nightly fuzzing** (2026-12-12): night 90 found a crash of the change classification on a form whose `/Fields` names a
   field under a generation it does not carry, fixed in `ChangeClassifier.CompareField` ([#906]). Nights 88 to 90 took 43
   to 47 minutes where earlier nights took 7 to 26, and night 89 was canceled at the job's 60-minute bound: the Flate
@@ -651,9 +661,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   whose named values carry the documentation, their constant catalogs now internal for switch labels and test
   attributes: #904 is done ([#904](https://github.com/AdCodicem/AdCodicem.Pdf/issues/904)).
 - **User documentation**: organized along Diátaxis since 2026-09-30 ([ADR 47](adr/0047-the-user-documentation-follows-diataxis.md),
-  [#148]), on `main`: a tutorial held to its sample by a test, four how-to guides, four reference
+  [#148]), on `main`: two tutorials, each held to its sample by a test, fourteen how-to guides, nine reference
   pages — the validation rules among them, moved from the project documents — with the API reference under them, and
-  four explanations. Outside any milestone.
+  twelve explanations.
 - **Platform**: every project targets `net11.0`, C# 15, compiled by the SDK band `global.json` pins, 11.0.1xx, which
   every workflow's `setup-dotnet` reads ([ADR 56](adr/0056-net110-only-c-15.md), superseding ADR 10, on 2026-11-30);
   the .NET 11 compatibility island is removed (ADR 48, amended). Async methods compile for runtime async
@@ -2430,6 +2440,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#926]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/926
 [#984]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/984
 [#985]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/985
+[#989]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/989
 [#966]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/966
 [#969]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/969
 [#981]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/981

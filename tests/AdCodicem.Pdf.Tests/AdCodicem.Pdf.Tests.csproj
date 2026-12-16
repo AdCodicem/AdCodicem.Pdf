@@ -29,8 +29,9 @@
     <ProjectReference Include="../../tools/AdCodicem.Pdf.Arlington/AdCodicem.Pdf.Arlington.csproj" Aliases="ArlingtonTool" />
     <!-- The inlining check, whose reading of the runtime's tiers and decisions its tests hold. -->
     <ProjectReference Include="../AdCodicem.Pdf.InliningCheck/AdCodicem.Pdf.InliningCheck.csproj" />
-    <!-- The tutorial's program, which a test runs to hold its output to what the tutorial shows. -->
+    <!-- The tutorials' programs, which a test runs to hold their output to what each tutorial shows. -->
     <ProjectReference Include="../../samples/FirstSteps/FirstSteps.csproj" />
+    <ProjectReference Include="../../samples/FirstCaseFile/FirstCaseFile.csproj" />
     <!-- The command-line tool, whose verbs the tests run in-process. -->
     <ProjectReference Include="../../src/AdCodicem.Pdf.Tool/AdCodicem.Pdf.Tool.csproj" />
   </ItemGroup>
