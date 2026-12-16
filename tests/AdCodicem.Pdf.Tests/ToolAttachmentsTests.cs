@@ -552,7 +552,7 @@ public class ToolAttachmentsTests
         var refused = ToolRun.Of("attachments", input, "add", xml, "-o", output);
 
         refused.ExitCode.Should().Be(ToolExitCode.Refused, refused.Error);
-        refused.Error.Should().StartWith("adpdf: refused: The document claims PDF/A-3b, which asks an embedded file for its media type");
+        refused.Error.Should().StartWith("adpdf: refused: The document claims PDF/A-3, which asks an embedded file for its media type");
         File.Exists(output).Should().BeFalse();
 
         var run = ToolRun.Of("attachments", input, "add", xml, "-o", output, "--mime", "text/xml", "--relationship", "Data");

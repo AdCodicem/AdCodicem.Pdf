@@ -55,16 +55,23 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
     private readonly List<PdfObject> _letGo = [];
 
     /// <summary>
+    /// The objects of the file the edit under way took out whose values the session changed — an annotation off its page, the
+    /// array of associated files it holds —, whose additions it withdraws too (<see cref="OrphanedAdditions"/>).
+    /// </summary>
+    private readonly List<PdfObjectId> _released = [];
+
+    /// <summary>
     /// The nodes of the <c>/EmbeddedFiles</c> tree the collection wrote last, each with the value it was added with, the root
     /// last: the collection's own, which its next edit of the tree withdraws with no walk (<see cref="WithdrawTree"/>).
     /// </summary>
     private (PdfObjectId Id, PdfObject Node)[] _treeNodes = [];
 
     /// <summary>
-    /// The metadata stream whose claims were read last, and what it claims: read again only once the catalog names another,
-    /// so that many files added to a document decode its packet once.
+    /// The metadata stream whose claims were read last — its object and the change the session recorded for it, or the stream
+    /// written directly —, and what it claims: read again only once the catalog names another, or the session changed it, so
+    /// that many files added to a document decode its packet once.
     /// </summary>
-    private (PdfStream Stream, ConformanceClaims Claims)? _claimed;
+    private ((PdfObjectId? Id, PdfObject? Value) Key, ConformanceClaims Claims)? _claimed;
 
     private List<PdfAttachment>? _listed;
     private Dictionary<PdfAttachment, Place>? _places;
@@ -277,6 +284,13 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
                 var at = Pair(pairs, listed);
                 _letGo.Add(pairs[at].Value);
                 pairs.RemoveAt(at);
+
+                if (pairs.Count == 0 && PdfAClaimed() is { PdfAPart: 4, PdfAConformance: "F" } claims)
+                {
+                    throw new PdfConformanceException(
+                        $"The document claims {claims.PdfA}, which asks its name dictionary for embedded files (ISO 19005-4, 6.9): removing the last one would leave the document's metadata claiming a conformance it no longer has.");
+                }
+
                 WriteTree(CatalogId(), pairs);
             }
 
@@ -292,8 +306,14 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
                     _letGo.Add(array[place.Annotation]);
                     array.RemoveAt(place.Annotation);
                 });
+
+                if (listed.Annotation is { } annotation)
+                {
+                    Release(annotation);
+                }
             }
 
+            ThrowIfAssociationLeft(listed);
             Withdraw();
             return listed;
         });
@@ -402,6 +422,7 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
         finally
         {
             _letGo.Clear();
+            _released.Clear();
         }
     }
 
@@ -409,7 +430,91 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
     /// Withdraws the objects added in the session that what the edit let go reaches and nothing else does, so that an
     /// incremental update writes none of them (#958).
     /// </summary>
-    private void Withdraw() => OrphanedAdditions.Withdraw(_document, _letGo);
+    private void Withdraw() => OrphanedAdditions.Withdraw(_document, _letGo, _released, Still);
+
+    /// <summary>
+    /// Names released the annotation <paramref name="annotation"/>, which the edit took off its page, where the session changed
+    /// it, and so the array of associated files it holds as an object of its own: what the session gave them goes with them,
+    /// unless the document still lists it (<see cref="OrphanedAdditions"/>).
+    /// </summary>
+    private void Release(PdfObjectId annotation)
+    {
+        var changes = _document.Changes!;
+
+        if (Changed(changes, annotation))
+        {
+            _released.Add(annotation);
+        }
+
+        if (_document.GetObject(annotation) is PdfDictionary held && held.GetRaw(AF) is PdfReference files && files.Target() is var target && Changed(changes, target))
+        {
+            _released.Add(target);
+        }
+
+        static bool Changed(PdfChangeSet changes, PdfObjectId id) =>
+            changes.TryGet(id.Number, out var change) && change.Kind == PdfChangeKind.Changed && change.Id == id;
+    }
+
+    /// <summary>
+    /// Gives what holds the attachments the document lists after the edit, which stays whatever object of the file it
+    /// released: each file specification — a reference to one of its own, one written directly —, each annotation of its own
+    /// that holds one, and each <c>/AF</c> that lists one, as its holder names it.
+    /// </summary>
+    private List<PdfObject> Still()
+    {
+        var still = new List<PdfObject>();
+
+        foreach (var attachment in List())
+        {
+            still.Add(attachment.Id is { } id ? new PdfReference(id) : attachment.FileSpecification);
+
+            if (attachment.Annotation is { } annotation)
+            {
+                still.Add(new PdfReference(annotation));
+            }
+
+            if (attachment.IsAssociated && _document.GetObject(attachment.Holder) is PdfDictionary holder && holder.GetRaw(AF) is { } files)
+            {
+                still.Add(files);
+            }
+        }
+
+        return still;
+    }
+
+    /// <summary>
+    /// Refuses the removal of <paramref name="removed"/>, an association, where the document claims PDF/A-3 and the name tree
+    /// keeps its file, which no other association lists then: PDF/A-3 asks every embedded file to be associated (ISO 19005-3,
+    /// 6.8).
+    /// </summary>
+    private void ThrowIfAssociationLeft(PdfAttachment removed)
+    {
+        if (!removed.IsAssociated || removed.Id is not { } id || PdfAClaimed() is not { PdfAPart: 3 } claims)
+        {
+            return;
+        }
+
+        var kept = false;
+
+        foreach (var attachment in List())
+        {
+            if (attachment.Id == id)
+            {
+                if (attachment.IsAssociated)
+                {
+                    return;
+                }
+
+                kept |= attachment.TreeKey is not null;
+            }
+        }
+
+        if (kept)
+        {
+            throw new PdfConformanceException(
+                $"The document claims {claims.PdfA}, which asks every embedded file to be associated through /AF (ISO 19005-3, 6.8): the name tree keeps this file, which no other association lists. Remove its key too, or associate it elsewhere first.");
+        }
+    }
 
     /// <summary>
     /// Gives the attachment the listing made after an edit holds for file specification <paramref name="id"/>: at
@@ -481,7 +586,7 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
             3 or 4 when spec.MimeType is null =>
                 "asks an embedded file for its media type (ISO 19005-3, 6.8; ISO 19005-4, 6.9): set PdfAttachmentSpec.MimeType, application/octet-stream where it is not known",
             3 or 4 when relationship is null =>
-                "asks an embedded file for its relationship (ISO 19005-3, 6.8; ISO 19005-4, 6.9): set PdfAttachmentSpec.Relationship, which lists a file attached to the document in the catalog's /AF",
+                "asks an embedded file for its relationship (ISO 19005-3, 6.8; ISO 19005-4, 6.9): set PdfAttachmentSpec.Relationship",
             3 when !associated =>
                 "asks an embedded file to be associated with the document or a part of it through /AF (ISO 19005-3, 6.8), which this attachment is not: remove it, and add the file with a relationship",
             4 when claims.PdfAConformance is not ("E" or "F") && !spec.IsPdfA =>
@@ -501,23 +606,37 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
     /// </summary>
     private ConformanceClaims PdfAClaimed()
     {
-        if (Catalog().Get(PdfName.Metadata) is not PdfStream stream)
+        var catalog = Catalog();
+
+        if (catalog.Get(PdfName.Metadata) is not PdfStream stream)
         {
             return ConformanceClaims.None;
         }
 
-        if (_claimed is { } claimed && ReferenceEquals(claimed.Stream, stream))
+        // The stream is known by its object and the change the session recorded for it, which the reader's cache, giving
+        // another instance once it dropped one, leaves alike; one written directly, by itself.
+        var key = catalog.GetRaw(PdfName.Metadata) is PdfReference reference && reference.Target() is var id
+            ? (id, _document.Changes is { } changes && changes.TryGet(id.Number, out var change) ? change.Value : null)
+            : ((PdfObjectId?)null, (PdfObject?)stream);
+
+        if (_claimed is { } claimed && claimed.Key.Id == key.Item1 && ReferenceEquals(claimed.Key.Value, key.Item2))
         {
             return claimed.Claims;
         }
 
-        var bytes = ConformanceClaims.Decode(stream, out var whole);
+        var bytes = ConformanceClaims.Decode(stream, out var whole, _document.Diagnostics);
 
-        // The packet is parsed only where the scan finds a claim: most documents make none, and pay the scan alone.
-        var claims = PdfAClaim.Part(bytes.Span) is not (> 0 and var part) ? ConformanceClaims.None
-            : whole && XmpPacketReader.Read(bytes.Span, out _) is { } packet && ConformanceClaims.Of(packet) is { PdfAPart: > 0 } read ? read
-            : new ConformanceClaims(part, null, 0);
-        _claimed = (stream, claims);
+        // The packet is parsed only where the scan finds a claim of PDF/A-4, whose level the rules read: most documents make
+        // none, and pay the scan alone; another part's rules read no level. Only the levels PDF/A-4 defines are kept, so that
+        // no other text of the file reaches a message.
+        var claims = PdfAClaim.Part(bytes.Span) switch
+        {
+            not > 0 => ConformanceClaims.None,
+            4 when whole && XmpPacketReader.Read(bytes.Span, out _) is { } packet && ConformanceClaims.Of(packet) is { PdfAPart: 4 } read =>
+                new ConformanceClaims(4, read.PdfAConformance is "E" or "F" ? read.PdfAConformance : null, 0),
+            var part => new ConformanceClaims(part, null, 0),
+        };
+        _claimed = (key, claims);
         return claims;
     }
 

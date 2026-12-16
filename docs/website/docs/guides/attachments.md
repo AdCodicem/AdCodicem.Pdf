@@ -127,8 +127,10 @@ document.Attachments.Add(new PdfAttachmentSpec("annex.pdf", () => File.OpenRead(
 });
 ```
 
-PDF/A-1 admits no file at all. `IPdfAttachmentCollection`'s
-[reference](../reference/api/AdCodicem.Pdf.Documents.IPdfAttachmentCollection.md) gives each rule.
+PDF/A-1 admits no file at all. A removal that would break the claim is refused alike: the last file of a PDF/A-4f
+document, or the association of a file a PDF/A-3 document's name tree keeps, which no other association lists.
+`IPdfAttachmentCollection`'s [reference](../reference/api/AdCodicem.Pdf.Documents.IPdfAttachmentCollection.md) gives
+each rule.
 
 ## Attach a file to a page or an annotation
 

@@ -19,6 +19,15 @@ namespace AdCodicem.Pdf.Documents;
 /// reads the content it held.
 /// </para>
 /// <para>
+/// An object of the file the edit took out — an annotation off its page — keeps its number. Where the session changed it, or
+/// the array of associated files it holds, the caller names it released: what its value reaches is let go too, and it keeps
+/// nothing unless another value reaches it; where none does and the walk withdrew an object, its change is taken back
+/// (<see cref="PdfDocument.ForgetChange"/>), so that an update writes nothing of it and it reads as the file holds it. An
+/// object of the file the change set does not hold, which nothing here reads, may still refer to it — a structure element's
+/// object reference, a pop-up's parent —, and finds it so: what is kept whatever else is what the caller says stays, the
+/// attachments the document still lists.
+/// </para>
+/// <para>
 /// Nothing is read from the file: every value walked is held in memory, the caller's or the library's. Each value's direct
 /// containers are walked once, with an explicit stack (<see cref="ContainerWalk"/>), so that a value a caller made hold
 /// itself ends; references are followed only to the objects the change set records as added, each taken once. The walk of
@@ -29,15 +38,22 @@ internal static class OrphanedAdditions
 {
     /// <summary>
     /// Removes from <paramref name="document"/>'s change set each object added there that a value of
-    /// <paramref name="letGo"/> reaches and no other value the change set holds does; empties <paramref name="letGo"/>.
+    /// <paramref name="letGo"/> or of <paramref name="released"/> reaches and no other value the change set holds does, nor
+    /// <paramref name="kept"/>; empties <paramref name="letGo"/>.
     /// </summary>
     /// <param name="document">The document edited.</param>
     /// <param name="letGo">The values the edit took out of the document: references, or containers holding them.</param>
-    public static void Withdraw(PdfDocument document, List<PdfObject> letGo)
+    /// <param name="released">
+    /// The objects of the file the edit took out whose values the session changed: what they reach is let go, and they keep
+    /// nothing unless another value reaches them. Emptied.
+    /// </param>
+    /// <param name="kept">Values that stay whatever else, walked only where <paramref name="released"/> names an object.</param>
+    public static void Withdraw(PdfDocument document, List<PdfObject> letGo, List<PdfObjectId> released, Func<List<PdfObject>> kept)
     {
-        if (letGo.Count == 0 || document.Changes is not { } changes)
+        if ((letGo.Count == 0 && released.Count == 0) || document.Changes is not { } changes)
         {
             letGo.Clear();
+            released.Clear();
             return;
         }
 
@@ -45,10 +61,17 @@ internal static class OrphanedAdditions
         var found = new List<PdfObjectId>();
         var orphans = new HashSet<PdfObjectId>();
         var pending = new Stack<PdfObjectId>();
+        var freed = new HashSet<PdfObjectId>(released);
+        released.Clear();
 
         foreach (var value in letGo)
         {
             References(walk, value, found);
+        }
+
+        foreach (var id in freed)
+        {
+            References(walk, changes.TryGet(id.Number, out var change) ? change.Value : null, found);
         }
 
         letGo.Clear();
@@ -71,7 +94,7 @@ internal static class OrphanedAdditions
 
         foreach (var change in changes.Recorded)
         {
-            if (change.Kind != PdfChangeKind.Removed && !orphans.Contains(change.Id))
+            if (change.Kind != PdfChangeKind.Removed && !orphans.Contains(change.Id) && !freed.Contains(change.Id))
             {
                 References(walk, change.Value, found);
             }
@@ -82,12 +105,20 @@ internal static class OrphanedAdditions
             found.Add(info.Id);
         }
 
-        Keep(found, orphans, reached, pending);
+        if (freed.Count > 0)
+        {
+            foreach (var value in kept())
+            {
+                References(walk, value, found);
+            }
+        }
+
+        Keep(found, orphans, freed, reached, pending);
 
         while (pending.TryPop(out var id))
         {
             References(walk, changes.TryGet(id.Number, out var change) ? change.Value : null, found);
-            Keep(found, orphans, reached, pending);
+            Keep(found, orphans, freed, reached, pending);
         }
 
         foreach (var id in orphans)
@@ -95,6 +126,14 @@ internal static class OrphanedAdditions
             if (!reached.Contains(id))
             {
                 document.RemoveObject(id);
+            }
+        }
+
+        foreach (var id in freed)
+        {
+            if (!reached.Contains(id))
+            {
+                document.ForgetChange(id);
             }
         }
     }
@@ -165,12 +204,16 @@ internal static class OrphanedAdditions
         found.Clear();
     }
 
-    /// <summary>Marks reached each object of <paramref name="found"/> among <paramref name="orphans"/>, not marked yet; empties it.</summary>
-    private static void Keep(List<PdfObjectId> found, HashSet<PdfObjectId> orphans, HashSet<PdfObjectId> reached, Stack<PdfObjectId> pending)
+    /// <summary>
+    /// Marks reached each object of <paramref name="found"/> among <paramref name="orphans"/> or <paramref name="freed"/>, not
+    /// marked yet; empties it.
+    /// </summary>
+    private static void Keep(
+        List<PdfObjectId> found, HashSet<PdfObjectId> orphans, HashSet<PdfObjectId> freed, HashSet<PdfObjectId> reached, Stack<PdfObjectId> pending)
     {
         foreach (var id in found)
         {
-            if (orphans.Contains(id) && reached.Add(id))
+            if ((orphans.Contains(id) || freed.Contains(id)) && reached.Add(id))
             {
                 pending.Push(id);
             }

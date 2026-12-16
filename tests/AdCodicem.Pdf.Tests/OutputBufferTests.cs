@@ -263,7 +263,7 @@ public sealed class OutputBufferTests
         output.Position.Should().Be(data.Length);
         output.HeldLength.Should().Be(data.Length);
         output.Pending.Should().BeLessThanOrEqualTo(PdfOutputBuffer.Capacity, "memory holds no more than the limit");
-        Directory.GetFiles(directory.Path).Should().ContainSingle("the rest is in the spool");
+        HoldsTheSpool(directory.Path);
         output.GetHash(16).Should().Equal(plain.GetHash(16), "what is hashed does not depend on where it is held");
 
         // A read across the spool and the buffer, and past the end.
@@ -314,7 +314,7 @@ public sealed class OutputBufferTests
             output.Write(data.AsSpan(3 * PdfOutputBuffer.Capacity));
 
             output.Position.Should().Be(data.Length);
-            Directory.GetFiles(directory.Path).Should().ContainSingle();
+            HoldsTheSpool(directory.Path);
             var read = new byte[data.Length];
             output.ReadHeld(0, read).Should().Be(data.Length);
             read.Should().Equal(data);
@@ -336,6 +336,31 @@ public sealed class OutputBufferTests
         stream.Length.Should().Be(0);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_stream_that_throws_as_it_is_given_the_spool_faults_the_output(bool async)
+    {
+        using var directory = new TempDirectory();
+        var stream = new ThrowingStream();
+        using var output = new PdfOutputBuffer(stream, hash: false, held: true, spillDirectory: directory.Path, spillPast: 0);
+        output.Write(new byte[PdfOutputBuffer.Capacity]);
+        output.Write([1]);
+
+        if (async)
+        {
+            await FluentActions.Awaiting(async () => await output.FlushAsync(TestContext.Current.CancellationToken)).Should().ThrowAsync<IOException>();
+        }
+        else
+        {
+            FluentActions.Invoking(output.Flush).Should().Throw<IOException>();
+        }
+
+        output.Faulted.Should().BeTrue("what the stream holds is unknown");
+        stream.Attempts.Should().Be(1, "the spool goes first, and the output gives nothing more once the stream threw");
+        FluentActions.Invoking(output.Flush).Should().Throw<InvalidOperationException>().WithMessage("The stream threw at an earlier write*");
+    }
+
     [Fact]
     public void A_held_output_with_no_spill_directory_holds_every_byte_in_memory()
     {
@@ -345,6 +370,40 @@ public sealed class OutputBufferTests
         output.Write(data);
 
         output.Pending.Should().Be(data.Length);
+    }
+
+    /// <summary>
+    /// Asserts that an output spilled holds its spool where no other process opens it: shared with none on Windows, where it
+    /// is listed; elsewhere unlinked once open, and, on Linux, where its handle shows it, readable by its owner alone.
+    /// </summary>
+    private static void HoldsTheSpool(string directory)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Directory.GetFiles(directory).Should().ContainSingle("the rest is in the spool");
+            return;
+        }
+
+        Directory.GetFiles(directory).Should().BeEmpty("the spool is unlinked as soon as it is open");
+
+        if (OperatingSystem.IsLinux())
+        {
+            var spool = Directory.GetFiles("/proc/self/fd").Single(handle => Target(handle)?.StartsWith(directory, StringComparison.Ordinal) == true);
+            File.GetUnixFileMode(spool).Should().Be(UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+
+        static string? Target(string handle)
+        {
+            try
+            {
+                return new FileInfo(handle).LinkTarget;
+            }
+            catch (IOException)
+            {
+                // The handle the listing itself used, closed since.
+                return null;
+            }
+        }
     }
 
     /// <summary>A stream that throws at every write, and counts them.</summary>

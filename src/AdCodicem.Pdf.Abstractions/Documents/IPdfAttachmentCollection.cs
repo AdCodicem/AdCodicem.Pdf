@@ -26,8 +26,9 @@ namespace AdCodicem.Pdf.Documents;
 /// and to be associated with the document or a part of it through an <c>/AF</c> array, which a file the name tree alone holds,
 /// or a <c>FileAttachment</c> annotation alone, is not. PDF/A-4 asks the same media type and relationship, and, but at its
 /// levels e and f, a file that is itself PDF/A-1, PDF/A-2 or PDF/A-4. The claim is read from the metadata packet; where the
-/// packet does not decode whole or parse, its part alone is known, and PDF/A-4 is held to its base level. Only the file an
-/// edit writes is judged: one the document held already is not, nor is a removal.
+/// packet does not decode whole or parse, its part alone is known, and PDF/A-4 is held to its base level, as under a level it
+/// does not define. Only the file an edit writes is judged, one the document held already is not; a removal is refused only
+/// where it breaks the claim itself, as <see cref="Remove"/> says.
 /// </para>
 /// </remarks>
 public interface IPdfAttachmentCollection : IReadOnlyCollection<PdfAttachment>
@@ -154,11 +155,23 @@ public interface IPdfAttachmentCollection : IReadOnlyCollection<PdfAttachment>
     /// file from a page's or an annotation's <c>/AF</c>, or its <c>FileAttachment</c> annotation from its page.
     /// </summary>
     /// <remarks>
-    /// The objects an <c>Add</c> of the same session made for the file — its specification, its embedded file and its
-    /// parameters, its annotation, the name tree it wrote — are taken out of the document with it, unless another object the
-    /// document holds still refers to them: an incremental update, which writes every object the session added, then writes
-    /// none of the file's bytes, as a full rewrite does, and no later save reads its content. <see cref="Replace"/> takes the
-    /// file it replaces out alike, and each edit of the name tree the tree it writes anew.
+    /// <para>
+    /// The objects an <c>Add</c> or a <see cref="Replace"/> of the same session made for the file — its specification, its
+    /// embedded file and its parameters, its annotation — are taken out of the document with it, unless an object the session
+    /// added or changed still refers to them, or the document still lists the file: an incremental update, which writes every
+    /// object the session added, then writes none of the file's bytes, as a full rewrite does, and no later save reads its
+    /// content. <see cref="Replace"/> takes the file it replaces out alike. An annotation of the file the session changed
+    /// stays the file's object, put back as the file holds it, what the session gave it taken out: an object of the file
+    /// that still refers to the annotation — a structure element's object reference, a pop-up's parent — finds it so. The nodes of
+    /// the name tree the collection writes are its own: each edit of the tree writes it anew and takes out the nodes it wrote
+    /// before, which a reference another object was given to one of them then reads as null.
+    /// </para>
+    /// <para>
+    /// A removal that would break the document's PDF/A claim is refused before anything changes: that of the last file of the
+    /// name tree of a document that claims PDF/A-4f, which asks for embedded files — where the packet gives no level, it is
+    /// not held to f —, and that of the association of a file the name tree keeps, which no other association lists, in a
+    /// document that claims PDF/A-3, which asks every embedded file to be associated.
+    /// </para>
     /// </remarks>
     /// <param name="attachment">
     /// The attachment, as this collection listed it: one of a listing made before an edit is found again by its level, its
@@ -170,6 +183,9 @@ public interface IPdfAttachmentCollection : IReadOnlyCollection<PdfAttachment>
     /// <paramref name="attachment"/> was listed by another document, or the document no longer lists it.
     /// </exception>
     /// <exception cref="InvalidOperationException">The document is read-only.</exception>
+    /// <exception cref="Diagnostics.PdfConformanceException">
+    /// The document claims PDF/A, and the removal breaks the claim, as the remarks say: nothing changed.
+    /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     void Remove(PdfAttachment attachment);
 }

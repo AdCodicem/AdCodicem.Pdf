@@ -488,6 +488,18 @@ public sealed partial class PdfDocument : IPdfDocument
     }
 
     /// <summary>
+    /// Takes back the change recorded for object <paramref name="id"/>, which then reads as the file holds it: an edit's own,
+    /// for an object of the file it took out of the document and nothing holds any more (<see cref="OrphanedAdditions"/>).
+    /// </summary>
+    internal void ForgetChange(PdfObjectId id)
+    {
+        if (_changes is not null && _changes.Forget(id))
+        {
+            ChangeVersion++;
+        }
+    }
+
+    /// <summary>
     /// Takes what the change set holds, so that <see cref="RestoreChanges"/> can put it back after edits made for the time of
     /// one operation — a repair's remedies, recorded for its save and taken back after it (ADR 62).
     /// </summary>

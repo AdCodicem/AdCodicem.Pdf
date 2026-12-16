@@ -52,7 +52,8 @@ internal sealed class ToolApplication(IReadOnlyList<IToolCommand> commands)
         }
         catch (PdfConformanceException exception)
         {
-            console.Error.WriteLine($"adpdf: refused: {exception.Message}");
+            // The message quotes the file's metadata, whose control characters a terminal must not obey.
+            console.Error.WriteLine($"adpdf: refused: {exception.Message.Printable()}");
             return ToolExitCode.Refused;
         }
         catch (ToolOutputException exception)

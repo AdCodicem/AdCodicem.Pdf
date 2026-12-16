@@ -123,11 +123,12 @@ public sealed record PdfSaveOptions
     /// An incremental update builds its revision whole before a byte reaches the output, so that a failure or a cancellation
     /// leaves it untouched, and so that the revision can be judged against the document's signatures first: a file attached,
     /// whose bytes are read as the save writes them (<see cref="PdfAttachmentSpec.Content"/>), is part of it. Past this limit,
-    /// what the revision holds goes to a temporary file in <see cref="TemporaryDirectory"/>, made under a name of its own and
-    /// deleted once the save ends, whatever its end, then copied to the output once the revision is whole. A save to a path
-    /// makes it beside the target unless <see cref="TemporaryDirectory"/> names a directory; a save to a stream holds the
-    /// revision in memory unless it does. A file that cannot be made or written there fails the save, the output untouched.
-    /// The writer's own buffer, 64 KB, is held whatever the limit, and a piece larger than the limit is held whole.
+    /// what the revision holds goes to a temporary file in <see cref="TemporaryDirectory"/>, as its remarks say, then is copied
+    /// to the output once the revision is whole. A save to a path makes it beside the target unless
+    /// <see cref="TemporaryDirectory"/> names a directory; a save to a stream holds the revision in memory unless it does. A
+    /// file that cannot be made or written there fails the save, the output untouched. What memory holds grows by doubling: a
+    /// limit leaves the first power of two at or past it, 64 KB at least — the writer's own buffer, held whatever the limit —,
+    /// and a piece larger than that is held whole.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
     public long? IncrementalMemoryLimit
@@ -145,14 +146,16 @@ public sealed record PdfSaveOptions
     } = 4 * 1024 * 1024;
 
     /// <summary>
-    /// Gets the directory a save makes its temporary files in, or null — the default — for the target's directory when it saves
-    /// to a path, and none when it saves to a stream: the revision of an incremental update past
-    /// <see cref="IncrementalMemoryLimit"/>.
+    /// Gets the directory an incremental update makes the temporary file in that holds its revision past
+    /// <see cref="IncrementalMemoryLimit"/>, or null — the default — for the target's directory when it saves to a path, and
+    /// none when it saves to a stream. A save to a path writes its own output beside the target whatever this names.
     /// </summary>
     /// <remarks>
     /// The library makes no file but where the caller says: in the directory named here, or beside the target of a save to a
-    /// path, where that save writes its output first anyway. Each file is opened for the save alone, shared with no other
-    /// process, and deleted once closed.
+    /// path, where that save writes its output first anyway. Each file is made under a random name that must not exist yet.
+    /// On Windows it is shared with no other process and deleted by the system once the save closes it, whatever its end;
+    /// elsewhere it is made readable and writable by its owner alone and unlinked as soon as it is open, so that no other
+    /// process opens it by name and a crash leaves nothing behind.
     /// </remarks>
     /// <exception cref="ArgumentException">The value is empty or white space.</exception>
     public string? TemporaryDirectory

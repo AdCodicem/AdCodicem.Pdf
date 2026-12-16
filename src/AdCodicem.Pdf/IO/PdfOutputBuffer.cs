@@ -18,7 +18,8 @@ namespace AdCodicem.Pdf.IO;
 /// so that a region of it can be patched until then (<see cref="Patch"/>) —, then everything at once, through
 /// <see cref="Flush"/> or <see cref="FlushAsync"/>. Given a directory, a held output holds no more than its limit in memory
 /// (#932): past it, what the buffer holds goes to a temporary file there, its spool, and the buffer starts again; the spool
-/// is given to the stream first, read a buffer at a time, and deleted on <see cref="Dispose"/>. The hash, a SHA-256, takes the
+/// is given to the stream first, read a buffer at a time, and closed on <see cref="Dispose"/>. The buffer doubles as it
+/// grows, so that the memory a limit leaves is the first power of two at or past it, 64 KB at least. The hash, a SHA-256, takes the
 /// bytes as they leave the buffer, a whole buffer a call; <see cref="GetHash"/> takes the ones still pending too, without
 /// writing them. The buffer is rented from <see cref="ArrayPool{T}.Shared"/> and returned on <see cref="Dispose"/>; the
 /// stream is the caller's, never closed here.
@@ -38,6 +39,9 @@ internal sealed class PdfOutputBuffer : IBufferWriter<byte>, IDisposable
     private long _flushed;
 
     /// <summary>The temporary file a held output gives what it holds past its limit; null until it does.</summary>
+    private FileStream? _spoolFile;
+
+    /// <summary>The spool's handle, which every read and write of it goes through, at the offset it names.</summary>
     private SafeFileHandle? _spool;
 
     /// <summary>How many bytes the spool holds, which come before those the buffer holds.</summary>
@@ -373,7 +377,8 @@ internal sealed class PdfOutputBuffer : IBufferWriter<byte>, IDisposable
             _buffer = null;
             ArrayPool<byte>.Shared.Return(buffer);
             _hash?.Dispose();
-            _spool?.Dispose();
+            _spoolFile?.Dispose();
+            _spoolFile = null;
             _spool = null;
         }
     }
@@ -400,7 +405,7 @@ internal sealed class PdfOutputBuffer : IBufferWriter<byte>, IDisposable
         {
             throw new Diagnostics.PdfWriteException(string.Create(
                 System.Globalization.CultureInfo.InvariantCulture,
-                $"The output must hold {needed} bytes before it gives them to the stream, more than an array holds ({Array.MaxLength}): an incremental update builds its revision whole, so that a refusal writes nothing. Save the document in full, which writes forward, or in several updates, or give the update a temporary file (PdfSaveOptions.IncrementalMemoryLimit)."));
+                $"The output must hold {needed} bytes before it gives them to the stream, more than an array holds ({Array.MaxLength}): an incremental update builds its revision whole, so that a refusal writes nothing. Save the document in full, which writes forward, or in several updates, or give the update a temporary file (PdfSaveOptions.TemporaryDirectory, under PdfSaveOptions.IncrementalMemoryLimit)."));
         }
     }
 
@@ -458,20 +463,52 @@ internal sealed class PdfOutputBuffer : IBufferWriter<byte>, IDisposable
     }
 
     /// <summary>
-    /// Gives the spool what the buffer holds, hashed first, made in the spill directory under a name of its own the first time,
-    /// deleted once closed.
+    /// Gives the spool what the buffer holds, hashed first, made in the spill directory under a name of its own the first time
+    /// (<see cref="Spool"/>).
     /// </summary>
     /// <exception cref="IOException">The file cannot be made or written: the save fails, the stream given nothing.</exception>
     /// <exception cref="UnauthorizedAccessException">The directory refuses the file.</exception>
     private void Spill(byte[] buffer)
     {
         HashPending(buffer);
-        _spool ??= File.OpenHandle(
-            Path.Combine(_spillDirectory!, $".{Guid.NewGuid():N}.tmp"), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, FileOptions.DeleteOnClose);
+        _spool ??= Spool();
         RandomAccess.Write(_spool, buffer.AsSpan(0, _pending), _spooled);
         _spooled += _pending;
         _pending = 0;
         _hashed = 0;
+    }
+
+    /// <summary>
+    /// Makes the spool, which holds the caller's bytes: on Windows, shared with no one and deleted by the system once its
+    /// handle closes; elsewhere, where a share mode binds no other process and deletion on close is the runtime's, which a
+    /// crash skips, made readable by its owner alone and unlinked at once, the handle holding its bytes until it closes.
+    /// </summary>
+    private SafeFileHandle Spool()
+    {
+        var path = Path.Combine(_spillDirectory!, $".{Guid.NewGuid():N}.tmp");
+        var options = new FileStreamOptions
+        {
+            Mode = FileMode.CreateNew,
+            Access = FileAccess.ReadWrite,
+            Share = FileShare.None,
+            Options = FileOptions.DeleteOnClose,
+            BufferSize = 0,
+        };
+
+        if (!OperatingSystem.IsWindows())
+        {
+            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        }
+
+        _spoolFile = new FileStream(path, options);
+        var handle = _spoolFile.SafeFileHandle;
+
+        if (!OperatingSystem.IsWindows())
+        {
+            File.Delete(path);
+        }
+
+        return handle;
     }
 
     /// <summary>Reads into <paramref name="copy"/> the spool's bytes from <paramref name="offset"/> on, as many as it holds, and returns how many.</summary>
@@ -487,7 +524,8 @@ internal sealed class PdfOutputBuffer : IBufferWriter<byte>, IDisposable
     {
         _flushed += _spooled;
         _spooled = 0;
-        _spool!.Dispose();
+        _spoolFile!.Dispose();
+        _spoolFile = null;
         _spool = null;
     }
 

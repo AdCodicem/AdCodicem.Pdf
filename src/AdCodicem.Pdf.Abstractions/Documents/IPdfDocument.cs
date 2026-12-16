@@ -310,8 +310,8 @@ public interface IPdfDocument : IDisposable
     /// raised, and whose trailer names no catalog object to carry it, or of a file whose rebuilt index places an object
     /// before its header; or an object holds a value no file holds — a reference that resolves through another document, or
     /// data of the caller's whose bytes and length disagree, among those <see cref="PdfWriteException"/> lists —, or starts
-    /// past the ten digits of a classic table's offsets; or an update's revision, held whole in memory until it is written, holds more
-    /// bytes than an array can, <see cref="Array.MaxLength"/> — about 2 GB of stream data the caller set —, which a full
+    /// past the ten digits of a classic table's offsets; or an update's revision, held whole in memory until it is written — with no
+    /// temporary file to hold it past <see cref="PdfSaveOptions.IncrementalMemoryLimit"/> —, holds more bytes than an array can, <see cref="Array.MaxLength"/> — about 2 GB of stream data the caller set —, which a full
     /// rewrite, written forward, does not hold.
     /// </exception>
     /// <exception cref="PdfLimitExceededException">
@@ -321,7 +321,12 @@ public interface IPdfDocument : IDisposable
     /// cannot hold in its place.
     /// </exception>
     /// <exception cref="IOException">
-    /// The output failed, or the file the document reads changed since it was read — shorter than it was, for an update.
+    /// The output failed, or the file the document reads changed since it was read — shorter than it was, for an update; or
+    /// the temporary file of an update's revision (<see cref="PdfSaveOptions.TemporaryDirectory"/>) could not be made, written
+    /// or read back.
+    /// </exception>
+    /// <exception cref="UnauthorizedAccessException">
+    /// <see cref="PdfSaveOptions.TemporaryDirectory"/> refuses the temporary file of an update's revision.
     /// </exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     PdfSaveResult Save(
@@ -380,7 +385,10 @@ public interface IPdfDocument : IDisposable
     /// As <see cref="Save(Stream, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/> says.
     /// </exception>
     /// <exception cref="IOException">
-    /// The output failed, or the file the document reads changed since it was read — shorter than it was, for an update.
+    /// As <see cref="Save(Stream, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/> says.
+    /// </exception>
+    /// <exception cref="UnauthorizedAccessException">
+    /// As <see cref="Save(Stream, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/> says.
     /// </exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     ValueTask<PdfSaveResult> SaveAsync(

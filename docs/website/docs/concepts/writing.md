@@ -59,8 +59,8 @@ linearization, which every update leaves stale, as viewers expect. An update can
 the edits need is raised through the catalog's `/Version`; its metadata follows the rules a rewrite's does
 ([PDF versions](pdf-versions.md)). It builds its revision whole before writing any byte, so that a refusal or a
 cancellation while it is built leaves the output untouched, and then copies the file a megabyte at a time. Memory holds
-the first 4 MB of the revision; a larger one, a large file attached, goes on in a temporary file, beside the target of a
-save to a path or in a directory the caller names, deleted once the save ends.
+at most 4 MB of the revision at a time: past that, a large file attached for instance, what it holds goes to a temporary
+file, beside the target of a save to a path or in a directory the caller names, deleted once the save ends.
 
 ## Edits, and what reads them
 

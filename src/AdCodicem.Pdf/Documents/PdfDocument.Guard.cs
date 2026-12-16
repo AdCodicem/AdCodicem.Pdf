@@ -7,7 +7,9 @@ public sealed partial class PdfDocument
     /// <summary>
     /// Gives the signatures whose permissions an incremental update of the change set would break, each with the changes that
     /// break one — the write guard's check (M04 slice 9), which M05, M06 and M09 make before they write: the update's revision
-    /// built in memory and judged as a save judges it (<see cref="SignatureGuard"/>), nothing written.
+    /// built as a save builds it — in memory, past <see cref="PdfSaveOptions.IncrementalMemoryLimit"/> in a temporary file of
+    /// <see cref="PdfSaveOptions.TemporaryDirectory"/> where it names one — and judged as a save judges it
+    /// (<see cref="SignatureGuard"/>), no output written.
     /// </summary>
     /// <param name="options">The options the update would be saved under, its mode taken as incremental; null for the defaults.</param>
     /// <param name="monitor">The operation's token and reporter.</param>

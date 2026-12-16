@@ -273,7 +273,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
 
     /// <summary>
     /// Gives the signatures whose permissions an incremental update of <paramref name="document"/>'s change set under
-    /// <paramref name="options"/> would break: the update's revision built in memory and judged as a save judges it, nothing
+    /// <paramref name="options"/> would break: the update's revision built and judged as a save builds and judges it, no output
     /// written (<see cref="PdfDocument.WouldBreakSignatures"/>).
     /// </summary>
     /// <param name="document">The document.</param>

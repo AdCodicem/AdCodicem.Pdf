@@ -296,8 +296,9 @@ It opens no path, URL or process that a file names. It loads no type and writes 
 is on the paths the caller gives: `File.OpenHandle`, read-only, for the file a document reads, and, for `Save(path)`, a
 temporary file created beside the target, moved over it and deleted on failure (*Rewriting a document*); and, for an
 incremental update whose revision passes `PdfSaveOptions.IncrementalMemoryLimit`, a temporary file beside that target or in
-`PdfSaveOptions.TemporaryDirectory`, made under a random name that must not exist, shared with no other process and deleted
-once closed (`PdfOutputBuffer`, `OutputBufferTests`). A search of `src/` finds no `HttpClient`, `Process`,
+`PdfSaveOptions.TemporaryDirectory`, made under a random name that must not exist — on Windows shared with no other process
+and deleted by the system once closed, elsewhere made readable by its owner alone and unlinked as soon as it is open —
+(`PdfOutputBuffer`, `OutputBufferTests`). A search of `src/` finds no `HttpClient`, `Process`,
 `Assembly.Load`, `Type.GetType`, `Activator`, P/Invoke, `Console`, `Trace` or logger.
 
 The only shared mutable state the library keeps is `PdfName`'s interned table, a `ConcurrentDictionary` safe to share
@@ -921,7 +922,10 @@ names, below.
   allowance of twice the file past each header's first window (`PdfFileReader.HeaderStartOf`, [#846]); a signed revision's row that names the white space before the header the index names is not listed again, compared as written first, then by that header's start (`UpdateWriter.SameHeader`, [#855]). An entry the rebuild placed before the header, which no
   offset of the file's frame names, refuses the save (`PdfWriteException`) rather than being listed wrong. A revision
   past what an array holds, which only about 2 GB of the caller's stream data reaches, is refused as `PdfWriteException`
-  before the buffer is rented again (`PdfOutputBuffer.ThrowIfPastArray`, [#666]).
+  before the buffer is rented again (`PdfOutputBuffer.ThrowIfPastArray`, [#666]). Given a directory — beside the target of
+  `Save(path)`, or `PdfSaveOptions.TemporaryDirectory` —, the buffer holds at most `PdfSaveOptions.IncrementalMemoryLimit`,
+  rounded up to a power of two, but for one piece larger, its earlier bytes going to a temporary file read back 64 KB at a
+  time, so that neither bound is reached by the caller's stream data ([#932], `OutputBufferTests`).
 - **What the file says is taken as the reader took it**: `/Prev` is where the reader read the newest section, not the
   offset the file wrote; offsets count from the header the reader found; `/Size` from the highest number the index holds,
   never a trailer's claim; the previous identifier's second element only seeds a hash. A trailer's entries are written
@@ -1471,4 +1475,5 @@ before it writes code.
 [#872]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/872
 [#925]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/925
 [#928]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/928
+[#932]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/932
 [#934]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/934

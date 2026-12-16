@@ -49,7 +49,8 @@ namespace AdCodicem.Pdf.IO;
 /// header, objects under the numbers and generations the caller declares, rows of the caller's own — free entries, objects
 /// of the file the section lists again —, a section listing only those, in subsections, and a trailer naming the previous
 /// section. It holds the whole revision until <see cref="Commit"/> gives it to the stream, so that a region of it can be
-/// patched until then (<see cref="Patch"/>): ADR 18's space reserved, which M26 signs through. Its memory is the revision
+/// patched until then (<see cref="Patch"/>): ADR 18's space reserved, which M26 signs through. Its memory is the revision,
+/// or, given a spill directory, what of it the limit leaves, the rest in a temporary file (<see cref="PdfOutputBuffer"/>),
 /// and one row per number it lists.
 /// </para>
 /// </remarks>
