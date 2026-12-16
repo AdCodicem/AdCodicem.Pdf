@@ -25,7 +25,7 @@ in UTF-8 with line feeds. A control character a file's text holds, such as an es
 
 | Verb | Synopsis | What it does |
 |---|---|---|
-| `info` | `adpdf info FILE [--json]` | Describes the file: version, encryption, document information, pages and their labels, page mode and layout, the files it carries, revisions, signatures and their coverage, and what the reader met. An encrypted file is described as far as it can be without decrypting it. |
+| `info` | `adpdf info FILE [--json]` | Describes the file: version, encryption, document information, pages and their labels, page mode and layout, the files it carries, revisions, signatures and their coverage, and what the reader met. An encrypted file is described as far as it can be without decrypting it: neither its document information, its pages nor its files. |
 | `validate` | `adpdf validate FILE [--profile NAME] [--no-content] [--json]` | Validates the file and lists every finding, as [`PdfValidator`](../validation.md) reports it. |
 | `repair` | `adpdf repair IN -o OUT [--mode MODE] [--allow-invalidating-signatures] [--json]` | Repairs the file as [`PdfRepairer`](../../guides/repairing-a-document.md) does and writes it to `OUT`, which may be `IN`. |
 | `pages` | `adpdf pages IN -o OUT ACTION PAGES [options] [--json]` | Edits the pages as [`PdfDocument.Pages`](../../guides/edit-pages.md) does and writes the result to `OUT`, which may be `IN`. `ACTION` is one of the actions below. |
