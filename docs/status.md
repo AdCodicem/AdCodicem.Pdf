@@ -1326,8 +1326,11 @@ naming the start of a run of 65,530 spaces before a table reads 215,497 bytes wh
 
 ## Next concrete step
 
-M06 — pages and case-file assembly (`docs/milestones/M06.md`), the first business priority: slice 3 ([#882]), the
-copier, extraction and deduplication, once slices 1 and 2 are merged; after it slices 4 to 10 run in parallel threads. The tool ([#891]) runs in its own thread.
+M06 — pages and case-file assembly (`docs/milestones/M06.md`), the first business priority: its slices are done; the
+debt [#815] is paid in its pull request — where the chain gave no index, the rebuild reads again the classic tables its
+scan found, by their `xref` keyword, under the soundness a cross-reference stream's reading asks, so that what a later
+table deleted stays deleted, and the orphaned-page sweep runs where the rebuild knows every deletion, two shapes left
+in [#993] —; [#869] is paid; the adversarial review [#892] follows, in a fresh session (ADR 46).
 
 M05 — repair (`docs/milestones/M05.md`), closed on 2026-12-12: the twelve issues its review filed under it, [#817] to
 [#828], paid in [#831], [#834], [#836], [#843] and [#845], and the debts their reviews and the referees found, [#832] to
@@ -2446,3 +2449,4 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#966]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/966
 [#969]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/969
 [#981]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/981
+[#993]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/993

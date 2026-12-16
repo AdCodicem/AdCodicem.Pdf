@@ -22,7 +22,11 @@ namespace AdCodicem.Pdf.IO;
 /// slots are one array, grown by doubling as the scan adds to it, never past the bound, and trimmed once it ends. A
 /// memo that is whole keeps the trailers too (<see cref="Trailers"/>): 8 bytes for each <c>trailer</c> keyword, which
 /// takes no slot, and 8 for each cross-reference stream's header beside its slot, in lists grown by doubling and
-/// trimmed once the scan ends, which keep up to a ninth more room than they use. A place so costs 16 bytes at most for
+/// trimmed once the scan ends, which keep up to a ninth more room than they use; and 8 for each of the newest classic
+/// tables' <c>xref</c> keywords beside their slots, twice <see cref="PdfReaderLimits.MaxXRefSectionCount"/> and two at
+/// most — a list of 32 KB at most at the default bound, trimmed too —, however many the file writes
+/// (<see cref="ScannedTrailers.Tables"/>, #815). A
+/// place so costs 16 bytes at most for
 /// a header or an <c>xref</c> keyword, under 9 for a <c>trailer</c> keyword, and under 25 for a cross-reference
 /// stream's header: about 201 MB at most at the default bound, where the slots take 134 MB and the list of those
 /// streams' headers, which holds no more than the bound, 67 MB. While they grow, the array and the lists allocate from
@@ -449,6 +453,7 @@ internal sealed class ScanMemo
             {
                 trailers.Keywords.TrimExcess();
                 trailers.Streams.TrimExcess();
+                trailers.Tables.TrimExcess();
             }
 
             return new ScanMemo(_slots, _count, _fullAt, _boundUntil, _shortUntil, _inScanOrder, ReadsBounded, IsWhole ? trailers : null);

@@ -1084,6 +1084,9 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// <summary>Where the cross-reference streams the last rebuild's scan met start (<see cref="ScannedCrossReferenceStreams"/>).</summary>
     private List<long>? _scannedCrossReferenceStreams;
 
+    /// <summary>Where the newest classic tables the last rebuild's scan met start (<see cref="ScannedTables"/>).</summary>
+    private List<long>? _scannedTables;
+
     /// <summary>Where the dictionaries after the <c>trailer</c> keywords the last rebuild's scan met start (<see cref="ScannedTrailerKeywords"/>).</summary>
     private List<long>? _scannedTrailerKeywords;
 
@@ -2775,6 +2778,14 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     internal IReadOnlyList<long> ScannedCrossReferenceStreams => _scannedCrossReferenceStreams ?? [];
 
     /// <summary>
+    /// Gets where the <c>xref</c> keywords of the classic tables the rebuild's scan met start, in the order of the file, once
+    /// the index was rebuilt (<see cref="ScannedTrailers.Tables"/>): the newest <see cref="PdfReaderLimits.MaxXRefSectionCount"/>
+    /// and one more at least, which the rebuild reads again for what later updates deleted (#815). Empty where the index was
+    /// not rebuilt.
+    /// </summary>
+    internal IReadOnlyList<long> ScannedTables => _scannedTables ?? [];
+
+    /// <summary>
     /// Gets where the dictionary after each <c>trailer</c> keyword the rebuild's scan met starts, right past the keyword, in
     /// the order of the file, once the index was rebuilt (<see cref="ScannedTrailers.Keywords"/>), 8 bytes each: the trailers
     /// the revision history of a rebuilt index is reconstructed from (M04). Empty where the index was not rebuilt.
@@ -2784,8 +2795,13 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// <summary>
     /// Gets a value indicating whether the last rebuild could not apply all that the cross-reference sections free
     /// (<see cref="FreeWhatLaterSectionsFreed"/>): a section it read again did not read whole — its rows broken off, data a
-    /// guard or the file cut short —, which ends the reading, or <see cref="PdfReaderLimits.MaxXRefSectionCount"/> left out
-    /// streams the scan found. An object an older section deleted may then stand in the rebuilt index.
+    /// guard or the file cut short —, which ends the reading, where the chain gave the index or the scan found more than one
+    /// revision; <see cref="PdfReaderLimits.MaxXRefSectionCount"/> left out sections the scan found; the first row past a
+    /// definition freed it under its next generation, and its section was kept from freeing it — a hybrid file's, one the
+    /// chain had to correct, one that gives a row the chain refuses or a table's row out of its 20 bytes, a table's trailer
+    /// found wanting, or a table for an object an object stream holds —; or, where the chain gave no index, the scan met a
+    /// <c>trailer</c> keyword no table read whole ends at, in a file of more than one revision.
+    /// An object an older section deleted may then stand in the rebuilt index.
     /// </summary>
     internal bool FreeingIncomplete => _freeingIncomplete;
 
@@ -2999,6 +3015,7 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
         _chainIndex = null;
         _scanMemo = null;
         _scannedCrossReferenceStreams = null;
+        _scannedTables = null;
         _scannedTrailerKeywords = null;
         _cutTrailer = null;
 

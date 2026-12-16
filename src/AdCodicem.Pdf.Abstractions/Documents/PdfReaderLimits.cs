@@ -142,6 +142,9 @@ public sealed record PdfReaderLimits
     /// and reports <see cref="Diagnostics.PdfDiagnosticCode.LimitXRefSectionLength"/>. A section is measured from its
     /// <c>xref</c> keyword: white space and comments an offset that names it falls short by count toward
     /// <see cref="MaxTrailerLength"/> instead, and are read once, however far the section's windows grow (#289, #295).
+    /// Where the index was rebuilt without the chain, it bounds too each classic table the rebuild's scan found, read again
+    /// for the objects a later update deleted: one it cuts frees nothing, nor do the older sections, and reaching it reports
+    /// the same code (#815).
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
     public int MaxXRefSectionLength { get; init => field = Length(value); } = 64 * 1024 * 1024;
@@ -155,9 +158,12 @@ public sealed record PdfReaderLimits
     /// cross-reference stream a classic table's <c>/XRefStm</c> names is read beside that table and not counted: a chain of
     /// hybrid tables reads up to two sections a link, a table and its stream. Reaching it keeps the newest sections and
     /// reports <see cref="Diagnostics.PdfDiagnosticCode.LimitXRefSectionCount"/>. Where the index was rebuilt, it bounds
-    /// too the cross-reference streams the rebuild's scan found that are read for the objects a later update deleted: the
-    /// newest are read, and reaching it reports the same code — but in a hybrid file, whose scanned streams free nothing, and
-    /// where an earlier scanned stream does not read whole, which ends the reading before the bound does. It bounds as well the
+    /// too the cross-reference sections the rebuild's scan found — classic tables and streams together — that are read for
+    /// the objects a later update deleted: the newest are read, and reaching it reports the same code — but in a hybrid file,
+    /// whose scanned sections free nothing, and where a newer scanned section does not read whole, which ends the reading
+    /// before the bound does (#815). The scan keeps the starts of the newest tables alone, and each is read up to the newer
+    /// section at most, so that a file of keywords by the million keeps what the bound reads, and is read a few times. It
+    /// bounds as well the
     /// revisions of such an index's history, reconstructed from the trailers and streams the scan found: the newest are kept,
     /// and reaching it reports the same code at the newest left out (<see cref="IPdfDocument.GetRevisions"/>).
     /// </remarks>
@@ -205,7 +211,9 @@ public sealed record PdfReaderLimits
     /// gave before the cut, since a <c>/W</c> past the cut would make it the section (#429). A place the search near an
     /// offset tries that the bound cuts before it says what it is — its header, its object before its value says, or a
     /// dictionary that gives no <c>/Type</c> that is a name — ends that search, the guard reached, the section the guard's
-    /// where it was named (#429).
+    /// where it was named (#429). Where the index was rebuilt without the chain, it bounds too the trailer of each classic
+    /// table the rebuild's scan found, read again for the objects a later update deleted: a trailer it cuts leaves the table
+    /// and the older sections freeing nothing, reported under the same code (#815).
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
     public int MaxTrailerLength { get; init => field = Length(value); } = 64 * 1024;

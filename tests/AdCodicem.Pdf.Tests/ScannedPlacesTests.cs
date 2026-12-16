@@ -4021,7 +4021,7 @@ public class ScannedPlacesTests
         }
 
         builder.TryAddHeader(200, 8, 65_535, ScannedPlaceKind.Raw, floor: 0).Should().BeTrue();
-        var memo = builder.Complete(new ScannedTrailers());
+        var memo = builder.Complete(new ScannedTrailers(int.MaxValue));
 
         memo.Count.Should().Be(5);
         memo.IsWhole.Should().BeTrue();
@@ -4073,7 +4073,7 @@ public class ScannedPlacesTests
             builder.TryAddHeader(place.Position, place.Number, place.Generation, place.Kind, floor: 0).Should().BeTrue();
         }
 
-        var memo = builder.Complete(new ScannedTrailers());
+        var memo = builder.Complete(new ScannedTrailers(int.MaxValue));
         Headers(memo, 0, long.MaxValue).Should().Equal(places);
 
         foreach (var place in places)
@@ -4106,7 +4106,7 @@ public class ScannedPlacesTests
         }
 
         builder.TryAddHeader(position, 9, 0, ScannedPlaceKind.Raw, floor: 0).Should().BeTrue();
-        var memo = builder.Complete(new ScannedTrailers());
+        var memo = builder.Complete(new ScannedTrailers(int.MaxValue));
 
         var inserted = new ScannedHeader(position, 9, 0, ScannedPlaceKind.Raw);
         var expected = run.Where(header => header.Position <= position).Append(inserted).Concat(run.Where(header => header.Position > position)).ToList();
@@ -4175,7 +4175,7 @@ public class ScannedPlacesTests
             }
         }
 
-        var memo = builder.Complete(new ScannedTrailers());
+        var memo = builder.Complete(new ScannedTrailers(int.MaxValue));
 
         var runWithin = from <= 100 && to > 148;
         var expected = headers
@@ -4206,7 +4206,7 @@ public class ScannedPlacesTests
         builder.TryAddHeader(40, 5, 0, ScannedPlaceKind.Clean, floor: 0).Should().BeTrue();
         builder.TryAddXRefKeyword(50, ScannedPlaceKind.Raw, floor: 0).Should().BeTrue();
 
-        var memo = builder.Complete(new ScannedTrailers());
+        var memo = builder.Complete(new ScannedTrailers(int.MaxValue));
 
         Headers(memo, 0, long.MaxValue).Should().Equal(Header(40, 5));
         Headers(memo, 15, long.MaxValue).Should().Equal(Header(40, 5));
@@ -4233,7 +4233,7 @@ public class ScannedPlacesTests
         builder.IsWhole.Should().BeFalse();
         builder.TryAddHeader(50, 3, 0, ScannedPlaceKind.Clean, floor: 45).Should().BeFalse();
         builder.TryAddTrailer(60, floor: 55).Should().BeFalse();
-        var memo = builder.Complete(new ScannedTrailers());
+        var memo = builder.Complete(new ScannedTrailers(int.MaxValue));
 
         memo.Count.Should().Be(3);
         memo.IsWhole.Should().BeFalse();
@@ -4246,7 +4246,7 @@ public class ScannedPlacesTests
         var past = new ScanMemo.Builder(1);
         past.TryAddHeader(10, 1, 0, ScannedPlaceKind.Clean, floor: 0).Should().BeTrue();
         past.TryAddHeader(40, 2, 0, ScannedPlaceKind.Clean, floor: 60).Should().BeFalse();
-        past.Complete(new ScannedTrailers()).WholeUntil.Should().Be(40);
+        past.Complete(new ScannedTrailers(int.MaxValue)).WholeUntil.Should().Be(40);
     }
 
     [Theory]
@@ -4268,7 +4268,7 @@ public class ScannedPlacesTests
             builder.TryAddHeader(40, 2, 0, ScannedPlaceKind.Clean, floor: 35).Should().BeFalse();
         }
 
-        var memo = builder.Complete(new ScannedTrailers());
+        var memo = builder.Complete(new ScannedTrailers(int.MaxValue));
 
         (memo.IsWhole, memo.WholeUntil).Should().Be((!fillsAfter, wholeUntil));
     }
@@ -4295,7 +4295,7 @@ public class ScannedPlacesTests
             builder.TryAddHeader(40, 2, 0, ScannedPlaceKind.Clean, floor: 35).Should().BeFalse();
         }
 
-        builder.Complete(new ScannedTrailers()).WholeUntil.Should().Be(wholeUntil);
+        builder.Complete(new ScannedTrailers(int.MaxValue)).WholeUntil.Should().Be(wholeUntil);
     }
 
     private static ScannedHeader Header(long at, int number) => new(at, number, 0, ScannedPlaceKind.Clean);

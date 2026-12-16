@@ -487,9 +487,14 @@ public sealed class RevisionHistoryTests
     [Fact]
     public void A_rebuilt_history_cut_by_the_section_count_guard_throws_when_the_document_asks_and_keeps_nothing()
     {
+        // The newest table's subsection declares a row more than it gives, the same number of bytes written: the rebuild's
+        // reading of the tables for what they free ends there, short of the guard (#815), and only the history reaches it.
         var (bytes, starts) = Saves("TTTT");
+        var newest = Encoding.Latin1.GetString(bytes).LastIndexOf("xref\n0 1\n", StringComparison.Ordinal) + "xref\n0 ".Length;
+        bytes[newest] = (byte)'2';
         var options = new PdfReaderOptions { Limits = new PdfReaderLimits { MaxXRefSectionCount = 3 }, ThrowOnLimit = true };
         using var document = new PdfReader(options).Open(bytes);
+        document.Reader.FreeingIncomplete.Should().BeTrue();
         var reports = document.Diagnostics.Count;
 
         var read = () => document.GetRevisions();
