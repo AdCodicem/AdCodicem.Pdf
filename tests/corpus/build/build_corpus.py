@@ -477,12 +477,7 @@ THIRD_PARTY_DAMAGES = (
      {"requiredDiagnostics": ["xref.rebuilt", "stream.length-invalid", "filter.failed", "object-stream.unreadable"],
       "findings": ["xref.entry-broken", "xref.object-stream-broken", "object.key-missing", "object.value-type-wrong",
                    "page-tree.page-orphaned", "stream.end-unconfirmed"],
-      "unsupported": "#869: the page tree's nodes lie in the zeroed block, and a plain rewrite or update writes what the "
-                     "reader reads, a catalog whose /Pages names nothing, where poppler finds the 49 pages by its own scan; "
-                     "a repair gathers them under a new root (#865)",
-      "unsupportedTests": ["Poppler_counts_the_pages_and_extracts_the_text_of_an_update_as_of_the_original",
-                           "A_rewritten_document_reads_no_worse_than_its_original_and_its_structure_with_no_complaint",
-                           "Qpdf_and_poppler_read_a_document_rewritten_in_pdf_2_0_as_they_read_the_original"]}),
+      "pagesLost": True}),
 )
 
 

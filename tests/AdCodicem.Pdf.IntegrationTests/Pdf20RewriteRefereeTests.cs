@@ -23,9 +23,17 @@ public class Pdf20RewriteRefereeTests(RefereeContainer referee, RefereeOutput ou
 
         var written = output.PathOf($"pdf20-check-{file.Replace('/', '_')}");
 
+        PdfSaveResult result;
+
         using (var document = new PdfReader(CorpusOptions.For(entry)).Open(Corpus.PathOf(file), cancellationToken: TestContext.Current.CancellationToken))
         {
-            _ = document.Save(written, new PdfSaveOptions { Version = PdfOutputVersion.Pdf20, AllowInvalidatingSignatures = true }, cancellationToken: TestContext.Current.CancellationToken);
+            result = document.Save(written, new PdfSaveOptions { Version = PdfOutputVersion.Pdf20, AllowInvalidatingSignatures = true }, cancellationToken: TestContext.Current.CancellationToken);
+        }
+
+        if (entry.Expect.PagesLost)
+        {
+            await RewriteRefereeTests.PagesLostAsync(referee, file, written, result, "rewritten in 2.0");
+            return;
         }
 
         var path = referee.Map(written);

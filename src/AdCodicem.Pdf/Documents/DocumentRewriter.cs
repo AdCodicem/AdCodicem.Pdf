@@ -348,6 +348,21 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
         }
     }
 
+    /// <summary>
+    /// Reports <see cref="PdfDiagnosticCode.WritePagesLost"/> where <paramref name="catalog"/>'s <c>/Pages</c> names no page
+    /// tree: the file written has none, a save writing what the reader reads (#869).
+    /// </summary>
+    internal static void ReportPagesLost(PdfDictionary? catalog, PdfDiagnostics diagnostics)
+    {
+        if (catalog is not null && catalog.GetDictionary(PdfName.Pages) is null)
+        {
+            diagnostics.Add(
+                PdfDiagnosticSeverity.Warning,
+                PdfDiagnosticCode.WritePagesLost,
+                "The catalog's /Pages names no page tree, so the file written has no page: repair the document (IPdfRepairer) to gather the pages it holds under a new root.");
+        }
+    }
+
     /// <summary>Writes a document whose index is settled, as <see cref="Rewrite"/> says.</summary>
     private static async ValueTask<PdfSaveResult> RewriteSettled(PdfDocument document, Stream output, PdfSaveOptions options, bool async, CancellationToken cancellationToken)
     {
@@ -371,6 +386,8 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
             }
 
             var diagnostics = new PdfDiagnostics();
+            ReportPagesLost(catalog, diagnostics);
+            ThrowIfCut(reader, cuts);
             var signatures = FindSignatures(document);
             ThrowIfCut(reader, cuts);
 
