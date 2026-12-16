@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
@@ -779,6 +780,35 @@ public class PdfAssemblerTests
         report.Diagnostics.Should().NotContain(d => d.Part != null, "a record of no capacity keeps nothing");
         report.SuppressedCount.Should().BePositive("copying the stream repairs its length, counted");
         report.IsEmpty.Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_file_part_whose_reading_rebuilds_its_trailer_is_written_from_the_plan()
+    {
+        // The newest section names object 3 out of the file and has no /ID: listing the pages rebuilds the index,
+        // which takes the older trailer's /ID. The plan's fingerprint is the opening's, as each pass's is.
+        var text = new StringBuilder("%PDF-1.4\n");
+        var o1 = text.Length;
+        text.Append("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+        var o2 = text.Length;
+        text.Append("2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>\nendobj\n");
+        var o3 = text.Length;
+        text.Append("3 0 obj\n<< /Type /Page /Parent 2 0 R >>\nendobj\n");
+        var older = text.Length;
+        text.Append(CultureInfo.InvariantCulture, $"xref\n0 4\n0000000000 65535 f \n{o1:D10} 00000 n \n{o2:D10} 00000 n \n{o3:D10} 00000 n \n");
+        text.Append(CultureInfo.InvariantCulture, $"trailer\n<< /Size 4 /Root 1 0 R /ID [<AABB> <AABB>] >>\nstartxref\n{older}\n%%EOF\n");
+        var newer = text.Length;
+        text.Append(CultureInfo.InvariantCulture, $"xref\n0 4\n0000000000 65535 f \n{o1:D10} 00000 n \n{o2:D10} 00000 n \n{99999:D10} 00000 n \n");
+        text.Append(CultureInfo.InvariantCulture, $"trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n{newer}\n%%EOF\n");
+        var bytes = Encoding.Latin1.GetBytes(text.ToString());
+        var assembler = new PdfAssembler();
+        var plan = assembler.Analyze([PdfAssemblyPart.FromStream(() => new MemoryStream(bytes))]);
+        using var output = new MemoryStream();
+
+        assembler.Write(plan, output);
+
+        using var written = new PdfReader().Open(output.ToArray());
+        written.Pages.Count.Should().Be(1);
     }
 
     [Fact]

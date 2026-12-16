@@ -89,6 +89,9 @@ public sealed class PdfAssembler : IPdfAssembler
                 var from = opened.Owned ? 0 : diagnostics.Count;
                 var suppressed = opened.Owned ? 0 : diagnostics.SuppressedCount;
 
+                // Taken before any read: a rebuild a read sets off can add trailer keys the opening's trailer lacked.
+                var file = opened.Owned ? PdfAssemblyPlan.Fingerprint.Of(document) : (PdfAssemblyPlan.Fingerprint?)null;
+
                 if (document.IsEncrypted)
                 {
                     throw new PdfEncryptedException(Text($"Part {p} is encrypted: copying its pages needs the file key to write its strings and streams back, which the library cannot use yet."));
@@ -102,7 +105,7 @@ public sealed class PdfAssembler : IPdfAssembler
                 (prelude.Signatures[p], prelude.Versions[p]) = PageAssemblyWriter.Inspect(document, p, parts.Count > 1, signing, monitor);
                 plans[p] = new PdfAssemblyPartPlan(part, count, pages[p].Length);
                 analyzed[p] = opened.Owned
-                    ? new PdfAssemblyPlan.Analyzed(0, diagnostics.SuppressedCount, 0, PdfAssemblyPlan.Fingerprint.Of(document), [.. diagnostics])
+                    ? new PdfAssemblyPlan.Analyzed(0, diagnostics.SuppressedCount, 0, file, [.. diagnostics])
                     : new PdfAssemblyPlan.Analyzed(from, suppressed, document.ChangeVersion, null, []);
                 total = checked(total + pages[p].Length);
                 monitor.Advance(total);
@@ -129,8 +132,9 @@ public sealed class PdfAssembler : IPdfAssembler
     /// What the assembly changed beyond what was asked of it: each reference to a page not taken written as nothing, each key of
     /// a part's catalog left out, each page the file lacked written blank, each link, outline item or named destination that
     /// led to a page not taken, each named destination renamed; an entry about one part names it. Then each diagnostic the
-    /// reading of a part raised, under that part — one given as several parts carries its own under the first —, and the
-    /// writer's, the version written raised for one. A document given as a part is read from where its diagnostics stood when
+    /// reading of a part raised, under that part — a document instance given as several parts carries its own under the
+    /// first, a file or stream under each part that names it —, and the writer's, the version written raised for one. A
+    /// document given as a part is read from where its diagnostics stood when
     /// <see cref="Analyze"/> took it, a file or a stream from what its analysis raised; a diagnostic a reading raises again is
     /// reported once, as many times as one reading raised it. <see cref="PdfOperationReport.SuppressedCount"/> counts what a
     /// part's reading raised past <see cref="PdfDiagnostics.Capacity"/>.
