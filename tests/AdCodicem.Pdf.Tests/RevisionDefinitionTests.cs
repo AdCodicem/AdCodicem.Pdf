@@ -433,7 +433,7 @@ public sealed class RevisionDefinitionTests
     [InlineData("xref\n0 1\n-5 0 n\ntrailer", "Unreadable", 0)]
     [InlineData("xref\n0 1\n5 /G n\ntrailer", "Unreadable", 0)]
     [InlineData("xref\n2147483647 2\ntrailer", "Unreadable", 0)]
-    [InlineData("xref\n0 /N\ntrailer", "Unreadable", 0)]
+    [InlineData("xref\n0 /N\ntrailer", "NoTable", 0)]
     public void A_table_is_lexed_row_by_row_up_to_its_trailer(string table, string expected, int rows)
     {
         var sink = new CollectingSink();
@@ -728,6 +728,9 @@ public sealed class RevisionDefinitionTests
     [Theory]
     [InlineData("xref\n/N 1\n0000000017 00000 n\r\ntrailer")]
     [InlineData("xref ET\nendstream")]
+    [InlineData("xref ET")]
+    [InlineData("xref 1 of 3\ntrailer")]
+    [InlineData("xref\n0 1.5\n0000000017 00000 n\r\ntrailer")]
     public void An_xref_keyword_no_subsection_number_follows_is_no_table(string table)
     {
         var sink = new CollectingSink();
@@ -735,6 +738,17 @@ public sealed class RevisionDefinitionTests
 
         RevisionDefinitions.ParseTable(Encoding.ASCII.GetBytes(table), cut: false, headerOffset: 0, sink, ref monitor, out _).Should().Be(RevisionDefinitions.TableRead.NoTable);
         sink.Rows.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("xref ET")]
+    [InlineData("xref 1 of")]
+    public void A_word_the_window_s_edge_ends_after_an_xref_keyword_is_read_on_in_a_larger_window(string table)
+    {
+        var sink = new CollectingSink();
+        var monitor = default(OperationMonitor);
+
+        RevisionDefinitions.ParseTable(Encoding.ASCII.GetBytes(table), cut: true, headerOffset: 0, sink, ref monitor, out _).Should().Be(RevisionDefinitions.TableRead.Cut);
     }
 
     [Theory]

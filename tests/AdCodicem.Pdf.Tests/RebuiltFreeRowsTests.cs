@@ -1077,6 +1077,66 @@ public sealed class RebuiltFreeRowsTests
         Text(document.Reader.GetObject(Four)).Should().Be(expected);
     }
 
+    [Theory]
+    [InlineData("9 0 obj\n<< /Linearized 1 /L 2000 /H [0 0] /O 3 /E 0 /N 1 /T 0 >>\nendobj\n", false)]
+    [InlineData("9 0 obj\n<</H[0 0]/O 3/Linearized 1.0/L 2000>>\nendobj\n", false)]
+    [InlineData("9 0 obj\n<< /H [/Linearized 1] /L 2000 >>\nendobj\n", true)]
+    [InlineData("9 0 obj\n<< /Type /Example /Name /Linearized >>\nendobj\n", true)]
+    [InlineData("9 0 obj\n(Linearized 1)\nendobj\n", true)]
+    [InlineData("8 0 obj\n(before)\nendobj\n9 0 obj\n<< /Linearized 1 >>\nendobj\n", true)]
+    public void A_linearized_file_s_first_page_section_and_its_main_one_are_one_revision(string first, bool incomplete)
+    {
+        // The first object, then the first-page table and its trailer, the document's objects, and the main table, cut among its
+        // rows: a linearized file is one revision, whatever key its dictionary gives first; any other file, two.
+        var file = new RevisionFile(objects: false);
+        file.Raw(first);
+        file.Table("/Size 10 /Root 1 0 R", tail: "startxref\n0\n%%EOF\n");
+        file.Raw(RevisionFile.Objects + "4 0 obj\n(old)\nendobj\n");
+        file.Raw("xref\n0 5\n0000000000 65535 f \n0000000009 00000 n \n");
+
+        using var document = new PdfReader().Open(file.Bytes);
+
+        document.WasRepaired.Should().BeTrue();
+        document.Reader.ScannedTables.Should().HaveCount(2);
+        document.Reader.FreeingIncomplete.Should().Be(incomplete);
+    }
+
+    [Fact]
+    public void A_linearized_file_of_the_corpus_cut_in_its_main_table_leaves_the_deletions_known()
+    {
+        // Distiller 6 writes /H before /Linearized; the file is cut halfway from its main table's xref keyword to its trailer.
+        var bytes = File.ReadAllBytes(Corpus.PathOf("vendor/us-federal/distiller6-cdc-west-nile-chinese-traditional.pdf"));
+        var text = Encoding.Latin1.GetString(bytes);
+        var xref = text.LastIndexOf("xref", text.LastIndexOf("trailer", StringComparison.Ordinal), StringComparison.Ordinal);
+        var cut = (xref + text.IndexOf("trailer", xref, StringComparison.Ordinal)) / 2;
+
+        using var document = new PdfReader().Open(bytes.AsSpan(..cut).ToArray());
+
+        document.WasRepaired.Should().BeTrue();
+        document.Reader.ScannedTables.Should().HaveCount(2);
+        document.Reader.FreeingIncomplete.Should().BeFalse("the first-page section and the main one are one revision");
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void A_hybrid_file_s_table_and_its_stream_are_one_revision(bool hybrid, bool incomplete)
+    {
+        // A cross-reference stream, then a table whose rows break off, whose trailer names the stream or not.
+        var file = new RevisionFile();
+        file.Raw("4 0 obj\n(old)\nendobj\n");
+        var stream = file.Stream(5, "/Root 1 0 R", tail: "");
+        file.Table(
+            "/Size 6 /Root 1 0 R" + (hybrid ? $" /XRefStm {stream}" : ""),
+            subsections: "0 2\n0000000000 65535 f \n",
+            tail: "startxref\n999999\n%%EOF\n");
+
+        using var document = new PdfReader().Open(file.Bytes);
+
+        document.WasRepaired.Should().BeTrue();
+        document.Reader.FreeingIncomplete.Should().Be(incomplete);
+    }
+
     [Fact]
     public void A_table_the_scan_found_whose_trailer_runs_into_the_newer_section_frees_nothing()
     {

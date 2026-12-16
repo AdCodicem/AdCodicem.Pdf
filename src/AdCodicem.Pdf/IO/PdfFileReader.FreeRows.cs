@@ -115,7 +115,7 @@ internal sealed partial class PdfFileReader
             if (!sink.Commit(whole))
             {
                 exhausted = false;
-                _freeingIncomplete = _structure.ChainRead || ScannedPastOneRevision;
+                _freeingIncomplete = _structure.ChainRead || ScannedPastOneRevision();
                 break;
             }
         }
@@ -148,7 +148,7 @@ internal sealed partial class PdfFileReader
 
         // A trailer keyword no table read whole ends at is a table the scan could not find, whose free rows are not known — in a
         // file of more than one revision, where an update may have deleted something.
-        if (!_structure.ChainRead && exhausted && !leftOut && trailersEnded < ScannedTrailerKeywords.Count && ScannedPastOneRevision)
+        if (!_structure.ChainRead && exhausted && !leftOut && trailersEnded < ScannedTrailerKeywords.Count && ScannedPastOneRevision())
         {
             _freeingIncomplete = true;
         }
@@ -171,7 +171,8 @@ internal sealed partial class PdfFileReader
     /// to <paramref name="until"/> at most, judged by the form of its rows, cut by
     /// <see cref="PdfReaderLimits.MaxXRefSectionLength"/> reported, its trailer read (<see cref="ScannedTrailerSound"/>),
     /// and counted in <paramref name="trailersEnded"/> where it ends at a <c>trailer</c> keyword the scan met; an <c>xref</c>
-    /// keyword no subsection follows is no table, and gives nothing — a table whose numbering is damaged so still leaves the
+    /// keyword a word follows where a subsection's first number or count would is no table, and gives nothing
+    /// (<see cref="RevisionDefinitions.TableRead.NoTable"/>) — a table whose numbering is damaged so still leaves the
     /// trailer keyword it ends at to no table, which the reading counts.
     /// </summary>
     /// <param name="definitions">Lexes the table.</param>
@@ -314,11 +315,101 @@ internal sealed partial class PdfFileReader
     }
 
     /// <summary>
-    /// Gets a value indicating whether the last rebuild's scan found more than one revision: more than one <c>trailer</c>
-    /// keyword or classic table, its cross-reference streams counted. In a file of one, no update deleted anything.
+    /// Determines whether the last rebuild's scan found more than one revision. A revision writes a classic table and its
+    /// trailer, or a cross-reference stream — both in a hybrid file, whose streams are counted with its tables —; a linearized
+    /// file's first-page section and its main one are one (<see cref="IsFirstPageSection"/>). In a file of one, no update
+    /// deleted anything.
     /// </summary>
-    private bool ScannedPastOneRevision =>
-        Math.Max(ScannedTrailerKeywords.Count, ScannedTables.Count) + ScannedCrossReferenceStreams.Count > 1;
+    private bool ScannedPastOneRevision()
+    {
+        var tables = Math.Max(ScannedTrailerKeywords.Count, ScannedTables.Count);
+        var streams = ScannedCrossReferenceStreams.Count;
+        var sections = _xref.Trailer.GetRaw(PdfName.XRefStm) is null ? tables + streams : Math.Max(tables, streams);
+
+        if (sections != 2)
+        {
+            return sections > 2;
+        }
+
+        var oldest = Math.Min(ScannedTables.Count > 0 ? ScannedTables[0] : long.MaxValue, streams > 0 ? ScannedCrossReferenceStreams[0] : long.MaxValue);
+        return !IsFirstPageSection(oldest);
+    }
+
+    /// <summary>
+    /// How many bytes from its header a linearization dictionary is looked for in: its keys are seven numbers and an array of
+    /// two or four (ISO 32000-1, Annex F, Table F.1), which a writer writes in a hundred or two. One written longer is not
+    /// told, and its file counted as two revisions, which only keeps the orphaned-page sweep from judging it.
+    /// </summary>
+    private const int LinearizationLookahead = 1024;
+
+    /// <summary>
+    /// Determines whether the section the scan found at <paramref name="oldest"/>, the oldest, is a linearized file's
+    /// first-page section: one object alone is defined before it, a dictionary that gives <c>/Linearized</c> a number among
+    /// its keys, as a linearized file writes its first object (ISO 32000-1, Annex F), within the
+    /// <see cref="LinearizationLookahead"/> bytes from its header.
+    /// </summary>
+    private bool IsFirstPageSection(long oldest)
+    {
+        var first = long.MaxValue;
+
+        foreach (var (_, entry) in _xref)
+        {
+            if (entry.Kind == XRefEntryKind.Regular && PositionOf(entry) is var position && position < oldest)
+            {
+                if (first != long.MaxValue)
+                {
+                    return false;
+                }
+
+                first = position;
+            }
+        }
+
+        if (first == long.MaxValue)
+        {
+            return false;
+        }
+
+        Span<byte> bytes = stackalloc byte[LinearizationLookahead];
+        var lexer = new PdfLexer(bytes[.._source.Fill(first, bytes[..(int)Math.Min(bytes.Length, _source.Length - first)])]);
+
+        if (lexer.Read().Kind != PdfTokenKind.Integer || lexer.Read().Kind != PdfTokenKind.Integer || !lexer.Read().IsKeyword(ObjKeyword) ||
+            lexer.Read().Kind != PdfTokenKind.DictionaryStart)
+        {
+            return false;
+        }
+
+        // The dictionary's own keys lie at its first depth; the bytes read end the walk.
+        var depth = 1;
+
+        while (true)
+        {
+            var token = lexer.Read();
+
+            switch (token.Kind)
+            {
+                case PdfTokenKind.EndOfInput:
+                    return false;
+                case PdfTokenKind.DictionaryStart or PdfTokenKind.ArrayStart:
+                    depth++;
+                    break;
+                case PdfTokenKind.DictionaryEnd or PdfTokenKind.ArrayEnd:
+                    if (--depth == 0)
+                    {
+                        return false;
+                    }
+
+                    break;
+                case PdfTokenKind.Name when depth == 1 && token.Text.SequenceEqual("Linearized"u8):
+                    if (lexer.Read().Kind is PdfTokenKind.Integer or PdfTokenKind.Real)
+                    {
+                        return true;
+                    }
+
+                    break;
+            }
+        }
+    }
 
     /// <summary>
     /// Gives the sections the chain found, newest first, and in <paramref name="asked"/> the numbers the chain's index frees

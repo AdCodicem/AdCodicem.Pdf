@@ -274,7 +274,7 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
     /// <param name="sink">Takes the rows.</param>
     /// <param name="read">
     /// How the table read: <see cref="TableRead.Whole"/> up to its trailer, <see cref="TableRead.Cut"/> where the guard cut
-    /// it, <see cref="TableRead.NoTable"/> where no subsection follows its keyword, <see cref="TableRead.Unreadable"/>
+    /// it, <see cref="TableRead.NoTable"/> where a word follows its keyword, <see cref="TableRead.Unreadable"/>
     /// otherwise.
     /// </param>
     /// <param name="trailerEnd">Where in the window the table's <c>trailer</c> keyword ends; -1 for a table not read whole.</param>
@@ -342,8 +342,8 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
         Unreadable,
 
         /// <summary>
-        /// No table: the <c>xref</c> keyword is followed neither by a subsection's first number nor by <c>trailer</c> — a word
-        /// that some text holds, which gives no row.
+        /// No table: the <c>xref</c> keyword is followed neither by a subsection's first number and count nor by
+        /// <c>trailer</c> — a word that some text holds, which gives no row.
         /// </summary>
         NoTable,
     }
@@ -385,6 +385,11 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
                 return TableRead.Whole;
             }
 
+            if (rows == 0 && IsNoNumber(first, span.Length, cut))
+            {
+                return TableRead.NoTable;
+            }
+
             var count = lexer.Read();
 
             if (first.Kind == PdfTokenKind.EndOfInput || count.Kind == PdfTokenKind.EndOfInput)
@@ -398,7 +403,7 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
                 return TableRead.Cut;
             }
 
-            if (rows == 0 && first.Kind != PdfTokenKind.Integer)
+            if (rows == 0 && IsNoNumber(count, span.Length, cut))
             {
                 return TableRead.NoTable;
             }
@@ -462,6 +467,14 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
             }
         }
     }
+
+    /// <summary>
+    /// Determines whether <paramref name="token"/>, the first or the second of a table's first subsection, is no number and
+    /// ends before the window's edge, which a token may run on past where the file goes on: a word that some text holds after
+    /// <c>xref</c>, read as no table.
+    /// </summary>
+    private static bool IsNoNumber(in PdfToken token, int length, bool cut) =>
+        token.Kind is not (PdfTokenKind.Integer or PdfTokenKind.EndOfInput) && !(cut && token.End >= length);
 
     /// <summary>
     /// Reads the cross-reference stream at <paramref name="at"/> into <paramref name="sink"/>: the object whose header is there,
