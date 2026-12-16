@@ -487,6 +487,140 @@ public class PageTests
     }
 
     [Fact]
+    public void Pages_made_in_order_keep_what_the_root_gave_past_many_nodes_that_each_give_their_own()
+    {
+        // Below the root, object 2, which gives resources, thirty times over a page that takes them from it, then forty nodes
+        // that each give resources and list one node giving its own to one page. The values kept are those of the nodes above
+        // the page made last: each node's let go of past its page, so that the root's stays however many pass, rather than
+        // being let go of with the oldest once a quarter of the cache's count of values piles up, and read again (#937).
+        const int Groups = 30;
+        const int Nodes = 40;
+        var file = new HandWrittenFile();
+        var kids = new StringBuilder();
+        var rows = new Dictionary<int, long> { [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>") };
+        var number = 10;
+
+        for (var group = 0; group < Groups; group++)
+        {
+            kids.Append(number).Append(" 0 R ");
+            rows[number] = file.Object(number, "<< /Type /Page /Parent 2 0 R >>");
+            number++;
+
+            for (var node = 0; node < Nodes; node++, number += 3)
+            {
+                kids.Append(number).Append(" 0 R ");
+                rows[number] = file.Object(number, $"<< /Type /Pages /Parent 2 0 R /Kids [{number + 1} 0 R] /Count 1 /Resources << /Font << >> >> >>");
+                rows[number + 1] = file.Object(number + 1, $"<< /Type /Pages /Parent {number} 0 R /Kids [{number + 2} 0 R] /Count 1 /Resources << /Font << >> >> >>");
+                rows[number + 2] = file.Object(number + 2, $"<< /Type /Page /Parent {number + 1} 0 R >>");
+            }
+        }
+
+        rows[2] = file.Object(2, $"<< /Type /Pages /Kids [{kids}] /Count {Groups * (Nodes + 1)} /Resources << /ProcSet [/PDF] >> >>");
+        file.Table(number, rows, "/Root 1 0 R");
+        using var source = new OffsetCountingSource(file.Bytes);
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(source, ownsSource: false, cancellationToken: TestContext.Current.CancellationToken);
+        var count = document.Pages.Count;
+        var listed = Loads();
+        listed.Should().BePositive("the walk lists the root");
+
+        for (var index = 0; index < count; index++)
+        {
+            var fromRoot = index % (Nodes + 1) == 0;
+            document.Pages[(PdfPageIndex)index].Resources!.ContainsKey(PdfName.Get(fromRoot ? "ProcSet" : "Font")).Should().BeTrue();
+        }
+
+        Loads().Should().BeLessThanOrEqualTo(listed + 1, "the pages made in order read the root once at most");
+
+        int Loads() => source.Reads.GetValueOrDefault(rows[2] - 1);
+    }
+
+    [Theory]
+    [InlineData("MediaBox", "[0 0 300 400]", "[0 0 100 100]")]
+    [InlineData("CropBox", "[0 0 300 400]", "[0 0 100 100]")]
+    [InlineData("Rotate", "90", "180")]
+    public void Pages_made_in_order_read_each_node_that_gives_a_key_once_below_a_node_that_gives_another(string key, string node, string below)
+    {
+        // The root, object 2, gives resources; below it node 3 gives the key and lists, five hundred times over, a page that
+        // takes the key from it, then a node that gives the key to the page below it. Read through a cache of 64 objects, the
+        // pages made in order read node 3 once: what a node gave is let go of as the nodes that give the same key pass, the
+        // node that gives the resources aside (#937).
+        const int Pairs = 500;
+        var file = new HandWrittenFile();
+        var kids = string.Join(' ', Enumerable.Range(0, Pairs).Select(pair => $"{10 + (3 * pair)} 0 R {11 + (3 * pair)} 0 R"));
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, $"<< /Type /Pages /Kids [3 0 R] /Count {2 * Pairs} /Resources << /ProcSet [/PDF] >> >>"),
+            [3] = file.Object(3, $"<< /Type /Pages /Parent 2 0 R /Kids [{kids}] /Count {2 * Pairs} /{key} {node} >>"),
+        };
+
+        for (var pair = 0; pair < Pairs; pair++)
+        {
+            var first = 10 + (3 * pair);
+            rows[first] = file.Object(first, "<< /Type /Page /Parent 3 0 R >>");
+            rows[first + 1] = file.Object(first + 1, $"<< /Type /Pages /Parent 3 0 R /Kids [{first + 2} 0 R] /Count 1 /{key} {below} >>");
+            rows[first + 2] = file.Object(first + 2, $"<< /Type /Page /Parent {first + 1} 0 R >>");
+        }
+
+        file.Table(10 + (3 * Pairs), rows, "/Root 1 0 R");
+        using var source = new OffsetCountingSource(file.Bytes);
+        using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(source, ownsSource: false, cancellationToken: TestContext.Current.CancellationToken);
+        var count = document.Pages.Count;
+        var listed = Loads();
+        listed.Should().BePositive("the walk lists node 3");
+
+        for (var index = 0; index < count; index++)
+        {
+            var page = document.Pages[(PdfPageIndex)index];
+            var fromNode = index % 2 == 0;
+            var box = fromNode ? new PdfRectangle(0, 0, 300, 400) : new PdfRectangle(0, 0, 100, 100);
+
+            switch (key)
+            {
+                case "MediaBox":
+                    page.MediaBox.Should().Be(box);
+                    break;
+                case "CropBox":
+                    page.CropBox.Should().Be(box);
+                    break;
+                default:
+                    page.Rotate.Should().Be(fromNode ? PdfPageRotation.Clockwise90 : PdfPageRotation.Clockwise180);
+                    break;
+            }
+
+            page.Resources!.ContainsKey(PdfName.Get("ProcSet")).Should().BeTrue();
+        }
+
+        Loads().Should().BeLessThanOrEqualTo(listed + 1, "the pages made in order read node 3 once at most");
+
+        int Loads() => source.Reads.GetValueOrDefault(rows[3] - 1);
+    }
+
+    [Theory]
+    [InlineData(64, 16)]
+    [InlineData(400, 100)]
+    public void A_key_keeps_the_values_of_a_quarter_of_the_objects_the_reader_s_cache_holds_at_most(int cached, int room)
+    {
+        // A path of nodes each below the one before, each giving resources, the pages below each made in order: past the
+        // room, the values nearest the root are let go of, half at a time, the deepest kept.
+        var list = new PageList(1000, cached);
+        var node = -1;
+
+        for (var depth = 0; depth <= room; depth++)
+        {
+            node = list.EnterNode(new PdfObjectId(10 + depth), null, node, PageList.GivesResources);
+            list.TryRecall(PageList.InheritableKey.Resources, node, out _).Should().BeFalse();
+            list.Recall(PageList.InheritableKey.Resources, node, PdfInteger.Create(depth));
+        }
+
+        list.TryRecall(PageList.InheritableKey.Resources, room, out var deepest).Should().BeTrue();
+        deepest.Should().Be(PdfInteger.Create(room));
+        list.TryRecall(PageList.InheritableKey.Resources, room / 2, out var kept).Should().BeTrue("the newer half is kept");
+        kept.Should().Be(PdfInteger.Create(room / 2));
+        list.TryRecall(PageList.InheritableKey.Resources, (room / 2) - 1, out _).Should().BeFalse("the older half is let go of");
+    }
+
+    [Fact]
     public void What_a_node_gave_through_the_walks_guard_s_cut_is_not_kept_past_the_walk()
     {
         // The page tree's root, object 21, lies in object stream 11 with objects 22 and 24, and objects 23 and 25 lie

@@ -25,15 +25,14 @@ namespace AdCodicem.Pdf.Documents;
 /// pages made one after another — in the list's order, as every operation over the pages makes them — read each node
 /// that gives a key once, however the pages below it and below the nodes it lists take turns, where reading it for each
 /// page would read a node the reader's cache let go of again every few thousand pages, whose <c>/Kids</c> may hold all
-/// of them, a time that grows with the square of the pages. The walk enters a node after the pages before it and before
-/// the nodes below it: what a node gave is let go of once a page takes the key from a node entered before it, or from
-/// one entered after it that is not below it, which pages made in order never ask for again. A key keeps no more values
-/// than a quarter of the objects the reader's cache holds, the four keys no more than the cache, each a part of a node:
-/// past them the values nearest the root are let go of, half at a time, their nodes read again once at most for every
-/// quarter of the cache's nodes that give the key on a path below them. Pages made in another order read a node again
-/// where an earlier page let it go, which the reader's cache serves unless thousands of other objects were read since.
-/// Keeping every node's values instead would keep, for a tree of many nodes each giving large values written in it, a
-/// part of the file that grows with it.
+/// of them, a time that grows with the square of the pages. What a node gave is let go of once a page takes the key
+/// from a node not below it: the walk enters a node after the pages before it and leaves it before the pages after it,
+/// which pages made in order never ask for again. A key keeps no more values than a quarter of the objects the reader's
+/// cache holds, the four keys no more than the cache, each a part of a node: past them the values nearest the root are
+/// let go of, half at a time, their nodes read again once at most for every quarter of the cache's nodes that give the
+/// key on a path below them. Pages made in another order read a node again where an earlier page let it go, which the
+/// reader's cache serves unless thousands of other objects were read since. Keeping every node's values instead would
+/// keep, for a tree of many nodes each giving large values written in it, a part of the file that grows with it.
 /// </para>
 /// <para>
 /// The slots a page or a node listed again adds are bounded by the number of objects the index holds: an internal bound,
@@ -64,6 +63,9 @@ internal sealed class PageList
 
     private readonly List<Slot> _slots = [];
     private readonly List<Node> _nodes = [];
+
+    /// <summary>For each node, by index, the last node entered below it: <see cref="int.MaxValue"/> until the walk leaves it.</summary>
+    private readonly List<int> _ends = [];
     private readonly List<PdfDictionary> _held = [];
     private readonly Dictionary<int, int> _firstSlot = new(SeededComparer.Instance);
     private readonly Dictionary<int, int> _firstArraySlot = new(SeededComparer.Instance);
@@ -123,6 +125,7 @@ internal sealed class PageList
         var above = parent >= 0 ? _nodes[parent] : Node.None;
         var self = _nodes.Count;
         Regular &= written is null && id.Number > 0;
+        _ends.Add(int.MaxValue);
         _nodes.Add(new Node(
             id,
             parent,
@@ -156,7 +159,7 @@ internal sealed class PageList
 
     /// <summary>
     /// Gives the value of inheritable key <paramref name="key"/> (<see cref="InheritableKey"/>) that node
-    /// <paramref name="node"/> gave, when the list keeps it, and lets go of what the nodes listed after it gave.
+    /// <paramref name="node"/> gave, when the list keeps it, and lets go of what the nodes it does not lie at or below gave.
     /// </summary>
     public bool TryRecall(InheritableKey key, int node, out PdfObject? value)
     {
@@ -175,13 +178,12 @@ internal sealed class PageList
 
     /// <summary>
     /// Records that node <paramref name="node"/> gives <paramref name="value"/> for <paramref name="key"/>, letting go of what
-    /// the nodes listed after the node above it that gives the key gave: none lies above the pages below it.
+    /// the nodes it does not lie below gave.
     /// </summary>
     public void Recall(InheritableKey key, int node, PdfObject? value)
     {
         var given = _given[(int)key];
-        var parent = _nodes[node].Parent;
-        Below(given, parent < 0 ? -1 : Giver(_nodes[parent], key));
+        Below(given, node);
 
         if (given.Count >= _givenRoom)
         {
@@ -190,6 +192,9 @@ internal sealed class PageList
 
         given.Add((node, value));
     }
+
+    /// <summary>Records that the walk left node <paramref name="node"/>: every node entered since lies below it.</summary>
+    public void LeaveNode(int node) => _ends[node] = _nodes.Count - 1;
 
     /// <summary>Marks the tree as one no edit changes in place: the walk that listed it did not read it whole.</summary>
     public void MarkIrregular() => Regular = false;
@@ -276,15 +281,17 @@ internal sealed class PageList
     }
 
     /// <summary>
-    /// Lets go of what the nodes listed after node <paramref name="node"/> gave: their pages lie before the page asked for, so
-    /// that pages made in order ask for none of them again.
+    /// Lets go of what the nodes that node <paramref name="node"/> does not lie at or below gave: entered after it, or left
+    /// before it was entered, their pages lie before the page asked for, so that pages made in order ask for none of them
+    /// again. What is kept lies above the page made last, each node below the one before, so that those it lies below are
+    /// the first.
     /// </summary>
     /// <returns>How many values are kept.</returns>
-    private static int Below(List<(int Node, PdfObject? Value)> given, int node)
+    private int Below(List<(int Node, PdfObject? Value)> given, int node)
     {
         var kept = given.Count;
 
-        while (kept > 0 && given[kept - 1].Node > node)
+        while (kept > 0 && (given[kept - 1].Node > node || _ends[given[kept - 1].Node] < node))
         {
             kept--;
         }
@@ -292,15 +299,6 @@ internal sealed class PageList
         given.RemoveRange(kept, given.Count - kept);
         return kept;
     }
-
-    /// <summary>Gives the node at or above <paramref name="node"/> that gives <paramref name="key"/>, -1 where none does.</summary>
-    private static int Giver(Node node, InheritableKey key) => key switch
-    {
-        InheritableKey.MediaBox => node.MediaBox,
-        InheritableKey.CropBox => node.CropBox,
-        InheritableKey.Rotate => node.Rotate,
-        _ => node.Resources,
-    };
 
     private int Hold(PdfDictionary dictionary)
     {

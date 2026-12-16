@@ -794,6 +794,8 @@ public class PageEditTests
 
         var loads = Enumerable.Range(1000, Annotations).Select(number => source.Reads.GetValueOrDefault(rows[number] - 1)).Max();
         loads.Should().BeInRange(1, 3, "each annotation is read once for the widgets, once for the links");
+        var arrayLoads = source.Reads.GetValueOrDefault(rows[3] - 1);
+        arrayLoads.Should().BeInRange(1, 3, "the array is read once for each search, and once more as the first edit begins");
         document.Pages.Count.Should().Be(Pages / 2);
         document.GetObject(3).Should().BeOfType<PdfArray>().Which.Count.Should().Be(Annotations, "no link leads to the page removed");
 
@@ -853,12 +855,13 @@ public class PageEditTests
     [Fact]
     public void A_widget_two_pages_removed_name_goes_once_and_annotations_that_are_no_array_are_passed_by()
     {
-        // Pages 3 and 4, both removed, each name widget 8 in an array of their own, which a valid file would not; page 5,
-        // removed, and page 6, which stays, have /Annots that are no array.
+        // Pages 3 and 4, both removed, each name widget 8 in an array of their own, which a valid file would not, page 3 after
+        // naming its number under another generation, which reads as null; page 5, removed, and page 6, which stays, have
+        // /Annots that are no array.
         using var document = Open(
             "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [7 0 R 9 0 R] >> >>",
             "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R 6 0 R] /Count 4 >>",
-            "<< /Type /Page /Parent 2 0 R /Annots [8 0 R] >>",
+            "<< /Type /Page /Parent 2 0 R /Annots [8 1 R 8 0 R] >>",
             "<< /Type /Page /Parent 2 0 R /Annots [8 0 R] >>",
             "<< /Type /Page /Parent 2 0 R /Annots (none) >>",
             "<< /Type /Page /Parent 2 0 R /Annots 10 0 R >>",
