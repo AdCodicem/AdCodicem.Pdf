@@ -440,15 +440,15 @@ internal sealed partial class PdfFileReader
     /// <param name="slots">How many numbers, from 0, are decided a bit each: those the rebuilt index finds in a slot, where every number is asked about.</param>
     private sealed class FreedRows(PdfFileReader reader, HashSet<int>? asked, int slots) : RevisionDefinitions.RowSink
     {
+        /// <summary>The numbers decided past <see cref="_decidedBits"/>.</summary>
+        private HashSet<int>? _decidedBeyond;
+
         /// <summary>
         /// The numbers decided below <c>slots</c>: a bit each, as the rebuilt index's own slots are a dense run of its numbers,
         /// so that a sound file's table read again costs an eighth of a byte a number rather than a set's entry (#815); made
         /// as the first section begins, so that a rebuild that reads none makes nothing.
         /// </summary>
         private ulong[] _decidedBits = [];
-
-        /// <summary>The numbers decided past <see cref="_decidedBits"/>.</summary>
-        private HashSet<int>? _decidedBeyond;
 
         private int _decidedCount;
         private readonly List<(int Number, bool Deletes, bool Frees)> _pending = [];
