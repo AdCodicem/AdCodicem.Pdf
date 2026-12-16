@@ -182,12 +182,19 @@ public class ToolMergeTests
         var folder = ToolRun.Of("merge", "-o", directory.Path + Path.DirectorySeparatorChar, five);
         var root = ToolRun.Of("merge", "-o", Path.GetPathRoot(directory.Path)!, five);
         var existing = ToolRun.Of("merge", "-o", directory.Path, five);
+        var dot = ToolRun.Of("merge", "-o", Path.Combine(directory.Path, "new", "."), five);
+        var dots = ToolRun.Of("merge", "-o", Path.Combine(directory.Path, "missing", "deeper", ".."), five);
+        var missing = ToolRun.Of("merge", "-o", Path.Combine(directory.Path, "missing") + Path.DirectorySeparatorChar, five);
 
         folder.ExitCode.Should().Be(ToolExitCode.Usage, folder.Error);
         folder.Error.Should().StartWith($"adpdf: {directory.Path}{Path.DirectorySeparatorChar}: names a folder, not a file to write.");
         root.ExitCode.Should().Be(ToolExitCode.Usage, root.Error);
         existing.ExitCode.Should().Be(ToolExitCode.Usage, existing.Error);
         existing.Error.Should().StartWith($"adpdf: {directory.Path}: names a folder, not a file to write.");
+        dot.ExitCode.Should().Be(ToolExitCode.Usage, dot.Error);
+        File.Exists(Path.Combine(directory.Path, "new")).Should().BeFalse();
+        dots.ExitCode.Should().Be(ToolExitCode.Usage, dots.Error);
+        missing.ExitCode.Should().Be(ToolExitCode.Usage, missing.Error);
         empty.ExitCode.Should().Be(ToolExitCode.Usage, empty.Error);
         empty.Error.Should().StartWith("adpdf: Option '--output' is given empty: OUT names nothing.");
     }

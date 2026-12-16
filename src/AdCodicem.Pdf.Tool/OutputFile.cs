@@ -18,8 +18,9 @@ internal sealed class OutputFile
     /// <exception cref="ToolUsageException"><paramref name="output"/> names a folder: a root, a path ending in a separator, or one that exists.</exception>
     public OutputFile(string output, bool beside)
     {
-        // A root, a path ending in a separator or a folder that exists: no file to write there, and no name to write beside.
-        if (Path.GetFileName(output).Length == 0 || Directory.Exists(output))
+        // A root, a path ending in a separator, in . or .., or a folder that exists: no file to write there, nor a name to
+        // write beside — newname/. would otherwise write newname.
+        if (Path.GetFileName(output) is "" or "." or ".." || Directory.Exists(output))
         {
             throw new ToolUsageException($"{output}: names a folder, not a file to write.");
         }

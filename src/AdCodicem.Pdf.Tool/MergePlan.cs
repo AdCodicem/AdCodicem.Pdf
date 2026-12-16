@@ -140,10 +140,8 @@ internal sealed class MergePlan
                 return true;
             }
 
-            // /proc/self/fd/N, /proc/<pid>/fd/N: a segment, then fd.
-            var rest = full.StartsWith("/proc/", StringComparison.Ordinal) ? full.AsSpan("/proc/".Length) : [];
-            var slash = rest.IndexOf('/');
-            return slash > 0 && rest[slash..].StartsWith("/fd/", StringComparison.Ordinal);
+            // /proc/self/fd/N, /proc/<pid>/fd/N, /proc/<pid>/task/<tid>/fd/N.
+            return full.StartsWith("/proc/", StringComparison.Ordinal) && full.Contains("/fd/", StringComparison.Ordinal);
         }
     }
 

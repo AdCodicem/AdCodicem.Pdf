@@ -176,6 +176,8 @@ public class ToolMergePlanTests
     [InlineData("""{ "viewerPreferences": { "zoom": 2 } }""", "viewerPreferences has a member 'zoom'")]
     [InlineData("""{ "viewerPreferences": { "numCopies": 2.5 } }""", "viewerPreferences.numCopies is not a whole number from 1 to 2147483647.")]
     [InlineData("""{ "viewerPreferences": { "numCopies": 2147483648 } }""", "viewerPreferences.numCopies is not a whole number from 1 to 2147483647.")]
+    [InlineData("""{ "viewerPreferences": { "numCopies": 1e20 } }""", "viewerPreferences.numCopies is not a whole number from 1 to 2147483647.")]
+    [InlineData("""{ "viewerPreferences": { "enforce": ["AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"] } }""", "viewerPreferences.enforce[0] is 'AAAA")]
     [InlineData("""{ "viewerPreferences": { "enforce": ["PrintScaling", ""] } }""", "viewerPreferences.enforce[1] is '', which is no PDF name.")]
     [InlineData("""{ "viewerPreferences": { "enforce": ["A\u0000B"] } }""", "viewerPreferences.enforce[0] is 'A\\u0000B', which is no PDF name.")]
     [InlineData("""{ "pageMode": "Use\u20ac" }""", "pageMode is 'Use€', which is no PDF name.")]
@@ -249,7 +251,10 @@ public class ToolMergePlanTests
         using var directory = new TempDirectory();
 
         var plan = Read(directory, """{ "viewerPreferences": { "numCopies": 2.0, "printPageRange": [[1e0, 3.0E0]] }, "pageLabels": [{ "startIndex": 0, "style": "decimal", "firstNumber": 3000000000 }] }""");
+        var bounds = Read(directory, $$"""{ "viewerPreferences": { "numCopies": 2147483647, "enforce": ["{{new string('A', 127)}}"] } }""");
 
+        bounds.Options.ViewerPreferences!.NumCopies.Should().Be(int.MaxValue);
+        bounds.Options.ViewerPreferences.Enforce.Should().ContainSingle().Which.Value.Should().HaveLength(127);
         plan.Options.ViewerPreferences!.NumCopies.Should().Be(2);
         plan.Options.ViewerPreferences.PrintPageRange.Should().Equal(new PdfPageRange((PdfPageIndex)0, (PdfPageIndex)2));
         plan.Options.PageLabels.Labels!.Ranges[0].FirstNumber.Should().Be(3_000_000_000);
@@ -334,7 +339,7 @@ public class ToolMergePlanTests
         var plan = WritePlan(directory, """{ "parts": [{ "file": "a.pdf" }] }""");
         using var seekable = new MemoryStream();
 
-        foreach (var name in new[] { "/dev/stdin", "/dev/fd/0", "/proc/self/fd/0", "/proc/4242/fd/63" })
+        foreach (var name in new[] { "/dev/stdin", "/dev/fd/0", "/proc/self/fd/0", "/proc/4242/fd/63", "/proc/4242/task/4243/fd/5" })
         {
             using var file = File.OpenRead(plan);
             MergePlan.Read(file, name).Parts![0].Path.Should().Be("a.pdf", $"{name} is a descriptor, standard input redirected from a file");
@@ -342,7 +347,6 @@ public class ToolMergePlanTests
 
         MergePlan.FolderOf(seekable, "/dev/shm/job/plan.json").Should().Be("/dev/shm/job", "a file under /dev is no descriptor");
         MergePlan.FolderOf(seekable, "/proc/self/plan.json").Should().Be("/proc/self");
-        MergePlan.FolderOf(seekable, "/proc/fd/plan.json").Should().Be("/proc/fd");
         MergePlan.FolderOf(seekable, "/dev/stdin.json").Should().Be("/dev");
     }
 

@@ -32,10 +32,11 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   A member it does not name is refused rather than ignored, so a misspelled policy is never dropped; it is read whole,
   1 MB at most — a pipe a chunk at a time —, eight levels deep, a member given twice refused, UTF-8 with or without
   a byte order mark. `ToolMergePlanTests` holds a plan's output to the assembler's, byte for byte, and each policy's
-  schema name to its value. **Review**, three rounds: the first found two crashes — explicit labels past the last page,
-  which the assembler refuses only as it writes, and a string escaping a lone surrogate, which JSON reads only as text
-  —, the second a piped plan finding its parts from `/dev/fd`, and `-o ""` crashing every verb that writes since
-  [#947]; all fixed, each with its test.
+  schema name to its value. **Review**, five rounds, the fifth with no blocker nor major: two crashes — explicit labels
+  past the last page, which the assembler refuses only as it writes, and a string escaping a lone surrogate, which JSON
+  reads only as text —, a piped plan finding its parts from `/dev/fd`, and, older, an empty argument or `-o /` crashing
+  every verb that writes since [#947]: the parser refuses an empty value but free text's (`--description`). **Mutation**
+  over the plan's and the parser's defenses: 38 mutants, three survivors each killed by a test added.
 - **[#1013]**, added by the maintainer during the batch: `info` printed an encrypted file's `/Info` strings, ciphertext,
   as its title and producer. It withholds them now, as it does the pages and files.
 

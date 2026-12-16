@@ -360,7 +360,7 @@ public class ToolAttachmentsTests
 
         run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
         using var document = new PdfReader().Open(output);
-        document.Attachments.Find("invoice")!.Description.Should().BeNullOrEmpty();
+        document.Attachments.Find("invoice")!.Description.Should().Be("");
     }
 
     [Fact]
