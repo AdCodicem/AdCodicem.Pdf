@@ -284,7 +284,8 @@ internal sealed partial class PdfFileReader
             return Judge(parsed);
         }
 
-        if (held.Length >= bound)
+        // A dictionary the newer section closes off at the bound's last byte runs into it, which a larger bound would not change.
+        if (held.Length > bound)
         {
             return null;
         }
@@ -379,12 +380,21 @@ internal sealed partial class PdfFileReader
             return false;
         }
 
-        // The dictionary's own keys lie at its first depth; the bytes read end the walk.
+        // The dictionary's own keys lie at its first depth; the bytes read end the walk. The token after /Linearized, a number
+        // or not, takes its turn in the walk, so that a container it opens or closes keeps the depth.
         var depth = 1;
+        var linearized = false;
 
         while (true)
         {
             var token = lexer.Read();
+
+            if (linearized && token.Kind is PdfTokenKind.Integer or PdfTokenKind.Real)
+            {
+                return true;
+            }
+
+            linearized = false;
 
             switch (token.Kind)
             {
@@ -401,11 +411,7 @@ internal sealed partial class PdfFileReader
 
                     break;
                 case PdfTokenKind.Name when depth == 1 && token.Text.SequenceEqual("Linearized"u8):
-                    if (lexer.Read().Kind is PdfTokenKind.Integer or PdfTokenKind.Real)
-                    {
-                        return true;
-                    }
-
+                    linearized = true;
                     break;
             }
         }

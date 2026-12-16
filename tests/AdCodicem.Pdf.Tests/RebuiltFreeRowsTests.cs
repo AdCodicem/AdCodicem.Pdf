@@ -928,6 +928,78 @@ public sealed class RebuiltFreeRowsTests
     }
 
     [Fact]
+    public void Scanned_trailers_let_the_older_half_go_once_they_hold_twice_what_they_keep()
+    {
+        // At a bound of 3 they keep 4 at least, 8 at most: the ninth table lets the four oldest go.
+        var trailers = new ScannedTrailers(3);
+
+        for (var position = 0L; position < 8; position++)
+        {
+            trailers.AddTable(position);
+        }
+
+        trailers.Tables.Should().Equal(0L, 1L, 2L, 3L, 4L, 5L, 6L, 7L);
+        trailers.AddTable(8);
+        trailers.Tables.Should().Equal(4L, 5L, 6L, 7L, 8L);
+    }
+
+    [Fact]
+    public void A_rebuild_from_the_scan_s_memo_keeps_the_newest_tables_the_section_count_reads_and_the_one_it_leaves_out()
+    {
+        // Twelve tables, the newest giving object 3 an offset far from its header: the scan's memo, built while the chain's
+        // index serves the document, keeps the newest tables as a rebuild's scan does, and the rebuild object 3 sets off
+        // takes them from it.
+        var file = new RevisionFile();
+        var tables = new List<long> { file.Table("/Size 4 /Root 1 0 R") };
+
+        for (var update = 1; update < 12; update++)
+        {
+            tables.Add(file.Table($"/Size 4 /Root 1 0 R /Prev {tables[^1]}", subsections: "0 1\n0000000000 65535 f \n" + (update == 11 ? "3 1\n0000005000 00000 n \n" : "")));
+        }
+
+        var options = new PdfReaderOptions { Limits = new PdfReaderLimits { MaxXRefSectionCount = 3 } };
+
+        using var document = new PdfReader(options).Open(file.Bytes);
+        var memo = document.Reader.GetScanMemo();
+
+        document.WasRepaired.Should().BeFalse();
+        memo.Trailers.Should().NotBeNull();
+        memo.Trailers!.Tables.Count.Should().BeInRange(4, 8);
+        document.Reader.GetObject(new PdfObjectId(3, 0)).Should().BeOfType<PdfDictionary>();
+        document.WasRepaired.Should().BeTrue();
+        document.Reader.ScannedTables.Should().Equal(tables[^memo.Trailers.Tables.Count..]);
+    }
+
+    [Fact]
+    public void The_tables_of_a_file_attached_cut_before_its_startxref_whose_length_a_rebuild_cannot_confirm_are_its_own()
+    {
+        // As below, but the attached file lost what follows its table's trailer: the scan reads into its data, up to its first
+        // endstream, and takes its table for none of the document's.
+        var attached = new HandWrittenFile(version: "1.5");
+        var objects = new Dictionary<int, long>
+        {
+            [1] = attached.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = attached.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"),
+        };
+        attached.Table(3, objects, "/Size 3 /Root 1 0 R");
+        var data = Encoding.Latin1.GetString(attached.Bytes);
+        var file = new HandWrittenFile();
+        var placed = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"),
+            [3] = file.Object(3, "<< /Type /EmbeddedFile /Length 5 >>\nstream\n" + data[..data.LastIndexOf("startxref", StringComparison.Ordinal)] + "endstream"),
+        };
+        var table = file.Table(4, placed, "/Size 4 /Root 1 0 R");
+        var text = Encoding.Latin1.GetString(file.Bytes);
+
+        using var document = new PdfReader().Open(Encoding.Latin1.GetBytes(text[..text.LastIndexOf("startxref", StringComparison.Ordinal)] + "startxref\n999999999\n%%EOF\n"));
+
+        document.WasRepaired.Should().BeTrue();
+        document.Reader.ScannedTables.Should().Equal(table);
+    }
+
+    [Fact]
     public void Scanned_trailers_keep_every_table_where_the_section_count_is_unbounded()
     {
         var trailers = new ScannedTrailers(int.MaxValue);
@@ -1084,20 +1156,69 @@ public sealed class RebuiltFreeRowsTests
     [InlineData("9 0 obj\n<< /Type /Example /Name /Linearized >>\nendobj\n", true)]
     [InlineData("9 0 obj\n(Linearized 1)\nendobj\n", true)]
     [InlineData("8 0 obj\n(before)\nendobj\n9 0 obj\n<< /Linearized 1 >>\nendobj\n", true)]
+    [InlineData("", true)]
+    [InlineData("9 0 obj\n[/Linearized 1]\nendobj\n", true)]
+    [InlineData("9 0 obj\n<< /A 1 >>\n<< /Linearized 1 >>\nendobj\n", true)]
+    [InlineData("9 0 obj\n<< /X /Linearized [/Linearized 1] >>\nendobj\n", true)]
+    [InlineData("9 0 obj\n<< /X /Linearized >>\nendobj\n/Linearized 1\n", true)]
     public void A_linearized_file_s_first_page_section_and_its_main_one_are_one_revision(string first, bool incomplete)
     {
         // The first object, then the first-page table and its trailer, the document's objects, and the main table, cut among its
-        // rows: a linearized file is one revision, whatever key its dictionary gives first; any other file, two.
+        // rows: a linearized file is one revision, whatever key its dictionary gives first; any other file, two — one whose
+        // table no object precedes, or whose first object gives /Linearized no number among its own keys. Object 5 takes the
+        // file past a kilobyte.
         var file = new RevisionFile(objects: false);
         file.Raw(first);
-        file.Table("/Size 10 /Root 1 0 R", tail: "startxref\n0\n%%EOF\n");
+        file.Table("/Size 10 /Root 1 0 R", tail: "startxref\n999999\n%%EOF\n");
+        file.Raw(RevisionFile.Objects + $"4 0 obj\n(old)\nendobj\n5 0 obj\n({new string('x', 2048)})\nendobj\n");
+        file.Raw("xref\n0 5\n0000000000 65535 f \n0000000009 00000 n \n");
+
+        using var document = new PdfReader().Open(file.Bytes);
+
+        document.WasRepaired.Should().BeTrue();
+        document.Reader.ChainIndex.Should().BeNull();
+        document.Reader.ScannedTables.Should().HaveCount(2);
+        document.Reader.FreeingIncomplete.Should().Be(incomplete);
+    }
+
+    [Theory]
+    [InlineData(994, false)]
+    [InlineData(995, true)]
+    public void A_linearization_dictionary_is_looked_for_within_a_kilobyte_of_its_header(int pad, bool incomplete)
+    {
+        // As above, the number /Linearized gives the 1,024th byte from the first object's header, or the 1,025th.
+        var file = new RevisionFile(objects: false);
+        file.Raw($"9 0 obj\n<< /P ({new string('x', pad)}) /Linearized 1 >>\nendobj\n");
+        file.Table("/Size 10 /Root 1 0 R", tail: "startxref\n999999\n%%EOF\n");
         file.Raw(RevisionFile.Objects + "4 0 obj\n(old)\nendobj\n");
         file.Raw("xref\n0 5\n0000000000 65535 f \n0000000009 00000 n \n");
 
         using var document = new PdfReader().Open(file.Bytes);
 
         document.WasRepaired.Should().BeTrue();
-        document.Reader.ScannedTables.Should().HaveCount(2);
+        document.Reader.FreeingIncomplete.Should().Be(incomplete);
+    }
+
+    [Theory]
+    [InlineData("9 0 obj\n<< /Linearized 1 /L 2000 >>\nendobj\n", false)]
+    [InlineData("9 0 obj\n<< /Type /Example >>\nendobj\n", true)]
+    public void A_linearized_file_s_first_page_stream_and_its_main_one_are_one_revision(string first, bool incomplete)
+    {
+        // As above with cross-reference streams, the first-page stream indexing the first object and itself, and an object
+        // stream among the document's objects; the main stream's widths do not read.
+        var file = new RevisionFile(objects: false);
+        file.Raw(first);
+        file.Stream(10, "/Root 1 0 R", tail: "startxref\n999999\n%%EOF\n");
+        file.Raw(RevisionFile.Objects + "4 0 obj\n(old)\nendobj\n5 0 obj\n<< /Type /ObjStm /N 1 /First 4 /Length 9 >>\nstream\n6 0 (six)\nendstream\nendobj\n");
+        file.Raw("11 0 obj\n<< /Type /XRef /W [1 2] /Index [4 1] /Size 12 /Root 1 0 R /Length 4 >>\nstream\n\u0000\u0000\u0000\u0001\nendstream\nendobj\n"
+            + "startxref\n999999\n%%EOF\n");
+
+        using var document = new PdfReader().Open(file.Bytes);
+
+        document.WasRepaired.Should().BeTrue();
+        document.Reader.ScannedCrossReferenceStreams.Should().HaveCount(2);
+        document.Reader.Index.TryGet(6, out var six).Should().BeTrue();
+        six.Kind.Should().Be(XRefEntryKind.Compressed);
         document.Reader.FreeingIncomplete.Should().Be(incomplete);
     }
 
@@ -1175,6 +1296,88 @@ public sealed class RebuiltFreeRowsTests
         Text(document.Reader.GetObject(Four)).Should().Be("old");
         document.Reader.FreeingIncomplete.Should().BeTrue("a deletion withheld leaves what the updates deleted unknown");
         document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCode.LimitTrailer);
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, true)]
+    public void A_table_the_scan_found_whose_trailer_the_newer_section_closes_off_at_the_guard_s_bound_frees_nothing_unreported(int past, bool reported)
+    {
+        // The update that frees object 4 leaves its trailer's dictionary open for MaxTrailerLength bytes from its keyword, or
+        // one more, up to a newer update's table: what runs into the newer section at the bound is no guard's to report.
+        var file = new RevisionFile();
+        file.Raw("4 0 obj\n(old)\nendobj\n");
+        file.Table("/Size 5 /Root 1 0 R", tail: "startxref\n999999\n%%EOF\n");
+        const string open = "\n<< /Size 5 /Root 1 0 R\n%";
+        file.Raw("xref\n4 1\n0000000000 00001 f \ntrailer" + open + new string('x', 1024 + past - open.Length - 1) + "\n");
+        file.Table("/Size 5 /Root 1 0 R", subsections: "0 1\n0000000000 65535 f \n", tail: "startxref\n999999\n%%EOF\n");
+        var options = new PdfReaderOptions { Limits = new PdfReaderLimits { MaxTrailerLength = 1024 } };
+
+        using var document = new PdfReader(options).Open(file.Bytes);
+
+        document.WasRepaired.Should().BeTrue();
+        Text(document.Reader.GetObject(Four)).Should().Be("old");
+        document.Reader.FreeingIncomplete.Should().BeTrue();
+        document.Diagnostics.Any(d => d.Code == PdfDiagnosticCode.LimitTrailer).Should().Be(reported);
+    }
+
+    [Fact]
+    public void A_hybrid_file_s_table_whose_trailer_runs_past_the_guard_is_read_no_further_than_its_rows()
+    {
+        // The update's trailer names the stream, then runs past MaxTrailerLength: in a hybrid file the table frees nothing,
+        // and its trailer is not read again, so the guard is not reached.
+        var file = new RevisionFile();
+        file.Raw("4 0 obj\n(old)\nendobj\n");
+        var stream = file.Stream(5, "/Root 1 0 R", tail: "");
+        file.Raw($"xref\n4 1\n0000000000 00001 f \ntrailer\n<< /Size 6 /Root 1 0 R /XRefStm {stream} /Pad ({new string('x', 2000)}) >>\nstartxref\n999999\n%%EOF\n");
+        var options = new PdfReaderOptions { Limits = new PdfReaderLimits { MaxTrailerLength = 1024 } };
+
+        using var document = new PdfReader(options).Open(file.Bytes);
+
+        document.WasRepaired.Should().BeTrue();
+        Text(document.Reader.GetObject(Four)).Should().Be("old");
+        document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCode.LimitTrailer);
+    }
+
+    [Theory]
+    [InlineData(1000, false)]
+    [InlineData(60, true)]
+    public void A_table_the_chain_read_and_a_guard_cut_leaves_the_deletions_unknown_in_a_rebuild_whatever_the_scan_found(int bound, bool incomplete)
+    {
+        // The one table marks object 4 free under its own generation, which deletes nothing, and gives object 3 an offset far
+        // from its header, which rebuilds the index once read; a guard cuts the table past those two rows, or not. The chain's
+        // sections are what the rebuild reads again, and what a cut one deletes is unknown, though the scan found one revision.
+        var file = new RevisionFile();
+        file.Raw("4 0 obj\n(old)\nendobj\n");
+        file.Table("/Size 5 /Root 1 0 R", subsections: "4 1\n0000000000 00000 f \n3 1\n0000005000 00000 n \n0 1\n0000000000 65535 f \n1 2\n0000000009 00000 n \n0000000009 00000 n \n");
+        var options = new PdfReaderOptions { Limits = new PdfReaderLimits { MaxXRefSectionLength = bound } };
+
+        using var document = new PdfReader(options).Open(file.Bytes);
+
+        document.Reader.GetObject(new PdfObjectId(3, 0)).Should().BeOfType<PdfDictionary>();
+        document.WasRepaired.Should().BeTrue();
+        document.Reader.ChainIndex.Should().NotBeNull();
+        document.Reader.ScannedTables.Should().ContainSingle();
+        document.Reader.FreeingIncomplete.Should().Be(incomplete);
+    }
+
+    [Fact]
+    public void A_table_the_scan_found_whose_rows_run_into_the_newer_section_frees_nothing_unreported()
+    {
+        // The update that frees object 4 writes no trailer: its rows run up to a newer update's table, where its reading ends.
+        var file = new RevisionFile();
+        file.Raw("4 0 obj\n(old)\nendobj\n");
+        file.Table("/Size 5 /Root 1 0 R", tail: "startxref\n999999\n%%EOF\n");
+        file.Raw("xref\n4 1\n0000000000 00001 f \n");
+        file.Table("/Size 5 /Root 1 0 R", subsections: "0 1\n0000000000 65535 f \n", tail: "startxref\n999999\n%%EOF\n");
+
+        using var document = new PdfReader().Open(file.Bytes);
+
+        document.WasRepaired.Should().BeTrue();
+        document.Reader.ScannedTables.Should().HaveCount(3);
+        Text(document.Reader.GetObject(Four)).Should().Be("old");
+        document.Reader.FreeingIncomplete.Should().BeTrue();
+        document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCode.LimitXRefSectionLength);
     }
 
     [Fact]

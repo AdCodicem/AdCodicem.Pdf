@@ -16,19 +16,33 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   lexes, outside an attached file's data — and keeps the newest `MaxXRefSectionCount` and one more, twice as many at
   most, the older let go in halves (`ScannedTrailers.Tables`): 32 KB at most at the default bound, however many keywords.
   `FreeWhatLaterSectionsFreed` reads tables and streams together, newest first in the order of the file, under the same
-  section count. A scanned table frees only where the chain would mark nothing: every row in its 20 bytes, none in use
-  past generation 65,535 (`RowSink.JudgesRowForm`, sharing the chain's `FormOf`), its `trailer` keyword followed by a
-  dictionary with no `/XRefStm`, read within `MaxTrailerLength`, and no trailer of the file hybrid. A table or a
-  trailer a guard cuts is reported (`limit.xref-section-length`, `limit.trailer`) and ends the reading.
-- **The orphan rule.** `FreeingIncomplete` now also says when a deletion was withheld (a section kept from freeing),
-  and, without the chain, when a `trailer` keyword ends no table read whole in a file of several revisions; the rule
-  relies on it alone, and runs on a rebuilt index of several tables where it used to stay silent.
-- **Cost.** A rebuild's scan searches the `xref` keyword in the piece it holds, and sweeps ahead to each as the memo's
-  scan did: bytes between objects that run past a piece are read once more at most — one hostile test's bound moved from
-  6 to 7 times the file (`HostileInputTests`, a 1 MB comment). The tables read again are lexed within their bound.
-- **Tests.** `RebuiltFreeRowsTests` (tables freed, refused rows, trailers wanting or cut, guards, order, bound, attached
-  data), `PageTreeRuleTests`; `RevisionHistoryTests`' throwing case now ends the free-row reading early.
-- **Left.** No new debt.
+  section count, each table up to the newer section at most; a word after `xref` is no table (`TableRead.NoTable`). A
+  scanned table frees only where the chain would mark nothing: every row in its 20 bytes, none in use past generation
+  65,535 (`RowSink.JudgesRowForm`, sharing the chain's `FormOf`), its `trailer` keyword followed by a dictionary with no
+  `/XRefStm`, read within `MaxTrailerLength`, and no trailer of the file hybrid. A table or a trailer a guard cuts is
+  reported (`limit.xref-section-length`, `limit.trailer`) and ends the reading.
+- **The orphan rule.** `FreeingIncomplete` now also says when a deletion was withheld, and, without the chain, when a
+  section does not read whole or a `trailer` keyword ends no table read whole — past one revision only, a hybrid file's
+  streams counted with its tables and a linearized file's first-page section with its main one. The rule relies on it
+  alone: on the damaged corpus (198 files, 13 damages) it now judges 447 openings where it stayed silent, and is silent
+  in 20 where it judged, files of two revisions cut in the update's table; no finding of main's is lost.
+- **Cost.** A rebuild's scan sweeps ahead to each `xref` keyword as the memo's scan did: one hostile test's bound moved
+  from 6 to 7 times the file (`HostileInputTests`, a 1 MB comment). Tables taken in raw data shared their rows and
+  lexed them once each (11 s for 2 MB); bounded by the newer section, that shape reads the file about four times.
+- **Review** (ADR 54, three rounds). Round 1: a blocker (that quadratic lexing), a major (a single-revision file cut
+  in its table silenced the rule), minors and nits. Round 2: a major (linearized and hybrid files counted as two
+  revisions), a minor (stray words after `xref`). Round 3: no blocker nor major, three nits — the token after
+  `/Linearized` now takes its turn in the walk, and two shapes got their tests; a lone stream a later table names by
+  `/XRefStm`, which no writer is known to write, stays one revision. Declined: counting a free row under another
+  generation as a withheld deletion silenced 113 damaged openings of real hybrid files.
+- **Mutation** (ADR 53): 129 mutants over the kept tables, the scan's notes, the reading, the trailer's soundness, the
+  count of revisions and the stray words. 29 survived the first pass: 19 killed by tests added (the memo's and an
+  attached file's tables, the linearization walk's edges, a table cut by its newer section), 3 by a trailer the newer
+  section closes off exactly at `MaxTrailerLength`, no longer reported as the guard's, and 7 classed equivalent,
+  checked by a second agent.
+- **Tests.** `RebuiltFreeRowsTests`, `RevisionDefinitionTests`, `PageTreeRuleTests`, `HostileInputTests`;
+  `RevisionHistoryTests`' throwing case now ends the free-row reading early.
+- **Left.** [#993]: a free row under another generation than the definition's, and an update cut before its table.
 
 ## 2026-12-16 — M06's documentation pages ([#989])
 

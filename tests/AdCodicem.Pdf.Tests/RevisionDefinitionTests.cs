@@ -434,6 +434,9 @@ public sealed class RevisionDefinitionTests
     [InlineData("xref\n0 1\n5 /G n\ntrailer", "Unreadable", 0)]
     [InlineData("xref\n2147483647 2\ntrailer", "Unreadable", 0)]
     [InlineData("xref\n0 /N\ntrailer", "NoTable", 0)]
+    [InlineData("xref", "Unreadable", 0)]
+    [InlineData("xref\n0 1\n0000000000 65535 f \n/N 1\ntrailer", "Unreadable", 0)]
+    [InlineData("xref\n0 1\n0000000000 65535 f \n1 /N\ntrailer", "Unreadable", 0)]
     public void A_table_is_lexed_row_by_row_up_to_its_trailer(string table, string expected, int rows)
     {
         var sink = new CollectingSink();

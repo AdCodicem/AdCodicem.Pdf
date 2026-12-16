@@ -1327,7 +1327,8 @@ naming the start of a run of 65,530 spaces before a table reads 215,497 bytes wh
 M06 — pages and case-file assembly (`docs/milestones/M06.md`), the first business priority: its slices are done; the
 debt [#815] is paid in its pull request — where the chain gave no index, the rebuild reads again the classic tables its
 scan found, by their `xref` keyword, under the soundness a cross-reference stream's reading asks, so that what a later
-table deleted stays deleted, and the orphaned-page sweep runs where the rebuild knows every deletion —; [#869] is in its
+table deleted stays deleted, and the orphaned-page sweep runs where the rebuild knows every deletion, two shapes left
+in [#993] —; [#869] is in its
 own; the adversarial review [#892] follows, in a fresh session (ADR 46).
 
 M05 — repair (`docs/milestones/M05.md`), closed on 2026-12-12: the twelve issues its review filed under it, [#817] to
@@ -2447,3 +2448,4 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#966]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/966
 [#969]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/969
 [#981]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/981
+[#993]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/993
