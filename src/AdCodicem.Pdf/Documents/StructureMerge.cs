@@ -301,7 +301,8 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
     }
 
     /// <inheritdoc/>
-    public override void Write(CatalogOutput output)
+    /// <remarks>The parent tree and the identifier tree are written a node a step: they grow with the parts' structure.</remarks>
+    public override IEnumerable<bool> Writing(CatalogOutput output)
     {
         if (_lang is not null)
         {
@@ -310,7 +311,7 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
 
         if (_root == default)
         {
-            return;
+            yield break;
         }
 
         var writer = output.Writer;
@@ -341,9 +342,15 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
             root.Set(K, PdfObjectCopier.Own(_document));
         }
 
-        var parentTree = NumberTree.Build(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(ParentTreeEntries), new Sink(writer, output.ObjectStreams));
+        var parentTree = new NumberTree.Built();
+
+        foreach (var step in NumberTree.Build(ParentTreeEntries, new Sink(writer, output.ObjectStreams), parentTree))
+        {
+            yield return step;
+        }
+
         var parentTreeId = writer.Reserve();
-        writer.WriteObject(parentTreeId, parentTree, own, output.ObjectStreams);
+        writer.WriteObject(parentTreeId, parentTree.Root!, own, output.ObjectStreams);
         root.Set(ParentTree, PdfObjectCopier.Own(parentTreeId));
         root.Set(ParentTreeNextKey, PdfInteger.Create(NextKey));
 
@@ -373,7 +380,14 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
 
         if (Identifiers.Count > 0)
         {
-            root.Set(IDTree, PdfObjectCopier.Own(NameTreeWriter.Write(writer, SortedIdentifiers(), own, output.ObjectStreams)));
+            var identifiers = new NameTreeWriter.Written();
+
+            foreach (var step in NameTreeWriter.Writing(writer, SortedIdentifiers(), own, output.ObjectStreams, identifiers))
+            {
+                yield return step;
+            }
+
+            root.Set(IDTree, PdfObjectCopier.Own(identifiers.Root));
         }
 
         SetArray(root, Namespaces, NamespacesWritten);

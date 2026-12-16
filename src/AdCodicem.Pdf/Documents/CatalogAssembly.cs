@@ -97,7 +97,11 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
     {
         foreach (var merge in merges)
         {
-            merge.Collect(part, output);
+            foreach (var step in merge.Collecting(part, output))
+            {
+                yield return step;
+            }
+
             yield return true;
         }
 
@@ -157,7 +161,11 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
     {
         foreach (var merge in merges)
         {
-            merge.Write(output);
+            foreach (var step in merge.Writing(output))
+            {
+                yield return step;
+            }
+
             yield return true;
         }
 

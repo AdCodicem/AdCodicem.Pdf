@@ -261,11 +261,11 @@ public class CatalogAssemblyTests
     [Fact]
     public void A_part_opened_again_for_each_pass_is_refused_for_a_cut_in_its_collection()
     {
-        // The write opens the part for the merges' analysis, then again for its copy, each in a walk of its own. The plan
-        // comes from an assembler whose reads are not cut, which the inspection of the part's version need would refuse.
-        var bytes = CutWhenReadBytes(Extensions);
+        // The write opens the part for the merges' analysis, then again for its copy, each in a walk of its own: a catalog
+        // entry no merge owns is read as it is copied, in the copy's walk alone.
+        var bytes = CutWhenReadBytes(Carried);
         var assembler = new PdfAssembler(new PdfAssemblyOptions { ReaderOptions = OnePass });
-        var plan = new PdfAssembler().Analyze([PdfAssemblyPart.FromStream(() => new MemoryStream(bytes))]);
+        var plan = assembler.Analyze([PdfAssemblyPart.FromStream(() => new MemoryStream(bytes))]);
 
         FluentActions.Invoking(() => assembler.Write(plan, new MemoryStream())).Should().Throw<PdfLimitExceededException>()
             .Which.Code.Should().Be(PdfDiagnosticCode.LimitObjectStreamDecodes);
@@ -357,6 +357,9 @@ public class CatalogAssemblyTests
 
     /// <summary>Catalog entries naming objects 21 to 26 as developer extensions, each a dictionary of its level.</summary>
     private const string Extensions = "/Extensions << /AAAA 21 0 R /BBBB 22 0 R /CCCC 23 0 R /DDDD 24 0 R /EEEE 25 0 R /FFFF 26 0 R >>";
+
+    /// <summary>A catalog entry no merge owns, naming objects 21 to 26: copied as it stands.</summary>
+    private const string Carried = "/ZZZZ [21 0 R 22 0 R 23 0 R 24 0 R 25 0 R 26 0 R]";
 
     /// <summary>Catalog entries naming objects 21 to 26 as the labels of pages 0 to 5, each a dictionary with a prefix.</summary>
     private const string Labels = "/PageLabels << /Nums [0 21 0 R 1 22 0 R 2 23 0 R 3 24 0 R 4 25 0 R 5 26 0 R] >>";

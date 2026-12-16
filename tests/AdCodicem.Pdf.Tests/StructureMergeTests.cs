@@ -1540,6 +1540,83 @@ public partial class StructureMergeTests
         output.LargestWrite.Should().BeLessThanOrEqualTo(3 * PdfOutputBuffer.Capacity, "the stream gets each merge's objects as the buffer fills");
     }
 
+    [Fact]
+    public async Task An_asynchronous_write_gives_the_stream_a_part_s_outline_a_few_items_at_a_time()
+    {
+        // Eight thousand bookmarks, some 800 KB written: the outline is written in steps, not in one.
+        const int Items = 8_000;
+        var item = 5;
+        var bodies = new List<string>
+        {
+            "<< /Type /Catalog /Pages 2 0 R /Outlines 4 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            $"<< /Type /Outlines /First {item} 0 R /Last {item + Items - 1} 0 R /Count {Items} >>",
+        };
+
+        for (var i = 0; i < Items; i++)
+        {
+            var links = (i > 0 ? $"/Prev {item + i - 1} 0 R " : string.Empty) + (i < Items - 1 ? $"/Next {item + i + 1} 0 R" : string.Empty);
+            bodies.Add($"<< /Title (Bookmark {i}) /Parent 4 0 R {links} /Dest [3 0 R /Fit] >>");
+        }
+
+        var document = Open([.. bodies]);
+        var output = new AsyncOnlyWriteStream(yields: true);
+
+        _ = await PageAssemblyWriter.WriteAsync([new PageAssemblyWriter.Part(document, [0])], output, null, default, new AssemblySettings(), null, TestContext.Current.CancellationToken);
+
+        output.Written.Should().Equal(Write(PdfStructurePolicy.Nest, new PageAssemblyWriter.Part(document, [0])), "both writes take the same steps");
+        output.Written.Length.Should().BeGreaterThan(6 * PdfOutputBuffer.Capacity);
+        output.LargestWrite.Should().BeLessThanOrEqualTo(3 * PdfOutputBuffer.Capacity, "the stream gets the outline as the buffer fills");
+    }
+
+    [Fact]
+    public async Task An_asynchronous_write_gives_the_stream_the_output_s_parent_tree_and_id_tree_a_node_at_a_time()
+    {
+        // Three thousand pages of eight marked spans each, every span with an identifier: the parent tree's arrays and the
+        // identifier tree, each over three buffers, which the writer gives the stream between their nodes.
+        const int Pages = 3_000;
+        const int Spans = 8;
+        var first = 7;
+        var section = first + Pages;
+        var span = section + Pages;
+        var parentTree = span + (Pages * Spans);
+        var bodies = new List<string>
+        {
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 4 0 R /MarkInfo << /Marked true >> >>",
+            $"<< /Type /Pages /Kids [{string.Join(' ', Enumerable.Range(first, Pages).Select(static n => $"{n} 0 R"))}] /Count {Pages} /MediaBox [0 0 10 10] >>",
+            "<< >>",
+            $"<< /Type /StructTreeRoot /K 5 0 R /ParentTree {parentTree} 0 R /ParentTreeNextKey {Pages} >>",
+            $"<< /Type /StructElem /S /Document /P 4 0 R /K [{string.Join(' ', Enumerable.Range(section, Pages).Select(static n => $"{n} 0 R"))}] >>",
+            "<< >>",
+        };
+
+        for (var i = 0; i < Pages; i++)
+        {
+            bodies.Add($"<< /Type /Page /Parent 2 0 R /StructParents {i} >>");
+        }
+
+        for (var i = 0; i < Pages; i++)
+        {
+            bodies.Add($"<< /Type /StructElem /S /Sect /P 5 0 R /K [{string.Join(' ', Enumerable.Range(span + (i * Spans), Spans).Select(static n => $"{n} 0 R"))}] >>");
+        }
+
+        for (var i = 0; i < Pages * Spans; i++)
+        {
+            bodies.Add($"<< /Type /StructElem /S /Span /P {section + (i / Spans)} 0 R /Pg {first + (i / Spans)} 0 R /K {i % Spans} /ID (span-{i:D6}) >>");
+        }
+
+        bodies.Add($"<< /Nums [{string.Join(' ', Enumerable.Range(0, Pages).Select(p => $"{p} [{string.Join(' ', Enumerable.Range(span + (p * Spans), Spans).Select(static n => $"{n} 0 R"))}]"))}] >>");
+        var document = Open([.. bodies]);
+        var output = new AsyncOnlyWriteStream(yields: true);
+        int[] all = [.. Enumerable.Range(0, Pages)];
+
+        _ = await PageAssemblyWriter.WriteAsync([new PageAssemblyWriter.Part(document, all)], output, null, default, new AssemblySettings(), null, TestContext.Current.CancellationToken);
+
+        output.Written.Should().Equal(Write(PdfStructurePolicy.Nest, new PageAssemblyWriter.Part(document, all)), "both writes take the same steps");
+        output.LargestWrite.Should().BeLessThanOrEqualTo(3 * PdfOutputBuffer.Capacity, "the stream gets the parent tree and the identifier tree as the buffer fills");
+    }
+
     [Theory]
     [InlineData("<< /Type /OBJR /Obj 7 0 R /Pg 3 0 R >>", "")]
     [InlineData("0 /Pg 3 0 R", "/AF [9 0 R]")]

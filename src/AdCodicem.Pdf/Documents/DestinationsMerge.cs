@@ -181,7 +181,29 @@ internal sealed class DestinationsMerge : CatalogMerge
     }
 
     /// <inheritdoc/>
-    public override void Collect(in CatalogPart part, CatalogOutput output)
+    /// <remarks>The part's outline is written a few items a step: a large one would otherwise sit whole in a deferred writer.</remarks>
+    public override IEnumerable<bool> Collecting(CatalogPart part, CatalogOutput output)
+    {
+        var map = CollectNames(part);
+
+        foreach (var step in _outlines.Write(part, output))
+        {
+            yield return step;
+        }
+
+        OpenActionOf(part, map, output);
+
+        if (map.ActionsLost > 0)
+        {
+            output.Report(
+                PdfOperationCode.ActionDestinationRemoved,
+                $"{map.ActionsLost.ToString(CultureInfo.InvariantCulture)} {(map.ActionsLost == 1 ? "go-to action or link" : "go-to actions or links")} named a destination the document written does not hold: each goes nowhere.",
+                part.Source.Reported);
+        }
+    }
+
+    /// <summary>Adds the named destinations <paramref name="part"/> keeps to the output's tree, and gives its map.</summary>
+    private DestinationMap CollectNames(in CatalogPart part)
     {
         var source = part.Source;
         var map = _maps[source.Index];
@@ -197,16 +219,7 @@ internal sealed class DestinationsMerge : CatalogMerge
             _tree.Add((candidate.WrittenKey ?? candidate.Key, Value(value, map, part, values)));
         }
 
-        _outlines.Write(part, output);
-        OpenActionOf(part, map, output);
-
-        if (map.ActionsLost > 0)
-        {
-            output.Report(
-                PdfOperationCode.ActionDestinationRemoved,
-                $"{map.ActionsLost.ToString(CultureInfo.InvariantCulture)} {(map.ActionsLost == 1 ? "go-to action or link" : "go-to actions or links")} named a destination the document written does not hold: each goes nowhere.",
-                source.Reported);
-        }
+        return map;
     }
 
     /// <inheritdoc/>
@@ -252,7 +265,10 @@ internal sealed class DestinationsMerge : CatalogMerge
         return values;
     }
 
-    /// <summary>Carries the base's open action, its destination remapped; another part's is left out and reported.</summary>
+    /// <summary>
+    /// Carries the base's open action, its destination remapped; another document's is left out and reported once, at its first
+    /// part.
+    /// </summary>
     private void OpenActionOf(in CatalogPart part, DestinationMap map, CatalogOutput output)
     {
         var source = part.Source;
@@ -264,7 +280,13 @@ internal sealed class DestinationsMerge : CatalogMerge
 
         if (!source.IsBase)
         {
-            output.Report(PdfOperationCode.CatalogEntryDropped, "The catalog's /OpenAction is the base's alone: this part's was left out.", source.Reported);
+            // A document given as several parts is reported once, at its first part; the base's other parts carry nothing
+            // the base's action does not (#976).
+            if (source.IsOrigin)
+            {
+                output.Report(PdfOperationCode.CatalogEntryDropped, "The catalog's /OpenAction is the base's alone: this part's was left out.", source.Reported);
+            }
+
             return;
         }
 

@@ -110,8 +110,11 @@ internal sealed class OutlineAssembly
 
     /// <summary>
     /// Walks the outline of a document given as several parts once, through its first part, and gives each top-level item,
-    /// with the items below it, to the part of <paramref name="document"/> that holds the first copy of its page: to the first
-    /// part where none of its items lands, which reports them.
+    /// with the items below it, to the part of <paramref name="document"/> that holds the first copy of its page, whatever
+    /// that part's <see cref="CatalogSource.Outline"/>: one that drops its outline drops the item, though a later part copies
+    /// the page again (#976). An item none of whose items lands goes to the document's first part, which reports it as its
+    /// placement says — dropped with its outline where that part drops it. The walk runs whatever the parts' placements,
+    /// which the first part does not know of the others.
     /// </summary>
     private void Share(in CatalogSource part, DestinationMap map, CatalogOutput output, List<int> document)
     {
@@ -255,11 +258,19 @@ internal sealed class OutlineAssembly
         }
     }
 
+    /// <summary>
+    /// The items written between two steps: a few kilobytes, a small part of <see cref="PdfOutputBuffer.Capacity"/>, so that
+    /// a deferred writer holds no more of an outline than that.
+    /// </summary>
+    internal const int ItemsAStep = 64;
+
     /// <summary>Writes the items of <paramref name="part"/> that stay, through its copier.</summary>
-    public void Write(in CatalogPart part, CatalogOutput output)
+    /// <returns>A step after every <see cref="ItemsAStep"/> items written, where the caller settles and flushes.</returns>
+    public IEnumerable<bool> Write(CatalogPart part, CatalogOutput output)
     {
         var (start, end) = _parts[part.Source.Index];
         var map = part.Copier.Destinations!;
+        var written = 0;
 
         for (var i = start; i < end; i++)
         {
@@ -270,54 +281,65 @@ internal sealed class OutlineAssembly
                 continue;
             }
 
-            var source = item.Source.Number > 0 ? part.Copier.Read(item.Source) as PdfDictionary : null;
-            var written = new PdfDictionary(11);
-            written.Set(Title, item.Title is { } title ? PdfString.FromText(title) : source?.GetRaw(Title) ?? new PdfString(ReadOnlyMemory<byte>.Empty));
-            written.Set(PdfName.Parent, PdfObjectCopier.Own(item.Parent == 0 ? _root : _items[item.Parent].Target));
-            Link(written, Prev, item.KeptPrev);
-            Link(written, Next, item.KeptNext);
-            Link(written, PdfName.First, item.KeptFirst);
-            Link(written, Last, item.KeptLast);
+            Write(part, output, map, item);
 
-            if (item.Visible > 0)
+            if (++written % ItemsAStep == 0)
             {
-                written.Set(PdfName.Count, PdfInteger.Create(item.Open ? item.Visible : -item.Visible));
+                yield return true;
             }
-
-            if (item.FirstPage >= 0)
-            {
-                written.Set(Dest, new PdfArray([PdfObjectCopier.Own(output.Tree.Page(item.FirstPage)), Xyz, PdfNull.Instance, PdfNull.Instance, PdfNull.Instance]));
-            }
-            else if (source is not null && item.Landing.Fate == DestinationFate.Kept)
-            {
-                if (source.GetRaw(Dest) is { } dest)
-                {
-                    // Resolved again: the named destinations were given their keys since the walk.
-                    written.Set(Dest, map.Replacement(dest) ?? dest);
-                }
-                else if (source.GetRaw(A) is { } action)
-                {
-                    written.Set(A, action);
-                }
-            }
-
-            if (source?.GetRaw(C) is { } color)
-            {
-                written.Set(C, color);
-            }
-
-            if (source?.GetRaw(F) is { } style)
-            {
-                written.Set(F, style);
-            }
-
-            if (source?.GetRaw(Se) is { } element && DestinationMap.Structured(part.Copier, element))
-            {
-                written.Set(Se, element);
-            }
-
-            part.Copier.WriteObject(item.Target, written, part.Buffer);
         }
+    }
+
+    /// <summary>Writes <paramref name="item"/>, one that stays, through <paramref name="part"/>'s copier.</summary>
+    private void Write(in CatalogPart part, CatalogOutput output, DestinationMap map, Item item)
+    {
+        var source = item.Source.Number > 0 ? part.Copier.Read(item.Source) as PdfDictionary : null;
+        var written = new PdfDictionary(11);
+        written.Set(Title, item.Title is { } title ? PdfString.FromText(title) : source?.GetRaw(Title) ?? new PdfString(ReadOnlyMemory<byte>.Empty));
+        written.Set(PdfName.Parent, PdfObjectCopier.Own(item.Parent == 0 ? _root : _items[item.Parent].Target));
+        Link(written, Prev, item.KeptPrev);
+        Link(written, Next, item.KeptNext);
+        Link(written, PdfName.First, item.KeptFirst);
+        Link(written, Last, item.KeptLast);
+
+        if (item.Visible > 0)
+        {
+            written.Set(PdfName.Count, PdfInteger.Create(item.Open ? item.Visible : -item.Visible));
+        }
+
+        if (item.FirstPage >= 0)
+        {
+            written.Set(Dest, new PdfArray([PdfObjectCopier.Own(output.Tree.Page(item.FirstPage)), Xyz, PdfNull.Instance, PdfNull.Instance, PdfNull.Instance]));
+        }
+        else if (source is not null && item.Landing.Fate == DestinationFate.Kept)
+        {
+            if (source.GetRaw(Dest) is { } dest)
+            {
+                // Resolved again: the named destinations were given their keys since the walk.
+                written.Set(Dest, map.Replacement(dest) ?? dest);
+            }
+            else if (source.GetRaw(A) is { } action)
+            {
+                written.Set(A, action);
+            }
+        }
+
+        if (source?.GetRaw(C) is { } color)
+        {
+            written.Set(C, color);
+        }
+
+        if (source?.GetRaw(F) is { } style)
+        {
+            written.Set(F, style);
+        }
+
+        if (source?.GetRaw(Se) is { } element && DestinationMap.Structured(part.Copier, element))
+        {
+            written.Set(Se, element);
+        }
+
+        part.Copier.WriteObject(item.Target, written, part.Buffer);
     }
 
     /// <summary>Writes the outline's root, once every part's items are written; null where no item stays.</summary>
