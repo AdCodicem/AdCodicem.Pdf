@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-merge-1.json",
   "title": "adpdf merge --json, version 1",
-  "description": "What 'adpdf merge --json' writes: the plan's page counts, the size of the file written, and the PdfOperationReport of the assembly. Nothing in it depends on the time, the machine or the files' paths. Members may be added within version 1, none removed or given another meaning, so a reader ignores what it does not know.",
+  "description": "What 'adpdf merge --json' writes: the plan's page counts, the size of the file written, and the PdfOperationReport of the assembly, its entries and its diagnostics. Nothing in it depends on the time, the machine or the files' paths. Members may be added within version 1, none removed or given another meaning, so a reader ignores what it does not know.",
   "type": "object",
   "required": [
     "$schema",
@@ -81,6 +81,52 @@
           }
         }
       }
+    },
+    "diagnostics": {
+      "description": "PdfOperationReport.Diagnostics, in their order: what reading the parts raised, each with the part it was read from, then what the write raised, with none. Added within version 1.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "severity",
+          "code",
+          "message"
+        ],
+        "properties": {
+          "severity": {
+            "enum": [
+              "information",
+              "repair",
+              "warning",
+              "conformanceLoss"
+            ]
+          },
+          "code": {
+            "description": "A code of PdfDiagnosticCode.",
+            "type": "string",
+            "minLength": 1
+          },
+          "part": {
+            "description": "The part whose reading raised it, counted from 0 in the order given; absent for what the write raised.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "position": {
+            "description": "The byte offset in the part's file, or in the file written, the diagnostic concerns.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "suppressedDiagnostics": {
+      "description": "PdfOperationReport.SuppressedCount: the diagnostics raised past what a record keeps, counted and not listed. Added within version 1.",
+      "type": "integer",
+      "minimum": 0
     }
   },
   "$defs": {

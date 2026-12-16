@@ -204,6 +204,8 @@ internal sealed class MergeCommand(IDocumentOpener opener, Func<PdfAssemblyOptio
         writer.WriteNumber("pages", result.Plan.PageCount);
         writer.WriteNumber("bytesWritten", result.BytesWritten);
         writer.WriteOperationEntries("report", result.Report);
+        writer.WriteOperationDiagnostics("diagnostics", result.Report);
+        writer.WriteNumber("suppressedDiagnostics", result.Report.SuppressedCount);
         writer.WriteEndObject();
     }
 

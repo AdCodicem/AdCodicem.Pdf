@@ -79,7 +79,8 @@ ambiguous, refuse it. M07 brings the full selection grammar.
 In `merge`, `IN:PAGES` takes the pages of `IN` that `PAGES` names, in that order, each once; an argument that names an
 existing file as it stands is that whole file, so that a path holding a colon is read as a path. The assembly reports
 what it left out of each part — a catalog entry a copy of pages does not carry, a conformance claim that no longer
-holds —, counted by code in the text and listed by part in the JSON.
+holds —, and what reading each part raised — an index rebuilt, a value repaired —, each counted by code in the text and
+listed by part in the JSON.
 
 A removal drops every reference to the pages it takes out — links, outline destinations, named destinations, structure
 content, form widgets — and reports each as an entry of the save's report: the text counts them by code, the JSON lists
@@ -128,7 +129,7 @@ meaning: a reader ignores what it does not know. Each document ends with a line 
 | `info` | [`adpdf-info-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-info-1.json) |
 | `validate` | [`validation-report-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/validation-report-1.json), what `PdfValidationReport.WriteJson` writes ([Validation](../validation.md)) |
 | `repair` | [`adpdf-repair-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-repair-1.json), the [`PdfRepairReport`](../api/AdCodicem.Pdf.Repair.PdfRepairReport.md) |
-| `merge` | [`adpdf-merge-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-merge-1.json): each part's page counts, the file's size and the assembly's [`PdfOperationReport`](../api/AdCodicem.Pdf.Documents.PdfOperationReport.md) |
+| `merge` | [`adpdf-merge-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-merge-1.json): each part's page counts, the file's size and the assembly's [`PdfOperationReport`](../api/AdCodicem.Pdf.Documents.PdfOperationReport.md), its entries under `report` and its diagnostics — what reading each part raised, then what the write did — under `diagnostics` |
 | `attachments` | [`adpdf-attachments-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-attachments-1.json): the files listed, written out or edited, and for an edit the save's numbers and its [`PdfOperationReport`](../api/AdCodicem.Pdf.Documents.PdfOperationReport.md) |
 | `pages` | [`adpdf-pages-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-pages-1.json): the edit, the save's numbers and its [`PdfOperationReport`](../api/AdCodicem.Pdf.Documents.PdfOperationReport.md) |
 

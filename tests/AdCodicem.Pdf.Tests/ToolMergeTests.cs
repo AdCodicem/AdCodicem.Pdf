@@ -1,3 +1,5 @@
+using System.Text;
+using System.Text.Json;
 using AdCodicem.Pdf.Cli;
 using AdCodicem.Pdf.Documents;
 
@@ -73,10 +75,41 @@ public class ToolMergeTests
                   "part": 0,
                   "message": "The named destination /chapter went to page 1 of its document, which was not copied: it was left out."
                 }
-              ]
+              ],
+              "diagnostics": [],
+              "suppressedDiagnostics": 0
             }
 
             """.ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public void Merge_lists_what_reading_a_part_raised_as_the_service_reports_it()
+    {
+        // The second part's startxref is spelled wrong: reading it rebuilds its index, which the report's diagnostics give
+        // under its part. The JSON lists them as the report's own JSON does; the text counts them by code with the entries.
+        using var directory = new TempDirectory();
+        var (five, two, output) = Files(directory);
+        var bytes = File.ReadAllBytes(two);
+        var at = Encoding.Latin1.GetString(bytes).LastIndexOf("startxref", StringComparison.Ordinal);
+        bytes[at + 1] = (byte)'x';
+        var broken = ToolRun.WriteFile(directory, bytes, "broken.pdf");
+
+        var json = ToolRun.Of("merge", "-o", output, five, broken, "--json");
+        var text = ToolRun.Of("merge", "-o", output, five, broken);
+
+        var assembler = new PdfAssembler();
+        var report = assembler.Write(assembler.Analyze([PdfAssemblyPart.FromFile(five), PdfAssemblyPart.FromFile(broken)], cancellationToken: TestContext.Current.CancellationToken), new MemoryStream());
+        report.Diagnostics.Should().NotBeEmpty().And.OnlyContain(diagnostic => diagnostic.Part == 1);
+        json.ExitCode.Should().Be(ToolExitCode.Success, json.Error);
+        using var written = JsonDocument.Parse(json.Output);
+        using var expected = JsonDocument.Parse(report.ToJson());
+        JsonElement.DeepEquals(written.RootElement.GetProperty("diagnostics"), expected.RootElement.GetProperty("diagnostics")).Should().BeTrue(json.Output);
+        written.RootElement.GetProperty("suppressedDiagnostics").GetInt32().Should().Be(report.SuppressedCount);
+
+        text.ExitCode.Should().Be(ToolExitCode.Success, text.Error);
+        var counts = report.Diagnostics.GroupBy(diagnostic => diagnostic.Diagnostic.Code.Value).Select(group => $"  {group.Key}: {group.Count()}\n");
+        text.Output.Should().Be($"Merged 2 parts into {output}: 7 pages, {new FileInfo(output).Length} bytes.\n" + string.Concat(counts));
     }
 
     [Fact]

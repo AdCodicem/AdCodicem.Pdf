@@ -197,9 +197,10 @@ public class CorpusToolTests
         File.ReadAllBytes(output).Should().Equal(written.ToArray(), "adpdf merge writes what the assembly service writes");
         using var json = JsonDocument.Parse(run.Output);
         Evaluate(MergeSchema.Value, json, "the contract set");
-        json.RootElement.GetProperty("report").EnumerateArray()
-            .Select(entry => (entry.GetProperty("code").GetString(), entry.TryGetProperty("part", out var part) ? part.GetInt32() : (int?)null, entry.GetProperty("message").GetString()))
-            .Should().Equal(report.Entries.Select(entry => ((string?)entry.Code.Value, entry.Part, (string?)entry.Message)), "the JSON lists the service's report");
+        using var expected = JsonDocument.Parse(report.ToJson());
+        JsonElement.DeepEquals(json.RootElement.GetProperty("report"), expected.RootElement.GetProperty("entries")).Should().BeTrue("the JSON lists the service's report");
+        JsonElement.DeepEquals(json.RootElement.GetProperty("diagnostics"), expected.RootElement.GetProperty("diagnostics")).Should().BeTrue("the JSON lists the service's diagnostics");
+        json.RootElement.GetProperty("suppressedDiagnostics").GetInt32().Should().Be(report.SuppressedCount);
     }
 
     [Theory]
