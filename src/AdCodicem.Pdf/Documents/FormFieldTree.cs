@@ -82,8 +82,8 @@ internal sealed class FormFieldTree
     /// <param name="document">The document.</param>
     /// <param name="pages">Filled with each page of the document, by its object, and its index.</param>
     public static FormFieldTree? Of(PdfDocument document, Dictionary<PdfObjectId, int>? pages = null) =>
-        document.Catalog?.GetRaw(AcroForm)?.AsDictionary() is { } form
-            ? Read(document, form, Excluded(document, pages), document.Reader)
+        document.Catalog?.GetRaw(AcroForm) is { } raw && raw.AsDictionary() is { } form
+            ? Read(document, form, Excluded(document, raw, pages), document.Reader)
             : null;
 
     /// <summary>
@@ -91,8 +91,9 @@ internal sealed class FormFieldTree
     /// its form, each by the object it is.
     /// </summary>
     /// <param name="document">The document.</param>
+    /// <param name="form">The catalog's <c>/AcroForm</c>, as it writes it.</param>
     /// <param name="pages">Filled with each page of the document, by its object, and its index.</param>
-    public static HashSet<PdfObjectId> Excluded(PdfDocument document, Dictionary<PdfObjectId, int>? pages = null)
+    public static HashSet<PdfObjectId> Excluded(PdfDocument document, PdfObject form, Dictionary<PdfObjectId, int>? pages = null)
     {
         var list = document.Pages.Listed();
         var excluded = new HashSet<PdfObjectId>();
@@ -117,7 +118,7 @@ internal sealed class FormFieldTree
             _ = excluded.Add(root.Target());
         }
 
-        if (document.Catalog?.GetRaw(AcroForm) is PdfReference formReference)
+        if (form is PdfReference formReference)
         {
             _ = excluded.Add(formReference.Target());
         }

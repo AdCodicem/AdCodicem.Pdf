@@ -161,7 +161,7 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
         // The objects that are no field and where the annotations lie are the document's: read at its first part, shared.
         if (!_shared.TryGetValue(part.Origin, out var shared))
         {
-            shared = new Shared(document);
+            shared = new Shared(document, raw!);
 
             if (several)
             {
@@ -204,7 +204,7 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
 
     /// <summary>
     /// Whether <paramref name="part"/>'s document is given as several parts, and whether this is the last of them analyzed;
-    /// counted from the layout, which lists every part before the first is analyzed.
+    /// counted from the layout, which lists every part, with its first, before the first is analyzed.
     /// </summary>
     private bool Several(in CatalogSource part, CatalogOutput output, out bool last)
     {
@@ -220,13 +220,7 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
             _counts = new Dictionary<int, int>(_left, SeededComparer.Instance);
         }
 
-        // A merge run without a layout, on parts each of its own document, sees every part as its document's only one.
-        if (!_left.TryGetValue(part.Origin, out var left))
-        {
-            last = true;
-            return false;
-        }
-
+        var left = _left[part.Origin];
         _left[part.Origin] = left - 1;
         last = left == 1;
         return _counts![part.Origin] > 1;
@@ -1608,7 +1602,7 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
     /// <summary>What the parts of one document share: what is no field, its pages' indexes and its annotations' places.</summary>
     private sealed class Shared
     {
-        public Shared(PdfDocument document) => Excluded = FormFieldTree.Excluded(document, Pages);
+        public Shared(PdfDocument document, PdfObject form) => Excluded = FormFieldTree.Excluded(document, form, Pages);
 
         /// <summary>Gets each page of the document, by its object, and its index.</summary>
         public Dictionary<PdfObjectId, int> Pages { get; } = [];

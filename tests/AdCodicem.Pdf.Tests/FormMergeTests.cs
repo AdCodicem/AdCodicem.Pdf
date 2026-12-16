@@ -1674,6 +1674,22 @@ public partial class FormMergeTests
     }
 
     [Fact]
+    public void A_form_that_is_no_dictionary_in_a_document_given_as_parts_is_reported_left_out_once()
+    {
+        using var document = new PdfReader().Open(new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm 7 >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 10 10] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R >>")
+            .WithObject(4, "<< /Type /Page /Parent 2 0 R >>")
+            .BuildClassic(rootNumber: 1));
+
+        var report = Assembled(document, [0], [1]);
+
+        report.Entries.Where(entry => entry.Code == PdfOperationCode.CatalogEntryDropped && entry.Message.Contains("/AcroForm", StringComparison.Ordinal))
+            .Select(entry => entry.Part).Should().Equal([0], "the document's form is left out once, at its first part");
+    }
+
+    [Fact]
     public void The_open_action_of_a_document_given_as_parts_is_left_out_once_and_the_base_s_kept_in_silence()
     {
         using var opening = Form(string.Empty, "Helvetica", "/OpenAction [3 0 R /Fit]", Text("Haut", "1"));
