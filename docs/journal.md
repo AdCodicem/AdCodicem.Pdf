@@ -7,7 +7,7 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
-## 2026-12-16 — M06 debts of the tool, the repair and a flaky test ([#895], [#967], [#952])
+## 2026-12-16 — M06 debts of the tool, the repair and a flaky test ([#895], [#967], [#952], [#963])
 
 - **[#895].** `IPdfRepairer.Apply(plan, path)` said the path may be the document's own file, which the save it writes
   through refuses: the document holds it open until disposed. The documentation now says it must not be; `Apply`
@@ -25,8 +25,13 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Review** (ADR 54, one round, two lenses): no blocker nor major; the nits fixed. **Mutation**: no defense changed. A
   mutant dropping #315's kept outcomes survives the holder test, old measure and new, the nests' links of #181 keeping
   that shape flat alone; `ObjectRuleTests` kills it.
-- **[#963]** waits on the maintainer: `merge --plan` can be written now that `PdfAssemblyOptions` carries the policies;
-  the outline, fields and claims of `info` wait for M07, M16 and M15's read APIs.
+- **[#963].** The maintainer chose to write `merge --plan` now and to move what `info` lacks to the milestones whose
+  read APIs it waits on: the outline to M07 ([#1001]), the conformance claims to M15 ([#1002]), the form fields to M16
+  ([#1003]). The plan, `adpdf-merge-plan-1.json`, names each member as `PdfAssemblyOptions` and
+  `PdfAssemblyPartOptions` name their properties, in camel case; it gives the parts with theirs, or the options alone.
+  A member it does not name is refused rather than ignored, so a misspelled policy is never dropped; it is read whole,
+  1 MB at most, eight levels deep, a member given twice refused. `ToolMergePlanTests` holds a plan's output to the
+  assembler's, byte for byte, under the same options.
 
 ## 2026-12-16 — M06 debt #983: the assembly report's counts and the plan's fingerprint ([#983])
 
@@ -5763,6 +5768,9 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#962]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/962
 [#966]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/966
 [#967]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/967
+[#1001]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1001
+[#1002]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1002
+[#1003]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1003
 [#984]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/984
 [#985]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/985
 [#989]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/989
