@@ -182,7 +182,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     price of one part at a time over documents whose reads the caller's instances already cached; twenty pages of the
     1,000-page journal extracted in 0.5 ms, 465 KB allocated. Its fifth adds `WriteAsync`: the writer deferred, the
     copier writes the data of the streams it meets at fixed points — after a part's preparation, after each page, after
-    its catalog, and between the steps the catalog's merges take —, the same in both writes, which give the same bytes;
+    its catalog, and between the steps the catalog's merges take, the outline 64 items a step and the parent and identifier trees
+    a node a step ([#972]) —, the same in both writes, which give the same bytes;
     an attached original goes a buffer at a time. Its acceptance rows left without a test are written ([#973]): pages
     extracted alone, moved or turned keep the boxes and resources they inherited, qpdf agreeing through pikepdf; every
     page of every committed document extracted alone and joined back shows what it showed, qpdf `--check` and pdftotext
@@ -2437,6 +2438,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#939]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/939
 [#944]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/944
 [#977]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/977
+[#972]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/972
 [#976]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/976
 [#983]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/983
 [#951]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/951
