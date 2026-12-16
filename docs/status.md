@@ -202,7 +202,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     90 ms. A part still lists every page of its document, which [#977] takes. The plan now holds each part to what it
     analyzed ([#966], [#969]): a file's length, last `startxref` and `/ID`, a document's edits, and the writing
     assembler's signature policies; the report carries what the analysis raised and counts what a full record could not
-    keep (`PdfOperationReport.SuppressedCount`). The remote rows' expectations were wrong on four documents, the library
+    keep (`PdfOperationReport.SuppressedCount`); a file given as several parts reports its
+    readings once, and the write reads a part under the reader options of its analysis ([#983]). The remote rows' expectations were wrong on four documents, the library
     right ([#981]). [#934] is paid. The join of fields under `Join` ([#929]): a kid put under an earlier part's group
     keeps what it inherited where that group gives another, a third part joins what a second gave, the work follows the
     kids joined, a joined widget loses its field triggers and the report says so, and a join or a refusal acts only
@@ -2435,6 +2436,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#939]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/939
 [#944]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/944
 [#977]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/977
+[#983]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/983
 [#951]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/951
 [#914]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/914
 [#915]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/915

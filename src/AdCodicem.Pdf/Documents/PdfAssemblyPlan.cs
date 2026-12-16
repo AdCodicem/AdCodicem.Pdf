@@ -9,8 +9,9 @@ internal sealed class PdfAssemblyPlan : IPdfAssemblyPlan
     private readonly System.Collections.ObjectModel.ReadOnlyCollection<PdfAssemblyPartPlan> _parts;
 
     /// <summary>Initializes a plan of <paramref name="parts"/>, part <c>i</c> giving the pages <paramref name="pages"/>[i].</summary>
-    public PdfAssemblyPlan(PdfAssemblyPartPlan[] parts, int[][] pages, int pageCount, PageAssemblyWriter.Prelude prelude, Analyzed[] analyzed)
+    public PdfAssemblyPlan(PdfAssemblyPartPlan[] parts, int[][] pages, int pageCount, PageAssemblyWriter.Prelude prelude, Analyzed[] analyzed, PdfReaderOptions readerOptions)
     {
+        ReaderOptions = readerOptions;
         Prelude = prelude;
         Read = analyzed;
         _parts = Array.AsReadOnly(parts);
@@ -30,6 +31,12 @@ internal sealed class PdfAssemblyPlan : IPdfAssemblyPlan
     /// <summary>Gets what the analysis found of each part that the writer needs before its first byte: signatures, versions.</summary>
     public PageAssemblyWriter.Prelude Prelude { get; }
 
+    /// <summary>
+    /// Gets the options the analysis read the parts under: a part opened again for the write is read under them, so that what
+    /// its reading finds — its fingerprint among it — is what the analysis found, whatever assembler writes the plan.
+    /// </summary>
+    public PdfReaderOptions ReaderOptions { get; }
+
     /// <summary>Gets what the analysis read of each part: what the write checks it against, and what its report carries.</summary>
     public Analyzed[] Read { get; }
 
@@ -45,26 +52,37 @@ internal sealed class PdfAssemblyPlan : IPdfAssemblyPlan
     internal sealed record Analyzed(int From, int Suppressed, int ChangeVersion, Fingerprint? File, PdfDiagnostic[] Raised);
 
     /// <summary>
-    /// What identifies a file's bytes, cheaply: its length, the offset its last <c>startxref</c> gives, and its trailer's
-    /// <c>/ID</c>. An update, a rewrite or another file changes one of them.
+    /// What identifies a file's bytes, cheaply: its length, the offset its last <c>startxref</c> gives, and a hash of its
+    /// trailer's <c>/ID</c>, null where the trailer has none. An update, a rewrite or another file changes one of them.
     /// </summary>
-    internal readonly record struct Fingerprint(long Length, long StartXRef, string? Id)
+    internal readonly record struct Fingerprint(long Length, long StartXRef, UInt128? Id)
     {
         /// <summary>Takes the fingerprint of <paramref name="document"/>'s file.</summary>
         public static Fingerprint Of(PdfDocument document)
         {
-            string? id = null;
+            UInt128? id = null;
 
             if (document.Trailer.GetRaw(PdfName.ID) is PdfArray array)
             {
-                var text = new System.Text.StringBuilder();
+                // Each entry's length before its bytes, -1 for one that is no string: two arrays hash alike only where equal.
+                using var hash = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+                Span<byte> length = stackalloc byte[sizeof(int)];
 
                 for (var i = 0; i < array.Count; i++)
                 {
-                    text.Append(array[i] is PdfString value ? Convert.ToHexString(value.Bytes.Span) : "-").Append(' ');
+                    var value = array[i] as PdfString;
+                    System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(length, value?.Bytes.Length ?? -1);
+                    hash.AppendData(length);
+
+                    if (value is not null)
+                    {
+                        hash.AppendData(value.Bytes.Span);
+                    }
                 }
 
-                id = text.ToString();
+                Span<byte> digest = stackalloc byte[32];
+                _ = hash.GetHashAndReset(digest);
+                id = System.Buffers.Binary.BinaryPrimitives.ReadUInt128LittleEndian(digest);
             }
 
             return new Fingerprint(document.Source.Length, document.Reader.Structure.StartXRef, id);
