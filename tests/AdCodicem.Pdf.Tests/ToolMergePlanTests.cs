@@ -364,6 +364,19 @@ public class ToolMergePlanTests
         refused.Should().Throw<ToolInputException>().WithMessage("pipe: the plan is longer than the 1048576 bytes a plan may take.");
     }
 
+    [Theory]
+    [InlineData(typeof(IOException))]
+    [InlineData(typeof(UnauthorizedAccessException))]
+    [InlineData(typeof(NotSupportedException))]
+    public void A_plan_whose_reading_fails_ends_as_unreadable_input_naming_the_plan(Type failure)
+    {
+        var broken = (Exception)Activator.CreateInstance(failure, "the pipe broke")!;
+
+        var read = () => MergePlan.Read(new ForwardOnlyStream("{}"u8.ToArray(), broken), "fifo");
+
+        read.Should().Throw<ToolInputException>().WithMessage("fifo: the pipe broke").WithInnerException(failure);
+    }
+
     [Fact]
     public void A_plan_that_names_its_parts_takes_none_from_the_command_line()
     {
@@ -458,8 +471,11 @@ public class ToolMergePlanTests
          ToolPagesTests.Write(directory, "two.pdf", TwoPages),
          Path.Combine(directory.Path, "out.pdf"));
 
-    /// <summary>A stream with no length and no seek, as a pipe is, giving its bytes a few at a time.</summary>
-    private sealed class ForwardOnlyStream(byte[] bytes) : Stream
+    /// <summary>
+    /// A stream with no length and no seek, as a pipe is, giving its bytes a few at a time — or throwing
+    /// <paramref name="failure"/> on its first read, as a pipe whose writer died does.
+    /// </summary>
+    private sealed class ForwardOnlyStream(byte[] bytes, Exception? failure = null) : Stream
     {
         private int _position;
 
@@ -475,6 +491,11 @@ public class ToolMergePlanTests
 
         public override int Read(byte[] buffer, int offset, int count)
         {
+            if (failure is not null)
+            {
+                throw failure;
+            }
+
             var read = Math.Min(Math.Min(count, 1000), bytes.Length - _position);
             Array.Copy(bytes, _position, buffer, offset, read);
             _position += read;

@@ -55,6 +55,7 @@ public class ToolApplicationTests
     [Theory]
     [InlineData("info", "Usage: adpdf info FILE [options]\n")]
     [InlineData("validate", "Usage: adpdf validate FILE [options]\n")]
+    [InlineData("merge", "Usage: adpdf merge -o OUT [--plan PLAN] IN[:PAGES]... [options]\n")]
     public void Each_verbs_help_starts_with_its_synopsis(string verb, string synopsis)
     {
         var run = ToolRun.Of(verb, "-h");
