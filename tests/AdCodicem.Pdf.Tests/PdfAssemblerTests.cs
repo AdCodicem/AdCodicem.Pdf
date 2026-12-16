@@ -477,15 +477,14 @@ public class PdfAssemblerTests
     public void A_part_whose_joined_field_is_no_dictionary_at_its_copy_is_refused()
     {
         // The second part's Nom, a field merged with its widget, joins the first's: its actions are parted as it is copied,
-        // when it is no longer a dictionary.
+        // when it is no longer a dictionary. The file keeps its length and its offsets, which the plan holds it to.
+        const string Joined = "<< /Type /Annot /Subtype /Widget /FT /Tx /T (Nom) /V (2) /Rect [0 0 1 1] /P 3 0 R /AA << /K << /S /JavaScript /JS (k) >> >> >>";
         var calls = 0;
         var assembler = new PdfAssembler(new PdfAssemblyOptions { FieldCollisions = PdfFieldCollisionPolicy.Join });
         var plan = assembler.Analyze(
         [
             PdfAssemblyPart.FromStream(() => new MemoryStream(Field("<< /Type /Annot /Subtype /Widget /FT /Tx /T (Nom) /V (1) /Rect [0 0 1 1] /P 3 0 R >>"))),
-            PdfAssemblyPart.FromStream(() => new MemoryStream(Field(++calls < 3
-                ? "<< /Type /Annot /Subtype /Widget /FT /Tx /T (Nom) /V (2) /Rect [0 0 1 1] /P 3 0 R /AA << /K << /S /JavaScript /JS (k) >> >> >>"
-                : "(gone)"))),
+            PdfAssemblyPart.FromStream(() => new MemoryStream(Field(++calls < 3 ? Joined : "(gone)".PadRight(Joined.Length)))),
         ]);
 
         var act = () => assembler.Write(plan, new MemoryStream());
