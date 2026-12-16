@@ -1,3 +1,4 @@
+using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
@@ -11,6 +12,9 @@ namespace AdCodicem.Pdf.Tests;
 public class CatalogAssemblyTests
 {
     private static readonly PdfName X = PdfName.Get("X");
+
+    /// <summary>Reading options under which a walk decodes again no more than what its first decodings weighed.</summary>
+    private static readonly PdfReaderOptions OnePass = new() { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } };
 
     [Fact]
     public void A_merge_reads_every_part_before_a_page_is_copied_then_each_part_around_the_copy_of_its_pages()
@@ -193,6 +197,105 @@ public class CatalogAssemblyTests
         result.Report.Entries.Should().ContainSingle().Which.Message.Should().Contain("/Names is not carried");
     }
 
+    [Theory]
+    [InlineData(CatalogPhase.Analyze)]
+    [InlineData(CatalogPhase.Prepare)]
+    [InlineData(CatalogPhase.Collect)]
+    public void A_read_the_walk_s_guard_cuts_while_a_merge_reads_a_part_refuses_the_save(CatalogPhase phase)
+    {
+        // The merge reads objects 21 to 26 in turn from two object streams the reader cannot keep together: past what their
+        // first decodings weighed, it reads null where the file holds an object, and nothing it writes says so.
+        using var document = CutWhenRead();
+        var merge = new ReadingMerge(phase);
+
+        FluentActions.Invoking(() => Write([new(document, [0])], merge)).Should().Throw<PdfLimitExceededException>()
+            .Which.Code.Should().Be(PdfDiagnosticCode.LimitObjectStreamDecodes);
+        merge.Read.Should().Contain(read => read is PdfNull, "the guard cut a read");
+    }
+
+    [Fact]
+    public void A_cut_read_of_a_merge_of_the_table_refuses_the_extraction()
+    {
+        // The page labels, which only their merge reads, lie in the two object streams in turn.
+        using var document = CutWhenRead(Labels, pages: 6);
+
+        FluentActions.Invoking(() => document.Pages.Extract(new MemoryStream(), [(PdfPageIndex)0, (PdfPageIndex)1, (PdfPageIndex)2, (PdfPageIndex)3, (PdfPageIndex)4, (PdfPageIndex)5]))
+            .Should().Throw<PdfLimitExceededException>().Which.Code.Should().Be(PdfDiagnosticCode.LimitObjectStreamDecodes);
+    }
+
+    [Fact]
+    public void A_cut_read_before_the_merges_refuses_the_extraction()
+    {
+        // The developer extensions are read for the version the output needs, as the save begins, before any merge.
+        using var document = CutWhenRead(Extensions);
+
+        FluentActions.Invoking(() => document.Pages.Extract(new MemoryStream(), [(PdfPageIndex)0])).Should().Throw<PdfLimitExceededException>()
+            .Which.Code.Should().Be(PdfDiagnosticCode.LimitObjectStreamDecodes);
+    }
+
+    [Fact]
+    public void A_part_opened_again_for_each_pass_is_refused_for_a_cut_in_its_analysis()
+    {
+        // The page labels are read in the analysis' walk alone, which ends before the part is opened again for its copy.
+        var bytes = CutWhenReadBytes(Labels, pages: 6);
+        var assembler = new PdfAssembler(new PdfAssemblyOptions { ReaderOptions = OnePass });
+        var plan = assembler.Analyze([PdfAssemblyPart.FromStream(() => new MemoryStream(bytes))]);
+
+        FluentActions.Invoking(() => assembler.Write(plan, new MemoryStream())).Should().Throw<PdfLimitExceededException>()
+            .Which.Code.Should().Be(PdfDiagnosticCode.LimitObjectStreamDecodes);
+    }
+
+    [Fact]
+    public void A_part_opened_again_for_each_pass_is_refused_for_a_cut_in_its_collection()
+    {
+        // The write opens the part for the merges' analysis, then again for its copy, each in a walk of its own.
+        var bytes = CutWhenReadBytes(Extensions);
+        var assembler = new PdfAssembler(new PdfAssemblyOptions { ReaderOptions = OnePass });
+        var plan = assembler.Analyze([PdfAssemblyPart.FromStream(() => new MemoryStream(bytes))]);
+
+        FluentActions.Invoking(() => assembler.Write(plan, new MemoryStream())).Should().Throw<PdfLimitExceededException>()
+            .Which.Code.Should().Be(PdfDiagnosticCode.LimitObjectStreamDecodes);
+    }
+
+    [Fact]
+    public void A_cut_an_earlier_walk_counted_refuses_no_later_save()
+    {
+        using var document = CutWhenRead();
+        FluentActions.Invoking(() => Write([new(document, [0])], new ReadingMerge(CatalogPhase.Analyze))).Should().Throw<PdfLimitExceededException>();
+        var outside = (Begin: document.Reader.WalkCutsAtBegin, Cuts: document.Reader.WalkCuts);
+
+        var result = Write([new(document, [0])], new RecordingMerge());
+
+        outside.Cuts.Should().BePositive();
+        outside.Begin.Should().Be(outside.Cuts, "outside a walk, no cut is a walk's");
+        result.Report.Entries.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_walk_begun_within_another_counts_cuts_from_the_outermost_s_beginning()
+    {
+        using var document = CutWhenRead();
+        var reader = document.Reader;
+        var before = reader.WalkCuts;
+        reader.BeginWalk("outer");
+
+        try
+        {
+            var read = ReadingMerge.ReadAll(document);
+            reader.BeginWalk("inner");
+            var within = (Begin: reader.WalkCutsAtBegin, Cuts: reader.WalkCuts);
+            reader.EndWalk();
+
+            read.Should().Contain(value => value is PdfNull);
+            within.Cuts.Should().BeGreaterThan(before);
+            within.Begin.Should().Be(before, "the cuts of the outer walk before the inner began are the outer walk's");
+        }
+        finally
+        {
+            reader.EndWalk();
+        }
+    }
+
     [Fact]
     public void The_table_is_built_under_settings()
     {
@@ -238,6 +341,58 @@ public class CatalogAssemblyTests
         return new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
     }
 
+    /// <summary>Catalog entries naming objects 21 to 26 as developer extensions, each a dictionary of its level.</summary>
+    private const string Extensions = "/Extensions << /AAAA 21 0 R /BBBB 22 0 R /CCCC 23 0 R /DDDD 24 0 R /EEEE 25 0 R /FFFF 26 0 R >>";
+
+    /// <summary>Catalog entries naming objects 21 to 26 as the labels of pages 0 to 5, each a dictionary with a prefix.</summary>
+    private const string Labels = "/PageLabels << /Nums [0 21 0 R 1 22 0 R 2 23 0 R 3 24 0 R 4 25 0 R 5 26 0 R] >>";
+
+    /// <summary>
+    /// A document of <paramref name="pages"/> pages, objects 3 on, whose objects 21 to 26 lie in turn in object streams 10
+    /// and 11 of 17 MB each, which the reader cannot keep together: under <see cref="OnePass"/>, a walk that reads them in
+    /// order reads the fifth as null. Each is a dictionary of its number past 20 as a developer extension's level and as a
+    /// page label's prefix; the catalog holds <paramref name="entries"/> besides its type and pages.
+    /// </summary>
+    private static PdfDocument CutWhenRead(string entries = "", int pages = 1) => new PdfReader(OnePass).Open(CutWhenReadBytes(entries, pages));
+
+    /// <summary>The bytes of <see cref="CutWhenRead"/>'s document.</summary>
+    private static byte[] CutWhenReadBytes(string entries, int pages = 1)
+    {
+        const int Decoded = 17 * 1024 * 1024;
+        var file = new HandWrittenFile(version: "1.5");
+        var catalog = file.Object(1, $"<< /Type /Catalog /Pages 2 0 R {entries} >>");
+        var kids = string.Join(' ', Enumerable.Range(3, pages).Select(number => $"{number} 0 R"));
+        var tree = file.Object(2, $"<< /Type /Pages /Kids [{kids}] /Count {pages} /MediaBox [0 0 10 10] >>");
+        var offsets = new long[pages];
+
+        for (var index = 0; index < pages; index++)
+        {
+            offsets[index] = file.Object(3 + index, "<< /Type /Page /Parent 2 0 R >>");
+        }
+
+        var odd = file.PaddedObjectStream(10, [(21, Member(1)), (23, Member(3)), (25, Member(5))], Decoded);
+        var even = file.PaddedObjectStream(11, [(22, Member(2)), (24, Member(4)), (26, Member(6))], Decoded);
+        file.CompressedCrossReferenceStream(
+            12,
+            27,
+            number => number switch
+            {
+                1 => (1, catalog, 0),
+                2 => (1, tree, 0),
+                >= 3 and < 10 when number - 3 < pages => (1, offsets[number - 3], 0),
+                10 => (1, odd, 0),
+                11 => (1, even, 0),
+                21 or 23 or 25 => (2, 10, (number - 21) / 2),
+                22 or 24 or 26 => (2, 11, (number - 22) / 2),
+                _ => (0, 0, 0),
+            },
+            "/Root 1 0 R");
+        return file.Bytes;
+
+        static string Member(int level) =>
+            string.Create(System.Globalization.CultureInfo.InvariantCulture, $"<< /Level {level} /BaseVersion /1.7 /S /D /P ({level}-) >>");
+    }
+
     /// <summary>A merge that owns nothing and records each call it gets.</summary>
     private sealed class RecordingMerge : CatalogMerge
     {
@@ -253,6 +408,53 @@ public class CatalogAssemblyTests
         public override void Collect(in CatalogPart part, CatalogOutput output) => Calls.Add($"collect {part.Source.Index}");
 
         public override void Write(CatalogOutput output) => Calls.Add("write");
+    }
+
+    /// <summary>The phase of a part's assembly in which <see cref="ReadingMerge"/> reads it.</summary>
+    public enum CatalogPhase
+    {
+        /// <summary>Before any page is copied.</summary>
+        Analyze,
+
+        /// <summary>With the part's copier built.</summary>
+        Prepare,
+
+        /// <summary>Once the part's pages are copied.</summary>
+        Collect,
+    }
+
+    /// <summary>A merge that owns nothing, and reads objects 21 to 26 of each part in one phase, as a merge with no check of its own.</summary>
+    private sealed class ReadingMerge(CatalogPhase phase) : CatalogMerge
+    {
+        public List<PdfObject> Read { get; } = [];
+
+        public static List<PdfObject> ReadAll(PdfDocument document)
+        {
+            var read = new List<PdfObject>();
+
+            for (var number = 21; number <= 26; number++)
+            {
+                read.Add(document.GetObject(number));
+            }
+
+            return read;
+        }
+
+        public override bool Owns(PdfName key) => false;
+
+        public override void Analyze(in CatalogSource part, CatalogOutput output) => ReadIn(CatalogPhase.Analyze, part.Document);
+
+        public override void Prepare(in CatalogPart part, CatalogOutput output) => ReadIn(CatalogPhase.Prepare, part.Source.Document);
+
+        public override void Collect(in CatalogPart part, CatalogOutput output) => ReadIn(CatalogPhase.Collect, part.Source.Document);
+
+        private void ReadIn(CatalogPhase now, PdfDocument document)
+        {
+            if (now == phase)
+            {
+                Read.AddRange(ReadAll(document));
+            }
+        }
     }
 
     /// <summary>

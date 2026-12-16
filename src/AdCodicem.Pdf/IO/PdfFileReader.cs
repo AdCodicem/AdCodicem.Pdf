@@ -845,6 +845,9 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// </summary>
     private int _walkCuts;
 
+    /// <summary>What <see cref="_walkCuts"/> was when the outermost walk in progress began (<see cref="WalkCutsAtBegin"/>).</summary>
+    private int _walkCutsAtBegin;
+
     /// <summary>
     /// The objects the cache holds for the walk in progress alone, their loads having read what the walk's guard read as
     /// null: each is served as read through the guard's cut, until the cache lets go of it, at the latest when the walk
@@ -2391,6 +2394,13 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// </summary>
     internal int WalkCuts => _walkCuts;
 
+    /// <summary>
+    /// Gets what <see cref="WalkCuts"/> was when the walk in progress began — the outermost, a walk begun within another
+    /// counting with it —, or <see cref="WalkCuts"/> outside any walk: work that reads within a walk it did not begin, and
+    /// must not go on past a cut, compares the two, so that a cut since the walk began, by whatever read it, is seen.
+    /// </summary>
+    internal int WalkCutsAtBegin => _walkDepth > 0 ? _walkCutsAtBegin : _walkCuts;
+
     /// <summary>Gets how many walks are begun and not ended: 0 outside any, for the tests that end an operation early.</summary>
     internal int WalkDepth => _walkDepth;
 
@@ -2405,6 +2415,7 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
         if (_walkDepth++ == 0)
         {
             _walkName = name;
+            _walkCutsAtBegin = _walkCuts;
         }
     }
 

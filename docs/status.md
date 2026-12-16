@@ -112,7 +112,10 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     list LibreOffice writes with relative links, and its variant given a base, join the corpus. Every key the table names
     now has its merge but `/Version`, which the writer sets, and `ContainerWalk` walks a copied value's containers once
     each for both rewriters. Its debt:
-    [#934] (a walk cut during a catalog merge's own reads), [#945] (a name tree's faults unreported).
+    [#945] (a name tree's faults unreported); [#934] is paid: a read the walk's guard cuts while a merge reads a part
+    refuses the save, checked after each part's analysis, preparation and collection against the cuts counted when its
+    walk began. Its review left [#984] (a page list walked past a cut kept for a later save) and [#985] (the assembly's
+    inspection takes a version need with no cut check).
   - **Slice 8** ([#887]) merged ([#943]): `IPdfDocument.Attachments` lists, reads, adds, replaces and removes
     the files a document carries at its three levels — the `/EmbeddedFiles` tree and catalog `/AF`, a page's `/AF` and
     `FileAttachment` annotations, an annotation's `/AF` —, a file's bytes read from the caller's `Func<Stream>` only as a
@@ -2419,3 +2422,5 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#973]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/973
 [#974]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/974
 [#926]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/926
+[#984]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/984
+[#985]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/985

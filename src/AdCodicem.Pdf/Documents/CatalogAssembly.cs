@@ -1,3 +1,4 @@
+using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Documents;
@@ -7,9 +8,17 @@ namespace AdCodicem.Pdf.Documents;
 /// carried, merged or dropped key by key, each family of keys by its <see cref="CatalogMerge"/>.
 /// </summary>
 /// <remarks>
+/// <para>
 /// The last row of the milestone's table is this class's own: a key of a part's catalog, or of its <c>/Names</c>, that no
 /// merge owns is left out of the output and reported, under <see cref="PdfOperationCode.CatalogEntryDropped"/>, so that no
 /// key leaves a part without an entry naming it.
+/// </para>
+/// <para>
+/// The merges read each part outside its copier, which refuses the save at the first read the walks' guard cuts: after
+/// each part's analysis, preparation and collection, a read cut since the part's walk began, by a merge or before it,
+/// refuses the save as the copier's would (<see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/>), rather than leave a
+/// merge to write what it read as null. A merge reads no part once the part is released.
+/// </para>
 /// </remarks>
 internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merges)
 {
@@ -50,21 +59,27 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
     }
 
     /// <summary>Lets every merge read <paramref name="part"/> before any page is copied.</summary>
+    /// <exception cref="PdfLimitExceededException">The walks' guard cut a read of the part since its walk began.</exception>
     public void Analyze(in CatalogSource part)
     {
         foreach (var merge in merges)
         {
             merge.Analyze(part, output);
         }
+
+        ThrowIfCut(part.Document);
     }
 
     /// <summary>Lets every merge ready the copy of <paramref name="part"/>'s pages, its copier built.</summary>
+    /// <exception cref="PdfLimitExceededException">The walks' guard cut a read of the part since its walk began.</exception>
     public void Prepare(in CatalogPart part)
     {
         foreach (var merge in merges)
         {
             merge.Prepare(part, output);
         }
+
+        ThrowIfCut(part.Source.Document);
     }
 
     /// <summary>
@@ -75,6 +90,9 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
     /// A step after each merge's collection and each object of some size a completion writes, where the caller settles the
     /// copier's streams and, writing asynchronously, flushes the writer: the merges' sync code yields there.
     /// </returns>
+    /// <exception cref="PdfLimitExceededException">
+    /// The walks' guard cut a read of the part since its walk began: checked once every key is reported.
+    /// </exception>
     public IEnumerable<bool> Collect(CatalogPart part)
     {
         foreach (var merge in merges)
@@ -117,6 +135,8 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
                 Drop(key.ToString(), source.Reported);
             }
         }
+
+        ThrowIfCut(source.Document);
     }
 
     /// <summary>Lets every merge let go of what it held of <paramref name="part"/>, once its copier wrote its last object.</summary>
@@ -177,6 +197,10 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
 
         return false;
     }
+
+    /// <summary>Refuses the save once the walks' guard cut a read of <paramref name="document"/> since its walk began.</summary>
+    private static void ThrowIfCut(PdfDocument document) =>
+        DocumentRewriter.ThrowIfCut(document.Reader, document.Reader.WalkCutsAtBegin);
 
     private void Drop(string key, int? part) =>
         output.Report(PdfOperationCode.CatalogEntryDropped, $"The catalog's {key} is not carried by a copy of pages: it was left out.", part);

@@ -7,6 +7,26 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-16 — M06 debt #934: a walk cut during the catalog's merges refuses the assembly ([#934])
+
+- **Done.** The catalog's merges read each part outside its copier, which alone refused the save at a read the walk's
+  guard cut (`MaxObjectStreamDecodePasses`): a merge reading in `Analyze`, before any copier, or in `Collect`, after the
+  copier's last read, went on with null where the file holds an object. `CatalogAssembly` now refuses the save after each
+  part's analysis, preparation and collection once a read was cut since the part's walk began, by a merge or before it.
+- **Baseline.** `PdfFileReader.WalkCutsAtBegin`: the cuts counted when the outermost walk in progress began, so that
+  work running within a walk it did not begin compares against the walk's own start; a part opened again for each pass
+  has a walk, and a baseline, for each. `Write` and `Finish` read no part: each is released first.
+- **Tests.** `CatalogAssemblyTests`: a merge reading two object streams of 17 MB in turn, past what their first
+  decodings weighed, is refused in each phase; so are the table's `PageLabelsMerge`, through `Extract` and through
+  `PdfAssembler` with a part opened again, whose analysis walk alone reads the labels, `ExtensionsMerge` collecting such
+  a part, and a cut in the reads `Extract` makes before the merges; a cut counted by an earlier walk refuses no later
+  save; a walk begun within another counts from the outermost's start. The refusals fail on the code before the change.
+- **Mutation.** 8 mutants: 7 killed, the preparation's check equivalent (the copier's next read and the collection's
+  check refuse the same cut in the same walk).
+- **Debt.** [#984] (a page list walked past a cut is kept for a later save, which writes those pages blank), [#985]
+  (the assembly's inspection takes a part's version need with no cut check). `Pages.Extract` and `IPdfAssembler.Write`
+  now document the refusal.
+
 ## 2026-12-15 — M06 slice 11: a document's structure tree read once ([#944])
 
 - **Found.** A document given as many parts walked its whole structure tree once per part, twice: which elements
@@ -5563,3 +5583,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#962]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/962
 [#966]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/966
 [#967]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/967
+[#984]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/984
+[#985]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/985

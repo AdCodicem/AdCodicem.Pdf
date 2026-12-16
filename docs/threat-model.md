@@ -835,7 +835,10 @@ the packet edit found only `XmlException` ([#642]). A save as a target is [M23]'
   the guard cuts — an object read as null, which the file written cannot hold in its place — refuses the save
   (`PdfLimitExceededException`, `limit.object-stream-decodes`), checked after each object read and before the table
   (`DocumentRewriter.ThrowIfCut`). A valid file can reach it: objects that lie in turn in two object streams that each
-  decode past 16 MB.
+  decode past 16 MB. An assembly is one on each part's reader: its copier checks after each object it reads, and the
+  catalog's merges, which read the part outside the copier, are checked after each part's analysis, preparation and
+  collection against the cuts counted when the part's walk began (`CatalogAssembly`, `PdfFileReader.WalkCutsAtBegin`),
+  so that an output built on what a merge read as null is refused before it completes (`CatalogAssemblyTests`).
 - **A reference that resolves through another source is refused** (`PdfWriteException`): a value of the caller's that
   holds a reference read from another document would otherwise be written as this document's object of that number
   ([#626]); a reference built with no source reads as null, and is written as a reference to nothing.

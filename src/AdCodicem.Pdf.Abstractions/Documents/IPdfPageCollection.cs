@@ -166,7 +166,9 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// <exception cref="Diagnostics.PdfSignatureInvalidationException">
     /// The document is certified and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not set: nothing was written.
     /// </exception>
-    /// <exception cref="Diagnostics.PdfLimitExceededException">A read the copy made was cut by a guard.</exception>
+    /// <exception cref="Diagnostics.PdfLimitExceededException">
+    /// A read the extraction made — the copy of the pages, or a merge of the catalog — was cut by a guard.
+    /// </exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     /// <exception cref="InvalidOperationException">Another operation runs on the document.</exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
