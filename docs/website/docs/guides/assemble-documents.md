@@ -79,7 +79,10 @@ what the first part had, or `PageMode` to `PdfPageMode.UseNone` where no part br
 
 `IPdfAssemblyPlan.Parts` says what the analysis found of each part — its document's page count, and how many pages it
 gives —, and `PageCount` the pages the document will have. A plan applies to the parts as they stood: `Write` refuses a
-part whose page count changed since.
+file or a stream whose bytes are not the ones analyzed — its length, its last `startxref` or its `/ID` differ —, a document
+edited since, and a part whose page count changed. The writing assembler's signature policies apply again: a plan another
+assembler made under looser ones is refused before a byte is written. A write that fails later leaves what it had written
+in the output, which is no document.
 
 The pages follow one another under a balanced page tree, each keeping what it inherited; a resource two parts share in
 equal copies is written once. `PdfAssemblyOptions.SaveOptions` set the version, the cross-reference format and the object
@@ -106,7 +109,8 @@ entry about one part names it in `Part`, counted from 0. [Assembly report codes]
 lists the codes. Each part's outline, named destinations and links come with its pages, and its
 catalog's structures merge under the policies above.
 
-`Diagnostics` adds what reading the parts raised during the write — a stream whose length its file got wrong, for one —,
-each under its `Part`, then the writer's own: a part that needs a later version raises the output's, under
-`write.version-raised`, its message naming the part. `ToJson` (or `WriteTo`, into a `Utf8JsonWriter`) gives the whole report in a
+`Diagnostics` adds what reading the parts raised, from the analysis on — a stream whose length its file got wrong, for one
+—, each under its `Part`, then the writer's own: a part that needs a later version raises the output's, under
+`write.version-raised`, its message naming the part. A part's reading past its record's capacity
+(`PdfReaderOptions.DiagnosticCapacity`) counts what it raises without keeping it: `SuppressedCount` says how many. `ToJson` (or `WriteTo`, into a `Utf8JsonWriter`) gives the whole report in a
 stable JSON shape, for a log or another program.

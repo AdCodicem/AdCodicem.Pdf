@@ -1,3 +1,6 @@
+using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.Objects;
+
 namespace AdCodicem.Pdf.Documents;
 
 /// <summary>The plan <see cref="PdfAssembler.Analyze"/> makes: what it found of each part, and the pages each gives, in order.</summary>
@@ -6,9 +9,10 @@ internal sealed class PdfAssemblyPlan : IPdfAssemblyPlan
     private readonly System.Collections.ObjectModel.ReadOnlyCollection<PdfAssemblyPartPlan> _parts;
 
     /// <summary>Initializes a plan of <paramref name="parts"/>, part <c>i</c> giving the pages <paramref name="pages"/>[i].</summary>
-    public PdfAssemblyPlan(PdfAssemblyPartPlan[] parts, int[][] pages, int pageCount, PageAssemblyWriter.Prelude prelude)
+    public PdfAssemblyPlan(PdfAssemblyPartPlan[] parts, int[][] pages, int pageCount, PageAssemblyWriter.Prelude prelude, Analyzed[] analyzed)
     {
         Prelude = prelude;
+        Read = analyzed;
         _parts = Array.AsReadOnly(parts);
         Pages = pages;
         PageCount = pageCount;
@@ -25,4 +29,45 @@ internal sealed class PdfAssemblyPlan : IPdfAssemblyPlan
 
     /// <summary>Gets what the analysis found of each part that the writer needs before its first byte: signatures, versions.</summary>
     public PageAssemblyWriter.Prelude Prelude { get; }
+
+    /// <summary>Gets what the analysis read of each part: what the write checks it against, and what its report carries.</summary>
+    public Analyzed[] Read { get; }
+
+    /// <summary>
+    /// What the analysis read of one part. A document given is held: where its diagnostics stood when the analysis took it, and
+    /// the version of its edits. A file or a stream is opened again: what identifies its bytes, and what its reading raised.
+    /// </summary>
+    /// <param name="From">The diagnostics a document held had when the analysis took it; 0 for a part opened again.</param>
+    /// <param name="Suppressed">The diagnostics it had counted and not kept by then; for a part opened again, all it counted.</param>
+    /// <param name="ChangeVersion">The version of a document held's edits; 0 for a part opened again.</param>
+    /// <param name="File">What identifies the bytes of a part opened again; null for a document held.</param>
+    /// <param name="Raised">What the reading of a part opened again raised; empty for a document held.</param>
+    internal sealed record Analyzed(int From, int Suppressed, int ChangeVersion, Fingerprint? File, PdfDiagnostic[] Raised);
+
+    /// <summary>
+    /// What identifies a file's bytes, cheaply: its length, the offset its last <c>startxref</c> gives, and its trailer's
+    /// <c>/ID</c>. An update, a rewrite or another file changes one of them.
+    /// </summary>
+    internal readonly record struct Fingerprint(long Length, long StartXRef, string? Id)
+    {
+        /// <summary>Takes the fingerprint of <paramref name="document"/>'s file.</summary>
+        public static Fingerprint Of(PdfDocument document)
+        {
+            string? id = null;
+
+            if (document.Trailer.GetRaw(PdfName.ID) is PdfArray array)
+            {
+                var text = new System.Text.StringBuilder();
+
+                for (var i = 0; i < array.Count; i++)
+                {
+                    text.Append(array[i] is PdfString value ? Convert.ToHexString(value.Bytes.Span) : "-").Append(' ');
+                }
+
+                id = text.ToString();
+            }
+
+            return new Fingerprint(document.Source.Length, document.Reader.Structure.StartXRef, id);
+        }
+    }
 }
