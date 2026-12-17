@@ -150,6 +150,61 @@ public class ChainEndsTests
     }
 
     [Fact]
+    public void A_chain_that_loops_followed_from_many_starts_reads_each_of_its_objects_once()
+    {
+        // Objects 1 to 40 each name the next, 40 names 1 again: no end. A hundred objects of their own each name 1, and every
+        // start is followed twice: each ends where a resolution stops, and no link is read again.
+        var source = new CountingSource();
+
+        for (var i = 1; i <= 40; i++)
+        {
+            source.Values[i] = new PdfReference(new((i % 40) + 1), source);
+        }
+
+        for (var i = 100; i < 200; i++)
+        {
+            source.Values[i] = new PdfReference(new(1), source);
+        }
+
+        var ends = new ChainEnds();
+
+        for (var pass = 0; pass < 2; pass++)
+        {
+            foreach (var start in Enumerable.Range(1, 40).Concat(Enumerable.Range(100, 100)))
+            {
+                // Where a resolution stops: 31 links on, around the loop.
+                var stops = start <= 40 ? ((start - 1 + 31) % 40) + 1 : 31;
+                ends.Of(new PdfReference(new(start), source)).Should().Be(new PdfObjectId(stops), "chain from {0}", start);
+            }
+        }
+
+        source.Reads.Values.Should().AllSatisfy(reads => reads.Should().Be(1));
+    }
+
+    [Fact]
+    public void A_chain_past_the_links_a_resolution_follows_followed_again_reads_none_of_its_objects_again()
+    {
+        // Objects 1 to 39 each name the next, 40 is the array: 39 links from 1, past the 31 a resolution follows. Followed from
+        // 20 first, then from 1, each twice.
+        var source = new CountingSource { Values = { [40] = new PdfArray() } };
+
+        for (var i = 1; i < 40; i++)
+        {
+            source.Values[i] = new PdfReference(new(i + 1), source);
+        }
+
+        var ends = new ChainEnds();
+
+        for (var pass = 0; pass < 2; pass++)
+        {
+            ends.Of(new PdfReference(new(20), source)).Should().Be(new PdfObjectId(40));
+            ends.Of(new PdfReference(new(1), source)).Should().Be(new PdfObjectId(32));
+        }
+
+        source.Reads.Values.Should().AllSatisfy(reads => reads.Should().Be(1));
+    }
+
+    [Fact]
     public void The_end_is_the_one_a_resolution_finds_whatever_the_chains()
     {
         // Objects 1 to 80, each a value or a reference — mostly to the next, so that chains run past the 32 links a resolution

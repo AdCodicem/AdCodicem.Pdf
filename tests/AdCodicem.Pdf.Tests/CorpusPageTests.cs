@@ -1,4 +1,5 @@
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Objects;
 using AdCodicem.Pdf.Validation;
 
 namespace AdCodicem.Pdf.Tests;
@@ -88,6 +89,43 @@ public class CorpusPageTests
         // nearly all of it, and the list keeps 16 bytes a page. The budget leaves headroom for a producer's variation and
         // fails loudly on a regression — a page read twice, or a list that keeps the pages.
         allocated.Should().BeLessThan(3_500_000, $"listing {File}'s pages allocated {allocated / 1024} KB");
+    }
+
+    [Fact]
+    public void Removing_a_page_of_a_LiveCycle_form_takes_its_widgets_out_of_the_elements_only_the_parent_tree_names()
+    {
+        // LiveCycle names each widget's Form element in the parent tree alone, no element listing it (#1009). Page 0 carries
+        // 83 widgets and page 1 53: once page 0 is removed, no Form element, and no field, still leads to the 83.
+        using var form = new PdfReader().Open(Corpus.PathOf("vendor/us-federal/livecycle-irs-1040-2022-xfa-ur3.pdf"));
+        Widgets(form).Should().Be(136);
+
+        form.Pages.RemoveAt((PdfPageIndex)0);
+
+        using var output = new MemoryStream();
+        var result = form.Save(output, new PdfSaveOptions { Mode = PdfSaveMode.FullRewrite, ObjectStreams = PdfObjectStreamMode.Never, AllowInvalidatingSignatures = true }, cancellationToken: TestContext.Current.CancellationToken);
+        using var saved = new PdfReader().Open(output.ToArray(), cancellationToken: TestContext.Current.CancellationToken);
+
+        saved.Pages.Should().ContainSingle().Which.Dictionary.GetArray(PdfName.Annots)!.Count.Should().Be(53);
+        Widgets(saved).Should().Be(53, "the widgets of the page removed lie on no page, and nothing leads to them");
+        result.Report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.StructureContentRemoved)
+            .Which.PageIndex.Should().Be((PdfPageIndex)0);
+    }
+
+    /// <summary>Counts the widget annotations among the objects of <paramref name="document"/>.</summary>
+    private static int Widgets(PdfDocument document)
+    {
+        var widgets = 0;
+        var size = document.Trailer.GetInteger(PdfName.Size)!.Value;
+
+        for (var number = 1; number < size; number++)
+        {
+            if (document.GetObject((int)number) is PdfDictionary dictionary && dictionary.GetName(PdfName.Subtype)?.Value == "Widget")
+            {
+                widgets++;
+            }
+        }
+
+        return widgets;
     }
 
     private static TheoryData<string> Theory(IReadOnlyList<string> paths)
