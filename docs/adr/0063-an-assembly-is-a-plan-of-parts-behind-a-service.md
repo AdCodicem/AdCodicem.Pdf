@@ -16,6 +16,9 @@ Amended on 2026-12-17, by the maintainer's decision, after the review of M06 (`d
 holds the parts' page counts, and a refusal throws from `Analyze`; the merges' analysis, and with it the collisions and
 their resolution, runs inside `Write`, one part open at a time, as the maintainer chose on 2026-12-15.
 
+Amended on 2026-12-17, by the maintainer's decision, after the review of M06 (R-07): the write reports `Writing`, the
+stage a save reports, not a `Merging` stage of its own.
+
 ## Context
 
 M06 composes one document from several — generated pages and third-party PDFs — and edits the pages of one. Its milestone
@@ -55,7 +58,8 @@ document, beside `Save`, would duplicate both.
   `SetObject` does. `Save` writes them, as a full rewrite or as an incremental update, under M04's write guard, and its
   result carries the operation report of what the edits dropped. `Extract` gives pages to a new document through the
   assembler. Inserting pages from another document is a two-part assembly, sharing its copier and every policy.
-- **ADR 61 holds**: a token checked per object, progress under `Analyzing` and `Merging`, both counted in pages.
+- **ADR 61 holds**: a token checked per object, progress under `Analyzing` and `Writing` (amended 2026-12-17), both
+  counted in pages.
 
 ## Rejected alternatives
 

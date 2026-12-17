@@ -15,6 +15,9 @@ not answered live (R-25): the edits — `SetObject`, `AddObject`, `RemoveObject`
 `SetInfo` — take no token. The first one may settle the index, and the first `AddObject` reads every object once
 (`ReferencedNumbers`), a cost bounded by the reader's limits, about 3.5 ms on the 1,000-page journal (*Consequences*).
 
+Amended on 2026-12-17, by the maintainer's decision, after the review of M06 (`docs/reviews/M06.md`, R-07): M06 adds
+`Analyzing`, and an assembly's write reports `Writing`, as a save does, rather than a `Merging` stage of its own.
+
 ## Context
 
 Until M03, every operation of the library ran to its end once called. Opening a document reads its chain of
@@ -35,8 +38,8 @@ neither. And ASP.NET Core refuses a synchronous read of a request body by defaul
   belongs to a call, options to a configuration that outlives it.
 - `PdfProgress` is a `readonly record struct` — a stage, the units completed, the units in total, −1 while unknown. The
   stage is an enumeration later milestones extend: `Indexing` (a unit a cross-reference section), `Rebuilding` (a byte of
-  the rebuild's scan), `Validating` (a rule), `Writing`, `Copying` here; M04's `Comparing`, M06's `Merging`, M12's
-  `LayingOut` after. A stage whose total is unknown ends with the units completed as its total.
+  the rebuild's scan), `Validating` (a rule), `Writing`, `Copying` here; M04's `Comparing`, M06's `Analyzing` (an
+  assembly's write reports `Writing`, amended 2026-12-17), M12's `LayingOut` after. A stage whose total is unknown ends with the units completed as its total.
 - The token is checked once per unit of work — a section of the chain, a 1 MB piece of the rebuild's scan, an entry of the
   index the validation settles, a rule, and each object, page, stream or font a validation's walks visit — with
   `ThrowIfCancellationRequested`: no registration, no closure, no allocation. Progress is reported at a stage's start, at
