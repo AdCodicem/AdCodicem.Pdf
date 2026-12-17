@@ -42,16 +42,14 @@ internal sealed class ProfileDecoding
     private const int MaxDescribedCount = 64;
 
     /// <summary>
-    /// The most values a description holds in all, references resolved: real parameters hold a handful, and a graph of shared
-    /// containers is not walked once for each path to a value.
+    /// The most a description holds in all, references resolved: <see cref="ValueSize"/> for each value, and a string's bytes
+    /// or a name's characters. Real parameters hold a few names and numbers; a graph of shared containers, or a long value
+    /// many paths reach, is not walked or hashed once for each path, so that a description costs no more than this.
     /// </summary>
-    private const int MaxDescribedValues = 256;
+    private const int MaxDescribedSize = 1024;
 
-    /// <summary>
-    /// The longest string a description holds, in bytes, or name, in characters: real parameters hold filter and crypt filter names, and a
-    /// long value many paths reach is not hashed once for each.
-    /// </summary>
-    private const int MaxDescribedLength = 256;
+    /// <summary>What each value costs a description, besides its text.</summary>
+    private const int ValueSize = 8;
 
     private static readonly PdfName Filter = PdfName.Get("Filter");
     private static readonly PdfName DecodeParms = PdfName.Get("DecodeParms");
@@ -140,9 +138,9 @@ internal sealed class ProfileDecoding
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
 
-        var values = MaxDescribedValues;
+        var left = MaxDescribedSize;
 
-        if (!Describe(hash, stream.Dictionary.GetRaw(Filter), 0, ref values) || !Describe(hash, stream.Dictionary.GetRaw(DecodeParms), 0, ref values))
+        if (!Describe(hash, stream.Dictionary.GetRaw(Filter), 0, ref left) || !Describe(hash, stream.Dictionary.GetRaw(DecodeParms), 0, ref left))
         {
             return null;
         }
@@ -180,12 +178,14 @@ internal sealed class ProfileDecoding
     }
 
     /// <summary>
-    /// Appends a description of <paramref name="value"/>, each reference resolved; false past the depth, the width, the
-    /// length of a string or a name, or the <paramref name="values"/> left.
+    /// Appends a description of <paramref name="value"/>, each reference resolved; false past the depth, the width, or what
+    /// is <paramref name="left"/> of <see cref="MaxDescribedSize"/>.
     /// </summary>
-    private static bool Describe(IncrementalHash hash, PdfObject? value, int depth, ref int values)
+    private static bool Describe(IncrementalHash hash, PdfObject? value, int depth, ref int left)
     {
-        if (depth > MaxDescribedDepth || --values < 0)
+        left -= ValueSize;
+
+        if (depth > MaxDescribedDepth || left < 0)
         {
             return false;
         }
@@ -197,7 +197,7 @@ internal sealed class ProfileDecoding
                 return true;
             case PdfName name:
                 Tag(hash, (byte)'N');
-                return Text(hash, name.Value);
+                return Text(hash, name.Value, ref left);
             case PdfInteger integer:
                 Tag(hash, (byte)'I');
                 Word(hash, integer.Value);
@@ -209,7 +209,7 @@ internal sealed class ProfileDecoding
             case PdfBoolean boolean:
                 Tag(hash, boolean.Value ? (byte)'T' : (byte)'F');
                 return true;
-            case PdfString text when text.Length <= MaxDescribedLength:
+            case PdfString text when (left -= text.Length) >= 0:
                 Tag(hash, (byte)'S');
                 Word(hash, text.Length);
                 hash.AppendData(text.Bytes.Span);
@@ -220,7 +220,7 @@ internal sealed class ProfileDecoding
 
                 foreach (var item in array)
                 {
-                    if (!Describe(hash, item, depth + 1, ref values))
+                    if (!Describe(hash, item, depth + 1, ref left))
                     {
                         return false;
                     }
@@ -236,7 +236,7 @@ internal sealed class ProfileDecoding
 
                 foreach (var name in names)
                 {
-                    if (!Text(hash, name.Value) || !Describe(hash, dictionary.GetRaw(name), depth + 1, ref values))
+                    if (!Text(hash, name.Value, ref left) || !Describe(hash, dictionary.GetRaw(name), depth + 1, ref left))
                     {
                         return false;
                     }
@@ -255,10 +255,12 @@ internal sealed class ProfileDecoding
         hash.AppendData(one);
     }
 
-    /// <summary>Appends <paramref name="text"/>'s bytes and their count; false past <see cref="MaxDescribedLength"/> characters.</summary>
-    private static bool Text(IncrementalHash hash, string text)
+    /// <summary>Appends <paramref name="text"/>'s bytes and their count; false past what is <paramref name="left"/>.</summary>
+    private static bool Text(IncrementalHash hash, string text, ref int left)
     {
-        if (text.Length > MaxDescribedLength)
+        left -= text.Length;
+
+        if (left < 0)
         {
             return false;
         }

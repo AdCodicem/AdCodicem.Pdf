@@ -24,8 +24,8 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Review.** Round 1: the last filter's output alone was charged (a two-filter chain decoded megabytes for free), and
   memoizing by document let a long case file exhaust the budget and report equal output intents as conflicting; both fixed. Round 2:
   describing the filter parameters walked a shared graph once per path; a description now holds 256 values at most, and
-  an encoding it cannot hold, or data a guard cut, is keyed as encoded without decoding. Round 3: a long string
-  many paths reach was hashed once per path; strings and names past 256 are not described.
+  an encoding it cannot hold, or data a guard cut, is keyed as encoded without decoding. Rounds 3 and 4: values
+  many paths reach were still hashed once per path; a description now holds 1,024 in all, 8 a value plus each text.
 - **Tests.** `HostileCatalogCountsTests`: allocation budgets for the two portfolio shapes, the category array, one
   profile 300 intents name in two parts, and 40 distinct 8 MB profiles; the budget's accounting; a timing ratio for the
   intent array in the `timing` collection.

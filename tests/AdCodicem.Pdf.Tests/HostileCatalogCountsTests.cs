@@ -264,17 +264,36 @@ public class HostileCatalogCountsTests
     }
 
     [Theory]
-    [InlineData(62, true)]
-    [InlineData(63, false)]
-    public void A_description_holds_256_values_at_most(int last, bool described)
+    [InlineData(988, true)]
+    [InlineData(989, false)]
+    public void A_description_holds_1024_at_most(int length, bool described)
     {
-        // The filter's name, the parameters' dictionary, four arrays and 63 + 63 + 62 + last integers.
-        var arrays = string.Join(' ', new[] { 63, 63, 62, last }.Select((count, i) => $"/K{i} [{string.Join(' ', Enumerable.Repeat(1, count))}]"));
+        // Eight for each value and the text of each name and string: /FlateDecode (8 + 11), the dictionary (8), its key and its
+        // value — /S (1) and a string (8 + length), or a name one longer and an integer (8).
         var builder = Builder("[]");
-        builder.Stream(5, $"/N 3 /Filter /FlateDecode /DecodeParms << {arrays} >>", Deflate(new byte[64]));
+        builder.WithObject(7, $"({new string('s', length)})");
+        builder.Stream(5, "/N 3 /Filter /FlateDecode /DecodeParms << /S 7 0 R >>", Deflate(new byte[64]));
+        builder.Stream(6, $"/N 3 /Filter /FlateDecode /DecodeParms << /{new string('n', length + 1)} 1 >>", Deflate(new byte[64]));
         using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
+        var profiles = new ProfileDecoding();
 
-        new ProfileDecoding().DigestOf(Stream(document, 5)).HasValue.Should().Be(described);
+        profiles.DigestOf(Stream(document, 5)).HasValue.Should().Be(described, "a string");
+        profiles.DigestOf(Stream(document, 6)).HasValue.Should().Be(described, "a name");
+    }
+
+    [Fact]
+    public void A_shared_container_counts_against_a_description_each_time_it_is_reached()
+    {
+        // Object 7 holds 31 integers, 256 a description: four paths to it exceed 1024 where three do not.
+        var builder = Builder("[]");
+        builder.WithObject(7, $"[{string.Join(' ', Enumerable.Repeat(1, 31))}]");
+        builder.Stream(5, "/N 3 /Filter /FlateDecode /DecodeParms [7 0 R 7 0 R 7 0 R]", Deflate(new byte[64]));
+        builder.Stream(6, "/N 3 /Filter /FlateDecode /DecodeParms [7 0 R 7 0 R 7 0 R 7 0 R]", Deflate(new byte[64]));
+        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
+        var profiles = new ProfileDecoding();
+
+        profiles.DigestOf(Stream(document, 5)).Should().NotBeNull();
+        profiles.DigestOf(Stream(document, 6)).Should().BeNull();
     }
 
     [Fact]
@@ -309,23 +328,6 @@ public class HostileCatalogCountsTests
             profiles.DigestOf(Stream(document, 20 + i)).Should().NotBeNull();
             profiles.Decoded.Should().Be(i + 1, "parameters {0} are an encoding of their own, met twice", i);
         }
-    }
-
-    [Theory]
-    [InlineData(256, true)]
-    [InlineData(257, false)]
-    public void A_description_holds_strings_and_names_of_256_bytes_at_most(int length, bool described)
-    {
-        // A long string many streams' parameters reach through a shared array would be hashed once for each path to it.
-        var builder = Builder("[]");
-        builder.WithObject(7, $"({new string('s', length)})");
-        builder.Stream(5, "/N 3 /Filter /FlateDecode /DecodeParms << /S [7 0 R 7 0 R] >>", Deflate(new byte[64]));
-        builder.Stream(6, $"/N 3 /Filter /FlateDecode /DecodeParms << /{new string('n', length)} 1 >>", Deflate(new byte[64]));
-        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
-        var profiles = new ProfileDecoding();
-
-        profiles.DigestOf(Stream(document, 5)).HasValue.Should().Be(described, "a string");
-        profiles.DigestOf(Stream(document, 6)).HasValue.Should().Be(described, "a name");
     }
 
     [Fact]
