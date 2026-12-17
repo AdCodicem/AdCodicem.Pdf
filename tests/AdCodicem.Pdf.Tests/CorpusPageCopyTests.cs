@@ -5,7 +5,8 @@ namespace AdCodicem.Pdf.Tests;
 
 /// <summary>
 /// M06's third slice on the corpus: every document's pages, extracted in two halves and joined back, give the document's pages
-/// again, and merging the Chromium report with its two qpdf rewrites writes each font program once.
+/// again, and each of M06's size sets merges to no more than its inputs less what deduplication saved, each font program
+/// written once.
 /// </summary>
 /// <remarks>
 /// What independent tools say of the documents written — qpdf's <c>--check</c>, pdftotext page by page — is the integration
@@ -53,10 +54,21 @@ public class CorpusPageCopyTests
         }
     }
 
-    [Fact]
-    public void Merged_size_accounts_for_every_deduplicated_resource()
+    /// <summary>M06's three sets of size acceptance: documents that share their fonts and images.</summary>
+    private static readonly Dictionary<string, string[]> Sets = new(StringComparer.Ordinal)
     {
-        string[] files = ["documents/report/chromium-report-fr.pdf", "documents/report/qpdf-objstm-report.pdf", "documents/archival/qpdf-linearized-report.pdf"];
+        ["report"] = ["documents/report/chromium-report-fr.pdf", "documents/report/qpdf-objstm-report.pdf", "documents/archival/qpdf-linearized-report.pdf"],
+        ["invoice"] = ["documents/invoice/chromium-invoice-fr.pdf", "documents/invoice/qpdf-invoice-with-facturx-xml.pdf"],
+        ["journal"] = ["documents/stress/reportlab-journal-1000-pages.pdf", "documents/stress/reportlab-journal-1000-pages.pdf"],
+    };
+
+    [Theory]
+    [InlineData("report")]
+    [InlineData("invoice")]
+    [InlineData("journal")]
+    public void Merged_size_accounts_for_every_deduplicated_resource(string set)
+    {
+        var files = Sets[set];
         var documents = files.Select(file => new PdfReader().Open(Corpus.PathOf(file))).ToList();
 
         try
@@ -68,10 +80,14 @@ public class CorpusPageCopyTests
                 new AssemblySettings { Structure = PdfStructurePolicy.Drop });
             using var merged = new PdfReader().Open(output.ToArray());
             var inputs = files.Sum(file => new FileInfo(Corpus.PathOf(file)).Length);
+            var deduplicated = Deduplicated(documents);
+            var overhead = Overhead(inputs);
 
             merged.Pages.Count.Should().Be(documents.Sum(document => document.Pages.Count));
-            FontPrograms(merged).Should().Be(FontPrograms(documents[0]), "each font program is written once");
-            output.Length.Should().BeLessThan(inputs / 2, "the three inputs share their fonts and images");
+            FontPrograms(merged).Should().Be(DistinctFontPrograms(documents), "each font program is written once");
+            output.Length.Should().BeLessThanOrEqualTo(
+                inputs - deduplicated + overhead,
+                $"the inputs weigh {inputs} bytes, the resources written again in them {deduplicated}, and the rebuilt trees may add {overhead}");
         }
         finally
         {
@@ -80,6 +96,119 @@ public class CorpusPageCopyTests
                 document.Dispose();
             }
         }
+    }
+
+    /// <summary>
+    /// The overhead M06's size row allows the rebuilt trees — the page tree, the cross-reference table, and the objects a
+    /// rewrite writes apart that an input kept in object streams —: 4 % of the inputs and 16 KB.
+    /// </summary>
+    private static long Overhead(long inputs) => (inputs / 25) + (16 * 1024);
+
+    /// <summary>
+    /// Gives the bytes of the streams the pages' resources lead to that an earlier part, or an earlier stream of the same
+    /// part, holds already, encoded data alike: what a merge that writes each resource once does not write again.
+    /// </summary>
+    private static long Deduplicated(IEnumerable<PdfDocument> documents)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var saved = 0L;
+
+        foreach (var document in documents)
+        {
+            foreach (var stream in ResourceStreams(document))
+            {
+                var bytes = stream.Data.GetBytes();
+
+                if (!seen.Add(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes.Span))))
+                {
+                    saved += bytes.Length;
+                }
+            }
+        }
+
+        return saved;
+    }
+
+    /// <summary>Gives each stream the pages' resources lead to once, through any reference but to a page or a parent.</summary>
+    private static List<PdfStream> ResourceStreams(PdfDocument document)
+    {
+        var streams = new List<PdfStream>();
+        var visited = new HashSet<PdfObjectId>();
+        var pending = new Stack<PdfObject>();
+
+        foreach (var page in document.Pages)
+        {
+            if (page.Resources is { } resources)
+            {
+                pending.Push(resources);
+            }
+        }
+
+        while (pending.TryPop(out var value))
+        {
+            if (value is PdfReference reference)
+            {
+                if (!visited.Add(reference.Id) || document.GetObject(reference.Id) is not { } target)
+                {
+                    continue;
+                }
+
+                if (target is PdfDictionary { } dictionary && dictionary.GetName(PdfName.Type) == PdfName.Page)
+                {
+                    continue;
+                }
+
+                if (target is PdfStream stream)
+                {
+                    streams.Add(stream);
+                    pending.Push(stream.Dictionary);
+                    continue;
+                }
+
+                pending.Push(target);
+                continue;
+            }
+
+            switch (value)
+            {
+                case PdfDictionary dictionary:
+                    foreach (var (key, item) in dictionary)
+                    {
+                        if (key != PdfName.Parent && key != PdfName.Get("P"))
+                        {
+                            pending.Push(item);
+                        }
+                    }
+
+                    break;
+                case PdfArray array:
+                    foreach (var item in array)
+                    {
+                        pending.Push(item);
+                    }
+
+                    break;
+            }
+        }
+
+        return streams;
+    }
+
+    /// <summary>Counts the font programs of <paramref name="documents"/> whose encoded data differs.</summary>
+    private static int DistinctFontPrograms(IEnumerable<PdfDocument> documents)
+    {
+        var distinct = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var document in documents)
+        {
+            foreach (var id in FontProgramIds(document))
+            {
+                var data = ((PdfStream)document.GetObject(id)!).Data.GetBytes();
+                _ = distinct.Add(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data.Span)));
+            }
+        }
+
+        return distinct.Count;
     }
 
     /// <summary>Extracts <paramref name="pages"/> of <paramref name="document"/> and opens what was written; null for no page.</summary>
@@ -97,7 +226,10 @@ public class CorpusPageCopyTests
     }
 
     /// <summary>Counts the distinct font programs the pages' fonts lead to.</summary>
-    private static int FontPrograms(PdfDocument document)
+    private static int FontPrograms(PdfDocument document) => FontProgramIds(document).Count;
+
+    /// <summary>Gives the font programs the pages' fonts lead to.</summary>
+    private static HashSet<PdfObjectId> FontProgramIds(PdfDocument document)
     {
         var programs = new HashSet<PdfObjectId>();
         var keys = new[] { PdfName.Get("FontFile"), PdfName.Get("FontFile2"), PdfName.Get("FontFile3") };
@@ -129,6 +261,6 @@ public class CorpusPageCopyTests
             }
         }
 
-        return programs.Count;
+        return programs;
     }
 }
