@@ -1,4 +1,5 @@
 using System.Text;
+using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Objects;
 
@@ -67,6 +68,62 @@ public class NumberTreeTests
         counter.Count.Should().Be(1);
         source.Reads[5].Should().BeLessThanOrEqualTo(2, "met once, and resolved once");
         source.Reads[6].Should().Be(1);
+    }
+
+    [Fact]
+    public void A_kid_whose_chain_runs_through_one_cut_before_it_is_entered()
+    {
+        // Objects 100 to 138 each name the next, 139 is a node: 39 links from 100, past the 31 a resolution follows, 31 from
+        // 108. The root lists 100 first: cut, it reads as nothing, and 108 reaches the node all the same.
+        var source = new CountingSource();
+
+        for (var number = 100; number < 139; number++)
+        {
+            source.Values[number] = new PdfReference(new(number + 1), source);
+        }
+
+        source.Values[139] = Node(PdfName.Get("Nums"), new PdfArray([PdfInteger.Create(0), PdfInteger.Create(1)]));
+        var counter = new Counter();
+
+        NumberTree.Read(Node(PdfName.Kids, new PdfArray([new PdfReference(new(100), source), new PdfReference(new(108), source)])), ref counter);
+
+        counter.Count.Should().Be(1);
+    }
+
+    [Fact]
+    public void A_key_many_entries_name_is_read_once()
+    {
+        // A thousand entries name object 5 as their key, through itself and through object 6, a link to it.
+        var source = new CountingSource();
+        source.Values[5] = PdfInteger.Create(3);
+        source.Values[6] = new PdfReference(new(5), source);
+        var nums = new PdfArray();
+
+        for (var at = 0; at < 1000; at++)
+        {
+            nums.Add(new PdfReference(new(at % 2 == 0 ? 5 : 6), source));
+            nums.Add(PdfInteger.Create(at));
+        }
+
+        var counter = new Counter();
+        NumberTree.Read(Node(PdfName.Get("Nums"), nums), ref counter);
+
+        counter.Count.Should().Be(1000);
+        source.Reads[5].Should().BeLessThanOrEqualTo(2, "followed once, and read as a key once");
+        source.Reads[6].Should().Be(1);
+    }
+
+    [Fact]
+    public void A_kid_whose_chain_loops_is_reported_once()
+    {
+        // Kid 5 names 6, which names 5 again: read as nothing, and told once.
+        using var document = PageLabelTests.Open(1, Catalog, "<< /Kids [5 0 R 5 0 R 7 0 R] >>", "6 0 R", "5 0 R", "<< /Nums [0 << /S /D >>] >>");
+        var counter = new Counter();
+
+        NumberTree.Read(document.Catalog!.GetRaw(PageLabels), ref counter);
+
+        counter.Count.Should().Be(1);
+        document.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCode.ObjectReferenceChainCut).Should().ContainSingle();
     }
 
     [Fact]

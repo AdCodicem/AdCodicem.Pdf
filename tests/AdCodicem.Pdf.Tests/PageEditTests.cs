@@ -1820,6 +1820,218 @@ public class PageEditTests
         }
     }
 
+    [Fact]
+    public void A_name_many_pairs_key_through_chains_with_one_string_is_read_and_reported_once()
+    {
+        // The name tree's leaf holds two hundred pairs whose keys are each a link of its own to object 9, a string, each naming
+        // the page removed: the string is read once, though the cache of 64 objects let it go.
+        const int Pairs = 200;
+        var objects = new Dictionary<int, string>
+        {
+            [1] = "<< /Type /Catalog /Pages 2 0 R /Names << /Dests 5 0 R >> >>",
+            [2] = "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+            [3] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>",
+            [4] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>",
+            [5] = $"<< /Names [{string.Join(' ', Enumerable.Range(0, Pairs).Select(at => $"{2000 + at} 0 R {1000 + at} 0 R"))}] >>",
+            [9] = "(chapter)",
+        };
+
+        for (var at = 0; at < Pairs; at++)
+        {
+            objects[1000 + at] = "[3 0 R /Fit]";
+            objects[2000 + at] = "9 0 R";
+        }
+
+        var (source, rows, document) = Counted(objects);
+
+        using (document)
+        {
+            document.Pages.RemoveAt((PdfPageIndex)0);
+
+            source.Reads.GetValueOrDefault(rows[9] - 1).Should().BeInRange(1, 2, "the key is read once");
+            ((PdfDictionary)document.GetObject(5)).GetArray(PdfName.Names)!.Should().BeEmpty();
+            Report(document).Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.NamedDestinationRemoved);
+        }
+    }
+
+    [Theory]
+    [InlineData("(chapter)")]
+    [InlineData("[3 0 R /Fit]")]
+    public void A_destination_many_links_name_through_chains_is_read_once(string destination)
+    {
+        // Two thousand links of the page that stays each name a link of its own to object 9 as their destination, the name of a
+        // destination to the page removed or that destination itself: each link goes, and object 9 is read once.
+        const int Links = 2000;
+        var objects = new Dictionary<int, string>
+        {
+            [1] = "<< /Type /Catalog /Pages 2 0 R /Names << /Dests << /Names [(chapter) [3 0 R /Fit]] >> >> >>",
+            [2] = "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+            [3] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>",
+            [4] = $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Annots [{References(1000, Links)}] >>",
+            [9] = destination,
+        };
+
+        for (var at = 0; at < Links; at++)
+        {
+            objects[1000 + at] = $"<< /Subtype /Link /Rect [0 0 1 1] /Dest {3000 + at} 0 R >>";
+            objects[3000 + at] = "9 0 R";
+        }
+
+        var (source, rows, document) = Counted(objects);
+
+        using (document)
+        {
+            document.Pages.RemoveAt((PdfPageIndex)0);
+
+            source.Reads.GetValueOrDefault(rows[9] - 1).Should().BeInRange(1, 2, "the destination is read once");
+            ((PdfDictionary)document.GetObject(4)).GetArray(PdfName.Annots)!.Should().BeEmpty();
+        }
+    }
+
+    [Fact]
+    public void Destinations_that_share_one_explicit_destination_read_it_once()
+    {
+        // Two hundred named destinations are dictionaries whose /D is object 9, an explicit destination to the page removed:
+        // each name goes, and object 9 is read once.
+        const int Names = 200;
+        var objects = new Dictionary<int, string>
+        {
+            [1] = $"<< /Type /Catalog /Pages 2 0 R /Dests << {string.Join(' ', Enumerable.Range(0, Names).Select(at => $"/d{at} {1000 + at} 0 R"))} >> >>",
+            [2] = "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+            [3] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>",
+            [4] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>",
+            [9] = "[3 0 R /Fit]",
+        };
+
+        for (var at = 0; at < Names; at++)
+        {
+            objects[1000 + at] = "<< /D 9 0 R >>";
+        }
+
+        var (source, rows, document) = Counted(objects);
+
+        using (document)
+        {
+            document.Pages.RemoveAt((PdfPageIndex)0);
+
+            source.Reads.GetValueOrDefault(rows[9] - 1).Should().BeInRange(1, 2, "the destination is read once");
+            document.Catalog!.GetDictionary(PdfName.Dests)!.Count.Should().Be(0);
+        }
+    }
+
+    [Fact]
+    public void Links_that_share_one_action_read_it_once()
+    {
+        // Two thousand links of the page that stays share object 9, an action that goes to the page removed: each link goes,
+        // and the action is read once.
+        const int Links = 2000;
+        var objects = new Dictionary<int, string>
+        {
+            [1] = "<< /Type /Catalog /Pages 2 0 R >>",
+            [2] = "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+            [3] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>",
+            [4] = $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Annots [{References(1000, Links)}] >>",
+            [9] = "<< /S /GoTo /D [3 0 R /Fit] >>",
+        };
+
+        for (var at = 0; at < Links; at++)
+        {
+            objects[1000 + at] = "<< /Subtype /Link /Rect [0 0 1 1] /A 9 0 R >>";
+        }
+
+        var (source, rows, document) = Counted(objects);
+
+        using (document)
+        {
+            document.Pages.RemoveAt((PdfPageIndex)0);
+
+            source.Reads.GetValueOrDefault(rows[9] - 1).Should().BeInRange(1, 2, "the action is read once");
+            ((PdfDictionary)document.GetObject(4)).GetArray(PdfName.Annots)!.Should().BeEmpty();
+        }
+    }
+
+    [Fact]
+    public void An_annotation_a_page_removed_lists_through_many_chains_is_read_once()
+    {
+        // The page removed lists two thousand links of their own to object 9, a widget: it is read once.
+        const int Links = 2000;
+        var objects = new Dictionary<int, string>
+        {
+            [1] = "<< /Type /Catalog /Pages 2 0 R >>",
+            [2] = "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+            [3] = $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Annots [{References(3000, Links)}] >>",
+            [4] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>",
+            [9] = "<< /Subtype /Widget /Rect [0 0 1 1] >>",
+        };
+
+        for (var at = 0; at < Links; at++)
+        {
+            objects[3000 + at] = "9 0 R";
+        }
+
+        var (source, rows, document) = Counted(objects);
+
+        using (document)
+        {
+            document.Pages.RemoveAt((PdfPageIndex)0);
+
+            source.Reads.GetValueOrDefault(rows[9] - 1).Should().BeInRange(1, 2, "the widget is read once");
+        }
+    }
+
+    [Fact]
+    public void An_article_threads_list_through_many_chains_is_read_once_and_goes_from_each()
+    {
+        // The document's threads are two thousand links of their own to object 9, an article whose only bead lies on the page
+        // removed: the article is read once, and every entry goes.
+        const int Links = 2000;
+        var objects = new Dictionary<int, string>
+        {
+            [1] = $"<< /Type /Catalog /Pages 2 0 R /Threads [{References(3000, Links)}] >>",
+            [2] = "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+            [3] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /B [10 0 R] >>",
+            [4] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>",
+            [9] = "<< /Type /Thread /F 10 0 R >>",
+            [10] = "<< /Type /Bead /T 9 0 R /N 10 0 R /V 10 0 R /P 3 0 R /R [0 0 1 1] >>",
+        };
+
+        for (var at = 0; at < Links; at++)
+        {
+            objects[3000 + at] = "9 0 R";
+        }
+
+        var (source, rows, document) = Counted(objects);
+
+        using (document)
+        {
+            document.Pages.RemoveAt((PdfPageIndex)0);
+
+            source.Reads.GetValueOrDefault(rows[9] - 1).Should().BeInRange(1, 2, "the article is read once");
+            document.Catalog!.GetArray(PdfName.Get("Threads"))!.Should().BeEmpty();
+        }
+    }
+
+    [Fact]
+    public void A_name_whose_value_is_the_name_of_a_destination_removed_after_it_stays_and_one_after_goes()
+    {
+        // /A and /C share object 10, the name /B, whose destination is to the page removed: /A comes before /B is known removed
+        // and stays, /C after it and goes.
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /Dests << /A 10 0 R /B [3 0 R /Fit] /C 10 0 R >> >>",
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>",
+            "null", "null", "null", "null", "null",
+            "/B");
+
+        document.Pages.RemoveAt((PdfPageIndex)0);
+
+        var dests = document.Catalog!.GetDictionary(PdfName.Dests)!;
+        dests.GetRaw(PdfName.Get("A")).Should().NotBeNull();
+        dests.GetRaw(PdfName.Get("B")).Should().BeNull();
+        dests.GetRaw(PdfName.Get("C")).Should().BeNull();
+    }
+
     /// <summary>
     /// Many entries taken out of one long array, timed alone: taken out one by one, each would move the rest of the array, in
     /// time that follows its length times theirs.

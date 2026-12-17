@@ -76,6 +76,11 @@ internal static class NumberTree
         }
 
         var visited = new HashSet<int>(SeededComparer.Instance);
+        var ends = new ChainEnds();
+
+        // The value of each key that is an object of its own, which no valid tree writes, read once by the object its chain
+        // of references ends at.
+        var keys = new Dictionary<PdfObjectId, long?>();
         var pending = new Stack<PdfObject>();
         pending.Push(root);
 
@@ -83,23 +88,23 @@ internal static class NumberTree
         {
             var raw = pending.Pop();
 
-            if (!Enters(raw, visited) || raw.AsDictionary() is not { } node)
+            if (!Enters(raw, visited, ends) || raw.AsDictionary() is not { } node)
             {
                 continue;
             }
 
-            if (node.GetRaw(Nums) is var numsValue && Enters(numsValue, visited) && numsValue.AsArray() is { } pairs)
+            if (node.GetRaw(Nums) is var numsValue && Enters(numsValue, visited, ends) && numsValue.AsArray() is { } pairs)
             {
                 for (var at = 0; at + 1 < pairs.Count; at += 2)
                 {
-                    if (pairs[at].AsInteger() is { } key && !visitor.Visit(key, pairs[at + 1]))
+                    if (Key(pairs[at], ends, keys) is { } key && !visitor.Visit(key, pairs[at + 1]))
                     {
                         return;
                     }
                 }
             }
 
-            if (node.GetRaw(PdfName.Kids) is var kidsValue && Enters(kidsValue, visited) && kidsValue.AsArray() is { } kids)
+            if (node.GetRaw(PdfName.Kids) is var kidsValue && Enters(kidsValue, visited, ends) && kidsValue.AsArray() is { } kids)
             {
                 // Pushed from the last, so that the first kid's entries come first.
                 for (var at = kids.Count - 1; at >= 0; at--)
@@ -112,22 +117,30 @@ internal static class NumberTree
 
     /// <summary>
     /// Determines whether <paramref name="value"/> is entered: a direct value always, since its holder is entered once; a
-    /// reference the first time each object of its chain is met, each checked by its number before it is read, so that a
-    /// node or an array listed again, or reached through another chain, is not read again.
+    /// reference the first time the object its chain ends at is met, as <see cref="PdfReference.Target"/> gives it, each link
+    /// read once (<see cref="ChainEnds"/>), so that a node or an array listed again, or reached through another chain, is not
+    /// read again.
     /// </summary>
-    private static bool Enters(PdfObject? value, HashSet<int> visited)
-    {
-        for (var link = 0; link < PdfReference.MaxChainLength && value is PdfReference reference; link++)
-        {
-            if (!visited.Add(reference.Id.Number))
-            {
-                return false;
-            }
+    private static bool Enters(PdfObject? value, HashSet<int> visited, ChainEnds ends) =>
+        value is not PdfReference reference || visited.Add(ends.Of(reference).Number);
 
-            value = reference.Source?.GetObject(reference.Id);
+    /// <summary>Gives the integer key <paramref name="raw"/> holds: one that is an object of its own read once.</summary>
+    private static long? Key(PdfObject raw, ChainEnds ends, Dictionary<PdfObjectId, long?> keys)
+    {
+        if (raw is not PdfReference reference)
+        {
+            return raw.AsInteger();
         }
 
-        return true;
+        var end = ends.Of(reference);
+
+        if (!keys.TryGetValue(end, out var key))
+        {
+            key = raw.AsInteger();
+            keys.Add(end, key);
+        }
+
+        return key;
     }
 
     /// <summary>Builds a balanced tree over <paramref name="entries"/>, sorted by key.</summary>

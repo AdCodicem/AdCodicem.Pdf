@@ -273,6 +273,34 @@ public class NameTreeTests
     }
 
     [Fact]
+    public void A_key_many_pairs_name_through_chains_is_read_and_decoded_once()
+    {
+        // Two thousand pairs name objects of their own as their keys, each a link to object 4, a string of 64 KB.
+        const int Pairs = 2_000;
+        var bodies = new List<string>
+        {
+            $"<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [{string.Join(' ', Enumerable.Range(10, Pairs).Select(number => string.Create(CultureInfo.InvariantCulture, $"{number} 0 R 1")))}] >> >> >>",
+            "<< /Type /Pages /Kids [] /Count 0 >>",
+            "null",
+            $"({new string('k', 65_536)})",
+        };
+
+        for (var number = 5; number < 10 + Pairs; number++)
+        {
+            bodies.Add(number < 10 ? "null" : "4 0 R");
+        }
+
+        using var document = Open([.. bodies]);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        var pairs = NameTreeReader.Read(document, Tree(document), out var faults);
+
+        pairs.Should().ContainSingle();
+        faults.Should().Be(new NameTreeFaults(0, 0, Pairs - 1));
+        (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(32L * 1024 * 1024, "the key is decoded once, not once a link");
+    }
+
+    [Fact]
     public void No_root_gives_no_pair()
     {
         using var document = Open("<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [] /Count 0 >>");
