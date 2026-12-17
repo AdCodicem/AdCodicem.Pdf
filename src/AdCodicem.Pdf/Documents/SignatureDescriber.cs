@@ -151,7 +151,16 @@ internal static class SignatureDescriber
     /// The kind of a signature: a certification when <c>/Perms /DocMDP</c> names it, usage rights when <c>/Perms /UR3</c> or
     /// <c>/UR</c> does, a document time stamp when its dictionary says so by its type or its subfilter, an approval otherwise.
     /// </summary>
-    internal static PdfSignatureKind KindOf(FoundSignature signature, PdfDictionary dictionary, PdfName? subFilter)
+    internal static PdfSignatureKind KindOf(FoundSignature signature, PdfDictionary dictionary, PdfName? subFilter) =>
+        signature.IsDocMdp || signature.IsUsageRights || signature.IsLegacyUsageRights
+            ? KindOf(signature, type: null, subFilter)
+            : KindOf(signature, dictionary.GetName(PdfName.Type), subFilter);
+
+    /// <summary>
+    /// The kind of a signature, as <see cref="KindOf(FoundSignature, PdfDictionary, PdfName?)"/> gives it, its dictionary's
+    /// <c>/Type</c> given as <paramref name="type"/>, read as the caller reads names.
+    /// </summary>
+    internal static PdfSignatureKind KindOf(FoundSignature signature, PdfName? type, PdfName? subFilter)
     {
         if (signature.IsDocMdp)
         {
@@ -163,7 +172,7 @@ internal static class SignatureDescriber
             return PdfSignatureKind.UsageRights;
         }
 
-        return DocTimeStamp.Equals(dictionary.GetName(PdfName.Type)) || Rfc3161.Equals(subFilter)
+        return DocTimeStamp.Equals(type) || Rfc3161.Equals(subFilter)
             ? PdfSignatureKind.DocumentTimestamp
             : PdfSignatureKind.Approval;
     }

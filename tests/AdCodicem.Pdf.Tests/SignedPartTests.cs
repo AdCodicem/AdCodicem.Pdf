@@ -12,7 +12,7 @@ namespace AdCodicem.Pdf.Tests;
 /// certified part is refused unless the caller insists, a signed part refused or attached as its original as the caller
 /// asks, signature material and a portfolio's members reported, and the version raised across parts.
 /// </summary>
-public class SignedPartTests
+public partial class SignedPartTests
 {
     private const string Pages = "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>";
     private const string Page = "<< /Type /Page /Parent 2 0 R /Annots [4 0 R] >>";
@@ -83,18 +83,43 @@ public class SignedPartTests
         result.Report.Count(PdfOperationCode.SignatureNotCarried).Should().Be(1);
     }
 
-    [Fact]
-    public void A_signature_value_written_direct_in_a_field_written_direct_is_reported_as_left_in()
+    [Theory]
+    [InlineData(
+        "<< /FT /Sig /T (Loose) /V {0} >>",
+        "A signature field written direct (Loose) held an approval signature, which the copy leaves out.")]
+    [InlineData(
+        "<< /FT /Sig /T (Loose) /Kids [<< /T (Kid) /V {0} >>] >>",
+        "A signature field written direct (Loose.Kid) held an approval signature, written direct in a field itself written direct, which ISO 32000 forbids: the copy could not leave it out, and it covers none of the bytes written.")]
+    public void A_signature_value_written_direct_in_a_field_written_direct_is_left_out_where_the_field_writes_its_type(string field, string message)
     {
         using var document = Open(
-            $"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [<< /FT /Sig /T (Loose) /V {Signature} >>] >> >>",
+            $"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [{string.Format(CultureInfo.InvariantCulture, field, Signature)}] >> >>",
             Pages,
             "<< /Type /Page /Parent 2 0 R >>");
 
         var result = document.Pages.Extract(new MemoryStream(), [(PdfPageIndex)0]);
 
-        result.Report.Entries.Single(entry => entry.Code == PdfOperationCode.SignatureNotCarried).Message.Should().Be(
-            "A signature field written direct (Loose) held an approval signature, written direct in a field itself written direct, which ISO 32000 forbids: the copy could not leave it out, and it covers none of the bytes written.");
+        result.Report.Entries.Single(entry => entry.Code == PdfOperationCode.SignatureNotCarried).Message.Should().Be(message);
+    }
+
+    [Fact]
+    public void A_signature_value_written_direct_in_a_field_reached_through_a_reference_to_a_reference_is_left_out()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>",
+            Pages,
+            "<< /Type /Page /Parent 2 0 R /Annots [6 0 R] >>",
+            "<< /FT /Sig /T (Parent) /Kids [5 0 R] >>",
+            "6 0 R",
+            $"<< /Type /Annot /Subtype /Widget /Parent 4 0 R /T (Kid) /V {Signature} /Rect [0 0 1 1] >>");
+
+        var output = new MemoryStream();
+        var result = document.Pages.Extract(output, [(PdfPageIndex)0]);
+        using var extracted = new PdfReader().Open(output.ToArray());
+
+        Annotation(extracted, 0, 0).ContainsKey(V).Should().BeFalse("the kid is the object the chain ends at, whatever number led to it");
+        result.Report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.SignatureNotCarried)
+            .Which.Message.Should().Be("The signature field 5 0 R (Parent.Kid) held an approval signature, which the copy leaves out.");
     }
 
     [Fact]

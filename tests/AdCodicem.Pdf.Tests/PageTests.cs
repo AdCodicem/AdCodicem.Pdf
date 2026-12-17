@@ -170,6 +170,8 @@ public class PageTests
         standIn.MediaBox.Should().Be(PdfRectangle.Letter, "a stand-in inherits nothing");
         standIn.Resources.Should().BeNull();
         standIn.Index.Should().Be((PdfPageIndex)1);
+        standIn.Dictionary.IsReadOnly.Should().BeTrue("every stand-in page holds the one dictionary, which no caller may change");
+        FluentActions.Invoking(() => standIn.Dictionary.Set(PdfName.Type, PdfName.Get("Page"))).Should().Throw<InvalidOperationException>();
     }
 
     [Fact]

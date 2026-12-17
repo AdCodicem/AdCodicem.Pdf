@@ -1,0 +1,267 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-merge-plan-1.json",
+  "title": "adpdf merge --plan, version 1",
+  "description": "What 'adpdf merge --plan PLAN' reads: the parts, each a file with the pages it gives and its PdfAssemblyPartOptions, and the PdfAssemblyOptions of the assembly. A member left out keeps the library's default; a member this schema does not name is refused, so that a misspelled option is not dropped unseen. A plan with no parts takes them from the command line. A plan is UTF-8, a byte order mark ignored; the reader and save options keep the tool's defaults.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "const": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-merge-plan-1.json"
+    },
+    "parts": {
+      "description": "The parts, in the order they follow one another. Left out, the command line names them; given, the command line names none.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "file"
+        ],
+        "properties": {
+          "file": {
+            "description": "The part's file; a relative path is found from the plan's folder.",
+            "type": "string",
+            "minLength": 1
+          },
+          "pages": {
+            "description": "The pages the part gives, as the command line writes them after IN: page numbers from 1, z for the last, a-b for a range, backward when b comes before a, separated by commas. Every page, in order, when left out.",
+            "type": "string",
+            "pattern": "^(z|0*[1-9][0-9]*)(-(z|0*[1-9][0-9]*))?(,(z|0*[1-9][0-9]*)(-(z|0*[1-9][0-9]*))?)*$"
+          },
+          "title": {
+            "description": "PdfAssemblyPartOptions.Title: the bookmark the part's outline goes under, the /T of its structure's Part element.",
+            "type": "string"
+          },
+          "outline": {
+            "description": "PdfAssemblyPartOptions.Outline; nest by default, under the part's title.",
+            "enum": [
+              "keep",
+              "nest",
+              "drop"
+            ]
+          },
+          "labelPrefix": {
+            "description": "PdfAssemblyPartOptions.LabelPrefix: the prefix of the part's labels under pageLabels perPart.",
+            "type": "string"
+          },
+          "fieldGroupName": {
+            "description": "PdfAssemblyPartOptions.FieldGroupName: the field the part's fields go under where fieldCollisions is nest.",
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[^.]*$"
+          }
+        }
+      }
+    },
+    "signedParts": {
+      "description": "PdfAssemblyOptions.SignedParts; carryUnsigned by default.",
+      "enum": [
+        "carryUnsigned",
+        "attachOriginal",
+        "refuse"
+      ]
+    },
+    "certifiedParts": {
+      "description": "PdfAssemblyOptions.CertifiedParts; refuse by default.",
+      "enum": [
+        "refuse",
+        "insist"
+      ]
+    },
+    "fieldCollisions": {
+      "description": "PdfAssemblyOptions.FieldCollisions; rename by default.",
+      "enum": [
+        "rename",
+        "nest",
+        "join",
+        "refuse"
+      ]
+    },
+    "structure": {
+      "description": "PdfAssemblyOptions.Structure; nest by default.",
+      "enum": [
+        "nest",
+        "keep",
+        "drop"
+      ]
+    },
+    "pageLabels": {
+      "description": "PdfAssemblyOptions.PageLabels: keep (the default), continuous or perPart, or the ranges of PdfPageLabelPlan.Explicit, in the shape adpdf info --json gives a document's.",
+      "oneOf": [
+        {
+          "enum": [
+            "keep",
+            "continuous",
+            "perPart"
+          ]
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "startIndex",
+              "style"
+            ],
+            "properties": {
+              "startIndex": {
+                "description": "The range's first page, counted from 0.",
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "style": {
+                "description": "PdfPageLabelStyle.",
+                "enum": [
+                  "none",
+                  "decimal",
+                  "upperRoman",
+                  "lowerRoman",
+                  "upperLetters",
+                  "lowerLetters"
+                ]
+              },
+              "prefix": {
+                "type": "string"
+              },
+              "firstNumber": {
+                "description": "The number of the range's first page; 1 by default.",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9223372036854775807
+              }
+            }
+          }
+        }
+      ]
+    },
+    "pageMode": {
+      "description": "PdfAssemblyOptions.PageMode, a name as PDF writes it (UseNone, UseOutlines, UseThumbs, FullScreen, UseOC, UseAttachments), or null to keep the first part's; UseOutlines by default.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 127,
+      "pattern": "^[\\u0001-\\u00ff]+$"
+    },
+    "pageLayout": {
+      "description": "PdfAssemblyOptions.PageLayout, a name as PDF writes it (SinglePage, OneColumn, TwoColumnLeft, TwoColumnRight, TwoPageLeft, TwoPageRight), or null, the default, to keep the first part's.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 127,
+      "pattern": "^[\\u0001-\\u00ff]+$"
+    },
+    "viewerPreferences": {
+      "description": "PdfAssemblyOptions.ViewerPreferences: each one given replaces the first part's; null keeps the first part's as they are. Left out, the window shows the document's title.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "hideToolbar": {
+              "type": "boolean"
+            },
+            "hideMenubar": {
+              "type": "boolean"
+            },
+            "hideWindowUI": {
+              "type": "boolean"
+            },
+            "fitWindow": {
+              "type": "boolean"
+            },
+            "centerWindow": {
+              "type": "boolean"
+            },
+            "displayDocTitle": {
+              "type": "boolean"
+            },
+            "nonFullScreenPageMode": {
+              "description": "A page mode, as PDF writes it.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 127,
+              "pattern": "^[\\u0001-\\u00ff]+$"
+            },
+            "direction": {
+              "description": "L2R or R2L.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 127,
+              "pattern": "^[\\u0001-\\u00ff]+$"
+            },
+            "printScaling": {
+              "description": "None or AppDefault.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 127,
+              "pattern": "^[\\u0001-\\u00ff]+$"
+            },
+            "duplex": {
+              "description": "Simplex, DuplexFlipShortEdge or DuplexFlipLongEdge.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 127,
+              "pattern": "^[\\u0001-\\u00ff]+$"
+            },
+            "pickTrayByPdfSize": {
+              "type": "boolean"
+            },
+            "printPageRange": {
+              "description": "[first, last] pairs of page numbers counted from 1, as /PrintPageRange counts them.",
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647
+                  }
+                ],
+                "minItems": 2,
+                "maxItems": 2
+              }
+            },
+            "numCopies": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "enforce": {
+              "description": "The preferences a viewer must apply, by name, such as PrintScaling.",
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 127,
+                "pattern": "^[\\u0001-\\u00ff]+$"
+              }
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "allowInvalidatingSignatures": {
+      "description": "Merge a certified part although its certification is voided, as --allow-invalidating-signatures does.",
+      "type": "boolean"
+    }
+  }
+}

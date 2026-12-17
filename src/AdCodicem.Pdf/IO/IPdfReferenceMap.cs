@@ -42,4 +42,16 @@ internal interface IPdfReferenceMap
     /// once for each place it stands.
     /// </remarks>
     PdfObjectId MapStream(PdfStream stream);
+
+    /// <summary>
+    /// Gives the entries <paramref name="dictionary"/>, a dictionary written inside another, is written with in place of its
+    /// own, as <see cref="PdfObjectSerializer.WriteDictionary"/> replaces the outermost dictionary's: each key given is left
+    /// out where the dictionary has it, and written last with its value, a scalar, or not at all when the value is null.
+    /// Null, the default, writes the dictionary as it is.
+    /// </summary>
+    /// <remarks>
+    /// Asked once for each dictionary the serializer opens inside another, never for the outermost, whose replacements the
+    /// caller gives: what the copy of a document's pages changes in a dictionary a part wrote direct (M06, #928, #939).
+    /// </remarks>
+    KeyValuePair<PdfName, PdfObject?>[]? Replacing(PdfDictionary dictionary) => null;
 }

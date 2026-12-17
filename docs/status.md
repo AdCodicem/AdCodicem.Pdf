@@ -89,7 +89,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     free `_n` (nest, join and refuse internal until slice 11), unites `/DR` and rewrites `/DA` where a font is renamed,
     sets `/NeedAppearances`, `/SigFlags` and `/CO`, removes `/XFA`. `expect.formFields` on 43 committed documents; the
     two Cerfa forms merge into 426 names, pikepdf agreeing field by field; two fillings of the subscription form keep
-    both values. Debt: the `Join` path before slice 11 ([#929], paid in slice 11), `/DR` nested direct to the parser's depth ([#930]);
+    both values. Debt: the `Join` path before slice 11 ([#929], paid in slice 11), `/DR` nested direct to the parser's depth ([#930],
+    paid: each category written as an object of its own);
     found beside it, a shared `/Annots` walked per page in page removal ([#936]), a large page tree node parsed again
     for each page that inherits from it ([#937]), both paid (2026-12-16): a shared array is read once, at the end of its
     chain of references, and the page list keeps what the nodes above the page made last gave.
@@ -152,7 +153,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     volume of the three PDF/UA-1 documents, slice 7's catalog included ([#921] closed), and fails on the IRS 1040 copied
     no rule its source passes. pikepdf reaches the volume's 1,605 marked-content identifiers once each, but the one a
     source's orphan figure held (run locally; the Python container cannot reach its package index here). Reviewed in
-    seven rounds and mutated. Debt: [#939], [#951]; [#944] paid with slice 11.
+    seven rounds and mutated. Debt: [#939] and [#951], paid together (a key into the parent tree an annotation written
+    direct holds given anew; the parent tree's entries and `/P` followed to where their chains end, an old tree's
+    elements a kept entry names reported); [#944] paid with slice 11.
   - **Slice 10** ([#889]) is done in its pull request: no signature survives a copy of pages. `PdfSignedPartPolicy`
     (`CarryUnsigned` by default, `AttachOriginal`, `Refuse`) and `PdfCertifiedPartPolicy` (`Refuse` by default, `Insist`),
     public for slice 11's options, decide before a byte is written; each signature value is left out of the copy and its
@@ -161,8 +164,10 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     through slice 8's `AttachmentsMerge`. `Pages.Extract` refuses a certified document unless `AllowInvalidatingSignatures`.
     `/DSS` and `/Legal` are dropped and reported, a portfolio's cover carried and its members counted. A later part's
     version need raises the output's, the part named in the report. pyHanko validates every attached original as intact
-    and finds no signature in the merged volume; `pdfdetach` takes each original out byte for byte. Its debt is [#928]
-    (a signed widget the form does not reach keeps its value) and [#925], under M07.
+    and finds no signature in the merged volume; `pdfdetach` takes each original out byte for byte. Its debt [#928] is
+    paid (a signed widget the form does not reach is found on the part's pages, left out, reported and refused as a
+    field is), and with it most of [#925], under M07: a direct kid that inherits `/FT /Sig` still keeps its direct value,
+    and a field that inherits it, which only an action on a copied page names, its value ([#1014], under M07).
   - **Slice 11** ([#890]), done. Its first pull request: `IPdfAssembler` and `PdfAssembler` — `Analyze` reads each
     part (a file, a stream a factory gives, or an open document; `PdfAssemblyPartOptions.Pages` takes `PdfPageRange`s) and
     returns an `IPdfAssemblyPlan`, `Write` writes it through `PageAssemblyWriter` and returns its `PdfOperationReport`;
@@ -213,14 +218,17 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     right ([#981]). [#934] is paid. The join of fields under `Join` ([#929]): a kid put under an earlier part's group
     keeps what it inherited where that group gives another, a third part joins what a second gave, the work follows the
     kids joined, a joined widget loses its field triggers and the report says so, and a join or a refusal acts only
-    where the milestone's rule says two names collide. The remote rows passed on a green `Remote corpus` run of `main` on 2026-12-16 ([run 49673898235](https://github.com/AdCodicem/AdCodicem.Pdf/actions/runs/49673898235)). A part whose version need a cut read lowered is refused at its analysis ([#985]). Slice 11 is done.
+    where the milestone's rule says two names collide. The remote rows passed on a green `Remote corpus` run of `main` on 2026-12-16 ([run 49673898235](https://github.com/AdCodicem/AdCodicem.Pdf/actions/runs/49673898235)). A part whose version need a cut read lowered is refused at its analysis ([#985]). Slice 11 is done. Absurd counts in the catalog merges cost linear work: a portfolio's shared name-tree arrays ([#1010]), a layer configuration's category and intent arrays ([#1011]), and color profiles, decoded once per document and object within one budget per operation ([#1012]).
   - **Slice 12, the command-line tool** ([#891]), done. `AdCodicem.Pdf.Tool` installs `adpdf` with its six verbs:
     `info`, `validate`, `repair` ([#894]), `pages` ([#909]), `merge` ([#947]) and `attachments` ([#954]), each with
     `--json` against a published schema and the one exit-code table, 7 added for an output not written. Its own argument
     parser, measured: the AOT binary weighs 9.79 MB, System.CommandLine would add 0.7 MB. `ci.yml`'s `tool` job builds
     the AOT binary for `linux-x64`, `win-x64` and `osx-arm64` and holds the Linux one to the .NET tool over the corpus.
-    `info` gives the pages, their labels, page mode and layout and the files carried; the outline, form fields,
-    conformance claims and `merge --plan` wait for public APIs ([#963]).
+    `info` gives the pages, their labels, page mode and layout and the files carried; the outline, form fields and
+    conformance claims wait for M07, M16 and M15's public APIs ([#1001], [#1003], [#1002]). `merge --plan` reads a JSON
+    plan naming the assembly's and each part's policies, `adpdf-merge-plan-1.json` ([#963]). `merge --json` lists
+    the assembly report's diagnostics beside its entries, within `adpdf-merge-1.json`, and its text counts them
+    ([#967]). An encrypted file's document information is withheld, ciphertext until M16 ([#1013]).
   - **Documentation** ([#989]): the pages the milestone names are written, each in its Diátaxis section. The tutorial
     *Assemble your first case file* (`tutorials/first-case-file.md`) makes one case file of two received documents — a
     contract labeled `i` to `3` with three bookmarks, an annex labeled `A-1` and `A-2`, written by ReportLab in
@@ -1337,7 +1345,8 @@ M06 — pages and case-file assembly (`docs/milestones/M06.md`), the first busin
 debt [#815] is paid in its pull request — where the chain gave no index, the rebuild reads again the classic tables its
 scan found, by their `xref` keyword, under the soundness a cross-reference stream's reading asks, so that what a later
 table deleted stays deleted, and the orphaned-page sweep runs where the rebuild knows every deletion, two shapes left
-in [#993] —; [#869] is paid; the adversarial review [#892] follows, in a fresh session (ADR 46).
+in [#993] —; [#869] is paid; so are the debts of slices 6, 9 and 10, [#928], [#930], [#939] and [#951], in one pull
+request; the adversarial review [#892] follows, in a fresh session (ADR 46).
 
 M05 — repair (`docs/milestones/M05.md`), closed on 2026-12-12: the twelve issues its review filed under it, [#817] to
 [#828], paid in [#831], [#834], [#836], [#843] and [#845], and the debts their reviews and the referees found, [#832] to
@@ -2411,6 +2420,11 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#947]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/947
 [#954]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/954
 [#963]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/963
+[#967]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/967
+[#1001]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1001
+[#1002]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1002
+[#1003]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1003
+[#1013]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1013
 [#892]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/892
 [#903]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/903
 [#885]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/885
@@ -2445,6 +2459,9 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#972]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/972
 [#976]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/976
 [#983]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/983
+[#1010]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1010
+[#1011]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1011
+[#1012]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1012
 [#951]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/951
 [#914]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/914
 [#915]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/915
@@ -2460,4 +2477,5 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#969]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/969
 [#981]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/981
 [#993]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/993
+[#1014]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1014
 [#1000]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1000

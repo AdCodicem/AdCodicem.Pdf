@@ -110,6 +110,45 @@ public class ChainEndsTests
         ends.Of(first).Should().Be(new PdfObjectId(32)).And.Be(first.Target());
     }
 
+    [Theory]
+    [InlineData("long")]
+    [InlineData("meets")]
+    [InlineData("loop")]
+    public void A_cut_chain_many_starts_lead_into_reads_each_of_its_objects_once(string how)
+    {
+        // Objects 1 to 40 each name the next, past the 32 links a resolution follows — followed first from object 20, whose
+        // chain ends within them, or not —, or objects 1 and 2 name each other; ten starts of their own name object 1: each
+        // object, a link that may be large, is read once, whatever the starts.
+        var source = new CountingSource();
+        var loops = how == "loop";
+        var last = loops ? 2 : 40;
+
+        for (var i = 1; i <= last; i++)
+        {
+            source.Values[i] = new PdfReference(new(i == last && loops ? 1 : i + 1), source);
+        }
+
+        source.Values[last + 1] = new PdfArray();
+        var starts = new PdfReference[10];
+        var ends = new ChainEnds();
+
+        if (how == "meets")
+        {
+            ends.Of(new PdfReference(new(20), source)).Should().Be(new PdfObjectId(41));
+        }
+
+        for (var k = 0; k < starts.Length; k++)
+        {
+            source.Values[100 + k] = new PdfReference(new(1), source);
+            starts[k] = new PdfReference(new(100 + k), source);
+            _ = ends.Of(starts[k]);
+        }
+
+        source.Reads.Values.Should().AllSatisfy(reads => reads.Should().Be(1));
+        var found = starts.Select(ends.Of).ToArray();
+        found.Should().Equal(starts.Select(start => start.Target()), "a chain cut ends where a resolution stops");
+    }
+
     [Fact]
     public void A_chain_that_loops_followed_from_many_starts_reads_each_of_its_objects_once()
     {

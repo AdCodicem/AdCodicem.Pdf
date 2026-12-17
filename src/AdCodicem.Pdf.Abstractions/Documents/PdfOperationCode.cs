@@ -145,7 +145,9 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// first as the walk goes down — each element's kids taken before any of them is entered —, an array's kids under the
     /// element that names it first. An element all of whose kids are left out is kept as one with none. An element that held
     /// an identifier (<c>/ID</c>) an earlier element of the part holds loses it, as an identifier names one element (ISO
-    /// 32000-1, 14.7.2). One entry for each part, counting both.
+    /// 32000-1, 14.7.2). A place of the parent tree that a page or an object copied keys — an entry, or an item of the array
+    /// of elements an entry gives, written once where keys share it —, and that names an element of a structure tree the
+    /// catalog no longer names — one an earlier save left behind —, reads null. One entry for each part, counting each.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode StructureRepaired = Known(PdfOperationCodes.StructureRepaired);
@@ -304,8 +306,11 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// A signature field of a part held a value — an approval signature, a document time stamp, or a certification the caller
     /// insisted on copying —: the value, the signature dictionary, is left out of the copy, since it covered the bytes of a
     /// file the document written is not; a page copied that holds the field's widget carries the field and its appearance
-    /// without it. One entry for each signature field of the part, naming the field; the message says what the signature was
-    /// for, and where the part's original file was attached under <see cref="PdfSignedPartPolicy.AttachOriginal"/>.
+    /// without it. So does a signature widget its pages hold that the form's field tree does not reach — one an earlier tool
+    /// split from its form —, whose value is its own or that of the field above it, which makes the part signed as a field
+    /// does. One entry for each signature field of the part, and for each value such widgets hold, naming the first widget
+    /// that holds it; the message says what the signature was for, and where the part's original file was attached under
+    /// <see cref="PdfSignedPartPolicy.AttachOriginal"/>.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode SignatureNotCarried = Known(PdfOperationCodes.SignatureNotCarried);
