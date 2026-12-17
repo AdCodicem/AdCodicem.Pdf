@@ -804,6 +804,16 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     public static readonly PdfDiagnosticCode LimitPageLabel = Known(PdfDiagnosticCodes.LimitPageLabel);
 
     /// <summary>
+    /// The color profiles of one document decode, while an operation compares them by their decoded bytes, past
+    /// <see cref="Documents.PdfReaderLimits.MaxProfileDecodeLength"/> in all: each profile of the document left to compare is
+    /// compared as encoded, so that two encodings of one profile no longer compare equal, and a merge of output intents may
+    /// report a conflict it would otherwise not. Reported once a document an operation reads, where the data of the first
+    /// profile left lies.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode LimitProfileDecode = Known(PdfDiagnosticCodes.LimitProfileDecode);
+
+    /// <summary>
     /// A full rewrite removed the catalog's <c>/Version</c>, which named a version lower than the one the header it wrote
     /// names — a reader takes the later of the two (ISO 32000-1, 7.7.2), and a lower one only misleads a tool that reads the
     /// catalog alone (#240) —, or a later one ISO 32000 does not define, which the save read as the version it wrote

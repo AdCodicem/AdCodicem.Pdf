@@ -189,6 +189,9 @@ public sealed record CorpusReaderLimits
 
     /// <summary>The most characters a page label is given.</summary>
     public int? MaxPageLabelLength { get; init; }
+
+    /// <summary>How many bytes the document's color profiles may decode to while an operation compares them.</summary>
+    public int? MaxProfileDecodeLength { get; init; }
 }
 
 /// <summary>One entry of the corpus manifest.</summary>

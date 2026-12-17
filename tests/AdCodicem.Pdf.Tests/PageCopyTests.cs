@@ -660,9 +660,11 @@ public class PageCopyTests
     }
 
     [Fact]
-    public void A_profile_past_the_bound_is_keyed_as_encoded()
+    public void A_profile_past_a_megabyte_is_decoded_to_be_keyed()
     {
-        var profile = new byte[StructuralKeys.MaxProfileLength + 1];
+        // Past the megabyte a profile's encoded data was once bounded by (#1030).
+        var profile = new byte[(1024 * 1024) + 1];
+        profile[^1] = 1;
         var builder = Builder(
             Catalog,
             "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 10 10] >>",
@@ -674,29 +676,11 @@ public class PageCopyTests
 
         using var extracted = Extract(document, 0, 1);
 
-        ProfileId(extracted, 0).Should().NotBe(ProfileId(extracted, 1), "the first is not decoded to be keyed");
+        ProfileId(extracted, 0).Should().Be(ProfileId(extracted, 1), "the two encodings decode to the same bytes");
     }
 
     [Fact]
-    public void A_profile_at_the_bound_is_decoded_to_be_keyed()
-    {
-        var profile = new byte[StructuralKeys.MaxProfileLength];
-        var builder = Builder(
-            Catalog,
-            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 10 10] >>",
-            "<< /Type /Page /Parent 2 0 R /Resources << /ColorSpace << /C [/ICCBased 5 0 R] >> >> >>",
-            "<< /Type /Page /Parent 2 0 R /Resources << /ColorSpace << /C [/ICCBased 6 0 R] >> >> >>");
-        builder.Stream(5, "/N 3", profile);
-        builder.Stream(6, "/N 3 /Filter /FlateDecode", Deflate(profile));
-        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
-
-        using var extracted = Extract(document, 0, 1);
-
-        ProfileId(extracted, 0).Should().Be(ProfileId(extracted, 1), "a profile of the bound's length is decoded");
-    }
-
-    [Fact]
-    public void A_profile_whose_decoding_a_guard_stops_is_keyed_as_encoded()
+    public void A_profile_whose_decoding_a_guard_stops_throws_where_the_document_asks()
     {
         var profile = Encoding.ASCII.GetBytes(new string('p', 200));
         var builder = Builder(
@@ -709,13 +693,12 @@ public class PageCopyTests
         var options = new PdfReaderOptions { ThrowOnLimit = true, Limits = new PdfReaderLimits { MaxDecodedStreamLength = 100 } };
         using var document = new PdfReader(options).Open(builder.BuildClassic(rootNumber: 1));
 
-        using var extracted = Extract(document, 0, 1);
-
-        ProfileId(extracted, 0).Should().NotBe(ProfileId(extracted, 1), "neither is decoded whole, and they are written apart");
+        FluentActions.Invoking(() => Extract(document, 0, 1)).Should().Throw<PdfLimitExceededException>()
+            .Which.LimitName.Should().Be(nameof(PdfReaderLimits.MaxDecodedStreamLength));
     }
 
     [Fact]
-    public void A_profile_a_bound_cuts_short_is_keyed_as_encoded()
+    public void A_profile_a_bound_cuts_short_is_keyed_as_encoded_and_the_guard_reported()
     {
         var profile = Encoding.ASCII.GetBytes(new string('p', 200));
         var builder = Builder(
@@ -731,6 +714,7 @@ public class PageCopyTests
         using var extracted = Extract(document, 0, 1);
 
         ProfileId(extracted, 0).Should().NotBe(ProfileId(extracted, 1), "what a bound cut short is not a profile's bytes");
+        document.Diagnostics.Count(entry => entry.Code == PdfDiagnosticCode.LimitDecodedStream).Should().Be(2, "each profile is reported once");
     }
 
     [Fact]

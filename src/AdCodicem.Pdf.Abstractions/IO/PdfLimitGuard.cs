@@ -62,6 +62,7 @@ internal sealed class PdfLimitGuard(PdfReaderLimits limits, bool throwOnLimit, P
         PdfLimit.ContentCheck => limits.MaxContentCheckLength,
         PdfLimit.SignatureClassifications => limits.MaxSignatureClassifications,
         PdfLimit.PageLabelLength => limits.MaxPageLabelLength,
+        PdfLimit.ProfileDecode => limits.MaxProfileDecodeLength,
         _ => limits.MaxTrailerLength,
     };
 
@@ -87,7 +88,7 @@ internal sealed class PdfLimitGuard(PdfReaderLimits limits, bool throwOnLimit, P
         var name = Name(limit);
         var ceiling = limit is PdfLimit.XRefSectionCount or PdfLimit.IndexEntries or PdfLimit.FilterChain or PdfLimit.RebuildReads
             or PdfLimit.ObjectStreamDecodes or PdfLimit.NestingDepth or PdfLimit.NestedLoads or PdfLimit.ContentCheck
-            or PdfLimit.SignatureClassifications
+            or PdfLimit.SignatureClassifications or PdfLimit.ProfileDecode
             ? int.MaxValue
             : limit == PdfLimit.PageLabelLength ? PdfPageLabels.MaxStringLength : Array.MaxLength;
         return Bound(limit) >= ceiling
@@ -172,6 +173,7 @@ internal sealed class PdfLimitGuard(PdfReaderLimits limits, bool throwOnLimit, P
         PdfLimit.ContentCheck => PdfDiagnosticCode.LimitContentCheck,
         PdfLimit.SignatureClassifications => PdfDiagnosticCode.LimitSignatureClassification,
         PdfLimit.PageLabelLength => PdfDiagnosticCode.LimitPageLabel,
+        PdfLimit.ProfileDecode => PdfDiagnosticCode.LimitProfileDecode,
         _ => PdfDiagnosticCode.LimitTrailer,
     };
 
@@ -191,6 +193,7 @@ internal sealed class PdfLimitGuard(PdfReaderLimits limits, bool throwOnLimit, P
         PdfLimit.ContentCheck => nameof(PdfReaderLimits.MaxContentCheckLength),
         PdfLimit.SignatureClassifications => nameof(PdfReaderLimits.MaxSignatureClassifications),
         PdfLimit.PageLabelLength => nameof(PdfReaderLimits.MaxPageLabelLength),
+        PdfLimit.ProfileDecode => nameof(PdfReaderLimits.MaxProfileDecodeLength),
         _ => nameof(PdfReaderLimits.MaxTrailerLength),
     };
 }

@@ -28,8 +28,8 @@ public sealed record PdfReaderLimits
 
     /// <summary>
     /// Every guard at the most the implementation can hold: <see cref="Array.MaxLength"/> for a length,
-    /// <see cref="int.MaxValue"/> for a count, and for <see cref="MaxContentCheckLength"/>, a budget across a document rather
-    /// than the length of one read; <see cref="MaxPageLabelLength"/>, the length of a text the reader makes, is the most
+    /// <see cref="int.MaxValue"/> for a count, and for <see cref="MaxContentCheckLength"/> and <see cref="MaxProfileDecodeLength"/>,
+    /// budgets across a document rather than the length of one read; <see cref="MaxPageLabelLength"/>, the length of a text the reader makes, is the most
     /// characters a string holds. For documents the application trusts.
     /// </summary>
     public static PdfReaderLimits Unbounded { get; } = new()
@@ -49,6 +49,7 @@ public sealed record PdfReaderLimits
         MaxContentCheckLength = int.MaxValue,
         MaxSignatureClassifications = int.MaxValue,
         MaxPageLabelLength = int.MaxValue,
+        MaxProfileDecodeLength = int.MaxValue,
     };
 
     /// <summary>
@@ -566,6 +567,42 @@ public sealed record PdfReaderLimits
             field = Math.Min(value, PdfPageLabels.MaxStringLength);
         }
     } = 4096;
+
+    /// <summary>
+    /// Gets how many bytes the color profiles of one document may decode to while an operation compares them. Defaults to
+    /// 256 MB: an ICC profile runs from a few kilobytes to about 1 MB — the largest of the corpus decodes to 557,168 bytes —
+    /// and a device link to a few megabytes, while a file of a few kilobytes can name thousands of profiles that each claim
+    /// gigabytes. At <see cref="int.MaxValue"/> it bounds nothing.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A merge compares the color profiles it copies by their decoded bytes, so that one profile written under two encodings
+    /// is copied once, and output intents that name it under either are equal (<see cref="IPdfAssembler"/>). Each encoding
+    /// is decoded once an operation, its bytes hashed as they come out of the filters — a profile stored as it is or
+    /// compressed with Flate alone is never held whole —, and what every filter produces is weighed against this bound,
+    /// what the document's profiles decoded before counted, each decoding also under
+    /// <see cref="MaxDecodedStreamLength"/>.
+    /// </para>
+    /// <para>
+    /// Once it is spent, each profile of the document left to compare is compared as encoded, as one whose data is damaged
+    /// is: two encodings of it no longer compare equal, so that the merge copies both, and output intents that name it under
+    /// each may conflict (<see cref="PdfOperationCode.OutputIntentConflict"/>). Reaching it reports
+    /// <see cref="Diagnostics.PdfDiagnosticCode.LimitProfileDecode"/>, once a document an operation reads, where the data of
+    /// the first profile left lies; a profile that alone decodes past <see cref="MaxDecodedStreamLength"/> reports
+    /// <see cref="Diagnostics.PdfDiagnosticCode.LimitDecodedStream"/> there instead. With
+    /// <see cref="PdfReaderOptions.ThrowOnLimit"/> the operation throws there.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
+    public int MaxProfileDecodeLength
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value, nameof(MaxProfileDecodeLength));
+            field = value;
+        }
+    } = 256 * 1024 * 1024;
 
     private static int Length(int value, [System.Runtime.CompilerServices.CallerMemberName] string? property = null)
     {
