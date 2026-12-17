@@ -1,4 +1,5 @@
 using System.Globalization;
+using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Documents;
@@ -17,26 +18,44 @@ internal sealed class PageTreeEditor(PdfDocument document, PageList list)
 {
     /// <summary>Checks that the node of <paramref name="slot"/> lists its page as a kid an edit can find, changing nothing.</summary>
     /// <exception cref="InvalidOperationException">The node does not: the page is reached another way.</exception>
-    public void Check(PageList.Slot slot)
+    public void Check(PageList.Slot slot) => _ = Find(KidsAsRead(slot.Node), slot.Id.Number, slot.Node);
+
+    /// <summary>
+    /// Checks that the node of each of <paramref name="slots"/>, given in the order of their pages, lists its page as a kid an
+    /// edit can find, changing nothing: refused as <see cref="Check(PageList.Slot)"/> refuses the first slot it refuses, each
+    /// node's kids read once however many of its pages are given (#1017).
+    /// </summary>
+    /// <exception cref="InvalidOperationException">A node does not: its page is reached another way.</exception>
+    public void Check(PageList.Slot[] slots)
     {
-        var id = list.NodeAt(slot.Node).Id;
+        var wanted = ByNode(slots);
+        var found = new Dictionary<int, HashSet<int>>(wanted.Count, SeededComparer.Instance);
 
-        var node = document.GetObject(id) switch
+        foreach (var slot in slots)
         {
-            PdfDictionary dictionary => dictionary,
-            _ => throw new InvalidOperationException(string.Create(
-                CultureInfo.InvariantCulture,
-                $"Page tree node {id} is no dictionary an edit can change: repair the document first (PdfRepairer).")),
-        };
+            if (!found.TryGetValue(slot.Node, out var listed))
+            {
+                // The kids of the node that hold one of its pages given, read when the first comes, as one at a time would.
+                var kids = KidsAsRead(slot.Node);
+                var numbers = wanted[slot.Node];
+                listed = new HashSet<int>(numbers.Count, SeededComparer.Instance);
 
-        if (node.GetRaw(PdfName.Kids).AsArray() is not { } kids)
-        {
-            throw new InvalidOperationException(string.Create(
-                CultureInfo.InvariantCulture,
-                $"Page tree node {id} has no kids an edit can change: repair the document first (PdfRepairer)."));
+                for (var at = 0; at < kids.Count && listed.Count < numbers.Count; at++)
+                {
+                    if (kids[at] is PdfReference reference && numbers.Contains(reference.Id.Number))
+                    {
+                        _ = listed.Add(reference.Id.Number);
+                    }
+                }
+
+                found[slot.Node] = listed;
+            }
+
+            if (!listed.Contains(slot.Id.Number))
+            {
+                throw NotListed(slot.Node, slot.Id.Number);
+            }
         }
-
-        _ = Find(kids, slot.Id.Number, slot.Node);
     }
 
     /// <summary>
@@ -53,6 +72,55 @@ internal sealed class PageTreeEditor(PdfDocument document, PageList list)
         write();
         Recount(slot.Node, -1);
         return kid;
+    }
+
+    /// <summary>
+    /// Takes the pages of <paramref name="slots"/>, each listed once, out of their nodes' <c>/Kids</c>, and lowers the count
+    /// of every node above them by the pages taken out below it: each node's kids copied, edited in one pass and recorded
+    /// once, and each count changed once, however many of its pages go (#1017).
+    /// </summary>
+    /// <exception cref="InvalidOperationException">A node no longer lists its page.</exception>
+    public void TakeOut(PageList.Slot[] slots)
+    {
+        var taken = new Dictionary<int, int>(SeededComparer.Instance);
+
+        foreach (var (node, numbers) in ByNode(slots))
+        {
+            var (kids, write) = Kids(node);
+            var count = numbers.Count;
+            var kept = 0;
+
+            for (var at = 0; at < kids.Count; at++)
+            {
+                if (kids[at] is not PdfReference reference || !numbers.Remove(reference.Id.Number))
+                {
+                    kids.Set(kept++, kids[at]);
+                }
+            }
+
+            if (numbers.Count > 0)
+            {
+                // A page its node no longer lists, which Check refuses before any change: the first given, as one at a time.
+                foreach (var slot in slots)
+                {
+                    if (slot.Node == node && numbers.Contains(slot.Id.Number))
+                    {
+                        throw NotListed(node, slot.Id.Number);
+                    }
+                }
+            }
+
+            // The kids that went were the last: taking them from the end moves none.
+            for (var at = kids.Count - 1; at >= kept; at--)
+            {
+                kids.RemoveAt(at);
+            }
+
+            write();
+            taken[node] = count;
+        }
+
+        Recount(taken);
     }
 
     /// <summary>
@@ -158,9 +226,49 @@ internal sealed class PageTreeEditor(PdfDocument document, PageList list)
             }
         }
 
-        throw new InvalidOperationException(string.Create(
+        throw NotListed(node, number);
+    }
+
+    /// <summary>The refusal of a page that node <paramref name="node"/> does not list as a kid an edit can find.</summary>
+    private InvalidOperationException NotListed(int node, int number) =>
+        new(string.Create(
             CultureInfo.InvariantCulture,
             $"Page tree node {list.NodeAt(node).Id} lists object {number} through another object, or no longer lists it: repair the document first (PdfRepairer)."));
+
+    /// <summary>Gives the numbers of the pages of <paramref name="slots"/>, by the node that lists each.</summary>
+    private static Dictionary<int, HashSet<int>> ByNode(PageList.Slot[] slots)
+    {
+        var byNode = new Dictionary<int, HashSet<int>>(SeededComparer.Instance);
+
+        foreach (var slot in slots)
+        {
+            if (!byNode.TryGetValue(slot.Node, out var numbers))
+            {
+                byNode[slot.Node] = numbers = new HashSet<int>(SeededComparer.Instance);
+            }
+
+            _ = numbers.Add(slot.Id.Number);
+        }
+
+        return byNode;
+    }
+
+    /// <summary>Gives the kids of node <paramref name="node"/> as read, refusing a node an edit cannot change.</summary>
+    private PdfArray KidsAsRead(int node)
+    {
+        var id = list.NodeAt(node).Id;
+
+        var dictionary = document.GetObject(id) switch
+        {
+            PdfDictionary read => read,
+            _ => throw new InvalidOperationException(string.Create(
+                CultureInfo.InvariantCulture,
+                $"Page tree node {id} is no dictionary an edit can change: repair the document first (PdfRepairer).")),
+        };
+
+        return dictionary.GetRaw(PdfName.Kids).AsArray() ?? throw new InvalidOperationException(string.Create(
+            CultureInfo.InvariantCulture,
+            $"Page tree node {id} has no kids an edit can change: repair the document first (PdfRepairer)."));
     }
 
     /// <summary>
@@ -200,6 +308,54 @@ internal sealed class PageTreeEditor(PdfDocument document, PageList list)
             if (dictionary.GetRaw(PdfName.Count)?.Resolve() is PdfInteger { Value: var count })
             {
                 dictionary.Set(PdfName.Count, PdfInteger.Create(Math.Max(count + delta, 0)));
+                document.SetObject(id, dictionary);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Lowers the <c>/Count</c> of each node of <paramref name="taken"/> and of every node above it by the pages taken out at or
+    /// below it, each node recorded once.
+    /// </summary>
+    private void Recount(Dictionary<int, int> taken)
+    {
+        // Every node above one that lost pages joins in, each path climbed until it meets a node already in: a node in has
+        // every node above it in. A node's parent was entered before it, so has a lower index: going down the indexes gives
+        // each node all it lost below it before its parent takes it.
+        var lost = new Dictionary<int, int>(taken.Count, SeededComparer.Instance);
+
+        foreach (var (node, count) in taken)
+        {
+            var at = node;
+
+            while (at >= 0 && lost.TryAdd(at, 0))
+            {
+                at = list.NodeAt(at).Parent;
+            }
+
+            lost[node] += count;
+        }
+
+        var nodes = new int[lost.Count];
+        lost.Keys.CopyTo(nodes, 0);
+        Array.Sort(nodes);
+
+        for (var at = nodes.Length - 1; at >= 0; at--)
+        {
+            var node = nodes[at];
+            var below = lost[node];
+
+            if (list.NodeAt(node).Parent is var parent and >= 0)
+            {
+                lost[parent] += below;
+            }
+
+            var id = list.NodeAt(node).Id;
+            var dictionary = Writable(id);
+
+            if (dictionary.GetRaw(PdfName.Count)?.Resolve() is PdfInteger { Value: var count })
+            {
+                dictionary.Set(PdfName.Count, PdfInteger.Create(Math.Max(count - below, 0)));
                 document.SetObject(id, dictionary);
             }
         }
