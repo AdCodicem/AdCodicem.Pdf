@@ -2072,6 +2072,105 @@ public class PageEditTests
         }
     }
 
+    [Fact]
+    public void Names_links_share_as_objects_of_their_own_are_read_once()
+    {
+        // Two thousand links of the page that stays, each an object of its own, hold their /Subtype as object 98 and their
+        // action's /S as object 99, each go-to action to the page removed: each link goes, and each name is read once.
+        const int Links = 2000;
+        var objects = new Dictionary<int, string>
+        {
+            [1] = "<< /Type /Catalog /Pages 2 0 R >>",
+            [2] = "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+            [3] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>",
+            [4] = $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Annots [{References(1000, Links)}] >>",
+            [98] = "/Link",
+            [99] = "/GoTo",
+        };
+
+        for (var at = 0; at < Links; at++)
+        {
+            objects[1000 + at] = "<< /Subtype 98 0 R /Rect [0 0 1 1] /A << /S 99 0 R /D [3 0 R /Fit] >> >>";
+        }
+
+        var (source, rows, document) = Counted(objects);
+
+        using (document)
+        {
+            document.Pages.RemoveAt((PdfPageIndex)0);
+
+            source.Reads.GetValueOrDefault(rows[98] - 1).Should().BeInRange(1, 2, "the subtype is read once");
+            source.Reads.GetValueOrDefault(rows[99] - 1).Should().BeInRange(1, 2, "the action's type is read once");
+            ((PdfDictionary)document.GetObject(4)).GetArray(PdfName.Annots)!.Should().BeEmpty();
+        }
+    }
+
+    [Fact]
+    public void A_subtype_the_annotations_of_a_page_removed_share_as_an_object_of_its_own_is_read_once()
+    {
+        // The page removed lists two thousand annotations, each an object of its own, whose /Subtype is object 98: it is read
+        // once.
+        const int Annotations = 2000;
+        var objects = new Dictionary<int, string>
+        {
+            [1] = "<< /Type /Catalog /Pages 2 0 R >>",
+            [2] = "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+            [3] = $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Annots [{References(1000, Annotations)}] >>",
+            [4] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>",
+            [98] = "/Widget",
+        };
+
+        for (var at = 0; at < Annotations; at++)
+        {
+            objects[1000 + at] = "<< /Subtype 98 0 R /Rect [0 0 1 1] >>";
+        }
+
+        var (source, rows, document) = Counted(objects);
+
+        using (document)
+        {
+            document.Pages.RemoveAt((PdfPageIndex)0);
+
+            source.Reads.GetValueOrDefault(rows[98] - 1).Should().BeInRange(1, 2, "the subtype is read once");
+        }
+    }
+
+    [Fact]
+    public void Types_structure_elements_and_their_content_share_as_objects_of_their_own_are_read_once()
+    {
+        // The parent tree names two thousand elements, each an object of its own whose /Type is object 98, each holding a
+        // marked-content reference to the page removed whose /Type is object 99: each loses its content, and each type is read
+        // once.
+        const int Elements = 2000;
+        var objects = new Dictionary<int, string>
+        {
+            [1] = "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 5 0 R >>",
+            [2] = "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+            [3] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /StructParents 0 >>",
+            [4] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>",
+            [5] = "<< /Type /StructTreeRoot /ParentTree << /Nums [0 6 0 R] >> >>",
+            [6] = $"[{References(1000, Elements)}]",
+            [98] = "/StructElem",
+            [99] = "/MCR",
+        };
+
+        for (var at = 0; at < Elements; at++)
+        {
+            objects[1000 + at] = "<< /Type 98 0 R /S /P /P 5 0 R /K [<< /Type 99 0 R /Pg 3 0 R /MCID 0 >>] >>";
+        }
+
+        var (source, rows, document) = Counted(objects);
+
+        using (document)
+        {
+            document.Pages.RemoveAt((PdfPageIndex)0);
+
+            source.Reads.GetValueOrDefault(rows[98] - 1).Should().BeInRange(1, 2, "the elements' type is read once");
+            source.Reads.GetValueOrDefault(rows[99] - 1).Should().BeInRange(1, 2, "the references' type is read once");
+            ((PdfDictionary)document.GetObject(1000)).GetArray(PdfName.Get("K"))!.Should().BeEmpty();
+        }
+    }
+
     /// <summary>
     /// Many entries taken out of one long array, timed alone: taken out one by one, each would move the rest of the array, in
     /// time that follows its length times theirs.

@@ -56,6 +56,7 @@ internal sealed class PageReferenceCleaner
     private static readonly PdfName Pg = PdfName.Get("Pg");
     private static readonly PdfName Previous = PdfName.Get("V");
     private static readonly PdfName S = PdfName.Get("S");
+    private static readonly PdfName StructElem = PdfName.Get("StructElem");
     private static readonly PdfName T = PdfName.Get("T");
     private static readonly PdfName Threads = PdfName.Get("Threads");
     private static readonly PdfName Widget = PdfName.Get("Widget");
@@ -75,8 +76,9 @@ internal sealed class PageReferenceCleaner
     private readonly Dictionary<int, int> _lostNames = new(SeededComparer.Instance);
 
     /// <summary>
-    /// An id for each name a destination removed or a destination held once gives — a name's text after its slash, a
-    /// string's bytes in hex —, so that a destination many owners share looks its name up at a cost its length does not set.
+    /// An id for each name a destination removed or a destination held once gives — a name as its slash and its text, a
+    /// string as its bytes in hex, so that the two never meet —, so that a destination many owners share looks its name up
+    /// at a cost its length does not set.
     /// </summary>
     private readonly Dictionary<string, int> _names = new(StringComparer.Ordinal);
     private readonly HashSet<int> _lostAnnotations = new(SeededComparer.Instance);
@@ -90,8 +92,14 @@ internal sealed class PageReferenceCleaner
     /// <summary>The annotations a page removed and a page that stays both list, which the page that stays still shows.</summary>
     private readonly HashSet<PdfObjectId> _shown = [];
 
-    /// <summary>The ends of the chains of references that name destinations and actions.</summary>
+    /// <summary>The ends of the chains of references that name destinations, actions and the names owners hold.</summary>
     private readonly ChainEnds _targetEnds = new();
+
+    /// <summary>
+    /// Each name that is an object of its own an owner holds — a <c>/Type</c>, <c>/Subtype</c> or <c>/S</c>, which no producer
+    /// writes so, but which many owners may share —, by the object its chain of references ends at: read once.
+    /// </summary>
+    private readonly Dictionary<PdfObjectId, PdfName?> _heldNames = [];
 
     /// <summary>
     /// What each destination that is an object of its own holds, by the object its chain of references ends at: read once,
@@ -494,7 +502,7 @@ internal sealed class PageReferenceCleaner
 
     /// <summary>Determines whether <paramref name="value"/> is a link to a page removed.</summary>
     private bool PointsAtRemoved(PdfObject value) =>
-        value.AsDictionary() is { } annotation && annotation.GetName(PdfName.Subtype) == Link &&
+        value.AsDictionary() is { } annotation && NameIn(annotation, PdfName.Subtype) == Link &&
         (Target(annotation.GetRaw(Dest)) ?? ActionTarget(annotation.GetRaw(A))) is not null;
 
     // ---- Logical structure ----
@@ -676,7 +684,8 @@ internal sealed class PageReferenceCleaner
 
                 // An object a /P or a tree names that is no element, nor a root, which a rewrite keeps or not as its other
                 // owners decide, is left: walking it as an element would edit what is no structure.
-                if (named && !StructureIndex.Structural(element) && element.GetName(PdfName.Type) != PdfName.StructTreeRoot)
+                if (named && cleaner.NameIn(element, PdfName.Type) is var type &&
+                    !(type is null ? element.ContainsKey(S) : type == StructElem) && type != PdfName.StructTreeRoot)
                 {
                     _ = _refused.Add(holder.Number);
                     continue;
@@ -811,8 +820,8 @@ internal sealed class PageReferenceCleaner
                     // A marked-content identifier, on the element's page.
                     told = OnElementPage;
                     break;
-                case PdfDictionary dictionary when dictionary.GetName(PdfName.Type) == MarkedContentReference ||
-                                                    dictionary.GetName(PdfName.Type) == ObjectReference:
+                case PdfDictionary dictionary when cleaner.NameIn(dictionary, PdfName.Type) is { } type &&
+                                                    (type == MarkedContentReference || type == ObjectReference):
                     told = Own(dictionary);
                     break;
                 case PdfDictionary when item is PdfReference:
@@ -844,7 +853,7 @@ internal sealed class PageReferenceCleaner
         /// </summary>
         private int Own(PdfDictionary reference)
         {
-            if (reference.GetName(PdfName.Type) == ObjectReference && reference.GetRaw(Obj) is PdfReference target)
+            if (cleaner.NameIn(reference, PdfName.Type) == ObjectReference && reference.GetRaw(Obj) is PdfReference target)
             {
                 if (cleaner._lostAnnotations.Contains(target.Id.Number))
                 {
@@ -921,7 +930,7 @@ internal sealed class PageReferenceCleaner
 
                 if (!widgets.TryGetValue(end, out var widget))
                 {
-                    widget = reference.Resolve() is PdfDictionary annotation && annotation.GetName(PdfName.Subtype) == Widget;
+                    widget = reference.Resolve() is PdfDictionary annotation && NameIn(annotation, PdfName.Subtype) == Widget;
                     widgets.Add(end, widget);
                 }
 
@@ -1396,7 +1405,30 @@ internal sealed class PageReferenceCleaner
 
     /// <summary>What the destination of the go-to action <paramref name="action"/> holds, nothing for another action.</summary>
     private Destination GoToDestination(PdfObject? action, bool keep) =>
-        action.AsDictionary() is { } dictionary && dictionary.GetName(S) == GoTo ? Held(dictionary.GetRaw(D), keep) : default;
+        action.AsDictionary() is { } dictionary && NameIn(dictionary, S) == GoTo ? Held(dictionary.GetRaw(D), keep) : default;
+
+    /// <summary>
+    /// Gives the name <paramref name="owner"/> holds under <paramref name="key"/>, as <see cref="PdfObjectExtensions.GetName"/>
+    /// does: one that is an object of its own read once (<see cref="_heldNames"/>), so that owners sharing it cost what the
+    /// file holds whatever its length.
+    /// </summary>
+    private PdfName? NameIn(PdfDictionary owner, PdfName key)
+    {
+        if (owner.GetRaw(key) is not PdfReference reference)
+        {
+            return owner.GetRaw(key) as PdfName;
+        }
+
+        var end = _targetEnds.Of(reference);
+
+        if (!_heldNames.TryGetValue(end, out var name))
+        {
+            name = reference.Resolve() as PdfName;
+            _heldNames.Add(end, name);
+        }
+
+        return name;
+    }
 
     private static string Key(PdfString text) => Convert.ToHexString(text.Bytes.Span);
 
