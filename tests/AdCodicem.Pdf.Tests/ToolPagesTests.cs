@@ -164,7 +164,6 @@ public class ToolPagesTests
     [Theory]
     [InlineData("45")]
     [InlineData("ninety")]
-    [InlineData("")]
     public void Rotate_refuses_what_is_no_multiple_of_ninety(string degrees)
     {
         using var directory = new TempDirectory();

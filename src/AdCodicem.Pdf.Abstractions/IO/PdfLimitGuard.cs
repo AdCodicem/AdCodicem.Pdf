@@ -38,6 +38,13 @@ internal sealed class PdfLimitGuard(PdfReaderLimits limits, bool throwOnLimit, P
     /// </summary>
     public PdfLimitGuard Apart() => new(limits, throwOnLimit: false);
 
+    /// <summary>
+    /// Gives the guards <see cref="Apart"/> gives, a filter's output bounded by <paramref name="maxDecodedLength"/> where that
+    /// is below <see cref="PdfReaderLimits.MaxDecodedStreamLength"/>: for a decoding its caller budgets.
+    /// </summary>
+    public PdfLimitGuard Within(int maxDecodedLength) =>
+        new(limits with { MaxDecodedStreamLength = Math.Min(limits.MaxDecodedStreamLength, maxDecodedLength) }, throwOnLimit: false);
+
     /// <summary>Gets the bound <paramref name="limit"/> stands at.</summary>
     public int Bound(PdfLimit limit) => limit switch
     {

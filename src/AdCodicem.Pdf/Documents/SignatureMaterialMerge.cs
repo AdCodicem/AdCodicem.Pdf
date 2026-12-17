@@ -19,7 +19,6 @@ internal sealed class SignatureMaterialMerge : CatalogMerge
     private static readonly PdfName Dss = PdfName.Get("DSS");
     private static readonly PdfName Legal = PdfName.Get("Legal");
     private static readonly PdfName Collection = PdfName.Get("Collection");
-    private static readonly PdfName EmbeddedFiles = PdfName.Get("EmbeddedFiles");
 
     /// <inheritdoc/>
     public override bool Owns(PdfName key) => key == Dss || key == Legal || key == Collection;
@@ -53,48 +52,10 @@ internal sealed class SignatureMaterialMerge : CatalogMerge
         }
     }
 
-    /// <summary>Counts the keys of <paramref name="catalog"/>'s <c>/Names /EmbeddedFiles</c> tree: the portfolio's members.</summary>
-    private static long Members(PdfDocument document, PdfDictionary catalog)
-    {
-        if (catalog.GetDictionary(PdfName.Names)?.GetRaw(EmbeddedFiles) is not { } root)
-        {
-            return 0;
-        }
-
-        var reader = document.Reader;
-        var visited = new HashSet<int>(SeededComparer.Instance);
-        var pending = new Stack<PdfObject>();
-        pending.Push(root);
-        var count = 0L;
-
-        while (pending.TryPop(out var node))
-        {
-            reader.Monitor.Check();
-
-            if (node is PdfReference reference && !visited.Add(reference.Id.Number))
-            {
-                continue;
-            }
-
-            if (node.Resolve() is not PdfDictionary dictionary)
-            {
-                continue;
-            }
-
-            if (dictionary.GetArray(PdfName.Names) is { } pairs)
-            {
-                count += pairs.Count / 2;
-            }
-
-            if (dictionary.GetArray(PdfName.Kids) is { } kids)
-            {
-                for (var i = 0; i < kids.Count; i++)
-                {
-                    pending.Push(kids[i]);
-                }
-            }
-        }
-
-        return count;
-    }
+    /// <summary>
+    /// Counts the keys of <paramref name="catalog"/>'s <c>/Names /EmbeddedFiles</c> tree: the portfolio's members, each key
+    /// once, read as the attachments read it (<see cref="PdfAttachmentCollection.Tree"/>): each node and each array that is an
+    /// object of its own entered once, however many nodes share it, and what the walk left out reported once for the document.
+    /// </summary>
+    private static long Members(PdfDocument document, PdfDictionary catalog) => document.Attachments.Tree(catalog).Count;
 }

@@ -205,6 +205,70 @@ public class PageLabelEditTests
         document.GetObject(added.Id).Should().NotBeNull().And.NotBeOfType<PdfNull>();
     }
 
+    [Theory]
+    [InlineData("move")]
+    [InlineData("remove")]
+    [InlineData("insert")]
+    public void An_edit_whose_labels_need_a_number_none_is_left_for_changes_nothing(string edit)
+    {
+        // Seventy pages, a range each behind a prefix of its own: the tree written back has more ranges than a leaf holds, and
+        // needs nodes of their own. The caller took the last object number but one, so that none is left for them, an inserted
+        // page taking the one left: the edit is refused before it moves a page, and each page keeps its label (#935).
+        const int Pages = 70;
+        var keys = new StringBuilder();
+
+        for (var key = 0; key < Pages; key++)
+        {
+            keys.Append(CultureInfo.InvariantCulture, $"{key} << /P (p{key}-) >> ");
+        }
+
+        using var document = PageLabelTests.Open(Pages, Catalog, $"<< /Nums [{keys}] >>");
+        document.SetObject(new PdfObjectId(int.MaxValue - 1), PdfNull.Instance);
+        var pages = Ids(document);
+        var labels = PageLabelTests.Labels(document.Pages.Labels, Pages);
+
+        Action act = edit switch
+        {
+            "move" => () => document.Pages.Move((PdfPageIndex)69, (PdfPageIndex)0),
+            "remove" => () => document.Pages.RemoveAt((PdfPageIndex)0),
+            _ => () => document.Pages.InsertBlank((PdfPageIndex)0, PdfRectangle.Letter),
+        };
+
+        FluentActions.Invoking(act).Should().Throw<InvalidOperationException>().WithMessage("*No object number is left*");
+        Ids(document).Should().Equal(pages);
+        PageLabelTests.Labels(document.Pages.Labels, Pages).Should().Equal(labels);
+        document.Changes!.TryGet(1, out _).Should().BeFalse("the catalog is left as it was");
+        document.Changes.TryGet(2, out _).Should().BeFalse("the page tree's root is left as it was");
+    }
+
+    [Fact]
+    public void An_edit_takes_new_numbers_for_the_objects_its_labels_need_past_those_an_earlier_edit_wrote()
+    {
+        // Seventy pages, a range each: the first edit writes a tree of two leaves under its root; removing six pages leaves
+        // 64 ranges, which the root holds, and lets go of the leaves; a page inserted first, a range of its own, then needs
+        // two leaves again, numbered anew with the page.
+        const int Pages = 70;
+        var keys = new StringBuilder();
+
+        for (var key = 0; key < Pages; key++)
+        {
+            keys.Append(CultureInfo.InvariantCulture, $"{key} << /P (p{key}-) >> ");
+        }
+
+        using var document = PageLabelTests.Open(Pages, Catalog, $"<< /Nums [{keys}] >>");
+        var labels = PageLabelTests.Labels(document.Pages.Labels, Pages);
+
+        document.Pages.Move((PdfPageIndex)69, (PdfPageIndex)0);
+        Added(document).Should().Be(2);
+        document.Pages.RemoveAt([.. Enumerable.Range(1, 6).Select(index => (PdfPageIndex)index)]);
+        Added(document).Should().Be(0);
+        document.Pages.InsertBlank((PdfPageIndex)0, PdfRectangle.Letter);
+        Added(document).Should().Be(3, "the page inserted, and two leaves");
+
+        string[] expected = ["", labels[69], .. labels[6..69]];
+        PageLabelTests.Labels(document.Pages.Labels, 65).Should().Equal(expected);
+    }
+
     [Fact]
     public void Removing_every_page_removes_the_labels_and_the_nodes_an_earlier_edit_added()
     {
@@ -311,6 +375,58 @@ public class PageLabelEditTests
         using var document = new PdfReader().Open(bytes, cancellationToken: TestContext.Current.CancellationToken);
 
         FluentActions.Invoking(() => document.Pages.RemoveAt((PdfPageIndex)0)).Should().NotThrow();
+    }
+
+    [Fact]
+    public void Removing_a_catalog_its_page_tree_lists_as_a_page_leaves_no_number_taken_for_its_labels()
+    {
+        // The page tree lists the catalog, object 1, as its first page, then seventy pages, each a range behind a prefix of its
+        // own: the labels left need nodes of their own, numbered before the catalog goes with its page, then let go.
+        const int Pages = 70;
+        var builder = new TestPdfBuilder();
+        var kids = new StringBuilder("1 0 R ");
+        var keys = new StringBuilder("0 << /P (catalog-) >> ");
+
+        for (var page = 0; page < Pages; page++)
+        {
+            kids.Append(CultureInfo.InvariantCulture, $"{5 + page} 0 R ");
+            keys.Append(CultureInfo.InvariantCulture, $"{page + 1} << /P (p{page}-) >> ");
+            builder.WithObject(5 + page, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>");
+        }
+
+        var bytes = builder
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /PageLabels 4 0 R >>")
+            .WithObject(2, $"<< /Type /Pages /Kids [{kids}] /Count {Pages + 1} >>")
+            .WithObject(3, "<< >>")
+            .WithObject(4, $"<< /Nums [{keys}] >>")
+            .BuildClassic(rootNumber: 1);
+        using var document = new PdfReader().Open(bytes, cancellationToken: TestContext.Current.CancellationToken);
+
+        document.Pages.RemoveAt((PdfPageIndex)0);
+
+        Added(document).Should().Be(0);
+    }
+
+    [Fact]
+    public void A_removal_a_guard_stops_while_the_references_to_its_page_go_still_removes_the_page_with_its_label()
+    {
+        // The outline's item, object 6, nests deeper than the guard allows, and the document throws on a guard: the removal
+        // throws as it reads the item, once the page is out of the tree. The page goes, its label with it; the item keeps its
+        // destination, which reads as null.
+        var options = PdfReaderOptions.Default with { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxNestingDepth = 4 } };
+        using var document = PageLabelTests.Open(
+            3,
+            options,
+            "<< /Type /Catalog /Pages 2 0 R /PageLabels 4 0 R /Outlines 5 0 R >>",
+            "<< /Nums [0 << /P (a-) >> 1 << /P (b-) >> 2 << /P (c-) >>] >>",
+            "<< /First 6 0 R /Last 6 0 R /Count 1 >>",
+            "<< /Title (x) /Parent 5 0 R /Dest [7 0 R /Fit] /X [[[[[[1]]]]]] >>");
+
+        FluentActions.Invoking(() => document.Pages.RemoveAt((PdfPageIndex)0)).Should().Throw<PdfLimitExceededException>();
+
+        Ids(document).Should().Equal(new PdfObjectId(8), new PdfObjectId(9));
+        document.GetObject(7).Should().BeOfType<PdfNull>();
+        PageLabelTests.Labels(document.Pages.Labels, 2).Should().Equal("b-", "c-");
     }
 
     [Fact]
@@ -603,6 +719,9 @@ public class PageLabelEditTests
             return new PdfReference(new PdfObjectId(1000 + Added.Count));
         }
     }
+
+    /// <summary>Gives the object of each page, in order.</summary>
+    private static PdfObjectId?[] Ids(PdfDocument document) => [.. document.Pages.Select(page => page.Id)];
 
     /// <summary>Counts the objects the change set added: the label tree's nodes, where no page was added.</summary>
     private static int Added(PdfDocument document)

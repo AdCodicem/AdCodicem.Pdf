@@ -77,8 +77,17 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// <exception cref="InvalidOperationException">
     /// The page tree is not one an edit can change in place — a node or a page listed twice, a kid that is no page, a node
     /// written inside another object; repair it first (<see cref="Repair.IPdfRepairer"/>) —, the catalog holds page labels
-    /// but the trailer's <c>/Root</c> leads to no catalog dictionary the edit could write them back in, or the document
-    /// cannot change. Nothing has changed then.
+    /// but the trailer's <c>/Root</c> leads to no catalog dictionary the edit could write them back in, no object number is
+    /// left for the objects the labels written back need — nodes past 64 ranges, a long prefix several ranges share —, or
+    /// the document cannot change. Nothing has changed then.
+    /// </exception>
+    /// <exception cref="Diagnostics.PdfLimitExceededException">
+    /// A guard was reached and the document was opened with <see cref="PdfReaderOptions.ThrowOnLimit"/>, or the labels written
+    /// back need an object of their own and <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/> cut the scan for the
+    /// object numbers the file names, whatever <see cref="PdfReaderOptions.ThrowOnLimit"/> says, as
+    /// <see cref="IPdfDocument.AddObject"/> refuses. Nothing has changed then where the scan was cut or the guard reached before
+    /// the edit's first change. A guard reached while the owners of references to the pages drop them leaves the pages
+    /// removed and their labels written back, and the owners not reached yet keep what they named.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     void RemoveAt(params ReadOnlySpan<PdfPageIndex> indexes);
@@ -93,7 +102,12 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="from"/> or <paramref name="to"/> is past the last page.</exception>
     /// <exception cref="InvalidOperationException">
     /// The page tree is not one an edit can change in place, the catalog holds page labels the edit could not write back
-    /// (<see cref="RemoveAt"/>), or the document cannot change.
+    /// (<see cref="RemoveAt"/>), or the document cannot change. Nothing has changed then.
+    /// </exception>
+    /// <exception cref="Diagnostics.PdfLimitExceededException">
+    /// A guard was reached and the document was opened with <see cref="PdfReaderOptions.ThrowOnLimit"/>, or the scan for the
+    /// object numbers the file names was cut, as <see cref="RemoveAt"/> says. Nothing has changed then where the scan was cut or
+    /// the guard reached before the edit's first change.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     [SuppressMessage("Naming", "CA1716:Identifiers should not match keywords", Justification = "from and to say which page goes where, as the page collection has named them since M06; a Visual Basic caller passes them by position.")]
@@ -108,7 +122,13 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is past <see cref="IReadOnlyCollection{T}.Count"/>.</exception>
     /// <exception cref="InvalidOperationException">
     /// The document has no page tree, or one an edit cannot change in place, its catalog holds page labels the edit could not
-    /// write back (<see cref="RemoveAt"/>), or it cannot change.
+    /// write back (<see cref="RemoveAt"/>), no object number is left for the page, or it cannot change. Nothing has changed
+    /// then.
+    /// </exception>
+    /// <exception cref="Diagnostics.PdfLimitExceededException">
+    /// A guard was reached and the document was opened with <see cref="PdfReaderOptions.ThrowOnLimit"/>, or the scan for the
+    /// object numbers the file names was cut, as <see cref="RemoveAt"/> says. Nothing has changed then where the scan was cut or
+    /// the guard reached before the edit's first change.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     void InsertBlank(PdfPageIndex index, PdfRectangle size);
@@ -117,7 +137,13 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// <param name="size">The page's media box.</param>
     /// <exception cref="InvalidOperationException">
     /// The document has no page tree, or one an edit cannot change in place, its catalog holds page labels the edit could not
-    /// write back (<see cref="RemoveAt"/>), or it cannot change.
+    /// write back (<see cref="RemoveAt"/>), no object number is left for the page, or it cannot change. Nothing has changed
+    /// then.
+    /// </exception>
+    /// <exception cref="Diagnostics.PdfLimitExceededException">
+    /// A guard was reached and the document was opened with <see cref="PdfReaderOptions.ThrowOnLimit"/>, or the scan for the
+    /// object numbers the file names was cut, as <see cref="RemoveAt"/> says. Nothing has changed then where the scan was cut or
+    /// the guard reached before the edit's first change.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     void AddBlank(PdfRectangle size);

@@ -31,7 +31,8 @@ namespace AdCodicem.Pdf.Documents;
 /// </remarks>
 public sealed class PdfPage
 {
-    private static readonly PdfDictionary NoEntries = new(0);
+    // Read-only: every stand-in page of every document holds it, so that no caller's change reaches another's (invariant 8).
+    private static readonly PdfDictionary NoEntries = PdfDictionary.CreateReadOnly();
 
     internal PdfPage(int index, PdfObjectId? id, PdfDictionary dictionary, Inherited inherited)
     {

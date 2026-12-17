@@ -12,6 +12,7 @@ namespace AdCodicem.Pdf.Documents;
 /// <param name="permissions">The entries of <c>/Perms</c> that name it.</param>
 /// <param name="container">For a direct dictionary, the indirect object it is written in, when the keys of <paramref name="path"/> lead to it there; null otherwise.</param>
 /// <param name="path">The keys that lead from <paramref name="container"/> to a direct dictionary.</param>
+/// <param name="typedByName">Whether the field it was found at writes its own <c>/FT</c> as the name <c>/Sig</c>.</param>
 internal sealed class FoundSignature(
     PdfReference? reference,
     PdfReference? holder,
@@ -21,8 +22,15 @@ internal sealed class FoundSignature(
     PdfName? firstPermission,
     PermissionKeys permissions,
     PdfReference? container = null,
-    string[]? path = null)
+    string[]? path = null,
+    bool typedByName = false)
 {
+    /// <summary>
+    /// Gets a value indicating whether the field it was found at writes its own <c>/FT</c> as the name <c>/Sig</c>, rather
+    /// than inheriting it or naming it by reference: what a copy of pages tells a signature field by, reading nothing (#928).
+    /// </summary>
+    public bool TypedByName => typedByName;
+
     /// <summary>
     /// Gets, for a direct dictionary, the indirect object it is written in when keys alone lead to it there — a field's
     /// <c>/V</c>, an entry of <c>/Perms</c> —; null otherwise.

@@ -225,6 +225,17 @@ internal static class PageAssemblyWriter
                 }
 
                 var checkedPolicy = PartSignaturePolicy.Check(parts, settings);
+
+                // The search read every page's annotations: the copy starts a walk of its own, as after a part's inspection,
+                // and is not left what remains of the budget the search spent. One the search's reads were cut in is refused.
+                foreach (var document in held)
+                {
+                    var reader = document.Reader;
+                    DocumentRewriter.ThrowIfCut(reader, reader.WalkCutsAtBegin);
+                    reader.EndWalk();
+                    reader.BeginWalk("save");
+                }
+
                 return await WriteStarted(parts, output, options, total, settings, merges ?? CatalogAssembly.Table(settings), checkedPolicy, prelude, monitor, async, cancellationToken)
                     .ConfigureAwait(false);
             }
@@ -240,11 +251,14 @@ internal static class PageAssemblyWriter
     }
 
     /// <summary>
-    /// Finds what the writer needs of part <paramref name="index"/>'s document before its first byte — its signatures, its
-    /// policy checked, and the version it needs —, under an operation and a walk of their own.
+    /// Finds what the writer needs of part <paramref name="index"/>'s document before its first byte — its signatures, unless
+    /// an earlier part of the document found them (<paramref name="form"/>), and those of its <paramref name="pages"/>, through
+    /// what the search of the document reads (<paramref name="reads"/>), its policy checked, and the version it needs —, under
+    /// an operation and a walk of their own.
     /// </summary>
     /// <exception cref="PdfSignatureInvalidationException">The part is certified, or signed, and its policy refuses it.</exception>
-    public static (PartSignatures Signatures, VersionNeed Version) Inspect(PdfDocument document, int index, bool several, AssemblySettings settings, OperationMonitor monitor)
+    public static (PartSignatures Signatures, VersionNeed Version) Inspect(
+        PdfDocument document, int[] pages, PartSignatures? form, PartSignatures.Reads reads, int index, bool several, AssemblySettings settings, OperationMonitor monitor)
     {
         var started = 0;
         var walked = 0;
@@ -253,7 +267,7 @@ internal static class PageAssemblyWriter
         try
         {
             Begin(document, monitor.WithoutProgress(), ref started, ref walked);
-            var inspected = (PartSignaturePolicy.Find(document, index, several, settings), VersionNeed.Of(document));
+            var inspected = (PartSignaturePolicy.Find(document, pages, form, reads, index, several, settings), VersionNeed.Of(document));
 
             // A part opened again for each pass does not take its version need again: one a cut read lowered is refused here.
             DocumentRewriter.ThrowIfCut(document.Reader, document.Reader.WalkCutsAtBegin);
@@ -659,6 +673,7 @@ internal static class PageAssemblyWriter
         // The parts' originals, where they are attached, are listed in the embedded files' tree that merge writes.
         var attachments = Array.Find(merges, static merge => merge is AttachmentsMerge) as AttachmentsMerge;
         var index = new Dictionary<ObjectKey, PdfObjectId>(SeededComparer.Instance);
+        var profiles = new ProfileDecoding();
         var buffer = ArrayPool<byte>.Shared.Rent(DocumentRewriter.CopyBufferLength);
         var infoId = default(PdfObjectId);
         var progress = monitor;
@@ -699,6 +714,7 @@ internal static class PageAssemblyWriter
                     using var copier = new PdfObjectCopier(document, document.Reader, writer, plan.ObjectStreams, map, all, structural, index)
                     {
                         Elsewhere = Elsewhere(built.Layout, next, p, list, tree, shared),
+                        Profiles = profiles,
                     };
                     var associated = signatures.Prepare(p, copier, writer);
                     var firstPage = written;

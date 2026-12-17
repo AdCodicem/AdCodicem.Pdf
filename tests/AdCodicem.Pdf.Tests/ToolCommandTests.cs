@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using AdCodicem.Pdf.Cli;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Objects;
 using AdCodicem.Pdf.Repair;
 using AdCodicem.Pdf.Validation;
 
@@ -86,9 +87,17 @@ public class ToolCommandTests
     public void Info_reads_an_encrypted_file_for_what_needs_no_decryption()
     {
         var run = ToolRun.Of("info", Encrypted);
+        var json = ToolRun.Of("info", Encrypted, "--json");
 
         run.ExitCode.Should().Be(ToolExitCode.Success);
         run.Output.Should().Contain("Encrypted:      yes\n").And.NotContain("Pages:", "the page tree may be encrypted").And.NotContain("Attachments:", "the files' names are encrypted");
+        run.Output.Should().Contain("Objects:").And.NotContainAny(["Title:", "Creator:", "Producer:", "CreationDate:", "ModDate:"], "the document information's strings are encrypted");
+        json.ExitCode.Should().Be(ToolExitCode.Success);
+        using var written = JsonDocument.Parse(json.Output);
+        written.RootElement.GetProperty("metadata").EnumerateObject().Should().BeEmpty("the document information's strings are encrypted");
+        written.RootElement.TryGetProperty("pages", out _).Should().BeFalse();
+        using var document = new PdfReader(PdfReaderOptions.Default with { ThrowOnEncrypted = false }).Open(Encrypted);
+        document.Info.GetText(PdfName.Get("Producer")).Should().NotBeNull("the file has a producer, which is withheld");
     }
 
     [Fact]

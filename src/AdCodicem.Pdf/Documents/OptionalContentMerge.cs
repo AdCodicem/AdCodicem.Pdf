@@ -1,3 +1,5 @@
+using System.Text;
+using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Documents;
@@ -65,6 +67,7 @@ internal sealed class OptionalContentMerge : CatalogMerge
     private readonly PdfArray _radioButtons = new();
     private readonly PdfArray _configs = new();
     private readonly List<PdfName> _intents = [];
+    private readonly HashSet<PdfName> _intentSet = [];
 
     /// <summary>The usage applications, in the order met, and the place of each event and category among them.</summary>
     private readonly List<(PdfDictionary Application, References Groups)> _usage = [];
@@ -150,8 +153,9 @@ internal sealed class OptionalContentMerge : CatalogMerge
 
             AddOrder(part.Source, output, copier.Carry(configuration.GetRaw(Order) ?? new PdfArray(0), buffer));
             AddArrays(_radioButtons, copier.Carry(configuration.GetRaw(RBGroups) ?? new PdfArray(0), buffer));
-            AddUsage(copier.Carry(configuration.GetRaw(AS) ?? new PdfArray(0), buffer));
-            AddIntents(configuration.Get(Intent));
+            ref var monitor = ref part.Source.Document.Reader.Monitor;
+            AddUsage(copier.Carry(configuration.GetRaw(AS) ?? new PdfArray(0), buffer), ref monitor);
+            AddIntents(configuration.Get(Intent), ref monitor);
 
             if (part.Source.IsBase)
             {
@@ -167,7 +171,7 @@ internal sealed class OptionalContentMerge : CatalogMerge
         else
         {
             _unordered |= grouped;
-            AddIntents(null);
+            AddIntent(View);
         }
 
         if (properties.GetArray(Configs) is { } configurations)
@@ -229,7 +233,7 @@ internal sealed class OptionalContentMerge : CatalogMerge
             configuration.Set(AS, usage);
         }
 
-        if (_intents.Contains(All))
+        if (_intentSet.Contains(All))
         {
             configuration.Set(Intent, All);
         }
@@ -341,8 +345,11 @@ internal sealed class OptionalContentMerge : CatalogMerge
         }
     }
 
-    /// <summary>Merges a part's usage applications into those met, by event and category.</summary>
-    private void AddUsage(PdfObject carried)
+    /// <summary>
+    /// Merges a part's usage applications into those met, by event and category: each application's key is built once, in
+    /// time linear in its categories, however many a hostile array lists.
+    /// </summary>
+    private void AddUsage(PdfObject carried, ref OperationMonitor monitor)
     {
         if (carried is not PdfArray applications)
         {
@@ -356,33 +363,36 @@ internal sealed class OptionalContentMerge : CatalogMerge
                 continue;
             }
 
-            var key = @event.Value;
+            monitor.Check();
+            var key = new StringBuilder(@event.Value);
 
             if (application.GetRaw(Category) is PdfArray categories)
             {
                 foreach (var category in categories)
                 {
-                    key += category is PdfName name ? " " + name.Value : " ?";
+                    _ = key.Append(' ').Append(category is PdfName name ? name.Value : "?");
                 }
             }
 
             var groups = new References();
             Add(groups, application.GetRaw(OCGs) ?? new PdfArray(0));
 
-            if (_usageIndex.TryGetValue(key, out var index))
+            var text = key.ToString();
+
+            if (_usageIndex.TryGetValue(text, out var index))
             {
                 _usage[index].Groups.AddRange(groups);
             }
             else
             {
-                _usageIndex.Add(key, _usage.Count);
+                _usageIndex.Add(text, _usage.Count);
                 _usage.Add((application, groups));
             }
         }
     }
 
     /// <summary>Adds the intents of a part's default configuration: <c>/View</c> where it names none.</summary>
-    private void AddIntents(PdfObject? intent)
+    private void AddIntents(PdfObject? intent, ref OperationMonitor monitor)
     {
         switch (intent)
         {
@@ -392,6 +402,8 @@ internal sealed class OptionalContentMerge : CatalogMerge
             case PdfArray names:
                 foreach (var item in names)
                 {
+                    monitor.Check();
+
                     if (item.Resolve() is PdfName named)
                     {
                         AddIntent(named);
@@ -405,9 +417,10 @@ internal sealed class OptionalContentMerge : CatalogMerge
         }
     }
 
+    /// <summary>Adds an intent met for the first time: a set answers, so that a hostile array of names costs linear time.</summary>
     private void AddIntent(PdfName name)
     {
-        if (!_intents.Contains(name))
+        if (_intentSet.Add(name))
         {
             _intents.Add(name);
         }

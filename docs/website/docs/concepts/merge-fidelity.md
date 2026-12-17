@@ -80,7 +80,8 @@ and the report says which claim and why. An assembly never brings a document int
 A signature covers bytes: those of the file as it was signed. A merged document is new bytes, so no signature survives a
 merge, and none is written as though it had. What becomes of a signed part is a policy,
 [`PdfSignedPartPolicy`](../reference/api/AdCodicem.Pdf.Documents.PdfSignedPartPolicy.md): by default its pages are
-carried with their signature fields and appearances, without the signatures, each reported; `AttachOriginal` attaches the
+carried with their signature fields and appearances, without the signatures, each reported — a signed widget an earlier
+tool split from its form among them, which makes its part signed as a field does —; `AttachOriginal` attaches the
 signed original to the part's first page as well, so that the evidence stays verifiable and travels with the pages it
 covers; `Refuse` refuses the part. Usage rights, and what a signature's validation relies on (`/DSS`, `/Legal`), go with
 the signatures, reported.
