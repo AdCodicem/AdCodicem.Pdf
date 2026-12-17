@@ -289,6 +289,28 @@ public class PageEditTests
         FluentActions.Invoking(() => editor.TakeOut([list[0], list[1], list[2]])).Should().Throw<InvalidOperationException>().WithMessage("*lists object 4 *");
     }
 
+    [Fact]
+    public void A_page_its_node_no_longer_lists_is_refused_by_the_take_out_after_pages_of_other_nodes_and_of_its_own()
+    {
+        // The root lists node 3 (pages 4 and 5), then pages 6 and 7; the list taken, the root is recorded without page 7: taking out
+        // the four pages refuses page 7, given after node 3's pages and after page 6, which the root still lists.
+        using var document = Open(
+            Catalog,
+            "<< /Type /Pages /Kids [3 0 R 6 0 R 7 0 R] /Count 4 >>",
+            "<< /Type /Pages /Parent 2 0 R /Kids [4 0 R 5 0 R] /Count 2 >>",
+            "<< /Type /Page /Parent 3 0 R >>",
+            "<< /Type /Page /Parent 3 0 R >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Page /Parent 2 0 R >>");
+        var list = document.Pages.Listed();
+        var editor = new PageTreeEditor(document, list);
+        var root = ((PdfDictionary)document.GetObject(2)).Clone();
+        root.Set(PdfName.Kids, new PdfArray([new PdfReference(new PdfObjectId(3)), new PdfReference(new PdfObjectId(6))]));
+        document.SetObject(new PdfObjectId(2), root);
+
+        FluentActions.Invoking(() => editor.TakeOut([list[0], list[1], list[2], list[3]])).Should().Throw<InvalidOperationException>().WithMessage("*lists object 7 *");
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("/Count (two) ")]
