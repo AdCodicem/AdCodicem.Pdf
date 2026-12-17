@@ -76,8 +76,8 @@ internal sealed class PageTreeEditor(PdfDocument document, PageList list)
 
     /// <summary>
     /// Takes the pages of <paramref name="slots"/>, each listed once, out of their nodes' <c>/Kids</c>, and lowers the count
-    /// of every node above them by the pages taken out below it: each node's kids read, copied and recorded once, and each
-    /// count once, however many of its pages go (#1017).
+    /// of every node above them by the pages taken out below it: each node's kids copied, edited in one pass and recorded
+    /// once, and each count changed once, however many of its pages go (#1017).
     /// </summary>
     /// <exception cref="InvalidOperationException">A node no longer lists its page.</exception>
     public void TakeOut(PageList.Slot[] slots)
