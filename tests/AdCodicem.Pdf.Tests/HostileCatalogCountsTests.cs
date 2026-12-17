@@ -331,6 +331,23 @@ public class HostileCatalogCountsTests
     }
 
     [Fact]
+    public void Keys_past_the_budget_are_neither_sorted_nor_hashed()
+    {
+        // Two keys of 100,000 characters: the dictionary is refused on their lengths, before a byte of either is hashed.
+        var builder = Builder("[]");
+        builder.Stream(5, $"/N 3 /Filter /FlateDecode /DecodeParms << /{new string('a', 100_000)} 1 /{new string('b', 100_000)} 2 >>", Deflate(new byte[64]));
+        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
+        var stream = Stream(document, 5);
+        var profiles = new ProfileDecoding();
+        _ = profiles.DigestOf(stream);
+
+        var allocated = Allocations.Least(() => profiles.DigestOf(stream), out var digest);
+
+        digest.Should().BeNull();
+        allocated.Should().BeLessThan(32 * 1024);
+    }
+
+    [Fact]
     public void A_stream_that_is_no_profile_is_neither_decoded_nor_remembered()
     {
         var builder = Builder("[]");

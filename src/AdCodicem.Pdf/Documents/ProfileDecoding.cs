@@ -197,7 +197,15 @@ internal sealed class ProfileDecoding
                 return true;
             case PdfName name:
                 Tag(hash, (byte)'N');
-                return Text(hash, name.Value, ref left);
+                left -= name.Value.Length;
+
+                if (left < 0)
+                {
+                    return false;
+                }
+
+                Text(hash, name.Value);
+                return true;
             case PdfInteger integer:
                 Tag(hash, (byte)'I');
                 Word(hash, integer.Value);
@@ -228,6 +236,17 @@ internal sealed class ProfileDecoding
 
                 return true;
             case PdfDictionary dictionary when dictionary.Count <= MaxDescribedCount:
+                // Every key is charged before the keys are sorted, so that a sort compares no more than the budget holds.
+                foreach (var key in dictionary.Keys)
+                {
+                    left -= key.Value.Length;
+                }
+
+                if (left < 0)
+                {
+                    return false;
+                }
+
                 Tag(hash, (byte)'D');
                 Word(hash, dictionary.Count);
                 var names = new PdfName[dictionary.Count];
@@ -236,7 +255,9 @@ internal sealed class ProfileDecoding
 
                 foreach (var name in names)
                 {
-                    if (!Text(hash, name.Value, ref left) || !Describe(hash, dictionary.GetRaw(name), depth + 1, ref left))
+                    Text(hash, name.Value);
+
+                    if (!Describe(hash, dictionary.GetRaw(name), depth + 1, ref left))
                     {
                         return false;
                     }
@@ -255,20 +276,12 @@ internal sealed class ProfileDecoding
         hash.AppendData(one);
     }
 
-    /// <summary>Appends <paramref name="text"/>'s bytes and their count; false past what is <paramref name="left"/>.</summary>
-    private static bool Text(IncrementalHash hash, string text, ref int left)
+    /// <summary>Appends <paramref name="text"/>'s bytes and their count, its length charged already.</summary>
+    private static void Text(IncrementalHash hash, string text)
     {
-        left -= text.Length;
-
-        if (left < 0)
-        {
-            return false;
-        }
-
         var bytes = Encoding.UTF8.GetBytes(text);
         Word(hash, bytes.Length);
         hash.AppendData(bytes);
-        return true;
     }
 
     private static void Word(IncrementalHash hash, long word)
