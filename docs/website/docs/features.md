@@ -71,9 +71,9 @@ the next preview.
 
 | Feature | State |
 |---|---|
-| Insert, remove, reorder, rotate and extract pages, inherited attributes kept | 📅 Planned — M06 |
-| Merge that keeps bookmarks, links, forms, layers, named destinations, attachments and page labels | 📅 Planned — M06 |
-| Attachments and associated files, at document, page and annotation level | 📅 Planned — M06 |
+| Insert, remove, reorder, rotate and extract pages, inherited attributes kept | 🚧 In progress — M06 |
+| Merge that keeps bookmarks, links, forms, layers, named destinations, attachments and page labels | 🚧 In progress — M06 |
+| Attachments and associated files, at document, page and annotation level | 🚧 In progress — M06 |
 | Split by bookmark, size, page count or separator page; images to pages without re-encoding | 📅 Planned — M07 |
 | Watermarks, stamps, headers, footers, overlay, N-up and imposition on existing documents | 📅 Planned — M09 |
 | Exhibit stamps ("Pièce n° 12") and Bates numbering, tagged as artifacts so accessible files stay so | 📅 Planned — M09 |
@@ -138,7 +138,7 @@ the next preview.
 |---|---|
 | A core with no native dependency, one managed package of 95 KB, and a satellite package for everything that needs more | ✅ Available |
 | Native AOT, trimming and browser WebAssembly, verified on every corpus document | 📅 Planned — M23 |
-| A command-line tool, as a dotnet tool and a Native AOT binary | 📅 Planned — M06 |
+| A command-line tool, as a dotnet tool and a Native AOT binary | 🚧 In progress — M06 |
 | MIT license, no revenue threshold, no per-developer fee | ✅ Available |
 
 ## The market at a glance
@@ -183,7 +183,7 @@ the end of the page.
 | Opens damaged files by rebuilding the index | ✅ | ✅ | ✅ | ◐ | — | ◐ | ✅ | — | — |
 | HTML and CSS to PDF | 📅 M12 | ➕ | ✅ | ✅ | — | — | — | ✅ | ✅ |
 | CSS paged media beyond page size and margins | 📅 M12 | ➕ | ? | ? | — | n/a | — | ◐ | ◐ |
-| Merge, split and reorder pages | 📅 M06 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | — |
+| Merge, split and reorder pages | 🚧 M06 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | — |
 | Stamps and watermarks on existing pages | 📅 M09 | ✅ | ✅ | ✅ | ✅ | ✅ | ◐ | ✅ | — |
 | Text extraction | 📅 M15 | ✅ | ✅ | ✅ | ➕ | — | ✅ | ✅ | — |
 | Fill and flatten AcroForms | 📅 M16 | ✅ | ✅ | ✅ | ➕ | — | — | ✅ | — |

@@ -8,7 +8,7 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>adpdf</ToolCommandName>
     <PackageId>AdCodicem.Pdf.Tool</PackageId>
-    <Description>adpdf, the command-line tool of AdCodicem.Pdf: inspect, validate and repair PDF files, with JSON output and stable exit codes. Fully managed, no external process, no network. Previews carry no compatibility guarantee.</Description>
+    <Description>adpdf, the command-line tool of AdCodicem.Pdf: inspect, validate and repair PDF files, merge them, edit their pages and attachments, with JSON output and stable exit codes. Fully managed, no external process, no network. Previews carry no compatibility guarantee.</Description>
     <PackageTags>pdf;pdf-validation;pdf-repair;cli;dotnet-tool</PackageTags>
     <!-- The same program is published as a Native AOT binary per platform (ci.yml): every trimming and AOT warning is
          an error here already, where the analyzers run on each build, rather than only in the publish job. -->

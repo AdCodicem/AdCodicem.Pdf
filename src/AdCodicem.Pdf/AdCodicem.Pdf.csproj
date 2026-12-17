@@ -6,7 +6,7 @@
     <IsAotCompatible>true</IsAotCompatible>
     <IsTrimmable>true</IsTrimmable>
     <PackageId>AdCodicem.Pdf</PackageId>
-    <Description>Managed PDF toolkit for .NET with no native dependency: a tolerant, lazy reader that opens damaged third-party files and says what it repaired, and a validator whose findings carry stable rule identifiers. Writing, assembly and HTML to PDF are on the roadmap. Previews carry no compatibility guarantee.</Description>
+    <Description>Managed PDF toolkit for .NET with no native dependency: a tolerant, lazy reader that opens damaged third-party files and says what it repaired, a validator whose findings carry stable rule identifiers, a forward-only writer, repair, page edits, and the assembly of case files that keeps bookmarks, forms, attachments and page labels. HTML to PDF is on the roadmap. Previews carry no compatibility guarantee.</Description>
     <PackageTags>pdf;pdf-reader;pdf-parser;pdf-validation;aot;trimming</PackageTags>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>

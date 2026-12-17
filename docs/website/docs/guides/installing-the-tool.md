@@ -32,8 +32,11 @@ dotnet adpdf --version
 
 Where no .NET runtime is installed, the same program is built as one file with nothing to install beside it: `adpdf`
 for Linux (x64) and macOS (Arm64), `adpdf.exe` for Windows (x64). CI builds the three on every change and keeps them
-with the run, as the artifacts `adpdf-linux-x64`, `adpdf-win-x64` and `adpdf-osx-arm64`; releases do not attach them
-yet. Put the file on your `PATH`, and on Linux and macOS make it executable:
+with the run for 14 days, as the artifacts `adpdf-linux-x64`, `adpdf-win-x64` and `adpdf-osx-arm64`; releases do not
+attach them yet. Take them only from a run of `main` in this repository's Actions: a run of a pull request builds what
+its author pushed, a fork's included. Unlike the packages, no attestation proves where an artifact was built
+([`SECURITY.md`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/main/SECURITY.md)). Put the file on your `PATH`, and
+on Linux and macOS make it executable:
 
 ```bash
 chmod +x adpdf
