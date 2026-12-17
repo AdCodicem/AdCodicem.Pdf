@@ -61,10 +61,38 @@ internal sealed class ToolApplication(IReadOnlyList<IToolCommand> commands)
             console.Error.WriteLine($"adpdf: {exception.Message.Printable()}");
             return ToolExitCode.OutputFailed;
         }
+        catch (PdfWriteException exception)
+        {
+            console.Error.WriteLine($"adpdf: {exception.Message.Printable()}");
+            return ToolExitCode.OutputFailed;
+        }
+        catch (PdfException exception)
+        {
+            // What the library throws for a file it cannot read on, whichever verb and phase met it — a guard a valid file
+            // reaches while a part is copied or a number is given to a new object included —: the input's fault, never a crash.
+            console.Error.WriteLine($"adpdf: {ForTheTool(exception).Printable()}");
+            return ToolExitCode.Unreadable;
+        }
         finally
         {
             console.Out.Flush();
         }
+    }
+
+    /// <summary>
+    /// Gives <paramref name="exception"/>'s message, a guard's remedy — a property of the library's options, which the tool
+    /// does not take — turned into the option that lifts it.
+    /// </summary>
+    internal static string ForTheTool(PdfException exception)
+    {
+        if (exception is PdfLimitExceededException limit
+            && exception.Message.EndsWith($" Raise PdfReaderLimits.{limit.LimitName} to read past it.", StringComparison.Ordinal))
+        {
+            var cut = exception.Message.Length - $"Raise PdfReaderLimits.{limit.LimitName} to read past it.".Length;
+            return $"{exception.Message[..cut]}Run with {ToolOption.NoLimits.Name} to read past it, for a file you trust.";
+        }
+
+        return exception.Message;
     }
 
     private ToolExitCode Dispatch(ReadOnlySpan<string> arguments, ToolConsole console, CancellationToken cancellationToken)

@@ -59,6 +59,14 @@ jq -r '.findings[] | select(.severity == "error") | .ruleId' report.json
 
 `--no-content` leaves out the rules that decode every stream, for a quicker pass over a large file.
 
+Every verb reads under the library's limits, which stop a hostile file from costing more than a bounded time and memory.
+A valid file can reach one — a stream that decodes past 256 MB, objects read again and again from compressed streams —:
+the run then ends with code 3 and a message that says so. For a file you trust, `--no-limits` reads it without them:
+
+```bash
+adpdf merge -o case-file.pdf --no-limits scans.pdf contract.pdf
+```
+
 ## Repair it
 
 ```bash

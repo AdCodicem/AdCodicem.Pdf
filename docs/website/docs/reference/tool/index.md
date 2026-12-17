@@ -40,6 +40,7 @@ in UTF-8 with line feeds. A control character a file's text holds, such as an es
 |---|---|---|
 | every verb | `--json` | Writes the result as the JSON document described below, instead of text. |
 | every verb | `-h`, `--help` | Shows the verb's options. |
+| every verb | `--no-limits` | Reads the files under [`PdfReaderLimits.Unbounded`](../api/AdCodicem.Pdf.Documents.PdfReaderLimits.md): without the reader's guards, for a file you trust that reaches one. Without it, a guard reached ends the run with exit code 3. |
 | `validate` | `--profile NAME` | The profile to validate against. This version has `structural`, the default; the name is read without regard to case. |
 | `validate` | `--no-content` | Leaves out the content rules, which decode the streams: the validation reads objects and nothing more ([`IncludeContentRules`](../validation.md)). |
 | `repair` | `-o`, `--output OUT` | The file to write. Required. It is written beside its final place and moved into it, so that a failure leaves it as it was. |
@@ -146,7 +147,7 @@ One table for every verb. A later verb uses it and never gives a code a second m
 | 0 | The verb did what it was asked, and found nothing at error severity. |
 | 1 | Findings at error severity: `validate` found one; `repair` left one it counts as a fault — one only a rebuild repairs, one that cannot be restored. |
 | 2 | Usage: an unknown verb or option, a missing or empty argument, a value outside its set, an output that names a folder. |
-| 3 | The input could not be read: missing, not a PDF the reader can open, encrypted where the verb needs to decrypt it (`repair`, `pages`, `merge` and `attachments`, until M16), a page tree `pages` cannot edit in place or a catalog `attachments` cannot, a part `merge` finds no page in, or a file to attach that does not exist. |
+| 3 | The input could not be read: missing, not a PDF the reader can open, encrypted where the verb needs to decrypt it (`repair`, `pages`, `merge` and `attachments`, until M16), a page tree `pages` cannot edit in place or a catalog `attachments` cannot, a part `merge` finds no page in, a file to attach that does not exist, or a file that reaches one of the reader's guards as it is read or written, which `--no-limits` lifts. |
 | 4 | Refused by policy: a repair, a page edit or an attachment edit that would void a signature, or a merge of a certified part, without `--allow-invalidating-signatures`; or an attachment, or a removal, that would break the document's PDF/A claim. |
 | 5 | Undecided: nothing failed, and a verdict waits for a person, for missing material or for a check that could not run. No verb answers it yet. |
 | 6 | Done at a lower level than asked, as the caller allowed. No verb answers it yet. |

@@ -1042,17 +1042,12 @@ prints from them.
 
 | Threat | Defense | Held by | Fuzzed |
 |---|---|---|---|
-| A file that makes a verb cost more than the library's call it makes, or crash the process | The tool opens every file under `PdfReaderOptions.Default` — the guards on, an encrypted file refused where the verb needs its content — and adds no read of its own: each defense above holds unchanged. An exception the library documents for a file it cannot read ends the run with exit code 3, never a stack trace | `CorpusToolTests`, `ToolApplicationTests` | Through the reader |
+| A file that makes a verb cost more than the library's call it makes, or crash the process | The tool opens every file under `PdfReaderOptions.Default` — the guards on, an encrypted file refused where the verb needs its content — and adds no read of its own: each defense above holds unchanged. Every `PdfException` a verb lets out, whichever phase raised it — a guard a valid file reaches during a write included —, ends the run with exit code 3, never a stack trace (`ToolApplication.Run`), a guard's remedy given as `--no-limits`, which reads under `PdfReaderLimits.Unbounded` only when the tool's user asks it for a file they trust | `CorpusToolTests`, `ToolApplicationTests`, `ToolLimitTests` | Through the reader |
 | A title, a field name or a diagnostic that carries a terminal escape sequence, printed to the terminal of the person who runs the tool | Text output writes every control character as `\u` and four hexadecimal digits (`ToolTextExtensions.Printable`); JSON escapes them as JSON does | `ToolCommandTests`, `ToolApplicationTests` | No |
 | A repair, a page edit, a merge or an attachment edit whose output is its input, lost when the write fails halfway | The file is written beside the output and moved over it only once whole (`OutputFile`) — always for `merge`, which writes the stream itself —; a failure leaves the output as it was and ends with exit code 7 | `ToolCommandTests`, `ToolPagesTests`, `ToolMergeTests`, `ToolAttachmentsTests` | No |
 | A page edit whose cost or memory follows the page count of a hostile file times the ranges given | `PageRanges` resolves each page once against the document's count, every bound checked before it is used: the list it gives is at most the page count, and an edit then costs what the library's own calls cost | `ToolPagesTests`, `CorpusToolTests` | No |
 | A file name an attached file carries — a path such as `../../.ssh/authorized_keys`, a device name of Windows, a control character, a name thousands of characters long —, used by `adpdf attachments extract` to write the file where it points, or over a file that exists | The file is written in the directory named, under the last segment of its name only, every character a file system refuses replaced, a device name prefixed, the name cut to 240 bytes in UTF-8 (`AttachmentsCommand.SafeFileName`); two files of one name get two names, and a name the directory holds already stops the extraction before any file is written, with exit code 7. A file's bytes are streamed to disk as the library decodes them, never held whole | `ToolAttachmentsTests`, `CorpusToolTests` | No |
 | A merge plan written by a script from what it was given — a file of gigabytes, members nested thousands deep, a member given twice so that a reader keeping the first and one keeping the last merge differently, a misspelled policy dropped in silence, a string escaping a lone surrogate that the JSON reader throws on when read as text | The plan is read whole only when its length is 1 MB at most (`MergePlan.MaxLength`), checked before a byte is read — a pipe, which gives no length, read a chunk at a time and refused once past it —, and parsed eight levels deep at most, a member given twice refused, a string that is no text refused; a member the schema does not name is refused, naming it, with exit code 2, before a part is opened | `ToolMergePlanTests` | No |
-
-Known gaps:
-
-- [#1029] A reader guard reached while `merge`, `pages` or `attachments add` writes — `PdfLimitExceededException`, which
-  a valid file can raise — ends the run with a stack trace and exit code 134, not 3.
 
 ## What holds the defenses
 
@@ -1522,6 +1517,5 @@ before it writes code.
 [#1017]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1017
 [#1022]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1022
 [#1023]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1023
-[#1029]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1029
 [#1030]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1030
 [#1035]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1035

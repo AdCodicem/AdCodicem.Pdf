@@ -1,0 +1,131 @@
+using System.Globalization;
+using AdCodicem.Pdf.Cli;
+using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.Documents;
+
+namespace AdCodicem.Pdf.Tests;
+
+/// <summary>
+/// A reader guard a valid file reaches while a verb reads or writes it: the run ends with the unreadable code and a message
+/// the tool's user can act on, never a stack trace, and <c>--no-limits</c> reads the file whole.
+/// </summary>
+public class ToolLimitTests
+{
+    private const string Remedy = "Run with --no-limits to read past it, for a file you trust.\n";
+
+    [Theory]
+    [InlineData("merge")]
+    [InlineData("pages rotate")]
+    [InlineData("pages rotate --incremental")]
+    [InlineData("pages remove")]
+    [InlineData("pages select")]
+    [InlineData("attachments add")]
+    public void A_guard_a_valid_file_reaches_while_a_verb_writes_ends_with_the_unreadable_code_and_the_option_that_lifts_it(string verb)
+    {
+        using var directory = new TempDirectory();
+        var input = ToolRun.WriteFile(directory, LengthsInTurn());
+        var output = Path.Combine(directory.Path, "out.pdf");
+
+        var run = ToolRun.Of(Arguments(verb, input, output, directory));
+
+        run.ExitCode.Should().Be(ToolExitCode.Unreadable);
+        run.Output.Should().BeEmpty();
+        run.Error.Should().StartWith("adpdf: ").And.EndWith(Remedy).And.NotContain("PdfReaderLimits").And.NotContain("   at ");
+        run.Error.Split('\n', StringSplitOptions.RemoveEmptyEntries).Should().ContainSingle();
+        Directory.GetFiles(directory.Path).Select(Path.GetFileName).Should().BeEquivalentTo("input.pdf", "attached.txt");
+    }
+
+    [Theory]
+    [InlineData("merge")]
+    [InlineData("pages rotate --incremental")]
+    [InlineData("attachments add")]
+    public void The_option_reads_the_file_without_the_reader_s_guards(string verb)
+    {
+        using var directory = new TempDirectory();
+        var input = ToolRun.WriteFile(directory, LengthsInTurn());
+        var output = Path.Combine(directory.Path, "out.pdf");
+
+        var run = ToolRun.Of([.. Arguments(verb, input, output, directory), "--no-limits"]);
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
+        using var written = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Unbounded }).Open(output);
+        written.Pages.Count.Should().Be(Pages);
+    }
+
+    [Theory]
+    [InlineData("info")]
+    [InlineData("validate")]
+    [InlineData("repair")]
+    [InlineData("pages")]
+    [InlineData("merge")]
+    [InlineData("attachments")]
+    public void Every_verb_takes_the_option(string verb)
+    {
+        ToolRun.Of(verb, "--help").Output.Should().Contain("  --no-limits ");
+    }
+
+    [Fact]
+    public void A_guard_reached_as_a_file_opens_names_the_file_and_the_option()
+    {
+        var exception = new PdfLimitExceededException(
+            PdfDiagnosticCode.LimitObject, nameof(PdfReaderLimits.MaxObjectLength), 10, "An object runs past 10 bytes. Raise PdfReaderLimits.MaxObjectLength to read past it.");
+
+        ToolApplication.ForTheTool(exception).Should().Be("An object runs past 10 bytes. Run with --no-limits to read past it, for a file you trust.");
+        ToolApplication.ForTheTool(new PdfLimitExceededException(PdfDiagnosticCode.LimitObject, nameof(PdfReaderLimits.MaxObjectLength), int.MaxValue, "At the most."))
+            .Should().Be("At the most.");
+        ToolApplication.ForTheTool(new PdfFormatException("No object.")).Should().Be("No object.");
+    }
+
+    /// <summary>The pages of <see cref="LengthsInTurn"/>.</summary>
+    private const int Pages = 60;
+
+    private static string[] Arguments(string verb, string input, string output, TempDirectory directory)
+    {
+        var attached = ToolRun.WriteFile(directory, "x"u8.ToArray(), "attached.txt");
+        return verb switch
+        {
+            "merge" => ["merge", "-o", output, input],
+            "attachments add" => ["attachments", input, "add", attached, "-o", output],
+            // Select keeps every page, in reverse: one page kept alone would read one length.
+            _ => [.. verb.Split(' ') is [var pages, var action, .. var rest] ? new[] { pages, input, "-o", output, action, action == "select" ? "z-1" : "1" }.Concat(rest) : []],
+        };
+    }
+
+    /// <summary>
+    /// A valid file of <see cref="Pages"/> pages whose content streams' <c>/Length</c> lie in turn in two object streams that
+    /// decode to 17 MB each: a write reads every length, and decodes the two streams again and again past the reader's
+    /// default guard on how often an object stream decodes again, which listing the pages does not reach.
+    /// </summary>
+    private static byte[] LengthsInTurn()
+    {
+        const string Content = "0 0 m 9 9 l S";
+        var file = new HandWrittenFile(version: "1.5");
+        var kids = string.Join(' ', Enumerable.Range(0, Pages).Select(k => string.Create(CultureInfo.InvariantCulture, $"{100 + k} 0 R")));
+        var offsets = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, string.Create(CultureInfo.InvariantCulture, $"<< /Type /Pages /Kids [{kids}] /Count {Pages} /MediaBox [0 0 612 792] >>")),
+        };
+
+        for (var k = 0; k < Pages; k++)
+        {
+            offsets[100 + k] = file.Object(100 + k, string.Create(CultureInfo.InvariantCulture, $"<< /Type /Page /Parent 2 0 R /Contents {200 + k} 0 R /Resources << >> >>"));
+            offsets[200 + k] = file.Object(200 + k, string.Create(CultureInfo.InvariantCulture, $"<< /Length {300 + k} 0 R >>\nstream\n{Content}\nendstream"));
+        }
+
+        var length = Content.Length.ToString(CultureInfo.InvariantCulture);
+        offsets[10] = file.PaddedObjectStream(10, [.. Enumerable.Range(0, Pages).Where(k => k % 2 == 0).Select(k => (300 + k, length))], 17 * 1024 * 1024);
+        offsets[11] = file.PaddedObjectStream(11, [.. Enumerable.Range(0, Pages).Where(k => k % 2 == 1).Select(k => (300 + k, length))], 17 * 1024 * 1024);
+        file.CompressedCrossReferenceStream(
+            400,
+            401,
+            number => number switch
+            {
+                >= 300 and < 400 => (2, 10 + ((number - 300) % 2), (number - 300) / 2),
+                _ when offsets.TryGetValue(number, out var at) => (1, at, 0),
+                _ => (0, 0, 0),
+            },
+            "/Root 1 0 R");
+        return file.Bytes;
+    }
+}

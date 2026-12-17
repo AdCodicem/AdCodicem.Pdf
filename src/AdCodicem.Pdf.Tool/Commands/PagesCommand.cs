@@ -40,7 +40,7 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
     public string Synopsis => "pages IN -o OUT select|remove|rotate|move|insert-blank PAGES";
 
     /// <inheritdoc/>
-    public IReadOnlyList<ToolOption> Options { get; } = [Output, Degrees, To, Size, Incremental, AllowInvalidating, ToolOption.Json];
+    public IReadOnlyList<ToolOption> Options { get; } = [Output, Degrees, To, Size, Incremental, AllowInvalidating, ToolOption.NoLimits, ToolOption.Json];
 
     /// <inheritdoc/>
     public ToolExitCode Run(ToolArguments arguments, ToolConsole console, CancellationToken cancellationToken)
@@ -68,7 +68,7 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
         var file = new OutputFile(input, output);
         PagesResult result;
 
-        using (var document = opener.Open(input, allowEncrypted: false))
+        using (var document = opener.Open(input, allowEncrypted: false, arguments.Has(ToolOption.NoLimits.Name)))
         {
             var pages = document.Pages;
             var before = pages.Count;
