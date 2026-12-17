@@ -2032,6 +2032,46 @@ public class PageEditTests
         dests.GetRaw(PdfName.Get("C")).Should().BeNull();
     }
 
+    [Theory]
+    [InlineData("<< /S /GoTo /D ({0}) >>", "/A", 0)]
+    [InlineData("<< /S /GoTo /D /{0} >>", "/A", 0)]
+    [InlineData("<< /D ({0}) >>", "/Dest", 2000)]
+    public void Links_that_share_a_destination_that_holds_a_long_name_judge_the_name_once(string shared, string key, int stay)
+    {
+        // Two thousand links of the page that stays share object 9 — an action whose destination is a name of 64 KB, the
+        // name of a destination to the page removed, or a destination dictionary whose /D is that name, which names no page —:
+        // the name is encoded and looked up once, not once a link, which would allocate links times its length.
+        const int Links = 2000;
+        const int Length = 65_536;
+        var name = new string('k', Length);
+        var objects = new Dictionary<int, string>
+        {
+            [1] = $"<< /Type /Catalog /Pages 2 0 R /Dests << /{name} [3 0 R /Fit] >> /Names << /Dests << /Names [({name}) [3 0 R /Fit]] >> >> >>",
+            [2] = "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+            [3] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>",
+            [4] = $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Annots [{References(1000, Links)}] >>",
+            [9] = shared.Replace("{0}", name, StringComparison.Ordinal),
+        };
+
+        for (var at = 0; at < Links; at++)
+        {
+            objects[1000 + at] = $"<< /Subtype /Link /Rect [0 0 1 1] {key} 9 0 R >>";
+        }
+
+        var (_, _, document) = Counted(objects);
+
+        using (document)
+        {
+            _ = document.Pages.Count;
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            document.Pages.RemoveAt((PdfPageIndex)0);
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+            allocated.Should().BeLessThan(32_000_000, "the name is encoded once, not once for each of the links");
+            ((PdfDictionary)document.GetObject(4)).GetArray(PdfName.Annots)!.Count.Should().Be(stay);
+        }
+    }
+
     /// <summary>
     /// Many entries taken out of one long array, timed alone: taken out one by one, each would move the rest of the array, in
     /// time that follows its length times theirs.
@@ -2060,6 +2100,50 @@ public class PageEditTests
             var kept = Many(lostLinks: false);
 
             lost.Should().BeLessThan((3 * kept) + TimeSpan.FromMilliseconds(250));
+        }
+
+        [Fact]
+        public void A_name_many_links_share_costs_the_same_however_long_it_is()
+        {
+            // Eight thousand links of the page that stays name object 100, a string, as their destination, while a destination
+            // to the page removed is known by another name: each link looks the string up among the names removed, which
+            // would cost links times its length were it hashed again for each.
+            var longName = Shared(262_144);
+            var shortName = Shared(16);
+
+            longName.Should().BeLessThan((3 * shortName) + TimeSpan.FromMilliseconds(250));
+        }
+
+        private static TimeSpan Shared(int length)
+        {
+            const int Links = 8_000;
+            var bodies = new Dictionary<int, string>
+            {
+                [1] = "<< /Type /Catalog /Pages 2 0 R /Dests << /X [3 0 R /Fit] >> >>",
+                [2] = "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+                [3] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>",
+                [4] = $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Annots [{string.Concat(Enumerable.Repeat("<< /Subtype /Link /Rect [0 0 1 1] /Dest 100 0 R >> ", Links))}] >>",
+                [100] = $"({new string('k', length)})",
+            };
+
+            var file = new HandWrittenFile();
+            var rows = new Dictionary<int, long>();
+
+            foreach (var (number, body) in bodies)
+            {
+                rows[number] = file.Object(number, body);
+            }
+
+            file.Table(bodies.Keys.Max() + 1, rows, "/Root 1 0 R");
+            using var document = new PdfReader().Open(new MemoryStream(file.Bytes));
+            _ = document.Pages.Count;
+
+            var started = ThreadCpuTime.Used;
+            document.Pages.RemoveAt((PdfPageIndex)0);
+            var used = ThreadCpuTime.Used - started;
+
+            ((PdfDictionary)document.GetObject(4)).GetArray(PdfName.Annots)!.Count.Should().Be(Links);
+            return used;
         }
 
         private static TimeSpan Many(bool lostLinks)
