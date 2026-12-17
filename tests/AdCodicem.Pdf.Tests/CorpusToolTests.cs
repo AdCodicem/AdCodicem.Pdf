@@ -197,9 +197,10 @@ public class CorpusToolTests
         File.ReadAllBytes(output).Should().Equal(written.ToArray(), "adpdf merge writes what the assembly service writes");
         using var json = JsonDocument.Parse(run.Output);
         Evaluate(MergeSchema.Value, json, "the contract set");
-        json.RootElement.GetProperty("report").EnumerateArray()
-            .Select(entry => (entry.GetProperty("code").GetString(), entry.TryGetProperty("part", out var part) ? part.GetInt32() : (int?)null, entry.GetProperty("message").GetString()))
-            .Should().Equal(report.Entries.Select(entry => ((string?)entry.Code.Value, entry.Part, (string?)entry.Message)), "the JSON lists the service's report");
+        using var expected = JsonDocument.Parse(report.ToJson());
+        ToolRun.Compact(json.RootElement.GetProperty("report")).Should().Be(ToolRun.Compact(expected.RootElement.GetProperty("entries")), "the JSON lists the service's report");
+        ToolRun.Compact(json.RootElement.GetProperty("diagnostics")).Should().Be(ToolRun.Compact(expected.RootElement.GetProperty("diagnostics")), "the JSON lists the service's diagnostics");
+        json.RootElement.GetProperty("suppressedDiagnostics").GetInt32().Should().Be(report.SuppressedCount);
     }
 
     [Theory]
@@ -253,6 +254,7 @@ public class CorpusToolTests
     [InlineData("adpdf-repair-1.json", RepairCommand.SchemaUri)]
     [InlineData("adpdf-pages-1.json", PagesCommand.SchemaUri)]
     [InlineData("adpdf-merge-1.json", MergeCommand.SchemaUri)]
+    [InlineData("adpdf-merge-plan-1.json", MergePlan.SchemaUri)]
     public void The_schemas_are_draft_2020_12_schemas_published_where_the_json_says(string name, string uri)
     {
         using var schema = JsonDocument.Parse(File.ReadAllText(SchemaPath(name)));

@@ -1,3 +1,5 @@
+using System.Text;
+using System.Text.Json;
 using AdCodicem.Pdf.Cli;
 using AdCodicem.Pdf.Documents;
 
@@ -73,10 +75,46 @@ public class ToolMergeTests
                   "part": 0,
                   "message": "The named destination /chapter went to page 1 of its document, which was not copied: it was left out."
                 }
-              ]
+              ],
+              "diagnostics": [],
+              "suppressedDiagnostics": 0
             }
 
             """.ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public void Merge_lists_what_reading_a_part_raised_as_the_service_reports_it()
+    {
+        // Two parts, two files of the same bytes, have their startxref spelled wrong: reading each rebuilds its index, which
+        // the report's diagnostics give under its part. The JSON lists them as the report's own JSON does; the text counts
+        // them by code with the entries, each code raised by both parts counted twice.
+        using var directory = new TempDirectory();
+        var (five, two, output) = Files(directory);
+        var bytes = File.ReadAllBytes(two);
+        var at = Encoding.Latin1.GetString(bytes).LastIndexOf("startxref", StringComparison.Ordinal);
+        bytes[at + 1] = (byte)'x';
+        var broken = ToolRun.WriteFile(directory, bytes, "broken.pdf");
+        var again = ToolRun.WriteFile(directory, bytes, "again.pdf");
+
+        var json = ToolRun.Of("merge", "-o", output, five, broken, again, "--json");
+        var text = ToolRun.Of("merge", "-o", output, five, broken, again);
+
+        var assembler = new PdfAssembler();
+        var parts = new[] { PdfAssemblyPart.FromFile(five), PdfAssemblyPart.FromFile(broken), PdfAssemblyPart.FromFile(again) };
+        var report = assembler.Write(assembler.Analyze(parts, cancellationToken: TestContext.Current.CancellationToken), new MemoryStream());
+        report.Diagnostics.Select(diagnostic => diagnostic.Part).Distinct().Should().Equal(1, 2);
+        json.ExitCode.Should().Be(ToolExitCode.Success, json.Error);
+        using var written = JsonDocument.Parse(json.Output);
+        using var expected = JsonDocument.Parse(report.ToJson());
+        ToolRun.Compact(written.RootElement.GetProperty("diagnostics")).Should().Be(ToolRun.Compact(expected.RootElement.GetProperty("diagnostics")));
+        written.RootElement.GetProperty("suppressedDiagnostics").GetInt32().Should().Be(report.SuppressedCount);
+
+        text.ExitCode.Should().Be(ToolExitCode.Success, text.Error);
+        var counts = report.Diagnostics.GroupBy(diagnostic => diagnostic.Diagnostic.Code.Value).Select(group => (group.Key, Count: group.Count())).ToList();
+        counts.Should().OnlyContain(code => code.Count == 2);
+        text.Output.Should().Be(
+            $"Merged 3 parts into {output}: 9 pages, {new FileInfo(output).Length} bytes.\n" + string.Concat(counts.Select(code => $"  {code.Key}: {code.Count}\n")));
     }
 
     [Fact]
@@ -113,11 +151,11 @@ public class ToolMergeTests
     }
 
     [Theory]
-    [InlineData("Missing argument: IN, one or more.")]
-    [InlineData("Invalid pages '9': page 9 is past the last page, 5.", ":9")]
-    [InlineData("Invalid pages '1,1': page 1 is named twice.", ":1,1")]
-    [InlineData("Invalid pages '1--2'", ":1--2")]
-    public void Merge_refuses_a_command_line_that_names_no_part_or_pages_a_part_lacks(string message, params string[] suffix)
+    [InlineData("Missing argument: IN, one or more.", false)]
+    [InlineData("Invalid pages '9': page 9 is past the last page, 5.", true, ":9")]
+    [InlineData("Invalid pages '1,1': page 1 is named twice.", true, ":1,1")]
+    [InlineData("Invalid pages '1--2'", false, ":1--2")]
+    public void Merge_refuses_a_command_line_that_names_no_part_or_pages_a_part_lacks(string message, bool namesThePart, params string[] suffix)
     {
         using var directory = new TempDirectory();
         var (five, _, output) = Files(directory);
@@ -126,20 +164,39 @@ public class ToolMergeTests
         var run = ToolRun.Of(["merge", "-o", output, .. parts]);
 
         run.ExitCode.Should().Be(ToolExitCode.Usage);
-        run.Error.Should().StartWith($"adpdf: {message}");
+        run.Error.Should().StartWith($"adpdf: {(namesThePart ? five + ": " : "")}{message}");
         File.Exists(output).Should().BeFalse();
     }
 
     [Fact]
-    public void Merge_needs_its_output()
+    public void Merge_needs_an_output_that_names_a_file()
     {
         using var directory = new TempDirectory();
         var (five, _, _) = Files(directory);
 
         var run = ToolRun.Of("merge", five);
+        var empty = ToolRun.Of("merge", "-o", "", five);
 
         run.ExitCode.Should().Be(ToolExitCode.Usage);
         run.Error.Should().StartWith("adpdf: Missing option: -o OUT.");
+        var folder = ToolRun.Of("merge", "-o", directory.Path + Path.DirectorySeparatorChar, five);
+        var root = ToolRun.Of("merge", "-o", Path.GetPathRoot(directory.Path)!, five);
+        var existing = ToolRun.Of("merge", "-o", directory.Path, five);
+        var dot = ToolRun.Of("merge", "-o", Path.Combine(directory.Path, "new", "."), five);
+        var dots = ToolRun.Of("merge", "-o", Path.Combine(directory.Path, "missing", "deeper", ".."), five);
+        var missing = ToolRun.Of("merge", "-o", Path.Combine(directory.Path, "missing") + Path.DirectorySeparatorChar, five);
+
+        folder.ExitCode.Should().Be(ToolExitCode.Usage, folder.Error);
+        folder.Error.Should().StartWith($"adpdf: {directory.Path}{Path.DirectorySeparatorChar}: names a folder, not a file to write.");
+        root.ExitCode.Should().Be(ToolExitCode.Usage, root.Error);
+        existing.ExitCode.Should().Be(ToolExitCode.Usage, existing.Error);
+        existing.Error.Should().StartWith($"adpdf: {directory.Path}: names a folder, not a file to write.");
+        dot.ExitCode.Should().Be(ToolExitCode.Usage, dot.Error);
+        File.Exists(Path.Combine(directory.Path, "new")).Should().BeFalse();
+        dots.ExitCode.Should().Be(ToolExitCode.Usage, dots.Error);
+        missing.ExitCode.Should().Be(ToolExitCode.Usage, missing.Error);
+        empty.ExitCode.Should().Be(ToolExitCode.Usage, empty.Error);
+        empty.Error.Should().StartWith("adpdf: Option '--output' is given empty: OUT names nothing.");
     }
 
     [Fact]

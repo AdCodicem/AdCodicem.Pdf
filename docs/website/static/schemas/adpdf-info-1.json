@@ -35,7 +35,7 @@
       "minimum": 0
     },
     "metadata": {
-      "description": "The text entries of the document information dictionary that are present, decoded.",
+      "description": "The text entries of the document information dictionary that are present, decoded; empty for an encrypted document, whose strings are not decrypted yet.",
       "type": "object",
       "additionalProperties": false,
       "properties": {

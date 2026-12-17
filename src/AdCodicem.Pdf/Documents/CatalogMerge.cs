@@ -47,6 +47,17 @@ internal abstract class CatalogMerge
     }
 
     /// <summary>
+    /// Carries what the merge keeps of <paramref name="part"/> as <see cref="Collect"/> does, in steps: a merge that writes a
+    /// large tree of the part — its outline — writes it a piece a step. By default, <see cref="Collect"/> in one.
+    /// </summary>
+    /// <returns>A step after each piece written, where the caller settles the copier's streams and flushes the writer.</returns>
+    public virtual IEnumerable<bool> Collecting(CatalogPart part, CatalogOutput output)
+    {
+        Collect(part, output);
+        return [];
+    }
+
+    /// <summary>
     /// Completes <paramref name="part"/> once every merge collected it, its copier still open: for what must follow every copy
     /// the part's merges make — the logical structure, whose parent tree holds a key for each object copied that has one.
     /// </summary>
@@ -67,6 +78,17 @@ internal abstract class CatalogMerge
     /// <summary>Sets the merge's keys on <see cref="CatalogOutput.Catalog"/> or <see cref="CatalogOutput.Names"/>, after every part.</summary>
     public virtual void Write(CatalogOutput output)
     {
+    }
+
+    /// <summary>
+    /// Sets the merge's keys as <see cref="Write"/> does, in steps: a merge that writes a large tree of the output — the parent
+    /// tree, the identifier tree — writes it a node a step. By default, <see cref="Write"/> in one.
+    /// </summary>
+    /// <returns>A step after each node written, where the caller writing asynchronously flushes the writer.</returns>
+    public virtual IEnumerable<bool> Writing(CatalogOutput output)
+    {
+        Write(output);
+        return [];
     }
 
     /// <summary>

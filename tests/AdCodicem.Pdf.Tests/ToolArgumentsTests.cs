@@ -51,11 +51,25 @@ public class ToolArgumentsTests
     [InlineData("Option '--flag' takes no value.", "--flag=yes")]
     [InlineData("Option '--output' needs a value: OUT.", "-o")]
     [InlineData("Unknown option '-o=x'.", "-o=x")]
+    [InlineData("An empty argument names nothing.", "in.pdf", "")]
+    [InlineData("An empty argument names nothing.", "--", "")]
+    [InlineData("Option '--output' is given empty: OUT names nothing.", "-o", "")]
+    [InlineData("Option '--output' is given empty: OUT names nothing.", "--output=")]
     public void A_command_line_the_verb_cannot_read_is_refused_with_its_reason(string message, params string[] arguments)
     {
         var parse = () => ToolArguments.Parse(arguments, Accepted);
 
         parse.Should().Throw<ToolUsageException>().WithMessage(message);
+    }
+
+    [Fact]
+    public void An_option_of_free_text_takes_an_empty_value()
+    {
+        var text = new ToolOption("--text", null, "TEXT", "Free text.") { TakesEmpty = true };
+
+        ToolArguments.Parse(["--text", ""], [text]).Value("--text").Should().BeEmpty();
+        ToolArguments.Parse(["--text="], [text]).Value("--text").Should().BeEmpty();
+        Output.TakesEmpty.Should().BeFalse();
     }
 
     [Fact]

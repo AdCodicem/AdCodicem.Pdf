@@ -290,14 +290,47 @@ internal sealed class PageReferenceCleaner
 
     // ---- Links on the pages that stay ----
 
+    /// <summary>
+    /// Takes out of the <c>/Annots</c> of each page that stays the links to a page removed, each array once however many pages
+    /// name it — directly or through a chain of references, keyed by the object the chain ends at —, and each annotation an
+    /// array refers to judged once, however many arrays name it (#936): pages that share one array of many annotations, which
+    /// no valid file writes, cost what the file holds rather than pages times annotations.
+    /// </summary>
     private void Links()
     {
+        var ends = new ChainEnds();
+        var arrays = new HashSet<PdfObjectId>();
+        var judged = new Dictionary<PdfObjectId, bool>();
+
         for (var index = 0; index < _list.Count; index++)
         {
             var slot = _list[index];
 
-            if (_document.GetObject(slot.Id) is not PdfDictionary page || page.GetRaw(PdfName.Annots) is not { } annotsRaw ||
-                annotsRaw.AsArray() is not { } annots)
+            if (_document.GetObject(slot.Id) is not PdfDictionary page || page.GetRaw(PdfName.Annots) is not { } annotsRaw)
+            {
+                continue;
+            }
+
+            // An array of its own is edited where its chain of references ends; one written in the page, in the page.
+            Place place;
+
+            if (annotsRaw is PdfReference arrayReference)
+            {
+                var end = ends.Of(arrayReference);
+
+                if (!arrays.Add(end))
+                {
+                    continue;
+                }
+
+                place = new Place(end, []);
+            }
+            else
+            {
+                place = new Place(slot.Id, [PdfName.Annots]);
+            }
+
+            if (annotsRaw.AsArray() is not { } annots)
             {
                 continue;
             }
@@ -306,8 +339,7 @@ internal sealed class PageReferenceCleaner
 
             for (var at = 0; at < annots.Count; at++)
             {
-                if (annots[at].AsDictionary() is { } annotation && annotation.GetName(PdfName.Subtype) == Link &&
-                    (Target(annotation.GetRaw(Dest)) ?? ActionTarget(annotation.GetRaw(A))) is not null)
+                if (IsLostLink(annots[at], ends, judged))
                 {
                     (lost ??= []).Add(at);
                     Report(PdfOperationCode.LinkRemoved, "A link pointed at a page removed.", Before(index), annots[at]);
@@ -321,10 +353,37 @@ internal sealed class PageReferenceCleaner
 
             if (lost is not null)
             {
-                EditArray(new Place(slot.Id, []).Below(PdfName.Annots, annotsRaw), PdfName.Annots, array => RemoveAll(array, lost));
+                EditArray(place, PdfName.Annots, array => RemoveAll(array, lost));
             }
         }
     }
+
+    /// <summary>
+    /// Determines whether <paramref name="item"/> of an <c>/Annots</c> array is a link to a page removed, judging an
+    /// annotation referred to once, by the object its chain of references ends at.
+    /// </summary>
+    private bool IsLostLink(PdfObject item, ChainEnds ends, Dictionary<PdfObjectId, bool> judged)
+    {
+        if (item is not PdfReference reference)
+        {
+            return PointsAtRemoved(item);
+        }
+
+        var end = ends.Of(reference);
+
+        if (!judged.TryGetValue(end, out var lost))
+        {
+            lost = PointsAtRemoved(item);
+            judged.Add(end, lost);
+        }
+
+        return lost;
+    }
+
+    /// <summary>Determines whether <paramref name="value"/> is a link to a page removed.</summary>
+    private bool PointsAtRemoved(PdfObject value) =>
+        value.AsDictionary() is { } annotation && annotation.GetName(PdfName.Subtype) == Link &&
+        (Target(annotation.GetRaw(Dest)) ?? ActionTarget(annotation.GetRaw(A))) is not null;
 
     // ---- Logical structure ----
 
@@ -463,17 +522,25 @@ internal sealed class PageReferenceCleaner
     {
         var gone = new HashSet<int>(SeededComparer.Instance);
 
+        // An array the pages removed share is read once, and an annotation they name once, however many name it (#936).
+        var ends = new ChainEnds();
+        var arrays = new HashSet<PdfObjectId>();
+        var seen = new HashSet<PdfObjectId>();
+
         foreach (var (number, _) in _removed)
         {
-            if (_document.GetObject(number) is PdfDictionary page && page.GetArray(PdfName.Annots) is { } annots)
+            if (_document.GetObject(number) is not PdfDictionary page || page.GetRaw(PdfName.Annots) is not { } annotsRaw ||
+                (annotsRaw is PdfReference array && !arrays.Add(ends.Of(array))) || annotsRaw.AsArray() is not { } annots)
             {
-                for (var at = 0; at < annots.Count; at++)
+                continue;
+            }
+
+            for (var at = 0; at < annots.Count; at++)
+            {
+                if (annots[at] is PdfReference reference && seen.Add(reference.Id) &&
+                    reference.Resolve() is PdfDictionary annotation && annotation.GetName(PdfName.Subtype) == Widget)
                 {
-                    if (annots[at] is PdfReference reference && reference.Resolve() is PdfDictionary annotation &&
-                        annotation.GetName(PdfName.Subtype) == Widget)
-                    {
-                        gone.Add(reference.Id.Number);
-                    }
+                    gone.Add(reference.Id.Number);
                 }
             }
         }

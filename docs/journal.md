@@ -45,6 +45,105 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Left.** [#1014] (M07): a signature field reached only by an action's `/Fields`, or above a widget written direct, is
   copied with its value; [#925]'s remainder, a direct kid that inherits `/FT /Sig` and holds a direct value.
 
+## 2026-12-16 — M06 debts of the tool, the repair and a flaky test ([#895], [#967], [#952], [#963], [#1013])
+- **[#895].** `IPdfRepairer.Apply(plan, path)` said the path may be the document's own file, which the save it writes
+  through refuses: the document holds it open until disposed. The documentation now says it must not be; `Apply`
+  cannot dispose a document its caller owns, so the behavior stays. `RepairTests` holds the refusal.
+- **[#967].** `adpdf merge --json` left out the report's diagnostics. They are added within `adpdf-merge-1.json`, beside
+  `report` as `pages` and `attachments` lay theirs out, in `PdfOperationReport.WriteTo`'s shape, with
+  `suppressedDiagnostics`; the text counts their codes after the entries'. A `-2` schema writing `report` through
+  `WriteTo` was rejected: it breaks version 1 for a layout unlike the other verbs'. The tests hold the tool's JSON to
+  `ToJson` as compact text, so that the order of members counts.
+- **[#952].** The holder test compared allocations of two walks of about 54 MB, within 800 KB over 50 holders. Measured:
+  alone and beside the issue's ten classes the values are stable; under a small gen0 budget every measure is paused and
+  single measures of the same work vary by up to 1.2 MB, which the least of paused measures does not remove. It now
+  counts the bytes the walk reads — 26 and 27 KB a holder at 16 and 64 steps, the same on every run —, between one read
+  window and sixteen.
+- **Review of these three** (ADR 54, one round, two lenses): no blocker nor major; the nits fixed. A mutant dropping
+  #315's kept outcomes survives the holder test, old measure and new, the nests' links of #181 keeping that shape flat
+  alone; `ObjectRuleTests` kills it.
+- **[#963].** The maintainer chose to write `merge --plan` now and to move what `info` lacks to the milestones whose
+  read APIs it waits on: the outline to M07 ([#1001]), the conformance claims to M15 ([#1002]), the form fields to M16
+  ([#1003]). The plan, `adpdf-merge-plan-1.json`, names each member as `PdfAssemblyOptions` and
+  `PdfAssemblyPartOptions` name their properties, in camel case; it gives the parts with theirs, or the options alone.
+  A member it does not name is refused rather than ignored, so a misspelled policy is never dropped; it is read whole,
+  1 MB at most — a pipe a chunk at a time —, eight levels deep, a member given twice refused, UTF-8 with or without
+  a byte order mark. `ToolMergePlanTests` holds a plan's output to the assembler's, byte for byte, and each policy's
+  schema name to its value. **Review**, five rounds, the fifth with no blocker nor major: two crashes — explicit labels
+  past the last page, which the assembler refuses only as it writes, and a string escaping a lone surrogate, which JSON
+  reads only as text —, a piped plan finding its parts from `/dev/fd`, and, older, an empty argument or `-o /` crashing
+  every verb that writes since [#947]: the parser refuses an empty value but free text's (`--description`). **Mutation**
+  over the plan's and the parser's defenses: 38 mutants, three survivors each killed by a test added.
+- **[#1013]**, added by the maintainer during the batch: `info` printed an encrypted file's `/Info` strings, ciphertext,
+  as its title and producer. It withholds them now, as it does the pages and files.
+## 2026-12-16 — M06's page debts ([#935], [#936], [#937], [#984])
+- **Labels numbered before the edit** ([#935]). `RemoveAt`, `Move` and `InsertBlank` plan the label tree they write
+  back (`PageLabelEditor.Prepare`, a dry run that counts the objects it needs) and take every number, all or none
+  (`PdfDocument.NumberObjects`), before the page tree changes: no number left, or the scan for the numbers the file names
+  cut by its guard, refuses the edit with nothing changed. A removal whose cleanup throws on a guard under
+  `ThrowOnLimit` still removes the pages' objects and writes their labels back, in a `finally`.
+- **Shared `/Annots` once** ([#936]). `PageReferenceCleaner` reads an indirect array once, where its chain of references
+  ends (`ChainEnds`), and edits it there — a chain used to be left unedited while its link was reported removed —; a
+  link is judged once by its chain end, a widget once by its reference.
+- **Inherited values kept** ([#937]). `PageList` keeps, for each inheritable key, the values the nodes above the page
+  made last gave, let go of once the pages made in order are past their node (the walk now notes where each node's
+  subtree ends): a node whose `/Kids` names every page is read once, however its pages and the nodes it lists take
+  turns. A key keeps a quarter of the reader's cache at most, the values nearest the root let go of first, half at a
+  time: past that, a known gap, a path reads its upper nodes again once for every half of that count it passes.
+- **Lists read through a cut** ([#984]). A page list walked while the walks' guard cut a read serves that walk alone,
+  and a value read through a cut is not kept; `_version` is set once the walk returns.
+- **Review** (ADR 54, three rounds). Round 1 (four lenses): a blocker — a one-value memo beaten by pages that alternate
+  with nodes giving their own —, two minors — a widget keyed by number skipped behind a stale generation, numbers left
+  unused when a guard stopped the cleanup —, nits. Round 2: a blocker — values of nodes from earlier subtrees piled up
+  to the bound and pushed the root's out —, nits on the exception texts. Round 3: none above a nit. Declined: building
+  the label tree twice in the dry run, which counting with the same builder keeps exact.
+- **Mutation** (ADR 53): 38 mutants over the cut checks, the memo's hit, trim and bound, the subtree ends, the numbering,
+  the plan's count, the removal's `finally` and the annotation sets. Four survived: three killed by tests added — a
+  subtree's end one past its last node, an annotation judged again for each array naming it, a widget met again —, one
+  classed equivalent, checked by a second agent: `Recall` letting go of what `TryRecall` just let go of for its node.
+- **Tests.** `PageTests`, `PageEditTests`, `PageLabelEditTests`, `CatalogAssemblyTests`, `DanglingNumberTests`,
+  `NamedNumberBoundTests`.
+- **Left.** [#1000], a cache keyed by the change count that a restored mark can meet again (found reading, not
+  reproduced).
+## 2026-12-16 — M06 debt #972: the outline and the structure's trees written in steps ([#972])
+- **Found** (#972, in #971's review). Under `WriteAsync`, two merges wrote a large tree in one step, which the deferred
+  writer held whole before its next flush: a part's outline (`DestinationsMerge.Collect`, 514 KB for 10,982 bookmarks)
+  and the output's parent tree and identifier tree (`StructureMerge.Write`, 449 KB on one corpus file).
+- **Done.** `CatalogMerge` gains `Collecting` and `Writing`, stepped forms of `Collect` and `Write` that run them in one
+  step by default; `CatalogAssembly` walks their steps, where the writer settles and flushes. `DestinationsMerge`
+  collects through `Collecting`, `OutlineAssembly.Write` yielding every 64 items (`ItemsAStep`). `StructureMerge` writes
+  through `Writing`: `NumberTree.Build` and `NameTreeWriter.Writing` yield after each node placed, their one-step forms
+  draining the same steps, so both writes give the same bytes.
+- **Tests.** Two asynchronous writes in `StructureMergeTests`, each failing before: 8,000 bookmarks (883 KB in one
+  write before), and 3,000 pages of eight identified spans (720 KB before); each now under three buffers, and equal
+  to the synchronous write's bytes.
+## 2026-12-16 — M06 debts #977 and #976: a document given as several parts, read once ([#977], [#976])
+- **Found** (#977 while paying #944, #976 in #975's review). A document given as P parts still paid P times over its N
+  pages: the copy built the set of its pages and page tree nodes per part, the form merge read its field tree's
+  exclusions and every page's annotations per part, and later parts reported the field removed or the open action
+  left out that another part of the same document kept.
+- **Done.** `PageAssemblyWriter.Sets` builds the page and node sets once per document, at its first part, and lets them
+  go at its last. `AcroFormMerge` shares per document what is no field (`FormFieldTree.Excluded`), the pages' indexes
+  and where the annotations lie (`Placements`, each `/Annots` array read once); each part still walks its own field
+  tree, the kept marks being its own. A field no part of the document keeps is reported removed once, at its first part;
+  a non-dictionary `/AcroForm` and the open action left out are reported once too. Repairs of the tree stay per part.
+- **The shared outline.** An item goes to the part holding the first copy of its page, whatever that part's `Outline`
+  option, the walk running regardless; the guide says to order the parts so the wanted one copies the page first.
+- **Measured.** Six hundred one-page parts of a 600-page document allocate 4.3 MB where 150 allocate 1.08 MB (8.1 MB
+  and 120 MB before); with a form on every page, the ratio stays under the test's six. Tests hold both ratios.
+## 2026-12-16 — M06 debt #983: the assembly report's counts and the plan's fingerprint ([#983])
+- **Found** (#983, in #982's review): minors left. The writer's own suppressed diagnostics were not counted; the same
+  file or stream given as several parts reported its diagnostics under each of them; the plan kept each file's `/ID` in
+  full hex; an assembler with other `ReaderOptions` than the analyzing one could read a part differently and disagree on
+  its fingerprint.
+- **Done.** `PdfOperationReport.SuppressedCount` adds the writer's. A file or a stream given as several parts shares one
+  record of its readings, kept with the first part's and reported once under it, as a held document already was. The
+  fingerprint keeps a SHA-256 of the `/ID` entries, cut to 128 bits, each entry's length hashed before its bytes. The
+  plan holds the reader options it was analyzed under, and the write opens its file and stream parts under them.
+- **Kept.** A part read again takes the most one of its readings did not keep: readings repeat each other's repairs, so
+  a sum would count them again; the report's documentation calls it a lower bound.
+- **A test moved.** The test of a cut in a reopened part's collection relied on a writing assembler with other options;
+  it now cuts a catalog entry no merge owns, read in the copy's walk alone.
 ## 2026-12-16 — M06 debt #815: the tables a rebuild's scan found, read again ([#815])
 
 - **Found** (#815, in #814's review). Where the chain gave no index, the rebuild read again only the cross-reference
@@ -5743,6 +5842,9 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#939]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/939
 [#944]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/944
 [#977]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/977
+[#972]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/972
+[#976]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/976
+[#983]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/983
 [#951]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/951
 [#885]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/885
 [#929]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/929
@@ -5764,9 +5866,16 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#962]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/962
 [#966]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/966
 [#967]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/967
+[#1001]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1001
+[#1002]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1002
+[#1003]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1003
+[#1013]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1013
+[#947]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/947
 [#984]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/984
 [#985]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/985
 [#989]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/989
 [#965]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/965
 [#969]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/969
 [#1014]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1014
+[#895]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/895
+[#1000]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1000

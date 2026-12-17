@@ -1,4 +1,6 @@
+using System.Buffers;
 using System.Text;
+using System.Text.Json;
 using AdCodicem.Pdf.Cli;
 
 namespace AdCodicem.Pdf.Tests;
@@ -22,6 +24,22 @@ internal sealed record ToolRun(ToolExitCode ExitCode, string Output, string Erro
         }
 
         return new ToolRun(code, Encoding.UTF8.GetString(output.ToArray()), Encoding.UTF8.GetString(error.ToArray()));
+    }
+
+    /// <summary>
+    /// Gives <paramref name="element"/> as unindented JSON, its members in their order: two texts compared so are the same
+    /// shape, which <see cref="JsonElement.DeepEquals"/>, blind to the order of members, does not tell.
+    /// </summary>
+    public static string Compact(JsonElement element)
+    {
+        var buffer = new ArrayBufferWriter<byte>();
+
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            element.WriteTo(writer);
+        }
+
+        return Encoding.UTF8.GetString(buffer.WrittenSpan);
     }
 
     /// <summary>Writes <paramref name="bytes"/> into a file of its own, deleted when the test's directory is.</summary>
