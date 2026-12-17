@@ -46,6 +46,7 @@ internal static class NameTreeReader
         ArgumentNullException.ThrowIfNull(document);
         var pairs = new List<(PdfString Key, PdfObject Value)>();
         var keys = new HashSet<string>(StringComparer.Ordinal);
+        var keyObjects = new Dictionary<PdfObjectId, bool>();
         var numbers = new HashSet<PdfObjectId>();
         var pending = new Stack<(PdfObject? Node, PdfArray? Names)>();
         var nodes = 0;
@@ -65,7 +66,7 @@ internal static class NameTreeReader
             // The pairs of a node that has kids as well, taken once its kids are.
             if (held is not null)
             {
-                Take(held, pairs, keys, ref skipped, ref repeated);
+                Take(held, pairs, keys, keyObjects, ref skipped, ref repeated);
                 continue;
             }
 
@@ -106,7 +107,7 @@ internal static class NameTreeReader
 
             if (names is not null)
             {
-                Take(names, pairs, keys, ref skipped, ref repeated);
+                Take(names, pairs, keys, keyObjects, ref skipped, ref repeated);
             }
         }
 
@@ -114,14 +115,41 @@ internal static class NameTreeReader
         return pairs;
     }
 
-    /// <summary>Takes the pairs of one node's <c>/Names</c> array.</summary>
-    private static void Take(PdfArray names, List<(PdfString Key, PdfObject Value)> pairs, HashSet<string> keys, ref int skipped, ref int repeated)
+    /// <summary>
+    /// Takes the pairs of one node's <c>/Names</c> array. A key that is an object of its own is read once, whatever the number
+    /// of pairs that name it, <paramref name="keyObjects"/> keeping whether it was a string: a pair that names it again names a
+    /// key met again, or no key.
+    /// </summary>
+    private static void Take(
+        PdfArray names, List<(PdfString Key, PdfObject Value)> pairs, HashSet<string> keys, Dictionary<PdfObjectId, bool> keyObjects,
+        ref int skipped, ref int repeated)
     {
         var at = 0;
 
         for (; at + 1 < names.Count; at += 2)
         {
-            if (names[at].Resolve() is not PdfString key)
+            if (names[at] is PdfReference named && keyObjects.TryGetValue(named.Id, out var wasString))
+            {
+                if (wasString)
+                {
+                    repeated++;
+                }
+                else
+                {
+                    skipped++;
+                }
+
+                continue;
+            }
+
+            var key = names[at].Resolve() as PdfString;
+
+            if (names[at] is PdfReference read)
+            {
+                keyObjects.Add(read.Id, key is not null);
+            }
+
+            if (key is null)
             {
                 skipped++;
                 continue;

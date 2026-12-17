@@ -46,6 +46,30 @@ public class NumberTreeTests
     }
 
     [Fact]
+    public void A_node_its_parent_lists_again_is_read_once()
+    {
+        // The root lists node 5 a thousand times, and object 6, a link to it, a thousand times more: each listing met again is
+        // known by its number before it is read, whatever the reader's cache let go.
+        var source = new CountingSource();
+        source.Values[5] = Node(PdfName.Get("Nums"), new PdfArray([PdfInteger.Create(0), PdfInteger.Create(1)]));
+        source.Values[6] = new PdfReference(new(5), source);
+        var kids = new PdfArray();
+
+        for (var at = 0; at < 1000; at++)
+        {
+            kids.Add(new PdfReference(new(5), source));
+            kids.Add(new PdfReference(new(6), source));
+        }
+
+        var counter = new Counter();
+        NumberTree.Read(Node(PdfName.Kids, kids), ref counter);
+
+        counter.Count.Should().Be(1);
+        source.Reads[5].Should().BeLessThanOrEqualTo(2, "met once, and resolved once");
+        source.Reads[6].Should().Be(1);
+    }
+
+    [Fact]
     public void Nodes_that_share_one_array_of_entries_give_its_entries_once()
     {
         // Fifty nodes, each naming the same fifty entries, object 56: fifty entries, not 2,500.
@@ -145,6 +169,27 @@ public class NumberTreeTests
         }
 
         return kids.Append(']').ToString();
+    }
+
+    private static PdfDictionary Node(PdfName key, PdfObject value)
+    {
+        var node = new PdfDictionary(1);
+        node.Set(key, value);
+        return node;
+    }
+
+    /// <summary>Gives the objects a test writes, counting how many times each is read.</summary>
+    private sealed class CountingSource : IPdfObjectSource
+    {
+        public Dictionary<int, PdfObject> Values { get; } = [];
+
+        public Dictionary<int, int> Reads { get; } = [];
+
+        public PdfObject GetObject(PdfObjectId id)
+        {
+            Reads[id.Number] = Reads.GetValueOrDefault(id.Number) + 1;
+            return Values.GetValueOrDefault(id.Number) ?? PdfNull.Instance;
+        }
     }
 
     private sealed class DocumentSink(PdfDocument document) : NumberTree.ISink

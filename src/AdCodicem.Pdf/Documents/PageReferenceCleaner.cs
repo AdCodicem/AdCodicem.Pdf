@@ -15,11 +15,11 @@ namespace AdCodicem.Pdf.Documents;
 /// a structure listing an object twice ends. An array owners may share — annotations, a structure element's kids, a field's
 /// or a name tree node's kids, a node's names, a value of the parent tree or of the ID tree — is entered once, by the
 /// object its chain of references ends at, so that owners sharing one cost what the file holds rather than owners times
-/// items (#936, #1007, #1008). A destination array alone is read for each owner that names it, its first item only. The
-/// logical structure is walked from its root, then from the elements its parent tree and its ID tree name that the root
-/// does not reach, and up through each element's <c>/P</c> (#1009). Nothing is copied until a reference to drop is found:
-/// an object read from the file is read-only (ADR 59), and the one an owner is written in is recorded writable in the
-/// change set, with the reference left out.
+/// items (#936, #1007, #1008). A destination that is an object of its own is judged once, by the reference that names it,
+/// and a name tree key that is one is read once. The logical structure is walked from its root, then from the elements
+/// its parent tree and its ID tree name that the root does not reach, and up through each element's <c>/P</c> (#1009).
+/// Nothing is copied until a reference to drop is found: an object read from the file is read-only (ADR 59), and the one
+/// an owner is written in is recorded writable in the change set, with the reference left out.
 /// </para>
 /// <para>
 /// What is dropped is the reference, never the owner where the owner means more than it: an outline item keeps its title
@@ -76,6 +76,12 @@ internal sealed class PageReferenceCleaner
 
     /// <summary>The annotations a page removed and a page that stays both list, which the page that stays still shows.</summary>
     private readonly HashSet<PdfObjectId> _shown = [];
+
+    /// <summary>
+    /// The page removed each destination that is an object of its own names, or null, by the reference that names it: read
+    /// once, however many owners name it, from the moment the names of the destinations removed are known.
+    /// </summary>
+    private readonly Dictionary<PdfObjectId, int?> _targets = [];
 
     /// <summary>
     /// Initializes a cleaner for the pages <paramref name="removed"/> names — each page's object number, and its index before
@@ -158,6 +164,9 @@ internal sealed class PageReferenceCleaner
         {
             NameTree(catalogPlace.Below(PdfName.Names, namesRaw).Below(PdfName.Dests, treeRaw));
         }
+
+        // A destination that names another by its name was judged before every name was known.
+        _targets.Clear();
     }
 
     /// <summary>
@@ -170,6 +179,9 @@ internal sealed class PageReferenceCleaner
         var visited = new HashSet<int>(SeededComparer.Instance);
         var ends = new ChainEnds();
         var arrays = new HashSet<PdfObjectId>();
+
+        // Whether each key that is an object of its own was a string, read and reported once however many pairs name it.
+        var keys = new Dictionary<PdfObjectId, bool>();
         var pending = new Stack<Place>();
         pending.Push(rootPlace);
 
@@ -227,10 +239,34 @@ internal sealed class PageReferenceCleaner
 
             for (var at = 0; at + 1 < pairs.Count; at += 2)
             {
-                if (pairs[at].Resolve() is PdfString key && Target(pairs[at + 1]) is { } page)
+                if (Target(pairs[at + 1]) is not { } page)
+                {
+                    continue;
+                }
+
+                // A key many pairs name, which no valid tree writes, keeps the page of the first, as a search finds it, and is
+                // reported once: the pairs that name it again go with it.
+                if (pairs[at] is PdfReference named && keys.TryGetValue(named.Id, out var wasString))
+                {
+                    if (wasString)
+                    {
+                        (lost ??= []).Add(at);
+                    }
+
+                    continue;
+                }
+
+                var key = pairs[at].Resolve() as PdfString;
+
+                if (pairs[at] is PdfReference read)
+                {
+                    keys.Add(read.Id, key is not null);
+                }
+
+                if (key is not null)
                 {
                     (lost ??= []).Add(at);
-                    _lostNames[Key(key)] = page;
+                    _ = _lostNames.TryAdd(Key(key), page);
                     Report(PdfOperationCode.NamedDestinationRemoved, $"Named destination ({key.ToText()}) pointed at a page removed.", page, pairs[at + 1]);
                 }
             }
@@ -499,6 +535,12 @@ internal sealed class PageReferenceCleaner
         private readonly HashSet<int> _queued = new(SeededComparer.Instance);
 
         /// <summary>
+        /// The arrays a <c>/K</c> listed as an item, which ISO 32000 does not let it, and which hold no content there: not read
+        /// again as items, though an element whose <c>/K</c> names one walks it.
+        /// </summary>
+        private readonly HashSet<PdfObjectId> _listed = [];
+
+        /// <summary>
         /// The elements to enter: one written directly in another, by its holder; an indirect one by its number, checked to be
         /// an element or a structure root first when <c>Named</c> — one a <c>/P</c> or a tree names, rather than a <c>/K</c>.
         /// </summary>
@@ -726,7 +768,7 @@ internal sealed class PageReferenceCleaner
                 // Known by the object its chain ends at: an element walked or listed already, or content told, is not read again.
                 end = _ends.Of(reference);
 
-                if (_visited.Contains(end.Number) || _queued.Contains(end.Number))
+                if (_visited.Contains(end.Number) || _queued.Contains(end.Number) || _listed.Contains(end))
                 {
                     return null;
                 }
@@ -753,6 +795,9 @@ internal sealed class PageReferenceCleaner
                     return null;
                 case PdfDictionary dictionary:
                     _pending.Push((holder, dictionary, false));
+                    return null;
+                case PdfArray when item is PdfReference:
+                    _ = _listed.Add(end);
                     return null;
                 default:
                     told = NoPage;
@@ -899,45 +944,35 @@ internal sealed class PageReferenceCleaner
             }
         }
 
-        // Whether every kid of a /Kids array of its own went, once it is judged; and the arrays whose walk finished, every kid
-        // in them judged.
+        // Whether every kid of a /Kids array of its own went, once it is judged.
         var judged = new Dictionary<PdfObjectId, bool>();
-        var walked = new HashSet<PdfObjectId>();
 
         foreach (var id in order)
         {
             var field = (PdfDictionary)_document.GetObject(id);
             var kidsRaw = field.GetRaw(PdfName.Kids);
-            var end = kidsRaw is PdfReference shared ? ends.Of(shared) : default;
+            var went = gone.Contains(id.Number);
 
-            if (kidsRaw is PdfReference && walkedBy[end] == id)
-            {
-                _ = walked.Add(end);
-            }
-
-            if (gone.Contains(id.Number))
+            if (went)
             {
                 Report(
                     field.ContainsKey(T) ? PdfOperationCode.FieldRemoved : PdfOperationCode.WidgetRemoved,
                     "A widget lay on a page removed.",
                     PageOf(field),
                     id);
-                continue;
             }
 
-            if (kidsRaw is null)
-            {
-                continue;
-            }
-
-            // An array of its own is edited where its chain of references ends; one written in the field, in the field.
+            // An array of its own is edited where its chain of references ends; one written in the field, in the field, and
+            // goes with it if it went.
             var place = new Place(id, [PdfName.Kids]);
 
-            if (kidsRaw is PdfReference)
+            if (kidsRaw is PdfReference shared)
             {
+                var end = ends.Of(shared);
+
                 if (judged.TryGetValue(end, out var emptied))
                 {
-                    if (emptied)
+                    if (emptied && !went)
                     {
                         gone.Add(id.Number);
                         Report(PdfOperationCode.FieldRemoved, "Every widget of a field lay on pages removed.", null, id);
@@ -947,14 +982,18 @@ internal sealed class PageReferenceCleaner
                 }
 
                 // A field below the one that walked the array, which names it again in a loop, finishes first: the array is
-                // judged by the first field that finishes once the walk of it has — the walker, or after it if it went.
-                if (!walked.Contains(end))
+                // judged by the field that walked it, once every kid in it is, though that field went, for the others.
+                if (walkedBy[end] != id)
                 {
                     continue;
                 }
 
                 place = new Place(end, []);
                 judged.Add(end, false);
+            }
+            else if (went)
+            {
+                continue;
             }
 
             if (kidsRaw.AsArray() is not { Count: > 0 } kids || Lost(kids, gone) is not { } lost)
@@ -964,14 +1003,16 @@ internal sealed class PageReferenceCleaner
 
             if (lost.Count == kids.Count)
             {
-                gone.Add(id.Number);
-
                 if (place.Path.Length == 0)
                 {
                     judged[place.Holder] = true;
                 }
 
-                Report(PdfOperationCode.FieldRemoved, "Every widget of a field lay on pages removed.", null, id);
+                if (!went)
+                {
+                    gone.Add(id.Number);
+                    Report(PdfOperationCode.FieldRemoved, "Every widget of a field lay on pages removed.", null, id);
+                }
             }
             else
             {
@@ -1169,8 +1210,27 @@ internal sealed class PageReferenceCleaner
 
     // ---- Destinations ----
 
-    /// <summary>Gives the index, before the removal, of the page removed that destination <paramref name="destination"/> names.</summary>
-    private int? Target(PdfObject? destination) => destination?.Resolve() switch
+    /// <summary>
+    /// Gives the index, before the removal, of the page removed that destination <paramref name="destination"/> names: one
+    /// that is an object of its own read once (<see cref="_targets"/>).
+    /// </summary>
+    private int? Target(PdfObject? destination)
+    {
+        if (destination is not PdfReference reference)
+        {
+            return TargetOf(destination);
+        }
+
+        if (!_targets.TryGetValue(reference.Id, out var page))
+        {
+            page = TargetOf(reference.Resolve());
+            _targets.Add(reference.Id, page);
+        }
+
+        return page;
+    }
+
+    private int? TargetOf(PdfObject? destination) => destination switch
     {
         PdfArray { Count: > 0 } array when array[0] is PdfReference page && _removed.TryGetValue(page.Id.Number, out var index) => index,
         PdfDictionary dictionary when dictionary.GetRaw(D) is { } inner && inner.Resolve() is PdfArray => Target(inner),

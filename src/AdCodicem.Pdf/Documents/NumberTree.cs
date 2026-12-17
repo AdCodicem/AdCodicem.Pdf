@@ -112,10 +112,23 @@ internal static class NumberTree
 
     /// <summary>
     /// Determines whether <paramref name="value"/> is entered: a direct value always, since its holder is entered once; a
-    /// reference the first time the object its chain ends at is met.
+    /// reference the first time each object of its chain is met, each checked by its number before it is read, so that a
+    /// node or an array listed again, or reached through another chain, is not read again.
     /// </summary>
-    private static bool Enters(PdfObject? value, HashSet<int> visited) =>
-        value is not PdfReference reference || visited.Add(reference.Target().Number);
+    private static bool Enters(PdfObject? value, HashSet<int> visited)
+    {
+        for (var link = 0; link < PdfReference.MaxChainLength && value is PdfReference reference; link++)
+        {
+            if (!visited.Add(reference.Id.Number))
+            {
+                return false;
+            }
+
+            value = reference.Source?.GetObject(reference.Id);
+        }
+
+        return true;
+    }
 
     /// <summary>Builds a balanced tree over <paramref name="entries"/>, sorted by key.</summary>
     /// <param name="entries">The entries, sorted by key, each key once.</param>

@@ -252,6 +252,27 @@ public class NameTreeTests
     }
 
     [Fact]
+    public void A_key_many_pairs_name_is_read_and_decoded_once()
+    {
+        // Two thousand pairs name object 4, a string of 64 KB, as their key, and two more name object 5, which is no string.
+        const int Pairs = 2_000;
+        var names = string.Join(' ', Enumerable.Repeat("4 0 R 1", Pairs));
+        using var document = Open(
+            $"<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [{names} 5 0 R 2 5 0 R 3] >> >> >>",
+            "<< /Type /Pages /Kids [] /Count 0 >>",
+            "null",
+            $"({new string('k', 65_536)})",
+            "7");
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        var pairs = NameTreeReader.Read(document, Tree(document), out var faults);
+
+        pairs.Should().ContainSingle();
+        faults.Should().Be(new NameTreeFaults(0, 2, Pairs - 1));
+        (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(16L * 1024 * 1024, "the key is decoded once, not once a pair");
+    }
+
+    [Fact]
     public void No_root_gives_no_pair()
     {
         using var document = Open("<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [] /Count 0 >>");
