@@ -7,6 +7,39 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-16 — M06 debts of the tool, the repair and a flaky test ([#895], [#967], [#952], [#963], [#1013])
+
+- **[#895].** `IPdfRepairer.Apply(plan, path)` said the path may be the document's own file, which the save it writes
+  through refuses: the document holds it open until disposed. The documentation now says it must not be; `Apply`
+  cannot dispose a document its caller owns, so the behavior stays. `RepairTests` holds the refusal.
+- **[#967].** `adpdf merge --json` left out the report's diagnostics. They are added within `adpdf-merge-1.json`, beside
+  `report` as `pages` and `attachments` lay theirs out, in `PdfOperationReport.WriteTo`'s shape, with
+  `suppressedDiagnostics`; the text counts their codes after the entries'. A `-2` schema writing `report` through
+  `WriteTo` was rejected: it breaks version 1 for a layout unlike the other verbs'. The tests hold the tool's JSON to
+  `ToJson` as compact text, so that the order of members counts.
+- **[#952].** The holder test compared allocations of two walks of about 54 MB, within 800 KB over 50 holders. Measured:
+  alone and beside the issue's ten classes the values are stable; under a small gen0 budget every measure is paused and
+  single measures of the same work vary by up to 1.2 MB, which the least of paused measures does not remove. It now
+  counts the bytes the walk reads — 26 and 27 KB a holder at 16 and 64 steps, the same on every run —, between one read
+  window and sixteen.
+- **Review of these three** (ADR 54, one round, two lenses): no blocker nor major; the nits fixed. A mutant dropping
+  #315's kept outcomes survives the holder test, old measure and new, the nests' links of #181 keeping that shape flat
+  alone; `ObjectRuleTests` kills it.
+- **[#963].** The maintainer chose to write `merge --plan` now and to move what `info` lacks to the milestones whose
+  read APIs it waits on: the outline to M07 ([#1001]), the conformance claims to M15 ([#1002]), the form fields to M16
+  ([#1003]). The plan, `adpdf-merge-plan-1.json`, names each member as `PdfAssemblyOptions` and
+  `PdfAssemblyPartOptions` name their properties, in camel case; it gives the parts with theirs, or the options alone.
+  A member it does not name is refused rather than ignored, so a misspelled policy is never dropped; it is read whole,
+  1 MB at most — a pipe a chunk at a time —, eight levels deep, a member given twice refused, UTF-8 with or without
+  a byte order mark. `ToolMergePlanTests` holds a plan's output to the assembler's, byte for byte, and each policy's
+  schema name to its value. **Review**, five rounds, the fifth with no blocker nor major: two crashes — explicit labels
+  past the last page, which the assembler refuses only as it writes, and a string escaping a lone surrogate, which JSON
+  reads only as text —, a piped plan finding its parts from `/dev/fd`, and, older, an empty argument or `-o /` crashing
+  every verb that writes since [#947]: the parser refuses an empty value but free text's (`--description`). **Mutation**
+  over the plan's and the parser's defenses: 38 mutants, three survivors each killed by a test added.
+- **[#1013]**, added by the maintainer during the batch: `info` printed an encrypted file's `/Info` strings, ciphertext,
+  as its title and producer. It withholds them now, as it does the pages and files.
+
 ## 2026-12-16 — M06's page debts ([#935], [#936], [#937], [#984])
 
 - **Labels numbered before the edit** ([#935]). `RemoveAt`, `Move` and `InsertBlank` plan the label tree they write
@@ -5805,9 +5838,15 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#962]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/962
 [#966]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/966
 [#967]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/967
+[#1001]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1001
+[#1002]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1002
+[#1003]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1003
+[#1013]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1013
+[#947]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/947
 [#984]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/984
 [#985]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/985
 [#989]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/989
 [#965]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/965
 [#969]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/969
+[#895]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/895
 [#1000]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1000

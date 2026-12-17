@@ -349,6 +349,21 @@ public class ToolAttachmentsTests
     }
 
     [Fact]
+    public void Add_takes_an_empty_description_as_free_text_may_be()
+    {
+        using var directory = new TempDirectory();
+        var input = Carrying(directory);
+        var output = Path.Combine(directory.Path, "out.pdf");
+        var xml = Source(directory, "factur-x.xml", "<invoice/>");
+
+        var run = ToolRun.Of("attachments", input, "add", xml, "-o", output, "--key", "invoice", "--description", "");
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
+        using var document = new PdfReader().Open(output);
+        document.Attachments.Find("invoice")!.Description.Should().Be("");
+    }
+
+    [Fact]
     public void Add_attaches_files_to_a_page_and_reports_them_in_its_json()
     {
         using var directory = new TempDirectory();

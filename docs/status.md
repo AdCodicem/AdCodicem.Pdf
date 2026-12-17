@@ -219,8 +219,11 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     `--json` against a published schema and the one exit-code table, 7 added for an output not written. Its own argument
     parser, measured: the AOT binary weighs 9.79 MB, System.CommandLine would add 0.7 MB. `ci.yml`'s `tool` job builds
     the AOT binary for `linux-x64`, `win-x64` and `osx-arm64` and holds the Linux one to the .NET tool over the corpus.
-    `info` gives the pages, their labels, page mode and layout and the files carried; the outline, form fields,
-    conformance claims and `merge --plan` wait for public APIs ([#963]).
+    `info` gives the pages, their labels, page mode and layout and the files carried; the outline, form fields and
+    conformance claims wait for M07, M16 and M15's public APIs ([#1001], [#1003], [#1002]). `merge --plan` reads a JSON
+    plan naming the assembly's and each part's policies, `adpdf-merge-plan-1.json` ([#963]). `merge --json` lists
+    the assembly report's diagnostics beside its entries, within `adpdf-merge-1.json`, and its text counts them
+    ([#967]). An encrypted file's document information is withheld, ciphertext until M16 ([#1013]).
   - **Documentation** ([#989]): the pages the milestone names are written, each in its Diátaxis section. The tutorial
     *Assemble your first case file* (`tutorials/first-case-file.md`) makes one case file of two received documents — a
     contract labeled `i` to `3` with three bookmarks, an annex labeled `A-1` and `A-2`, written by ReportLab in
@@ -2411,6 +2414,11 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#947]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/947
 [#954]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/954
 [#963]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/963
+[#967]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/967
+[#1001]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1001
+[#1002]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1002
+[#1003]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1003
+[#1013]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1013
 [#892]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/892
 [#903]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/903
 [#885]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/885
