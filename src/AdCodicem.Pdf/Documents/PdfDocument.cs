@@ -57,6 +57,9 @@ public sealed partial class PdfDocument : IPdfDocument
     /// </summary>
     private long _nextNumber;
 
+    /// <summary>The last state an edit gave (<see cref="ChangeState"/>): it only rises, a restored mark leaving it as it is.</summary>
+    private long _states;
+
     /// <summary>
     /// The object numbers the file names — defined, named by a trailer or by a reference inside an object it defines
     /// (<see cref="ReferencedNumbers"/>) —; null until <see cref="GetNamedNumbers"/> has scanned them.
@@ -495,9 +498,18 @@ public sealed partial class PdfDocument : IPdfDocument
     /// <summary>
     /// The count of edits recorded in the change set: moved by every <see cref="SetObject"/>, <see cref="AddObject"/>,
     /// <see cref="RemoveObject"/> and <see cref="SetInfo"/>, and put back with the change set by
-    /// <see cref="RestoreChanges"/>. A repair plan keeps it to tell a document changed since it was made (ADR 62).
+    /// <see cref="RestoreChanges"/>. A repair plan keeps it to tell a document changed since it was made (ADR 62); a cache
+    /// keeps <see cref="ChangeState"/> instead.
     /// </summary>
     internal int ChangeVersion { get; private set; }
+
+    /// <summary>
+    /// The state of the change set, for a cache of what the document reads: a number given anew by every edit that moves
+    /// <see cref="ChangeVersion"/>, from a count that only rises, and put back by <see cref="RestoreChanges"/> to the one the
+    /// mark took. Two equal states hold the same edits; <see cref="ChangeVersion"/>, which a restored mark puts back, meets
+    /// a count it had again for edits of another state (#1000).
+    /// </summary>
+    internal long ChangeState { get; private set; }
 
     /// <summary>
     /// Records the pages <paramref name="reattachment"/> attaches again at the page tree root's end (#849), which a save writes
@@ -507,7 +519,7 @@ public sealed partial class PdfDocument : IPdfDocument
     internal void ReattachPages(PageReattachment reattachment)
     {
         StartEdit().Reattach(reattachment);
-        ChangeVersion++;
+        Changed();
     }
 
     /// <summary>
@@ -519,7 +531,7 @@ public sealed partial class PdfDocument : IPdfDocument
     internal void RestateObjects(int[] numbers)
     {
         StartEdit().Restate(numbers);
-        ChangeVersion++;
+        Changed();
     }
 
     /// <summary>
@@ -530,27 +542,31 @@ public sealed partial class PdfDocument : IPdfDocument
     internal void LeaveOutOfContents(IContentsLeftOut leftOut)
     {
         StartEdit().LeaveOutOfContents(leftOut);
-        ChangeVersion++;
+        Changed();
     }
 
     /// <summary>
     /// Takes what the change set holds, so that <see cref="RestoreChanges"/> can put it back after edits made for the time of
     /// one operation — a repair's remedies, recorded for its save and taken back after it (ADR 62).
     /// </summary>
-    internal ChangesMark MarkChanges() => new(_changes?.Clone(), ChangeVersion, _nextNumber);
+    internal ChangesMark MarkChanges() => new(_changes?.Clone(), ChangeVersion, ChangeState, _nextNumber);
 
     /// <summary>Puts the change set back as <paramref name="mark"/> took it, every edit made since forgotten.</summary>
     internal void RestoreChanges(ChangesMark mark)
     {
         _changes = mark.Changes?.Clone();
         ChangeVersion = mark.Version;
+        ChangeState = mark.State;
         _nextNumber = mark.NextNumber;
         _editedTrailer = null;
         _editedTrailerBase = null;
     }
 
-    /// <summary>What <see cref="MarkChanges"/> took: a copy of the change set, the count of edits, the next number to give.</summary>
-    internal readonly record struct ChangesMark(PdfChangeSet? Changes, int Version, long NextNumber);
+    /// <summary>
+    /// What <see cref="MarkChanges"/> took: a copy of the change set, the count of edits, the state of the change set, the next
+    /// number to give.
+    /// </summary>
+    internal readonly record struct ChangesMark(PdfChangeSet? Changes, int Version, long State, long NextNumber);
 
     /// <summary>Gets the options the document was opened with.</summary>
     internal PdfReaderOptions Options => _options;
@@ -814,11 +830,18 @@ public sealed partial class PdfDocument : IPdfDocument
         }
     }
 
+    /// <summary>Counts an edit recorded: one more in <see cref="ChangeVersion"/>, and a state no edit gave before.</summary>
+    private void Changed()
+    {
+        ChangeVersion++;
+        ChangeState = ++_states;
+    }
+
     /// <summary>Records <paramref name="change"/>, and keeps <see cref="AddObject"/> from giving its number or one below.</summary>
     private void Record(PdfChangeSet changes, PdfChange change)
     {
         changes.Record(change);
-        ChangeVersion++;
+        Changed();
 
         if (_nextNumber != 0 && change.Id.Number >= _nextNumber)
         {
@@ -830,7 +853,7 @@ public sealed partial class PdfDocument : IPdfDocument
     private void SetTrailerInfo(PdfReference? info)
     {
         _changes!.SetInfo(info);
-        ChangeVersion++;
+        Changed();
         _editedTrailer = null;
         _editedTrailerBase = null;
     }

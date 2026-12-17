@@ -979,6 +979,37 @@ public sealed class RepairTests
         page.GetArray(PdfName.MediaBox)![2].AsNumber().Should().Be(300);
     }
 
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void A_document_repaired_lists_its_own_pages_again_whatever_number_of_edits_follows(PdfRepairMode mode)
+    {
+        // The repair attaches the orphan, which its save lists, and takes its remedies back: however many edits of the catalog
+        // follow, bringing the count of edits back where the save listed the pages or not, the document lists the one page its
+        // own tree holds (#1000).
+        var input = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 7 /MediaBox [0 0 200 200] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /Resources << >> >>")
+            .WithObject(4, "<< /Type /Pages /Kids [] /Count 0 /Rotate 90 /MediaBox [0 0 300 300] >>")
+            .WithObject(5, "<< /Type /Page /Parent 4 0 R /Resources << >> >>")
+            .BuildClassic(1, trailerEntries: Id);
+        var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
+
+        for (var edits = 0; edits <= 32; edits++)
+        {
+            using var document = new PdfReader().Open(input);
+            var catalog = ((PdfDictionary)document.GetObject(1)).Clone();
+            _ = repairer.Apply(repairer.Analyze(document, cancellationToken: Token), new MemoryStream(), cancellationToken: Token);
+
+            for (var at = 0; at < edits; at++)
+            {
+                document.SetObject(new PdfObjectId(1), catalog);
+            }
+
+            document.Pages.Should().ContainSingle($"{edits} edits follow the repair").Which.Id.Should().Be(new PdfObjectId(3));
+        }
+    }
+
     [Fact]
     public void An_orphaned_page_beside_a_sound_tree_is_left_alone()
     {

@@ -7,6 +7,25 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-17 — M06's last page debts: caches kept by the change set's state, pages removed together in one pass ([#1000], [#1017])
+
+- **#1000.** `RestoreChanges` puts `ChangeVersion` back to the mark's count, which the caches of the page list, the page
+  labels and the attachments were keyed by: as many edits after the restore met the count again, and a list made for the
+  edits taken back was served. A test holding the sequence (mark, page removed, file attached, lists made, restore, as many
+  edits of the catalog) served two pages for three. `PdfDocument.ChangeState` is given anew by every edit from a count that
+  only rises and put back to the mark's by a restore, so that a list made before a mark still serves the document the
+  restore leaves; the plans keep comparing `ChangeVersion` (ADR 62). A repair's own sequence did not serve a stale list.
+- **#1017.** `RemoveAt` with many pages took each out on its own: a scan of its node's kids to check and to find it, the
+  kids after it moved, an array of kids of its own copied each time, and the page list moved. `PageTreeEditor` now checks
+  each node's kids once (refusing the first page in page order it cannot find, as before), takes the pages out of each node
+  in one pass, and lowers each count once, the losses climbed from the deepest node; `PageList.RemoveSlots` compacts once.
+  Every other page of 64,000 that one node lists: 20.7 s before with an array of its own, 0.18 s after.
+- **Review** (ADR 54): REVIEW_RESULTS
+- **Mutation** (ADR 53): MUTATION_RESULTS
+- **Tests.** `PageEditTests` (the restore sequence, a list kept across a mark, the refusal order, a count ending at zero, an
+  FsCheck property over trees of up to six nodes and twenty pages against a model, and a timing test over two sizes in
+  `LongArrays`), `RepairTests` (the public sequence through a repair).
+
 ## 2026-12-17 — M06's page cleaner debts: shared arrays once, the parent tree walked, every shared object read once ([#1007], [#1008], [#1009])
 
 - **#1007.** A structure element written directly in a `/K` array that its own `/K` names again looped for ever. The

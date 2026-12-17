@@ -19,7 +19,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   walked once by the object its chain of references ends at, fields judged in post-order, beads once across articles,
   the structure also walked from the parent and ID trees and up `/P`, and every destination, action, key, annotation,
   article and name owners share read once; the 1040 form keeps 53 widgets after page 0 goes. Their review filed [#1017]
-  under M06 and [#1022], [#1023] under M23. The maintainer's decisions of 2026-12-12, recorded in ADR 63 (accepted the same day): the assembly is a service,
+  under M06 and [#1022], [#1023] under M23. [#1000] and [#1017] are paid together (2026-12-17): the page list, the labels
+  and the attachments are kept by a state of the change set that a restored mark never meets again for other edits, and
+  pages removed together leave their nodes and the page list in one pass. The maintainer's decisions of 2026-12-12, recorded in ADR 63 (accepted the same day): the assembly is a service,
   `IPdfAssembler` and `PdfAssembler`, as repair is; page edits go through `PdfDocument.Pages` and wait for the save;
   slices 1 to 3 run in order, then 4 to 10 in parallel threads, the tool (slice 12) from the start. Accepting ADR 63,
   the maintainer made every service an interface and an implementation, never a static class; the services already

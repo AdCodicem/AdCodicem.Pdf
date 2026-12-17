@@ -204,6 +204,29 @@ internal sealed class PageList
     /// <summary>Takes slot <paramref name="index"/> out, as a page edit removes its page.</summary>
     public void RemoveSlot(int index) => _slots.RemoveAt(index);
 
+    /// <summary>
+    /// Takes out the slots <paramref name="indexes"/> names — at least one, in increasing order, distinct, each in the list —
+    /// in one pass, as a page edit removes their pages: each slot after the first moved once, however many go (#1017).
+    /// </summary>
+    public void RemoveSlots(int[] indexes)
+    {
+        var kept = indexes[0];
+
+        for (int at = kept, next = 0; at < _slots.Count; at++)
+        {
+            if (next < indexes.Length && indexes[next] == at)
+            {
+                next++;
+            }
+            else
+            {
+                _slots[kept++] = _slots[at];
+            }
+        }
+
+        _slots.RemoveRange(kept, _slots.Count - kept);
+    }
+
     /// <summary>Puts <paramref name="slot"/> at <paramref name="index"/>, as a page edit inserts its page.</summary>
     public void InsertSlot(int index, Slot slot) => _slots.Insert(index, slot);
 

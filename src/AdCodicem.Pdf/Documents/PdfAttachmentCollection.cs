@@ -51,7 +51,7 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
     private List<PdfAttachment>? _listed;
     private Dictionary<PdfAttachment, Place>? _places;
     private HashSet<PdfObjectId>? _annotated;
-    private int _version = -1;
+    private long _state = -1;
 
     internal PdfAttachmentCollection(PdfDocument document) => _document = document;
 
@@ -265,7 +265,7 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
     {
         _document.ThrowIfDisposed();
 
-        if (_listed is not null && _version == _document.ChangeVersion)
+        if (_listed is not null && _state == _document.ChangeState)
         {
             return _listed;
         }
@@ -280,7 +280,7 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
         _listed = listing.Attachments;
         _places = listing.Places;
         _annotated = listing.Annotations;
-        _version = _document.ChangeVersion;
+        _state = _document.ChangeState;
         return _listed;
     }
 

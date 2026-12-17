@@ -12,7 +12,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
 {
     private readonly PdfDocument _document;
     private PageList? _list;
-    private int _version;
+    private long _state;
 
     /// <summary>
     /// What <see cref="PdfFileReader.WalkCutsAtBegin"/> was when the walks' guard cut a read of the walk that listed
@@ -20,7 +20,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
     /// </summary>
     private int _cutIn = -1;
     private PdfPageLabels? _labels;
-    private int _labelsVersion;
+    private long _labelsState;
 
     internal PdfPageCollection(PdfDocument document) => _document = document;
 
@@ -49,14 +49,14 @@ public sealed class PdfPageCollection : IPdfPageCollection
         {
             var list = List();
 
-            if (_labels is { } labels && _labelsVersion == _document.ChangeVersion)
+            if (_labels is { } labels && _labelsState == _document.ChangeState)
             {
                 return labels;
             }
 
-            // The version is kept once the labels are read: a read that throws leaves none to serve again.
+            // The state is kept once the labels are read: a read that throws leaves none to serve again.
             var read = PageLabelReader.Read(_document, list.Count);
-            _labelsVersion = _document.ChangeVersion;
+            _labelsState = _document.ChangeState;
             return _labels = read;
         }
     }
@@ -67,11 +67,11 @@ public sealed class PdfPageCollection : IPdfPageCollection
     public IEnumerator<PdfPage> GetEnumerator()
     {
         var list = List();
-        var version = _document.ChangeVersion;
+        var state = _document.ChangeState;
 
         for (var index = 0; ; index++)
         {
-            if (_document.ChangeVersion != version)
+            if (_document.ChangeState != state)
             {
                 throw new InvalidOperationException("The document changed while its pages were enumerated: enumerate them again.");
             }
@@ -169,27 +169,25 @@ public sealed class PdfPageCollection : IPdfPageCollection
 
         var removed = new Dictionary<int, int>(order.Length, SeededComparer.Instance);
         var pages = new PdfObjectId[order.Length];
+        var slots = new PageList.Slot[order.Length];
         var editor = new PageTreeEditor(_document, list);
         var labels = LabelsToCarry(list.Count);
         var before = list.Count;
 
-        // Every page found in its node before the first change, so that a refusal leaves the document as it was.
-        foreach (var index in order)
+        for (var at = 0; at < order.Length; at++)
         {
-            editor.Check(list[index]);
+            slots[at] = list[order[at]];
+            removed[slots[at].Id.Number] = order[at];
+            pages[at] = slots[at].Id;
         }
 
+        // Every page found in its node before the first change, so that a refusal leaves the document as it was.
+        editor.Check(slots);
         var labelWrite = LabelWrite(labels is null ? null : LabelsWithout(labels, order, before));
 
-        for (var at = order.Length - 1; at >= 0; at--)
-        {
-            var slot = list[order[at]];
-            removed[slot.Id.Number] = order[at];
-            pages[at] = slot.Id;
-            editor.TakeOut(slot);
-            list.RemoveSlot(order[at]);
-        }
-
+        // Each node's kids and the list taken out of in one pass, however many pages go (#1017).
+        editor.TakeOut(slots);
+        list.RemoveSlots(order);
         Settle();
 
         try
@@ -417,7 +415,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
     }
 
     /// <summary>Keeps the list as the edit left it: the change it recorded is the list's own.</summary>
-    private void Settle() => _version = _document.ChangeVersion;
+    private void Settle() => _state = _document.ChangeState;
 
     /// <summary>Settles the list after an edit that moved, removed or added a page: a full rewrite writes a fresh tree.</summary>
     private void Moved()
@@ -444,7 +442,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
     {
         var reader = _document.Reader;
 
-        if (_list is { } list && _version == _document.ChangeVersion && (_cutIn < 0 || reader.WalkCutsAtBegin == _cutIn))
+        if (_list is { } list && _state == _document.ChangeState && (_cutIn < 0 || reader.WalkCutsAtBegin == _cutIn))
         {
             return list;
         }
@@ -454,7 +452,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
         var walk = PageTreeWalk.Run(_document, list);
 
         // Kept once walked: a walk that throws leaves no list to serve again.
-        _version = _document.ChangeVersion;
+        _state = _document.ChangeState;
         _cutIn = reader.WalkCuts != cuts ? reader.WalkCutsAtBegin : -1;
 
         if (walk.Partial)

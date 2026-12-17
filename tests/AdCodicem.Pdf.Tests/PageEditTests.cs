@@ -1,7 +1,10 @@
+using System.Globalization;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Objects;
 using AdCodicem.Pdf.Validation;
+using FsCheck;
+using FsCheck.Fluent;
 
 namespace AdCodicem.Pdf.Tests;
 
@@ -84,6 +87,217 @@ public class PageEditTests
         FluentActions.Invoking(() => document.Pages.RemoveAt((PdfPageIndex)0, (PdfPageIndex)1)).Should().Throw<InvalidOperationException>().WithMessage("*PdfRepairer*");
         FluentActions.Invoking(() => document.Pages.Move((PdfPageIndex)0, (PdfPageIndex)1)).Should().Throw<InvalidOperationException>();
         document.ChangeVersion.Should().Be(0);
+    }
+
+    [Fact]
+    public void Lists_made_for_edits_a_restored_mark_took_back_are_not_served_when_as_many_other_edits_follow()
+    {
+        // A mark taken, as a repair takes one: a page removed, a file attached, the pages, their labels and the attachments
+        // listed. The mark restored, as many edits of the catalog bring the count of edits back where the lists were made,
+        // for a document that holds its three pages again and no attachment (#1000).
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /PageLabels << /Nums [0 << /S /r >>] >> >>",
+            "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Page /Parent 2 0 R >>");
+        var catalog = ((PdfDictionary)document.GetObject(1)).Clone();
+        var mark = document.MarkChanges();
+
+        document.Pages.RemoveAt((PdfPageIndex)0);
+        _ = document.Attachments.Add(new PdfAttachmentSpec("a.txt", () => new MemoryStream([1])));
+        document.Pages.Should().HaveCount(2);
+        PageLabelTests.Labels(document.Pages.Labels, 2).Should().Equal("ii", "iii");
+        document.Attachments.Should().ContainSingle();
+        var edits = document.ChangeVersion;
+        document.RestoreChanges(mark);
+
+        for (var at = 0; at < edits; at++)
+        {
+            document.SetObject(new PdfObjectId(1), catalog);
+        }
+
+        document.ChangeVersion.Should().Be(edits);
+        document.Pages.Should().HaveCount(3);
+        PageLabelTests.Labels(document.Pages.Labels, 3).Should().Equal("i", "ii", "iii");
+        document.Attachments.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Lists_made_before_a_mark_serve_the_document_its_restore_leaves()
+    {
+        // The pages listed, a mark taken, a page removed, the mark restored: the document holds the edits it held when the list
+        // was made, which serves it again rather than walking the tree once more.
+        var (source, rows, document) = Counted(new Dictionary<int, string>
+        {
+            [1] = Catalog,
+            [2] = "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+            [3] = "<< /Type /Page /Parent 2 0 R >>",
+            [4] = "<< /Type /Page /Parent 2 0 R >>",
+        });
+
+        using (document)
+        {
+            document.Pages.Should().HaveCount(2);
+            var walked = source.Reads.GetValueOrDefault(rows[2] - 1);
+            var mark = document.MarkChanges();
+            document.Pages.RemoveAt((PdfPageIndex)0);
+            document.RestoreChanges(mark);
+
+            document.Pages.Should().HaveCount(2);
+            Ids(document).Should().Equal(3, 4);
+            source.Reads.GetValueOrDefault(rows[2] - 1).Should().Be(walked + 1, "the removal read the root once, and nothing walked it again");
+        }
+    }
+
+    [Fact]
+    public void The_first_page_a_removal_cannot_find_in_its_node_is_the_one_refused()
+    {
+        // Node 3 lists page 5, node 4 and object 6, which holds a reference to page 7; node 4 lists object 8, which holds one to
+        // page 9, and page 10. In page order, 5, 9, 10, 7: page 9 is the first its node cannot find, though node 3 came first.
+        using var document = Open(
+            Catalog,
+            "<< /Type /Pages /Kids [3 0 R] /Count 4 >>",
+            "<< /Type /Pages /Parent 2 0 R /Kids [5 0 R 4 0 R 6 0 R] /Count 4 >>",
+            "<< /Type /Pages /Parent 3 0 R /Kids [8 0 R 10 0 R] /Count 2 >>",
+            "<< /Type /Page /Parent 3 0 R >>",
+            "7 0 R",
+            "<< /Type /Page /Parent 3 0 R >>",
+            "9 0 R",
+            "<< /Type /Page /Parent 4 0 R >>",
+            "<< /Type /Page /Parent 4 0 R >>");
+
+        FluentActions.Invoking(() => document.Pages.RemoveAt((PdfPageIndex)0, (PdfPageIndex)1, (PdfPageIndex)3))
+            .Should().Throw<InvalidOperationException>().WithMessage("*lists object 9 *");
+        FluentActions.Invoking(() => document.Pages.RemoveAt((PdfPageIndex)3, (PdfPageIndex)2, (PdfPageIndex)0))
+            .Should().Throw<InvalidOperationException>().WithMessage("*lists object 7 *");
+        document.ChangeVersion.Should().Be(0);
+    }
+
+    [Fact]
+    public void A_count_below_the_pages_removed_under_it_ends_at_zero()
+    {
+        // The root counts one page where it lists three: two removed leave a count of 0, not -1.
+        using var document = Open(
+            Catalog,
+            "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Page /Parent 2 0 R >>");
+
+        document.Pages.RemoveAt((PdfPageIndex)0, (PdfPageIndex)2);
+
+        Root(document).GetInteger(PdfName.Count).Should().Be(0);
+        Ids(document).Should().Equal(4);
+    }
+
+    [Fact]
+    public void Pages_removed_together_leave_each_node_its_other_kids_and_every_count_lowered_by_the_pages_gone_below_it()
+    {
+        // Trees of up to six nodes and twenty pages, each node's kids in its /Kids or in an array of their own, and any pages
+        // removed in one call: each node keeps its other kids in order, and its count drops by the pages that went below it.
+        var scenario =
+            from nodes in Gen.Choose(1, 6)
+            from parents in Gen.ArrayOf(Gen.Choose(0, 1000), nodes)
+            from pages in Gen.Choose(1, 20)
+            from homes in Gen.ArrayOf(Gen.Choose(0, 1000), pages)
+            from order in Gen.Shuffle(Enumerable.Range(0, nodes - 1 + pages).ToArray())
+            from own in Gen.ArrayOf(Gen.Elements(false, true), nodes)
+            from removed in Gen.SubListOf(Enumerable.Range(0, pages).ToArray())
+            select (nodes, parents, pages, homes, order, own, removed);
+
+        Check.One(Settings, Prop.ForAll(scenario.ToArbitrary(), test =>
+        {
+            // Node j is object 2 + j, below node parents[j] % j; page i is object 2 + nodes + i, below node homes[i] % nodes; node
+            // j's own array of kids, when it has one, is object 2 + nodes + pages + j. Each node lists its kids in shuffled order.
+            var (nodes, pages) = (test.nodes, test.pages);
+            int Parent(int node) => node == 0 ? -1 : test.parents[node] % node;
+            var kids = Enumerable.Range(0, nodes).Select(_ => new List<int>()).ToArray();
+            var counts = new int[nodes];
+
+            foreach (var item in test.order)
+            {
+                if (item < nodes - 1)
+                {
+                    kids[Parent(item + 1)].Add(2 + item + 1);
+                }
+                else
+                {
+                    var page = item - (nodes - 1);
+                    kids[test.homes[page] % nodes].Add(2 + nodes + page);
+
+                    for (var node = test.homes[page] % nodes; node >= 0; node = Parent(node))
+                    {
+                        counts[node]++;
+                    }
+                }
+            }
+
+            var bodies = new List<string> { Catalog };
+
+            for (var node = 0; node < nodes; node++)
+            {
+                var list = string.Join(' ', kids[node].Select(number => $"{number} 0 R"));
+                bodies.Add(string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"<< /Type /Pages {(node == 0 ? string.Empty : $"/Parent {2 + Parent(node)} 0 R ")}/Kids {(test.own[node] ? $"{2 + nodes + pages + node} 0 R" : $"[{list}]")} /Count {counts[node]} >>"));
+            }
+
+            for (var page = 0; page < pages; page++)
+            {
+                bodies.Add($"<< /Type /Page /Parent {2 + (test.homes[page] % nodes)} 0 R >>");
+            }
+
+            for (var node = 0; node < nodes; node++)
+            {
+                bodies.Add($"[{string.Join(' ', kids[node].Select(number => $"{number} 0 R"))}]");
+            }
+
+            // The pages in the tree's order, and the objects of those removed.
+            var inOrder = new List<int>();
+            Walk(0);
+            var gone = test.removed.Select(index => inOrder[index]).ToHashSet();
+
+            using var document = Open([.. bodies]);
+            document.Pages.RemoveAt([.. test.removed.Select(index => (PdfPageIndex)index)]);
+
+            if (!Ids(document).SequenceEqual(inOrder.Where(number => !gone.Contains(number))))
+            {
+                return false;
+            }
+
+            for (var node = 0; node < nodes; node++)
+            {
+                var dictionary = (PdfDictionary)document.GetObject(2 + node);
+                var left = dictionary.GetRaw(PdfName.Kids)!.Resolve().AsArray()!.Select(kid => ((PdfReference)kid).Id.Number);
+
+                if (!left.SequenceEqual(kids[node].Where(number => !gone.Contains(number))) ||
+                    dictionary.GetInteger(PdfName.Count) != counts[node] - Below(node))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+
+            void Walk(int node)
+            {
+                foreach (var number in kids[node])
+                {
+                    if (number < 2 + nodes)
+                    {
+                        Walk(number - 2);
+                    }
+                    else
+                    {
+                        inOrder.Add(number);
+                    }
+                }
+            }
+
+            int Below(int node) =>
+                kids[node].Sum(number => number < 2 + nodes ? Below(number - 2) : gone.Contains(number) ? 1 : 0);
+        }));
     }
 
     [Theory]
@@ -2457,6 +2671,61 @@ public class PageEditTests
             longName.Should().BeLessThan((3 * shortName) + TimeSpan.FromMilliseconds(250));
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Pages_one_node_lists_cost_what_the_node_holds_to_remove(bool ownArray)
+        {
+            // One node lists every page, in its /Kids or in an array of kids of its own, and every other page goes: taken out one
+            // by one, each found by a scan of the kids and the kids after it moved, eight times the pages would cost sixty-four
+            // times.
+            var small = Flat(8_000, ownArray);
+            var large = Flat(64_000, ownArray);
+
+            large.Should().BeLessThan((8 * small) + TimeSpan.FromMilliseconds(250));
+        }
+
+        private static TimeSpan Flat(int pages, bool ownArray)
+        {
+            var kids = References(10, pages);
+            var bodies = new Dictionary<int, string>
+            {
+                [1] = "<< /Type /Catalog /Pages 2 0 R >>",
+                [2] = ownArray ? $"<< /Type /Pages /Kids 3 0 R /Count {pages} >>" : $"<< /Type /Pages /Kids [{kids}] /Count {pages} >>",
+                [3] = $"[{kids}]",
+            };
+
+            for (var at = 0; at < pages; at++)
+            {
+                bodies[10 + at] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>";
+            }
+
+            var file = new HandWrittenFile();
+            var rows = new Dictionary<int, long>();
+
+            foreach (var (number, body) in bodies)
+            {
+                rows[number] = file.Object(number, body);
+            }
+
+            file.Table(bodies.Keys.Max() + 1, rows, "/Root 1 0 R");
+            using var document = new PdfReader().Open(new MemoryStream(file.Bytes));
+            _ = document.Pages.Count;
+            var indexes = new PdfPageIndex[pages / 2];
+
+            for (var at = 0; at < indexes.Length; at++)
+            {
+                indexes[at] = (PdfPageIndex)(2 * at);
+            }
+
+            var started = ThreadCpuTime.Used;
+            document.Pages.RemoveAt(indexes);
+            var used = ThreadCpuTime.Used - started;
+
+            document.Pages.Count.Should().Be(pages - indexes.Length);
+            return used;
+        }
+
         private static TimeSpan Shared(int length)
         {
             const int Links = 8_000;
@@ -2605,6 +2874,9 @@ public class PageEditTests
     private static int[] Rotations(PdfDocument document) => [.. document.Pages.Select(page => page.Rotate.Value)];
 
     private static PdfDictionary Root(PdfDocument document) => document.Catalog!.GetDictionary(PdfName.Pages)!;
+
+    private static Config Settings =>
+        Config.QuickThrowOnFailure.WithMaxTest(100).WithReplay(0x5EED_1017UL, 0x9E37_79B9_7F4A_7C15UL).WithQuietOnSuccess(true);
 
     private static int[] Ids(PdfDocument document) => [.. document.Pages.Select(page => page.Id!.Value.Number)];
 
