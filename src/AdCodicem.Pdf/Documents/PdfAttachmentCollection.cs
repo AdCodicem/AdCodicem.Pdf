@@ -652,11 +652,11 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
 
     /// <summary>Tells whether the change the document records for object <paramref name="id"/> is the one the collection made last.</summary>
     private bool Edited(PdfObjectId id) =>
-        _document.Changes is { } changes && changes.TryGet(id.Number, out var change) && change.Kind == PdfChangeKind.Changed && change.Id == id
+        _document.Changes is { } changes && changes.TryGet(id.Number, out var change) && change.Id == id
         && _edited.TryGetValue(id, out var value) && ReferenceEquals(change.Value, value);
 
     /// <summary>
-    /// Gives what the document holds after the edit, which stays whatever object of the file it released: each file
+    /// Gives what the document holds after the edit, which stays whatever object it released: each file
     /// specification it lists — a reference to one of its own, one written directly —, each annotation of its own its pages
     /// list, and each array of its own the listing walked — an <c>/AF</c>, an <c>/Annots</c> —, each once.
     /// </summary>

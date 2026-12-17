@@ -12,19 +12,19 @@ namespace AdCodicem.Pdf.Documents;
 /// <para>
 /// The editor — the code that calls this, the attachment collection — names the objects it added for its edits: only those
 /// are taken, never an object the library's user added. An object added is numbered above every number the file names
-/// (<see cref="PdfDocument.AddObject"/>): only a value the change set holds, or the trailer's <c>/Info</c> it records, can
-/// refer to it. The walk starts from the values the edit let go — an entry taken out of a name tree, an array or a
-/// dictionary, the root of a tree written anew — and takes each of the editor's objects they reach, then each one those
-/// reach. It then walks every other value the change set holds for references to them, and keeps what one reaches, with
-/// what that reaches in turn. The rest is removed (<see cref="PdfDocument.RemoveObject"/>): an update lists its number free
+/// (<see cref="PdfDocument.AddObject"/>): only a value the change set holds can refer to it — an information dictionary
+/// set anew among them, which is an object added (<see cref="PdfDocument.SetInfo"/>). The walk starts from the values the
+/// edit let go — an entry taken out of a name tree, an array or a dictionary, the root of a tree written anew — and takes
+/// each of the editor's objects they reach, then each one those reach. It then walks every other value the change set
+/// holds for references to them, and keeps what one reaches, with what that reaches in turn. The rest is removed (<see cref="PdfDocument.RemoveObject"/>): an update lists its number free
 /// and writes none of its bytes, and no later save reads the content it held.
 /// </para>
 /// <para>
-/// An object of the file the edit took out — an annotation off its page — keeps its number. Where the editor changed it, or
-/// the array of associated files it holds, and nothing changed it since, the editor names it released: what its value
-/// reaches is let go too, and it keeps nothing unless another value reaches it. Where none does, it keeps its change, every
-/// other edit made to it included, but the objects withdrawn are taken out of it — by the editor, which knows what each
-/// took the place of. An object of the file the change set does not hold, which nothing here reads, may still refer to it
+/// An object the edit took out keeps its number, unless the editor added it: an annotation off its page, the file's or one
+/// the user added. Where the editor changed it, or the array of associated files it holds, and nothing changed it since,
+/// the editor names it released: what its value reaches is let go too, and it keeps nothing unless another value reaches
+/// it. Where none does, it keeps its change, every other edit made to it included, but the objects withdrawn are taken out
+/// of it — by the editor, which knows what each took the place of. An object of the file the change set does not hold, which nothing here reads, may still refer to it
 /// — a structure element's object reference, a pop-up's parent —, and finds it so: what is kept whatever else is what the
 /// editor says the document still holds.
 /// </para>
@@ -32,8 +32,9 @@ namespace AdCodicem.Pdf.Documents;
 /// Nothing is read from the file: every value walked is held in memory, the user's or the library's. Each value's direct
 /// containers are walked once, with an explicit stack (<see cref="ContainerWalk"/>), so that a value a user made hold
 /// itself ends; references are followed only to the objects the change set records as added, and to those released, each
-/// taken once. The walk of the other values runs only when the edit let go an object added, or released one, and costs the
-/// size of the change set, and, for one released, of what the editor says the document holds, each part of it given once.
+/// taken once. The walk of the other values runs only when what the edit let go, or released, reaches an object added, and
+/// costs the size of the change set, and, for one released, of what the editor says the document holds, each part of it
+/// given once.
 /// </para>
 /// </remarks>
 internal static class OrphanedAdditions
@@ -47,7 +48,7 @@ internal static class OrphanedAdditions
     /// <param name="document">The document edited.</param>
     /// <param name="letGo">The values the edit took out of the document: references, or containers holding them.</param>
     /// <param name="released">
-    /// The objects of the file the edit took out whose values the editor changed: what they reach is let go, and they keep
+    /// The objects the edit took out whose values the editor changed last: what they reach is let go, and they keep
     /// nothing unless another value reaches them. Emptied.
     /// </param>
     /// <param name="made">The objects the editor added for the edits withdrawn: no other object added is taken.</param>
@@ -98,7 +99,8 @@ internal static class OrphanedAdditions
             Take(changes, found, made, orphans, pending);
         }
 
-        if (orphans.Count == 0 && freed.Count == 0)
+        // Nothing to withdraw: a released object keeps its change whole.
+        if (orphans.Count == 0)
         {
             return;
         }
@@ -112,11 +114,6 @@ internal static class OrphanedAdditions
             {
                 References(walk, change.Value, found);
             }
-        }
-
-        if (changes.Info is { } info)
-        {
-            found.Add(info.Id);
         }
 
         if (freed.Count > 0)
@@ -219,7 +216,7 @@ internal static class OrphanedAdditions
     {
         foreach (var id in found)
         {
-            if (changes.TryGet(id.Number, out var change) && change.Kind == PdfChangeKind.Added && change.Id == id && made.Contains(id) && orphans.Add(id))
+            if (changes.TryGet(id.Number, out var change) && change.Kind == PdfChangeKind.Added && made.Contains(id) && orphans.Add(id))
             {
                 pending.Push(id);
             }

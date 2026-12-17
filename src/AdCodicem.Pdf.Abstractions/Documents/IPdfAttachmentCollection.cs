@@ -178,9 +178,9 @@ public interface IPdfAttachmentCollection : IReadOnlyCollection<PdfAttachment>
     /// added or changed still refers to them, or the document still lists the file: an incremental update, which writes every
     /// object the session added, then writes none of the file's bytes, as a full rewrite does, and no later save reads its
     /// content. <see cref="Replace"/> takes the file it replaces out alike. An object the caller added is never taken out. An
-    /// annotation of the file whose change is still the one an edit of this collection made — its file replaced, a file
-    /// associated with it —, and the array of associated files it names, stay the file's objects, and keep that change and
-    /// every edit made in it, the caller's among them: only the files taken out leave them, unless the document still lists
+    /// annotation the session did not make, the file's or one the caller added, whose change is still the one an edit of this
+    /// collection made — its file replaced, a file associated with it —, and the array of associated files it names, keep
+    /// their number, that change and every edit made in it, the caller's among them: only the files taken out leave them, unless the document still lists
     /// the annotation or another holder of the array — the files leave the arrays, and a file a <see cref="Replace"/> gave a
     /// <c>FileAttachment</c> annotation gives its place back to the one it replaced, with the text the replacement wrote. An
     /// object of the file that still refers to the annotation — a structure element's object reference, a pop-up's parent —
