@@ -14,7 +14,12 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   [#65] and [#66]. [#869] is paid (2026-12-16, Clément's choice): a save of a document whose catalog's `/Pages` names no
   page tree reports `write.pages-lost` and points to a repair, and the referees expect the loss on the corpus's one such
   file. The page debts [#935], [#936], [#937] and [#984] are paid together (2026-12-16); their review found [#1000] (a
-  cache keyed by the change count, met again after a restored mark). The maintainer's decisions of 2026-12-12, recorded in ADR 63 (accepted the same day): the assembly is a service,
+  cache keyed by the change count, met again after a restored mark). The page cleaner's debts [#1007], [#1008] and [#1009],
+  which the stopped review found, are paid together (2026-12-17): a shared `/K`, `/Kids`, `/Names` or parent-tree value
+  walked once by the object its chain of references ends at, fields judged in post-order, beads once across articles,
+  the structure also walked from the parent and ID trees and up `/P`, and every destination, action, key, annotation,
+  article and name owners share read once; the 1040 form keeps 53 widgets after page 0 goes. Their review filed [#1017]
+  under M06 and [#1022], [#1023] under M23. The maintainer's decisions of 2026-12-12, recorded in ADR 63 (accepted the same day): the assembly is a service,
   `IPdfAssembler` and `PdfAssembler`, as repair is; page edits go through `PdfDocument.Pages` and wait for the save;
   slices 1 to 3 run in order, then 4 to 10 in parallel threads, the tool (slice 12) from the start. Accepting ADR 63,
   the maintainer made every service an interface and an implementation, never a static class; the services already
@@ -2479,3 +2484,9 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#993]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/993
 [#1014]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1014
 [#1000]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1000
+[#1007]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1007
+[#1008]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1008
+[#1009]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1009
+[#1017]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1017
+[#1022]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1022
+[#1023]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1023

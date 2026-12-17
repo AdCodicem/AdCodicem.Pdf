@@ -7,6 +7,35 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-17 — M06's page cleaner debts: shared arrays once, the parent tree walked, every shared object read once ([#1007], [#1008], [#1009])
+
+- **#1007.** A structure element written directly in a `/K` array that its own `/K` names again looped for ever. The
+  walk knows elements and arrays by the object their chain of references ends at (`ChainEnds`), and walks each once.
+- **#1008.** A `/K` many elements share, a `/Kids` many fields share, a name tree's shared `/Kids` or `/Names`, a value
+  of the parent tree and a bead ring many articles reach were walked once per owner. Each array is now entered once by
+  its chain end and edited there; fields are judged in post-order, a shared array by the field that walked it, even when
+  that field went; beads are walked once across articles. A batch removal takes its entries out in one pass.
+- **#1009.** The in-place removal never read `/ParentTree`: LiveCycle's widget `Form` elements kept OBJRs to the removed
+  page's widgets. The structure is walked from its root, then from the elements the parent tree and the ID tree name that
+  the root misses, and up through `/P`; the 1040 form, page 0 removed and rewritten, holds 53 widgets.
+- **Shared objects read once.** Destinations and go-to actions are held by chain end, a name they hold given an id; name
+  tree keys, number tree nodes and keys, annotations of a page removed, articles and the `/Type`, `/Subtype` or `/S` an
+  owner holds as a reference are read once, so owners sharing one cost what the file holds whatever its length.
+- **Review** (ADR 54, seven rounds; semantics and real files, bounds, tests). Round 1: two predating blockers (quadratic
+  removals, re-reads past the cache), three minors. Rounds 2 to 6: bounds blockers each round on hostile chain heads and
+  long shared names (memos keyed by the reference instead of the chain end, names hashed per owner), semantics minors on
+  walkers that went and arrays listed as items, nits. Round 7: none. Accepted: a reference into a chain another already
+  followed to its cut is not reported cut again.
+- **Mutation** (ADR 53): 57 mutants over the defenses changed (`ChainEnds`' left out, `main`'s being kept). 14
+  survivors killed by 10 tests; 6 equivalent, each reason checked by a second agent, which sent a seventh back (content
+  re-resolved past its chain end reports a cut twice), now killed.
+- **Merged `main`**: its `ChainEnds` (#1018) kept; it remembers each link as this branch did.
+- **Tests.** `PageEditTests` (read budgets at a cache of 64, allocation and timing over sizes), `NumberTreeTests`,
+  `NameTreeTests`, `ChainEndsTests`, `CorpusPageTests` (the 1040 form).
+- **Left.** [#1017] (removing many pages from one node costs pages times kids, M06); [#1022] (a reference under another
+  generation reads its object again past the cache) and [#1023] (the cleanup's object-stream reads are outside the
+  decode-pass guard), both M23.
+
 ## 2026-12-16 — M06 debts #1010, #1011 and #1012: absurd counts in the catalog merges ([#1010], [#1011], [#1012])
 
 - **Found** (in M06's review, stopped before its triage). A portfolio's members were counted by a walk of its own that
@@ -30,8 +59,6 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Tests.** `HostileCatalogCountsTests`: allocation budgets for the two portfolio shapes, the category array, one
   profile 300 intents name in two parts, and 40 distinct 8 MB profiles; the budget's accounting; a timing ratio for the
   intent array in the `timing` collection.
-
-## 2026-12-16 — M06's page debts ([#935], [#936], [#937], [#984])
 
 ## 2026-12-16 — M06 debts of slices 6, 9 and 10: signed widgets, deep resources, keys into the parent tree ([#928], [#930], [#939], [#951])
 
@@ -5908,3 +5935,9 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1014]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1014
 [#895]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/895
 [#1000]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1000
+[#1007]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1007
+[#1008]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1008
+[#1009]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1009
+[#1017]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1017
+[#1022]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1022
+[#1023]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1023
