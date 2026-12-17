@@ -231,6 +231,178 @@ public partial class StructureMergeTests
         write.Should().NotThrow("each object the parent tree names is listed once, and read once");
     }
 
+    [Theory]
+    [InlineData(PdfStructurePolicy.Nest, true)]
+    [InlineData(PdfStructurePolicy.Drop, false)]
+    public void A_key_into_the_parent_tree_an_annotation_written_direct_holds_is_given_anew_or_left_out(PdfStructurePolicy policy, bool kept)
+    {
+        using var first = Tagged(null);
+        using var second = Open(
+            Catalog,
+            OnePage,
+            "<< /Type /Page /Parent 2 0 R /StructParents 0 /Annots [<< /Type /Annot /Subtype /Link /Rect [0 0 5 5] /StructParent 1 >>] >>",
+            "",
+            "<< /Type /StructTreeRoot /K [6 0 R 7 0 R] /ParentTree << /Nums [0 [6 0 R] 1 7 0 R] >> /ParentTreeNextKey 2 >>",
+            Paragraph0,
+            "<< /Type /StructElem /S /Link /P 5 0 R /Pg 3 0 R >>");
+
+        var (_, merged) = Merge(policy, new(first, [0, 1]), new(second, [0]));
+
+        using (merged)
+        {
+            var link = (PdfDictionary)merged.Pages[(PdfPageIndex)2].Dictionary.GetArray(PdfName.Annots)![0];
+            link.ContainsKey(StructParent).Should().Be(kept);
+
+            if (kept)
+            {
+                Resolve(ParentTreeEntries(merged)[link.GetInteger(StructParent)!.Value]).GetName(S)!.Value.Should().Be("Link", "the key is the output's, not the part's");
+            }
+        }
+    }
+
+    [Fact]
+    public void An_entry_of_the_parent_tree_that_names_its_array_through_a_chain_of_references_keeps_its_elements()
+    {
+        using var document = Open(
+            Catalog,
+            OnePage,
+            KeyedPage,
+            "",
+            "<< /Type /StructTreeRoot /K 6 0 R /ParentTree << /Nums [0 8 0 R] >> >>",
+            Paragraph0,
+            "<< /Type /StructElem /S /Figure /P 5 0 R /Pg 3 0 R /K 1 >>",
+            "9 0 R",
+            "[6 0 R 7 0 R]");
+
+        var output = new MemoryStream();
+        _ = document.Pages.Extract(output, [(PdfPageIndex)0]);
+        using var extracted = new PdfReader().Open(output.ToArray());
+
+        var entry = (PdfArray)ParentTreeEntries(extracted)[0].Resolve()!;
+        ((PdfDictionary)entry.Resolved(0)).GetName(S)!.Value.Should().Be("P");
+        ((PdfDictionary)entry.Resolved(1)).GetName(S)!.Value.Should().Be("Figure", "the array is the object the chain ends at");
+    }
+
+    [Theory]
+    [InlineData("[6 0 R 7 0 R]")]
+    [InlineData("6 0 R")]
+    public void An_item_of_the_parent_tree_that_names_its_element_through_a_chain_of_references_keeps_it(string kids)
+    {
+        using var document = Open(
+            Catalog,
+            OnePage,
+            KeyedPage,
+            "",
+            $"<< /Type /StructTreeRoot /K {kids} /ParentTree << /Nums [0 [6 0 R 8 0 R]] >> >>",
+            Paragraph0,
+            "<< /Type /StructElem /S /Figure /P 5 0 R /Pg 3 0 R /K 1 >>",
+            "7 0 R");
+
+        var output = new MemoryStream();
+        var result = document.Pages.Extract(output, [(PdfPageIndex)0]);
+        using var extracted = new PdfReader().Open(output.ToArray());
+
+        var entry = (PdfArray)ParentTreeEntries(extracted)[0].Resolve()!;
+        ((PdfDictionary)entry.Resolved(1)).GetName(S)!.Value.Should().Be("Figure", "the element is the object the chain ends at");
+        Ref(((PdfDictionary)entry.Resolved(1)).GetRaw(P)).Should().Be(RootId(extracted), "the figure is written once, under the root");
+        result.Report.Count(PdfOperationCode.StructureRepaired).Should().Be(0);
+    }
+
+    [Fact]
+    public void Each_item_of_the_parent_tree_read_through_a_chain_of_references_checks_the_token()
+    {
+        // Items naming the paragraph through a link each, read to the end of its chain: the token checked before each read.
+        static long ChecksOf(int links)
+        {
+            var bodies = new List<string>
+            {
+                Catalog,
+                OnePage,
+                KeyedPage,
+                "",
+                $"<< /Type /StructTreeRoot /K 6 0 R /ParentTree << /Nums [0 [6 0 R{string.Concat(Enumerable.Range(7, links).Select(n => $" {n} 0 R"))}]] >> >>",
+                Paragraph0,
+            };
+            bodies.AddRange(Enumerable.Repeat("6 0 R", links));
+            using var document = new PdfReader().Open(Builder([.. bodies]).BuildClassic(rootNumber: 1));
+            _ = document.Pages.Extract(new MemoryStream(), [(PdfPageIndex)0]);
+            return document.Reader.LastOperationChecks;
+        }
+
+        // Reading each link to the end of its chain checks the token once, beyond the check the copy of the item makes.
+        (ChecksOf(100) - ChecksOf(0)).Should().BeGreaterThanOrEqualTo(200);
+    }
+
+    [Theory]
+    [InlineData("4 0 R")]
+    [InlineData("8 0 R")]
+    public void An_element_whose_parent_is_the_root_through_a_chain_of_references_is_written_under_the_root(string parent)
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 6 0 R /MarkInfo << /Marked true >> >>",
+            OnePage,
+            KeyedPage,
+            "<< /Type /StructTreeRoot /K 5 0 R /ParentTree << /Nums [0 [5 0 R 7 0 R]] >> >>",
+            "<< /Type /StructElem /S /P /P 4 0 R /Pg 3 0 R /K 0 >>",
+            "4 0 R",
+            $"<< /Type /StructElem /S /Figure /P {parent} /Pg 3 0 R /K 1 >>",
+            "6 0 R");
+
+        var output = new MemoryStream();
+        _ = document.Pages.Extract(output, [(PdfPageIndex)0]);
+        using var extracted = new PdfReader().Open(output.ToArray());
+
+        var figure = (PdfDictionary)((PdfArray)ParentTreeEntries(extracted)[0].Resolve()!).Resolved(1);
+        figure.GetName(S)!.Value.Should().Be("Figure");
+        Ref(figure.GetRaw(P)).Should().Be(RootId(extracted), "the root is the object the chain ends at");
+    }
+
+    [Theory]
+    [InlineData("[9 0 R 10 0 R]", 2)]
+    [InlineData("9 0 R", 1)]
+    [InlineData("[9 0 R 6 0 R]", 1)]
+    public void Entries_of_the_parent_tree_that_name_elements_of_an_old_tree_are_left_out_and_reported(string entry, int stale)
+    {
+        using var document = Open(
+            Catalog,
+            OnePage,
+            "<< /Type /Page /Parent 2 0 R /StructParents 1 >>",
+            "",
+            $"<< /Type /StructTreeRoot /K 6 0 R /ParentTree << /Nums [0 [6 0 R] 1 {entry}] >> >>",
+            Paragraph0,
+            "<< /Type /StructElem /S /Sect /P 8 0 R /K [9 0 R 10 0 R] >>",
+            "<< /Type /StructTreeRoot /K 7 0 R >>",
+            "<< /Type /StructElem /S /P /P 7 0 R /Pg 3 0 R /K 1 >>",
+            "<< /Type /StructElem /S /P /P 7 0 R /Pg 3 0 R /K 2 >>");
+
+        var output = new MemoryStream();
+        var result = document.Pages.Extract(output, [(PdfPageIndex)0]);
+
+        result.Report.Entries.Should().ContainSingle().Which.Message.Should().Be(
+            $"The part's structure tree was repaired. Its parent tree named, in {stale} place(s) a page or an object copied keys, an element of a structure tree the catalog no longer names, which an earlier save left behind: each reads null.");
+    }
+
+    [Fact]
+    public void An_entry_naming_an_element_whose_parent_is_an_old_tree_s_element_through_a_chain_is_left_out_and_reported()
+    {
+        using var document = Open(
+            Catalog,
+            OnePage,
+            "<< /Type /Page /Parent 2 0 R /StructParents 1 >>",
+            "",
+            "<< /Type /StructTreeRoot /K 6 0 R /ParentTree << /Nums [0 [6 0 R] 1 [9 0 R]] >> >>",
+            Paragraph0,
+            "<< /Type /StructElem /S /Sect /P 8 0 R /K [9 0 R] >>",
+            "<< /Type /StructTreeRoot /K 7 0 R >>",
+            "<< /Type /StructElem /S /P /P 10 0 R /Pg 3 0 R /K 1 >>",
+            "7 0 R");
+
+        var result = document.Pages.Extract(new MemoryStream(), [(PdfPageIndex)0]);
+
+        result.Report.Entries.Should().ContainSingle().Which.Message.Should().Be(
+            "The part's structure tree was repaired. Its parent tree named, in 1 place(s) a page or an object copied keys, an element of a structure tree the catalog no longer names, which an earlier save left behind: each reads null.");
+    }
+
     [Fact]
     public void A_page_with_no_type_that_names_a_structure_type_is_no_element()
     {
@@ -734,6 +906,49 @@ public partial class StructureMergeTests
             Root(merged).GetRaw(K).Should().NotBeNull($"the elements naming the {what} are written");
             source.WatchedReads.Should().BeLessThan(5, $"the {what} is read once by the walk, not once for each element that names it");
         }
+    }
+
+    [Fact]
+    public void An_element_the_walk_entered_is_not_read_again_where_the_parent_tree_or_an_element_outside_the_tree_names_it()
+    {
+        // Elements 5 and 6 are the tree's, entered by its walk before a hundred others let a cache of 64 go of them. A
+        // thousand elements the parent tree alone names have 5 as their parent, a thousand more the root: told by its number,
+        // neither 5 nor the root is read again where they name it, so 5 is read as often as 6, and the root a few times.
+        const int Fillers = 100;
+        const int Held = 1_000;
+        const int FirstFiller = 7;
+        const int FirstHeld = FirstFiller + Fillers;
+        const int FirstUnderRoot = FirstHeld + Held;
+        var listed = string.Join(' ', Enumerable.Range(FirstFiller, Fillers).Select(n => $"{n} 0 R"));
+        var named = string.Join(' ', Enumerable.Range(FirstFiller, Fillers + (2 * Held)).Select(n => $"{n} 0 R"));
+        var bodies = new List<string>
+        {
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 4 0 R /MarkInfo << /Marked true >> >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R /StructParents 0 >>",
+            $"<< /Type /StructTreeRoot /K [5 0 R 6 0 R {listed}] /ParentTree << /Nums [0 [5 0 R 6 0 R {named}]] >> >>",
+            "<< /Type /StructElem /S /Sect /P 4 0 R /Pg 3 0 R /K 0 >>",
+            "<< /Type /StructElem /S /Sect /P 4 0 R /Pg 3 0 R /K 1 >>",
+        };
+
+        for (var at = 0; at < Fillers + (2 * Held); at++)
+        {
+            var parent = FirstFiller + at < FirstHeld || FirstFiller + at >= FirstUnderRoot ? 4 : 5;
+            bodies.Add($"<< /Type /StructElem /S /P /P {parent} 0 R /Pg 3 0 R /K {2 + at} >>");
+        }
+
+        var bytes = Builder([.. bodies]).BuildClassic(rootNumber: 1);
+        var source = new OffsetCountingSource(bytes);
+        using var document = new PdfReader(PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }).Open(source, ownsSource: false);
+
+        var (_, merged) = Merge(PdfStructurePolicy.Nest, new PageAssemblyWriter.Part(document, [0]));
+        merged.Dispose();
+
+        // A load of an object reads from the byte before the row that places it, as many times as one load does.
+        long ReadsOf(int number) => document.Reader.Index.TryGet(number, out var entry) ? source.Reads.GetValueOrDefault(entry.Offset - 1) : -1;
+        ReadsOf(6).Should().BePositive();
+        ReadsOf(5).Should().Be(ReadsOf(6), "the walk entered both, and the copy writes both");
+        ReadsOf(4).Should().BeLessThan(10, "the root is told by its number wherever an element names it, not read once a few elements");
     }
 
     /// <summary>The checks for cancellation a copy of the first page of what <paramref name="open"/> gives makes.</summary>

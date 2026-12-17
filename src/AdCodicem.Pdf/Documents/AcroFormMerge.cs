@@ -35,10 +35,11 @@ namespace AdCodicem.Pdf.Documents;
 /// <para>
 /// <b>The form.</b> <c>/DR</c> is unioned by its standard categories; any other entry is the first giving part's,
 /// unreported where a later part has one too: no field names it — every form of the corpus writes <c>/Encoding</c>
-/// there, which its fonts name for themselves. A resource of a later part under a name that means another object in the
-/// output is renamed, and the <c>/DA</c> strings of that part's fields rewritten (<see cref="DefaultAppearance"/>); the
-/// part's own <c>/DA</c> and <c>/Q</c>, where they differ from the output's, go down onto its topmost fields that lack
-/// theirs. A <c>/T</c> renamed or a <c>/DA</c> rewritten that fields share is written once, as an object they all name,
+/// there, which its fonts name for themselves. Each category, and each other entry that is a dictionary or an array, is
+/// written as an object of its own, so that a resource nests no deeper than in its part. A resource of a later part under
+/// a name that means another object in the output is renamed, and the <c>/DA</c> strings of that part's fields rewritten
+/// (<see cref="DefaultAppearance"/>); the part's own <c>/DA</c> and <c>/Q</c>, where they differ from the output's, go
+/// down onto its topmost fields that lack theirs. A <c>/T</c> renamed or a <c>/DA</c> rewritten that fields share is written once, as an object they all name,
 /// and so is a part's <c>/DA</c> pushed down past <see cref="CopiedBytes"/>: what the merge writes follows the strings
 /// the file writes, not the fields that name them.
 /// <c>/NeedAppearances</c> is true where a part says so, reported where it changes how another part's fields look;
@@ -414,7 +415,7 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
 
         if (_resources.Count > 0)
         {
-            form.Set(DR, _resources);
+            form.Set(DR, Resources(output));
         }
 
         if (_base.Appearance is { } appearance)
@@ -435,6 +436,33 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
         var id = output.Writer.Reserve();
         output.Writer.WriteObject(id, form, BalancedPageTree.OwnNumbers.Instance, output.ObjectStreams);
         output.Catalog.Set(AcroForm, PdfObjectCopier.Own(id));
+    }
+
+    /// <summary>
+    /// Gives the output's default resources, each category and each other entry that is a dictionary or an array written as
+    /// an object of its own: a resource then nests no deeper than in its part, where it lies inside a category inside
+    /// <c>/DR</c> — two containers at least, as the category's object holds it —, so that what a part nests to the reader's
+    /// depth is written all the same (#930).
+    /// </summary>
+    private PdfDictionary Resources(CatalogOutput output)
+    {
+        var resources = new PdfDictionary(_resources.Count);
+
+        foreach (var (key, value) in _resources)
+        {
+            if (value is PdfDictionary or PdfArray)
+            {
+                var id = output.Writer.Reserve();
+                output.Writer.WriteObject(id, value, BalancedPageTree.OwnNumbers.Instance, output.ObjectStreams);
+                resources.Set(key, PdfObjectCopier.Own(id));
+            }
+            else
+            {
+                resources.Set(key, value);
+            }
+        }
+
+        return resources;
     }
 
     /// <summary>

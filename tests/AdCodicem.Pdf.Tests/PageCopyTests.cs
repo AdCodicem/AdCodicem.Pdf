@@ -150,6 +150,26 @@ public class PageCopyTests
         XObjectId(extracted, 0).Should().NotBe(XObjectId(extracted, 1));
     }
 
+    [Theory]
+    [InlineData("/StructParent 0", false)]
+    [InlineData("/StructParents 0", false)]
+    [InlineData("/Other 0", true)]
+    public void An_object_holding_a_dictionary_written_direct_with_a_key_into_the_parent_tree_is_never_shared(string entry, bool shared)
+    {
+        // Each copy gives the key anew, into its own part's tree: an object shared would hold the first copy's.
+        using var document = Open(
+            Catalog,
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R /Resources << /Properties << /MC0 5 0 R >> >> >>",
+            "<< /Type /Page /Parent 2 0 R /Resources << /Properties << /MC0 6 0 R >> >> >>",
+            $"<< /Held [<< /Type /Annot {entry} >>] >>",
+            $"<< /Held [<< /Type /Annot {entry} >>] >>");
+
+        using var extracted = Extract(document, 0, 1);
+
+        (Resource(extracted, 0, PdfName.Get("Properties"), "MC0") == Resource(extracted, 1, PdfName.Get("Properties"), "MC0")).Should().Be(shared);
+    }
+
     [Fact]
     public void Equal_content_streams_of_two_pages_are_never_shared()
     {

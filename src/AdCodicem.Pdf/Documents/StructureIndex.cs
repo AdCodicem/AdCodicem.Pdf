@@ -63,6 +63,12 @@ internal sealed class StructureIndex
     /// <summary>The parent tree's entries, the first for each key, in the order the tree gives them.</summary>
     private readonly Dictionary<long, Entry> _entries = new(SeededComparer.Instance);
 
+    /// <summary>
+    /// The elements the parent tree names that hang from a structure root the catalog no longer names, and that root: an old
+    /// tree an earlier save left behind, which no part writes.
+    /// </summary>
+    private readonly HashSet<PdfObjectId> _stale = [];
+
     private StructureIndex()
     {
     }
@@ -131,6 +137,12 @@ internal sealed class StructureIndex
     /// <summary>Gives the parent tree's entry for <paramref name="key"/>, the first the tree gives.</summary>
     public bool TryGetEntry(long key, out Entry entry) => _entries.TryGetValue(key, out entry);
 
+    /// <summary>
+    /// Gets a value indicating whether object <paramref name="id"/> is an element of a structure tree the catalog no longer
+    /// names, or its root, that the parent tree names: one no part writes, which an entry it names reads as null.
+    /// </summary>
+    public bool IsStale(PdfObjectId id) => _stale.Contains(id);
+
     private void Add(PdfObjectId page, Item item)
     {
         if (page == default)
@@ -168,9 +180,10 @@ internal sealed class StructureIndex
     public readonly record struct Item(int Node, int At);
 
     /// <summary>
-    /// An entry of the parent tree: its rank in the order the tree gives them; the object its value refers to, default for
-    /// a value written directly; and what the value names — the elements of an array, each by the number its item refers
-    /// to (default for an item that refers to none), or one element by <see cref="Shared"/>.
+    /// An entry of the parent tree: its rank in the order the tree gives them; the object its value refers to, the one a
+    /// chain of references ends at, default for a value written directly; and what the value names — the elements of an
+    /// array, each by the number its item refers to (default for an item that refers to none), or one element by
+    /// <see cref="Shared"/>.
     /// </summary>
     public readonly record struct Entry(int Rank, PdfObjectId Shared, PdfObjectId[]? Items);
 
@@ -237,6 +250,12 @@ internal sealed class StructureIndex
         /// <summary>The page each annotation an object reference names says it is on, read once.</summary>
         private readonly Dictionary<PdfObjectId, Where> _annotations = [];
 
+        /// <summary>
+        /// The object each chain of references an entry of the parent tree or an element's <c>/P</c> starts ends at: a valid
+        /// file writes none, an object's value never being a reference (ISO 32000-1, 7.3.10), and each link is read once.
+        /// </summary>
+        private readonly ChainEnds _ends = new();
+
         public void Run(PdfDictionary root)
         {
             if (rootId != default)
@@ -253,7 +272,7 @@ internal sealed class StructureIndex
             // Then the elements the parent tree names that the tree does not reach, each from its topmost ancestor the tree does
             // not reach either, once the tree has claimed its own.
             var climbed = new HashSet<PdfObjectId>();
-            var stale = new HashSet<PdfObjectId>();
+            var stale = index._stale;
             var chain = new List<PdfObjectId>();
 
             foreach (var candidate in _candidates)
@@ -281,22 +300,26 @@ internal sealed class StructureIndex
 
             if (value is PdfReference reference)
             {
-                // An object entries share, as an array of elements keys share, is read once, whatever the number of keys.
-                if (!_values.TryGetValue(reference.Id, out var items))
+                // An object entries share, as an array of elements keys share, is read once, whatever the number of keys: by
+                // the object a chain of references ends at, which holds what the entry names, read below, so that following
+                // the chain reads nothing more and a later chain that leads to it reads nothing.
+                var id = _ends.Of(reference);
+
+                if (!_values.TryGetValue(id, out var items))
                 {
-                    if (copier.Read(reference.Id) is PdfArray array)
+                    if (copier.Read(id) is PdfArray array)
                     {
                         items = Elements(array);
                     }
                     else
                     {
-                        List(value);
+                        List(id);
                     }
 
-                    _values.Add(reference.Id, items);
+                    _values.Add(id, items);
                 }
 
-                _ = index._entries.TryAdd(key, new Entry(index._entries.Count, reference.Id, items));
+                _ = index._entries.TryAdd(key, new Entry(index._entries.Count, id, items));
                 return;
             }
 
@@ -310,18 +333,35 @@ internal sealed class StructureIndex
 
             for (var i = 0; i < items.Length; i++)
             {
-                var item = array[i];
-                List(item);
-                items[i] = item is PdfReference { Id: var id } ? id : default;
+                if (array[i] is not PdfReference reference)
+                {
+                    continue;
+                }
+
+                // An element the walks entered is told by its number, unread; any other, by the object its chain ends at, as
+                // an entry naming one element is: a read, the token checked before it.
+                PdfObjectId id;
+
+                if (_visited.Contains(reference.Id))
+                {
+                    id = reference.Id;
+                }
+                else
+                {
+                    copier.Check();
+                    id = _ends.Of(reference);
+                }
+
+                List(id);
+                items[i] = id;
             }
 
             return items;
         }
 
-        private void List(PdfObject item)
+        private void List(PdfObjectId id)
         {
-            // By the number written, as the walks enter an element.
-            if (item is PdfReference { Id: var id } && !_visited.Contains(id) && _listed.Add(id))
+            if (!_visited.Contains(id) && _listed.Add(id))
             {
                 _candidates.Add(id);
             }
@@ -340,12 +380,13 @@ internal sealed class StructureIndex
         }
 
         /// <summary>
-        /// Gives the topmost element above <paramref name="id"/>, through <c>/P</c>, that no walk entered: each element is
-        /// climbed through once in the whole walk, so that the climbs cost the elements, not the elements times their depth.
-        /// Default where the climb ends at a structure root other than the document's, or at an element an earlier climb found
-        /// ends there: the element is taken for one of a tree the catalog no longer names, which an earlier save left behind —
-        /// whose keys no page holds, in the files that have one —, and left out; a key the copy keeps that names it holds null
-        /// there. <paramref name="stale"/> keeps those elements, and the root, for the climbs after.
+        /// Gives the topmost element above <paramref name="id"/>, through <c>/P</c> — to the element a walk entered by the number
+        /// written, else to the object a chain of references ends at —, that no walk entered: each element is climbed through once in the whole walk, so that the climbs cost the
+        /// elements, not the elements times their depth. Default where the climb ends at a structure root other than the
+        /// document's, or at an element an earlier climb found ends there: the element is taken for one of a tree the catalog
+        /// no longer names, which an earlier save left behind — whose keys no page holds, in the files that have one —, and
+        /// left out; a key the copy keeps that names it holds null there, which the part reports (<see cref="IsStale"/>).
+        /// <paramref name="stale"/> keeps those elements, and the root, for the climbs after.
         /// </summary>
         private PdfObjectId Topmost(PdfObjectId id, HashSet<PdfObjectId> climbed, HashSet<PdfObjectId> stale, List<PdfObjectId> chain)
         {
@@ -363,7 +404,7 @@ internal sealed class StructureIndex
             while (((PdfDictionary)copier.Read(top)).GetRaw(P) is PdfReference parent)
             {
                 copier.Check();
-                var above = parent.Id;
+                var above = _visited.Contains(parent.Id) ? parent.Id : _ends.Of(parent);
 
                 if (_visited.Contains(above))
                 {

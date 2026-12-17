@@ -71,6 +71,7 @@ public sealed class PdfAssembler : IPdfAssembler
         var prelude = new PageAssemblyWriter.Prelude(new PartSignatures[parts.Count], new VersionNeed[parts.Count]);
         var signing = AssemblySettings.Default with { SignedParts = Options.SignedParts, CertifiedParts = CertifiedParts };
         var analyzed = new PdfAssemblyPlan.Analyzed[parts.Count];
+        var searches = new Dictionary<PdfDocument, (PartSignatures Form, PartSignatures.Reads Reads)>(ReferenceEqualityComparer.Instance);
         var total = 0;
 
         for (var p = 0; p < parts.Count; p++)
@@ -101,8 +102,17 @@ public sealed class PdfAssembler : IPdfAssembler
                 pages[p] = Select(part.Options.Pages, count, p, nameof(parts));
                 Distinct(document, pages[p], p, nameof(parts));
 
-                // A part its signature policy refuses is refused here, before a byte is written.
-                (prelude.Signatures[p], prelude.Versions[p]) = PageAssemblyWriter.Inspect(document, p, parts.Count > 1, signing, monitor);
+                // A part its signature policy refuses is refused here, before a byte is written. A document given as several
+                // parts has its form searched once, and what the search of its pages reads shared by its parts; the plan
+                // keeps the signatures found, not what was read.
+                var (form, reads) = !opened.Owned && searches.TryGetValue(document, out var search) ? search : (null, new PartSignatures.Reads());
+                (prelude.Signatures[p], prelude.Versions[p]) = PageAssemblyWriter.Inspect(document, pages[p], form, reads, p, parts.Count > 1, signing, monitor);
+
+                if (!opened.Owned)
+                {
+                    _ = searches.TryAdd(document, (prelude.Signatures[p], reads));
+                }
+
                 plans[p] = new PdfAssemblyPartPlan(part, count, pages[p].Length);
                 analyzed[p] = opened.Owned
                     ? new PdfAssemblyPlan.Analyzed(0, diagnostics.SuppressedCount, 0, file, [.. diagnostics])

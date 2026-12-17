@@ -13,14 +13,16 @@ namespace AdCodicem.Pdf.Documents;
 /// <remarks>
 /// <para>
 /// A signature covers bytes, and a document made of copied pages is new bytes: no signature survives into it, and none is
-/// claimed to. The signatures are found once for each document (<see cref="PartSignatures"/>), whatever the parts it gives,
-/// before the writer writes its header, so that a refusal leaves the output untouched. Nothing here needs cryptography.
+/// claimed to. The signatures of a document's form are found once for each document (<see cref="PartSignatures"/>), whatever
+/// the parts it gives, and the signature widgets the form does not reach once for each part, on the pages it gives, before
+/// the writer writes its header, so that a refusal leaves the output untouched. Nothing here needs cryptography.
 /// </para>
 /// <para>
 /// The original is the file the document was read from, copied a buffer at a time into an embedded file stream, as it is:
 /// never decoded, never held whole, never compressed — the evidence is the exact bytes the signatures cover. It is written once
-/// for each document, after the first part that gives pages of it, and each part of it names it on its first page. The
-/// embedded files' tree lists it too (<see cref="AttachmentsMerge.Add"/>).
+/// for each document, after the first of its parts that is signed, and each signed part of it names it on its first page: a
+/// part signed by its form's fields, or by a signature widget its own pages hold. The embedded files' tree lists it too
+/// (<see cref="AttachmentsMerge.Add"/>).
 /// </para>
 /// </remarks>
 internal sealed class PartSignaturePolicy
@@ -72,12 +74,25 @@ internal sealed class PartSignaturePolicy
     public static PartSignaturePolicy Check(IReadOnlyList<PageAssemblyWriter.Part> parts, AssemblySettings settings)
     {
         var first = First(parts);
+        var forms = new PartSignatures[parts.Count];
         var found = new PartSignatures[parts.Count];
         var several = parts.Count > 1;
 
+        // What the search of each document reads, shared by its parts: the write keeps the signatures found, not these.
+        var reads = new PartSignatures.Reads[parts.Count];
+
         for (var p = 0; p < parts.Count; p++)
         {
-            found[p] = first[p] == p ? Find(parts[p].Document!, p, several, settings) : found[first[p]];
+            var document = parts[p].Document!;
+
+            if (first[p] == p)
+            {
+                reads[p] = new();
+                forms[p] = PartSignatures.Find(document, reads[p]);
+            }
+
+            found[p] = forms[first[p]].OnPages(document, parts[p].Pages, reads[first[p]]);
+            Refuse(found[p], p, several, settings);
         }
 
         return new PartSignaturePolicy(settings, found, first);
@@ -85,7 +100,8 @@ internal sealed class PartSignaturePolicy
 
     /// <summary>
     /// Gives the policy of parts whose signatures were found before (<see cref="Find"/>), checked again under
-    /// <paramref name="settings"/>: the first part of a document held gives its signatures to the others.
+    /// <paramref name="settings"/>: the first part of a document held gives its form's signatures to the others, each part
+    /// keeping the widgets found on its own pages.
     /// </summary>
     /// <exception cref="PdfSignatureInvalidationException">A part is certified, or signed, and its policy refuses it.</exception>
     public static PartSignaturePolicy Of(IReadOnlyList<PageAssemblyWriter.Part> parts, IReadOnlyList<PartSignatures> signatures, AssemblySettings settings)
@@ -95,13 +111,10 @@ internal sealed class PartSignaturePolicy
 
         for (var p = 0; p < parts.Count; p++)
         {
-            found[p] = signatures[first[p]];
+            found[p] = signatures[first[p]].WithWidgetsOf(signatures[p]);
 
             // The plan found them under the analyzing assembler's policy: the writing one's may refuse what it took.
-            if (first[p] == p)
-            {
-                Refuse(found[p], p, parts.Count > 1, settings);
-            }
+            Refuse(found[p], p, parts.Count > 1, settings);
         }
 
         return new PartSignaturePolicy(settings, found, first);
@@ -125,13 +138,16 @@ internal sealed class PartSignaturePolicy
     }
 
     /// <summary>
-    /// Finds the signatures of part <paramref name="index"/>'s document, and refuses the part where <paramref name="settings"/>'
-    /// policy for it does.
+    /// Finds the signatures of part <paramref name="index"/>'s document, unless an earlier part of it found them
+    /// (<paramref name="form"/>), and those of its <paramref name="pages"/> the form does not reach, through what the search
+    /// of the document reads (<paramref name="reads"/>), and refuses the part where <paramref name="settings"/>' policy for it
+    /// does.
     /// </summary>
     /// <exception cref="PdfSignatureInvalidationException">The part is certified, or signed, and its policy refuses it.</exception>
-    public static PartSignatures Find(PdfDocument document, int index, bool several, AssemblySettings settings)
+    public static PartSignatures Find(
+        PdfDocument document, int[] pages, PartSignatures? form, PartSignatures.Reads reads, int index, bool several, AssemblySettings settings)
     {
-        var signatures = PartSignatures.Find(document);
+        var signatures = (form ?? PartSignatures.Find(document, reads)).OnPages(document, pages, reads);
         Refuse(signatures, index, several, settings);
         return signatures;
     }
@@ -150,7 +166,7 @@ internal sealed class PartSignaturePolicy
                 PdfSignaturePermissionKind.DocMdp);
         }
 
-        if (settings.SignedParts == PdfSignedPartPolicy.Refuse && FirstSigned(signatures) is { } signed)
+        if (settings.SignedParts == PdfSignedPartPolicy.Refuse && signatures.FirstSigned() is { } signed)
         {
             throw new PdfSignatureInvalidationException(
                 $"The pages of {part} are signed — {signed.Where} holds a signature —, and a copy of them carries no signature: the policy for signed parts, PdfSignedPartPolicy.Refuse, refuses it.",
@@ -173,9 +189,19 @@ internal sealed class PartSignaturePolicy
             copier.Omit(value);
         }
 
+        foreach (var value in signatures.WidgetValues)
+        {
+            copier.Omit(value);
+        }
+
         foreach (var field in signatures.DirectHolders)
         {
             copier.Replace(field, V, null);
+        }
+
+        foreach (var widget in signatures.WidgetHolders)
+        {
+            copier.Replace(widget, V, null);
         }
 
         if (_settings.SignedParts != PdfSignedPartPolicy.AttachOriginal || !signatures.IsSigned)
@@ -239,15 +265,26 @@ internal sealed class PartSignaturePolicy
 
         foreach (var field in signatures.Fields)
         {
-            var name = field.Name is { } text ? $" ({text})" : string.Empty;
-            var what = $"{char.ToUpperInvariant(field.Where[0])}{field.Where.AsSpan(1)}{name} held {Describe(field)}";
-            var message = !field.Removed
-                ? $"{what}, written direct in a field itself written direct, which ISO 32000 forbids: the copy could not leave it out, and it covers none of the bytes written."
-                : attached && field.Signed
-                    ? string.Create(CultureInfo.InvariantCulture, $"{what}, which the copy leaves out; the part's original file, which the signature covers, is attached to page {firstPage} as an associated file.")
-                    : $"{what}, which the copy leaves out.";
-            output.Report(PdfOperationCode.SignatureNotCarried, message, reported, id: field.Object);
+            ReportNotCarried(field, "field", attached, firstPage, reported, output);
         }
+
+        foreach (var widget in signatures.Widgets)
+        {
+            ReportNotCarried(widget, "widget", attached, firstPage, reported, output);
+        }
+    }
+
+    /// <summary>Reports that <paramref name="found"/>, a signature of a <paramref name="holder"/>, is not carried.</summary>
+    private static void ReportNotCarried(PartSignatures.Signature found, string holder, bool attached, int firstPage, int? reported, CatalogOutput output)
+    {
+        var name = found.Name is { } text ? $" ({text})" : string.Empty;
+        var what = $"{char.ToUpperInvariant(found.Where[0])}{found.Where.AsSpan(1)}{name} held {Describe(found)}";
+        var message = !found.Removed
+            ? $"{what}, written direct in a {holder} itself written direct, which ISO 32000 forbids: the copy could not leave it out, and it covers none of the bytes written."
+            : attached && found.Signed
+                ? string.Create(CultureInfo.InvariantCulture, $"{what}, which the copy leaves out; the part's original file, which the signature covers, is attached to page {firstPage} as an associated file.")
+                : $"{what}, which the copy leaves out.";
+        output.Report(PdfOperationCode.SignatureNotCarried, message, reported, id: found.Object);
     }
 
     /// <summary>
@@ -264,19 +301,6 @@ internal sealed class PartSignaturePolicy
         }
 
         return key;
-    }
-
-    private static PartSignatures.Signature? FirstSigned(PartSignatures signatures)
-    {
-        foreach (var field in signatures.Fields)
-        {
-            if (field.Signed)
-            {
-                return field;
-            }
-        }
-
-        return null;
     }
 
     private static string Describe(PartSignatures.Signature field)

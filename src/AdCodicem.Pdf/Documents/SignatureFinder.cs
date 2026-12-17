@@ -370,7 +370,8 @@ internal static class SignatureFinder
 
             if (signature && inherited is not null)
             {
-                Take(inherited, at, name, inField: true, field.GetRaw(Lock), directKey: null, holder, new PathLink(path, -1, "/V"));
+                var typedByName = field.GetRaw(FieldType) is PdfName type && SignatureType.Equals(type);
+                Take(inherited, at, name, inField: true, field.GetRaw(Lock), directKey: null, holder, new PathLink(path, -1, "/V"), typedByName);
             }
 
             if (children is not null)
@@ -398,7 +399,8 @@ internal static class SignatureFinder
             PdfObject? fieldLock,
             PdfName? directKey,
             PdfReference? holder,
-            PathLink at)
+            PathLink at,
+            bool typedByName = false)
         {
             PdfDictionary dictionary;
             var written = value as PdfReference;
@@ -450,7 +452,7 @@ internal static class SignatureFinder
             var (container, path) = value is PdfReference ? (null, null)
                 : directKey is null ? (field, field is null ? null : new[] { "V" })
                 : PermsInCatalog ? (PermsContainer, new[] { "Perms", directKey.Value }) : (PermsContainer, new[] { directKey.Value });
-            sink.Take(new FoundSignature(written, field, name, inField, fieldLock, first, keys, container, path), dictionary);
+            sink.Take(new FoundSignature(written, field, name, inField, fieldLock, first, keys, container, path, typedByName), dictionary);
         }
 
         /// <summary>

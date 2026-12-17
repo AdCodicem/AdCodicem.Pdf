@@ -7,6 +7,44 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-16 — M06 debts of slices 6, 9 and 10: signed widgets, deep resources, keys into the parent tree ([#928], [#930], [#939], [#951])
+
+- **#928.** A signature widget a part's pages hold that the form does not reach kept its value. The pages a part copies
+  are now searched for such widgets before a byte is written (`PartSignatures.OnPages`): a widget whose `/FT`, its own or
+  one a field above it gives, is `/Sig` and that holds a value, its own or one such a field hands down as an object of its
+  own, is left out, reported, refused and attached as a field is. The copier writes any dictionary whose own `/FT` is
+  `/Sig` without `/V`, a nested one too (`IPdfReferenceMap.Replacing`, the serializer's new hook). Most of [#925] goes with
+  it: a field reached through a chain of references is rebuilt where the chain ends.
+- **#930.** Each category of the merged `/DR`, and any other container entry, is written as an object of its own.
+- **#939.** A `/StructParent(s)` key a dictionary written direct holds is mapped like an object's; a value holding one is
+  never shared between parts.
+- **#951.** Parent-tree entries, their items and `/P` are followed to where their chains end (`ChainEnds`); entries naming
+  an old tree's elements are counted and reported under `assembly.structure-repaired`.
+- **Cost.** Everything the widget search reads is read once a document by chain end, in memos the caller holds for the
+  search alone (`PartSignatures.Reads`), never a plan; a document given as several parts has its form searched once, in
+  its analysis as in its write; field climbs are iterative and memoized; quoted names are cut past 32 levels and 1 KB
+  (`FieldNameLink.ToQualifiedName(int, int)`, also paying a pre-existing walk of every link). The copy restarts its walk
+  after the search, so it does not inherit the search's object-stream budget. `ChainEnds` now reads each link once in a
+  cut chain too: the search followed every page's annotations through it, and a chain cut past a large link — a reference
+  padded with white space — was read again for each page (two destination tests caught it).
+- **Review** (ADR 54, five rounds). Round 1: a blocker (names and values not deduplicated) and five minors. Round 2: two
+  blockers (shared objects reloaded per widget once the cache let them go; qualified names walking every link) and a
+  minor (a kid widget inheriting its field's value). Round 3: two blockers (memos per part; parsed objects kept) and four
+  minors or nits. Round 4: a blocker (the analysis searched each part apart, and the plan kept the memos), two minors.
+  Round 5: no blocker nor major; three nits fixed, one declined (the analysis holds each held document's memos until it
+  returns).
+- **Mutation** (ADR 53): 119 first-order mutants over the defenses changed, the fixes below included: 97 killed, 22 of
+  them by tests written for survivors; 8 refused by the build, each replaced by a variant that compiles, killed; 10
+  equivalent, each reason checked by a second agent. The second agent refuted 8 of the first 16 equivalents, which showed
+  two defects, now fixed: the end of a long name kept from bytes that look like a byte order mark read as UTF-16
+  (`FieldNameLink.Last` drops such a first byte; a UTF-16 name one odd byte past the bound is kept whole), and the dictionary every stand-in page shares, writable by any caller
+  (`PdfPage.NoEntries`, now read-only, invariant 8). A survivor's test found the climb's token checks made on a copy of
+  the operation's monitor, uncounted, now passed by reference. Two checks before a direct `/Parent`, which ISO 32000
+  forbids, and a flag no input sets were removed, their counts pinned; an entry of the parent tree now follows its chain
+  always, which reads nothing more.
+- **Left.** [#1014] (M07): a signature field reached only by an action's `/Fields`, or above a widget written direct, is
+  copied with its value; [#925]'s remainder, a direct kid that inherits `/FT /Sig` and holds a direct value.
+
 ## 2026-12-16 — M06 debt #815: the tables a rebuild's scan found, read again ([#815])
 
 - **Found** (#815, in #814's review). Where the chain gave no index, the rebuild read again only the cross-reference
@@ -5731,3 +5769,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#989]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/989
 [#965]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/965
 [#969]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/969
+[#1014]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1014
