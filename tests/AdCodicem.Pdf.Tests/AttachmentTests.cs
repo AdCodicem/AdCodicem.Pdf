@@ -1895,6 +1895,83 @@ public sealed class AttachmentTests
             .Which.Id.Should().Be(new PdfObjectId(7, 0), "the session's last replacement took the place of the caller's file");
     }
 
+    [Fact]
+    public void A_file_annotation_another_page_still_lists_keeps_what_the_session_gave_it()
+    {
+        using var document = Open(
+            Catalog,
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 200 200] >>",
+            "<< /Type /Page /Parent 2 0 R /Annots [5 0 R] >>",
+            "<< /Type /Page /Parent 2 0 R /Annots [5 0 R] >>",
+            "<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS 6 0 R >>",
+            "<< /Type /Filespec /F (old.txt) /EF << /F 7 0 R >> >>",
+            Data(string.Empty, "old"));
+        var associated = document.Attachments.Add(new PdfObjectId(5, 0), Spec("a.txt", "a"));
+        document.SetObject(associated.Id!.Value, PdfInteger.Create(0));
+
+        document.Attachments.Remove(document.Attachments.Single(attachment => !attachment.IsAssociated));
+
+        document.Attachments.Single().Page.Should().Be((PdfPageIndex)1, "the other page lists the annotation still");
+        document.GetObject(associated.Id!.Value).Should().BeOfType<PdfInteger>("what an annotation the document lists names stays");
+        ((PdfDictionary)document.GetObject(5)).GetArray(PdfName.Get("AF")).Should().ContainSingle()
+            .Which.Should().BeOfType<PdfReference>().Which.Id.Should().Be(associated.Id!.Value);
+    }
+
+    [Fact]
+    public void A_file_annotation_removed_leaves_what_the_session_gave_an_array_the_catalog_still_names()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /AF 7 0 R >>",
+            Pages,
+            "<< /Type /Page /Parent 2 0 R /Annots [4 0 R] >>",
+            "<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS 5 0 R /AF 7 0 R >>",
+            "<< /Type /Filespec /F (old.txt) /EF << /F 6 0 R >> >>",
+            Data(string.Empty, "old"),
+            "[]");
+        var associated = document.Attachments.Add(new PdfObjectId(4, 0), Spec("a.txt", "a"));
+        document.SetObject(associated.Id!.Value, PdfInteger.Create(0));
+
+        document.Attachments.Remove(document.Attachments.Single(attachment => !attachment.IsAssociated));
+
+        document.GetObject(associated.Id!.Value).Should().BeOfType<PdfInteger>("what an array the document lists names stays");
+        document.GetObject(7).Should().BeOfType<PdfArray>().Which.Should().ContainSingle()
+            .Which.Should().BeOfType<PdfReference>().Which.Id.Should().Be(associated.Id!.Value);
+    }
+
+    [Fact]
+    public void A_file_annotation_the_name_tree_still_lists_keeps_the_file_the_session_gave_it()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [(x) 5 0 R] >> >> >>",
+            Pages,
+            "<< /Type /Page /Parent 2 0 R /Annots [5 0 R] >>",
+            "<< /Type /Filespec /F (old.txt) /EF << /F 6 0 R >> >>",
+            "<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS 4 0 R >>",
+            Data(string.Empty, "old"));
+        var given = document.Attachments.Replace(document.Attachments.Single(attachment => attachment.Id == new PdfObjectId(4, 0)), Spec("new.txt", "new"));
+
+        document.Attachments.Remove(given);
+
+        Added(document).Should().Contain(given.Id!.Value.Number, "the tree lists the annotation still, as a file");
+        ((PdfDictionary)document.GetObject(5)).GetRaw(PdfName.Get("FS")).Should().BeOfType<PdfReference>().Which.Id.Should().Be(given.Id!.Value);
+    }
+
+    [Fact]
+    public void A_removal_from_a_pdf_a_3_document_that_associates_no_file_of_its_own_lists_the_attachments_no_more()
+    {
+        using var document = Claiming(
+            "pdfaid:part=\"3\" pdfaid:conformance=\"B\"",
+            fifth: Data("/Type /EmbeddedFile /Subtype /text#2Fplain", "a"),
+            catalog: "/AF [<< /Type /Filespec /F (a.txt) /RF << >> /EF << /F 5 0 R >> >> << /Type /Filespec /F (b.txt) /EF << /F 5 0 R >> >>]");
+        document.Attachments.Should().HaveCount(2);
+        int Reports() => document.Diagnostics.Count(diagnostic => diagnostic.Code == PdfDiagnosticCode.AttachmentRelatedFilesIgnored);
+        Reports().Should().Be(1);
+
+        document.Attachments.Remove(document.Attachments.Single(attachment => attachment.FileName == "b.txt"));
+
+        Reports().Should().Be(1, "no file of its own is associated: the removal lists the attachments no more (a later listing reports again, #1020)");
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

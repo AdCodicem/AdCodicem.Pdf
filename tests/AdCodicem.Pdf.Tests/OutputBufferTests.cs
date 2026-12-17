@@ -421,6 +421,47 @@ public sealed class OutputBufferTests
     }
 
     [Fact]
+    public void A_spilled_output_gives_its_spool_to_the_stream_a_full_buffer_at_a_time()
+    {
+        using var directory = new TempDirectory();
+        var stream = new WriteCountingStream();
+        using var output = new PdfOutputBuffer(stream, hash: false, held: true, spillDirectory: directory.Path, spillPast: 0);
+        var data = new byte[(3 * PdfOutputBuffer.Capacity) + 10];
+        new Random(5).NextBytes(data);
+        output.Write(data);
+        var spooled = output.HeldLength - output.Pending;
+        var pending = output.Pending;
+
+        output.Flush();
+
+        stream.ToArray().Should().Equal(data);
+        spooled.Should().BeGreaterThan(PdfOutputBuffer.Capacity);
+        stream.Writes.Should().Be((int)((spooled + PdfOutputBuffer.Capacity - 1) / PdfOutputBuffer.Capacity) + (pending > 0 ? 1 : 0));
+    }
+
+    [Fact]
+    public void An_output_patches_the_first_byte_the_stream_was_not_given_in_its_buffer()
+    {
+        var stream = new MemoryStream();
+        using var output = new PdfOutputBuffer(stream, hash: false, held: true);
+        output.Write("abcdef"u8);
+
+        output.Patch(0, "X"u8);
+
+        output.Flush();
+        stream.ToArray().Should().Equal("Xbcdef"u8.ToArray());
+    }
+
+    [Fact]
+    public void A_held_revision_refuses_a_read_before_its_start()
+    {
+        using var output = new PdfOutputBuffer(new MemoryStream(), hash: false, held: true);
+        output.Write("abc"u8);
+
+        FluentActions.Invoking(() => new HeldRevision(output).Read(-1, new byte[2])).Should().Throw<ArgumentOutOfRangeException>();
+    }
+
+    [Fact]
     public void A_spool_cut_short_from_under_the_output_ends_its_reads_and_fails_its_flush()
     {
         Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux opens an unlinked file again through its handle.");
