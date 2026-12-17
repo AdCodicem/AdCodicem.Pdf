@@ -569,6 +569,18 @@ public sealed class AttachmentTests
     }
 
     [Fact]
+    public void A_save_to_a_path_holds_its_revision_in_the_directory_the_caller_names()
+    {
+        using var directory = new TempDirectory();
+        using var document = Open(Catalog, Pages, Page);
+        _ = document.Attachments.Add(new PdfAttachmentSpec("data.bin", () => new MemoryStream(new byte[200_000])) { Compress = false });
+        var options = new PdfSaveOptions { Mode = PdfSaveMode.Incremental, IncrementalMemoryLimit = 0, TemporaryDirectory = Path.Combine(directory.Path, "missing") };
+
+        FluentActions.Invoking(() => document.Save(Path.Combine(directory.Path, "saved.pdf"), options))
+            .Should().Throw<IOException>("the directory named, not the target's, holds the revision");
+    }
+
+    [Fact]
     public void The_options_of_a_temporary_file_refuse_what_names_none()
     {
         PdfSaveOptions.Default.IncrementalMemoryLimit.Should().Be(4 * 1024 * 1024);
@@ -1719,6 +1731,65 @@ public sealed class AttachmentTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void A_file_annotation_removed_keeps_the_text_the_caller_wrote_between_the_session_s_edits(bool contents)
+    {
+        using var document = Open(
+            Catalog,
+            Pages,
+            "<< /Type /Page /Parent 2 0 R /Annots [4 0 R] >>",
+            "<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS 5 0 R /Contents (old.txt) /RC (<p>first</p>) >>",
+            "<< /Type /Filespec /F (old.txt) /EF << /F 6 0 R >> >>",
+            Data(string.Empty, "old"));
+        PdfAttachment File() => document.Attachments.Single(attachment => !attachment.IsAssociated);
+        _ = document.Attachments.Replace(File(), Spec("a.txt", "a"));
+        var written = ((PdfDictionary)document.GetObject(4)).Clone();
+        written.Set(contents ? PdfName.Get("Contents") : PdfName.Get("RC"), PdfString.FromText("mine"));
+        document.SetObject(new PdfObjectId(4, 0), written);
+
+        if (contents)
+        {
+            _ = document.Attachments.Replace(File(), Spec("b.txt", "b") with { Description = "described" });
+        }
+        else
+        {
+            _ = document.Attachments.Add(new PdfObjectId(4, 0), Spec("g.txt", "g"));
+        }
+
+        document.Attachments.Remove(File());
+
+        var removed = (PdfDictionary)document.GetObject(4);
+        removed.GetRaw(PdfName.Get("Contents")).Should().BeOfType<PdfString>().Which.ToText().Should().Be(contents ? "mine" : "old.txt");
+        (removed.GetRaw(PdfName.Get("RC")) as PdfString)?.ToText().Should().Be(contents ? null : "mine", "the caller's text stays, and the text a replacement took out comes back only where none took its place");
+    }
+
+    [Fact]
+    public void A_file_annotation_written_in_its_page_and_removed_takes_the_session_s_file_out_of_the_array_it_names()
+    {
+        using var document = Open(
+            Catalog,
+            Pages,
+            "<< /Type /Page /Parent 2 0 R /Annots [<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS 5 0 R /AF 8 0 R >>] >>",
+            "<< /Type /Filespec /F (x.txt) /EF << /F 7 0 R >> >>",
+            "<< /Type /Filespec /F (old.txt) /EF << /F 6 0 R >> >>",
+            Data(string.Empty, "old"),
+            Data(string.Empty, "x"),
+            "[4 0 R]");
+        _ = document.Attachments.Replace(
+            document.Attachments.Single(attachment => attachment.IsAssociated),
+            Spec("b.txt", "session-bytes-b") with { Compress = false });
+
+        document.Attachments.Remove(document.Attachments.Single(attachment => !attachment.IsAssociated));
+
+        Added(document).Should().BeEmpty();
+        ((PdfArray)document.GetObject(8)).Should().BeEmpty("the file the session gave leaves the array once nothing listed names it");
+        using var output = new MemoryStream();
+        _ = document.Save(output, new PdfSaveOptions { Mode = PdfSaveMode.Incremental }, cancellationToken: TestContext.Current.CancellationToken);
+        output.ToArray().AsSpan().IndexOf("session-bytes-b"u8).Should().Be(-1);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void A_file_taken_out_of_a_file_annotation_stays_out_once_the_annotation_is_removed_whatever_still_refers_to_it(bool shared)
     {
         using var document = Open(
@@ -1852,6 +1923,33 @@ public sealed class AttachmentTests
         }
 
         document.ChangeVersion.Should().Be(version, "nothing changed");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Reading_the_claim_reports_only_the_guards_its_packet_reaches_each_once(bool cut)
+    {
+        var packet = Encoding.UTF8.GetBytes($"""
+            <?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
+            <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+            <rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" pdfaid:part="3"/>
+            </rdf:RDF></x:xmpmeta>{new string(' ', 4096)}
+            <?xpacket end="w"?>
+            """);
+        var builder = Builder("<< /Type /Catalog /Pages 2 0 R /Metadata 4 0 R >>", Pages, Page);
+        var compressed = Compress(packet);
+        _ = cut
+            ? builder.Stream(4, "/Type /Metadata /Subtype /XML", packet)
+            : builder.Stream(4, "/Type /Metadata /Subtype /XML /Filter /FlateDecode", compressed.AsSpan(0, compressed.Length - 8).ToArray());
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxStreamLength = cut ? 2048 : PdfReaderLimits.Default.MaxStreamLength } };
+        using var document = new PdfReader(options).Open(builder.BuildClassic(rootNumber: 1), cancellationToken: TestContext.Current.CancellationToken);
+
+        _ = document.Attachments.Add(Spec("a.txt", "a") with { MimeType = "text/plain", Relationship = PdfAssociatedFileRelationship.Data });
+
+        document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(
+            cut ? [PdfDiagnosticCode.LimitStreamLength] : [],
+            cut ? "the cut the reader made is reported once, as it read the stream" : "a packet that does not decode whole is read so, unreported");
     }
 
     [Fact]

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using AdCodicem.Pdf.IO;
 
@@ -277,6 +278,7 @@ public sealed class OutputBufferTests
         read.AsSpan(0, data.Length).SequenceEqual(data).Should().BeTrue();
         output.ReadHeld(data.Length - 3, read).Should().Be(3);
         output.ReadHeld(data.Length, read).Should().Be(0);
+        output.ReadHeld(data.Length + 5, read).Should().Be(0);
 
         // A patch across the spool's end and the buffer's start.
         var across = output.Position - output.Pending - 2;
@@ -313,7 +315,7 @@ public sealed class OutputBufferTests
         {
             output.Write(data.AsSpan(0, PdfOutputBuffer.Capacity));
             var piece = output.GetSpan(2 * PdfOutputBuffer.Capacity);
-            piece.Length.Should().BeGreaterThanOrEqualTo(2 * PdfOutputBuffer.Capacity);
+            piece.Length.Should().Be(2 * PdfOutputBuffer.Capacity, "the buffer grows for the piece alone, what it held gone to the spool");
             data.AsSpan(PdfOutputBuffer.Capacity, 2 * PdfOutputBuffer.Capacity).CopyTo(piece);
             output.Advance(2 * PdfOutputBuffer.Capacity);
             output.Write(data.AsSpan(3 * PdfOutputBuffer.Capacity));
@@ -377,6 +379,97 @@ public sealed class OutputBufferTests
         output.Pending.Should().Be(data.Length);
     }
 
+    [Fact]
+    public void A_deferred_output_given_a_spill_directory_holds_every_byte_in_memory()
+    {
+        using var directory = new TempDirectory();
+        using var output = new PdfOutputBuffer(new MemoryStream(), hash: false, deferred: true, spillDirectory: directory.Path, spillPast: 0);
+        var data = new byte[(2 * PdfOutputBuffer.Capacity) + 1];
+
+        output.Write(data);
+
+        output.Pending.Should().Be(data.Length, "only a held revision spills");
+    }
+
+    [Fact]
+    public void A_held_output_spills_only_past_its_limit_and_keeps_its_buffer_for_a_piece_that_fits_it()
+    {
+        using var directory = new TempDirectory();
+        using var output = new PdfOutputBuffer(new MemoryStream(), hash: false, held: true, spillDirectory: directory.Path, spillPast: PdfOutputBuffer.Capacity + 1);
+        output.Write(new byte[PdfOutputBuffer.Capacity]);
+
+        output.Write([1]);
+
+        output.Pending.Should().Be(PdfOutputBuffer.Capacity + 1, "what reaches the limit exactly stays in memory");
+        output.GetSpan(2 * PdfOutputBuffer.Capacity).Length.Should().Be(2 * PdfOutputBuffer.Capacity, "the buffer emptied into the spool takes the piece");
+        output.Pending.Should().Be(0);
+    }
+
+    [Fact]
+    public void A_spilled_output_disposed_closes_its_spool()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux shows a process's handles as files.");
+        using var directory = new TempDirectory();
+        var output = new PdfOutputBuffer(new MemoryStream(), hash: false, held: true, spillDirectory: directory.Path, spillPast: 0);
+        output.Write(new byte[PdfOutputBuffer.Capacity]);
+        output.Write([1]);
+        SpoolHandles(directory.Path).Should().ContainSingle();
+
+        output.Dispose();
+
+        SpoolHandles(directory.Path).Should().BeEmpty("an unlinked spool lasts as long as its handle");
+    }
+
+    [Fact]
+    public void A_spool_cut_short_from_under_the_output_ends_its_reads_and_fails_its_flush()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux opens an unlinked file again through its handle.");
+        using var directory = new TempDirectory();
+        using var output = new PdfOutputBuffer(new MemoryStream(), hash: false, held: true, spillDirectory: directory.Path, spillPast: 0);
+        output.Write(new byte[PdfOutputBuffer.Capacity]);
+        output.Write([1]);
+
+        // Through another process: the output's own handle locks the spool against any other open of this one.
+        var handle = SpoolHandles(directory.Path).Single().Replace("/proc/self/", $"/proc/{Environment.ProcessId}/", StringComparison.Ordinal);
+        using (var truncate = Process.Start("truncate", ["-s", "10", handle]))
+        {
+            truncate.WaitForExit();
+            truncate.ExitCode.Should().Be(0);
+        }
+
+        output.ReadHeld(0, new byte[PdfOutputBuffer.Capacity + 1]).Should().Be(10, "the reads end where the spool does");
+        FluentActions.Invoking(output.Flush).Should().Throw<IOException>().WithMessage("The temporary file the revision was held in ended*");
+    }
+
+    /// <summary>The handles of this process to a file of <paramref name="directory"/>, as Linux lists them.</summary>
+    private static List<string> SpoolHandles(string directory)
+    {
+        var handles = new List<string>();
+
+        foreach (var handle in Directory.GetFiles("/proc/self/fd"))
+        {
+            if (Target(handle)?.StartsWith(directory, StringComparison.Ordinal) == true)
+            {
+                handles.Add(handle);
+            }
+        }
+
+        return handles;
+
+        static string? Target(string handle)
+        {
+            try
+            {
+                return new FileInfo(handle).LinkTarget;
+            }
+            catch (IOException)
+            {
+                // The handle the listing itself used, closed since.
+                return null;
+            }
+        }
+    }
+
     /// <summary>
     /// Asserts that an output spilled holds its spool where no other process opens it: shared with none on Windows, where it
     /// is listed; elsewhere unlinked once open, and, on Linux, where its handle shows it, readable by its owner alone.
@@ -393,21 +486,7 @@ public sealed class OutputBufferTests
 
         if (OperatingSystem.IsLinux())
         {
-            var spool = Directory.GetFiles("/proc/self/fd").Single(handle => Target(handle)?.StartsWith(directory, StringComparison.Ordinal) == true);
-            File.GetUnixFileMode(spool).Should().Be(UnixFileMode.UserRead | UnixFileMode.UserWrite);
-        }
-
-        static string? Target(string handle)
-        {
-            try
-            {
-                return new FileInfo(handle).LinkTarget;
-            }
-            catch (IOException)
-            {
-                // The handle the listing itself used, closed since.
-                return null;
-            }
+            File.GetUnixFileMode(SpoolHandles(directory).Single()).Should().Be(UnixFileMode.UserRead | UnixFileMode.UserWrite);
         }
     }
 

@@ -343,16 +343,16 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
             else if (listed.Level == PdfAttachmentLevel.Page)
             {
                 // A FileAttachment annotation: the page no longer lists it.
+                PdfObject? taken = null;
+
                 EditArray(place with { Annotation = -1 }, Annots, array =>
                 {
-                    _letGo.Add(array[place.Annotation]);
+                    taken = array[place.Annotation];
+                    _letGo.Add(taken);
                     array.RemoveAt(place.Annotation);
                 });
 
-                if (listed.Annotation is { } annotation)
-                {
-                    Release(annotation);
-                }
+                Release(listed.Annotation, taken);
             }
 
             ThrowIfLeftUnassociated(associated);
@@ -525,15 +525,20 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
     /// <summary>
     /// Notes that the edit gives the <c>FileAttachment</c> annotation <paramref name="annotation"/>, as <paramref name="held"/>
     /// holds it before, another file: what that file takes the place of, unless it takes the place of one the collection
-    /// gave — then what that one took the place of stays —, and the text <paramref name="written"/>, where the edit writes one.
+    /// gave — then what that one took the place of stays, and so does the text it took the place of, unless the annotation
+    /// holds another than the collection wrote, the caller's —, and the text <paramref name="written"/>, where the edit
+    /// writes one.
     /// </summary>
     private void Replacing(PdfObjectId annotation, PdfDictionary held, PdfObject? written)
     {
         _changedNow.Add((annotation, _edited.GetValueOrDefault(annotation), _replaced.GetValueOrDefault(annotation)));
 
+        var contents = held.GetRaw(Contents);
         var replacement = _replaced.TryGetValue(annotation, out var earlier) && held.GetRaw(FS) is PdfReference file && _made.Contains(file.Id)
-            ? earlier with { Written = written ?? earlier.Written }
-            : new Replacement(held.GetRaw(FS), held.GetRaw(Contents), held.GetRaw(RC), written);
+            ? ReferenceEquals(contents, earlier.Written)
+                ? earlier with { Written = written ?? earlier.Written }
+                : earlier with { Contents = contents, RichText = held.GetRaw(RC), Written = written }
+            : new Replacement(held.GetRaw(FS), contents, held.GetRaw(RC), written);
         _replaced[annotation] = replacement;
     }
 
@@ -556,7 +561,8 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
 
                 if (taken.GetRaw(AF) is PdfArray files && Named(files, withdrawn))
                 {
-                    taken.Set(AF, Without(files, withdrawn));
+                    // An array emptied goes, as an edit that empties it leaves none (EditArray).
+                    Put(taken, AF, Without(files, withdrawn) is { Count: > 0 } kept ? kept : null);
                 }
 
                 if (taken.GetRaw(FS) is PdfReference given && withdrawn.Contains(given.Id) && _replaced.TryGetValue(id, out var replaced))
@@ -567,7 +573,11 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
                     if (replaced.Written is not null && ReferenceEquals(taken.GetRaw(Contents), replaced.Written))
                     {
                         Put(taken, Contents, replaced.Contents);
-                        Put(taken, RC, replaced.RichText);
+
+                        if (!taken.ContainsKey(RC))
+                        {
+                            Put(taken, RC, replaced.RichText);
+                        }
                     }
                 }
 
@@ -617,21 +627,24 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
     }
 
     /// <summary>
-    /// Names released the annotation <paramref name="annotation"/>, which the edit took off its page, where the collection
-    /// changed it and nothing did since, and so the array of associated files it names as an object of its own, at the end of
-    /// a chain of references: what the collection gave them goes with them, unless the document still holds them, and is
-    /// taken out of them (<see cref="OrphanedAdditions"/>, <see cref="TakeOut"/>).
+    /// Names released the annotation <paramref name="annotation"/> — <paramref name="taken"/>, the entry the edit took off its
+    /// page, where it is written there —, where the collection changed it and nothing did since, and so the array of
+    /// associated files it names as an object of its own, at the end of a chain of references: what the collection gave them
+    /// goes with them, unless the document still holds them, and is taken out of them (<see cref="OrphanedAdditions"/>,
+    /// <see cref="TakeOut"/>).
     /// </summary>
-    private void Release(PdfObjectId annotation)
+    private void Release(PdfObjectId? annotation, PdfObject? taken)
     {
-        if (Edited(annotation))
+        if (annotation is { } own && Edited(own))
         {
-            _released.Add(annotation);
+            _released.Add(own);
         }
 
-        // The array at the end of the chain, which the collection changes (EditArray).
-        if (_document.GetObject(annotation) is PdfDictionary held && held.GetRaw(AF) is PdfReference files && files.Target() is var array
-            && Edited(array))
+        // The array at the end of the chain, which the collection changes (EditArray); one an annotation written in its page
+        // names too, the annotation itself gone with the entry taken out.
+        var held = annotation is { } id ? _document.GetObject(id) : taken;
+
+        if (held is PdfDictionary dictionary && dictionary.GetRaw(AF) is PdfReference files && files.Target() is var array && Edited(array))
         {
             _released.Add(array);
         }
