@@ -6,6 +6,13 @@ using AdCodicem.Pdf.Objects;
 namespace AdCodicem.Pdf.Cli;
 
 /// <summary>The JSON shapes more than one verb writes.</summary>
+/// <remarks>
+/// An operation's report is written here rather than through <see cref="PdfOperationReport.WriteTo"/>, in the same shape:
+/// <c>pages</c>, <c>attachments</c> and <c>merge</c> lay out <c>report</c>, <c>diagnostics</c> and
+/// <c>suppressedDiagnostics</c> side by side in their version 1 schemas, a layout <c>WriteTo</c>'s single object would break
+/// (#967). <c>ToolMergeTests</c> and <c>CorpusToolTests</c> hold <c>merge</c>'s JSON to <c>ToJson</c>, member order included,
+/// so that the two shapes cannot drift apart.
+/// </remarks>
 internal static class Utf8JsonWriterExtensions
 {
     extension(Utf8JsonWriter writer)

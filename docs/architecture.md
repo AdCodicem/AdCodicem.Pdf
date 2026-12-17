@@ -227,9 +227,9 @@ Extraction, page insertion from another document and assembly (M06) are one mech
 of section 3.2 is its only output:
 
 - **`PdfAssembler`** plans and writes a document made of parts ([ADR 63](adr/0063-an-assembly-is-a-plan-of-parts-behind-a-service.md)):
-  `Analyze` reads each part once, one open at a time, for what the plan needs — its page count, its catalog's keys, its
-  signatures, the version it needs — and returns an immutable plan bound to the bytes it read; `Write` opens each part
-  again, in plan order, and hands it to `PageAssemblyWriter`. Memory follows the heaviest page's closure, plus a number
+  `Analyze` reads each part once, one open at a time, for what the plan needs — its page count, its signatures, the
+  version it needs — and returns an immutable plan bound to the bytes it read; `Write` opens each part for the catalog
+  merges' analysis, then again, in plan order, and hands it to `PageAssemblyWriter`, one part open at a time. Memory follows the heaviest page's closure, plus a number
   per object copied and a key per object shared, never the parts' sizes.
 - **`PageAssemblyWriter`** reserves every number the catalog and the page tree need before a page is copied — the
   catalog, then a fresh `BalancedPageTree` of at most 32 kids a node, then the pages in order —: that reservation is the

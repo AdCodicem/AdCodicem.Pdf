@@ -12,6 +12,7 @@ to refute it, its verdict and what became of it, and what each axis examined and
 | [M03 — Writing and round-trip fidelity](M03.md) | 2026-12-07 | 70 | 34 | 35, in 7 issues: 27 in 5 under M03, 5 in 1 under M23, 3 in 1 under M14; 1 more recorded on an open issue | [#609] |
 | [M04 — Revisions and signature coverage](M04.md) | 2026-12-09 | 46 | 22 | 24, in 7 issues: 17 in 5 under M04, 7 in 2 under M23 | [#706] |
 | [M05 — Repair](M05.md) | 2026-12-10 | 39 | 10 | 26, in 13 issues: 23 in 12 under M05, 3 in 1 under M23; 2 more recorded on open issues | [#793] |
+| [M06 — Pages and case-file assembly](M06.md) | 2026-12-17 | 19 | 7, and the trivial parts of 5 more | 10, in 10 issues: 8 under M06, 2 under M23 | [#892] |
 
 M01's review was done after the fact, under M02, which waited on the nine issues it filed there. M02's own review
 filed four more under it, [#574] to [#577], and the maintainer's answer to its R-03 a fifth, [#591]; the milestone
@@ -32,3 +33,4 @@ waits on. M05's review filed twelve under M05, [#817] to [#828], five majors amo
 [#793]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/793
 [#817]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/817
 [#828]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/828
+[#892]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/892

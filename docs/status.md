@@ -10,8 +10,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
 
 - **Current milestone**: M06 — Pages and case-file assembly (`docs/milestones/M06.md`), opened on 2026-12-12: its
   slices are issues [#880] to [#891], the adversarial review [#892] last, beside the debts already filed under the
-  [M06 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/7) — [#815], [#869], and the `help wanted`
-  [#65] and [#66]. [#869] is paid (2026-12-16, Clément's choice): a save of a document whose catalog's `/Pages` names no
+  [M06 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/7) — [#815] and [#869]; the `help wanted` [#65]
+  and [#66] moved to M07 on 2026-12-16. [#869] is paid (2026-12-16, Clément's choice): a save of a document whose catalog's `/Pages` names no
   page tree reports `write.pages-lost` and points to a repair, and the referees expect the loss on the corpus's one such
   file. The page debts [#935], [#936], [#937] and [#984] are paid together (2026-12-16); their review found [#1000] (a
   cache keyed by the change count, met again after a restored mark). The page cleaner's debts [#1007], [#1008] and [#1009],
@@ -58,7 +58,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     with their attributes (`CorpusPageCopyTests`, 388 cases); qpdf `--check` and pdftotext read the 172 committed ones as
     the originals (`PageCopyRefereeTests`, one run of the container; checked locally with pikepdf and poppler 24.02).
     Merging the Chromium report with its two qpdf rewrites writes each font program once, in under half the inputs'
-    bytes. Copying pages in place into an open document (`Insert` from another document) comes with slice 11.
+    bytes. Copying pages in place into an open document (`Insert` from another document) did not come with slice 11:
+    the review filed it under M06 ([#1038]).
   - **Slices 4 to 10** run side by side since 2026-12-13, each in its own thread, over one structure agreed between them
     ([#886]): `CatalogAssembly` builds the output's catalog from `CatalogMerge`s, one per family of keys of the table —
     every part analyzed before a page is copied, readied and collected around the copy of its pages, the catalog written
@@ -252,8 +253,17 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     (`concepts/merge-fidelity.md`) says what an assembly carries, the catalog's policies by kind, forms, conformance
     claims, signed and certified parts, the structure, and what M07, M09 and later milestones add. The milestone's list
     names the guide as it exists (`guides/assemble-documents.md`); the introduction and `architecture.md` (the copier,
-    the page map, deduplication, the catalog's merges, the tool) say what M06 built. The feature tables wait for
-    `roadmap.md`, which still marks M06 to do: `FeatureTablesTests` refuses an M06 feature available before it.
+    the page map, deduplication, the catalog's merges, the tool) say what M06 built. The review set `roadmap.md` to
+    in progress, and M06's features with it; `FeatureTablesTests` refuses one available before M06 closes.
+  - **The review** ([#892], `docs/reviews/M06.md`, 2026-12-17), by a fresh session over [#893] to [#1027]: 19 findings
+    kept, none refuted. Fixed in its pull request: M06's section of the threat model, the roadmap and the feature
+    tables, ADR 9's amendments, the package descriptions, the specification's drift and, as the maintainer decided,
+    ADR 61 and 63 brought in line with the plan and the `Writing` stage. Filed under M06, which waits on them: [#1029]
+    (the tool exits with a stack trace on a valid file that reaches a guard), [#1030] (one color profile of more than
+    1 MB under two encodings taken for two), [#1031] (the assembler not registered for dependency injection), [#1032]
+    (`PdfOpenAction`), [#1033] (the size row), [#1034] (the determinism property), and by the maintainer's choice
+    [#1037] (the base part, the caller's metadata and dates, deduplication off) and [#1038] (pages from another
+    document inserted in place). Under M23: [#1035] (fuzzing three new readers), [#1036] (attested binaries).
 - **Nightly fuzzing** (2026-12-12): night 90 found a crash of the change classification on a form whose `/Fields` names a
   field under a generation it does not carry, fixed in `ChangeClassifier.CompareField` ([#906]). Nights 88 to 90 took 43
   to 47 minutes where earlier nights took 7 to 26, and night 89 was canceled at the job's 60-minute bound: the Flate
@@ -1361,13 +1371,17 @@ debt [#815] is paid in its pull request — where the chain gave no index, the r
 scan found, by their `xref` keyword, under the soundness a cross-reference stream's reading asks, so that what a later
 table deleted stays deleted, and the orphaned-page sweep runs where the rebuild knows every deletion, two shapes left
 in [#993] —; [#869] is paid; so are the debts of slices 6, 9 and 10, [#928], [#930], [#939] and [#951], in one pull
-request; the adversarial review [#892] follows, in a fresh session (ADR 46). The names batch pays
+request; the adversarial review [#892] followed, in a fresh session (ADR 46). The names batch pays
 [#931], [#933] and [#945] in its pull request: a merge compares name-tree keys as the text they read as, a later key of a
 text held renamed in its own encoding, a link's name no key holds by its bytes found by its text, as pdf.js does; trees
 are written sorted by text, keys of one text by their bytes, which qpdf and pdfium search, `/IDS` and `/URLS` by their
 bytes (`NameTreeOrderBenchmarks`, 10,000 keys: 2.3 ms against 2.1 by bytes in PDFDocEncoding, about twice the bytes' time
 in UTF-16BE, 5 to 7.5 ms for mixed encodings or keys starting with Ü, nothing allocated); [#996] is left, the validator
 still finding a name by its bytes.
+
+The review of M06 is done (`docs/reviews/M06.md`): M06 waits on the eight issues it filed under it, [#1029] to [#1034],
+[#1037] and [#1038], the last two features ADR 63 decided and the maintainer chose to deliver in M06; then its exit
+criteria, three of them reopened by the review, and a green `Remote corpus` run close it.
 
 M05 — repair (`docs/milestones/M05.md`), closed on 2026-12-12: the twelve issues its review filed under it, [#817] to
 [#828], paid in [#831], [#834], [#836], [#843] and [#845], and the debts their reviews and the referees found, [#832] to
@@ -2516,3 +2530,15 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1005]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1005
 [#1019]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1019
 [#1020]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1020
+[#893]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/893
+[#1027]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1027
+[#1029]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1029
+[#1030]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1030
+[#1031]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1031
+[#1032]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1032
+[#1033]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1033
+[#1034]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1034
+[#1035]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1035
+[#1036]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1036
+[#1037]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1037
+[#1038]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1038

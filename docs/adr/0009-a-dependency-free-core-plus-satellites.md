@@ -4,7 +4,10 @@ Date: 2026-09-12
 
 ## Status
 
-Accepted
+Accepted. Amended by [64](0064-every-service-is-an-interface-and-an-implementation.md) on 2026-12-12: the core
+is two packages, `AdCodicem.Pdf.Abstractions` and `AdCodicem.Pdf`, the second depending on the first at exactly its own
+version; and by [65](0065-a-value-with-a-rule-of-its-own-is-a-value-object.md) on 2026-12-13: both may depend on the
+runtime contracts of `AdCodicem.ValueObjects`.
 
 ## Context
 

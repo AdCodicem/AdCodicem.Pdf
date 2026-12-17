@@ -7,6 +7,33 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-17 — M06's adversarial review ([#892], `docs/reviews/M06.md`)
+
+- **How.** A fresh session (ADR 46), extent `f37508c`..`ecc1c53` (66 pull requests, [#893] to [#1027]), once every debt
+  filed under M06 was paid; the review stopped on 2026-12-16 was not read before pass 1. Pass 1, blind, wrote 18
+  candidates, ran `adpdf` over hostile shapes at 2,000 to 32,000 objects (linear, 3.1 s at most) and built two valid
+  files that reach a bound. Pass 2 justified one candidate and raised one; three refuters settled 19 findings: none
+  refuted, 11 narrowed.
+- **Reproduced on valid files.** A 45 KB file whose content streams' `/Length` sit in two 17 MB object streams makes
+  `merge`, `pages` and `attachments add` end on an unhandled `PdfLimitExceededException`, exit code 134 ([#1029]). One
+  1.2 MB ICC profile, raw in one PDF/A-2b part and Flate in the other, is taken for two: a conflict, the claim removed
+  ([#1030]); its bounds are internal constants a valid file reaches.
+- **The maintainer's decisions**, one question at a time: the documents follow the code for the plan (page counts; a
+  refusal throws from `Analyze`; the merges' analysis inside `Write`, one part open at a time) and for the `Writing`
+  stage — ADR 61, ADR 63, M03's and M06's specifications and `architecture.md` amended; the base part, the caller's
+  metadata and dates and a deduplication switch ([#1037]), and pages from another document inserted in place ([#1038]),
+  are delivered in M06, as ADR 63 decided.
+- **Fixed in the review's pull request**: the threat model gives M06 a section, two trust boundaries and three known
+  gaps; the roadmap and the feature tables show M06 in progress; ADR 9 records ADR 64's and 65's amendments; the package
+  descriptions; the specification's merge verb, profile bound, size row and integration criterion; this file's stale
+  lines; the guide's advice on CI artifacts; a comment on the tool's JSON writer.
+- **Filed under M06** (8): [#1029], [#1030], [#1031] (the assembler missing from the registration for dependency
+  injection), [#1032] (`PdfOpenAction`), [#1033] (the size row on one set of three), [#1034] (the determinism property),
+  [#1037], [#1038]. **Under M23**: [#1035] (fuzzing the `/DA` tokenizer, the name tree and page label readers),
+  [#1036] (attested Native AOT binaries on releases).
+- **Left**: the eight issues under M06, three exit criteria the review reopened, then the closing on a green
+  `Remote corpus` run.
+
 ## 2026-12-17 — M06's last page debts: caches kept by the change set's state, pages removed together in one pass ([#1000], [#1017])
 
 - **#1000.** `RestoreChanges` puts `ChangeVersion` back to the mark's count, which the caches of the page list, the page
@@ -6041,3 +6068,14 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1023]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1023
 [#1025]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1025
 [#1026]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1026
+[#1027]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1027
+[#1029]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1029
+[#1030]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1030
+[#1031]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1031
+[#1032]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1032
+[#1033]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1033
+[#1034]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1034
+[#1035]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1035
+[#1036]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1036
+[#1037]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1037
+[#1038]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1038
