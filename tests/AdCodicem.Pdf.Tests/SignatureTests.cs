@@ -500,6 +500,59 @@ public sealed class SignatureTests
     }
 
     [Fact]
+    public void A_qualified_name_made_for_a_message_keeps_its_end_within_the_levels_and_bytes_it_quotes()
+    {
+        static PdfString Text(string value) => new(Encoding.ASCII.GetBytes(value));
+        static FieldNameLink Name(params string?[] partials)
+        {
+            FieldNameLink? link = null;
+
+            foreach (var partial in partials)
+            {
+                link = new FieldNameLink(partial is null ? null : Text(partial), link);
+            }
+
+            return link!;
+        }
+
+        Name("a", "b").ToQualifiedName(32, 3).Should().Be("a.b");
+        Name("a", "b").ToQualifiedName(32, 2).Should().Be("….b");
+        Name("abcde", "c").ToQualifiedName(32, 3).Should().Be("…e.c", "the cut keeps the end of the string it falls in");
+        Name("a", "cdef").ToQualifiedName(32, 5).Should().Be("….cdef");
+        Name("abcdef").ToQualifiedName(32, 3).Should().Be("…def");
+        Name("x", "abc", "d").ToQualifiedName(32, 5).Should().Be("….abc.d", "a string that takes what is left is kept whole");
+        Name("a", "b", "c").ToQualifiedName(2, 100).Should().Be("….b.c", "past the levels quoted, the name starts with an ellipsis");
+        Name("a", null, null).ToQualifiedName(2, 100).Should().Be("….");
+        Name("a", "b").ToQualifiedName(2, 3).Should().Be("a.b");
+        Name(null, null).ToQualifiedName(0, 0).Should().BeNull();
+        new FieldNameLink(new PdfString(new byte[] { 0xFE, 0xFF, 0, 0x41, 0, 0x42 }), null).ToQualifiedName(32, 4).Should().Be("…B", "the byte order mark counts, kept in front");
+        new FieldNameLink(new PdfString(new byte[] { 0xFE, 0xFF, 0, 0x41, 0, 0x42 }), null).ToQualifiedName(32, 5).Should().Be("…B", "a UTF-16 string is cut at whole code units");
+        new FieldNameLink(new PdfString(new byte[] { 0xEF, 0xBB, 0xBF, 0x41, 0x42 }), null).ToQualifiedName(32, 4).Should().Be("…B");
+        new FieldNameLink(new PdfString(new byte[] { 0xFE, 0xFF, 0, 0x41, 0, 0x42, 0 }), null).ToQualifiedName(32, 4).Should().Be("…B", "an odd byte after the last code unit is no part of one");
+        new FieldNameLink(Text("ab"), new FieldNameLink(new PdfString(new byte[] { 0xFE, 0xFF, 0, 0x41, 0, 0x42 }), null)).ToQualifiedName(32, 2).Should().Be(
+            "….ab", "no room is left for the string the cut falls in but its byte order mark");
+        FieldNameLink.Kept(Text("abc"), 3).ToText().Should().Be("abc");
+        new FieldNameLink(FieldNameLink.Kept(Text("abcdefgh"), 3), null).ToQualifiedName(32, 3).Should().Be("…fgh", "a name kept cut is cut where the string would be");
+        FieldNameLink.Kept(new PdfString(new byte[] { 0xFE, 0xFF, 0, 0x41, 0, 0x42, 0, 0x43 }), 2).Bytes.ToArray().Should().Equal(0xFE, 0xFF, 0, 0x43);
+
+        byte[][] sources =
+        [
+            [0xFE, 0xFF, 0, 0x41, 0],
+            [0xFE, 0xFF, 0, 0x41, 0, 0x42, 0],
+            [0xEF, 0xBB, 0xBF, 0x41, 0x42],
+            [0x61, 0x62, 0x63, 0x64, 0x65],
+            [0x61, 0x62, 0xFE, 0xFF, 0x63, 0x64],
+        ];
+
+        foreach (var bytes in sources)
+        {
+            var source = new PdfString(bytes);
+            new FieldNameLink(FieldNameLink.Kept(source, 4), null).ToQualifiedName(32, 4).Should().Be(
+                new FieldNameLink(source, null).ToQualifiedName(32, 4), "a name kept is quoted as its string would be: {0}", Convert.ToHexString(bytes));
+        }
+    }
+
+    [Fact]
     public void A_name_whose_strings_take_more_than_one_object_may_is_reported_and_left_out()
     {
         // Three fields share one long /T: their qualified name takes three times what the file holds of it.

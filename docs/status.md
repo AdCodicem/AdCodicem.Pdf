@@ -89,7 +89,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     free `_n` (nest, join and refuse internal until slice 11), unites `/DR` and rewrites `/DA` where a font is renamed,
     sets `/NeedAppearances`, `/SigFlags` and `/CO`, removes `/XFA`. `expect.formFields` on 43 committed documents; the
     two Cerfa forms merge into 426 names, pikepdf agreeing field by field; two fillings of the subscription form keep
-    both values. Debt: the `Join` path before slice 11 ([#929], paid in slice 11), `/DR` nested direct to the parser's depth ([#930]);
+    both values. Debt: the `Join` path before slice 11 ([#929], paid in slice 11), `/DR` nested direct to the parser's depth ([#930],
+    paid: each category written as an object of its own);
     found beside it, a shared `/Annots` walked per page in page removal ([#936]), a large page tree node parsed again
     for each page that inherits from it ([#937]), both paid (2026-12-16): a shared array is read once, at the end of its
     chain of references, and the page list keeps what the nodes above the page made last gave.
@@ -152,7 +153,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     volume of the three PDF/UA-1 documents, slice 7's catalog included ([#921] closed), and fails on the IRS 1040 copied
     no rule its source passes. pikepdf reaches the volume's 1,605 marked-content identifiers once each, but the one a
     source's orphan figure held (run locally; the Python container cannot reach its package index here). Reviewed in
-    seven rounds and mutated. Debt: [#939], [#951]; [#944] paid with slice 11.
+    seven rounds and mutated. Debt: [#939] and [#951], paid together (a key into the parent tree an annotation written
+    direct holds given anew; the parent tree's entries and `/P` followed to where their chains end, an old tree's
+    elements a kept entry names reported); [#944] paid with slice 11.
   - **Slice 10** ([#889]) is done in its pull request: no signature survives a copy of pages. `PdfSignedPartPolicy`
     (`CarryUnsigned` by default, `AttachOriginal`, `Refuse`) and `PdfCertifiedPartPolicy` (`Refuse` by default, `Insist`),
     public for slice 11's options, decide before a byte is written; each signature value is left out of the copy and its
@@ -161,8 +164,10 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     through slice 8's `AttachmentsMerge`. `Pages.Extract` refuses a certified document unless `AllowInvalidatingSignatures`.
     `/DSS` and `/Legal` are dropped and reported, a portfolio's cover carried and its members counted. A later part's
     version need raises the output's, the part named in the report. pyHanko validates every attached original as intact
-    and finds no signature in the merged volume; `pdfdetach` takes each original out byte for byte. Its debt is [#928]
-    (a signed widget the form does not reach keeps its value) and [#925], under M07.
+    and finds no signature in the merged volume; `pdfdetach` takes each original out byte for byte. Its debt [#928] is
+    paid (a signed widget the form does not reach is found on the part's pages, left out, reported and refused as a
+    field is), and with it most of [#925], under M07: a direct kid that inherits `/FT /Sig` still keeps its direct value,
+    and a field that inherits it, which only an action on a copied page names, its value ([#1014], under M07).
   - **Slice 11** ([#890]), done. Its first pull request: `IPdfAssembler` and `PdfAssembler` — `Analyze` reads each
     part (a file, a stream a factory gives, or an open document; `PdfAssemblyPartOptions.Pages` takes `PdfPageRange`s) and
     returns an `IPdfAssemblyPlan`, `Write` writes it through `PageAssemblyWriter` and returns its `PdfOperationReport`;
@@ -1340,7 +1345,8 @@ M06 — pages and case-file assembly (`docs/milestones/M06.md`), the first busin
 debt [#815] is paid in its pull request — where the chain gave no index, the rebuild reads again the classic tables its
 scan found, by their `xref` keyword, under the soundness a cross-reference stream's reading asks, so that what a later
 table deleted stays deleted, and the orphaned-page sweep runs where the rebuild knows every deletion, two shapes left
-in [#993] —; [#869] is paid; the adversarial review [#892] follows, in a fresh session (ADR 46).
+in [#993] —; [#869] is paid; so are the debts of slices 6, 9 and 10, [#928], [#930], [#939] and [#951], in one pull
+request; the adversarial review [#892] follows, in a fresh session (ADR 46).
 
 M05 — repair (`docs/milestones/M05.md`), closed on 2026-12-12: the twelve issues its review filed under it, [#817] to
 [#828], paid in [#831], [#834], [#836], [#843] and [#845], and the debts their reviews and the referees found, [#832] to
@@ -2468,4 +2474,5 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#969]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/969
 [#981]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/981
 [#993]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/993
+[#1014]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1014
 [#1000]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1000
