@@ -557,6 +557,44 @@ public class ToolAttachmentsTests
     }
 
     [Fact]
+    public void Add_to_a_document_whose_pdf_a_claim_the_file_breaks_is_refused_until_the_options_meet_it()
+    {
+        using var directory = new TempDirectory();
+        var input = Claiming(directory, "3");
+        var output = Path.Combine(directory.Path, "out.pdf");
+        var xml = Source(directory, "factur-x.xml", "<invoice/>");
+
+        var refused = ToolRun.Of("attachments", input, "add", xml, "-o", output);
+
+        refused.ExitCode.Should().Be(ToolExitCode.Refused, refused.Error);
+        refused.Error.Should().StartWith("adpdf: refused: The document claims PDF/A-3, which asks an embedded file for its media type");
+        File.Exists(output).Should().BeFalse();
+
+        var run = ToolRun.Of("attachments", input, "add", xml, "-o", output, "--mime", "text/xml", "--relationship", "Data");
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
+        using var document = new PdfReader().Open(output);
+        document.Attachments.Single().Relationship.Should().Be(PdfAssociatedFileRelationship.Data);
+    }
+
+    [Fact]
+    public void Add_vouches_for_a_file_of_pdf_a_where_told_to()
+    {
+        using var directory = new TempDirectory();
+        var input = Claiming(directory, "2");
+        var output = Path.Combine(directory.Path, "out.pdf");
+        var part = Source(directory, "part.pdf", "%PDF-1.7");
+
+        ToolRun.Of("attachments", input, "add", part, "-o", output).ExitCode.Should().Be(ToolExitCode.Refused);
+
+        var run = ToolRun.Of("attachments", input, "add", part, "-o", output, "--pdfa");
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
+        using var document = new PdfReader().Open(output);
+        document.Attachments.Single().FileName.Should().Be("part.pdf");
+    }
+
+    [Fact]
     public void An_output_in_a_missing_directory_is_not_written()
     {
         using var directory = new TempDirectory();
@@ -583,6 +621,20 @@ public class ToolAttachmentsTests
         .WithObject(9, "<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS 10 0 R >>")
         .WithObject(10, "<< /Type /Filespec /F (CON.txt) /EF << /F 11 0 R >> >>")
         .Stream(11, "/Type /EmbeddedFile", "con")
+        .BuildClassic(rootNumber: 1));
+
+    /// <summary>A document of one page whose metadata claims PDF/A of <paramref name="part"/>, at level b.</summary>
+    private static string Claiming(TempDirectory directory, string part) => ToolRun.WriteFile(directory, new TestPdfBuilder()
+        .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /Metadata 4 0 R >>")
+        .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+        .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>")
+        .Stream(4, "/Type /Metadata /Subtype /XML", $"""
+            <?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
+            <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+            <rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" pdfaid:part="{part}" pdfaid:conformance="B"/>
+            </rdf:RDF></x:xmpmeta>
+            <?xpacket end="w"?>
+            """)
         .BuildClassic(rootNumber: 1));
 
     private static string Source(TempDirectory directory, string name, string text)

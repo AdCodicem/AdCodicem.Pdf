@@ -10,12 +10,15 @@ namespace AdCodicem.Pdf.Benchmarks;
 
 /// <summary>
 /// Measures what an embedded file costs (M06, #887): the managed MD5 a save computes for its <c>/CheckSum</c>, against the
-/// BCL's; and reading a Flate-compressed file, streamed through one buffer, against decoding it whole.
+/// BCL's; reading a Flate-compressed file, streamed through one buffer, against decoding it whole; and an incremental update
+/// that writes one, its revision held in memory against held past nothing in a temporary file (#932).
 /// </summary>
 /// <remarks>
 /// The managed MD5 exists for browser WebAssembly, which has no MD5, and for an output that does not depend on its platform:
 /// its cost is the price of that, and must stay within a few times the BCL's. The streamed read allocates its 64 KB buffer and
-/// the inflater, whatever the file's size; the whole decoding allocates the file.
+/// the inflater, whatever the file's size; the whole decoding allocates the file. The update held in memory allocates its
+/// revision, about the file stored as it is; the update spilled allocates its 64 KB buffers, and pays the temporary file's
+/// write and read in time.
 /// </remarks>
 [MemoryDiagnoser]
 [System.Diagnostics.CodeAnalysis.SuppressMessage(
@@ -27,6 +30,8 @@ public class AttachmentBenchmarks
     private byte[] _data = null!;
     private PdfDocument _document = null!;
     private PdfAttachment _attachment = null!;
+    private PdfDocument _updated = null!;
+    private string _directory = null!;
     private readonly byte[] _buffer = new byte[81920];
 
     [Params(64 * 1024, 4 * 1024 * 1024)]
@@ -54,10 +59,19 @@ public class AttachmentBenchmarks
         _ = source.Save(output, PdfSaveOptions.Default);
         _document = new PdfReader().Open(output.ToArray());
         _attachment = _document.Attachments.First();
+
+        _directory = Directory.CreateTempSubdirectory("adpdf-bench-").FullName;
+        _updated = new PdfReader().Open(output.ToArray());
+        _ = _updated.Attachments.Add(new PdfAttachmentSpec("update.bin", () => new MemoryStream(data)) { Compress = false });
     }
 
     [GlobalCleanup]
-    public void Cleanup() => _document.Dispose();
+    public void Cleanup()
+    {
+        _document.Dispose();
+        _updated.Dispose();
+        Directory.Delete(_directory, recursive: true);
+    }
 
     [Benchmark(Baseline = true)]
     public byte[] Md5OfTheBcl() => MD5.HashData(_data);
@@ -79,6 +93,14 @@ public class AttachmentBenchmarks
 
         return total;
     }
+
+    [Benchmark]
+    public long UpdateHeldInMemory() =>
+        _updated.Save(Stream.Null, new PdfSaveOptions { Mode = PdfSaveMode.Incremental, IncrementalMemoryLimit = null }).BytesWritten;
+
+    [Benchmark]
+    public long UpdateHeldInATemporaryFile() =>
+        _updated.Save(Stream.Null, new PdfSaveOptions { Mode = PdfSaveMode.Incremental, IncrementalMemoryLimit = 0, TemporaryDirectory = _directory }).BytesWritten;
 
     [Benchmark]
     public int FileDecodedWhole() => _attachment.FileSpecification.GetDictionary(PdfName.Get("EF"))!

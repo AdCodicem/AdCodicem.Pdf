@@ -1,5 +1,4 @@
 using AdCodicem.Pdf.Diagnostics;
-using AdCodicem.Pdf.IO.Filters;
 using AdCodicem.Pdf.Metadata;
 using AdCodicem.Pdf.Objects;
 
@@ -73,7 +72,7 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
                 return;
             }
 
-            var bytes = Decode(stream, out var whole);
+            var bytes = ConformanceClaims.Decode(stream, out var whole);
 
             if ((whole ? XmpPacketReader.Read(bytes.Span, out _) : null) is { } packet)
             {
@@ -98,7 +97,7 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
             return;
         }
 
-        var claims = part.IsBase ? _claims : ClaimsOf(catalog);
+        var claims = part.IsBase ? _claims : ConformanceClaims.Read(catalog);
         var tagged = catalog.Get(PdfName.StructTreeRoot) is PdfDictionary && IsMarked(catalog);
 
         if (_claims.PdfAPart > 0 && _pdfA is null)
@@ -190,42 +189,6 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
 
     /// <summary>Whether <paramref name="catalog"/>'s <c>/MarkInfo</c> says it is tagged: <c>/Marked true</c>, in the output's catalog written in it.</summary>
     private static bool IsMarked(PdfDictionary catalog) => catalog.GetDictionary(PdfName.MarkInfo).GetBoolean(Marked, false);
-
-    /// <summary>Reads the claims of a part's packet: <see cref="ConformanceClaims.None"/> where it has none, null where it does not decode whole or parse.</summary>
-    private static ConformanceClaims? ClaimsOf(PdfDictionary catalog)
-    {
-        if (catalog.Get(PdfName.Metadata) is not PdfStream stream)
-        {
-            return ConformanceClaims.None;
-        }
-
-        var bytes = Decode(stream, out var whole);
-        return whole && XmpPacketReader.Read(bytes.Span, out _) is { } packet ? ConformanceClaims.Of(packet) : null;
-    }
-
-    /// <summary>
-    /// Decodes a metadata stream aside, and says whether it decoded whole: no guard ended or cut it, every filter was known,
-    /// and decoding met no fault — a warning or worse.
-    /// </summary>
-    private static ReadOnlyMemory<byte> Decode(PdfStream stream, out bool whole)
-    {
-        try
-        {
-            var decoding = new PdfDiagnostics();
-            var bytes = PdfFilterPipeline.Decode(stream, decoding, endHidden: false, reachedBefore: false, out var leftEncoded, out var cut, out var undecoded);
-            whole = !leftEncoded && !cut && !undecoded && !Faulted(decoding);
-            return bytes;
-        }
-        catch (PdfLimitExceededException)
-        {
-            // A document opened to throw at a guard: the packet is read as one that does not decode whole.
-            whole = false;
-            return ReadOnlyMemory<byte>.Empty;
-        }
-    }
-
-    /// <summary>Whether decoding met a fault, a warning or worse: one past the diagnostics' capacity counts.</summary>
-    private static bool Faulted(PdfDiagnostics decoding) => decoding.HasWarnings || decoding.HasConformanceLoss;
 
     private static string Name(in CatalogSource part) => part.Reported is { } index ? $"part {index}" : "the document";
 

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using AdCodicem.Pdf.IO;
 
@@ -47,6 +48,11 @@ public sealed class OutputBufferTests
 
         FluentActions.Invoking(() => PdfOutputBuffer.ThrowIfPastArray(Array.MaxLength)).Should().NotThrow("an array holds that many");
         FluentActions.Invoking(() => PdfOutputBuffer.ThrowIfPastArray(Array.MaxLength + 1L)).Should().Throw<Diagnostics.PdfWriteException>();
+
+        // A limit past what an array holds spills there, before the buffer would refuse to grow.
+        PdfOutputBuffer.SpillLimit(long.MaxValue).Should().Be(Array.MaxLength);
+        PdfOutputBuffer.SpillLimit(Array.MaxLength).Should().Be(Array.MaxLength);
+        PdfOutputBuffer.SpillLimit(4096).Should().Be(4096);
     }
 
     [Fact]
@@ -242,6 +248,287 @@ public sealed class OutputBufferTests
             .Should().ThrowAsync<InvalidOperationException>().WithMessage("The stream threw at an earlier write*");
         FluentActions.Invoking(() => output.GetSpan(2 * PdfOutputBuffer.Capacity)).Should().Throw<InvalidOperationException>();
         stream.Attempts.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_held_output_past_its_limit_holds_the_rest_in_a_spool_it_deletes_and_gives_every_byte_in_order(bool async)
+    {
+        using var directory = new TempDirectory();
+        using var stream = new AsyncOnlyWriteStream();
+        var target = async ? (Stream)stream : new MemoryStream();
+        using var output = new PdfOutputBuffer(target, hash: true, "seed"u8, held: true, spillDirectory: directory.Path, spillPast: PdfOutputBuffer.Capacity);
+        using var plain = new PdfOutputBuffer(new MemoryStream(), hash: true, "seed"u8, held: true);
+        var data = new byte[(5 * PdfOutputBuffer.Capacity) + 7];
+        new Random(13).NextBytes(data);
+
+        output.Write(data);
+        plain.Write(data);
+
+        output.Position.Should().Be(data.Length);
+        output.HeldLength.Should().Be(data.Length);
+        output.Pending.Should().BeLessThanOrEqualTo(PdfOutputBuffer.Capacity, "memory holds no more than the limit");
+        HoldsTheSpool(directory.Path);
+        output.GetHash(16).Should().Equal(plain.GetHash(16), "what is hashed does not depend on where it is held");
+
+        // A read across the spool and the buffer, and past the end.
+        var read = new byte[data.Length + 10];
+        output.ReadHeld(0, read).Should().Be(data.Length);
+        read.AsSpan(0, data.Length).SequenceEqual(data).Should().BeTrue();
+        output.ReadHeld(data.Length - 3, read).Should().Be(3);
+        output.ReadHeld(data.Length, read).Should().Be(0);
+        output.ReadHeld(data.Length + 5, read).Should().Be(0);
+
+        // A patch across the spool's end and the buffer's start.
+        var across = output.Position - output.Pending - 2;
+        output.Patch(across, "WXYZ"u8);
+        "WXYZ"u8.CopyTo(data.AsSpan((int)across));
+        output.Patch(1, "ab"u8);
+        "ab"u8.CopyTo(data.AsSpan(1));
+
+        if (async)
+        {
+            await output.FlushAsync(TestContext.Current.CancellationToken);
+            stream.Written.Should().Equal(data);
+        }
+        else
+        {
+            output.Flush();
+            ((MemoryStream)target).ToArray().Should().Equal(data);
+        }
+
+        Directory.GetFiles(directory.Path).Should().BeEmpty("the spool given to the stream is deleted");
+        output.Position.Should().Be(data.Length);
+        FluentActions.Invoking(() => output.Patch(1, "c"u8)).Should().Throw<ArgumentOutOfRangeException>("what the stream was given is not patched");
+    }
+
+    [Fact]
+    public void A_held_output_spilled_takes_a_piece_larger_than_its_buffer_and_deletes_its_spool_once_disposed()
+    {
+        using var directory = new TempDirectory();
+        var stream = new MemoryStream();
+        var data = new byte[(3 * PdfOutputBuffer.Capacity) + 1];
+        new Random(17).NextBytes(data);
+
+        using (var output = new PdfOutputBuffer(stream, hash: false, held: true, spillDirectory: directory.Path, spillPast: 0))
+        {
+            output.Write(data.AsSpan(0, PdfOutputBuffer.Capacity));
+            var piece = output.GetSpan(2 * PdfOutputBuffer.Capacity);
+            piece.Length.Should().Be(2 * PdfOutputBuffer.Capacity, "the buffer grows for the piece alone, what it held gone to the spool");
+            data.AsSpan(PdfOutputBuffer.Capacity, 2 * PdfOutputBuffer.Capacity).CopyTo(piece);
+            output.Advance(2 * PdfOutputBuffer.Capacity);
+            output.Write(data.AsSpan(3 * PdfOutputBuffer.Capacity));
+
+            output.Position.Should().Be(data.Length);
+            HoldsTheSpool(directory.Path);
+            var read = new byte[data.Length];
+            output.ReadHeld(0, read).Should().Be(data.Length);
+            read.Should().Equal(data);
+        }
+
+        Directory.GetFiles(directory.Path).Should().BeEmpty("a revision not committed leaves no file");
+        stream.Length.Should().Be(0, "nor any byte in the stream");
+    }
+
+    [Fact]
+    public void A_spool_its_directory_refuses_fails_the_write_and_gives_the_stream_nothing()
+    {
+        var stream = new MemoryStream();
+        using var output = new PdfOutputBuffer(
+            stream, hash: false, held: true, spillDirectory: Path.Combine(Path.GetTempPath(), $"missing-{Guid.NewGuid():N}"), spillPast: 0);
+        output.Write(new byte[PdfOutputBuffer.Capacity]);
+
+        FluentActions.Invoking(() => output.Write([1])).Should().Throw<IOException>();
+        stream.Length.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_stream_that_throws_as_it_is_given_the_spool_faults_the_output(bool async)
+    {
+        using var directory = new TempDirectory();
+        var stream = new ThrowingStream();
+        using var output = new PdfOutputBuffer(stream, hash: false, held: true, spillDirectory: directory.Path, spillPast: 0);
+        output.Write(new byte[PdfOutputBuffer.Capacity]);
+        output.Write([1]);
+
+        if (async)
+        {
+            await FluentActions.Awaiting(async () => await output.FlushAsync(TestContext.Current.CancellationToken)).Should().ThrowAsync<IOException>();
+        }
+        else
+        {
+            FluentActions.Invoking(output.Flush).Should().Throw<IOException>();
+        }
+
+        output.Faulted.Should().BeTrue("what the stream holds is unknown");
+        stream.Attempts.Should().Be(1, "the spool goes first, and the output gives nothing more once the stream threw");
+        FluentActions.Invoking(output.Flush).Should().Throw<InvalidOperationException>().WithMessage("The stream threw at an earlier write*");
+    }
+
+    [Fact]
+    public void A_held_output_with_no_spill_directory_holds_every_byte_in_memory()
+    {
+        using var output = new PdfOutputBuffer(new MemoryStream(), hash: false, held: true, spillPast: 0);
+        var data = new byte[(2 * PdfOutputBuffer.Capacity) + 1];
+
+        output.Write(data);
+
+        output.Pending.Should().Be(data.Length);
+    }
+
+    [Fact]
+    public void A_deferred_output_given_a_spill_directory_holds_every_byte_in_memory()
+    {
+        using var directory = new TempDirectory();
+        using var output = new PdfOutputBuffer(new MemoryStream(), hash: false, deferred: true, spillDirectory: directory.Path, spillPast: 0);
+        var data = new byte[(2 * PdfOutputBuffer.Capacity) + 1];
+
+        output.Write(data);
+
+        output.Pending.Should().Be(data.Length, "only a held revision spills");
+    }
+
+    [Fact]
+    public void A_held_output_spills_only_past_its_limit_and_keeps_its_buffer_for_a_piece_that_fits_it()
+    {
+        using var directory = new TempDirectory();
+        using var output = new PdfOutputBuffer(new MemoryStream(), hash: false, held: true, spillDirectory: directory.Path, spillPast: PdfOutputBuffer.Capacity + 1);
+        output.Write(new byte[PdfOutputBuffer.Capacity]);
+
+        output.Write([1]);
+
+        output.Pending.Should().Be(PdfOutputBuffer.Capacity + 1, "what reaches the limit exactly stays in memory");
+        output.GetSpan(2 * PdfOutputBuffer.Capacity).Length.Should().Be(2 * PdfOutputBuffer.Capacity, "the buffer emptied into the spool takes the piece");
+        output.Pending.Should().Be(0);
+    }
+
+    [Fact]
+    public void A_spilled_output_disposed_closes_its_spool()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux shows a process's handles as files.");
+        using var directory = new TempDirectory();
+        var output = new PdfOutputBuffer(new MemoryStream(), hash: false, held: true, spillDirectory: directory.Path, spillPast: 0);
+        output.Write(new byte[PdfOutputBuffer.Capacity]);
+        output.Write([1]);
+        SpoolHandles(directory.Path).Should().ContainSingle();
+
+        output.Dispose();
+
+        SpoolHandles(directory.Path).Should().BeEmpty("an unlinked spool lasts as long as its handle");
+    }
+
+    [Fact]
+    public void A_spilled_output_gives_its_spool_to_the_stream_a_full_buffer_at_a_time()
+    {
+        using var directory = new TempDirectory();
+        var stream = new WriteCountingStream();
+        using var output = new PdfOutputBuffer(stream, hash: false, held: true, spillDirectory: directory.Path, spillPast: 0);
+        var data = new byte[(3 * PdfOutputBuffer.Capacity) + 10];
+        new Random(5).NextBytes(data);
+        output.Write(data);
+        var spooled = output.HeldLength - output.Pending;
+        var pending = output.Pending;
+
+        output.Flush();
+
+        stream.ToArray().Should().Equal(data);
+        spooled.Should().BeGreaterThan(PdfOutputBuffer.Capacity);
+        stream.Writes.Should().Be((int)((spooled + PdfOutputBuffer.Capacity - 1) / PdfOutputBuffer.Capacity) + (pending > 0 ? 1 : 0));
+    }
+
+    [Fact]
+    public void An_output_patches_the_first_byte_the_stream_was_not_given_in_its_buffer()
+    {
+        var stream = new MemoryStream();
+        using var output = new PdfOutputBuffer(stream, hash: false, held: true);
+        output.Write("abcdef"u8);
+
+        output.Patch(0, "X"u8);
+
+        output.Flush();
+        stream.ToArray().Should().Equal("Xbcdef"u8.ToArray());
+    }
+
+    [Fact]
+    public void A_held_revision_refuses_a_read_before_its_start()
+    {
+        using var output = new PdfOutputBuffer(new MemoryStream(), hash: false, held: true);
+        output.Write("abc"u8);
+
+        FluentActions.Invoking(() => new HeldRevision(output).Read(-1, new byte[2])).Should().Throw<ArgumentOutOfRangeException>();
+    }
+
+    [Fact]
+    public void A_spool_cut_short_from_under_the_output_ends_its_reads_and_fails_its_flush()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux opens an unlinked file again through its handle.");
+        using var directory = new TempDirectory();
+        using var output = new PdfOutputBuffer(new MemoryStream(), hash: false, held: true, spillDirectory: directory.Path, spillPast: 0);
+        output.Write(new byte[PdfOutputBuffer.Capacity]);
+        output.Write([1]);
+
+        // Through another process: the output's own handle locks the spool against any other open of this one.
+        var handle = SpoolHandles(directory.Path).Single().Replace("/proc/self/", $"/proc/{Environment.ProcessId}/", StringComparison.Ordinal);
+        using (var truncate = Process.Start("truncate", ["-s", "10", handle]))
+        {
+            truncate.WaitForExit();
+            truncate.ExitCode.Should().Be(0);
+        }
+
+        output.ReadHeld(0, new byte[PdfOutputBuffer.Capacity + 1]).Should().Be(10, "the reads end where the spool does");
+        FluentActions.Invoking(output.Flush).Should().Throw<IOException>().WithMessage("The temporary file the revision was held in ended*");
+    }
+
+    /// <summary>The handles of this process to a file of <paramref name="directory"/>, as Linux lists them.</summary>
+    private static List<string> SpoolHandles(string directory)
+    {
+        var handles = new List<string>();
+
+        foreach (var handle in Directory.GetFiles("/proc/self/fd"))
+        {
+            if (Target(handle)?.StartsWith(directory, StringComparison.Ordinal) == true)
+            {
+                handles.Add(handle);
+            }
+        }
+
+        return handles;
+
+        static string? Target(string handle)
+        {
+            try
+            {
+                return new FileInfo(handle).LinkTarget;
+            }
+            catch (IOException)
+            {
+                // The handle the listing itself used, closed since.
+                return null;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Asserts that an output spilled holds its spool where no other process opens it: shared with none on Windows, where it
+    /// is listed; elsewhere unlinked once open, and, on Linux, where its handle shows it, readable by its owner alone.
+    /// </summary>
+    private static void HoldsTheSpool(string directory)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Directory.GetFiles(directory).Should().ContainSingle("the rest is in the spool");
+            return;
+        }
+
+        Directory.GetFiles(directory).Should().BeEmpty("the spool is unlinked as soon as it is open");
+
+        if (OperatingSystem.IsLinux())
+        {
+            File.GetUnixFileMode(SpoolHandles(directory).Single()).Should().Be(UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
     }
 
     /// <summary>A stream that throws at every write, and counts them.</summary>

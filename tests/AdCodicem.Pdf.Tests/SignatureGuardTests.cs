@@ -54,6 +54,34 @@ public sealed class SignatureGuardTests
         written.ClassifyChanges(signature).Verdict.Should().Be(PdfChangeVerdict.ForbiddenChanges, "what the guard refused, the classification of the file written forbids");
     }
 
+    [Theory]
+    [InlineData("1", true)]
+    [InlineData(null, false)]
+    public void A_revision_held_in_a_temporary_file_is_judged_as_one_held_in_memory(string? docMdp, bool refused)
+    {
+        using var directory = new TempDirectory();
+        using var document = new PdfReader().Open(SignedHistory.Signed(docMdp: docMdp));
+        _ = document.Attachments.Add(new PdfAttachmentSpec("data.bin", () => new MemoryStream(new byte[200_000])) { Compress = false });
+        using var output = new MemoryStream();
+        var spilled = Update with { IncrementalMemoryLimit = 0, TemporaryDirectory = directory.Path };
+
+        if (refused)
+        {
+            FluentActions.Invoking(() => document.Save(output, spilled)).Should().Throw<PdfSignatureInvalidationException>()
+                .Which.Message.Should().Contain("DocMDP permission of the signature dictionary 5 0 R");
+            output.Length.Should().Be(0, "the guard refuses before the update writes a byte");
+        }
+        else
+        {
+            _ = document.Save(output, spilled);
+            using var held = new MemoryStream();
+            _ = document.Save(held, Update with { IncrementalMemoryLimit = null });
+            output.ToArray().Should().Equal(held.ToArray());
+        }
+
+        Directory.GetFiles(directory.Path).Should().BeEmpty();
+    }
+
     [Fact]
     public void A_security_store_added_under_a_certification_that_allows_no_change_is_written()
     {

@@ -83,9 +83,9 @@ internal static class SignatureGuard
     /// </remarks>
     /// <param name="document">The document updated.</param>
     /// <param name="baseline">What <see cref="Before"/> read.</param>
-    /// <param name="revision">The revision's bytes, as they will follow the file's.</param>
+    /// <param name="revision">The revision's bytes, as they will follow the file's, which the guard does not own.</param>
     /// <param name="monitor">The save's token and reporter.</param>
-    public static IReadOnlyList<PdfSignatureChanges> Judge(PdfDocument document, Baseline baseline, ReadOnlyMemory<byte> revision, ref OperationMonitor monitor)
+    public static IReadOnlyList<PdfSignatureChanges> Judge(PdfDocument document, Baseline baseline, PdfFileSource revision, ref OperationMonitor monitor)
     {
         // Read as any file is, read-only, under the document's options: what the update writes is what is judged.
         using var updated = PdfDocument.Open(
