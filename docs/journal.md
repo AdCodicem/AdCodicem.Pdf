@@ -20,10 +20,17 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   each node's kids once (refusing the first page in page order it cannot find, as before), takes the pages out of each node
   in one pass, and lowers each count once, the losses climbed from the deepest node; `PageList.RemoveSlots` compacts once.
   Every other page of 64,000 that one node lists: 20.7 s before with an array of its own, 0.18 s after.
-- **Review** (ADR 54): REVIEW_RESULTS
-- **Mutation** (ADR 53): MUTATION_RESULTS
-- **Tests.** `PageEditTests` (the restore sequence, a list kept across a mark, the refusal order, a count ending at zero, an
-  FsCheck property over trees of up to six nodes and twenty pages against a model, and a timing test over two sizes in
+- **Review** (ADR 54), one round (semantics with real files, bounds, tests): no blocker, no major. 198 corpus files, 13
+  removal sets each, saved both ways, were identical to `main` byte for byte. Its minors were filed: [#1025] (a `/Kids`
+  chained through references passes the check and is half edited) and [#1026] (a `/Count` at the ends of `long` wraps),
+  both M23. The final pass fixed the tests and texts it named: the timing test keeps the least of three runs over a
+  wider spread, a list kept across a mark is held by its identity, the enumerator, the refusals of the batch, counts above
+  a node without an integer count, and a shared annotation's content reported at the first page removed (a change).
+- **Mutation** (ADR 53): 40 mutants over the defenses and cache keys changed. 3 survivors killed by 3 tests (a deep chain
+  of nodes timed, a mark taken after a restore and edits, rotating every page past the cache); 5 equivalent, each reason checked by a second agent (an early exit of a scan, a
+  refusal's filter on distinct pages, two conditions of the page list's compaction).
+- **Tests.** `PageEditTests` (the restore sequences, the enumerator, the refusals, the counts, an FsCheck property over
+  trees of up to six nodes and twenty pages against a model, read budgets, and two timing tests over two sizes in
   `LongArrays`), `RepairTests` (the public sequence through a repair).
 
 ## 2026-12-17 — M06's page cleaner debts: shared arrays once, the parent tree walked, every shared object read once ([#1007], [#1008], [#1009])
@@ -5960,3 +5967,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1017]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1017
 [#1022]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1022
 [#1023]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1023
+[#1025]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1025
+[#1026]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1026

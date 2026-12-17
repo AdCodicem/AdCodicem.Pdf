@@ -146,6 +146,68 @@ public class PageEditTests
     }
 
     [Fact]
+    public void A_mark_taken_after_another_was_restored_and_edits_followed_puts_back_the_state_it_took()
+    {
+        // A page removed under a first mark, its list made, the mark restored, and as many edits of the catalog: the count of
+        // edits is where the list was made, the state is not. A second mark taken there and restored puts back that state, so
+        // the list of the edits the first restore took back is still not served.
+        using var document = Open(
+            Catalog,
+            "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Page /Parent 2 0 R >>");
+        var catalog = ((PdfDictionary)document.GetObject(1)).Clone();
+        var first = document.MarkChanges();
+        document.Pages.RemoveAt((PdfPageIndex)0);
+        var edits = document.ChangeVersion;
+        document.RestoreChanges(first);
+
+        for (var at = 0; at < edits; at++)
+        {
+            document.SetObject(new PdfObjectId(1), catalog);
+        }
+
+        var second = document.MarkChanges();
+        document.SetObject(new PdfObjectId(1), catalog);
+        document.RestoreChanges(second);
+
+        document.ChangeVersion.Should().Be(edits);
+        Ids(document).Should().Equal(3, 4, 5);
+    }
+
+    [Fact]
+    public void Rotating_every_page_in_turn_reads_each_page_a_bounded_number_of_times()
+    {
+        // Two hundred pages, past the reader's cache of 64 objects, each turned in its turn: each edit keeps the list it made, so
+        // that the next does not walk the tree, reading every page, again.
+        const int Pages = 200;
+        var objects = new Dictionary<int, string>
+        {
+            [1] = Catalog,
+            [2] = $"<< /Type /Pages /Kids [{References(10, Pages)}] /Count {Pages} >>",
+        };
+
+        for (var at = 0; at < Pages; at++)
+        {
+            objects[10 + at] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>";
+        }
+
+        var (source, rows, document) = Counted(objects);
+
+        using (document)
+        {
+            for (var at = 0; at < Pages; at++)
+            {
+                document.Pages.Rotate((PdfPageIndex)at, PdfPageRotation.Clockwise90);
+            }
+
+            Enumerable.Range(10, Pages).Select(number => source.Reads.GetValueOrDefault(rows[number] - 1)).Max()
+                .Should().BeLessThanOrEqualTo(4, "the tree is walked once, and each page read when it is turned");
+        }
+    }
+
+    [Fact]
     public void A_list_an_edit_changed_is_walked_again_once_a_restore_takes_the_edit_back()
     {
         // A page removed changes the list in place; the mark restored, the list is walked again and holds both pages.
@@ -2814,6 +2876,63 @@ public class PageEditTests
             var large = Flat(128_000, ownArray);
 
             large.Should().BeLessThan((16 * small) + TimeSpan.FromMilliseconds(250));
+        }
+
+        [Fact]
+        public void Pages_a_deep_chain_of_nodes_lists_cost_what_the_chain_holds_to_remove()
+        {
+            // Each node lists a page and the next node, and every page but the last goes: each count above a page is lowered once,
+            // the losses climbed from the deepest node, where climbing from each node to the root would cost the depth's square.
+            var small = Chain(2_000);
+            var large = Chain(16_000);
+
+            large.Should().BeLessThan((16 * small) + TimeSpan.FromMilliseconds(250));
+        }
+
+        private static TimeSpan Chain(int depth)
+        {
+            var bodies = new Dictionary<int, string> { [1] = "<< /Type /Catalog /Pages 10 0 R >>" };
+
+            for (var at = 0; at < depth; at++)
+            {
+                var parent = at == 0 ? string.Empty : $"/Parent {10 + at - 1} 0 R ";
+                var next = at == depth - 1 ? string.Empty : $" {10 + at + 1} 0 R";
+                bodies[10 + at] = $"<< /Type /Pages {parent}/Kids [{100_000 + at} 0 R{next}] /Count {depth - at} >>";
+                bodies[100_000 + at] = $"<< /Type /Page /Parent {10 + at} 0 R /MediaBox [0 0 10 10] >>";
+            }
+
+            var file = new HandWrittenFile();
+            var rows = new Dictionary<int, long>();
+
+            foreach (var (number, body) in bodies)
+            {
+                rows[number] = file.Object(number, body);
+            }
+
+            file.Table(bodies.Keys.Max() + 1, rows, "/Root 1 0 R");
+            var indexes = new PdfPageIndex[depth - 1];
+
+            for (var at = 0; at < indexes.Length; at++)
+            {
+                indexes[at] = (PdfPageIndex)at;
+            }
+
+            var least = TimeSpan.MaxValue;
+
+            for (var run = 0; run < 3; run++)
+            {
+                using var document = new PdfReader().Open(new MemoryStream(file.Bytes));
+                _ = document.Pages.Count;
+
+                var started = ThreadCpuTime.Used;
+                document.Pages.RemoveAt(indexes);
+                var used = ThreadCpuTime.Used - started;
+
+                Ids(document).Should().Equal(100_000 + depth - 1);
+                least = used < least ? used : least;
+            }
+
+            return least;
         }
 
         private static TimeSpan Flat(int pages, bool ownArray)

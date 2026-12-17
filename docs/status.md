@@ -21,7 +21,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   article and name owners share read once; the 1040 form keeps 53 widgets after page 0 goes. Their review filed [#1017]
   under M06 and [#1022], [#1023] under M23. [#1000] and [#1017] are paid together (2026-12-17): the page list, the labels
   and the attachments are kept by a state of the change set that a restored mark never meets again for other edits, and
-  pages removed together leave their nodes and the page list in one pass. The maintainer's decisions of 2026-12-12, recorded in ADR 63 (accepted the same day): the assembly is a service,
+  pages removed together leave their nodes and the page list in one pass; their review filed [#1025] and [#1026] under
+  M23. The maintainer's decisions of 2026-12-12, recorded in ADR 63 (accepted the same day): the assembly is a service,
   `IPdfAssembler` and `PdfAssembler`, as repair is; page edits go through `PdfDocument.Pages` and wait for the save;
   slices 1 to 3 run in order, then 4 to 10 in parallel threads, the tool (slice 12) from the start. Accepting ADR 63,
   the maintainer made every service an interface and an implementation, never a static class; the services already
@@ -2492,3 +2493,5 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1017]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1017
 [#1022]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1022
 [#1023]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1023
+[#1025]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1025
+[#1026]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1026
