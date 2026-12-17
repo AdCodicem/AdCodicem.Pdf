@@ -76,5 +76,36 @@ internal static class Utf8JsonWriterExtensions
 
             writer.WriteEndArray();
         }
+
+        /// <summary>
+        /// Writes the diagnostics of an operation's report, in their order, as <see cref="PdfOperationReport.WriteTo"/> writes
+        /// them: the severity, the code, the part an assembly read it from, counted from 0, the position, and the message.
+        /// </summary>
+        public void WriteOperationDiagnostics(string name, PdfOperationReport report)
+        {
+            writer.WriteStartArray(name);
+
+            foreach (var (diagnostic, part) in report.Diagnostics)
+            {
+                writer.WriteStartObject();
+                writer.WriteString("severity", diagnostic.Severity.ToCamelCase());
+                writer.WriteString("code", diagnostic.Code.Value);
+
+                if (part is { } index)
+                {
+                    writer.WriteNumber("part", index);
+                }
+
+                if (diagnostic.Position >= 0)
+                {
+                    writer.WriteNumber("position", diagnostic.Position);
+                }
+
+                writer.WriteString("message", diagnostic.Message);
+                writer.WriteEndObject();
+            }
+
+            writer.WriteEndArray();
+        }
     }
 }

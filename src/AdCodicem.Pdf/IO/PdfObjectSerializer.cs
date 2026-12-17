@@ -92,8 +92,9 @@ internal sealed class PdfObjectSerializer
 
     /// <summary>
     /// Writes <paramref name="value"/> into <paramref name="output"/>, each reference it holds given its identifier by
-    /// <paramref name="map"/> when there is one — a reference to nothing written <c>null</c>, and a stream held as a direct
-    /// value written as the reference <paramref name="map"/> gives it —, or as it is.
+    /// <paramref name="map"/> when there is one — a reference to nothing written <c>null</c>, a stream held as a direct
+    /// value written as the reference <paramref name="map"/> gives it, and a dictionary inside another with the entries it
+    /// gives in place of its own (<see cref="IPdfReferenceMap.Replacing"/>) —, or as it is.
     /// </summary>
     /// <exception cref="PdfWriteException">The object holds a value no output holds, as that type lists them.</exception>
     /// <exception cref="InvalidOperationException"><paramref name="output"/> gave less room than it was asked for.</exception>
@@ -149,9 +150,14 @@ internal sealed class PdfObjectSerializer
                 switch (value)
                 {
                     case PdfDictionary dictionary:
-                        Open(ref depth, dictionary) = new Frame(dictionary);
-                        sink.Write("<<"u8);
-                        break;
+                        {
+                            // A dictionary inside another is written with the entries the map gives in place of its own.
+                            var nested = depth > 0 ? map?.Replacing(dictionary) : null;
+                            Open(ref depth, dictionary) = new Frame(dictionary, nested);
+                            sink.Write("<<"u8);
+                            break;
+                        }
+
                     case PdfArray array:
                         Open(ref depth, array) = new Frame(array);
                         sink.WriteByte((byte)'[');
@@ -174,8 +180,8 @@ internal sealed class PdfObjectSerializer
 
                     if (frame.Next(out var key, out var next))
                     {
-                        // The outermost dictionary's replaced entries are written when it closes.
-                        if (depth == 1 && !replaced.IsEmpty && key is not null && IsReplaced(replaced, key))
+                        // A dictionary's replaced entries are written when it closes: the outermost's the caller's, another's the map's.
+                        if (key is not null && (depth == 1 ? !replaced.IsEmpty && IsReplaced(replaced, key) : frame.Replaced is { } own && IsReplaced(own, key)))
                         {
                             continue;
                         }
@@ -216,7 +222,11 @@ internal sealed class PdfObjectSerializer
                     {
                         if (depth == 1)
                         {
-                            WriteReplacements(ref sink, ref frame, replaced);
+                            WriteReplacements(ref sink, ref frame, replaced, depth);
+                        }
+                        else if (frame.Replaced is { } own)
+                        {
+                            WriteReplacements(ref sink, ref frame, own, depth);
                         }
 
                         sink.Write(">>"u8);
@@ -311,7 +321,8 @@ internal sealed class PdfObjectSerializer
         return true;
     }
 
-    private void WriteReplacements(ref Sink sink, ref Frame frame, ReadOnlySpan<KeyValuePair<PdfName, PdfObject?>> replaced)
+    /// <summary>Writes <paramref name="replaced"/>'s entries in the dictionary <paramref name="frame"/> writes, inside <paramref name="depth"/> containers with it.</summary>
+    private void WriteReplacements(ref Sink sink, ref Frame frame, ReadOnlySpan<KeyValuePair<PdfName, PdfObject?>> replaced, int depth)
     {
         foreach (var (key, value) in replaced)
         {
@@ -330,12 +341,12 @@ internal sealed class PdfObjectSerializer
 
             if (value is PdfArray array)
             {
-                // An array inside the outermost dictionary: a container inside one other.
-                if (MaxDepth < 2)
+                // An array inside the dictionary: a container inside as many as are open.
+                if (depth >= MaxDepth)
                 {
                     throw new PdfWriteException(string.Create(
                         CultureInfo.InvariantCulture,
-                        $"The object nests containers deeper than {MaxDepth}, the bound a reader follows (PdfReaderLimits.MaxNestingDepth): an array inside 1 others would read as null."));
+                        $"The object nests containers deeper than {MaxDepth}, the bound a reader follows (PdfReaderLimits.MaxNestingDepth): an array inside {depth} others would read as null."));
                 }
 
                 sink.WriteByte((byte)'[');
@@ -568,9 +579,10 @@ internal sealed class PdfObjectSerializer
         private Dictionary<PdfName, PdfObject>.Enumerator _entries;
         private int _index;
 
-        public Frame(PdfDictionary dictionary)
+        public Frame(PdfDictionary dictionary, KeyValuePair<PdfName, PdfObject?>[]? replaced)
         {
             Container = dictionary;
+            Replaced = replaced;
             _entries = dictionary.GetEnumerator();
         }
 
@@ -585,6 +597,9 @@ internal sealed class PdfObjectSerializer
 
         /// <summary>Gets the container when it is an array; null for a dictionary.</summary>
         public PdfArray? Elements { get; }
+
+        /// <summary>Gets the entries a dictionary inside another is written with in place of its own (<see cref="IPdfReferenceMap.Replacing"/>); null for none.</summary>
+        public KeyValuePair<PdfName, PdfObject?>[]? Replaced { get; }
 
         /// <summary>Gets or sets how many entries or elements were written.</summary>
         public int Written { get; set; }

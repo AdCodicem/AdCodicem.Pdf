@@ -55,6 +55,7 @@ public class ToolApplicationTests
     [Theory]
     [InlineData("info", "Usage: adpdf info FILE [options]\n")]
     [InlineData("validate", "Usage: adpdf validate FILE [options]\n")]
+    [InlineData("merge", "Usage: adpdf merge -o OUT [--plan PLAN] IN[:PAGES]... [options]\n")]
     public void Each_verbs_help_starts_with_its_synopsis(string verb, string synopsis)
     {
         var run = ToolRun.Of(verb, "-h");
@@ -121,12 +122,15 @@ public class ToolApplicationTests
     }
 
     [Fact]
-    public void An_empty_path_ends_with_the_unreadable_code()
+    public void An_empty_argument_is_refused_as_the_callers_and_a_path_no_file_system_takes_ends_with_the_unreadable_code()
     {
-        var run = ToolRun.Of("validate", "");
+        var empty = ToolRun.Of("validate", "");
+        var nul = ToolRun.Of("validate", "a\0b.pdf");
 
-        run.ExitCode.Should().Be(ToolExitCode.Unreadable);
-        run.Error.Should().StartWith("adpdf: : ");
+        empty.ExitCode.Should().Be(ToolExitCode.Usage);
+        empty.Error.Should().StartWith("adpdf: An empty argument names nothing.");
+        nul.ExitCode.Should().Be(ToolExitCode.Unreadable);
+        nul.Error.Should().StartWith("adpdf: a\\u0000b.pdf: ");
     }
 
     [Fact]

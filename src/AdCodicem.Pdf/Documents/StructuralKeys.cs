@@ -23,8 +23,9 @@ namespace AdCodicem.Pdf.Documents;
 /// </para>
 /// <para>
 /// An object has no key — it is copied as itself, never shared — when the source says it must not be shared
-/// (<see cref="PdfObjectCopier.Shareable"/>), when it is missing, when it holds a stream as a direct value or a reference
-/// that reads no object of the source — one of the caller's with no source, or into another document —, or when its
+/// (<see cref="PdfObjectCopier.Shareable"/>), when it is missing, when it holds a stream as a direct value, a reference
+/// that reads no object of the source — one of the caller's with no source, or into another document —, or a dictionary
+/// with a key into a parent tree, which an invalid file may write direct (#939), or when its
 /// closure holds one that has no key, a cycle included: a cycle falls back to identity. A color profile of at most
 /// <see cref="MaxProfileLength"/> bytes encoded is decoded to be keyed through the operation's <see cref="ProfileDecoding"/>,
 /// each encoding once and all within one budget, and only the digest of its bytes is kept. Keys are worked out with an explicit stack, never recursion, each object once:
@@ -148,8 +149,9 @@ internal sealed class StructuralKeys(PdfObjectCopier copier) : IDisposable
 
     /// <summary>
     /// Lists in <see cref="_references"/> the objects <paramref name="value"/> refers to, in the order it writes them; false
-    /// when it holds what no key can name: a stream held as a direct value, whose data a key would have to read apart, or a
-    /// reference that reads no object of the source.
+    /// when it holds what no key can name: a stream held as a direct value, whose data a key would have to read apart, a
+    /// reference that reads no object of the source, or a dictionary that holds a key into a parent tree, which belongs to
+    /// one part's tree as the object that holds it does (#939).
     /// </summary>
     private bool Collect(PdfObject value)
     {
@@ -176,6 +178,8 @@ internal sealed class StructuralKeys(PdfObjectCopier copier) : IDisposable
                     }
 
                     break;
+                case PdfDictionary dictionary when PdfObjectCopier.HoldsStructureKey(dictionary):
+                    return false;
                 case PdfDictionary dictionary:
                     PushValues(dictionary);
                     break;

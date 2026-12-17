@@ -49,7 +49,16 @@ namespace AdCodicem.Pdf.Documents;
 /// before the first page: a reference copied to an element resolves to the element written, or to nothing. The keys a copied page,
 /// annotation or XObject holds into the parent tree — <c>/StructParents</c>, <c>/StructParent</c> — are given anew through
 /// its <see cref="IStructureKeys"/> (<see cref="UseStructureKeys"/>), or left out where it maps none; with none given, they
-/// are copied as they are.
+/// are copied as they are. So are those of a dictionary written direct inside another — an annotation an invalid file writes
+/// in a page's <c>/Annots</c> (ISO 32000-1, Table 30) — and of a value carried (#939); a value that holds such a dictionary
+/// is never shared (<see cref="StructuralKeys"/>).
+/// </para>
+/// <para>
+/// <b>Signature values.</b> A signature covers the bytes of the file it was made in, which the document written is not: every
+/// dictionary written whose own <c>/FT</c> is the name <c>/Sig</c> — an object, a dictionary written direct inside one, a
+/// value carried — is written without its <c>/V</c> (#928), whatever the form's field tree says, as a widget split from its
+/// form by an earlier tool still holds its value. What the copy leaves out is found, reported and refused before a byte is
+/// written (<see cref="PartSignaturePolicy"/>).
 /// </para>
 /// </remarks>
 internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
@@ -68,6 +77,9 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     private static readonly PdfName RichMedia = PdfName.Get("RichMedia");
     private static readonly PdfName ThreeD = PdfName.Get("3D");
     private static readonly PdfName Rect = PdfName.Get("Rect");
+    private static readonly PdfName FT = PdfName.Get("FT");
+    private static readonly PdfName Sig = PdfName.Get("Sig");
+    private static readonly PdfName V = PdfName.Get("V");
 
     private readonly PdfDocument _document;
     private readonly PdfFileReader _reader;
@@ -154,10 +166,14 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     private readonly HashSet<PdfObjectId> _droppedPages = [];
 
     /// <summary>The entries a dictionary copied is written with in place of its own, where the caller replaces none.</summary>
-    private readonly KeyValuePair<PdfName, PdfObject?>[] _entries = new KeyValuePair<PdfName, PdfObject?>[3];
+    private readonly KeyValuePair<PdfName, PdfObject?>[] _entries = new KeyValuePair<PdfName, PdfObject?>[4];
 
     /// <summary>What gives the keys into the output's parent tree; null to copy them as they are.</summary>
     private IStructureKeys? _structureKeys;
+
+    // The dictionaries Carry gave keys into the output's parent tree: written with the copier as their map, they are not
+    // mapped a second time, an output's key read as a part's.
+    private HashSet<PdfDictionary>? _carriedKeys;
 
     /// <summary>What tells the objects of the source written as nothing besides the page tree's nodes and the catalog; null for none.</summary>
     private IExclusion? _exclusion;
@@ -421,7 +437,8 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     /// </para>
     /// <para>
     /// The direct values are walked with a stack of their own, never recursion: their depth is what the parser read, under
-    /// the reader's nesting guard.
+    /// the reader's nesting guard. Each dictionary is carried as the copy writes one: a signature field's value left out, its
+    /// keys into the parent tree mapped or left out.
     /// </para>
     /// </remarks>
     /// <param name="value">The value, as the source holds it.</param>
@@ -449,9 +466,30 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
             if (source is PdfDictionary dictionary)
             {
                 var into = (PdfDictionary)target;
+                var signature = HoldsSignatureValue(dictionary);
+
+                if (_structureKeys is not null && HoldsStructureKey(dictionary))
+                {
+                    (_carriedKeys ??= new(ReferenceEqualityComparer.Instance)).Add(into);
+                }
 
                 foreach (var (key, entry) in dictionary)
                 {
+                    if (signature && key == V)
+                    {
+                        continue;
+                    }
+
+                    if (_structureKeys is not null && (key == StructParent || key == StructParents))
+                    {
+                        if (_structureKeys.TryMapKey(entry, out var structureKey))
+                        {
+                            into.Set(key, PdfInteger.Create(structureKey));
+                        }
+
+                        continue;
+                    }
+
                     var mapped = CarryValue(entry);
 
                     // A reference to nothing reads as an absent entry: left out, as the writer leaves it.
@@ -553,8 +591,7 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
 
         // An optional content group or membership is an identity: two layers named alike are two layers.
         return dictionary is null
-            || !dictionary.ContainsKey(StructParent) && !dictionary.ContainsKey(StructParents)
-               && !(dictionary.GetRaw(PdfName.Type) is PdfName type && (type == Ocg || type == Ocmd));
+            || !HoldsStructureKey(dictionary) && !(dictionary.GetRaw(PdfName.Type) is PdfName type && (type == Ocg || type == Ocmd));
     }
 
     /// <summary>
@@ -734,8 +771,7 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
             switch (value)
             {
                 case PdfStream stream:
-                    if (_structureKeys is not null &&
-                        (stream.Dictionary.ContainsKey(StructParent) || stream.Dictionary.ContainsKey(StructParents)))
+                    if (_structureKeys is not null && HoldsStructureKey(stream.Dictionary))
                     {
                         // An XObject's keys into the parent tree: written with the output's, on a dictionary of its own.
                         var dictionary = new PdfDictionary(stream.Dictionary.Count);
@@ -793,8 +829,8 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     /// <summary>
     /// Gives what <paramref name="dictionary"/> is written with in place of its own entries: those the caller replaces
     /// (<see cref="Replace"/>), <paramref name="given"/>; no <c>/Parent</c> unless the caller gives it, or unless the dictionary
-    /// is a popup whose markup the copy has given its number; and its keys into the parent tree mapped or left out, unless the
-    /// caller gives them.
+    /// is a popup whose markup the copy has given its number; no signature value; and its keys into the parent tree mapped or
+    /// left out, unless the caller gives them.
     /// </summary>
     private ReadOnlySpan<KeyValuePair<PdfName, PdfObject?>> Replaced(PdfDictionary dictionary, Dictionary<PdfName, PdfObject?>? given)
     {
@@ -812,12 +848,17 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
                     _targets.TryGetValue(markup.Id, out var written) ? Own(written) : null);
             }
 
+            if (HoldsSignatureValue(dictionary))
+            {
+                _entries[count++] = new(V, null);
+            }
+
             count = StructureKeys(dictionary, _entries, count, null);
             return _entries.AsSpan(0, count);
         }
 
         // A dictionary the caller replaces entries of, as a form's field: one of a few, written with entries of its own.
-        var entries = new KeyValuePair<PdfName, PdfObject?>[given.Count + 3];
+        var entries = new KeyValuePair<PdfName, PdfObject?>[given.Count + 4];
         var at = 0;
 
         foreach (var entry in given)
@@ -830,9 +871,56 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
             entries[at++] = new(PdfName.Parent, null);
         }
 
+        if (!given.ContainsKey(V) && HoldsSignatureValue(dictionary))
+        {
+            entries[at++] = new(V, null);
+        }
+
         at = StructureKeys(dictionary, entries, at, given);
         return entries.AsSpan(0, at);
     }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// What only an invalid file writes direct: a signature field's value left out, and the keys into the parent tree mapped
+    /// or left out, of an annotation or a field written in an array of its page or its parent rather than as an object of its
+    /// own (ISO 32000-1, 12.7.4.5 and Table 30). Any other dictionary costs a lookup or three, and is written as it is.
+    /// </remarks>
+    public KeyValuePair<PdfName, PdfObject?>[]? Replacing(PdfDictionary dictionary)
+    {
+        var signature = HoldsSignatureValue(dictionary);
+        var structure = _structureKeys is not null && HoldsStructureKey(dictionary) && _carriedKeys?.Contains(dictionary) != true;
+
+        if (!signature && !structure)
+        {
+            return null;
+        }
+
+        var entries = new KeyValuePair<PdfName, PdfObject?>[3];
+        var count = 0;
+
+        if (signature)
+        {
+            entries[count++] = new(V, null);
+        }
+
+        if (structure)
+        {
+            count = StructureKeys(dictionary, entries, count, null);
+        }
+        return count == entries.Length ? entries : entries.AsSpan(0, count).ToArray();
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether <paramref name="dictionary"/> is a signature field — its own <c>/FT</c> the name
+    /// <c>/Sig</c> — that holds a value, which no copy carries (#928): read from the dictionary alone, nothing resolved.
+    /// </summary>
+    internal static bool HoldsSignatureValue(PdfDictionary dictionary) =>
+        dictionary.GetRaw(FT) is PdfName type && type == Sig && dictionary.ContainsKey(V);
+
+    /// <summary>Gets a value indicating whether <paramref name="dictionary"/> holds a key into a parent tree.</summary>
+    internal static bool HoldsStructureKey(PdfDictionary dictionary) =>
+        dictionary.ContainsKey(StructParent) || dictionary.ContainsKey(StructParents);
 
     /// <summary>
     /// Adds to <paramref name="entries"/>, from <paramref name="count"/>, the keys of <paramref name="dictionary"/> into the

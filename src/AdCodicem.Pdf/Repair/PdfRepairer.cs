@@ -130,15 +130,18 @@ public sealed class PdfRepairer : IPdfRepairer
     /// <param name="plan">A plan <see cref="Analyze"/> made, of a document unchanged since.</param>
     /// <param name="path">
     /// The file to write: written into a temporary file beside it, then moved into place, so that a failure or a cancellation
-    /// leaves it as it was. It may be the file the document reads.
+    /// leaves it as it was. It must not be the file the document reads, which the document holds open until it is disposed:
+    /// <see cref="IPdfDocument.Save(string, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/> refuses it, as it
+    /// says. Write the repaired file beside it, and move it into place once the document is disposed.
     /// </param>
     /// <param name="progress">Where the repair reports how far it has gone, or null, as for a stream.</param>
     /// <param name="cancellationToken">Cancels the repair.</param>
     /// <returns>What the repair changed, what it left alone and why, and what was lost.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="plan"/> or <paramref name="path"/> is null.</exception>
     /// <exception cref="ArgumentException">
-    /// <paramref name="plan"/> is not one <see cref="Analyze"/> made, or <paramref name="path"/> is empty, or names no file a
-    /// file can be written beside.
+    /// <paramref name="plan"/> is not one <see cref="Analyze"/> made, or <paramref name="path"/> is empty, names the file the
+    /// plan's document reads as <see cref="IPdfDocument.Save(string, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/>
+    /// tells it, or names no file a file can be written beside.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The plan's document was disposed.</exception>
     /// <exception cref="InvalidOperationException">

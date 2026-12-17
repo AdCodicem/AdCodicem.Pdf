@@ -3,8 +3,9 @@ using AdCodicem.Pdf.Objects;
 namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
-/// Tells a signature dictionary that signed bytes from a placeholder, each indirect range and integer read once by its
-/// number: what <see cref="SignatureFinder.Find"/> counts, and what an assembly refuses or reports (M06).
+/// Tells a signature dictionary that signed bytes from a placeholder, each indirect range and integer read once, by the
+/// object its chain of references ends at: what <see cref="SignatureFinder.Find"/> counts, and what an assembly refuses or
+/// reports (M06).
 /// </summary>
 internal sealed class SignedRanges
 {
@@ -12,6 +13,7 @@ internal sealed class SignedRanges
 
     private readonly Dictionary<PdfObjectId, bool> _ranges = [];
     private readonly Dictionary<PdfObjectId, bool> _integers = [];
+    private readonly ChainEnds _ends = new();
 
     /// <summary>
     /// Whether <paramref name="signature"/> signed bytes: its <c>/ByteRange</c>, direct or indirect, is pairs of integers,
@@ -26,10 +28,12 @@ internal sealed class SignedRanges
             return IsPairsOfIntegers(range);
         }
 
-        if (!_ranges.TryGetValue(reference.Id, out var pairs))
+        var id = _ends.Of(reference);
+
+        if (!_ranges.TryGetValue(id, out var pairs))
         {
             pairs = IsPairsOfIntegers(reference.Resolve());
-            _ranges.Add(reference.Id, pairs);
+            _ranges.Add(id, pairs);
         }
 
         return pairs;
@@ -64,10 +68,12 @@ internal sealed class SignedRanges
             return element is PdfInteger;
         }
 
-        if (!_integers.TryGetValue(reference.Id, out var integer))
+        var id = _ends.Of(reference);
+
+        if (!_integers.TryGetValue(id, out var integer))
         {
             integer = reference.Resolve() is PdfInteger;
-            _integers.Add(reference.Id, integer);
+            _integers.Add(id, integer);
         }
 
         return integer;

@@ -177,6 +177,9 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys, PdfObjectC
     private int _prunedItems;
     private int _lostIdentifiers;
 
+    /// <summary>The items of the parent tree's entries the copy keeps that named an element of an old tree, which no part writes.</summary>
+    private int _staleItems;
+
     /// <summary>Builds the copy of <paramref name="part"/>'s structure into <paramref name="merge"/>'s, from <paramref name="index"/>, its document's.</summary>
     public StructurePart(StructureMerge merge, in CatalogPart part, CatalogOutput output, StructureIndex index)
     {
@@ -841,15 +844,28 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys, PdfObjectC
             }
             else
             {
-                var named = element.GetRaw(P) is PdfReference { Id: var id }
-                    ? id == _rootId ? parent : _elements.GetValueOrDefault(id)
-                    : default;
+                // The parent named by the object its chain of references ends at, as the root and the elements are known: the
+                // number written is tried first, unread, and a chain followed only where it names neither.
+                var named = element.GetRaw(P) is PdfReference reference ? Parent(reference, parent) : default;
                 LanguageCarried |= _language is not null && !_merge.Single;
                 WriteElement(node, element, named, _merge.Single ? null : SharedLanguage());
             }
 
             yield return true;
         }
+    }
+
+    /// <summary>Gives what <paramref name="reference"/>, an element's <c>/P</c>, names in the output: <paramref name="root"/> for the root.</summary>
+    private PdfObjectId Parent(PdfReference reference, PdfObjectId root)
+    {
+        var id = reference.Id;
+
+        if (id != _rootId && !_elements.ContainsKey(id))
+        {
+            id = reference.Target();
+        }
+
+        return id == _rootId ? root : _elements.GetValueOrDefault(id);
     }
 
     private void WritePart(PdfObjectId part)
@@ -1355,7 +1371,14 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys, PdfObjectC
             // An item that refers to no object reads as default, which no element is: no object has number 0.
             foreach (var item in items)
             {
-                array.Add(_elements.TryGetValue(item, out var target) ? PdfObjectCopier.Own(target) : PdfNull.Instance);
+                if (_elements.TryGetValue(item, out var target))
+                {
+                    array.Add(PdfObjectCopier.Own(target));
+                    continue;
+                }
+
+                array.Add(PdfNull.Instance);
+                _staleItems += _index.IsStale(item) ? 1 : 0;
             }
 
             var arrayId = _output.Writer.Reserve();
@@ -1370,6 +1393,10 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys, PdfObjectC
         else if (_elements.TryGetValue(entry.Shared, out var element))
         {
             entries.Add(new NumberTree.Entry(mapped, PdfObjectCopier.Own(element)));
+        }
+        else
+        {
+            _staleItems += _index.IsStale(entry.Shared) ? 1 : 0;
         }
     }
 
@@ -1404,7 +1431,7 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys, PdfObjectC
                 _source.Reported);
         }
 
-        if (_index.Repaired > 0 || _lostIdentifiers > 0)
+        if (_index.Repaired > 0 || _lostIdentifiers > 0 || _staleItems > 0)
         {
             var kids = _index.Repaired == 0 ? string.Empty : string.Create(
                 CultureInfo.InvariantCulture,
@@ -1412,7 +1439,10 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys, PdfObjectC
             var identifiers = _lostIdentifiers == 0 ? string.Empty : string.Create(
                 CultureInfo.InvariantCulture,
                 $" {_lostIdentifiers} element(s) held an identifier an earlier element of the part holds: each lost it.");
-            _output.Report(PdfOperationCode.StructureRepaired, $"The part's structure tree was repaired.{kids}{identifiers}", _source.Reported);
+            var stale = _staleItems == 0 ? string.Empty : string.Create(
+                CultureInfo.InvariantCulture,
+                $" Its parent tree named, in {_staleItems} place(s) a page or an object copied keys, an element of a structure tree the catalog no longer names, which an earlier save left behind: each reads null.");
+            _output.Report(PdfOperationCode.StructureRepaired, $"The part's structure tree was repaired.{kids}{identifiers}{stale}", _source.Reported);
         }
     }
 
