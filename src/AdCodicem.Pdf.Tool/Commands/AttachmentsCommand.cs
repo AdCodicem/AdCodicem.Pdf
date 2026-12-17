@@ -25,7 +25,7 @@ internal sealed class AttachmentsCommand(IDocumentOpener opener) : IToolCommand
     private static readonly ToolOption Rename = new("--rename", null, null, "add: take the first free key, as name~2, where the key is taken.");
     private static readonly ToolOption Mime =
         new("--mime", null, "TYPE", "add: the media type of the file, as text/xml, which a document claiming PDF/A-3 or PDF/A-4 asks for.");
-    private static readonly ToolOption Description = new("--description", null, "TEXT", "add: a description of the file.");
+    private static readonly ToolOption Description = new("--description", null, "TEXT", "add: a description of the file.") { TakesEmpty = true };
     private static readonly ToolOption Relationship =
         new("--relationship", null, "NAME", "add: associate the file, as Source, Data, Alternative, Supplement or Unspecified.");
     private static readonly ToolOption Page = new("--page", null, "N", "add: attach the files to page N rather than to the document.");

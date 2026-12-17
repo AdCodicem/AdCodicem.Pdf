@@ -25,11 +25,11 @@ in UTF-8 with line feeds. A control character a file's text holds, such as an es
 
 | Verb | Synopsis | What it does |
 |---|---|---|
-| `info` | `adpdf info FILE [--json]` | Describes the file: version, encryption, document information, pages and their labels, page mode and layout, the files it carries, revisions, signatures and their coverage, and what the reader met. An encrypted file is described as far as it can be without decrypting it. |
+| `info` | `adpdf info FILE [--json]` | Describes the file: version, encryption, document information, pages and their labels, page mode and layout, the files it carries, revisions, signatures and their coverage, and what the reader met. An encrypted file is described as far as it can be without decrypting it: neither its document information, its pages nor its files. |
 | `validate` | `adpdf validate FILE [--profile NAME] [--no-content] [--json]` | Validates the file and lists every finding, as [`PdfValidator`](../validation.md) reports it. |
 | `repair` | `adpdf repair IN -o OUT [--mode MODE] [--allow-invalidating-signatures] [--json]` | Repairs the file as [`PdfRepairer`](../../guides/repairing-a-document.md) does and writes it to `OUT`, which may be `IN`. |
 | `pages` | `adpdf pages IN -o OUT ACTION PAGES [options] [--json]` | Edits the pages as [`PdfDocument.Pages`](../../guides/edit-pages.md) does and writes the result to `OUT`, which may be `IN`. `ACTION` is one of the actions below. |
-| `merge` | `adpdf merge -o OUT IN[:PAGES]... [--json]` | Makes one document of the parts, in the order given, as [`IPdfAssembler`](../../guides/assemble-documents.md) does: each part a file, whole or the pages `PAGES` names, and writes it to `OUT`, which may be one of the parts. |
+| `merge` | `adpdf merge -o OUT [--plan PLAN] IN[:PAGES]... [--json]` | Makes one document of the parts, in the order given, as [`IPdfAssembler`](../../guides/assemble-documents.md) does: each part a file, whole or the pages `PAGES` names, and writes it to `OUT`, which may be one of the parts. A plan gives the parts and the assembly's options, or the options alone. |
 | `attachments` | `adpdf attachments FILE list\|extract\|add\|remove [ARGS] [options] [--json]` | Lists the files the document carries at every level, writes them out, attaches files or removes them, as [`PdfDocument.Attachments`](../../guides/attachments.md) does. `add` and `remove` write the result to `-o OUT`, which may be `FILE`. |
 
 `split`, `collate`, `images`, `outline` and `unpack` with M07.
@@ -46,6 +46,7 @@ in UTF-8 with line feeds. A control character a file's text holds, such as an es
 | `repair` | `--mode MODE` | `conservative`, the default, an incremental update that leaves the original bytes as they are; or `rebuild`, a full rewrite. |
 | `repair` | `--allow-invalidating-signatures` | Writes a repair that voids a signature — a rebuild of a signed file, or a remedy a certification forbids —, which is otherwise refused with exit code 4. |
 | `merge` | `-o`, `--output OUT` | The file to write. Required. Always written beside its final place and moved into it once whole, so that a failure leaves it as it was. |
+| `merge` | `--plan PLAN` | A JSON file giving the assembly's policies, and the parts with theirs, as [the plan](#merge-plan) below says. A plan that names its parts takes no `IN`; one that names none takes them from the command line. |
 | `merge` | `--allow-invalidating-signatures` | Merges a certified part, whose certification the copy of its pages voids, which is otherwise refused with exit code 4. A part's signatures are never carried, with the option or without: each is left out and reported. |
 | `pages` | `-o`, `--output OUT` | The file to write. Required. Written beside its final place and moved into it, as for `repair`. |
 | `pages` | `--degrees N` | `rotate` only: a multiple of 90, clockwise, or counterclockwise when negative. 90 by default. |
@@ -80,12 +81,45 @@ ambiguous, refuse it. M07 brings the full selection grammar.
 In `merge`, `IN:PAGES` takes the pages of `IN` that `PAGES` names, in that order, each once; an argument that names an
 existing file as it stands is that whole file, so that a path holding a colon is read as a path. The assembly reports
 what it left out of each part — a catalog entry a copy of pages does not carry, a conformance claim that no longer
-holds —, counted by code in the text and listed by part in the JSON.
+holds —, and what reading each part and writing the file raised — an index rebuilt, a value repaired, the version
+raised —, each counted by code in the text and listed in the JSON, by part where it comes from one.
 
 A removal drops every reference to the pages it takes out — links, outline destinations, named destinations, structure
 content, form widgets — and reports each as an entry of the save's report: the text counts them by code, the JSON lists
 them, with the codes [Assembly report codes](../assembly-report-codes.md) describes. A page tree an edit cannot change in
 place ends with exit code 3, asking for `adpdf repair` first.
+
+### Merge plan
+
+`--plan PLAN` reads a JSON file that follows
+[`adpdf-merge-plan-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-merge-plan-1.json): the parts, each
+a `file` with its [`PdfAssemblyPartOptions`](../api/AdCodicem.Pdf.Documents.PdfAssemblyPartOptions.md), and the
+[`PdfAssemblyOptions`](../api/AdCodicem.Pdf.Documents.PdfAssemblyOptions.md) of the assembly, each member named as the
+property is, in camel case, and an enumeration's member by its name in camel case. A member left out keeps the library's
+default; `null` for `pageMode`, `pageLayout` or `viewerPreferences` keeps the first part's. A part's `pages` are written as
+after `IN:`; a relative `file` is found from the plan's folder, or from the working directory for a plan piped in or read from standard input. `pageLabels` is `keep`, `continuous`, `perPart`, or the
+ranges of an explicit plan, in the shape `adpdf info --json` gives a document's; a page mode, a layout and the viewer
+preferences' names are written as PDF writes them; `printPageRange` holds `[first, last]` pairs counted from 1. The reader
+and save options are the tool's, as without a plan, `allowInvalidatingSignatures` aside. A plan is UTF-8, a byte order
+mark ignored; it may be piped in, as `--plan <(jq …)`.
+
+```json
+{
+  "$schema": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-merge-plan-1.json",
+  "parts": [
+    { "file": "contract.pdf", "title": "Contract", "labelPrefix": "C-" },
+    { "file": "annexes.pdf", "pages": "1-4", "title": "Annexes", "labelPrefix": "A-" }
+  ],
+  "pageLabels": "perPart",
+  "fieldCollisions": "nest",
+  "viewerPreferences": { "displayDocTitle": true, "fitWindow": true }
+}
+```
+
+A member the schema does not name, a member given twice, or a value it does not allow is refused with exit code 2, the
+message naming the member, as `parts[1].outline`, and so are a string escaping a lone surrogate, which is no text, and
+explicit `pageLabels` with a range past the last page merged, and a part's `pages` past its end, naming its file; a plan that cannot be read, or longer than 1 MB, ends with
+exit code 3.
 
 ### Attachment actions
 
@@ -111,7 +145,7 @@ One table for every verb. A later verb uses it and never gives a code a second m
 |---|---|
 | 0 | The verb did what it was asked, and found nothing at error severity. |
 | 1 | Findings at error severity: `validate` found one; `repair` left one it counts as a fault — one only a rebuild repairs, one that cannot be restored. |
-| 2 | Usage: an unknown verb or option, a missing argument, a value outside its set. |
+| 2 | Usage: an unknown verb or option, a missing or empty argument, a value outside its set, an output that names a folder. |
 | 3 | The input could not be read: missing, not a PDF the reader can open, encrypted where the verb needs to decrypt it (`repair`, `pages`, `merge` and `attachments`, until M16), a page tree `pages` cannot edit in place or a catalog `attachments` cannot, a part `merge` finds no page in, or a file to attach that does not exist. |
 | 4 | Refused by policy: a repair, a page edit or an attachment edit that would void a signature, or a merge of a certified part, without `--allow-invalidating-signatures`; or an attachment, or a removal, that would break the document's PDF/A claim. |
 | 5 | Undecided: nothing failed, and a verdict waits for a person, for missing material or for a check that could not run. No verb answers it yet. |
@@ -121,7 +155,7 @@ One table for every verb. A later verb uses it and never gives a code a second m
 ## JSON
 
 Every JSON document names its schema under `$schema`. Within a schema's version, members may be added — `info` gains the
-outline, the form fields and the conformance claims when the library reads them through a public API ([#963](https://github.com/AdCodicem/AdCodicem.Pdf/issues/963)) —, never removed or given another
+outline, the form fields and the conformance claims when the library reads them through a public API —, never removed or given another
 meaning: a reader ignores what it does not know. Each document ends with a line feed.
 
 | Verb | Schema |
@@ -129,7 +163,7 @@ meaning: a reader ignores what it does not know. Each document ends with a line 
 | `info` | [`adpdf-info-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-info-1.json) |
 | `validate` | [`validation-report-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/validation-report-1.json), what `PdfValidationReport.WriteJson` writes ([Validation](../validation.md)) |
 | `repair` | [`adpdf-repair-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-repair-1.json), the [`PdfRepairReport`](../api/AdCodicem.Pdf.Repair.PdfRepairReport.md) |
-| `merge` | [`adpdf-merge-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-merge-1.json): each part's page counts, the file's size and the assembly's [`PdfOperationReport`](../api/AdCodicem.Pdf.Documents.PdfOperationReport.md) |
+| `merge` | [`adpdf-merge-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-merge-1.json): each part's page counts, the file's size and the assembly's [`PdfOperationReport`](../api/AdCodicem.Pdf.Documents.PdfOperationReport.md), its entries under `report`, its diagnostics — what reading each part raised, then what the write did — under `diagnostics`, and those past what a record keeps counted under `suppressedDiagnostics` |
 | `attachments` | [`adpdf-attachments-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-attachments-1.json): the files listed, written out or edited, and for an edit the save's numbers and its [`PdfOperationReport`](../api/AdCodicem.Pdf.Documents.PdfOperationReport.md) |
 | `pages` | [`adpdf-pages-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-pages-1.json): the edit, the save's numbers and its [`PdfOperationReport`](../api/AdCodicem.Pdf.Documents.PdfOperationReport.md) |
 

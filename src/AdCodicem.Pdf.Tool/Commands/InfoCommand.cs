@@ -64,11 +64,17 @@ internal sealed class InfoCommand(IDocumentOpener opener) : IToolCommand
     {
         var metadata = new List<(string Name, string Value)>();
 
-        foreach (var (name, key) in InfoKeys)
+        // An encrypted document's information strings are encrypted as its other strings are, which the library cannot
+        // decrypt yet (M16): read as they stand they are ciphertext, and none is given, as the library's own descriptions
+        // withhold a signature's time and field name.
+        if (!document.IsEncrypted)
         {
-            if (document.Info.GetText(key) is { } value)
+            foreach (var (name, key) in InfoKeys)
             {
-                metadata.Add((name, value));
+                if (document.Info.GetText(key) is { } value)
+                {
+                    metadata.Add((name, value));
+                }
             }
         }
 

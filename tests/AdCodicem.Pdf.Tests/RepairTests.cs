@@ -1698,6 +1698,27 @@ public sealed class RepairTests
     }
 
     [Fact]
+    public void A_repair_to_the_file_its_document_reads_is_refused_and_leaves_the_file_as_it_was()
+    {
+        // The document holds its file open until it is disposed, so the save the repair writes through refuses that file
+        // (#895): the caller writes beside it, and moves the repaired file into place once the document is disposed.
+        using var directory = new TempDirectory();
+        var bytes = Sound().BuildClassic(1, includeXRef: false);
+        var path = ToolRun.WriteFile(directory, bytes, "damaged.pdf");
+
+        using (var document = new PdfReader().Open(path))
+        {
+            var plan = Rebuild.Analyze(document, cancellationToken: Token);
+
+            FluentActions.Invoking(() => Rebuild.Apply(plan, path, cancellationToken: Token))
+                .Should().Throw<ArgumentException>().WithParameterName("path").WithMessage("The path names the file the document reads*");
+        }
+
+        File.ReadAllBytes(path).Should().Equal(bytes);
+        Directory.GetFiles(directory.Path).Should().Equal([path], "nothing is written beside it");
+    }
+
+    [Fact]
     public void A_repair_reports_its_remedies_as_it_prepares_them()
     {
         using var document = new PdfReader().Open(Sound().BuildClassic(1, includeXRef: false));

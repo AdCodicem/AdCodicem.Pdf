@@ -10,6 +10,12 @@ internal sealed record ToolOption(string Name, string? Alias, string? ValueName,
     /// <summary>Every verb's <c>--json</c>.</summary>
     public static ToolOption Json { get; } = new("--json", null, null, "Write the result as JSON on the standard output.");
 
+    /// <summary>
+    /// Whether the option takes an empty value: free text, such as a description, may be empty; a path, a number or a name
+    /// from a set may not, an empty one being a script's variable left unset.
+    /// </summary>
+    public bool TakesEmpty { get; init; }
+
     /// <summary>Whether the option takes a value.</summary>
     public bool TakesValue => ValueName is not null;
 

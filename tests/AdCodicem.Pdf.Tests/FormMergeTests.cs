@@ -643,6 +643,38 @@ public partial class FormMergeTests
     }
 
     [Fact]
+    public void A_resource_of_the_form_as_deep_as_its_part_holds_it_is_written_each_category_an_object_of_its_own()
+    {
+        // The font's value nests 127 dictionaries inside the font category, as deep as the reader follows: written inside the
+        // form's /DR inside the form, it would pass the bound.
+        var deep = string.Concat(Enumerable.Repeat("<< /A ", 127)) + "1" + string.Concat(Enumerable.Repeat(" >>", 127));
+        using var first = Built(
+            "<< /Fields [7 0 R] /DR 8 0 R >>",
+            "7 0 R",
+            (7, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (A) /Rect [0 0 1 1] >>"),
+            (8, "<< /Font 9 0 R /ProcSet [/PDF] /Version 1 >>"),
+            (9, $"<< /F1 {deep} >>"));
+        using var second = Form(Text("Nom", "1"));
+
+        using var extracted = Extract(first, 0);
+        var (merged, _) = Merge(first, second);
+
+        using (merged)
+        {
+            foreach (var document in (PdfDocument[])[extracted, merged])
+            {
+                var resources = Form(document).GetDictionary(PdfName.Get("DR"))!;
+                resources.GetRaw(PdfName.Font).Should().BeOfType<PdfReference>();
+                resources.GetRaw(PdfName.Get("ProcSet")).Should().BeOfType<PdfReference>();
+                resources.GetRaw(PdfName.Get("Version")).Should().BeOfType<PdfInteger>();
+                resources.GetDictionary(PdfName.Font)!.GetDictionary(PdfName.Get("F1")).Should().NotBeNull();
+            }
+
+            Form(merged).GetDictionary(PdfName.Get("DR"))!.GetDictionary(PdfName.Font)!.ContainsKey(PdfName.Get("Helv")).Should().BeTrue();
+        }
+    }
+
+    [Fact]
     public void Need_appearances_set_by_one_part_is_reported_for_it()
     {
         using var first = Form(Text("Nom", "1"));

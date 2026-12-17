@@ -91,7 +91,7 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   also reads the options from a configuration section the application hands over: its own settings, trusted, of which
   a key the options do not have is refused rather than ignored.
 - **The `adpdf` command line** ([reference](https://adcodicem.github.io/AdCodicem.Pdf/reference/tool)): its
-  arguments are the caller's, the files they name hostile like any document; it calls the public API above and nothing
+  arguments and a merge plan are the caller's, the files they name hostile like any document; it calls the public API above and nothing
   else. Its outputs are the standard output — text, or JSON following a published schema —, the standard error, the
   exit code from one documented table, and, for `repair`, the file `-o` names, written beside it and moved into place.
 - **No network, no process, no file it was not given.** The core opens no connection and resolves no reference in a

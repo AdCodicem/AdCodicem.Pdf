@@ -461,6 +461,40 @@ public class ObjectSerializerTests
     }
 
     [Fact]
+    public void A_dictionary_inside_another_is_written_with_the_entries_the_map_gives_in_place_of_its_own()
+    {
+        var inner = new PdfDictionary();
+        inner.Set(PdfName.Type, PdfName.Get("Annot"));
+        inner.Set(PdfName.Get("V"), PdfInteger.Create(1));
+        var outer = new PdfDictionary();
+        outer.Set(PdfName.Get("Inner"), inner);
+        outer.Set(PdfName.Get("Kept"), Entry(PdfName.Get("V"), PdfInteger.Create(2)));
+        var map = new Replacing(dictionary => ReferenceEquals(dictionary, inner) ? [new(PdfName.Get("V"), null), new(PdfName.Get("N"), PdfInteger.Create(3))] : null);
+
+        Written(new PdfArray([outer]), map).Should().Be("[<</Inner <</Type /Annot /N 3>> /Kept <</V 2>>>>]");
+        Written(inner, map).Should().Be("<</Type /Annot /V 1>>", "the outermost dictionary's replacements are the caller's");
+        var output = new ArrayBufferWriter<byte>();
+        new PdfObjectSerializer().WriteDictionary(outer, output, [new(PdfName.Get("Kept"), null)], map);
+        Encoding.Latin1.GetString(output.WrittenSpan).Should().Be("<</Inner <</Type /Annot /N 3>>>>");
+    }
+
+    [Fact]
+    public void A_replacing_array_the_map_gives_is_held_to_the_bound_as_a_container_inside_its_dictionary()
+    {
+        var inner = new PdfDictionary();
+        var map = new Replacing(dictionary => ReferenceEquals(dictionary, inner) ? [new(PdfName.Get("ID"), new PdfArray([PdfInteger.Create(1)]))] : null);
+        var value = new PdfArray([inner]);
+
+        FluentActions.Invoking(() => new PdfObjectSerializer(2).Write(value, new ArrayBufferWriter<byte>(), map))
+            .Should().Throw<PdfWriteException>()
+            .WithMessage("The object nests containers deeper than 2, the bound a reader follows (PdfReaderLimits.MaxNestingDepth): an array inside 2 others would read as null.");
+
+        var output = new ArrayBufferWriter<byte>();
+        new PdfObjectSerializer(3).Write(value, output, map);
+        Encoding.Latin1.GetString(output.WrittenSpan).Should().Be("[<</ID [1]>>]");
+    }
+
+    [Fact]
     public void A_serializer_takes_a_positive_bound_an_object_and_an_output()
     {
         FluentActions.Invoking(() => new PdfObjectSerializer(0)).Should().Throw<ArgumentOutOfRangeException>();
@@ -519,6 +553,31 @@ public class ObjectSerializerTests
         public PdfObjectId MapNothing(PdfObjectId id) => id.Number == 8 ? new PdfObjectId(80, 0) : default;
 
         public PdfObjectId MapStream(PdfStream stream) => default;
+    }
+
+    /// <summary>A map that maps each reference to itself, and gives a dictionary inside another the entries <paramref name="replacing"/> does.</summary>
+    private sealed class Replacing(Func<PdfDictionary, KeyValuePair<PdfName, PdfObject?>[]?> replacing) : IPdfReferenceMap
+    {
+        public bool TryMap(PdfReference reference, out PdfObjectId mapped) => TryMap(reference.Id, out mapped);
+
+        public bool TryMap(PdfObjectId id, out PdfObjectId mapped)
+        {
+            mapped = id;
+            return true;
+        }
+
+        public PdfObjectId MapNothing(PdfObjectId id) => default;
+
+        public PdfObjectId MapStream(PdfStream stream) => default;
+
+        KeyValuePair<PdfName, PdfObject?>[]? IPdfReferenceMap.Replacing(PdfDictionary dictionary) => replacing(dictionary);
+    }
+
+    private static string Written(PdfObject value, IPdfReferenceMap map)
+    {
+        var output = new ArrayBufferWriter<byte>();
+        new PdfObjectSerializer().Write(value, output, map);
+        return Encoding.Latin1.GetString(output.WrittenSpan);
     }
 
     private static byte[] Write(PdfObject value, int maxDepth = PdfObjectParser.DefaultMaxDepth)

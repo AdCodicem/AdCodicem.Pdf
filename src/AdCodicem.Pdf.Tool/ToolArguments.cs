@@ -22,7 +22,9 @@ internal sealed class ToolArguments
     /// Parses <paramref name="arguments"/>: an option is <c>--name</c>, <c>--name value</c> or <c>--name=value</c>, its
     /// alias <c>-o value</c>; <c>--</c> ends the options; anything else is a positional argument.
     /// </summary>
-    /// <exception cref="ToolUsageException">An option is unknown, repeated, or lacks its value or has one it does not take.</exception>
+    /// <exception cref="ToolUsageException">
+    /// An option is unknown, repeated, or lacks its value or has one it does not take; an argument or an option's value is empty.
+    /// </exception>
     public static ToolArguments Parse(ReadOnlySpan<string> arguments, IReadOnlyList<ToolOption> accepted)
     {
         var positionals = new List<string>();
@@ -36,7 +38,8 @@ internal sealed class ToolArguments
 
             if (optionsEnded || token.Length < 2 || token[0] != '-')
             {
-                positionals.Add(token);
+                // An empty argument — a script's variable left unset — names nothing a verb takes: a file, an action, pages.
+                positionals.Add(token.Length > 0 ? token : throw new ToolUsageException("An empty argument names nothing."));
                 continue;
             }
 
@@ -89,7 +92,7 @@ internal sealed class ToolArguments
                 inline = arguments[++index];
             }
 
-            options.Add(option.Name, inline);
+            options.Add(option.Name, inline.Length > 0 || option.TakesEmpty ? inline : throw new ToolUsageException($"Option '{option.Name}' is given empty: {option.ValueName} names nothing."));
         }
 
         return new ToolArguments(positionals, options, help);
