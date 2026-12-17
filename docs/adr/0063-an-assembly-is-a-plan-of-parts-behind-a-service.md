@@ -12,6 +12,10 @@ Accepting it, the maintainer made its first point a rule for the whole library: 
 implementation, never a static class, so that a container injects it and a caller's test substitutes it. The services
 already written are brought to that shape by their own change.
 
+Amended on 2026-12-17, by the maintainer's decision, after the review of M06 (`docs/reviews/M06.md`, R-05): the plan
+holds the parts' page counts, and a refusal throws from `Analyze`; the merges' analysis, and with it the collisions and
+their resolution, runs inside `Write`, one part open at a time, as the maintainer chose on 2026-12-15.
+
 ## Context
 
 M06 composes one document from several — generated pages and third-party PDFs — and edits the pages of one. Its milestone
@@ -36,9 +40,11 @@ document, beside `Save`, would duplicate both.
 - **Parts are values.** A `PdfAssemblyPart` names its source — a path, a stream factory, or an open `PdfDocument` the
   caller keeps — and its `PdfAssemblyPartOptions`: page ranges, title, outline placement, labels. The list of parts is the
   caller's, in plan order; nothing accumulates in the service.
-- **The plan is immutable, and inspectable before a byte is written**: per part, its page count, its collisions and how
-  they are resolved, its refusals, and the version the output will need. A plan with a refusal can be read; writing it
-  throws a typed exception. A plan applies to the sources it was made from: `Write` refuses one whose sources changed
+- **The plan is immutable, and read before a byte is written**: per part, its page count in its source and in the output.
+  `Analyze` reads each part's signatures and the version it needs, and a part the signature policies refuse throws
+  there, before a byte is written. The merges' analysis — the name trees' keys, the fields' names, the outline, the
+  labels, the catalog's keys — runs inside `Write`, each part opened for it then again for its copy, so that one part is
+  open at a time (amended 2026-12-17); the collisions it finds are resolved and reported there. A plan applies to the sources it was made from: `Write` refuses one whose sources changed
   since `Analyze`, as far as it can tell — a file's length and modification time, a document's change set.
 - **One report for every operation on existing documents.** `PdfOperationReport` lists entries — a code, the part or
   document, the page or object, a message —, counts them by code and serializes to stable JSON. M06's page edits and
