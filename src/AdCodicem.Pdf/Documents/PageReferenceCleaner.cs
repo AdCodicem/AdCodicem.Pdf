@@ -599,7 +599,9 @@ internal sealed class PageReferenceCleaner
             var entries = new ParentTreeEntries(this);
             NumberTree.Read(root.GetRaw(ParentTree), ref entries);
 
-            foreach (var (_, value) in NameTreeReader.Read(cleaner._document, root.GetRaw(IdTree)))
+            // As the parent tree's walk above, this one reports nothing it leaves out: both trees only add the elements the
+            // root's walk did not reach.
+            foreach (var (_, value) in NameTreeReader.Read(cleaner._document, root.GetRaw(IdTree), out _))
             {
                 Entry(value);
             }

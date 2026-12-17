@@ -173,7 +173,7 @@ specification; one that was removed or replaced is refused.
 ## Files in a copy or a merge
 
 A copy of pages (`Pages.Extract`) and a merge carry the documents' files: a page's and an annotation's with their page, the
-document-level ones into one tree and one `/AF`. A key two parts hold is renamed for the later part, `factur-x.xml~2`, the
-file keeping its name, and reported as `assembly.attachment-key-renamed`; more than one part with document-level associated
+document-level ones into one tree and one `/AF`. A key two parts hold — two keys that read alike, whatever their encodings —
+is renamed for the later part, `factur-x.xml~2`, the file keeping its name, and reported as `assembly.attachment-key-renamed`; more than one part with document-level associated
 files is reported as `assembly.associated-files-combined`, since a consumer such as Factur-X expects one
 ([Assembly report codes](../reference/assembly-report-codes.md)).
