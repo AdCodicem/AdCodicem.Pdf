@@ -22,12 +22,11 @@ namespace AdCodicem.Pdf.Documents;
 /// <para>
 /// An object of the file the edit took out — an annotation off its page — keeps its number. Where the editor changed it, or
 /// the array of associated files it holds, and nothing changed it since, the editor names it released: what its value
-/// reaches is let go too, and it keeps nothing unless another value reaches it. Where none does, it is put back as it was
-/// before the editor changed it: the change the editor replaced, where there was one — the user's —, whose value is walked
-/// as kept; otherwise the file's value, its change taken back (<see cref="PdfDocument.ForgetChange"/>), so that an update
-/// writes nothing of it. An object of the file the change set does not hold, which nothing here reads, may still refer to
-/// it — a structure element's object reference, a pop-up's parent —, and finds it so: what is kept whatever else is what
-/// the editor says the document still holds.
+/// reaches is let go too, and it keeps nothing unless another value reaches it. Where none does, it keeps its change, every
+/// other edit made to it included, but the objects withdrawn are taken out of it — by the editor, which knows what each
+/// took the place of. An object of the file the change set does not hold, which nothing here reads, may still refer to it
+/// — a structure element's object reference, a pop-up's parent —, and finds it so: what is kept whatever else is what the
+/// editor says the document still holds.
 /// </para>
 /// <para>
 /// Nothing is read from the file: every value walked is held in memory, the user's or the library's. Each value's direct
@@ -42,8 +41,8 @@ internal static class OrphanedAdditions
     /// <summary>
     /// Removes from <paramref name="document"/>'s change set each object added there that a value of
     /// <paramref name="letGo"/> or of <paramref name="released"/> reaches and no other value the change set holds does, nor
-    /// <paramref name="kept"/>, and puts back each object of <paramref name="released"/> none of them reaches; empties
-    /// <paramref name="letGo"/>.
+    /// <paramref name="kept"/>, and takes them out of each object of <paramref name="released"/> none of those reaches;
+    /// empties <paramref name="letGo"/>.
     /// </summary>
     /// <param name="document">The document edited.</param>
     /// <param name="letGo">The values the edit took out of the document: references, or containers holding them.</param>
@@ -52,18 +51,18 @@ internal static class OrphanedAdditions
     /// nothing unless another value reaches them. Emptied.
     /// </param>
     /// <param name="made">The objects the editor added for the edits withdrawn: no other object added is taken.</param>
-    /// <param name="before">
-    /// For an object of <paramref name="released"/>, the change the editor replaced when it changed it, where there was one:
-    /// what it is put back as where nothing reaches it, rather than as the file holds it.
-    /// </param>
     /// <param name="kept">Values that stay whatever else, walked only where <paramref name="released"/> names an object.</param>
+    /// <param name="takeOut">
+    /// Takes out of an object of <paramref name="released"/> nothing reaches the objects withdrawn it names, given as the
+    /// second argument.
+    /// </param>
     public static void Withdraw(
         PdfDocument document,
         List<PdfObject> letGo,
         List<PdfObjectId> released,
         HashSet<PdfObjectId> made,
-        IReadOnlyDictionary<PdfObjectId, PdfObject> before,
-        Func<List<PdfObject>> kept)
+        Func<List<PdfObject>> kept,
+        Action<PdfObjectId, HashSet<PdfObjectId>> takeOut)
     {
         if ((letGo.Count == 0 && released.Count == 0) || document.Changes is not { } changes)
         {
@@ -128,51 +127,34 @@ internal static class OrphanedAdditions
             }
         }
 
-        // A released object nothing reaches is put back as it was before the caller's edits; what that value reaches stays —
-        // and an object it reaches keeps its value. Each value put back is walked once, so this ends.
-        var restored = new Dictionary<PdfObjectId, PdfObject>();
+        Keep(found, orphans, freed, reached, pending);
 
-        do
+        while (pending.TryPop(out var id))
         {
+            References(walk, changes.TryGet(id.Number, out var change) ? change.Value : null, found);
             Keep(found, orphans, freed, reached, pending);
-
-            while (pending.TryPop(out var id))
-            {
-                References(walk, changes.TryGet(id.Number, out var change) ? change.Value : null, found);
-                Keep(found, orphans, freed, reached, pending);
-            }
-
-            foreach (var id in freed)
-            {
-                if (!reached.Contains(id) && before.TryGetValue(id, out var value) && restored.TryAdd(id, value))
-                {
-                    References(walk, value, found);
-                }
-            }
         }
-        while (found.Count > 0);
+
+        var withdrawn = new HashSet<PdfObjectId>();
 
         foreach (var id in orphans)
         {
             if (!reached.Contains(id))
             {
                 document.RemoveObject(id);
+                _ = withdrawn.Add(id);
             }
         }
 
-        foreach (var id in freed)
+        // A released object nothing reaches keeps its change, but not the objects withdrawn it names.
+        if (withdrawn.Count > 0)
         {
-            if (!reached.Contains(id) && !before.ContainsKey(id))
+            foreach (var id in freed)
             {
-                document.ForgetChange(id);
-            }
-        }
-
-        foreach (var (id, value) in restored)
-        {
-            if (!reached.Contains(id))
-            {
-                document.SetObject(id, value);
+                if (!reached.Contains(id))
+                {
+                    takeOut(id, withdrawn);
+                }
             }
         }
     }

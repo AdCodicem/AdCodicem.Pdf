@@ -179,12 +179,13 @@ public interface IPdfAttachmentCollection : IReadOnlyCollection<PdfAttachment>
     /// object the session added, then writes none of the file's bytes, as a full rewrite does, and no later save reads its
     /// content. <see cref="Replace"/> takes the file it replaces out alike. An object the caller added is never taken out. An
     /// annotation of the file whose change is still the one an edit of this collection made — its file replaced, a file
-    /// associated with it —, and the array of associated files it names, stay the file's objects, put back as they were
-    /// before the collection changed them — as the file holds them, or as the caller's <see cref="IPdfDocument.SetObject"/>
-    /// recorded them — unless the document still holds them: an object of the file that still refers to the annotation — a
-    /// structure element's object reference, a pop-up's parent — finds it so. One the caller recorded again since keeps the
-    /// caller's change; a change made in place to the value the collection recorded, which <see cref="IPdfDocument.GetObject(Objects.PdfObjectId)"/>
-    /// serves, is taken for the collection's, and goes with it.
+    /// associated with it —, and the array of associated files it names, stay the file's objects, and keep that change and
+    /// every edit made in it, the caller's among them: only the files taken out leave them, unless the document still lists
+    /// the annotation or another holder of the array — the files leave the arrays, and a file a <see cref="Replace"/> gave a
+    /// <c>FileAttachment</c> annotation gives its place back to the one it replaced, with the text the replacement wrote. An
+    /// object of the file that still refers to the annotation — a structure element's object reference, a pop-up's parent —
+    /// finds it so, and one that shares the array finds it without those files. One the caller recorded again since is the
+    /// caller's: what it names stays.
     /// The nodes of the name tree the collection writes are its own: each edit of the tree writes it anew and takes out the
     /// nodes it wrote before, which a reference another object was given to one of them then reads as null.
     /// </para>

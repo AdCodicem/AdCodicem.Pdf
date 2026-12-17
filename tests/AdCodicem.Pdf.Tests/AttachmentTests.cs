@@ -1646,27 +1646,104 @@ public sealed class AttachmentTests
         document.GetObject(4).Should().BeSameAs(annotation, "the caller changed the annotation after the collection did");
     }
 
-    [Fact]
-    public void A_file_annotation_removed_is_put_back_as_the_caller_recorded_it_before_the_collection_changed_it()
+    /// <summary>
+    /// The session's edits of a file annotation around the caller's own change of it: two files associated, a file replaced
+    /// twice, a file associated and removed, and a file associated in an array of its own then the annotation's file replaced.
+    /// </summary>
+    public static TheoryData<int> CallerEdits => new() { 0, 1, 2, 3 };
+
+    [Theory]
+    [MemberData(nameof(CallerEdits))]
+    public void A_file_annotation_removed_keeps_the_caller_s_change_without_the_files_the_session_gave_it(int edits)
     {
         using var document = Open(
             Catalog,
             Pages,
             "<< /Type /Page /Parent 2 0 R /Annots [4 0 R] >>",
-            "<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS 5 0 R >>",
+            $"<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS 5 0 R {(edits == 3 ? "/AF 7 0 R" : string.Empty)} >>",
             "<< /Type /Filespec /F (old.txt) /EF << /F 6 0 R >> >>",
-            Data(string.Empty, "old"));
-        var first = document.Attachments.Add(new PdfObjectId(4, 0), Spec("first.txt", "first"));
-        var annotation = ((PdfDictionary)document.GetObject(4)).Clone();
-        annotation.Set(PdfName.Get("NM"), PdfString.FromText("named"));
-        document.SetObject(new PdfObjectId(4, 0), annotation);
-        var second = document.Attachments.Add(new PdfObjectId(4, 0), Spec("second.txt", "second"));
+            Data(string.Empty, "old"),
+            "[]");
+        var made = new List<PdfAttachment>();
+        var annotation = new PdfObjectId(4, 0);
+        PdfAttachment File() => document.Attachments.Single(attachment => !attachment.IsAssociated);
+        PdfAttachmentSpec Given(int number) => Spec($"given-{number}.txt", $"session-bytes-{number}") with { Compress = false };
+
+        switch (edits)
+        {
+            case 0:
+                made.Add(document.Attachments.Add(annotation, Given(0)));
+                Name(document);
+                made.Add(document.Attachments.Add(annotation, Given(1)));
+                break;
+            case 1:
+                made.Add(document.Attachments.Replace(File(), Given(0)));
+                Name(document);
+                made.Add(document.Attachments.Replace(File(), Given(1)));
+                break;
+            case 2:
+                made.Add(document.Attachments.Add(annotation, Given(0)));
+                Name(document);
+                document.Attachments.Remove(made[0]);
+                break;
+            default:
+                Name(document);
+                made.Add(document.Attachments.Add(annotation, Given(0)));
+                made.Add(document.Attachments.Replace(File(), Given(1)));
+                break;
+        }
+
+        document.Attachments.Remove(File());
+
+        document.Attachments.Should().BeEmpty();
+        Added(document).Should().NotContain(made.Select(file => file.Id!.Value.Number), "nothing the document holds names the files the session gave");
+        var removed = (PdfDictionary)document.GetObject(4);
+        removed.GetRaw(PdfName.Get("NM")).Should().BeOfType<PdfString>().Which.ToText().Should().Be("named", "the caller's change stays");
+        removed.GetRaw(PdfName.Get("FS")).Should().BeOfType<PdfReference>().Which.Id.Should().Be(new PdfObjectId(5, 0), "the file a replacement gave gives its place back");
+        removed.ContainsKey(PdfName.Get("Contents")).Should().BeFalse("the text the replacement wrote goes with its file");
+        (removed.Get(PdfName.Get("AF")) as PdfArray ?? []).Should().BeEmpty("the files associated leave the array");
+        using var output = new MemoryStream();
+        _ = document.Save(output, new PdfSaveOptions { Mode = PdfSaveMode.Incremental }, cancellationToken: TestContext.Current.CancellationToken);
+        output.ToArray().AsSpan().IndexOf("session-bytes"u8).Should().Be(-1);
+        using var saved = new PdfReader().Open(output.ToArray(), cancellationToken: TestContext.Current.CancellationToken);
+        ((PdfDictionary)saved.GetObject(4)).Get(PdfName.Get("FS")).Should().BeOfType<PdfDictionary>("the annotation names a file of the document");
+
+        static void Name(PdfDocument document)
+        {
+            var named = ((PdfDictionary)document.GetObject(4)).Clone();
+            named.Set(PdfName.Get("NM"), PdfString.FromText("named"));
+            document.SetObject(new PdfObjectId(4, 0), named);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_file_taken_out_of_a_file_annotation_stays_out_once_the_annotation_is_removed_whatever_still_refers_to_it(bool shared)
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 10 0 R >>",
+            Pages,
+            "<< /Type /Page /Parent 2 0 R /Annots [4 0 R] >>",
+            $"<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS 5 0 R /AF {(shared ? "8 0 R" : "[5 0 R 7 0 R]")} >>",
+            "<< /Type /Filespec /F (old.txt) /EF << /F 6 0 R >> >>",
+            Data(string.Empty, "old"),
+            "<< /Type /Filespec /F (x.txt) /EF << /F 11 0 R >> >>",
+            "[7 0 R]",
+            $"<< /Type /StructElem /S /Annot /P 10 0 R {(shared ? "/AF 8 0 R" : string.Empty)} /K << /Type /OBJR /Obj 4 0 R >> >>",
+            "<< /Type /StructTreeRoot /K 9 0 R >>",
+            Data(string.Empty, "x-bytes-5e1f"));
+        document.Attachments.Remove(document.Attachments.Single(attachment => attachment.FileName == "x.txt"));
 
         document.Attachments.Remove(document.Attachments.Single(attachment => !attachment.IsAssociated));
 
-        document.GetObject(4).Should().BeSameAs(annotation, "the annotation is put back as the caller recorded it");
-        Added(document).Should().Contain(first.Id!.Value.Number, "the caller's value still names the first file")
-            .And.NotContain(second.Id!.Value.Number, "nothing names the second");
+        document.Attachments.Should().BeEmpty();
+        using var rewritten = new MemoryStream();
+        _ = document.Save(rewritten, new PdfSaveOptions { Mode = PdfSaveMode.FullRewrite }, cancellationToken: TestContext.Current.CancellationToken);
+        rewritten.ToArray().AsSpan().IndexOf("x-bytes-5e1f"u8).Should().Be(-1, "the structure element reaches the annotation and the array as the removal left them");
+        using var saved = Reopen(document, PdfSaveMode.Incremental);
+        (shared ? (PdfArray)saved.GetObject(8) : ((PdfDictionary)saved.GetObject(4)).GetArray(PdfName.Get("AF"))!)
+            .OfType<PdfReference>().Select(file => file.Id).Should().NotContain(new PdfObjectId(7, 0));
     }
 
     [Theory]

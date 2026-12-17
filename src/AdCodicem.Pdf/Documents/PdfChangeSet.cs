@@ -123,9 +123,6 @@ internal sealed class PdfChangeSet
         HighestNumber = Math.Max(HighestNumber, change.Id.Number);
     }
 
-    /// <summary>Takes back the change recorded for object <paramref name="id"/>, and says whether one was.</summary>
-    internal bool Forget(PdfObjectId id) => _changes.TryGetValue(id.Number, out var change) && change.Id == id && _changes.Remove(id.Number);
-
     /// <summary>Records the pages <paramref name="reattachment"/> attaches again, in place of any recorded before.</summary>
     internal void Reattach(PageReattachment reattachment)
     {
