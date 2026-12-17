@@ -22,7 +22,7 @@ namespace AdCodicem.Pdf.Documents;
 /// <see cref="PdfCrossReferenceFormat.Auto"/>, a PDF/A-1 file, which has no cross-reference stream, gets a table all the same. Nothing is expanded or fetched, and nothing is allocated past the decoded packet but for a UTF-16 one, read
 /// through the low byte of each code unit. A claim in a comment or out of its binding's scope counts all the same: it keeps
 /// a document on a classic table, which every reader reads.
-/// A claim missed also lets a file be pinned on a page (<see cref="PdfAttachmentCollection"/>) where it would be refused.
+/// A claim missed also lets a file be pinned on a page, or attached, where it would be refused (<see cref="PdfAttachmentCollection"/>).
 /// </para>
 /// <para>
 /// The packet is decoded under the document's limits, which bound it. A limit reached under

@@ -49,7 +49,8 @@ namespace AdCodicem.Pdf.IO;
 /// header, objects under the numbers and generations the caller declares, rows of the caller's own — free entries, objects
 /// of the file the section lists again —, a section listing only those, in subsections, and a trailer naming the previous
 /// section. It holds the whole revision until <see cref="Commit"/> gives it to the stream, so that a region of it can be
-/// patched until then (<see cref="Patch"/>): ADR 18's space reserved, which M26 signs through. Its memory is the revision
+/// patched until then (<see cref="Patch"/>): ADR 18's space reserved, which M26 signs through. Its memory is the revision,
+/// or, given a spill directory, what of it the limit leaves, the rest in a temporary file (<see cref="PdfOutputBuffer"/>),
 /// and one row per number it lists.
 /// </para>
 /// </remarks>
@@ -256,7 +257,9 @@ internal sealed class PdfWriter : IDisposable
         bool crossReferenceStream,
         bool objectStreams,
         bool revision,
-        ReadOnlySpan<byte> hashSeed)
+        ReadOnlySpan<byte> hashSeed,
+        string? spillDirectory = null,
+        long spillPast = long.MaxValue)
     {
         ArgumentNullException.ThrowIfNull(output);
         ArgumentOutOfRangeException.ThrowIfNegative(origin);
@@ -284,7 +287,7 @@ internal sealed class PdfWriter : IDisposable
 
         // The serializer checks its depth before the buffer is rented, so that a refusal leaves nothing to return.
         _serializer = new PdfObjectSerializer(maxDepth);
-        _output = new PdfOutputBuffer(output, hashIdentifier, hashSeed, deferred: deferred, held: revision);
+        _output = new PdfOutputBuffer(output, hashIdentifier, hashSeed, deferred: deferred, held: revision, spillDirectory, spillPast);
         _hashIdentifier = hashIdentifier;
         _origin = origin;
         _crossReferenceStream = crossReferenceStream;
@@ -319,6 +322,11 @@ internal sealed class PdfWriter : IDisposable
     /// The numbers the file names past the window its scan counted in, which <see cref="Reserve"/> skips when it comes to
     /// them (#662); null for none.
     /// </param>
+    /// <param name="spillDirectory">
+    /// Where the revision goes on in a temporary file once it would hold more than <paramref name="spillPast"/> bytes in
+    /// memory; null, the default, to hold it whole in memory.
+    /// </param>
+    /// <param name="spillPast">How many bytes of the revision memory holds at most, with a <paramref name="spillDirectory"/>.</param>
     /// <exception cref="ArgumentException"><paramref name="output"/> does not write.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="maxDepth"/> or <paramref name="size"/> is less than 1, <paramref name="firstNumber"/> is less than
@@ -326,11 +334,22 @@ internal sealed class PdfWriter : IDisposable
     /// classic table.
     /// </exception>
     public static PdfWriter ForRevision(
-        Stream output, int maxDepth, long origin, ReadOnlySpan<byte> previousIdentifier, bool crossReferenceStream, bool lineFeedFirst, long size, long firstNumber, NamedNumbers? named = null)
+        Stream output,
+        int maxDepth,
+        long origin,
+        ReadOnlySpan<byte> previousIdentifier,
+        bool crossReferenceStream,
+        bool lineFeedFirst,
+        long size,
+        long firstNumber,
+        NamedNumbers? named = null,
+        string? spillDirectory = null,
+        long spillPast = long.MaxValue)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(size, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(firstNumber, size);
-        var writer = new PdfWriter(output, null, maxDepth, hashIdentifier: true, origin, deferred: false, crossReferenceStream, objectStreams: false, revision: true, previousIdentifier)
+        var writer = new PdfWriter(
+            output, null, maxDepth, hashIdentifier: true, origin, deferred: false, crossReferenceStream, objectStreams: false, revision: true, previousIdentifier, spillDirectory, spillPast)
         {
             _next = firstNumber,
             _size = size,
@@ -1000,16 +1019,17 @@ internal sealed class PdfWriter : IDisposable
 
     /// <summary>
     /// Gets the bytes of a finished revision not yet given to the stream — the line feed that may go first included —: what the
-    /// file will hold past its own bytes once committed, valid until <see cref="Commit"/> or <see cref="Dispose"/>.
+    /// file will hold past its own bytes once committed, read from memory and from the temporary file that holds what memory
+    /// does not, valid until <see cref="Commit"/> or <see cref="Dispose"/>.
     /// </summary>
     /// <exception cref="InvalidOperationException">The writer writes a whole file, or the revision is not finished, or was given already.</exception>
     /// <exception cref="ObjectDisposedException">The writer is disposed of.</exception>
-    public ReadOnlyMemory<byte> FinishedRevision
+    public PdfFileSource FinishedRevision
     {
         get
         {
             CheckCommit();
-            return _output.HeldBytes;
+            return new HeldRevision(_output);
         }
     }
 

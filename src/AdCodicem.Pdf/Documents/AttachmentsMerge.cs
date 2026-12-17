@@ -14,9 +14,9 @@ namespace AdCodicem.Pdf.Documents;
 /// in part order, the base first, so that the base's keep themselves. Keys are compared as the text they read as, as the
 /// attachments and readers such as qpdf compare them: <c>MathML.xml</c> in UTF-16BE, as Acrobat writes it, and in
 /// PDFDocEncoding are one key. One held already takes the first free suffix, <c>~2</c>, <c>~3</c>, that no part holds, written
-/// in the encoding <see cref="PdfString.FromText"/> chooses. A key that had to be renamed is reported (<see cref="PdfOperationCode.AttachmentKeyRenamed"/>); the file specification, carried as
-/// it is, keeps its <c>/UF</c> and <c>/F</c>. The tree is written anew, balanced, its keys sorted by bytes
-/// (<see cref="NameTreeWriter"/>).
+/// in the key's own encoding (<see cref="NameKeys"/>), as every merged name tree's. A key that had to be renamed is reported
+/// (<see cref="PdfOperationCode.AttachmentKeyRenamed"/>); the file specification, carried as it is, keeps its <c>/UF</c> and
+/// <c>/F</c>. The tree is written anew, balanced, its keys sorted (<see cref="NameTreeWriter"/>).
 /// </para>
 /// <para>
 /// The files are carried in the shared context: one file specification a part's tree and its <c>/AF</c> both name is one
@@ -179,42 +179,26 @@ internal sealed class AttachmentsMerge : CatalogMerge
             return byPart != 0 ? byPart : byOrigin != 0 ? byOrigin : left.CompareTo(right);
         });
 
-        var given = new HashSet<string>(StringComparer.Ordinal);
-        var next = new Dictionary<string, int>(StringComparer.Ordinal);
+        var keys = new NameKeys(_held);
         var pairs = new List<(PdfString Key, PdfObject Value)>(ordered.Length);
 
         foreach (var position in positions)
         {
             var (_, reported, _, key, value) = ordered[position];
             var text = key.ToText();
+            var given = keys.Give(key, text);
+            pairs.Add((given, value));
 
-            if (given.Add(text))
+            if (!ReferenceEquals(given, key))
             {
-                pairs.Add((key, value));
-                continue;
+                output.Report(
+                    PdfOperationCode.AttachmentKeyRenamed,
+                    $"The embedded file key {text} is held already: the file is held under {given.ToText()}, its names untouched.",
+                    reported);
             }
-
-            // Each suffix tried is held or given already: the tries are bounded by the keys, and resume where the last ended.
-            var suffix = next.GetValueOrDefault(text, 2);
-            string candidate;
-
-            do
-            {
-                candidate = string.Concat(text, "~", suffix.ToString(CultureInfo.InvariantCulture));
-                suffix++;
-            }
-            while (_held.Contains(candidate) || !given.Add(candidate));
-
-            next[text] = suffix;
-            var renamed = PdfString.FromText(candidate);
-            pairs.Add((renamed, value));
-            output.Report(
-                PdfOperationCode.AttachmentKeyRenamed,
-                $"The embedded file key {key.ToText()} is held already: the file is held under {renamed.ToText()}, its names untouched.",
-                reported);
         }
 
-        pairs.Sort(static (left, right) => NameTreeWriter.Compare(left.Key, right.Key));
+        NameTreeWriter.Sort(pairs);
         var root = NameTreeWriter.Write(output.Writer, pairs, BalancedPageTree.OwnNumbers.Instance, output.ObjectStreams);
         output.Names.Set(EmbeddedFiles, PdfObjectCopier.Own(root));
     }

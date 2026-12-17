@@ -126,7 +126,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     list LibreOffice writes with relative links, and its variant given a base, join the corpus. Every key the table names
     now has its merge but `/Version`, which the writer sets, and `ContainerWalk` walks a copied value's containers once
     each for both rewriters. Its debt:
-    [#945] (a name tree's faults unreported); [#934] is paid: a read the walk's guard cuts while a merge reads a part
+    [#945] is paid: what a name tree's walk leaves out is reported once a document and a tree, by every reader of a
+    tree a merge makes (`names.tree-entries-ignored`); [#934] is paid: a read the walk's guard cuts while a merge reads a part
     refuses the save, checked after each part's analysis, preparation and collection against the cuts counted when its
     walk began. Its review left [#984] (a page list walked past a cut kept for a later save, paid 2026-12-16: it serves
     that walk alone) and [#985] (the assembly's
@@ -146,8 +147,14 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     Then, on Clément's two answers, in a follow-up pull request: a file's content is a `Func<Stream>` or a `Stream` the
     caller holds, read from where it stood when given and left open, sought back for each read, a second read refused
     where it does not seek; and a file is pinned on a page as a `FileAttachment` annotation, without appearance until
-    M11, refused on a document that claims PDF/A or PDF/UA, or that is PDF 2.0 and the area more than a point. Debts:
-    [#956], [#957], [#958], [#959].
+    M11, refused on a document that claims PDF/A or PDF/UA, or that is PDF 2.0 and the area more than a point. Debts
+    [#956] and [#959] wait for M11. [#932], [#957] and [#958] are paid (2026-12-17): a Remove or a Replace takes out of
+    the session's change set the objects the collection added for the file it takes out, which nothing else holds, and
+    out of an annotation the collection changed last, so an incremental update writes none of the file's bytes; an edit whose file the document's PDF/A claim does not admit, or a removal that breaks it, throws
+    `PdfConformanceException` before anything changes (Clément's choice; `PdfAttachmentSpec.IsPdfA`, the tool's `--pdfa`
+    and exit 4); an incremental update past `PdfSaveOptions.IncrementalMemoryLimit` (4 MB) spills the revision to a
+    temporary file, beside the target of `Save(path)` or in `TemporaryDirectory` (Clément's choice). Left: [#1004],
+    [#1005], [#1019], [#1020].
   - **Slice 9** ([#888]) is done in its pull request: `StructureMerge` carries `/StructTreeRoot`, `/MarkInfo` and `/Lang`.
     Several parts give one `Document` element over a `Part` for each tagged part (`PdfStructurePolicy.Nest`, with its
     language where it differs from the first part's), or over their top-level elements (`Keep`); one part keeps its
@@ -1354,7 +1361,13 @@ debt [#815] is paid in its pull request — where the chain gave no index, the r
 scan found, by their `xref` keyword, under the soundness a cross-reference stream's reading asks, so that what a later
 table deleted stays deleted, and the orphaned-page sweep runs where the rebuild knows every deletion, two shapes left
 in [#993] —; [#869] is paid; so are the debts of slices 6, 9 and 10, [#928], [#930], [#939] and [#951], in one pull
-request; the adversarial review [#892] follows, in a fresh session (ADR 46).
+request; the adversarial review [#892] follows, in a fresh session (ADR 46). The names batch pays
+[#931], [#933] and [#945] in its pull request: a merge compares name-tree keys as the text they read as, a later key of a
+text held renamed in its own encoding, a link's name no key holds by its bytes found by its text, as pdf.js does; trees
+are written sorted by text, keys of one text by their bytes, which qpdf and pdfium search, `/IDS` and `/URLS` by their
+bytes (`NameTreeOrderBenchmarks`, 10,000 keys: 2.3 ms against 2.1 by bytes in PDFDocEncoding, about twice the bytes' time
+in UTF-16BE, 5 to 7.5 ms for mixed encodings or keys starting with Ü, nothing allocated); [#996] is left, the validator
+still finding a name by its bytes.
 
 M05 — repair (`docs/milestones/M05.md`), closed on 2026-12-12: the twelve issues its review filed under it, [#817] to
 [#828], paid in [#831], [#834], [#836], [#843] and [#845], and the debts their reviews and the referees found, [#832] to
@@ -2485,6 +2498,9 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#969]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/969
 [#981]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/981
 [#993]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/993
+[#931]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/931
+[#933]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/933
+[#996]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/996
 [#1014]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1014
 [#1000]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1000
 [#1007]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1007
@@ -2495,3 +2511,8 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1023]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1023
 [#1025]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1025
 [#1026]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1026
+[#932]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/932
+[#1004]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1004
+[#1005]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1005
+[#1019]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1019
+[#1020]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1020

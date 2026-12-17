@@ -14,7 +14,9 @@ namespace AdCodicem.Pdf.Documents;
 /// of the bytes, and a document saved twice calls <see cref="Content"/> twice; a stream may be given in place of a
 /// callback (<see cref="PdfAttachmentSpec(string, Stream)"/>). A full rewrite gives the bytes to the output as
 /// they are read; an incremental update holds the revision it writes until it is committed, so that a failure leaves the
-/// output untouched, and with it the file as written, compressed or not: a large file is saved with a full rewrite.
+/// output untouched, and with it the file as written, compressed or not: in memory up to
+/// <see cref="PdfSaveOptions.IncrementalMemoryLimit"/>, and past it in a temporary file
+/// (<see cref="PdfSaveOptions.TemporaryDirectory"/>).
 /// </para>
 /// <para>
 /// The dates are the caller's, never the clock's (invariant 6): an attachment written without them has none.
@@ -49,8 +51,8 @@ public sealed record PdfAttachmentSpec
     /// <param name="content">
     /// The file's bytes, from the position the stream stands at now, read forward by each save that writes them — and by a
     /// read of the attachment before one —, and never disposed of by the library: the caller keeps the stream open until the
-    /// document's last save has ended, and disposes of it after; an incremental update writes the file even once it was
-    /// removed or replaced. A stream that seeks is sought back to that position for each read;
+    /// document's last save has ended, and disposes of it after — or once the file is removed or replaced, which no later save
+    /// writes (<see cref="IPdfAttachmentCollection.Remove"/>). A stream that seeks is sought back to that position for each read;
     /// one that does not is read once, a second read throwing <see cref="InvalidOperationException"/>, as a read of a stream
     /// disposed of or closed does: a document saved more than once from a stream that does not seek takes a callback
     /// (<see cref="PdfAttachmentSpec(string, Func{Stream})"/>).
@@ -132,6 +134,13 @@ public sealed record PdfAttachmentSpec
 
     /// <summary>Gets when the file was last changed, written in its <c>/Params</c>; null, the default, for no date.</summary>
     public DateTimeOffset? ModificationDate { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the file is itself a PDF/A document, as the caller vouches; false, the default. Read only
+    /// where the document claims PDF/A-2 or PDF/A-4, which admit an embedded file only where it is one — of part 1 or 2, or of
+    /// part 1, 2 or 4 (<see cref="IPdfAttachmentCollection"/>); the library does not read the file to check.
+    /// </summary>
+    public bool IsPdfA { get; init; }
 
     /// <summary>
     /// Gets what adding the file to the document does when its key names an attachment already; the default refuses it.

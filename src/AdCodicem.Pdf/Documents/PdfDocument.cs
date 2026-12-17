@@ -503,6 +503,15 @@ public sealed partial class PdfDocument : IPdfDocument
     /// </summary>
     internal int ChangeVersion { get; private set; }
 
+    /// <summary>The name trees of <c>/Names</c> whose faults were reported, by the key holding them; null before the first.</summary>
+    private HashSet<PdfName>? _nameTreesReported;
+
+    /// <summary>
+    /// Tells whether the faults of the name tree <c>/Names</c> holds under <paramref name="tree"/> are to be reported: true the
+    /// first time only, so that a tree read again reports nothing twice (<see cref="NameTreeReader.Report"/>).
+    /// </summary>
+    internal bool FirstNameTreeReport(PdfName tree) => (_nameTreesReported ??= []).Add(tree);
+
     /// <summary>
     /// The state of the change set, for a cache of what the document reads: a number given anew by every edit that moves
     /// <see cref="ChangeVersion"/>, from a count that only rises, and put back by <see cref="RestoreChanges"/> to the one the

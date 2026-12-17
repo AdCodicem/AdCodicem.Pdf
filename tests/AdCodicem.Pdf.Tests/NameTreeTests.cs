@@ -4,6 +4,8 @@ using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
+using FsCheck;
+using FsCheck.Fluent;
 
 namespace AdCodicem.Pdf.Tests;
 
@@ -40,7 +42,7 @@ public class NameTreeTests
             "<< /Kids [4 0 R] /Names [(z) 26] >>",
             "<< /Names [(a) 1] >>");
 
-        Keys(NameTreeReader.Read(document, Tree(document))).Should().Equal("a", "z");
+        Keys(NameTreeReader.Read(document, Tree(document), out _)).Should().Equal("a", "z");
     }
 
     [Fact]
@@ -305,7 +307,7 @@ public class NameTreeTests
     {
         using var document = Open("<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [] /Count 0 >>");
 
-        NameTreeReader.Read(document, null).Should().BeEmpty();
+        NameTreeReader.Read(document, null, out _).Should().BeEmpty();
         NameTreeReader.Read(document, PdfInteger.Create(3), out var faults).Should().BeEmpty();
         faults.Nodes.Should().Be(1);
     }
@@ -322,7 +324,7 @@ public class NameTreeTests
 
         try
         {
-            var reading = () => NameTreeReader.Read(document, Tree(document));
+            var reading = () => NameTreeReader.Read(document, Tree(document), out _);
 
             reading.Should().Throw<OperationCanceledException>();
         }
@@ -361,7 +363,7 @@ public class NameTreeTests
         Nodes(root).Where(node => !ReferenceEquals(node, root)).Should().AllSatisfy(node =>
         {
             var limits = node.GetArray(PdfName.Get("Limits"))!;
-            var keys = Keys(NameTreeReader.Read(document, node));
+            var keys = Keys(NameTreeReader.Read(document, node, out _));
             limits.Resolved(0).Should().BeOfType<PdfString>().Which.ToText().Should().Be(keys[0]);
             limits.Resolved(1).Should().BeOfType<PdfString>().Which.ToText().Should().Be(keys[^1]);
         });
@@ -378,17 +380,133 @@ public class NameTreeTests
     }
 
     [Fact]
-    public void Keys_sort_by_their_bytes()
+    public void Keys_sort_by_the_text_they_read_as_and_keys_of_one_text_by_their_bytes()
     {
-        NameTreeWriter.Compare(new PdfString("B"u8.ToArray()), new PdfString("a"u8.ToArray())).Should().BeNegative("B is 0x42, a 0x61");
-        NameTreeWriter.Compare(new PdfString("a"u8.ToArray()), new PdfString("ab"u8.ToArray())).Should().BeNegative();
+        var ascii = new PdfString("MathML.xml"u8.ToArray());
+        var utf16 = Utf16("MathML.xml");
+
+        NameTreeWriter.Compare(new PdfString("B"u8.ToArray()), new PdfString("a"u8.ToArray())).Should().BeNegative("B is U+0042, a U+0061");
+        NameTreeWriter.Compare(new PdfString("a"u8.ToArray()), new PdfString("ab"u8.ToArray())).Should().BeNegative("a text comes before a longer one it starts");
+        NameTreeWriter.Compare(new PdfString("ab"u8.ToArray()), new PdfString("a"u8.ToArray())).Should().BePositive();
         NameTreeWriter.Compare(new PdfString("ab"u8.ToArray()), new PdfString("ab"u8.ToArray(), hexadecimal: true)).Should().Be(0);
+
+        // Acrobat's key in UTF-16BE and a key added in PDFDocEncoding: by text, not by the byte order mark.
+        NameTreeWriter.Compare(utf16, new PdfString("a.txt"u8.ToArray())).Should().BeNegative("M comes before a, whatever the encodings");
+        NameTreeWriter.Compare(new PdfString("MathML.xml~2"u8.ToArray()), utf16).Should().BePositive();
+        NameTreeWriter.Compare(ascii, utf16).Should().BeNegative("one text, so the bytes decide: 4D before FE");
+        NameTreeWriter.Compare(utf16, ascii).Should().BePositive();
+    }
+
+    [Fact]
+    public void Keys_sort_by_scalar_values_as_their_utf8_bytes_do()
+    {
+        // U+00E9 in PDFDocEncoding is E9; U+2022, the bullet, is 80 there: by bytes the bullet comes first, by text after.
+        var accented = new PdfString((byte[])[0xE9]);
+        var bullet = new PdfString((byte[])[0x80]);
+        var supplementary = Utf16("\U0001F600");
+        var privateUse = Utf16("\uE000");
+
+        NameTreeWriter.Compare(accented, bullet).Should().BeNegative();
+        NameTreeWriter.Compare(privateUse, supplementary).Should().BeNegative("U+E000 comes before U+1F600, though its UTF-16 unit does not");
+    }
+
+    [Fact]
+    public void Keys_compare_as_their_decoded_texts_do_and_keys_of_one_text_as_their_bytes_do()
+    {
+        // Short keys over a few units — a language escape's U+001B and its code, both halves of a surrogate pair, units whose
+        // low byte is 1B or a surrogate's high byte — share prefixes often, in one encoding or two, so the comparison meets
+        // every case its shortcuts leave to the decoder.
+        var units = Gen.Elements('a', 'b', 'e', 'n', '\u001B', '\uD83D', '\uDE00', '\u00E9', '\uE000', '\u00D8', '\u011B');
+        var key = Gen.Zip(Gen.ListOf(units).Select(list => list.Take(6).ToArray()), Gen.Choose(0, 4)).Select(pair => Encode(pair.Item1, pair.Item2));
+        var config = Config.QuickThrowOnFailure.WithMaxTest(2_000).WithReplay(0x931UL, 0x9E37_79B9_7F4A_7C15UL).WithQuietOnSuccess(true);
+
+        Check.One(config, Prop.ForAll(Gen.Two(key).ToArbitrary(), pair =>
+        {
+            var (left, right) = pair;
+            var text = Encoding.UTF8.GetBytes(left.ToText()).AsSpan().SequenceCompareTo(Encoding.UTF8.GetBytes(right.ToText()));
+            var expected = text != 0 ? text : left.Bytes.Span.SequenceCompareTo(right.Bytes.Span);
+
+            Math.Sign(NameTreeWriter.Compare(left, right)).Should().Be(Math.Sign(expected), $"{left} against {right}");
+        }));
+
+        // The units as they are, half a surrogate pair alone included, which an Encoding would replace.
+        static PdfString Encode(char[] text, int form) => form switch
+        {
+            // PDFDocEncoding holds the ASCII units and U+00E9 alone; the rest goes to UTF-16BE.
+            0 when text.All(unit => unit is < '\u007F' or '\u00E9') => new PdfString(Encoding.Latin1.GetBytes(text)),
+            1 or 0 => new PdfString((byte[])[0xFE, 0xFF, .. text.SelectMany(unit => (byte[])[(byte)(unit >> 8), (byte)unit])]),
+            2 => new PdfString((byte[])[0xFE, 0xFF, .. text.SelectMany(unit => (byte[])[(byte)(unit >> 8), (byte)unit]), 0x61]),
+            3 => new PdfString((byte[])[0xFF, 0xFE, .. text.SelectMany(unit => (byte[])[(byte)unit, (byte)(unit >> 8)])]),
+            _ => new PdfString((byte[])[0xEF, 0xBB, 0xBF, .. Encoding.UTF8.GetBytes(text)]),
+        };
+    }
+
+    [Theory]
+    [InlineData("FEFF001B007A001B", "FEFF001B006E")]
+    [InlineData("FEFF0061001B007A001B", "FEFF0061001B006E")]
+    public void A_language_escape_the_keys_share_the_opening_of_is_removed_before_they_are_compared(string first, string second)
+    {
+        // The first key's escape closes after the units the two share: it reads as nothing, or as a, before the second's text.
+        var one = new PdfString(Convert.FromHexString(first));
+        var other = new PdfString(Convert.FromHexString(second));
+
+        NameTreeWriter.Compare(one, other).Should().BeNegative($"{one} reads as {one.ToText()}, {other} as {other.ToText()}");
+        NameTreeWriter.Compare(other, one).Should().BePositive();
+    }
+
+    [Fact]
+    public void Pairs_sorted_are_in_the_order_a_tree_is_built_from()
+    {
+        var pairs = new List<(PdfString Key, PdfObject Value)>
+        {
+            (new PdfString("b"u8.ToArray()), PdfInteger.Create(1)),
+            (Utf16("a"), PdfInteger.Create(2)),
+            (new PdfString("a"u8.ToArray()), PdfInteger.Create(3)),
+            (Utf16("c"), PdfInteger.Create(4)),
+        };
+
+        NameTreeWriter.Sort(pairs);
+
+        pairs.Select(pair => ((PdfInteger)pair.Value).Value).Should().Equal(3, 2, 1, 4);
+        ((Action)(() => NameTreeWriter.Build(pairs, _ => throw new InvalidOperationException()))).Should().NotThrow();
+    }
+
+    [Fact]
+    public void A_tree_read_for_a_merge_reports_what_its_walk_left_out_once_for_the_document_and_the_tree()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /Names << /JavaScript 3 0 R /AP (no tree) /Templates << /Names [(t) 1] >> >> >>",
+            "<< /Type /Pages /Kids [] /Count 0 >>",
+            "<< /Kids [4 0 R 5 0 R 4 0 R] >>",
+            "<< /Names [(a) 1 /b 2] >>",
+            "<< /Names [(a) 3 (c)] >>");
+        var names = document.Catalog.GetDictionary(PdfName.Names)!;
+        var javaScript = PdfName.Get("JavaScript");
+        var ap = PdfName.Get("AP");
+        var templates = PdfName.Get("Templates");
+
+        Keys(NameTreeReader.Read(document, names.GetRaw(javaScript), javaScript)).Should().Equal("a");
+        _ = NameTreeReader.Read(document, names.GetRaw(javaScript), javaScript);
+        NameTreeReader.Read(document, names.GetRaw(ap), ap).Should().BeEmpty();
+        Keys(NameTreeReader.Read(document, names.GetRaw(templates), templates)).Should().Equal("t");
+
+        var reported = document.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCode.NameTreeEntriesIgnored).ToList();
+        reported.Select(diagnostic => diagnostic.Message).Should().Equal(
+            "The name tree /Names /JavaScript holds 1 key(s) met again, 2 pair(s) whose key is no string and 1 node(s) met again or no dictionary: what they hold is not read, and a merge carries none of it.",
+            "The name tree /Names /AP holds 0 key(s) met again, 0 pair(s) whose key is no string and 1 node(s) met again or no dictionary: what they hold is not read, and a merge carries none of it.");
+        reported.Should().AllSatisfy(diagnostic =>
+        {
+            diagnostic.Severity.Should().Be(PdfDiagnosticSeverity.Warning);
+            diagnostic.Position.Should().Be(-1);
+        });
     }
 
     private static PdfObject? Tree(PdfDocument document) =>
         document.Catalog.GetDictionary(PdfName.Names)?.GetRaw(PdfName.Get("EmbeddedFiles"));
 
     private static List<string> Keys(List<(PdfString Key, PdfObject Value)> pairs) => [.. pairs.Select(pair => pair.Key.ToText())];
+
+    private static PdfString Utf16(string text) => new((byte[])[0xFE, 0xFF, .. Encoding.BigEndianUnicode.GetBytes(text)]);
 
     private static List<PdfDictionary> Nodes(PdfDictionary root)
     {

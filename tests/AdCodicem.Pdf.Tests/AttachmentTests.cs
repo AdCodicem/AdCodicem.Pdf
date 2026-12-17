@@ -34,6 +34,13 @@ public sealed class AttachmentTests
         { PdfSaveMode.Incremental, PdfObjectStreamMode.Never },
     };
 
+    /// <summary>The five ways a file is added — tree, tree and <c>/AF</c>, page, pinned, annotation —, each removed and replaced.</summary>
+    public static TheoryData<int, bool> LettingGo => new()
+    {
+        { 0, false }, { 1, false }, { 2, false }, { 3, false }, { 4, false },
+        { 0, true }, { 1, true }, { 2, true }, { 3, true }, { 4, true },
+    };
+
     private static Config Settings => Config.QuickThrowOnFailure.WithMaxTest(40).WithReplay(0x5EED_8887UL, 0x9E37_79B9_7F4A_7C15UL).WithQuietOnSuccess(true);
 
     [Theory]
@@ -305,7 +312,7 @@ public sealed class AttachmentTests
     }
 
     [Fact]
-    public void Keys_stay_sorted_by_their_bytes_in_a_tree_of_many_nodes()
+    public void Keys_stay_sorted_in_a_tree_of_many_nodes()
     {
         using var document = Open(Catalog, Pages, Page);
 
@@ -318,6 +325,27 @@ public sealed class AttachmentTests
         saved.Attachments.Select(attachment => attachment.Key).Should().BeInAscendingOrder(StringComparer.Ordinal).And.HaveCount(100);
         var root = saved.Catalog!.GetDictionary(PdfName.Names)!.GetDictionary(PdfName.Get("EmbeddedFiles"))!;
         root.ContainsKey(PdfName.Get("Kids")).Should().BeTrue("a hundred keys take more than one leaf");
+    }
+
+    [Theory]
+    [InlineData("(b.txt) 4 0 R <FEFF0061002E007400780074> 5 0 R <FEFF0063002E007400780074> 6 0 R", "a.txt", "b.txt")]
+    [InlineData("(z) 4 0 R <80> 5 0 R <E9> 6 0 R", "z", "\u00E9")]
+    public void A_tree_sorted_by_its_keys_bytes_is_edited_and_written_sorted_by_their_text(string names, string first, string second)
+    {
+        // Sorted by bytes, as ISO 32000 asks: an Acrobat key in UTF-16BE after an ASCII one, or the bullet (80) before é.
+        using var document = Open(
+            $"<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [{names}] >> >> >>",
+            Pages,
+            Page,
+            "<< /Type /Filespec /F (one.txt) >>",
+            "<< /Type /Filespec /F (two.txt) >>",
+            "<< /Type /Filespec /F (three.txt) >>");
+
+        _ = document.Attachments.Replace(document.Attachments.First(), Spec("four.txt", "4"));
+        document.Attachments.Remove(document.Attachments.Last());
+
+        using var saved = Reopen(document, PdfSaveMode.FullRewrite);
+        saved.Attachments.Select(file => file.Key).Should().Equal(first, second);
     }
 
     [Theory]
@@ -486,6 +514,102 @@ public sealed class AttachmentTests
         {
             File.Delete(path);
         }
+    }
+
+    [Fact]
+    public void A_large_file_is_written_by_an_incremental_update_without_being_held()
+    {
+        const int Length = 48 * 1024 * 1024;
+        using var directory = new TempDirectory();
+        var input = Path.Combine(directory.Path, "input.pdf");
+        var path = Path.Combine(directory.Path, "updated.pdf");
+        File.WriteAllBytes(input, Builder(Catalog, Pages, Page).BuildClassic(rootNumber: 1));
+
+        using (var document = new PdfReader().Open(input, cancellationToken: TestContext.Current.CancellationToken))
+        {
+            _ = document.Attachments.Add(new PdfAttachmentSpec("large.bin", () => new PatternStream(Length)) { Compress = false });
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            _ = document.Save(path, new PdfSaveOptions { Mode = PdfSaveMode.Incremental }, cancellationToken: TestContext.Current.CancellationToken);
+            // The buffer grows by doubling to the 4 MB limit, allocating about twice it; 127 MB were held before (#932).
+            (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(3 * 4 * 1024 * 1024, "the revision past its limit is held beside the target, not in memory");
+        }
+
+        Directory.GetFiles(directory.Path).Select(Path.GetFileName).Should().BeEquivalentTo(["input.pdf", "updated.pdf"], "the temporary files are gone");
+        using var saved = new PdfReader().Open(path, cancellationToken: TestContext.Current.CancellationToken);
+        var attachment = saved.Attachments.Single();
+        attachment.Size.Should().Be(Length);
+        using var read = attachment.OpenRead();
+        using var expected = new PatternStream(Length);
+        Same(read, expected).Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_incremental_update_held_in_a_temporary_file_writes_the_bytes_one_held_in_memory_writes(bool async)
+    {
+        using var directory = new TempDirectory();
+        var data = new byte[300_000];
+        new Random(5).NextBytes(data);
+        var file = Builder(Catalog, Pages, Page).BuildClassic(rootNumber: 1);
+        var spilled = new PdfSaveOptions { Mode = PdfSaveMode.Incremental, IncrementalMemoryLimit = 0, TemporaryDirectory = directory.Path };
+
+        async Task<byte[]> Saved(PdfSaveOptions options, bool viaAsync)
+        {
+            using var document = new PdfReader().Open(file, cancellationToken: TestContext.Current.CancellationToken);
+            _ = document.Attachments.Add(new PdfAttachmentSpec("data.bin", () => new MemoryStream(data)) { Compress = false });
+            using var output = new MemoryStream();
+            _ = viaAsync
+                ? await document.SaveAsync(output, options, cancellationToken: TestContext.Current.CancellationToken)
+                : document.Save(output, options, cancellationToken: TestContext.Current.CancellationToken);
+            return output.ToArray();
+        }
+
+        var held = await Saved(spilled with { IncrementalMemoryLimit = null }, viaAsync: false);
+
+        (await Saved(spilled, async)).Should().Equal(held);
+        Directory.GetFiles(directory.Path).Should().BeEmpty("the temporary file is deleted once the save ends");
+        (await Saved(spilled with { TemporaryDirectory = null }, viaAsync: false)).Should().Equal(held, "a save to a stream given no directory holds the revision in memory");
+    }
+
+    [Fact]
+    public void An_incremental_update_whose_temporary_file_cannot_be_made_fails_and_writes_nothing()
+    {
+        using var document = Open(Catalog, Pages, Page);
+        _ = document.Attachments.Add(new PdfAttachmentSpec("data.bin", () => new MemoryStream(new byte[200_000])) { Compress = false });
+        using var output = new MemoryStream();
+        var options = new PdfSaveOptions
+        {
+            Mode = PdfSaveMode.Incremental,
+            IncrementalMemoryLimit = 0,
+            TemporaryDirectory = Path.Combine(Path.GetTempPath(), $"missing-{Guid.NewGuid():N}"),
+        };
+
+        FluentActions.Invoking(() => document.Save(output, options)).Should().Throw<IOException>();
+        output.Length.Should().Be(0, "the output is untouched");
+    }
+
+    [Fact]
+    public void A_save_to_a_path_holds_its_revision_in_the_directory_the_caller_names()
+    {
+        using var directory = new TempDirectory();
+        using var document = Open(Catalog, Pages, Page);
+        _ = document.Attachments.Add(new PdfAttachmentSpec("data.bin", () => new MemoryStream(new byte[200_000])) { Compress = false });
+        var options = new PdfSaveOptions { Mode = PdfSaveMode.Incremental, IncrementalMemoryLimit = 0, TemporaryDirectory = Path.Combine(directory.Path, "missing") };
+
+        FluentActions.Invoking(() => document.Save(Path.Combine(directory.Path, "saved.pdf"), options))
+            .Should().Throw<IOException>("the directory named, not the target's, holds the revision");
+    }
+
+    [Fact]
+    public void The_options_of_a_temporary_file_refuse_what_names_none()
+    {
+        PdfSaveOptions.Default.IncrementalMemoryLimit.Should().Be(4 * 1024 * 1024);
+        PdfSaveOptions.Default.TemporaryDirectory.Should().BeNull();
+        FluentActions.Invoking(() => new PdfSaveOptions { IncrementalMemoryLimit = -1 }).Should().Throw<ArgumentOutOfRangeException>();
+        FluentActions.Invoking(() => new PdfSaveOptions { TemporaryDirectory = " " }).Should().Throw<ArgumentException>();
+        FluentActions.Invoking(() => new PdfSaveOptions { TemporaryDirectory = "tmp\0x" }).Should().Throw<ArgumentException>().WithMessage("*NUL*");
+        new PdfSaveOptions { IncrementalMemoryLimit = 0 }.IncrementalMemoryLimit.Should().Be(0);
     }
 
     [Fact]
@@ -1188,12 +1312,128 @@ public sealed class AttachmentTests
 
         if (refused)
         {
-            pin.Should().Throw<InvalidOperationException>().WithMessage("The document is PDF 2.0, which asks every annotation over an area*");
+            pin.Should().Throw<PdfConformanceException>().WithMessage("The document is PDF 2.0, which asks every annotation over an area*");
         }
         else
         {
             pin().Level.Should().Be(PdfAttachmentLevel.Page);
         }
+    }
+
+    [Theory]
+    [MemberData(nameof(LettingGo))]
+    public void A_file_added_then_removed_or_replaced_leaves_none_of_its_bytes_in_an_incremental_update(int level, bool replaced)
+    {
+        using var document = Open(Catalog, Pages, "<< /Type /Page /Parent 2 0 R /Annots [4 0 R] >>", "<< /Type /Annot /Subtype /Text /Rect [0 0 5 5] >>");
+        var content = new MemoryStream("do-not-ship-0b5e"u8.ToArray());
+        var spec = new PdfAttachmentSpec("secret-6c1d.txt", content) { Compress = false, Description = "secret-desc-77f2", Key = "key" };
+        var added = level switch
+        {
+            0 => document.Attachments.Add(spec),
+            1 => document.Attachments.Add(spec with { Relationship = PdfAssociatedFileRelationship.Data }),
+            2 => document.Attachments.Add((PdfPageIndex)0, spec),
+            3 => document.Attachments.Add((PdfPageIndex)0, new PdfRectangle(0, 0, 20, 20), spec),
+            _ => document.Attachments.Add(new PdfObjectId(4, 0), spec),
+        };
+        // A pinned file replaced keeps its annotation, which takes the new file.
+        var numbers = Added(document).Where(number => !(replaced && number == added.Annotation?.Number)).ToArray();
+
+        if (replaced)
+        {
+            _ = document.Attachments.Replace(added, Spec("kept.txt", "kept"));
+        }
+        else
+        {
+            document.Attachments.Remove(added);
+        }
+
+        // The caller disposes of the stream once the document no longer holds the file: no save reads it again.
+        content.Dispose();
+        using var output = new MemoryStream();
+        _ = document.Save(output, new PdfSaveOptions { Mode = PdfSaveMode.Incremental }, cancellationToken: TestContext.Current.CancellationToken);
+        var bytes = output.ToArray();
+
+        foreach (var text in (string[])["do-not-ship-0b5e", "secret-6c1d", "secret-desc-77f2"])
+        {
+            bytes.AsSpan().IndexOf(Encoding.ASCII.GetBytes(text)).Should().Be(-1, $"nothing of the file let go is written: {text}");
+        }
+
+        using var saved = new PdfReader().Open(bytes, cancellationToken: TestContext.Current.CancellationToken);
+        saved.Attachments.Select(attachment => attachment.FileName).Should().Equal(replaced ? ["kept.txt"] : []);
+        numbers.Should().NotBeEmpty();
+        numbers.Select(number => saved.GetObject(number)).Should().AllBeOfType<PdfNull>("every object the file's addition made is withdrawn");
+        Added(document).Should().NotIntersectWith(numbers);
+    }
+
+    [Fact]
+    public void A_tree_written_anew_leaves_no_earlier_tree_of_the_session_in_an_incremental_update()
+    {
+        using var document = Open(Catalog, Pages, Page);
+        var secret = document.Attachments.Add(new PdfAttachmentSpec("secret-6c1d.txt", () => new MemoryStream("s"u8.ToArray())));
+        _ = document.Attachments.Add(Spec("b.txt", "b"));
+        _ = document.Attachments.Add(Spec("c.txt", "c"));
+
+        document.Attachments.Remove(secret);
+
+        using var output = new MemoryStream();
+        _ = document.Save(output, new PdfSaveOptions { Mode = PdfSaveMode.Incremental }, cancellationToken: TestContext.Current.CancellationToken);
+        output.ToArray().AsSpan().IndexOf("secret-6c1d"u8).Should().Be(-1, "no tree an earlier edit wrote is written, and with them the key");
+        using var saved = new PdfReader().Open(output.ToArray(), cancellationToken: TestContext.Current.CancellationToken);
+        saved.Attachments.Select(attachment => attachment.FileName).Should().Equal("b.txt", "c.txt");
+        Added(document).Should().HaveCount(7, "the two files left, three objects each, and the one root their tree needs");
+    }
+
+    [Fact]
+    public void An_object_added_that_another_value_reaches_stays_with_what_it_reaches()
+    {
+        using var document = Open(Catalog, Pages, Page);
+        var file = document.Attachments.Add((PdfPageIndex)0, new PdfAttachmentSpec("kept-4e2a.txt", () => new MemoryStream("kept-bytes-9d1c"u8.ToArray())) { Compress = false });
+        var catalog = document.Catalog!.Clone();
+        catalog.Set(PdfName.Get("Kept"), document.Pages[(PdfPageIndex)0].Dictionary.GetArray(PdfName.Get("AF"))![0]);
+        document.SetObject(new PdfObjectId(1, 0), catalog);
+
+        document.Attachments.Remove(file);
+
+        using var output = new MemoryStream();
+        _ = document.Save(output, new PdfSaveOptions { Mode = PdfSaveMode.Incremental }, cancellationToken: TestContext.Current.CancellationToken);
+        output.ToArray().AsSpan().IndexOf("kept-bytes-9d1c"u8).Should().BeGreaterThan(0, "the file's stream is reached through its specification, which the catalog reaches");
+        using var saved = new PdfReader().Open(output.ToArray(), cancellationToken: TestContext.Current.CancellationToken);
+        saved.Attachments.Should().BeEmpty();
+        saved.Catalog!.Get(PdfName.Get("Kept")).Should().BeOfType<PdfDictionary>();
+    }
+
+    [Fact]
+    public void An_object_added_that_the_trailers_information_reaches_stays()
+    {
+        using var document = Open(Catalog, Pages, Page);
+        var file = document.Attachments.Add((PdfPageIndex)0, Spec("a.txt", "a"));
+        var title = new PdfDictionary(1);
+        title.Set(PdfName.Get("Title"), PdfString.FromText("t"));
+        document.SetInfo(title);
+        var specification = file.FileSpecification.Clone();
+        specification.Set(PdfName.Get("Info"), document.Trailer.GetRaw(PdfName.Info)!);
+        document.SetObject(file.Id!.Value, specification);
+
+        document.Attachments.Remove(document.Attachments.Single());
+
+        using var saved = Reopen(document, PdfSaveMode.Incremental);
+        saved.Info!.Get(PdfName.Get("Title")).Should().BeOfType<PdfString>().Which.ToText().Should().Be("t");
+        saved.GetObject(file.Id!.Value).Should().BeOfType<PdfNull>("the file's specification is let go, though it reached the information dictionary");
+    }
+
+    [Fact]
+    public void An_object_of_the_file_let_go_is_never_withdrawn()
+    {
+        using var document = Open(Listing());
+
+        while (document.Attachments.Count > 0)
+        {
+            document.Attachments.Remove(document.Attachments.First());
+        }
+
+        Added(document).Should().BeEmpty("the edits added nothing that stays: every tree they wrote is let go");
+        using var saved = Reopen(document, PdfSaveMode.Incremental);
+        Enumerable.Range(4, 13).Select(number => saved.GetObject(number)).Should().NotContain(value => value is PdfNull, "an update frees no object of the file");
     }
 
     [Fact]
@@ -1209,28 +1449,1029 @@ public sealed class AttachmentTests
         saved.Pages[(PdfPageIndex)0].Dictionary.ContainsKey(PdfName.Annots).Should().BeFalse();
     }
 
+    /// <summary>
+    /// The ways the session changes a file annotation of the file's own before it is removed: its file replaced, a file
+    /// associated with it in an <c>/AF</c> it holds directly, one in an <c>/AF</c> array that is an object of its own, and one
+    /// in such an array named through a chain of references.
+    /// </summary>
+    public static TheoryData<int> AnnotationEdits => new() { 0, 1, 2, 3 };
+
+    [Theory]
+    [MemberData(nameof(AnnotationEdits))]
+    public void A_file_annotation_of_the_file_edited_then_removed_leaves_none_of_the_session_s_bytes_in_an_incremental_update(int edit)
+    {
+        using var document = Open(
+            Catalog,
+            Pages,
+            "<< /Type /Page /Parent 2 0 R /Annots [4 0 R] >>",
+            $"<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS 5 0 R {edit switch { 2 => "/AF 7 0 R", 3 => "/AF 8 0 R", _ => string.Empty }} >>",
+            "<< /Type /Filespec /F (old.txt) /EF << /F 6 0 R >> >>",
+            Data(string.Empty, "old"),
+            "[]",
+            "7 0 R");
+        var content = new MemoryStream("do-not-ship-0b5e"u8.ToArray());
+        var spec = new PdfAttachmentSpec("secret-6c1d.txt", content) { Compress = false };
+        var annotation = document.Attachments.Single();
+
+        if (edit == 0)
+        {
+            annotation = document.Attachments.Replace(annotation, spec);
+        }
+        else
+        {
+            _ = document.Attachments.Add(new PdfObjectId(4, 0), spec);
+        }
+
+        document.Attachments.Remove(annotation);
+
+        document.Attachments.Should().BeEmpty("the annotation is off its page, and the file associated with it with it");
+        Added(document).Should().BeEmpty("what the session gave the annotation goes with it");
+        content.Dispose();
+        using var output = new MemoryStream();
+        _ = document.Save(output, new PdfSaveOptions { Mode = PdfSaveMode.Incremental }, cancellationToken: TestContext.Current.CancellationToken);
+        output.ToArray().AsSpan().IndexOf("do-not-ship-0b5e"u8).Should().Be(-1);
+        output.ToArray().AsSpan().IndexOf("secret-6c1d"u8).Should().Be(-1);
+        using var saved = new PdfReader().Open(output.ToArray(), cancellationToken: TestContext.Current.CancellationToken);
+        saved.Attachments.Should().BeEmpty();
+        saved.GetObject(4).Should().BeOfType<PdfDictionary>("the annotation stays the file's object");
+    }
+
+    /// <summary>
+    /// What still holds a file annotation removed, or the <c>/AF</c> array it holds: another page of the file that lists the
+    /// annotation, an object the session changed that refers to it, another annotation of the file that names the array, one
+    /// written directly in another page, a file annotation so written, and another page that lists the annotation and
+    /// associates a file of its own.
+    /// </summary>
+    public static TheoryData<int> Holding => new() { 0, 1, 2, 3, 4, 5 };
+
+    [Theory]
+    [MemberData(nameof(Holding))]
+    public void A_file_annotation_removed_keeps_what_the_session_gave_it_where_the_document_still_holds_it(int holding)
+    {
+        using var document = Open(
+            Catalog,
+            "<< /Type /Pages /Kids [3 0 R 7 0 R] /Count 2 /MediaBox [0 0 200 200] >>",
+            $"<< /Type /Page /Parent 2 0 R /Annots [4 0 R {(holding == 2 ? "9 0 R" : string.Empty)}] >>",
+            $"<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS 5 0 R {(holding is >= 2 and <= 4 ? "/AF 8 0 R" : string.Empty)} >>",
+            "<< /Type /Filespec /F (old.txt) /EF << /F 6 0 R >> >>",
+            Data(string.Empty, "old"),
+            $$"""
+            << /Type /Page /Parent 2 0 R {{holding switch
+            {
+                0 => "/Annots [4 0 R]",
+                3 => "/Annots [<< /Type /Annot /Subtype /Square /Rect [0 0 10 10] /AF 8 0 R >>]",
+                4 => "/Annots [<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS 5 0 R /AF 8 0 R >>]",
+                5 => "/AF [10 0 R] /Annots [4 0 R]",
+                _ => string.Empty,
+            }}} >>
+            """,
+            "[]",
+            "<< /Type /Annot /Subtype /Square /Rect [0 0 10 10] /AF 8 0 R >>",
+            "<< /Type /Filespec /F (page.txt) /EF << /F 6 0 R >> >>");
+        var spec = new PdfAttachmentSpec("kept-4e2a.txt", () => new MemoryStream("kept-bytes-9d1c"u8.ToArray())) { Compress = false };
+        var annotation = document.Attachments.First(attachment => attachment.Page == (PdfPageIndex)0 && !attachment.IsAssociated);
+        var kept = holding is >= 2 and <= 4 ? document.Attachments.Add(new PdfObjectId(4, 0), spec) : document.Attachments.Replace(annotation, spec);
+
+        if (holding == 1)
+        {
+            var catalog = document.Catalog!.Clone();
+            catalog.Set(PdfName.Get("Kept"), new PdfReference(new PdfObjectId(4, 0)));
+            document.SetObject(new PdfObjectId(1, 0), catalog);
+        }
+
+        document.Attachments.Remove(document.Attachments.First(attachment => attachment.Page == (PdfPageIndex)0 && !attachment.IsAssociated));
+
+        using var output = new MemoryStream();
+        _ = document.Save(output, new PdfSaveOptions { Mode = PdfSaveMode.Incremental }, cancellationToken: TestContext.Current.CancellationToken);
+        output.ToArray().AsSpan().IndexOf("kept-bytes-9d1c"u8).Should().BeGreaterThan(0, "what holds the file is still held");
+        using var saved = new PdfReader().Open(output.ToArray(), cancellationToken: TestContext.Current.CancellationToken);
+        saved.GetObject(kept.Id!.Value).Should().BeOfType<PdfDictionary>();
+
+        if (holding != 1)
+        {
+            var still = saved.Attachments.Should().ContainSingle(attachment => attachment.FileName == "kept-4e2a.txt").Subject;
+            Text(still).Should().Be("kept-bytes-9d1c");
+            (still.Page, still.Annotation).Should().Be(holding switch
+            {
+                0 or 5 => ((PdfPageIndex)1, new PdfObjectId(4, 0)),
+                2 => ((PdfPageIndex)0, new PdfObjectId(9, 0)),
+                _ => ((PdfPageIndex)1, (PdfObjectId?)null),
+            });
+        }
+    }
+
+    [Theory]
+    [InlineData("pdfaid:part=\"4\" pdfaid:conformance=\"F\"", 1, true)]
+    [InlineData("pdfaid:part=\"4\" pdfaid:conformance=\"F\"", 2, false)]
+    [InlineData("pdfaid:part=\"4\" pdfaid:conformance=\"E\"", 1, false)]
+    [InlineData("pdfaid:part=\"4\"", 1, false)]
+    public void The_last_embedded_file_of_a_pdf_a_4f_document_is_not_removed(string claim, int files, bool refused)
+    {
+        var file = "<< /Type /Filespec /F (a.txt) /UF (a.txt) /AFRelationship /Data /EF << /F 6 0 R >> >>";
+        using var document = Claiming(
+            claim,
+            Page,
+            file,
+            Data("/Type /EmbeddedFile /Subtype /text#2Fplain", "a"),
+            catalog: files == 1 ? "/Names << /EmbeddedFiles << /Names [(a.txt) 5 0 R] >> >>" : "/Names << /EmbeddedFiles << /Names [(a.txt) 5 0 R (b.txt) 7 0 R] >> >>",
+            more: [file.Replace("a.txt", "b.txt", StringComparison.Ordinal)]);
+        var version = document.ChangeVersion;
+        var remove = () => document.Attachments.Remove(document.Attachments.Find("a.txt")!);
+
+        if (!refused)
+        {
+            remove();
+            document.Attachments.Should().HaveCount(files - 1);
+            return;
+        }
+
+        remove.Should().Throw<PdfConformanceException>().WithMessage(
+            "The document claims PDF/A-4f, which asks its name dictionary for embedded files (ISO 19005-4, 6.9): removing the last one would leave the document's metadata claiming a conformance it no longer has.");
+        document.ChangeVersion.Should().Be(version, "nothing changed");
+        document.Attachments.Should().ContainSingle();
+    }
+
+    [Theory]
+    [InlineData("", true)]
+    [InlineData("/AF [5 0 R]", false)]
+    public void The_association_of_a_file_a_pdf_a_3_document_s_name_tree_keeps_is_not_removed_unless_another_lists_it(string catalog, bool refused)
+    {
+        using var document = Claiming(
+            "pdfaid:part=\"3\" pdfaid:conformance=\"B\"",
+            "<< /Type /Page /Parent 2 0 R /AF [5 0 R] >>",
+            "<< /Type /Filespec /F (a.txt) /UF (a.txt) /AFRelationship /Data /EF << /F 6 0 R >> >>",
+            Data("/Type /EmbeddedFile /Subtype /text#2Fplain", "a"),
+            catalog: $"/Names << /EmbeddedFiles << /Names [(a.txt) 5 0 R] >> >> {catalog}");
+        var version = document.ChangeVersion;
+        var remove = () => document.Attachments.Remove(document.Attachments.Single(attachment => attachment.Level == PdfAttachmentLevel.Page));
+
+        if (!refused)
+        {
+            remove();
+            document.Attachments.Should().ContainSingle().Which.Level.Should().Be(PdfAttachmentLevel.Document);
+            return;
+        }
+
+        remove.Should().Throw<PdfConformanceException>().WithMessage(
+            "The document claims PDF/A-3, which asks every embedded file to be associated through /AF (ISO 19005-3, 6.8): the document would still embed a file this edit leaves associated nowhere. Remove the file where it is still listed too, or associate it elsewhere first.");
+        document.ChangeVersion.Should().Be(version, "nothing changed");
+
+        // The key removed first, the association goes: the file is embedded no more.
+        document.Attachments.Remove(document.Attachments.Single(attachment => attachment.Level == PdfAttachmentLevel.Document));
+        remove();
+        document.Attachments.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// Edits that leave a file of a PDF/A-3 document listed and associated nowhere: a file annotation removed whose own
+    /// <c>/AF</c> associated the file the tree keeps; a page's association replaced while the tree keeps the file; a page's
+    /// association removed while a file annotation holds the file.
+    /// </summary>
+    public static TheoryData<int> Unassociating => new() { 0, 1, 2 };
+
+    [Theory]
+    [MemberData(nameof(Unassociating))]
+    public void An_edit_that_leaves_a_pdf_a_3_document_embedding_a_file_associated_nowhere_is_refused(int edit)
+    {
+        var file = "<< /Type /Filespec /F (a.txt) /UF (a.txt) /AFRelationship /Data /EF << /F 6 0 R >> >>";
+        var tree = "/Names << /EmbeddedFiles << /Names [(a.txt) 5 0 R] >> >>";
+        using var document = Claiming(
+            "pdfaid:part=\"3\" pdfaid:conformance=\"B\"",
+            edit switch
+            {
+                0 => "<< /Type /Page /Parent 2 0 R /Annots [7 0 R] >>",
+                1 => "<< /Type /Page /Parent 2 0 R /AF [5 0 R] >>",
+                _ => "<< /Type /Page /Parent 2 0 R /AF [5 0 R] /Annots [7 0 R] >>",
+            },
+            file,
+            Data("/Type /EmbeddedFile /Subtype /text#2Fplain", "a"),
+            catalog: edit == 2 ? string.Empty : tree,
+            more: [$"<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS 5 0 R {(edit == 0 ? "/AF [5 0 R]" : string.Empty)} >>"]);
+        var version = document.ChangeVersion;
+        var page = document.Attachments.First(attachment => attachment.Level == PdfAttachmentLevel.Page && attachment.IsAssociated == (edit != 0));
+        Action act = edit == 1
+            ? () => document.Attachments.Replace(page, Spec("b.txt", "b") with { MimeType = "text/plain" })
+            : () => document.Attachments.Remove(page);
+
+        act.Should().Throw<PdfConformanceException>().WithMessage("The document claims PDF/A-3, which asks every embedded file to be associated*");
+        document.ChangeVersion.Should().Be(version, "nothing changed");
+    }
+
+    [Fact]
+    public void A_pdf_a_4_document_may_keep_a_file_associated_nowhere()
+    {
+        using var document = Claiming(
+            "pdfaid:part=\"4\" pdfaid:conformance=\"F\"",
+            "<< /Type /Page /Parent 2 0 R /AF [5 0 R] >>",
+            "<< /Type /Filespec /F (a.txt) /UF (a.txt) /AFRelationship /Data /EF << /F 6 0 R >> >>",
+            Data("/Type /EmbeddedFile /Subtype /text#2Fplain", "a"),
+            catalog: "/Names << /EmbeddedFiles << /Names [(a.txt) 5 0 R] >> >>");
+        var page = document.Attachments.First(attachment => attachment.Level == PdfAttachmentLevel.Page);
+
+        _ = document.Attachments.Replace(page, Spec("b.txt", "b") with { MimeType = "text/plain" });
+
+        document.Attachments.Should().Contain(attachment => attachment.FileName == "a.txt" && !attachment.IsAssociated, "ISO 19005-4 asks no embedded file to be associated");
+    }
+
+    [Fact]
+    public void An_object_the_caller_adds_after_a_refused_edit_is_never_taken_for_the_session_s()
+    {
+        using var document = Claiming(
+            "pdfaid:part=\"3\" pdfaid:conformance=\"B\"",
+            "<< /Type /Page /Parent 2 0 R /AF [5 0 R] >>",
+            "<< /Type /Filespec /F (a.txt) /UF (a.txt) /AFRelationship /Data /EF << /F 6 0 R >> >>",
+            Data("/Type /EmbeddedFile /Subtype /text#2Fplain", "a"),
+            catalog: "/Names << /EmbeddedFiles << /Names [(a.txt) 5 0 R] >> >>");
+        var page = document.Attachments.First(attachment => attachment.Level == PdfAttachmentLevel.Page);
+        FluentActions.Invoking(() => document.Attachments.Replace(page, Spec("b.txt", "b") with { MimeType = "text/plain" }))
+            .Should().Throw<PdfConformanceException>();
+        var mine = document.AddObject(((PdfDictionary)document.GetObject(5)).Clone());
+        var held = ((PdfDictionary)document.GetObject(3)).Clone();
+        held.Set(PdfName.Get("AF"), new PdfArray([held.GetArray(PdfName.Get("AF"))![0], mine]));
+        document.SetObject(new PdfObjectId(3, 0), held);
+
+        document.Attachments.Remove(document.Attachments.Single(attachment => attachment.Id == mine.Id));
+
+        Added(document).Should().Contain(mine.Id.Number, "the number the refused edit gave is the caller's now, and so is the object");
+    }
+
+    [Fact]
+    public void A_file_annotation_the_caller_changed_keeps_the_caller_s_change_and_objects_once_removed()
+    {
+        using var document = Open(
+            Catalog,
+            Pages,
+            "<< /Type /Page /Parent 2 0 R /Annots [4 0 R] >>",
+            "<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS 5 0 R >>",
+            "<< /Type /Filespec /F (old.txt) /EF << /F 6 0 R >> >>",
+            Data(string.Empty, "old"));
+        _ = document.Attachments.Replace(document.Attachments.Single(), Spec("new.txt", "new"));
+        var popup = document.AddObject(new PdfDictionary(0));
+        var annotation = ((PdfDictionary)document.GetObject(4)).Clone();
+        annotation.Set(PdfName.Get("Popup"), popup);
+        document.SetObject(new PdfObjectId(4, 0), annotation);
+
+        document.Attachments.Remove(document.Attachments.Single());
+
+        document.GetObject(popup.Id).Should().BeOfType<PdfDictionary>("the caller's object stays the caller's");
+        document.GetObject(4).Should().BeSameAs(annotation, "the caller changed the annotation after the collection did");
+    }
+
+    /// <summary>
+    /// The session's edits of a file annotation around the caller's own change of it: two files associated, a file replaced
+    /// twice, a file associated and removed, and a file associated in an array of its own then the annotation's file replaced.
+    /// </summary>
+    public static TheoryData<int> CallerEdits => new() { 0, 1, 2, 3 };
+
+    [Theory]
+    [MemberData(nameof(CallerEdits))]
+    public void A_file_annotation_removed_keeps_the_caller_s_change_without_the_files_the_session_gave_it(int edits)
+    {
+        using var document = Open(
+            Catalog,
+            Pages,
+            "<< /Type /Page /Parent 2 0 R /Annots [4 0 R] >>",
+            $"<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS 5 0 R {(edits == 3 ? "/AF 7 0 R" : string.Empty)} >>",
+            "<< /Type /Filespec /F (old.txt) /EF << /F 6 0 R >> >>",
+            Data(string.Empty, "old"),
+            "[]");
+        var made = new List<PdfAttachment>();
+        var annotation = new PdfObjectId(4, 0);
+        PdfAttachment File() => document.Attachments.Single(attachment => !attachment.IsAssociated);
+        PdfAttachmentSpec Given(int number) => Spec($"given-{number}.txt", $"session-bytes-{number}") with { Compress = false };
+
+        switch (edits)
+        {
+            case 0:
+                made.Add(document.Attachments.Add(annotation, Given(0)));
+                Name(document);
+                made.Add(document.Attachments.Add(annotation, Given(1)));
+                break;
+            case 1:
+                made.Add(document.Attachments.Replace(File(), Given(0)));
+                Name(document);
+                made.Add(document.Attachments.Replace(File(), Given(1)));
+                break;
+            case 2:
+                made.Add(document.Attachments.Add(annotation, Given(0)));
+                Name(document);
+                document.Attachments.Remove(made[0]);
+                break;
+            default:
+                Name(document);
+                made.Add(document.Attachments.Add(annotation, Given(0)));
+                made.Add(document.Attachments.Replace(File(), Given(1)));
+                break;
+        }
+
+        document.Attachments.Remove(File());
+
+        document.Attachments.Should().BeEmpty();
+        Added(document).Should().NotContain(made.Select(file => file.Id!.Value.Number), "nothing the document holds names the files the session gave");
+        var removed = (PdfDictionary)document.GetObject(4);
+        removed.GetRaw(PdfName.Get("NM")).Should().BeOfType<PdfString>().Which.ToText().Should().Be("named", "the caller's change stays");
+        removed.GetRaw(PdfName.Get("FS")).Should().BeOfType<PdfReference>().Which.Id.Should().Be(new PdfObjectId(5, 0), "the file a replacement gave gives its place back");
+        removed.ContainsKey(PdfName.Get("Contents")).Should().BeFalse("the text the replacement wrote goes with its file");
+        if (edits == 3)
+        {
+            removed.Get(PdfName.Get("AF")).Should().BeOfType<PdfArray>().Which.Should().BeEmpty("the files associated leave the array of its own");
+        }
+        else
+        {
+            removed.ContainsKey(PdfName.Get("AF")).Should().BeFalse("an array written in the annotation that the files leave empty goes");
+        }
+
+        using var output = new MemoryStream();
+        _ = document.Save(output, new PdfSaveOptions { Mode = PdfSaveMode.Incremental }, cancellationToken: TestContext.Current.CancellationToken);
+        output.ToArray().AsSpan().IndexOf("session-bytes"u8).Should().Be(-1);
+        using var saved = new PdfReader().Open(output.ToArray(), cancellationToken: TestContext.Current.CancellationToken);
+        ((PdfDictionary)saved.GetObject(4)).Get(PdfName.Get("FS")).Should().BeOfType<PdfDictionary>("the annotation names a file of the document");
+
+        static void Name(PdfDocument document)
+        {
+            var named = ((PdfDictionary)document.GetObject(4)).Clone();
+            named.Set(PdfName.Get("NM"), PdfString.FromText("named"));
+            document.SetObject(new PdfObjectId(4, 0), named);
+        }
+    }
+
+    [Fact]
+    public void A_file_annotation_removed_gives_its_file_back_when_the_caller_keeps_only_the_bytes_the_session_gave()
+    {
+        using var document = Open(
+            Catalog,
+            Pages,
+            "<< /Type /Page /Parent 2 0 R /Annots [4 0 R] >>",
+            "<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS 5 0 R >>",
+            "<< /Type /Filespec /F (old.txt) /EF << /F 6 0 R >> >>",
+            Data(string.Empty, "old"));
+        var given = document.Attachments.Replace(document.Attachments.Single(), Spec("new.txt", "new"));
+        var bytes = (PdfReference)given.FileSpecification.GetDictionary(PdfName.Get("EF"))!.GetRaw(PdfName.Get("F"))!;
+        var holder = new PdfDictionary(1);
+        holder.Set(PdfName.Get("Kept"), bytes);
+        _ = document.AddObject(holder);
+
+        document.Attachments.Remove(document.Attachments.Single());
+
+        Added(document).Should().Contain(bytes.Id.Number, "the caller's object holds the bytes").And.NotContain(given.Id!.Value.Number);
+        ((PdfDictionary)document.GetObject(4)).GetRaw(PdfName.Get("FS")).Should().BeOfType<PdfReference>()
+            .Which.Id.Should().Be(new PdfObjectId(5, 0), "the file the replacement gave is withdrawn alone, and gives its place back");
+    }
+
+    [Fact]
+    public void A_file_annotation_the_caller_added_and_removed_leaves_none_of_the_session_s_bytes()
+    {
+        using var document = Open(Catalog, Pages, Page, "<< /Type /Filespec /F (old.txt) /EF << /F 5 0 R >> >>", Data(string.Empty, "old"));
+        var annotation = document.AddObject(new PdfDictionary(0));
+        var added = new PdfDictionary(4);
+        added.Set(PdfName.Type, PdfName.Get("Annot"));
+        added.Set(PdfName.Get("Subtype"), PdfName.Get("FileAttachment"));
+        added.Set(PdfName.Get("Rect"), new PdfArray([PdfInteger.Create(0), PdfInteger.Create(0), PdfInteger.Create(10), PdfInteger.Create(10)]));
+        added.Set(PdfName.Get("FS"), new PdfReference(new PdfObjectId(4, 0), annotation.Source));
+        document.SetObject(annotation.Id, added);
+        var page = ((PdfDictionary)document.GetObject(3)).Clone();
+        page.Set(PdfName.Get("Annots"), new PdfArray([annotation]));
+        document.SetObject(new PdfObjectId(3, 0), page);
+        var given = document.Attachments.Replace(document.Attachments.Single(), Spec("new.txt", "session-bytes") with { Compress = false });
+
+        document.Attachments.Remove(document.Attachments.Single());
+
+        Added(document).Should().Contain(annotation.Id.Number, "the caller's annotation stays the caller's").And.NotContain(given.Id!.Value.Number);
+        ((PdfDictionary)document.GetObject(annotation.Id)).GetRaw(PdfName.Get("FS")).Should().BeOfType<PdfReference>()
+            .Which.Id.Should().Be(new PdfObjectId(4, 0), "the file the replacement gave gives its place back");
+        using var output = new MemoryStream();
+        _ = document.Save(output, new PdfSaveOptions { Mode = PdfSaveMode.Incremental }, cancellationToken: TestContext.Current.CancellationToken);
+        output.ToArray().AsSpan().IndexOf("session-bytes"u8).Should().Be(-1, "an update writes the caller's annotation, but not the file the session gave it");
+    }
+
+    [Fact]
+    public void A_file_the_caller_removed_by_number_is_left_to_the_caller_when_its_annotation_is_removed()
+    {
+        using var document = Open(
+            Catalog,
+            Pages,
+            "<< /Type /Page /Parent 2 0 R /Annots [4 0 R] >>",
+            "<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS 5 0 R >>",
+            "<< /Type /Filespec /F (old.txt) /EF << /F 6 0 R >> >>",
+            Data(string.Empty, "old"));
+        var annotation = new PdfObjectId(4, 0);
+        var removed = document.Attachments.Add(annotation, Spec("removed.txt", "r"));
+        var associated = document.Attachments.Add(annotation, Spec("associated.txt", "a"));
+        document.RemoveObject(removed.Id!.Value);
+
+        document.Attachments.Remove(document.Attachments.Single(attachment => !attachment.IsAssociated));
+
+        Added(document).Should().NotContain(associated.Id!.Value.Number);
+        ((PdfDictionary)document.GetObject(4)).Get(PdfName.Get("AF")).Should().BeOfType<PdfArray>()
+            .Which.Should().ContainSingle("the session takes out only the files it withdraws")
+            .Which.Should().BeOfType<PdfReference>().Which.Id.Should().Be(removed.Id!.Value);
+    }
+
+    [Fact]
+    public void A_file_annotation_removed_keeps_the_file_the_caller_holds_while_the_files_associated_with_it_go()
+    {
+        using var document = Open(
+            Catalog,
+            Pages,
+            "<< /Type /Page /Parent 2 0 R /Annots [4 0 R] >>",
+            "<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS 5 0 R >>",
+            "<< /Type /Filespec /F (old.txt) /EF << /F 6 0 R >> >>",
+            Data(string.Empty, "old"));
+        var given = document.Attachments.Replace(document.Attachments.Single(), Spec("new.txt", "new"));
+        var holder = new PdfDictionary(1);
+        holder.Set(PdfName.Get("Kept"), new PdfReference(given.Id!.Value));
+        _ = document.AddObject(holder);
+        var associated = document.Attachments.Add(new PdfObjectId(4, 0), Spec("associated.txt", "a"));
+
+        document.Attachments.Remove(document.Attachments.Single(attachment => !attachment.IsAssociated));
+
+        Added(document).Should().Contain(given.Id!.Value.Number, "the caller's object holds it").And.NotContain(associated.Id!.Value.Number);
+        var removed = (PdfDictionary)document.GetObject(4);
+        removed.GetRaw(PdfName.Get("FS")).Should().BeOfType<PdfReference>().Which.Id.Should().Be(given.Id!.Value, "a file the document still holds keeps its place");
+        removed.ContainsKey(PdfName.Get("AF")).Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_file_annotation_removed_gives_back_the_file_the_caller_gave_it_between_the_session_s_replacements()
+    {
+        using var document = Open(
+            Catalog,
+            Pages,
+            "<< /Type /Page /Parent 2 0 R /Annots [4 0 R] >>",
+            "<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS 5 0 R >>",
+            "<< /Type /Filespec /F (old.txt) /EF << /F 6 0 R >> >>",
+            Data(string.Empty, "old"),
+            "<< /Type /Filespec /F (mine.txt) /EF << /F 6 0 R >> >>");
+        PdfAttachment File() => document.Attachments.Single();
+        var source = ((PdfReference)((PdfDictionary)document.GetObject(3)).GetArray(PdfName.Annots)![0]).Source;
+        _ = document.Attachments.Replace(File(), Spec("a.txt", "a"));
+        var mine = ((PdfDictionary)document.GetObject(4)).Clone();
+        mine.Set(PdfName.Get("FS"), new PdfReference(new PdfObjectId(7, 0), source));
+        document.SetObject(new PdfObjectId(4, 0), mine);
+        _ = document.Attachments.Replace(File(), Spec("b.txt", "b"));
+
+        document.Attachments.Remove(File());
+
+        ((PdfDictionary)document.GetObject(4)).GetRaw(PdfName.Get("FS")).Should().BeOfType<PdfReference>()
+            .Which.Id.Should().Be(new PdfObjectId(7, 0), "the session's last replacement took the place of the caller's file");
+    }
+
+    [Fact]
+    public void A_file_annotation_another_page_still_lists_keeps_what_the_session_gave_it()
+    {
+        using var document = Open(
+            Catalog,
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 200 200] >>",
+            "<< /Type /Page /Parent 2 0 R /Annots [5 0 R] >>",
+            "<< /Type /Page /Parent 2 0 R /Annots [5 0 R] >>",
+            "<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS 6 0 R >>",
+            "<< /Type /Filespec /F (old.txt) /EF << /F 7 0 R >> >>",
+            Data(string.Empty, "old"));
+        var associated = document.Attachments.Add(new PdfObjectId(5, 0), Spec("a.txt", "a"));
+        document.SetObject(associated.Id!.Value, PdfInteger.Create(0));
+
+        document.Attachments.Remove(document.Attachments.Single(attachment => !attachment.IsAssociated));
+
+        document.Attachments.Single().Page.Should().Be((PdfPageIndex)1, "the other page lists the annotation still");
+        document.GetObject(associated.Id!.Value).Should().BeOfType<PdfInteger>("what an annotation the document lists names stays");
+        ((PdfDictionary)document.GetObject(5)).GetArray(PdfName.Get("AF")).Should().ContainSingle()
+            .Which.Should().BeOfType<PdfReference>().Which.Id.Should().Be(associated.Id!.Value);
+    }
+
+    [Fact]
+    public void A_file_annotation_removed_leaves_what_the_session_gave_an_array_the_catalog_still_names()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /AF 7 0 R >>",
+            Pages,
+            "<< /Type /Page /Parent 2 0 R /Annots [4 0 R] >>",
+            "<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS 5 0 R /AF 7 0 R >>",
+            "<< /Type /Filespec /F (old.txt) /EF << /F 6 0 R >> >>",
+            Data(string.Empty, "old"),
+            "[]");
+        var associated = document.Attachments.Add(new PdfObjectId(4, 0), Spec("a.txt", "a"));
+        document.SetObject(associated.Id!.Value, PdfInteger.Create(0));
+
+        document.Attachments.Remove(document.Attachments.Single(attachment => !attachment.IsAssociated));
+
+        document.GetObject(associated.Id!.Value).Should().BeOfType<PdfInteger>("what an array the document lists names stays");
+        document.GetObject(7).Should().BeOfType<PdfArray>().Which.Should().ContainSingle()
+            .Which.Should().BeOfType<PdfReference>().Which.Id.Should().Be(associated.Id!.Value);
+    }
+
+    [Fact]
+    public void A_file_annotation_the_name_tree_still_lists_keeps_the_file_the_session_gave_it()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [(x) 5 0 R] >> >> >>",
+            Pages,
+            "<< /Type /Page /Parent 2 0 R /Annots [5 0 R] >>",
+            "<< /Type /Filespec /F (old.txt) /EF << /F 6 0 R >> >>",
+            "<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS 4 0 R >>",
+            Data(string.Empty, "old"));
+        var given = document.Attachments.Replace(document.Attachments.Single(attachment => attachment.Id == new PdfObjectId(4, 0)), Spec("new.txt", "new"));
+
+        document.Attachments.Remove(given);
+
+        Added(document).Should().Contain(given.Id!.Value.Number, "the tree lists the annotation still, as a file");
+        ((PdfDictionary)document.GetObject(5)).GetRaw(PdfName.Get("FS")).Should().BeOfType<PdfReference>().Which.Id.Should().Be(given.Id!.Value);
+    }
+
+    [Fact]
+    public void A_removal_from_a_pdf_a_3_document_that_associates_no_file_of_its_own_lists_the_attachments_no_more()
+    {
+        using var document = Claiming(
+            "pdfaid:part=\"3\" pdfaid:conformance=\"B\"",
+            fifth: Data("/Type /EmbeddedFile /Subtype /text#2Fplain", "a"),
+            catalog: "/AF [<< /Type /Filespec /F (a.txt) /RF << >> /EF << /F 5 0 R >> >> << /Type /Filespec /F (b.txt) /EF << /F 5 0 R >> >>]");
+        document.Attachments.Should().HaveCount(2);
+        int Reports() => document.Diagnostics.Count(diagnostic => diagnostic.Code == PdfDiagnosticCode.AttachmentRelatedFilesIgnored);
+        Reports().Should().Be(1);
+
+        document.Attachments.Remove(document.Attachments.Single(attachment => attachment.FileName == "b.txt"));
+
+        Reports().Should().Be(1, "no file of its own is associated: the removal lists the attachments no more (a later listing reports again, #1020)");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_file_the_caller_made_refer_to_itself_and_to_an_object_of_its_own_goes_alone_unless_the_caller_reaches_it(bool reached)
+    {
+        using var document = Open(Catalog, Pages, Page);
+        var file = document.Attachments.Add((PdfPageIndex)0, Spec("a.txt", "a"));
+        var reference = new PdfReference(file.Id!.Value);
+        var holder = new PdfDictionary(1);
+
+        if (reached)
+        {
+            holder.Set(PdfName.Get("File"), reference);
+        }
+
+        var mine = document.AddObject(holder);
+        var specification = file.FileSpecification.Clone();
+        specification.Set(PdfName.Get("Self"), reference);
+        specification.Set(PdfName.Get("Mine"), mine);
+        document.SetObject(file.Id!.Value, specification);
+
+        document.Attachments.Remove(document.Attachments.Single());
+
+        Added(document).Should().Contain(mine.Id.Number, "the session takes only the objects it added");
+        Added(document).Contains(file.Id!.Value.Number).Should().Be(reached, "the caller's object keeps what it reaches");
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void A_file_annotation_removed_keeps_the_text_the_caller_wrote_between_the_session_s_edits(bool contents, bool replaced)
+    {
+        using var document = Open(
+            Catalog,
+            Pages,
+            "<< /Type /Page /Parent 2 0 R /Annots [4 0 R] >>",
+            "<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS 5 0 R /Contents (old.txt) /RC (<p>first</p>) >>",
+            "<< /Type /Filespec /F (old.txt) /EF << /F 6 0 R >> >>",
+            Data(string.Empty, "old"));
+        PdfAttachment File() => document.Attachments.Single(attachment => !attachment.IsAssociated);
+        _ = document.Attachments.Replace(File(), Spec("a.txt", "a"));
+        var written = ((PdfDictionary)document.GetObject(4)).Clone();
+        written.Set(contents ? PdfName.Get("Contents") : PdfName.Get("RC"), PdfString.FromText("mine"));
+        document.SetObject(new PdfObjectId(4, 0), written);
+
+        if (replaced)
+        {
+            _ = document.Attachments.Replace(File(), Spec("b.txt", "b") with { Description = "described" });
+        }
+        else
+        {
+            _ = document.Attachments.Add(new PdfObjectId(4, 0), Spec("g.txt", "g"));
+        }
+
+        document.Attachments.Remove(File());
+
+        var removed = (PdfDictionary)document.GetObject(4);
+        removed.GetRaw(PdfName.Get("Contents")).Should().BeOfType<PdfString>().Which.ToText().Should().Be(contents ? "mine" : "old.txt");
+        (removed.GetRaw(PdfName.Get("RC")) as PdfString)?.ToText().Should().Be(contents ? null : "mine", "the caller's text stays, and the text a replacement took out comes back only where none took its place");
+    }
+
+    [Fact]
+    public void A_file_annotation_written_in_its_page_and_removed_takes_the_session_s_file_out_of_the_array_it_names()
+    {
+        using var document = Open(
+            Catalog,
+            Pages,
+            "<< /Type /Page /Parent 2 0 R /Annots [<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS 5 0 R /AF 8 0 R >>] >>",
+            "<< /Type /Filespec /F (x.txt) /EF << /F 7 0 R >> >>",
+            "<< /Type /Filespec /F (old.txt) /EF << /F 6 0 R >> >>",
+            Data(string.Empty, "old"),
+            Data(string.Empty, "x"),
+            "[4 0 R]");
+        _ = document.Attachments.Replace(
+            document.Attachments.Single(attachment => attachment.IsAssociated),
+            Spec("b.txt", "session-bytes-b") with { Compress = false });
+
+        document.Attachments.Remove(document.Attachments.Single(attachment => !attachment.IsAssociated));
+
+        Added(document).Should().BeEmpty();
+        ((PdfArray)document.GetObject(8)).Should().BeEmpty("the file the session gave leaves the array once nothing listed names it");
+        using var output = new MemoryStream();
+        _ = document.Save(output, new PdfSaveOptions { Mode = PdfSaveMode.Incremental }, cancellationToken: TestContext.Current.CancellationToken);
+        output.ToArray().AsSpan().IndexOf("session-bytes-b"u8).Should().Be(-1);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_file_taken_out_of_a_file_annotation_stays_out_once_the_annotation_is_removed_whatever_still_refers_to_it(bool shared)
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 10 0 R >>",
+            Pages,
+            "<< /Type /Page /Parent 2 0 R /Annots [4 0 R] >>",
+            $"<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS 5 0 R /AF {(shared ? "8 0 R" : "[5 0 R 7 0 R]")} >>",
+            "<< /Type /Filespec /F (old.txt) /EF << /F 6 0 R >> >>",
+            Data(string.Empty, "old"),
+            "<< /Type /Filespec /F (x.txt) /EF << /F 11 0 R >> >>",
+            "[7 0 R]",
+            $"<< /Type /StructElem /S /Annot /P 10 0 R {(shared ? "/AF 8 0 R" : string.Empty)} /K << /Type /OBJR /Obj 4 0 R >> >>",
+            "<< /Type /StructTreeRoot /K 9 0 R >>",
+            Data(string.Empty, "x-bytes-5e1f"));
+        document.Attachments.Remove(document.Attachments.Single(attachment => attachment.FileName == "x.txt"));
+
+        document.Attachments.Remove(document.Attachments.Single(attachment => !attachment.IsAssociated));
+
+        document.Attachments.Should().BeEmpty();
+        using var rewritten = new MemoryStream();
+        _ = document.Save(rewritten, new PdfSaveOptions { Mode = PdfSaveMode.FullRewrite }, cancellationToken: TestContext.Current.CancellationToken);
+        rewritten.ToArray().AsSpan().IndexOf("x-bytes-5e1f"u8).Should().Be(-1, "the structure element reaches the annotation and the array as the removal left them");
+        using var saved = Reopen(document, PdfSaveMode.Incremental);
+        (shared ? (PdfArray)saved.GetObject(8) : ((PdfDictionary)saved.GetObject(4)).GetArray(PdfName.Get("AF"))!)
+            .OfType<PdfReference>().Select(file => file.Id).Should().NotContain(new PdfObjectId(7, 0));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_file_annotation_removed_leaves_removed_a_file_taken_out_of_the_associated_files_another_holder_shares_with_it(bool catalog)
+    {
+        using var document = Open(
+            catalog ? "<< /Type /Catalog /Pages 2 0 R /AF 8 0 R >>" : Catalog,
+            "<< /Type /Pages /Kids [3 0 R 10 0 R] /Count 2 /MediaBox [0 0 200 200] >>",
+            $"<< /Type /Page /Parent 2 0 R {(catalog ? string.Empty : "/AF 8 0 R")} >>",
+            "<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS 5 0 R /AF 8 0 R >>",
+            "<< /Type /Filespec /F (old.txt) /EF << /F 6 0 R >> >>",
+            Data(string.Empty, "old"),
+            "<< /Type /Filespec /F (x.txt) /EF << /F 9 0 R >> >>",
+            "[7 0 R]",
+            Data(string.Empty, "x"),
+            "<< /Type /Page /Parent 2 0 R /Annots [4 0 R] >>");
+        document.Attachments.Remove(document.Attachments.Single(attachment => attachment.FileName == "x.txt"));
+
+        document.Attachments.Remove(document.Attachments.Single());
+
+        document.Attachments.Should().BeEmpty("the array the annotation names is still the holder's, as the removal left it");
+        using var saved = Reopen(document, PdfSaveMode.Incremental);
+        saved.Attachments.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_file_annotation_removed_after_a_refused_edit_of_it_leaves_none_of_the_session_s_bytes()
+    {
+        using var document = Claiming(
+            "pdfaid:part=\"3\" pdfaid:conformance=\"B\"",
+            "<< /Type /Page /Parent 2 0 R /Annots [7 0 R] >>",
+            "<< /Type /Filespec /F (a.txt) /UF (a.txt) /AFRelationship /Data /EF << /F 6 0 R >> >>",
+            Data("/Type /EmbeddedFile /Subtype /text#2Fplain", "a"),
+            more: ["<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS 5 0 R /AF [5 0 R] >>"]);
+        var content = new MemoryStream("do-not-ship-71aa"u8.ToArray());
+        _ = document.Attachments.Add(new PdfObjectId(7, 0), new PdfAttachmentSpec("added-3f0e.txt", content) { Compress = false, MimeType = "text/plain" });
+        var association = document.Attachments.Single(attachment => attachment.Level == PdfAttachmentLevel.Annotation && attachment.FileName == "a.txt");
+        FluentActions.Invoking(() => document.Attachments.Remove(association)).Should().Throw<PdfConformanceException>();
+
+        document.Attachments.Remove(document.Attachments.Single(attachment => attachment.Level == PdfAttachmentLevel.Page));
+
+        Added(document).Should().BeEmpty("the refused edit left the annotation's change the collection's");
+        content.Dispose();
+        using var output = new MemoryStream();
+        _ = document.Save(output, new PdfSaveOptions { Mode = PdfSaveMode.Incremental }, cancellationToken: TestContext.Current.CancellationToken);
+        output.ToArray().AsSpan().IndexOf("do-not-ship-71aa"u8).Should().Be(-1);
+    }
+
+    [Fact]
+    public void Removing_a_file_annotation_whose_holders_list_many_files_costs_their_count_once()
+    {
+        const int Files = 3000;
+        var references = string.Join(' ', Enumerable.Range(7, Files).Select(number => $"{number} 0 R"));
+        var bodies = new List<string>
+        {
+            $"<< /Type /Catalog /Pages 2 0 R /AF [{references}] >>",
+            Pages,
+            "<< /Type /Page /Parent 2 0 R /Annots [4 0 R] >>",
+            "<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS 5 0 R >>",
+            "<< /Type /Filespec /F (old.txt) /EF << /F 6 0 R >> >>",
+            Data(string.Empty, "old"),
+        };
+        bodies.AddRange(Enumerable.Range(0, Files).Select(index => $"<< /Type /Filespec /F (f{index}) >>"));
+        using var document = Open([.. bodies]);
+        _ = document.Attachments.Replace(document.Attachments.Single(attachment => attachment.Level == PdfAttachmentLevel.Page), Spec("new.txt", "new"));
+        var annotation = document.Attachments.Single(attachment => attachment.Level == PdfAttachmentLevel.Page);
+        _ = document.Attachments.Count;
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        document.Attachments.Remove(annotation);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        allocated.Should().BeLessThan(16 * 1024 * 1024, "the catalog's /AF, which every file it lists names, is walked once");
+        document.Attachments.Should().HaveCount(Files);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_guard_the_claim_s_packet_reaches_is_the_caller_s(bool throwOnLimit)
+    {
+        var packet = Encoding.UTF8.GetBytes($"""
+            <?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
+            <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+            <rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" pdfaid:part="1"/>
+            </rdf:RDF></x:xmpmeta>{new string(' ', 4096)}
+            <?xpacket end="w"?>
+            """);
+        var builder = Builder("<< /Type /Catalog /Pages 2 0 R /Metadata 4 0 R >>", Pages, Page);
+        builder.Stream(4, "/Type /Metadata /Subtype /XML /Filter /FlateDecode", Compress(packet));
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 2048 }, ThrowOnLimit = throwOnLimit };
+        using var document = new PdfReader(options).Open(builder.BuildClassic(rootNumber: 1), cancellationToken: TestContext.Current.CancellationToken);
+        var version = document.ChangeVersion;
+        var add = () => document.Attachments.Add(Spec("a.txt", "a"));
+
+        if (throwOnLimit)
+        {
+            add.Should().Throw<PdfLimitExceededException>("the caller asked to throw at a guard, and nothing changed yet");
+        }
+        else
+        {
+            add.Should().Throw<PdfConformanceException>("the claim is in what the guard let decode").WithMessage("The document claims PDF/A-1, *");
+            document.Diagnostics.Count(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitDecodedStream).Should().Be(1);
+        }
+
+        document.ChangeVersion.Should().Be(version, "nothing changed");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Reading_the_claim_reports_only_the_guards_its_packet_reaches_each_once(bool cut)
+    {
+        var packet = Encoding.UTF8.GetBytes($"""
+            <?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
+            <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+            <rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" pdfaid:part="3"/>
+            </rdf:RDF></x:xmpmeta>{new string(' ', 4096)}
+            <?xpacket end="w"?>
+            """);
+        var builder = Builder("<< /Type /Catalog /Pages 2 0 R /Metadata 4 0 R >>", Pages, Page);
+        var compressed = Compress(packet);
+        _ = cut
+            ? builder.Stream(4, "/Type /Metadata /Subtype /XML", packet)
+            : builder.Stream(4, "/Type /Metadata /Subtype /XML /Filter /FlateDecode", compressed.AsSpan(0, compressed.Length - 8).ToArray());
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxStreamLength = cut ? 2048 : PdfReaderLimits.Default.MaxStreamLength } };
+        using var document = new PdfReader(options).Open(builder.BuildClassic(rootNumber: 1), cancellationToken: TestContext.Current.CancellationToken);
+
+        _ = document.Attachments.Add(Spec("a.txt", "a") with { MimeType = "text/plain", Relationship = PdfAssociatedFileRelationship.Data });
+
+        document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(
+            cut ? [PdfDiagnosticCode.LimitStreamLength] : [],
+            cut ? "the cut the reader made is reported once, as it read the stream" : "a packet that does not decode whole is read so, unreported");
+    }
+
+    [Fact]
+    public void A_pdf_a_4_claim_whose_packet_the_reader_cut_is_read_without_its_level()
+    {
+        var packet = Encoding.UTF8.GetBytes($"""
+            <?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
+            <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+            <rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" pdfaid:part="4" pdfaid:conformance="F"/>
+            </rdf:RDF></x:xmpmeta>{new string(' ', 4096)}
+            <?xpacket end="w"?>
+            """);
+        var builder = Builder("<< /Type /Catalog /Pages 2 0 R /Metadata 4 0 R >>", Pages, Page);
+        builder.Stream(4, "/Type /Metadata /Subtype /XML", packet);
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxStreamLength = 2048 } };
+        using var document = new PdfReader(options).Open(builder.BuildClassic(rootNumber: 1), cancellationToken: TestContext.Current.CancellationToken);
+
+        FluentActions.Invoking(() => document.Attachments.Add(Spec("a.txt", "a") with { MimeType = "text/plain", Relationship = PdfAssociatedFileRelationship.Data }))
+            .Should().Throw<PdfConformanceException>("what is past the cut may give another level: the claim is read as PDF/A-4's, the strictest")
+            .WithMessage("The document claims PDF/A-4, which admits an embedded file only where it is itself PDF/A*");
+    }
+
+    [Fact]
+    public void The_claim_is_read_again_once_the_catalog_names_another_metadata_stream_of_the_file()
+    {
+        var builder = Builder("<< /Type /Catalog /Pages 2 0 R /Metadata 4 0 R >>", Pages, Page);
+        builder.Stream(4, "/Type /Metadata /Subtype /XML", Encoding.UTF8.GetBytes("<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"/>"));
+        builder.Stream(5, "/Type /Metadata /Subtype /XML", Encoding.UTF8.GetBytes(
+            "<rdf:Description rdf:about=\"\" xmlns:pdfaid=\"http://www.aiim.org/pdfa/ns/id/\" pdfaid:part=\"1\"/>"));
+        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1), cancellationToken: TestContext.Current.CancellationToken);
+        _ = document.Attachments.Add(Spec("a.txt", "a"));
+        var catalog = ((PdfDictionary)document.GetObject(1)).Clone();
+        catalog.Set(PdfName.Metadata, new PdfReference(new PdfObjectId(5, 0), ((PdfReference)catalog.GetRaw(PdfName.Metadata)!).Source));
+        document.SetObject(new PdfObjectId(1, 0), catalog);
+
+        FluentActions.Invoking(() => document.Attachments.Add(Spec("b.txt", "b"))).Should().Throw<PdfConformanceException>()
+            .WithMessage("The document claims PDF/A-1, *");
+    }
+
+    [Fact]
+    public void The_claim_is_read_once_for_a_metadata_stream_however_the_reader_s_cache_turns_until_the_session_changes_it()
+    {
+        // The guard counts each read of the packet, which the document reports once.
+        var packet = Encoding.UTF8.GetBytes($"""
+            <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+            <rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" pdfaid:part="1"/></rdf:RDF></x:xmpmeta>{new string(' ', 4096)}
+            """);
+        var kids = string.Join(' ', Enumerable.Range(5, 80).Select(number => $"{number} 0 R"));
+        var builder = Builder("<< /Type /Catalog /Pages 2 0 R /Metadata 4 0 R >>", $"<< /Type /Pages /Kids [{kids}] /Count 80 /MediaBox [0 0 200 200] >>", "null");
+        builder.Stream(4, "/Type /Metadata /Subtype /XML /Filter /FlateDecode", Compress(packet));
+
+        for (var number = 5; number < 85; number++)
+        {
+            _ = builder.WithObject(number, "<< /Type /Page /Parent 2 0 R /Annots [] >>");
+        }
+
+        var options = new PdfReaderOptions { ObjectCacheCapacity = 64, Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 2048 } };
+        using var document = new PdfReader(options).Open(builder.BuildClassic(rootNumber: 1), cancellationToken: TestContext.Current.CancellationToken);
+        int Reads() => document.Diagnostics.LimitsReached;
+
+        FluentActions.Invoking(() => document.Attachments.Add(Spec("a.txt", "a"))).Should().Throw<PdfConformanceException>();
+        _ = document.Attachments.Count;
+        FluentActions.Invoking(() => document.Attachments.Add(Spec("a.txt", "a"))).Should().Throw<PdfConformanceException>();
+        Reads().Should().Be(1, "the pages listed between the two edits turned the reader's cache, which gave the stream again");
+
+        document.SetObject(new PdfObjectId(4, 0), document.GetObject(4));
+        FluentActions.Invoking(() => document.Attachments.Add(Spec("a.txt", "a"))).Should().Throw<PdfConformanceException>();
+        Reads().Should().Be(2, "the session changed the stream");
+        document.Diagnostics.Count(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitDecodedStream).Should().Be(1, "a decoding of the stream reports what it meets once");
+    }
+
     [Theory]
     [InlineData("pdfaid:part=\"3\" pdfaid:conformance=\"B\"", "PDF/A-3")]
     [InlineData("pdfuaid:part=\"1\"", "PDF/UA-1")]
     public void A_file_is_not_pinned_on_a_document_that_claims_what_an_annotation_without_appearance_breaks(string claim, string named)
     {
-        var packet = Encoding.UTF8.GetBytes($"""
-            <?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
-            <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
-            <rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" xmlns:pdfuaid="http://www.aiim.org/pdfua/ns/id/" {claim}/>
-            </rdf:RDF></x:xmpmeta>
-            <?xpacket end="w"?>
-            """);
-        var builder = Builder("<< /Type /Catalog /Pages 2 0 R /Metadata 4 0 R >>", Pages, Page);
-        builder.Stream(4, "/Type /Metadata /Subtype /XML", packet);
-        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1), cancellationToken: TestContext.Current.CancellationToken);
+        using var document = Claiming(claim);
         var version = document.ChangeVersion;
 
         FluentActions.Invoking(() => document.Attachments.Add((PdfPageIndex)0, new PdfRectangle(0, 0, 20, 20), Spec("a.txt", "a")))
-            .Should().Throw<InvalidOperationException>().WithMessage($"The document claims {named}*Add(page, spec)*where the document admits associated files*");
+            .Should().Throw<PdfConformanceException>().WithMessage($"The document claims {named}*Add(page, spec)*where the document admits associated files*");
 
         document.ChangeVersion.Should().Be(version, "nothing changed");
-        _ = document.Attachments.Add((PdfPageIndex)0, Spec("a.txt", "a")).Level.Should().Be(PdfAttachmentLevel.Page);
+        _ = document.Attachments.Add((PdfPageIndex)0, Spec("a.txt", "a") with { MimeType = "text/plain" }).Level.Should().Be(PdfAttachmentLevel.Page);
+    }
+
+    /// <summary>
+    /// The claims a document makes, each with an <c>Add</c> at the document's level and what it gives: null where the file is
+    /// attached, otherwise the start of the reason the refusal names.
+    /// </summary>
+    public static TheoryData<string, string, bool, bool, bool, string?> Claims => new()
+    {
+        { string.Empty, "-", false, false, false, null },
+        { "pdfuaid:part=\"1\"", "-", false, false, false, null },
+        { "pdfaid:part=\"1\" pdfaid:conformance=\"B\"", "PDF/A-1", true, true, true, "forbids embedded files" },
+        { "/><!-- pdfaid:part=\"1\" --><rdf:Description rdf:about=\"\"", "PDF/A-1", true, true, true, "forbids embedded files" },
+        { "pdfaid:part=\"2\" pdfaid:conformance=\"B\"", "PDF/A-2", true, true, false, "admits an embedded file only where it is itself PDF/A-1 or PDF/A-2" },
+        { "pdfaid:part=\"2\" pdfaid:conformance=\"U\"", "PDF/A-2", false, false, true, null },
+        { "pdfaid:part=\"3\" pdfaid:conformance=\"B\"", "PDF/A-3", false, true, false, "asks an embedded file for its media type" },
+        { "pdfaid:part=\"3\" pdfaid:conformance=\"A\"", "PDF/A-3", true, false, true, "asks an embedded file for its relationship" },
+        { "pdfaid:part=\"3\" pdfaid:conformance=\"U\"", "PDF/A-3", true, true, false, null },
+        { "pdfaid:part=\"4\"", "PDF/A-4", true, true, false, "admits an embedded file only where it is itself PDF/A-1, PDF/A-2 or PDF/A-4" },
+        { "pdfaid:part=\"4\"", "PDF/A-4", true, true, true, null },
+        { "pdfaid:part=\"4\" pdfaid:conformance=\"E\"", "PDF/A-4e", true, true, false, null },
+        { "pdfaid:part=\"4\" pdfaid:conformance=\"F\"", "PDF/A-4f", true, true, false, null },
+        { "pdfaid:part=\"4\" pdfaid:conformance=\"F\"", "PDF/A-4f", false, true, false, "asks an embedded file for its media type" },
+        { "pdfaid:part=\"4\" pdfaid:conformance=\"F\"", "PDF/A-4f", true, false, false, "asks an embedded file for its relationship" },
+        { "pdfaid:part=\"4\" pdfaid:conformance=\"B\"", "PDF/A-4", true, true, false, "admits an embedded file only where it is itself PDF/A-1, PDF/A-2 or PDF/A-4" },
+        { "pdfaid:part=\"4\" pdfaid:conformance=\"F&#x9B;31m\"", "PDF/A-4", true, true, false, "admits an embedded file only where it is itself PDF/A-1, PDF/A-2 or PDF/A-4" },
+    };
+
+    [Theory]
+    [MemberData(nameof(Claims))]
+    public void A_file_the_documents_pdf_a_claim_does_not_admit_is_refused_before_anything_changes(
+        string claim, string named, bool mime, bool related, bool pdfA, string? reason)
+    {
+        using var document = Claiming(claim);
+        var version = document.ChangeVersion;
+        var spec = Spec("a.txt", "a") with
+        {
+            MimeType = mime ? "text/plain" : null,
+            Relationship = related ? PdfAssociatedFileRelationship.Data : null,
+            IsPdfA = pdfA,
+        };
+
+        var add = () => document.Attachments.Add(spec);
+
+        if (reason is null)
+        {
+            _ = add.Should().NotThrow().Which.Level.Should().Be(PdfAttachmentLevel.Document);
+            return;
+        }
+
+        add.Should().Throw<PdfConformanceException>().WithMessage(
+            $"The document claims {named}, which {reason}*. Attached as it is, the file would leave the document's metadata claiming a conformance it no longer has.");
+        document.ChangeVersion.Should().Be(version, "nothing changed");
+        document.Attachments.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("pdfaid:part=\"1\"", "PDF/A-1", "forbids embedded files")]
+    [InlineData("pdfaid:part=\"2\"", "PDF/A-2", "admits an embedded file only where it is itself PDF/A-1 or PDF/A-2")]
+    [InlineData("pdfaid:part=\"3\"", "PDF/A-3", "asks an embedded file for its media type")]
+    public void A_file_associated_with_a_page_or_an_annotation_is_judged_alike(string claim, string named, string reason)
+    {
+        using var document = Claiming(claim, "<< /Type /Page /Parent 2 0 R /Annots [5 0 R] >>", "<< /Type /Annot /Subtype /Square /Rect [0 0 10 10] >>");
+        var version = document.ChangeVersion;
+
+        FluentActions.Invoking(() => document.Attachments.Add((PdfPageIndex)0, Spec("a.txt", "a")))
+            .Should().Throw<PdfConformanceException>().WithMessage($"The document claims {named}, which {reason}*");
+        FluentActions.Invoking(() => document.Attachments.Add(new PdfObjectId(5, 0), Spec("a.txt", "a")))
+            .Should().Throw<PdfConformanceException>().WithMessage($"The document claims {named}, which {reason}*");
+
+        document.ChangeVersion.Should().Be(version, "nothing changed");
+    }
+
+    [Fact]
+    public void A_file_associated_with_a_page_or_an_annotation_takes_the_unspecified_relationship_pdf_a_3_asks_for()
+    {
+        using var document = Claiming("pdfaid:part=\"3\" pdfaid:conformance=\"B\"", "<< /Type /Page /Parent 2 0 R /Annots [5 0 R] >>", "<< /Type /Annot /Subtype /Square /Rect [0 0 10 10] >>");
+        var spec = Spec("a.txt", "a") with { MimeType = "text/plain" };
+
+        document.Attachments.Add((PdfPageIndex)0, spec).Relationship.Should().Be(PdfAssociatedFileRelationship.Unspecified);
+        document.Attachments.Add(new PdfObjectId(5, 0), spec).Relationship.Should().Be(PdfAssociatedFileRelationship.Unspecified);
+    }
+
+    [Fact]
+    public void A_packet_that_does_not_parse_holds_pdf_a_4_to_its_base_level()
+    {
+        using var document = Claiming("pdfaid:part=\"4\" pdfaid:conformance=\"F\"", parses: false);
+        var spec = Spec("a.txt", "a") with { MimeType = "text/plain", Relationship = PdfAssociatedFileRelationship.Data };
+
+        FluentActions.Invoking(() => document.Attachments.Add(spec)).Should().Throw<PdfConformanceException>()
+            .WithMessage("The document claims PDF/A-4, which admits an embedded file only where it is itself PDF/A-1, PDF/A-2 or PDF/A-4*");
+        document.Attachments.Add(spec with { IsPdfA = true }).Level.Should().Be(PdfAttachmentLevel.Document);
+    }
+
+    [Fact]
+    public void A_file_put_in_another_files_place_is_judged_as_it_would_be_written()
+    {
+        var file = "<< /Type /Filespec /F (a.txt) /UF (a.txt) /AFRelationship /Source /EF << /F 6 0 R >> >>";
+        using var document = Claiming(
+            "pdfaid:part=\"3\" pdfaid:conformance=\"B\"",
+            Page,
+            file,
+            Data("/Type /EmbeddedFile /Subtype /text#2Fplain", "a"),
+            catalog: "/Names << /EmbeddedFiles << /Names [(a.txt) 5 0 R (b.txt) 7 0 R] >> >> /AF [5 0 R]",
+            more: ["<< /Type /Filespec /F (b.txt) /UF (b.txt) /EF << /F 6 0 R >> >>"]);
+        var associated = document.Attachments.Find("a.txt")!;
+        var held = document.Attachments.Find("b.txt")!;
+        var version = document.ChangeVersion;
+
+        FluentActions.Invoking(() => document.Attachments.Replace(associated, Spec("c.txt", "c")))
+            .Should().Throw<PdfConformanceException>().WithMessage("The document claims PDF/A-3, which asks an embedded file for its media type*");
+        FluentActions.Invoking(() => document.Attachments.Replace(held, Spec("c.txt", "c") with { MimeType = "text/plain" }))
+            .Should().Throw<PdfConformanceException>().WithMessage("The document claims PDF/A-3, which asks an embedded file for its relationship*");
+        FluentActions.Invoking(() => document.Attachments.Replace(held, Spec("c.txt", "c") with { MimeType = "text/plain", Relationship = PdfAssociatedFileRelationship.Data }))
+            .Should().Throw<PdfConformanceException>().WithMessage("The document claims PDF/A-3, which asks an embedded file to be associated*remove it, and add the file with a relationship*");
+        document.ChangeVersion.Should().Be(version, "nothing changed");
+
+        document.Attachments.Replace(associated, Spec("c.txt", "c") with { MimeType = "text/plain" }).Relationship
+            .Should().Be(PdfAssociatedFileRelationship.Source, "the file takes the relationship of the one it replaces");
+    }
+
+    [Fact]
+    public void The_claim_is_read_again_once_the_catalog_names_other_metadata()
+    {
+        using var document = Claiming("pdfaid:part=\"1\"");
+        FluentActions.Invoking(() => document.Attachments.Add(Spec("a.txt", "a"))).Should().Throw<PdfConformanceException>();
+        var catalog = document.Catalog!.Clone();
+        _ = catalog.Remove(PdfName.Metadata);
+        document.SetObject(new PdfObjectId(1, 0), catalog);
+
+        document.Attachments.Add(Spec("a.txt", "a")).Level.Should().Be(PdfAttachmentLevel.Document, "the document claims nothing now");
+    }
+
+    [Fact]
+    public void A_file_held_already_is_not_judged_nor_a_removal_that_keeps_the_claim()
+    {
+        using var document = Claiming(
+            "pdfaid:part=\"1\" pdfaid:conformance=\"B\"",
+            Page,
+            "<< /Type /Filespec /F (a.txt) /EF << /F 6 0 R >> >>",
+            Data("/Type /EmbeddedFile", "a"),
+            catalog: "/Names << /EmbeddedFiles << /Names [(a.txt) 5 0 R] >> >>");
+
+        document.Attachments.Remove(document.Attachments.Single());
+
+        document.Attachments.Should().BeEmpty();
     }
 
     [Fact]
@@ -1408,6 +2649,10 @@ public sealed class AttachmentTests
         return new PdfAttachmentSpec(name, () => new MemoryStream(bytes));
     }
 
+    /// <summary>The numbers the document's change set records as added.</summary>
+    private static int[] Added(PdfDocument document) =>
+        [.. document.Changes!.Recorded.Where(change => change.Kind == PdfChangeKind.Added).Select(change => change.Id.Number)];
+
     private static string Data(string entries, string data) => $"<< {entries} /Length {data.Length} >>\nstream\n{data}\nendstream";
 
     private static byte[] Read(PdfAttachment attachment)
@@ -1490,6 +2735,37 @@ public sealed class AttachmentTests
         }
 
         return builder;
+    }
+
+    /// <summary>
+    /// Opens a document whose catalog's metadata makes <paramref name="claim"/>, written as attributes of its description, in a
+    /// packet that parses or not: objects 1 to 3 its catalog, page tree and <paramref name="page"/>, 4 the packet, then
+    /// <paramref name="more"/> from 5 on; <paramref name="catalog"/> adds entries to the catalog.
+    /// </summary>
+    private static PdfDocument Claiming(string claim, string page = Page, string? fifth = null, string? sixth = null, string catalog = "", bool parses = true, string[]? more = null)
+    {
+        var packet = $"""
+            <?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
+            <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+            <rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" xmlns:pdfuaid="http://www.aiim.org/pdfua/ns/id/" {claim}/>
+            </rdf:RDF></x:xmpmeta>
+            <?xpacket end="w"?>
+            """;
+        var builder = Builder($"<< /Type /Catalog /Pages 2 0 R /Metadata 4 0 R {catalog} >>", Pages, page);
+        builder.Stream(4, "/Type /Metadata /Subtype /XML", Encoding.UTF8.GetBytes(parses ? packet : packet.Replace("</rdf:RDF>", string.Empty, StringComparison.Ordinal)));
+        var number = 5;
+
+        foreach (var body in (string?[])[fifth, sixth, .. more ?? []])
+        {
+            if (body is not null)
+            {
+                _ = builder.WithObject(number, body);
+            }
+
+            number++;
+        }
+
+        return new PdfReader().Open(builder.BuildClassic(rootNumber: 1), cancellationToken: TestContext.Current.CancellationToken);
     }
 
     private static PdfDocument Open(params string[] bodies) =>

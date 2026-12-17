@@ -50,6 +50,12 @@ internal sealed class ToolApplication(IReadOnlyList<IToolCommand> commands)
             console.Error.WriteLine("Pass --allow-invalidating-signatures to write it anyway.");
             return ToolExitCode.Refused;
         }
+        catch (PdfConformanceException exception)
+        {
+            // The message quotes the file's metadata, whose control characters a terminal must not obey.
+            console.Error.WriteLine($"adpdf: refused: {exception.Message.Printable()}");
+            return ToolExitCode.Refused;
+        }
         catch (ToolOutputException exception)
         {
             console.Error.WriteLine($"adpdf: {exception.Message.Printable()}");

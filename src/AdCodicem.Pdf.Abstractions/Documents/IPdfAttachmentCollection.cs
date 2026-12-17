@@ -18,6 +18,18 @@ namespace AdCodicem.Pdf.Documents;
 /// a pair the file's tree held twice, or under a key that is no string, is not carried. An attachment removed leaves the
 /// document only once nothing else names its file specification; a full rewrite then leaves its bytes out.
 /// </para>
+/// <para>
+/// A document whose metadata claims PDF/A keeps its claim true: an edit that would write a file the claim does not admit
+/// throws <see cref="Diagnostics.PdfConformanceException"/> before anything changes. PDF/A-1 admits no embedded file. PDF/A-2
+/// admits one that is itself PDF/A-1 or PDF/A-2, as <see cref="PdfAttachmentSpec.IsPdfA"/> vouches. PDF/A-3 asks each file for
+/// its media type (<see cref="PdfAttachmentSpec.MimeType"/>) and its relationship (<see cref="PdfAttachmentSpec.Relationship"/>),
+/// and to be associated with the document or a part of it through an <c>/AF</c> array, which a file the name tree alone holds,
+/// or a <c>FileAttachment</c> annotation alone, is not. PDF/A-4 asks the same media type and relationship, and, but at its
+/// levels e and f, a file that is itself PDF/A-1, PDF/A-2 or PDF/A-4. The claim is read from the metadata packet; where the
+/// packet does not decode whole or parse, its part alone is known, and PDF/A-4 is held to its base level, as under a level it
+/// does not define. Only the file an edit writes is judged, one the document held already is not; an edit that takes a file
+/// out — a removal, a <see cref="Replace"/> — is refused only where it breaks the claim itself, as <see cref="Remove"/> says.
+/// </para>
 /// </remarks>
 public interface IPdfAttachmentCollection : IReadOnlyCollection<PdfAttachment>
 {
@@ -38,6 +50,14 @@ public interface IPdfAttachmentCollection : IReadOnlyCollection<PdfAttachment>
     /// <exception cref="InvalidOperationException">
     /// The document is read-only, or its trailer holds its catalog directly, where no edit can reach it: repair it first.
     /// </exception>
+    /// <exception cref="Diagnostics.PdfConformanceException">
+    /// The document claims PDF/A, and the file breaks the claim, as the remarks of <see cref="IPdfAttachmentCollection"/> say: a
+    /// file without <see cref="PdfAttachmentSpec.Relationship"/> is held in the name tree alone.
+    /// </exception>
+    /// <exception cref="Diagnostics.PdfLimitExceededException">
+    /// Reading the document's metadata for its PDF/A claim reached one of <see cref="PdfReaderOptions.Limits"/>, and
+    /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set: nothing changed.
+    /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     PdfAttachment Add(PdfAttachmentSpec spec);
 
@@ -53,6 +73,13 @@ public interface IPdfAttachmentCollection : IReadOnlyCollection<PdfAttachment>
     /// <exception cref="InvalidOperationException">
     /// The document is read-only, or the page is no page object of its own: repair the page tree first. Also, the edit
     /// undone, when the page's <c>/AF</c> is an array a page names as its annotations, where no listing reads the file.
+    /// </exception>
+    /// <exception cref="Diagnostics.PdfConformanceException">
+    /// The document claims PDF/A, and the file breaks the claim, as the remarks of <see cref="IPdfAttachmentCollection"/> say.
+    /// </exception>
+    /// <exception cref="Diagnostics.PdfLimitExceededException">
+    /// Reading the document's metadata for its PDF/A claim reached one of <see cref="PdfReaderOptions.Limits"/>, and
+    /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set: nothing changed.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     PdfAttachment Add(PdfPageIndex page, PdfAttachmentSpec spec);
@@ -75,8 +102,10 @@ public interface IPdfAttachmentCollection : IReadOnlyCollection<PdfAttachment>
     /// <exception cref="ArgumentNullException"><paramref name="spec"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="page"/> is not a page of the document.</exception>
     /// <exception cref="InvalidOperationException">
-    /// The document is read-only; or the page is no page object of its own: repair the page tree first; or the document's
-    /// metadata claims PDF/A or PDF/UA, or it declares PDF 2.0 and <paramref name="area"/> is more than a point:
+    /// The document is read-only, or the page is no page object of its own: repair the page tree first.
+    /// </exception>
+    /// <exception cref="Diagnostics.PdfConformanceException">
+    /// The document's metadata claims PDF/A or PDF/UA, or it declares PDF 2.0 and <paramref name="area"/> is more than a point:
     /// <see cref="Add(PdfPageIndex, PdfAttachmentSpec)"/> associates the file with the page instead, where the document admits
     /// associated files.
     /// </exception>
@@ -95,6 +124,13 @@ public interface IPdfAttachmentCollection : IReadOnlyCollection<PdfAttachment>
     /// <exception cref="InvalidOperationException">
     /// The document is read-only. Also, the edit undone, when the annotation's <c>/AF</c> is an array a page names as its
     /// annotations, where no listing reads the file.
+    /// </exception>
+    /// <exception cref="Diagnostics.PdfConformanceException">
+    /// The document claims PDF/A, and the file breaks the claim, as the remarks of <see cref="IPdfAttachmentCollection"/> say.
+    /// </exception>
+    /// <exception cref="Diagnostics.PdfLimitExceededException">
+    /// Reading the document's metadata for its PDF/A claim reached one of <see cref="PdfReaderOptions.Limits"/>, and
+    /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set: nothing changed.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     PdfAttachment Add(Objects.PdfObjectId annotation, PdfAttachmentSpec spec);
@@ -118,6 +154,16 @@ public interface IPdfAttachmentCollection : IReadOnlyCollection<PdfAttachment>
     /// <paramref name="attachment"/> was listed by another document, or the document no longer lists it.
     /// </exception>
     /// <exception cref="InvalidOperationException">The document is read-only.</exception>
+    /// <exception cref="Diagnostics.PdfConformanceException">
+    /// The document claims PDF/A, and the file breaks the claim, as the remarks of <see cref="IPdfAttachmentCollection"/> say:
+    /// the file takes the place of the attachment's, associated where it was, with its relationship unless
+    /// <paramref name="spec"/> gives one; or the file it takes out stays listed unassociated in a document that claims
+    /// PDF/A-3, as <see cref="Remove"/> says.
+    /// </exception>
+    /// <exception cref="Diagnostics.PdfLimitExceededException">
+    /// Reading the document's metadata for its PDF/A claim reached one of <see cref="PdfReaderOptions.Limits"/>, and
+    /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set: nothing changed.
+    /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     PdfAttachment Replace(PdfAttachment attachment, PdfAttachmentSpec spec);
 
@@ -125,6 +171,33 @@ public interface IPdfAttachmentCollection : IReadOnlyCollection<PdfAttachment>
     /// Removes an attachment from where it is held: its key from the name tree and its file from the catalog's <c>/AF</c>, its
     /// file from a page's or an annotation's <c>/AF</c>, or its <c>FileAttachment</c> annotation from its page.
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The objects an <c>Add</c> or a <see cref="Replace"/> of the same session made for the file — its specification, its
+    /// embedded file and its parameters, its annotation — are taken out of the document with it, unless an object the session
+    /// added or changed still refers to them, or the document still lists the file: an incremental update, which writes every
+    /// object the session added, then writes none of the file's bytes, as a full rewrite does, and no later save reads its
+    /// content. <see cref="Replace"/> takes the file it replaces out alike. An object the caller added is never taken out. An
+    /// annotation the session did not make, the file's or one the caller added, whose change is still the one an edit of this
+    /// collection made — its file replaced, a file associated with it —, and the array of associated files it names, keep
+    /// their number, that change and every edit made in it, the caller's among them: only the files taken out leave them, unless the document still lists
+    /// the annotation or another holder of the array — the files leave the arrays, and a file a <see cref="Replace"/> gave a
+    /// <c>FileAttachment</c> annotation gives its place back to the one it replaced, with the text the replacement wrote. An
+    /// object of the file that still refers to the annotation — a structure element's object reference, a pop-up's parent —
+    /// finds it so, and one that shares the array finds it without those files. One the caller recorded again since is the
+    /// caller's: what it names stays.
+    /// The nodes of the name tree the collection writes are its own: each edit of the tree writes it anew and takes out the
+    /// nodes it wrote before, which a reference another object was given to one of them then reads as null.
+    /// </para>
+    /// <para>
+    /// A removal that would break the document's PDF/A claim is refused before anything changes: that of the last file of the
+    /// name tree of a document that claims PDF/A-4f, which asks for embedded files — where the packet gives no level, it is
+    /// not held to f —, and, in a document that claims PDF/A-3, which asks every embedded file to be associated, one that
+    /// leaves a file still listed — in the name tree, or as a <c>FileAttachment</c> annotation's — associated nowhere the
+    /// listing walks: the <c>/AF</c> of the catalog, the pages and their annotations, not that of a structure element or an
+    /// XObject. <see cref="Replace"/> is refused alike where the file it takes out stays listed so.
+    /// </para>
+    /// </remarks>
     /// <param name="attachment">
     /// The attachment, as this collection listed it: one of a listing made before an edit is found again by its level, its
     /// owner, its key and its file specification — the same object, or, for one written directly, the same name and embedded
@@ -135,6 +208,13 @@ public interface IPdfAttachmentCollection : IReadOnlyCollection<PdfAttachment>
     /// <paramref name="attachment"/> was listed by another document, or the document no longer lists it.
     /// </exception>
     /// <exception cref="InvalidOperationException">The document is read-only.</exception>
+    /// <exception cref="Diagnostics.PdfConformanceException">
+    /// The document claims PDF/A, and the removal breaks the claim, as the remarks say: nothing changed.
+    /// </exception>
+    /// <exception cref="Diagnostics.PdfLimitExceededException">
+    /// Reading the document's metadata for its PDF/A claim reached one of <see cref="PdfReaderOptions.Limits"/>, and
+    /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set: nothing changed.
+    /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     void Remove(PdfAttachment attachment);
 }

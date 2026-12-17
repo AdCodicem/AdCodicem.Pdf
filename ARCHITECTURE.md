@@ -85,7 +85,9 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   diagnostics and bytes written forward-only: to a stream the caller owns, or, through `PdfDocument.Save(path)` and
   `IPdfRepairer.Apply(plan, path)`, which saves through the same path, to a
   temporary file the library creates in the target's directory and moves over the target once whole, replacing a file
-  there, deleted on failure. The registration for dependency injection (`AddAdCodicemPdf`, [ADR 64](docs/adr/0064-every-service-is-an-interface-and-an-implementation.md))
+  there, deleted on failure. An incremental update whose revision passes `PdfSaveOptions.IncrementalMemoryLimit` holds the
+  rest in a temporary file in that directory, or in the one `PdfSaveOptions.TemporaryDirectory` names, deleted once closed;
+  saved to a stream with no directory named, it holds the revision in memory. The registration for dependency injection (`AddAdCodicemPdf`, [ADR 64](docs/adr/0064-every-service-is-an-interface-and-an-implementation.md))
   also reads the options from a configuration section the application hands over: its own settings, trusted, of which
   a key the options do not have is refused rather than ignored.
 - **The `adpdf` command line** ([reference](https://adcodicem.github.io/AdCodicem.Pdf/reference/tool)): its

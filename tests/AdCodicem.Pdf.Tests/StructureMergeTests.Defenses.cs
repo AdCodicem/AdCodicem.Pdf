@@ -636,7 +636,7 @@ public partial class StructureMergeTests
         _ = document.Pages.Extract(output, [(PdfPageIndex)0]);
         using var extracted = new PdfReader().Open(output.ToArray());
 
-        var template = (PdfDictionary)NameTreeReader.Read(extracted, extracted.Catalog!.GetDictionary(PdfName.Names)!.GetRaw(PdfName.Get("Templates")))[0].Value.Resolve()!;
+        var template = (PdfDictionary)NameTreeReader.Read(extracted, extracted.Catalog!.GetDictionary(PdfName.Names)!.GetRaw(PdfName.Get("Templates")), out _)[0].Value.Resolve()!;
         var entries = ParentTreeEntries(extracted);
         entries.Should().HaveCount(2, "the parent tree is written once every row of the catalog copied the part");
         var element = (PdfDictionary)((PdfArray)entries[template.GetInteger(StructParents)!.Value].Resolve()!).Resolved(0);

@@ -255,7 +255,8 @@ public interface IPdfDocument : IDisposable
     /// </para>
     /// <para>
     /// The stream is given the bytes through its synchronous <c>Write</c>: a full rewrite in writes of up to 64 KB, an
-    /// incremental update the file's bytes a megabyte at a time, then its revision whole;
+    /// incremental update the file's bytes a megabyte at a time, then its revision whole — what a temporary file holds of it
+    /// (<see cref="PdfSaveOptions.IncrementalMemoryLimit"/>) in writes of up to 64 KB, the rest in one —;
     /// <see cref="SaveAsync(Stream, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/> gives them through its
     /// <c>WriteAsync</c> alone. A failure, or a cancellation, leaves what was written in <paramref name="output"/>, for the
     /// caller to discard; the document stays usable, its change set as it was, and the next save writes what an
@@ -309,8 +310,8 @@ public interface IPdfDocument : IDisposable
     /// raised, and whose trailer names no catalog object to carry it, or of a file whose rebuilt index places an object
     /// before its header; or an object holds a value no file holds — a reference that resolves through another document, or
     /// data of the caller's whose bytes and length disagree, among those <see cref="PdfWriteException"/> lists —, or starts
-    /// past the ten digits of a classic table's offsets; or an update's revision, held whole until it is written, holds more
-    /// bytes than an array can, <see cref="Array.MaxLength"/> — about 2 GB of stream data the caller set —, which a full
+    /// past the ten digits of a classic table's offsets; or an update's revision, held whole in memory until it is written — with no
+    /// temporary file to hold it past <see cref="PdfSaveOptions.IncrementalMemoryLimit"/> —, holds more bytes than an array can, <see cref="Array.MaxLength"/> — about 2 GB of stream data the caller set —, which a full
     /// rewrite, written forward, does not hold.
     /// </exception>
     /// <exception cref="PdfLimitExceededException">
@@ -320,7 +321,12 @@ public interface IPdfDocument : IDisposable
     /// cannot hold in its place.
     /// </exception>
     /// <exception cref="IOException">
-    /// The output failed, or the file the document reads changed since it was read — shorter than it was, for an update.
+    /// The output failed, or the file the document reads changed since it was read — shorter than it was, for an update; or
+    /// the temporary file of an update's revision (<see cref="PdfSaveOptions.TemporaryDirectory"/>) could not be made, written
+    /// or read back.
+    /// </exception>
+    /// <exception cref="UnauthorizedAccessException">
+    /// <see cref="PdfSaveOptions.TemporaryDirectory"/> refuses the temporary file of an update's revision.
     /// </exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     PdfSaveResult Save(
@@ -335,7 +341,7 @@ public interface IPdfDocument : IDisposable
     /// The stream's synchronous <c>Write</c> is never called — which an ASP.NET Core response body refuses by default —: the
     /// bytes of each object are serialized synchronously into the save's buffer, and given to the stream between objects,
     /// and between the pieces of a stream's data, once the buffer holds 64 KB; an update gives the original bytes a megabyte at
-    /// a time, then its revision whole. Reading the document stays synchronous, as
+    /// a time, then its revision whole, what a temporary file holds of it 64 KB at a time. Reading the document stays synchronous, as
     /// every read of it is. The arguments, a disposed document and a save started while another operation runs on it are
     /// refused at the call, before the task is returned. Until the task completes, the document is neither changed nor read — <see cref="GetObject(Objects.PdfObjectId)"/>, <see cref="Trailer"/> and the other reads throw
     /// <see cref="InvalidOperationException"/>, the save's own reads and those of the callbacks it makes on its thread
@@ -379,7 +385,10 @@ public interface IPdfDocument : IDisposable
     /// As <see cref="Save(Stream, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/> says.
     /// </exception>
     /// <exception cref="IOException">
-    /// The output failed, or the file the document reads changed since it was read — shorter than it was, for an update.
+    /// As <see cref="Save(Stream, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/> says.
+    /// </exception>
+    /// <exception cref="UnauthorizedAccessException">
+    /// As <see cref="Save(Stream, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/> says.
     /// </exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     ValueTask<PdfSaveResult> SaveAsync(
@@ -432,7 +441,7 @@ public interface IPdfDocument : IDisposable
     /// raised, and whose trailer names no catalog object to carry it, or of a file whose rebuilt index places an object
     /// before its header; or an object holds a value no file holds — a reference that resolves through another document, or
     /// data of the caller's whose bytes and length disagree, among those <see cref="PdfWriteException"/> lists —, or starts
-    /// past the ten digits of a classic table's offsets; or an update's revision, held whole until it is written, holds more
+    /// past the ten digits of a classic table's offsets; or an update's revision, held whole in memory until it is written, holds more
     /// bytes than an array can, <see cref="Array.MaxLength"/> — about 2 GB of stream data the caller set —, which a full
     /// rewrite, written forward, does not hold.
     /// </exception>
@@ -442,8 +451,13 @@ public interface IPdfDocument : IDisposable
     /// <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/>, past which an object reads as null, which the file written
     /// cannot hold in its place.
     /// </exception>
-    /// <exception cref="IOException">The file could not be written, or the file the document reads changed since it was read.</exception>
-    /// <exception cref="UnauthorizedAccessException">The caller may not write the file, or create one in its directory.</exception>
+    /// <exception cref="IOException">
+    /// The file could not be written, or the file the document reads changed since it was read; or the temporary file of an
+    /// update's revision could not be made, written or read back.
+    /// </exception>
+    /// <exception cref="UnauthorizedAccessException">
+    /// The caller may not write the file, or create one in its directory or in <see cref="PdfSaveOptions.TemporaryDirectory"/>.
+    /// </exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     PdfSaveResult Save(
         string path, PdfSaveOptions? options = null, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default);
@@ -502,7 +516,7 @@ public interface IPdfDocument : IDisposable
     /// raised, and whose trailer names no catalog object to carry it, or of a file whose rebuilt index places an object
     /// before its header; or an object holds a value no file holds — a reference that resolves through another document, or
     /// data of the caller's whose bytes and length disagree, among those <see cref="PdfWriteException"/> lists —, or starts
-    /// past the ten digits of a classic table's offsets; or an update's revision, held whole until it is written, holds more
+    /// past the ten digits of a classic table's offsets; or an update's revision, held whole in memory until it is written, holds more
     /// bytes than an array can, <see cref="Array.MaxLength"/> — about 2 GB of stream data the caller set —, which a full
     /// rewrite, written forward, does not hold.
     /// </exception>
@@ -512,8 +526,13 @@ public interface IPdfDocument : IDisposable
     /// <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/>, past which an object reads as null, which the file written
     /// cannot hold in its place.
     /// </exception>
-    /// <exception cref="IOException">The file could not be written, or the file the document reads changed since it was read.</exception>
-    /// <exception cref="UnauthorizedAccessException">The caller may not write the file, or create one in its directory.</exception>
+    /// <exception cref="IOException">
+    /// The file could not be written, or the file the document reads changed since it was read; or the temporary file of an
+    /// update's revision could not be made, written or read back.
+    /// </exception>
+    /// <exception cref="UnauthorizedAccessException">
+    /// The caller may not write the file, or create one in its directory or in <see cref="PdfSaveOptions.TemporaryDirectory"/>.
+    /// </exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     ValueTask<PdfSaveResult> SaveAsync(
         string path, PdfSaveOptions? options = null, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default);

@@ -1016,6 +1016,18 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     [KnownValue]
     public static readonly PdfDiagnosticCode AttachmentTreeEntriesIgnored = Known(PdfDiagnosticCodes.AttachmentTreeEntriesIgnored);
 
+    /// <summary>
+    /// A name tree of the catalog's <c>/Names</c> other than the embedded files' — <c>/Dests</c>, <c>/AP</c>,
+    /// <c>/JavaScript</c>, <c>/Templates</c>, <c>/Pages</c>, <c>/Renditions</c>, <c>/AlternatePresentations</c>, <c>/IDS</c>,
+    /// <c>/URLS</c> — holds entries a reading leaves out: a key met again, whose later values a search through the tree never
+    /// finds, a pair whose key is no string, or a node met again or that is no dictionary, the tree's root among them. What they
+    /// hold is not read, and a merge carries none of it (<see cref="Documents.IPdfAssembler"/>): a script a key met again
+    /// names is one a viewer running every script of the tree would have run. Warning, with no position, reported once for each
+    /// document and tree.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode NameTreeEntriesIgnored = Known(PdfDiagnosticCodes.NameTreeEntriesIgnored);
+
     /// <summary>Gets whether the code is one of the <c>limit.*</c> codes, under which a guard reached is reported.</summary>
     internal bool IsLimit => Value.StartsWith("limit.", StringComparison.Ordinal);
 

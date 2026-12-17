@@ -27,11 +27,49 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   wider spread, a list kept across a mark is held by its identity, the enumerator, the refusals of the batch, counts above
   a node without an integer count, and a shared annotation's content reported at the first page removed (a change).
 - **Mutation** (ADR 53): 40 mutants over the defenses and cache keys changed. 3 survivors killed by 3 tests (a deep chain
-  of nodes timed, a mark taken after a restore and edits, rotating every page past the cache); 5 equivalent, each reason checked by a second agent (an early exit of a scan, a
-  refusal's filter on distinct pages, two conditions of the page list's compaction).
+  of nodes timed, a mark taken after a restore and edits, rotating every page past the cache); 5 equivalent, each reason
+  checked by a second agent (an early exit of a scan, a refusal's filter on distinct pages, two conditions of the page
+  list's compaction).
 - **Tests.** `PageEditTests` (the restore sequences, the enumerator, the refusals, the counts, an FsCheck property over
   trees of up to six nodes and twenty pages against a model, read budgets, and two timing tests over two sizes in
   `LongArrays`), `RepairTests` (the public sequence through a repair).
+
+## 2026-12-17 — M06's attachment debts ([#932], [#957], [#958])
+
+- **Found** (slice 8's follow-up review). An incremental update held a file attached whole in memory until committed
+  ([#932]: 48 MB attached, 127 MB peak); a file attached to a PDF/A document broke its claim unreported ([#957]); an
+  update wrote a file attached, then removed or replaced, in the same session ([#958]).
+- **[#958].** After each Remove or Replace, `OrphanedAdditions` takes out of the change set the objects the collection
+  added (never the caller's) that what the edit let go reaches and nothing else the change set or the listing holds. An
+  annotation the collection changed last, the file's or the caller's, taken off its page, keeps its change, the caller's
+  edits in it included; only the files withdrawn leave it: its arrays of associated files lose them, and a file a
+  Replace gave gives its place back to the one it replaced, with the text it wrote. The tree the collection writes is
+  its own: each edit of it withdraws the nodes it wrote before.
+- **[#957], Clément's choice: refuse.** An edit whose file the claim does not admit throws `PdfConformanceException`
+  (new, in the abstractions) before anything changes: PDF/A-1 none, PDF/A-2 a PDF/A file (`PdfAttachmentSpec.IsPdfA`,
+  the tool's `--pdfa`), PDF/A-3 and 4 a media type and a relationship, PDF/A-3 an association, PDF/A-4 but e and f a
+  PDF/A file. A removal is refused where it breaks the claim (the last file of a 4f document; a PDF/A-3 file left
+  listed and associated nowhere); the pin refusal throws it too; the tool exits 4. The claim is read once per metadata
+  stream, parsed only for PDF/A-4, its guards the caller's.
+- **[#932], Clément's choice: spill to disk by default.** `PdfSaveOptions.IncrementalMemoryLimit` (4 MB) and
+  `TemporaryDirectory`: past the limit, the revision's bytes go to a temporary file beside the target of `Save(path)`,
+  or in the directory named; `Save(Stream)` without one still holds it in memory, so the library makes no file it was
+  not given. The file is its owner's alone, unlinked at once outside Windows, deleted on close on Windows; the
+  signature guard reads the revision through it (`HeldRevision`). 48 MB attached: under 12 MB allocated.
+- **Review** (ADR 54, five rounds). 1: a blocker (an edited annotation removed kept the session's file), minors.
+  2: two blockers (a quadratic walk of what stays; the PDF/A-3 rule judged one holder), minors. 3: a blocker (an emptied
+  shared `/AF` forgotten while a page still named it), minors. 4: two blockers and a major, all from putting a released
+  object back as an earlier value — dropped for taking out only the session's files. 5: no blocker nor major; its two
+  minors (the caller's text, a written annotation's array) fixed. Left as a nit: a file put back that the caller had
+  removed by number.
+- **Mutation** (ADR 53): 110 mutants over the spool, the claims and the withdrawal. 26 tests written for survivors,
+  one of which found a gap, closed: an annotation the caller added and the session changed last was not released, so an
+  update wrote the file it was given. Three conditions shown redundant were removed. Seven mutants are equivalent, as a
+  second agent confirmed; it refuted five others, since killed. Three only a 2 GB revision or an append-only directory
+  tells apart ([#1019]).
+- **Debts filed.** [#1004] (an XMP packet parsed holds nine times its size, M14), [#1005] (many adds cost quadratic
+  work, M07), [#1019] (those three mutants, M23), [#1020] (a file specification written in its array reports its
+  related files again after an edit, M07).
 
 ## 2026-12-17 — M06's page cleaner debts: shared arrays once, the parent tree walked, every shared object read once ([#1007], [#1008], [#1009])
 
@@ -61,6 +99,32 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Left.** [#1017] (removing many pages from one node costs pages times kids, M06); [#1022] (a reference under another
   generation reads its object again past the cache) and [#1023] (the cleanup's object-stream reads are outside the
   decode-pass guard), both M23.
+
+## 2026-12-16 — M06 debts #931, #933, #945: name-tree keys are text ([#931], [#933], [#945])
+
+- **Found.** A merge compared name-tree keys by their bytes: `(chapter)` and `<FEFF0063…>`, one key to every viewer, were
+  two, a later part's link could open an earlier part's destination (#933); trees were sorted by bytes, which qpdf calls
+  unsorted and pdfium searches wrongly once Acrobat's UTF-16BE keys sit beside ASCII ones (#931); and the catalog merges
+  threw away what a name tree's walk left out (#945).
+- **Decided** (Clément, 2026-12-16, of three: bytes, text, or a new key in the tree's encoding). The order is the text's,
+  keys of one text by their bytes. `/IDS` and `/URLS`, digests and URLs, stay compared and sorted by bytes.
+- **Done.** `NameKeys` gives keys per text, the suffix in the key's own encoding; `DestinationMap` finds a name no key
+  holds by its bytes through a key of the same text, as pdf.js does, with no table where every key reads as its bytes;
+  `NameTreeWriter.Compare` orders by scalar value with fast paths for two PDFDocEncoding or two UTF-16BE keys, nothing
+  allocated; `NameTreeReader.Report` records `names.tree-entries-ignored` once a document and a tree, for every reader a
+  merge makes, attachments keeping their own code. A key that reads as its bytes is its own text.
+- **Cost** (`NameTreeOrderBenchmarks`, 10,000 keys): 2.3 ms against 2.1 by bytes in PDFDocEncoding, about 2× in
+  UTF-16BE, 5 to 7.5 ms for mixed encodings or keys starting with Ü; nothing allocated.
+- **Review** (ADR 54, three rounds). Round 1: a blocker (an attachment replaced or removed in a tree sorted by bytes
+  threw: every edit now sorts), a major (`/IDS` digests sorted as text, on a remote Web Capture file), a minor (a text
+  string per destination held through the analysis) and nits. Round 2: a caller's name past Latin-1 written as `?` but
+  held under its own text. Round 3: one nit, 9F read as itself.
+- **Mutation** (ADR 53): 60 mutants over the suffix search, the comparison's bounds and fast paths, the reports, the
+  text lookup and the sorts. 11 survivors killed by tests added (an escape the keys share the opening of, an ID tree
+  given out of order, the suffix search's cost measured as allocation), 6 classed equivalent, checked by a second agent.
+- **Tests.** `NameKeysTests`, `NameTreeTests` (a property against the decoder), `NamesMergeTests`, `DestinationCopyTests`,
+  `AttachmentTests`, `AttachmentMergeTests`; pdf.js opens each part's own destination (`DestinationPdfJsRefereeTests`).
+- **Left.** [#996] (M23), the validator still finds a name by its bytes.
 
 ## 2026-12-16 — M06 debts #1010, #1011 and #1012: absurd counts in the catalog merges ([#1010], [#1011], [#1012])
 
@@ -5890,6 +5954,8 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#814]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/814
 [#815]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/815
 [#993]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/993
+[#931]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/931
+[#996]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/996
 [#880]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/880
 [#891]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/891
 [#963]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/963
@@ -5961,6 +6027,12 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1014]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1014
 [#895]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/895
 [#1000]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1000
+[#932]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/932
+[#1004]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1004
+[#1005]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1005
+[#1019]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1019
+[#1020]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1020
+
 [#1007]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1007
 [#1008]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1008
 [#1009]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1009
