@@ -44,6 +44,59 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   work, M07), [#1019] (those three mutants, M23), [#1020] (a file specification written in its array reports its
   related files again after an edit, M07).
 
+## 2026-12-17 — M06's page cleaner debts: shared arrays once, the parent tree walked, every shared object read once ([#1007], [#1008], [#1009])
+
+- **#1007.** A structure element written directly in a `/K` array that its own `/K` names again looped for ever. The
+  walk knows elements and arrays by the object their chain of references ends at (`ChainEnds`), and walks each once.
+- **#1008.** A `/K` many elements share, a `/Kids` many fields share, a name tree's shared `/Kids` or `/Names`, a value
+  of the parent tree and a bead ring many articles reach were walked once per owner. Each array is now entered once by
+  its chain end and edited there; fields are judged in post-order, a shared array by the field that walked it, even when
+  that field went; beads are walked once across articles. A batch removal takes its entries out in one pass.
+- **#1009.** The in-place removal never read `/ParentTree`: LiveCycle's widget `Form` elements kept OBJRs to the removed
+  page's widgets. The structure is walked from its root, then from the elements the parent tree and the ID tree name that
+  the root misses, and up through `/P`; the 1040 form, page 0 removed and rewritten, holds 53 widgets.
+- **Shared objects read once.** Destinations and go-to actions are held by chain end, a name they hold given an id; name
+  tree keys, number tree nodes and keys, annotations of a page removed, articles and the `/Type`, `/Subtype` or `/S` an
+  owner holds as a reference are read once, so owners sharing one cost what the file holds whatever its length.
+- **Review** (ADR 54, seven rounds; semantics and real files, bounds, tests). Round 1: two predating blockers (quadratic
+  removals, re-reads past the cache), three minors. Rounds 2 to 6: bounds blockers each round on hostile chain heads and
+  long shared names (memos keyed by the reference instead of the chain end, names hashed per owner), semantics minors on
+  walkers that went and arrays listed as items, nits. Round 7: none. Accepted: a reference into a chain another already
+  followed to its cut is not reported cut again.
+- **Mutation** (ADR 53): 57 mutants over the defenses changed (`ChainEnds`' left out, `main`'s being kept). 14
+  survivors killed by 10 tests; 6 equivalent, each reason checked by a second agent, which sent a seventh back (content
+  re-resolved past its chain end reports a cut twice), now killed.
+- **Merged `main`**: its `ChainEnds` (#1018) kept; it remembers each link as this branch did.
+- **Tests.** `PageEditTests` (read budgets at a cache of 64, allocation and timing over sizes), `NumberTreeTests`,
+  `NameTreeTests`, `ChainEndsTests`, `CorpusPageTests` (the 1040 form).
+- **Left.** [#1017] (removing many pages from one node costs pages times kids, M06); [#1022] (a reference under another
+  generation reads its object again past the cache) and [#1023] (the cleanup's object-stream reads are outside the
+  decode-pass guard), both M23.
+
+## 2026-12-16 — M06 debts #1010, #1011 and #1012: absurd counts in the catalog merges ([#1010], [#1011], [#1012])
+
+- **Found** (in M06's review, stopped before its triage). A portfolio's members were counted by a walk of its own that
+  pushed a shared `/Kids` array once per node (quadratic, 541 MB at 8,000 nodes) and counted a shared `/Names` array
+  once per leaf ([#1010]); `OptionalContentMerge` concatenated one string per `/Category` name and searched a list for
+  each `/Intent` name (14 s at 200,000 names, [#1011]); a color profile was decoded whole each time a key or an output
+  intent named it, under the reader's 256 MB guard alone (1.6 MB of input gave 2 GB, [#1012]).
+- **Done.** The member count reads the tree through `NameTreeReader`, each object of its own entered once. The usage key
+  is built in one pass, the intents tested through a set, both loops checking the operation's monitor. Profiles decode
+  through `ProfileDecoding`, one per operation shared by the copiers: each encoding (filters, parameters, data) once,
+  a profile to 8 MB decoded (`MaxDecodedLength`), every filter's output to 64 MB in all (`Budget`), a guard
+  `PdfLimitGuard.Within` lowering the decoded bound; the keys keep a profile's SHA-256 rather than its bytes. An encoding
+  met again keeps its digest past the budget, so the profile case files repeat compares equal; both bounds are internal
+  constants (ADR 34).
+- **Review.** Round 1: the last filter's output alone was charged (a two-filter chain decoded megabytes for free), and
+  memoizing by document let a long case file exhaust the budget and report equal output intents as conflicting; both fixed. Round 2:
+  describing the filter parameters walked a shared graph once per path; a description now holds 256 values at most, and
+  an encoding it cannot hold, or data a guard cut, is keyed as encoded without decoding. Rounds 3 and 4: values
+  many paths reach were still hashed once per path; a description now holds 1,024 in all, 8 a value plus each text,
+  a dictionary's keys charged before they are sorted (round 5).
+- **Tests.** `HostileCatalogCountsTests`: allocation budgets for the two portfolio shapes, the category array, one
+  profile 300 intents name in two parts, and 40 distinct 8 MB profiles; the budget's accounting; a timing ratio for the
+  intent array in the `timing` collection.
+
 ## 2026-12-16 — M06 debts of slices 6, 9 and 10: signed widgets, deep resources, keys into the parent tree ([#928], [#930], [#939], [#951])
 
 - **#928.** A signature widget a part's pages hold that the form does not reach kept its value. The pages a part copies
@@ -5882,6 +5935,9 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#972]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/972
 [#976]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/976
 [#983]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/983
+[#1010]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1010
+[#1011]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1011
+[#1012]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1012
 [#951]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/951
 [#885]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/885
 [#929]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/929
@@ -5921,3 +5977,10 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1005]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1005
 [#1019]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1019
 [#1020]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1020
+
+[#1007]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1007
+[#1008]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1008
+[#1009]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1009
+[#1017]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1017
+[#1022]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1022
+[#1023]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1023

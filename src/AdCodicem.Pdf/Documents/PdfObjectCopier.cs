@@ -270,6 +270,12 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     /// </summary>
     public IReadOnlyDictionary<PdfObjectId, PdfObjectId>? Elsewhere { get; set; }
 
+    /// <summary>
+    /// Gets the decoding of the color profiles the keys read, shared by the copiers of one operation so that each encoding
+    /// decodes once and all within one budget; a copier of its own by default.
+    /// </summary>
+    public ProfileDecoding Profiles { get; init; } = new();
+
     /// <summary>Gets a value indicating whether object <paramref name="source"/> is a page of the source, copied or not.</summary>
     public bool IsPage(PdfObjectId source) => _allPages.Contains(source);
 

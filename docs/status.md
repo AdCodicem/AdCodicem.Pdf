@@ -14,7 +14,12 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   [#65] and [#66]. [#869] is paid (2026-12-16, Clément's choice): a save of a document whose catalog's `/Pages` names no
   page tree reports `write.pages-lost` and points to a repair, and the referees expect the loss on the corpus's one such
   file. The page debts [#935], [#936], [#937] and [#984] are paid together (2026-12-16); their review found [#1000] (a
-  cache keyed by the change count, met again after a restored mark). The maintainer's decisions of 2026-12-12, recorded in ADR 63 (accepted the same day): the assembly is a service,
+  cache keyed by the change count, met again after a restored mark). The page cleaner's debts [#1007], [#1008] and [#1009],
+  which the stopped review found, are paid together (2026-12-17): a shared `/K`, `/Kids`, `/Names` or parent-tree value
+  walked once by the object its chain of references ends at, fields judged in post-order, beads once across articles,
+  the structure also walked from the parent and ID trees and up `/P`, and every destination, action, key, annotation,
+  article and name owners share read once; the 1040 form keeps 53 widgets after page 0 goes. Their review filed [#1017]
+  under M06 and [#1022], [#1023] under M23. The maintainer's decisions of 2026-12-12, recorded in ADR 63 (accepted the same day): the assembly is a service,
   `IPdfAssembler` and `PdfAssembler`, as repair is; page edits go through `PdfDocument.Pages` and wait for the save;
   slices 1 to 3 run in order, then 4 to 10 in parallel threads, the tool (slice 12) from the start. Accepting ADR 63,
   the maintainer made every service an interface and an implementation, never a static class; the services already
@@ -224,7 +229,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     right ([#981]). [#934] is paid. The join of fields under `Join` ([#929]): a kid put under an earlier part's group
     keeps what it inherited where that group gives another, a third part joins what a second gave, the work follows the
     kids joined, a joined widget loses its field triggers and the report says so, and a join or a refusal acts only
-    where the milestone's rule says two names collide. The remote rows passed on a green `Remote corpus` run of `main` on 2026-12-16 ([run 49673898235](https://github.com/AdCodicem/AdCodicem.Pdf/actions/runs/49673898235)). A part whose version need a cut read lowered is refused at its analysis ([#985]). Slice 11 is done.
+    where the milestone's rule says two names collide. The remote rows passed on a green `Remote corpus` run of `main` on 2026-12-16 ([run 49673898235](https://github.com/AdCodicem/AdCodicem.Pdf/actions/runs/49673898235)). A part whose version need a cut read lowered is refused at its analysis ([#985]). Slice 11 is done. Absurd counts in the catalog merges cost linear work: a portfolio's shared name-tree arrays ([#1010]), a layer configuration's category and intent arrays ([#1011]), and color profiles, decoded once per document and object within one budget per operation ([#1012]).
   - **Slice 12, the command-line tool** ([#891]), done. `AdCodicem.Pdf.Tool` installs `adpdf` with its six verbs:
     `info`, `validate`, `repair` ([#894]), `pages` ([#909]), `merge` ([#947]) and `attachments` ([#954]), each with
     `--json` against a published schema and the one exit-code table, 7 added for an output not written. Its own argument
@@ -2465,6 +2470,9 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#972]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/972
 [#976]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/976
 [#983]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/983
+[#1010]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1010
+[#1011]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1011
+[#1012]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1012
 [#951]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/951
 [#914]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/914
 [#915]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/915
@@ -2482,6 +2490,12 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#993]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/993
 [#1014]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1014
 [#1000]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1000
+[#1007]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1007
+[#1008]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1008
+[#1009]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1009
+[#1017]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1017
+[#1022]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1022
+[#1023]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1023
 [#932]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/932
 [#1004]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1004
 [#1005]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1005
