@@ -47,7 +47,7 @@ internal sealed class AssemblyNavigation
             }
         }
 
-        foreach (var (key, value) in NameTreeReader.Read(document, document.Catalog.GetDictionary(PdfName.Names)?.GetRaw(PdfName.Dests)))
+        foreach (var (key, value) in NameTreeReader.Read(document, document.Catalog.GetDictionary(PdfName.Names)?.GetRaw(PdfName.Dests), out _))
         {
             _strings.TryAdd(Latin1(key), value);
         }

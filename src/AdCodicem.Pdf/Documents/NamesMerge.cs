@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Documents;
@@ -11,10 +12,10 @@ namespace AdCodicem.Pdf.Documents;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Renamed.</b> The base keeps its keys; a later part's key that collides with one kept takes the smallest free suffix
-/// (<see cref="NameKeys"/>), reported (<see cref="PdfOperationCode.NameRenamed"/>). Nothing in the file's objects names an
-/// entry of these trees by its key — a script does, by its text, which the merge never rewrites —, so a renamed entry is
-/// found under its new key alone.
+/// <b>Renamed.</b> The base keeps its keys; a later part's key whose text collides with one kept takes the smallest free
+/// suffix, in its own encoding (<see cref="NameKeys"/>), reported (<see cref="PdfOperationCode.NameRenamed"/>). Nothing in the
+/// file's objects names an entry of these trees by its key — a script does, by its text, which the merge never rewrites —, so a
+/// renamed entry is found under its new key alone.
 /// </para>
 /// <para>
 /// <b>Scripts.</b> The document's scripts (<c>/JavaScript</c>) are carried as the parts wrote them, never run
@@ -22,14 +23,16 @@ namespace AdCodicem.Pdf.Documents;
 /// </para>
 /// <para>
 /// <b>Web Capture.</b> <c>/IDS</c>, keyed by a digest of the content it identifies, and <c>/URLS</c>, keyed by the URL a
-/// capture came from, are unioned: a key already kept stays as the part met first gave it.
+/// capture came from, are unioned: a key already kept stays as the part met first gave it. Their keys are compared and sorted
+/// by their bytes: a digest is no text, and two digests that read alike once decoded are two contents.
 /// </para>
 /// <para>
 /// Each part's trees merged by key are read in <see cref="Analyze"/>, through <see cref="NameTreeReader"/>'s bounded walk, and
 /// only their keys kept, so that every key any part holds is known before one is given; each part's trees are read again
 /// when it is carried. A key met again keeps its first value and a pair without a string key is left out, as a viewer's
-/// search through the tree finds them; an entry whose value names nothing — a page not copied, an object the file lacks —
-/// is left out too.
+/// search through the tree finds them, and what a tree's walk left out is reported among the part's diagnostics
+/// (<see cref="PdfDiagnosticCode.NameTreeEntriesIgnored"/>); an entry whose value names nothing — a page not copied, an object
+/// the file lacks — is left out too.
 /// </para>
 /// </remarks>
 internal sealed class NamesMerge : CatalogMerge
@@ -65,7 +68,7 @@ internal sealed class NamesMerge : CatalogMerge
             // A unioned tree keeps the first part's key: nothing need be known of the later parts before.
             if (Array.IndexOf(RenamedTrees, key) >= 0)
             {
-                TreeOf(key).Hold(NameTreeReader.Read(part.Document, value));
+                TreeOf(key).Hold(NameTreeReader.Read(part.Document, value, key));
             }
         }
     }
@@ -88,7 +91,7 @@ internal sealed class NamesMerge : CatalogMerge
             var tree = TreeOf(name);
             var carried = 0;
 
-            foreach (var (key, value) in NameTreeReader.Read(part.Source.Document, root))
+            foreach (var (key, value) in NameTreeReader.Read(part.Source.Document, root, name))
             {
                 // A key a unioned tree holds already is not carried: what its value names is not written.
                 if (tree.Kept(key))
@@ -132,8 +135,9 @@ internal sealed class NamesMerge : CatalogMerge
                 continue;
             }
 
-            tree.Output.Sort(static (left, right) => NameTreeWriter.Compare(left.Key, right.Key));
-            var root = NameTreeWriter.Write(output.Writer, tree.Output, BalancedPageTree.OwnNumbers.Instance, output.ObjectStreams);
+            // A unioned tree's keys are no text: they are written in the order of their bytes, as ISO 32000 sorts a tree.
+            NameTreeWriter.Sort(tree.Output, byBytes: tree.Unioned);
+            var root = NameTreeWriter.Write(output.Writer, tree.Output, BalancedPageTree.OwnNumbers.Instance, output.ObjectStreams, byBytes: tree.Unioned);
             output.Names.Set(tree.Name, PdfObjectCopier.Own(root));
         }
     }
@@ -156,12 +160,17 @@ internal sealed class NamesMerge : CatalogMerge
     /// <summary>One tree of <c>/Names</c>: the keys every part holds, and the pairs the output holds.</summary>
     private sealed class Tree(PdfName name, bool unioned)
     {
-        /// <summary>Every key any part holds, each a character per byte, in a tree merged by key; the keys kept, in a unioned one.</summary>
+        /// <summary>
+        /// The text of every key any part holds, in a tree merged by key; the keys kept, each a character per byte, in a unioned one.
+        /// </summary>
         private readonly HashSet<string> _keys = new(StringComparer.Ordinal);
 
         private NameKeys? _given;
 
         public PdfName Name => name;
+
+        /// <summary>Gets a value indicating whether the tree is unioned, its keys compared and sorted by their bytes.</summary>
+        public bool Unioned => unioned;
 
         /// <summary>Gets the pairs the output holds, their keys as written.</summary>
         public List<(PdfString Key, PdfObject Value)> Output { get; } = [];
@@ -171,7 +180,7 @@ internal sealed class NamesMerge : CatalogMerge
         {
             foreach (var (key, _) in pairs)
             {
-                _keys.Add(Encoding.Latin1.GetString(key.Bytes.Span));
+                _keys.Add(key.ToText());
             }
         }
 
@@ -180,30 +189,22 @@ internal sealed class NamesMerge : CatalogMerge
 
         /// <summary>
         /// Gives the key <paramref name="key"/> is written under, and takes it: itself where it is free or the tree is unioned,
-        /// a renamed one where it collides in a tree merged by key.
+        /// a renamed one where its text collides in a tree merged by key.
         /// </summary>
         public PdfString Give(PdfString key, out bool renamed)
         {
-            var text = Encoding.Latin1.GetString(key.Bytes.Span);
-            renamed = false;
-
             if (unioned)
             {
-                _keys.Add(text);
+                renamed = false;
+                _keys.Add(Encoding.Latin1.GetString(key.Bytes.Span));
                 return key;
             }
 
             // Every part read, every key any holds is known: the keys are given from the first part carried on.
             _given ??= new NameKeys(_keys);
-            var given = _given.Give(text);
-
-            if (string.Equals(given, text, StringComparison.Ordinal))
-            {
-                return key;
-            }
-
-            renamed = true;
-            return new PdfString(Encoding.Latin1.GetBytes(given), key.IsHexadecimal);
+            var given = _given.Give(key, key.ToText());
+            renamed = !ReferenceEquals(given, key);
+            return given;
         }
     }
 }

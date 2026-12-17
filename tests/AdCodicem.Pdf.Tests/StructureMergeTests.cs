@@ -424,6 +424,22 @@ public partial class StructureMergeTests
     }
 
     [Fact]
+    public void The_ID_tree_is_written_in_the_order_of_its_identifiers_text_whatever_order_the_parts_give_them()
+    {
+        // b in PDFDocEncoding, then a in UTF-16BE: by bytes b comes first, by text a does.
+        using var first = Tagged("en", null, "/P", "/ID (b)");
+        using var second = Tagged("en", null, "/P", "/ID <FEFF0061>");
+
+        var (_, merged) = Merge(PdfStructurePolicy.Nest, new(first, [0]), new(second, [0]));
+
+        using (merged)
+        {
+            var tree = Root(merged).GetDictionary(PdfName.Get("IDTree"))!.GetArray(PdfName.Names)!;
+            Enumerable.Range(0, tree.Count / 2).Select(i => tree[2 * i].AsText()).Should().Equal("a", "b");
+        }
+    }
+
+    [Fact]
     public void A_renamed_identifier_is_printed_cut_to_its_first_and_last_characters()
     {
         var identifier = new string('i', 100);

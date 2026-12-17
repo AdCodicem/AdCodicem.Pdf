@@ -459,20 +459,17 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
         }
     }
 
+    /// <summary>Gives the identifiers' pairs in the order a name tree holds them, each key once: the keys are a character a byte.</summary>
     private List<(PdfString Key, PdfObject Value)> SortedIdentifiers()
     {
-        var keys = new string[Identifiers.Count];
-        Identifiers.Keys.CopyTo(keys, 0);
+        var sorted = new List<(PdfString Key, PdfObject Value)>(Identifiers.Count);
 
-        // A character each byte: the ordinal order of the strings is the order of the bytes.
-        Array.Sort(keys, StringComparer.Ordinal);
-        var sorted = new List<(PdfString Key, PdfObject Value)>(keys.Length);
-
-        foreach (var key in keys)
+        foreach (var (key, id) in Identifiers)
         {
-            sorted.Add((new PdfString(System.Text.Encoding.Latin1.GetBytes(key)), PdfObjectCopier.Own(Identifiers[key])));
+            sorted.Add((new PdfString(System.Text.Encoding.Latin1.GetBytes(key)), PdfObjectCopier.Own(id)));
         }
 
+        NameTreeWriter.Sort(sorted);
         return sorted;
     }
 

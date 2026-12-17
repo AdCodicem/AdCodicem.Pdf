@@ -73,6 +73,32 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   generation reads its object again past the cache) and [#1023] (the cleanup's object-stream reads are outside the
   decode-pass guard), both M23.
 
+## 2026-12-16 — M06 debts #931, #933, #945: name-tree keys are text ([#931], [#933], [#945])
+
+- **Found.** A merge compared name-tree keys by their bytes: `(chapter)` and `<FEFF0063…>`, one key to every viewer, were
+  two, a later part's link could open an earlier part's destination (#933); trees were sorted by bytes, which qpdf calls
+  unsorted and pdfium searches wrongly once Acrobat's UTF-16BE keys sit beside ASCII ones (#931); and the catalog merges
+  threw away what a name tree's walk left out (#945).
+- **Decided** (Clément, 2026-12-16, of three: bytes, text, or a new key in the tree's encoding). The order is the text's,
+  keys of one text by their bytes. `/IDS` and `/URLS`, digests and URLs, stay compared and sorted by bytes.
+- **Done.** `NameKeys` gives keys per text, the suffix in the key's own encoding; `DestinationMap` finds a name no key
+  holds by its bytes through a key of the same text, as pdf.js does, with no table where every key reads as its bytes;
+  `NameTreeWriter.Compare` orders by scalar value with fast paths for two PDFDocEncoding or two UTF-16BE keys, nothing
+  allocated; `NameTreeReader.Report` records `names.tree-entries-ignored` once a document and a tree, for every reader a
+  merge makes, attachments keeping their own code. A key that reads as its bytes is its own text.
+- **Cost** (`NameTreeOrderBenchmarks`, 10,000 keys): 2.3 ms against 2.1 by bytes in PDFDocEncoding, about 2× in
+  UTF-16BE, 5 to 7.5 ms for mixed encodings or keys starting with Ü; nothing allocated.
+- **Review** (ADR 54, three rounds). Round 1: a blocker (an attachment replaced or removed in a tree sorted by bytes
+  threw: every edit now sorts), a major (`/IDS` digests sorted as text, on a remote Web Capture file), a minor (a text
+  string per destination held through the analysis) and nits. Round 2: a caller's name past Latin-1 written as `?` but
+  held under its own text. Round 3: one nit, 9F read as itself.
+- **Mutation** (ADR 53): 60 mutants over the suffix search, the comparison's bounds and fast paths, the reports, the
+  text lookup and the sorts. 11 survivors killed by tests added (an escape the keys share the opening of, an ID tree
+  given out of order, the suffix search's cost measured as allocation), 6 classed equivalent, checked by a second agent.
+- **Tests.** `NameKeysTests`, `NameTreeTests` (a property against the decoder), `NamesMergeTests`, `DestinationCopyTests`,
+  `AttachmentTests`, `AttachmentMergeTests`; pdf.js opens each part's own destination (`DestinationPdfJsRefereeTests`).
+- **Left.** [#996] (M23), the validator still finds a name by its bytes.
+
 ## 2026-12-16 — M06 debts #1010, #1011 and #1012: absurd counts in the catalog merges ([#1010], [#1011], [#1012])
 
 - **Found** (in M06's review, stopped before its triage). A portfolio's members were counted by a walk of its own that
@@ -5901,6 +5927,8 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#814]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/814
 [#815]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/815
 [#993]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/993
+[#931]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/931
+[#996]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/996
 [#880]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/880
 [#891]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/891
 [#963]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/963

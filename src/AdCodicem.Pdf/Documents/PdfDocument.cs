@@ -499,6 +499,15 @@ public sealed partial class PdfDocument : IPdfDocument
     /// </summary>
     internal int ChangeVersion { get; private set; }
 
+    /// <summary>The name trees of <c>/Names</c> whose faults were reported, by the key holding them; null before the first.</summary>
+    private HashSet<PdfName>? _nameTreesReported;
+
+    /// <summary>
+    /// Tells whether the faults of the name tree <c>/Names</c> holds under <paramref name="tree"/> are to be reported: true the
+    /// first time only, so that a tree read again reports nothing twice (<see cref="NameTreeReader.Report"/>).
+    /// </summary>
+    internal bool FirstNameTreeReport(PdfName tree) => (_nameTreesReported ??= []).Add(tree);
+
     /// <summary>
     /// Records the pages <paramref name="reattachment"/> attaches again at the page tree root's end (#849), which a save writes
     /// as it comes to each — as an edit, refused as <see cref="SetObject"/> refuses one. A repair's own, the root recorded

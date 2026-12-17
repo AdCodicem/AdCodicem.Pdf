@@ -291,7 +291,7 @@ public partial class CorpusAssemblyTests
 
     /// <summary>The keys of a document's tree <paramref name="tree"/> of <c>/Names</c>, each a character per byte.</summary>
     private static List<string> KeysOf(PdfDocument document, PdfName tree) =>
-        [.. NameTreeReader.Read(document, document.Catalog!.GetDictionary(PdfName.Names)!.GetRaw(tree)).Select(pair => System.Text.Encoding.Latin1.GetString(pair.Key.Bytes.Span))];
+        [.. NameTreeReader.Read(document, document.Catalog!.GetDictionary(PdfName.Names)!.GetRaw(tree), out _).Select(pair => System.Text.Encoding.Latin1.GetString(pair.Key.Bytes.Span))];
 
     /// <summary>The claims of a document's packet, none where it has none or it does not parse.</summary>
     private static ConformanceClaims ClaimsOf(PdfDocument document) =>

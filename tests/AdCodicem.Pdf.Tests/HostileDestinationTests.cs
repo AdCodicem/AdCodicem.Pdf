@@ -192,7 +192,7 @@ public class HostileDestinationTests
         {
             output.Should().BeLessThan(bytes.Length * 2L);
             var tree = written.Catalog!.GetDictionary(PdfName.Names)!.GetRaw(PdfName.Dests)!;
-            var pairs = NameTreeReader.Read(written, tree);
+            var pairs = NameTreeReader.Read(written, tree, out _);
             pairs.Should().HaveCount(200);
             pairs[0].Value.Should().BeOfType<PdfReference>().Which.Id.Should().Be(pairs[199].Value.Should().BeOfType<PdfReference>().Subject.Id);
         }
@@ -379,7 +379,7 @@ public class HostileDestinationTests
         using (written)
         {
             output.Should().BeLessThan(bytes.Length * 2L);
-            var pairs = NameTreeReader.Read(written, written.Catalog!.GetDictionary(PdfName.Names)!.GetRaw(PdfName.Dests));
+            var pairs = NameTreeReader.Read(written, written.Catalog!.GetDictionary(PdfName.Names)!.GetRaw(PdfName.Dests), out _);
             pairs.Should().HaveCount(200);
             pairs[0].Value.Should().BeOfType<PdfReference>().Which.Id.Should().Be(pairs[199].Value.Should().BeOfType<PdfReference>().Subject.Id);
         }

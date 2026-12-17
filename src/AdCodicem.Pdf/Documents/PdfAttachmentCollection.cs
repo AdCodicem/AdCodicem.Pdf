@@ -42,9 +42,6 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
     /// <summary>The embedded files whose streamed decoding reported a fault, so that reading one again reports none twice.</summary>
     private readonly HashSet<PdfStreamData> _reportedFaults = new(ReferenceEqualityComparer.Instance);
 
-    /// <summary>Whether the entries the tree's walk left out were reported, so that a tree read again reports none twice.</summary>
-    private bool _reportedTree;
-
     /// <summary>The objects holding the parameters of the files added, which their copy fills as it writes them.</summary>
     private readonly HashSet<PdfObjectId> _addedParameters = [];
 
@@ -154,7 +151,6 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
         {
             var file = WriteFile(spec, spec.Relationship);
             pairs.Add((key, file));
-            pairs.Sort(static (left, right) => NameTreeWriter.Compare(left.Key, right.Key));
             WriteTree(catalogId, pairs);
 
             if (spec.Relationship is not null)
@@ -899,16 +895,13 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
     {
         var pairs = NameTreeReader.Read(_document, catalog.GetDictionary(PdfName.Names)?.GetRaw(EmbeddedFiles), out var faults);
 
-        if (!faults.IsClean && !_reportedTree)
-        {
-            _reportedTree = true;
-            _document.Diagnostics.Record(
-                PdfDiagnosticSeverity.Warning,
-                PdfDiagnosticCode.AttachmentTreeEntriesIgnored,
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"The embedded files' name tree holds {faults.Keys} key(s) met again, {faults.Pairs} pair(s) whose key is no string and {faults.Nodes} node(s) met again or no dictionary: the files they name are not listed, and a change to the tree writes them no more."));
-        }
+        NameTreeReader.Report(
+            _document,
+            EmbeddedFiles,
+            faults,
+            PdfDiagnosticCode.AttachmentTreeEntriesIgnored,
+            "The embedded files' name tree",
+            "the files they name are not listed, and a change to the tree writes them no more.");
 
         return pairs;
     }
@@ -1035,11 +1028,16 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
     internal bool IsAddedParameters(PdfObjectId id) => _addedParameters.Contains(id);
 
     /// <summary>
-    /// Writes the <c>/EmbeddedFiles</c> name tree anew over <paramref name="pairs"/>, sorted, into the catalog's <c>/Names</c>;
-    /// an empty tree removes the key.
+    /// Writes the <c>/EmbeddedFiles</c> name tree anew over <paramref name="pairs"/>, sorted first, into the catalog's
+    /// <c>/Names</c>; an empty tree removes the key.
     /// </summary>
+    /// <remarks>
+    /// The pairs are sorted here, whatever order the file wrote them in: a tree sorted by its keys' bytes, as ISO 32000 asks,
+    /// is not sorted by their text once its keys mix encodings, nor is a damaged file's.
+    /// </remarks>
     private void WriteTree(PdfObjectId catalogId, List<(PdfString Key, PdfObject Value)> pairs)
     {
+        NameTreeWriter.Sort(pairs);
         var catalog = (PdfDictionary)_document.GetObject(catalogId);
         var previous = catalog.GetDictionary(PdfName.Names)?.GetRaw(EmbeddedFiles);
         var written = _treeNodes;

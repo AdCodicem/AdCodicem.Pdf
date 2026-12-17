@@ -312,7 +312,7 @@ public sealed class AttachmentTests
     }
 
     [Fact]
-    public void Keys_stay_sorted_by_their_bytes_in_a_tree_of_many_nodes()
+    public void Keys_stay_sorted_in_a_tree_of_many_nodes()
     {
         using var document = Open(Catalog, Pages, Page);
 
@@ -325,6 +325,27 @@ public sealed class AttachmentTests
         saved.Attachments.Select(attachment => attachment.Key).Should().BeInAscendingOrder(StringComparer.Ordinal).And.HaveCount(100);
         var root = saved.Catalog!.GetDictionary(PdfName.Names)!.GetDictionary(PdfName.Get("EmbeddedFiles"))!;
         root.ContainsKey(PdfName.Get("Kids")).Should().BeTrue("a hundred keys take more than one leaf");
+    }
+
+    [Theory]
+    [InlineData("(b.txt) 4 0 R <FEFF0061002E007400780074> 5 0 R <FEFF0063002E007400780074> 6 0 R", "a.txt", "b.txt")]
+    [InlineData("(z) 4 0 R <80> 5 0 R <E9> 6 0 R", "z", "\u00E9")]
+    public void A_tree_sorted_by_its_keys_bytes_is_edited_and_written_sorted_by_their_text(string names, string first, string second)
+    {
+        // Sorted by bytes, as ISO 32000 asks: an Acrobat key in UTF-16BE after an ASCII one, or the bullet (80) before é.
+        using var document = Open(
+            $"<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [{names}] >> >> >>",
+            Pages,
+            Page,
+            "<< /Type /Filespec /F (one.txt) >>",
+            "<< /Type /Filespec /F (two.txt) >>",
+            "<< /Type /Filespec /F (three.txt) >>");
+
+        _ = document.Attachments.Replace(document.Attachments.First(), Spec("four.txt", "4"));
+        document.Attachments.Remove(document.Attachments.Last());
+
+        using var saved = Reopen(document, PdfSaveMode.FullRewrite);
+        saved.Attachments.Select(file => file.Key).Should().Equal(first, second);
     }
 
     [Theory]

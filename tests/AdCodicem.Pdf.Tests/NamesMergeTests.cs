@@ -1,3 +1,4 @@
+using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Objects;
 
@@ -85,7 +86,7 @@ public class NamesMergeTests
 
         using (merged)
         {
-            var renamed = NameTreeReader.Read(merged, merged.Catalog!.GetDictionary(PdfName.Names)!.GetRaw(AP)).Single(pair => pair.Key.ToText() == "k~2").Key;
+            var renamed = NameTreeReader.Read(merged, merged.Catalog!.GetDictionary(PdfName.Names)!.GetRaw(AP), out _).Single(pair => pair.Key.ToText() == "k~2").Key;
             renamed.IsHexadecimal.Should().BeTrue();
         }
 
@@ -197,7 +198,7 @@ public class NamesMergeTests
 
         using (merged)
         {
-            var pairs = NameTreeReader.Read(merged, merged.Catalog!.GetDictionary(PdfName.Names)!.GetRaw(PdfName.Pages));
+            var pairs = NameTreeReader.Read(merged, merged.Catalog!.GetDictionary(PdfName.Names)!.GetRaw(PdfName.Pages), out _);
             pairs.Should().ContainSingle().Which.Key.ToText().Should().Be("first");
             ((PdfReference)pairs[0].Value).Id.Should().Be(merged.Pages[(PdfPageIndex)0].Id);
         }
@@ -214,7 +215,7 @@ public class NamesMergeTests
 
         using (merged)
         {
-            var template = (PdfDictionary)NameTreeReader.Read(merged, merged.Catalog!.GetDictionary(PdfName.Names)!.GetRaw(Templates))[0].Value.Resolve();
+            var template = (PdfDictionary)NameTreeReader.Read(merged, merged.Catalog!.GetDictionary(PdfName.Names)!.GetRaw(Templates), out _)[0].Value.Resolve();
             template.ContainsKey(PdfName.Parent).Should().BeFalse();
             template.GetInteger(PdfName.Get("Order")).Should().Be(1);
         }
@@ -275,7 +276,70 @@ public class NamesMergeTests
     }
 
     [Fact]
-    public void The_trees_written_are_balanced_and_sorted_by_bytes()
+    public void Keys_that_read_alike_in_two_encodings_collide_and_the_later_keeps_its_encoding()
+    {
+        // The first part's key in UTF-16BE, the second's in PDFDocEncoding: viewers read both as "init".
+        using var first = Named("<< /JavaScript << /Names [<FEFF0069006E00690074> 6 0 R] >> >>", "<< /S /JavaScript /JS (1) /Order 1 >>");
+        using var second = Named("<< /JavaScript << /Names [(init) 6 0 R] >> >>", "<< /S /JavaScript /JS (2) /Order 2 >>");
+
+        var (result, merged) = Write(Whole(first), Whole(second));
+
+        using (merged)
+        {
+            var pairs = NameTreeReader.Read(merged, merged.Catalog!.GetDictionary(PdfName.Names)!.GetRaw(JavaScript), out _);
+            pairs.Select(pair => pair.Key.Bytes.ToArray()).Should().BeEquivalentTo(
+                [
+                    new byte[] { 0xFE, 0xFF, 0, (byte)'i', 0, (byte)'n', 0, (byte)'i', 0, (byte)'t' },
+                    "init~2"u8.ToArray(),
+                ],
+                options => options.WithStrictOrdering());
+        }
+
+        result.Report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.NameRenamed).Which.Part.Should().Be(1);
+    }
+
+    [Fact]
+    public void What_a_tree_s_walk_leaves_out_is_reported_on_its_document_once()
+    {
+        // Two kids hold (a): a viewer running every script of the tree runs both, the merge carries one; /AP is no tree.
+        using var document = Named(
+            "<< /JavaScript << /Kids [6 0 R 7 0 R] >> /AP (no tree) >>",
+            "<< /Names [(a) 8 0 R] >>",
+            "<< /Names [(a) 9 0 R] >>",
+            "<< /S /JavaScript /JS (1) /Order 1 >>",
+            "<< /S /JavaScript /JS (2) /Order 2 >>");
+
+        var (_, merged) = Write(Whole(document), Whole(document));
+
+        using (merged)
+        {
+            Pairs(merged, JavaScript).Should().Equal("a=1", "a~2=1");
+        }
+
+        document.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCode.NameTreeEntriesIgnored).Select(diagnostic => diagnostic.Message)
+            .Should().Equal(
+                "The name tree /Names /JavaScript holds 1 key(s) met again, 0 pair(s) whose key is no string and 0 node(s) met again or no dictionary: what they hold is not read, and a merge carries none of it.",
+                "The name tree /Names /AP holds 0 key(s) met again, 0 pair(s) whose key is no string and 1 node(s) met again or no dictionary: what they hold is not read, and a merge carries none of it.");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_assembly_reports_what_a_part_s_trees_left_out_under_the_part(bool held)
+    {
+        var bytes = NamedBytes("<< /JavaScript << /Kids [6 0 R 6 0 R] >> >>", "<< /Names [(a) 7 0 R] >>", "<< /S /JavaScript /JS (1) /Order 1 >>");
+        using var document = new PdfReader().Open(bytes);
+        var part = held ? PdfAssemblyPart.FromDocument(document) : PdfAssemblyPart.FromStream(() => new MemoryStream(bytes));
+        var assembler = new PdfAssembler();
+
+        var report = assembler.Write(assembler.Analyze([PdfAssemblyPart.FromStream(() => new MemoryStream(NamedBytes("<< >>"))), part]), new MemoryStream());
+
+        report.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Diagnostic.Code == PdfDiagnosticCode.NameTreeEntriesIgnored)
+            .Which.Part.Should().Be(1, "the analysis and the copy read the tree, and it is told once");
+    }
+
+    [Fact]
+    public void The_trees_written_are_balanced_and_sorted()
     {
         var keys = Enumerable.Range(0, 300).Select(i => $"({i:D3}) 6 0 R");
         using var first = Named($"<< /AP << /Names [{string.Join(' ', keys.Reverse())}] >> >>", "<< /Order 1 >>");
@@ -290,10 +354,33 @@ public class NamesMergeTests
         }
     }
 
+    [Fact]
+    public void A_unioned_tree_s_digests_are_written_in_the_order_of_their_bytes_and_a_renamed_tree_s_keys_in_that_of_their_text()
+    {
+        // Digests that start 83, 96 and F2 read as … (U+2026), Œ (U+0152) and ò (U+00F2): by text in the order ò, Œ, …, by bytes
+        // in the order they are given.
+        using var first = Named(
+            "<< /IDS << /Names [<83AA> 6 0 R <96AA> 7 0 R <F2AA> 8 0 R] >> /AP << /Names [<83AA> 6 0 R <96AA> 7 0 R <F2AA> 8 0 R] >> >>",
+            "<< /Order 1 >>",
+            "<< /Order 2 >>",
+            "<< /Order 3 >>");
+
+        var (_, merged) = Write(Whole(first));
+
+        using (merged)
+        {
+            Keys(PdfName.Get("IDS")).Should().Equal("83AA", "96AA", "F2AA");
+            Keys(AP).Should().Equal("F2AA", "96AA", "83AA");
+        }
+
+        List<string> Keys(PdfName tree) =>
+            [.. NameTreeReader.Read(merged, merged.Catalog!.GetDictionary(PdfName.Names)!.GetRaw(tree), out _).Select(pair => Convert.ToHexString(pair.Key.Bytes.Span))];
+    }
+
     /// <summary>The pairs of the output's tree <paramref name="tree"/>, each its key and the <c>/Order</c> of what it names.</summary>
     private static List<string> Pairs(PdfDocument merged, PdfName tree)
     {
-        var pairs = NameTreeReader.Read(merged, merged.Catalog!.GetDictionary(PdfName.Names)!.GetRaw(tree));
+        var pairs = NameTreeReader.Read(merged, merged.Catalog!.GetDictionary(PdfName.Names)!.GetRaw(tree), out _);
         return pairs.Select(pair => $"{pair.Key.ToText()}={((PdfDictionary)pair.Value.Resolve()).GetInteger(PdfName.Get("Order"))}").ToList();
     }
 
@@ -317,7 +404,10 @@ public class NamesMergeTests
     private static PageAssemblyWriter.Part Whole(PdfDocument document) => new(document, [0, 1, 2]);
 
     /// <summary>A three-page document whose catalog's <c>/Names</c> is <paramref name="names"/>, objects 6 and on given in order.</summary>
-    private static PdfDocument Named(string names, params string[] objects)
+    private static PdfDocument Named(string names, params string[] objects) => new PdfReader().Open(NamedBytes(names, objects));
+
+    /// <summary>The bytes of the document <see cref="Named"/> opens.</summary>
+    private static byte[] NamedBytes(string names, params string[] objects)
     {
         var builder = new TestPdfBuilder();
         builder.WithObject(1, $"<< /Type /Catalog /Pages 2 0 R /Names {names} >>");
@@ -333,7 +423,7 @@ public class NamesMergeTests
             builder.WithObject(6 + i, objects[i]);
         }
 
-        return new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
+        return builder.BuildClassic(rootNumber: 1);
     }
 
     private static (PdfSaveResult Result, PdfDocument Merged) Write(params PageAssemblyWriter.Part[] parts)
