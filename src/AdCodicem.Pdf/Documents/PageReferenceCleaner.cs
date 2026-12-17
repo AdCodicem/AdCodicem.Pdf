@@ -11,13 +11,15 @@ namespace AdCodicem.Pdf.Documents;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Each structure is walked once, every object of it entered at most once: a node, an element, a field or a bead by its
-/// number, so that a loop or a structure listing an object twice ends, and an array that owners share, of annotations,
-/// kids or names, by the object its chain of references ends at, so that owners sharing one cost what the file holds
-/// rather than owners times items (#936, #1007, #1008). The logical structure is walked from its root, then from the
-/// elements its parent tree names that the root does not reach (#1009). Nothing is copied until a reference to drop is
-/// found: an object read from the file is read-only (ADR 59), and the one an owner is written in is recorded writable in
-/// the change set, with the reference left out.
+/// Each structure is walked once. A node, an element, a field or a bead is entered once, by its number, so that a loop or
+/// a structure listing an object twice ends. An array owners may share — annotations, a structure element's kids, a field's
+/// or a name tree node's kids, a node's names, a value of the parent tree or of the ID tree — is entered once, by the
+/// object its chain of references ends at, so that owners sharing one cost what the file holds rather than owners times
+/// items (#936, #1007, #1008). A destination array alone is read for each owner that names it, its first item only. The
+/// logical structure is walked from its root, then from the elements its parent tree and its ID tree name that the root
+/// does not reach, and up through each element's <c>/P</c> (#1009). Nothing is copied until a reference to drop is found:
+/// an object read from the file is read-only (ADR 59), and the one an owner is written in is recorded writable in the
+/// change set, with the reference left out.
 /// </para>
 /// <para>
 /// What is dropped is the reference, never the owner where the owner means more than it: an outline item keeps its title
@@ -66,9 +68,6 @@ internal sealed class PageReferenceCleaner
     private readonly Dictionary<string, int> _lostNames = new(StringComparer.Ordinal);
     private readonly HashSet<int> _lostAnnotations = new(SeededComparer.Instance);
 
-    /// <summary>The ends of the chains of references the walks meet, each found once.</summary>
-    private readonly ChainEnds _ends = new();
-
     /// <summary>Each annotation a page removed lists, with the index before the removal of the first such page.</summary>
     private readonly Dictionary<PdfObjectId, int> _annotationPages = [];
 
@@ -108,8 +107,8 @@ internal sealed class PageReferenceCleaner
         NamedDestinations(catalog, catalogPlace);
         Outline(catalog);
         OpenActionOf(catalog, root);
-        Links();
         RemovedAnnotations();
+        Links();
         Structure(catalog);
         FormFields(catalog, catalogPlace);
         ArticleThreads(catalog, catalogPlace);
@@ -166,6 +165,7 @@ internal sealed class PageReferenceCleaner
     private void NameTree(Place rootPlace)
     {
         var visited = new HashSet<int>(SeededComparer.Instance);
+        var ends = new ChainEnds();
         var arrays = new HashSet<PdfObjectId>();
         var pending = new Stack<Place>();
         pending.Push(rootPlace);
@@ -186,7 +186,7 @@ internal sealed class PageReferenceCleaner
 
             var kidsRaw = node.GetRaw(PdfName.Kids);
 
-            if ((kidsRaw is not PdfReference sharedKids || arrays.Add(_ends.Of(sharedKids))) && kidsRaw.AsArray() is { } kids)
+            if ((kidsRaw is not PdfReference sharedKids || arrays.Add(ends.Of(sharedKids))) && kidsRaw.AsArray() is { } kids)
             {
                 for (var at = 0; at < kids.Count; at++)
                 {
@@ -205,7 +205,7 @@ internal sealed class PageReferenceCleaner
 
             if (namesRaw is PdfReference sharedNames)
             {
-                var end = _ends.Of(sharedNames);
+                var end = ends.Of(sharedNames);
 
                 if (!arrays.Add(end))
                 {
@@ -234,14 +234,15 @@ internal sealed class PageReferenceCleaner
 
             if (lost is not null)
             {
-                EditArray(namesPlace, PdfName.Names, array =>
+                var both = new List<int>(lost.Count * 2);
+
+                foreach (var at in lost)
                 {
-                    for (var at = lost.Count - 1; at >= 0; at--)
-                    {
-                        array.RemoveAt(lost[at] + 1);
-                        array.RemoveAt(lost[at]);
-                    }
-                });
+                    both.Add(at);
+                    both.Add(at + 1);
+                }
+
+                EditArray(namesPlace, PdfName.Names, array => RemoveAll(array, both));
                 Edit(place, Relimit);
             }
         }
@@ -335,6 +336,7 @@ internal sealed class PageReferenceCleaner
     /// </summary>
     private void Links()
     {
+        var ends = new ChainEnds();
         var arrays = new HashSet<PdfObjectId>();
         var judged = new Dictionary<PdfObjectId, bool>();
 
@@ -352,7 +354,7 @@ internal sealed class PageReferenceCleaner
 
             if (annotsRaw is PdfReference arrayReference)
             {
-                var end = _ends.Of(arrayReference);
+                var end = ends.Of(arrayReference);
 
                 if (!arrays.Add(end))
                 {
@@ -375,7 +377,15 @@ internal sealed class PageReferenceCleaner
 
             for (var at = 0; at < annots.Count; at++)
             {
-                if (IsLostLink(annots[at], judged))
+                if (annots[at] is PdfReference listed)
+                {
+                    // An annotation a page that stays lists too, which no valid file writes, is still shown: it is no
+                    // annotation of a page removed, for the structure and the fields.
+                    _ = _annotationPages.Remove(listed.Id);
+                    _ = _widgets.Remove(listed.Id.Number);
+                }
+
+                if (IsLostLink(annots[at], ends, judged))
                 {
                     (lost ??= []).Add(at);
                     Report(PdfOperationCode.LinkRemoved, "A link pointed at a page removed.", Before(index), annots[at]);
@@ -398,14 +408,14 @@ internal sealed class PageReferenceCleaner
     /// Determines whether <paramref name="item"/> of an <c>/Annots</c> array is a link to a page removed, judging an
     /// annotation referred to once, by the object its chain of references ends at.
     /// </summary>
-    private bool IsLostLink(PdfObject item, Dictionary<PdfObjectId, bool> judged)
+    private bool IsLostLink(PdfObject item, ChainEnds ends, Dictionary<PdfObjectId, bool> judged)
     {
         if (item is not PdfReference reference)
         {
             return PointsAtRemoved(item);
         }
 
-        var end = _ends.Of(reference);
+        var end = ends.Of(reference);
 
         if (!judged.TryGetValue(end, out var lost))
         {
@@ -425,9 +435,9 @@ internal sealed class PageReferenceCleaner
 
     /// <summary>
     /// Takes out of the logical structure the content that lay on a page removed and the references to its annotations or to
-    /// a link removed: the tree from its root, then the elements its parent tree names that the tree does not reach (#1009),
-    /// as LiveCycle writes a widget's <c>Form</c> element, each from its topmost ancestor the tree does not reach either, so
-    /// that no element a rewrite keeps still names them.
+    /// a link removed: the tree from its root, then the elements its parent tree and its ID tree name that the root does not
+    /// reach (#1009) — as LiveCycle writes a widget's <c>Form</c> element, named by no element —, each element's parent
+    /// through <c>/P</c> walked as well, so that an element a rewrite keeps through those does not name them still.
     /// </summary>
     private void Structure(PdfDictionary catalog)
     {
@@ -441,75 +451,84 @@ internal sealed class PageReferenceCleaner
 
         if (rootReference.Resolve() is PdfDictionary root)
         {
-            walk.Detached(root.GetRaw(ParentTree));
+            walk.Detached(root);
         }
 
         walk.Report();
     }
 
     /// <summary>
-    /// A walk of the logical structure. It enters each indirect element once, by number, and a <c>/K</c> array that is an object
-    /// of its own once, under the element that names it first, by the object its chain of references ends at (#1007, #1008):
-    /// an element written directly in such an array is walked once, and an array many elements share, or one an element in it
-    /// names again, costs what the file holds. An element that names an array another named first, which no valid file
-    /// writes, has no kids here: the array is judged once, by the page of the element that named it first.
+    /// A walk of the logical structure, down through <c>/K</c> and up through <c>/P</c>. It enters each indirect element
+    /// once, by number, and a <c>/K</c> array that is an object of its own once, under the element that names it first, by
+    /// the object its chain of references ends at (#1007, #1008): an element written directly in such an array is walked
+    /// once, and an array many elements share, or one an element in it names again, costs what the file holds. An element
+    /// that names an array another named first, which no valid file writes, has no kids here: the array is judged once, by
+    /// the page of the element that named it first. A piece of content an object of its own holds, or an element walked,
+    /// is told by its number once, unread again however many elements list it.
     /// </summary>
     private sealed class StructureWalk(PageReferenceCleaner cleaner)
     {
+        /// <summary>What <see cref="Own"/> gives for content that lies on no page removed.</summary>
+        private const int NoPage = int.MinValue;
+
+        /// <summary>What <see cref="Own"/> gives for content on the page of the element that lists it.</summary>
+        private const int OnElementPage = int.MinValue + 1;
+
+        private static readonly PdfName IdTree = PdfName.Get("IDTree");
+
         private readonly Dictionary<int, int> _counts = new(SeededComparer.Instance);
         private readonly HashSet<int> _visited = new(SeededComparer.Instance);
+        private readonly ChainEnds _ends = new();
         private readonly HashSet<PdfObjectId> _arrays = [];
-        private readonly Stack<(PdfObjectId Holder, PdfDictionary? Direct)> _pending = new();
 
-        /// <summary>The values of the parent tree that are objects of their own, read once, by the object their chain ends at.</summary>
+        /// <summary>The ends of the chains a <c>/K</c> names that hold no array, so that a shared one is not read again.</summary>
+        private readonly HashSet<PdfObjectId> _single = [];
+
+        /// <summary>What each piece of content an object of its own holds was told, by the reference that names it.</summary>
+        private readonly Dictionary<PdfObjectId, int> _told = [];
+
+        /// <summary>The objects a <c>/P</c> or a tree named that are no element, nor a structure root, by number.</summary>
+        private readonly HashSet<int> _refused = new(SeededComparer.Instance);
+
+        /// <summary>
+        /// The elements to enter: one written directly in another, by its holder; an indirect one by its number, checked to be
+        /// an element or a structure root first when <c>Named</c> — one a <c>/P</c> or a tree names, rather than a <c>/K</c>.
+        /// </summary>
+        private readonly Stack<(PdfObjectId Holder, PdfDictionary? Direct, bool Named)> _pending = new();
+
+        /// <summary>The values of the trees that are objects of their own, read once, by the object their chain ends at.</summary>
         private readonly HashSet<PdfObjectId> _values = [];
-        private readonly HashSet<int> _listed = new(SeededComparer.Instance);
 
-        /// <summary>The elements the parent tree names that the tree does not reach, once each, in the tree's order.</summary>
-        private readonly List<PdfObjectId> _candidates = [];
-
-        /// <summary>Walks the element, or root, <paramref name="id"/> and every element below it not walked yet.</summary>
+        /// <summary>Walks the element, or root, <paramref name="id"/> and every element it leads to not walked yet.</summary>
         public void Enter(PdfObjectId id)
         {
-            _pending.Push((id, null));
+            _pending.Push((id, null, false));
             Drain();
         }
 
-        /// <summary>
-        /// Walks the elements the parent tree at <paramref name="parentTree"/> names that no walk entered, each from its
-        /// topmost ancestor through <c>/P</c> that none entered either, each element climbed through once.
-        /// </summary>
-        public void Detached(PdfObject? parentTree)
+        /// <summary>Walks the elements the parent tree and the ID tree of <paramref name="root"/> name that no walk entered.</summary>
+        public void Detached(PdfDictionary root)
         {
             var entries = new ParentTreeEntries(this);
-            NumberTree.Read(parentTree, ref entries);
-            var climbed = new HashSet<int>(SeededComparer.Instance);
+            NumberTree.Read(root.GetRaw(ParentTree), ref entries);
 
-            foreach (var candidate in _candidates)
+            foreach (var (_, value) in NameTreeReader.Read(cleaner._document, root.GetRaw(IdTree)))
             {
-                if (_visited.Contains(candidate.Number) || cleaner._document.GetObject(candidate) is not PdfDictionary element ||
-                    !StructureIndex.Structural(element))
-                {
-                    continue;
-                }
-
-                var top = Topmost(candidate, element, climbed);
-
-                // The ancestor may not list it: it is walked on its own then.
-                _pending.Push((candidate, null));
-                Enter(top);
+                Entry(value);
             }
+
+            Drain();
         }
 
-        /// <summary>Lists the elements one value of the parent tree names that no walk entered.</summary>
+        /// <summary>Lists the elements one value of a tree names, to be walked.</summary>
         public void Entry(PdfObject value)
         {
             var resolved = value;
 
             if (value is PdfReference reference)
             {
-                // An array of elements many keys share, or an element many annotations name, is read once.
-                if (!_values.Add(cleaner._ends.Of(reference)))
+                // An array of elements many keys share, or an element many keys name, is read once.
+                if (!_values.Add(_ends.Of(reference)))
                 {
                     return;
                 }
@@ -519,13 +538,13 @@ internal sealed class PageReferenceCleaner
 
             if (resolved is not PdfArray items)
             {
-                List(value);
+                Name(value);
                 return;
             }
 
             for (var at = 0; at < items.Count; at++)
             {
-                List(items[at]);
+                Name(items[at]);
             }
         }
 
@@ -541,45 +560,22 @@ internal sealed class PageReferenceCleaner
             }
         }
 
-        private void List(PdfObject item)
+        /// <summary>Pushes the element <paramref name="item"/> names, unless it was entered or refused already.</summary>
+        private void Name(PdfObject? item)
         {
-            if (item is PdfReference { Id: var id } && !_visited.Contains(id.Number) && _listed.Add(id.Number))
+            if (item is PdfReference { Id: var id } && !_visited.Contains(id.Number) && !_refused.Contains(id.Number))
             {
-                _candidates.Add(id);
+                _pending.Push((id, null, true));
             }
-        }
-
-        /// <summary>
-        /// Gives the topmost element above <paramref name="id"/>, through <c>/P</c>, that no walk entered, or a structure root
-        /// other than the document's that it reaches, which a rewrite keeps with what it leads to.
-        /// </summary>
-        private PdfObjectId Topmost(PdfObjectId id, PdfDictionary element, HashSet<int> climbed)
-        {
-            var top = id;
-            _ = climbed.Add(id.Number);
-
-            while (element.GetRaw(P) is PdfReference parent && !_visited.Contains(parent.Id.Number) && climbed.Add(parent.Id.Number) &&
-                   cleaner._document.GetObject(parent.Id) is PdfDictionary above)
-            {
-                if (!StructureIndex.Structural(above))
-                {
-                    return above.GetName(PdfName.Type) == PdfName.StructTreeRoot ? parent.Id : top;
-                }
-
-                top = parent.Id;
-                element = above;
-            }
-
-            return top;
         }
 
         private void Drain()
         {
             while (_pending.TryPop(out var item))
             {
-                var (holder, direct) = item;
+                var (holder, direct, named) = item;
 
-                if (direct is null && !_visited.Add(holder.Number))
+                if (direct is null && (_visited.Contains(holder.Number) || (named && _refused.Contains(holder.Number))))
                 {
                     continue;
                 }
@@ -589,6 +585,21 @@ internal sealed class PageReferenceCleaner
                     continue;
                 }
 
+                // An object a /P or a tree names that is no element, nor a root, which a rewrite keeps or not as its other
+                // owners decide, is left: walking it as an element would edit what is no structure.
+                if (named && !StructureIndex.Structural(element) && element.GetName(PdfName.Type) != PdfName.StructTreeRoot)
+                {
+                    _ = _refused.Add(holder.Number);
+                    continue;
+                }
+
+                if (direct is null)
+                {
+                    _ = _visited.Add(holder.Number);
+                }
+
+                // The parent, which a rewrite keeps through /P, though its /K may not list this element.
+                Name(element.GetRaw(P));
                 Clean(holder, direct, element);
             }
         }
@@ -600,15 +611,21 @@ internal sealed class PageReferenceCleaner
             var kids = kRaw;
             PdfObjectId? array = null;
 
-            if (kRaw is PdfReference kReference)
+            // An element walked or content told is known by its number: only an array of kids is read here.
+            if (kRaw is PdfReference kReference && !_visited.Contains(kReference.Id.Number) && !_told.ContainsKey(kReference.Id))
             {
-                var end = cleaner._ends.Of(kReference);
-                kids = _arrays.Contains(end) ? null : kReference.Resolve();
+                var end = _ends.Of(kReference);
+                kids = _arrays.Contains(end) ? null : _single.Contains(end) ? kRaw : kReference.Resolve();
 
                 if (kids is PdfArray)
                 {
                     _ = _arrays.Add(end);
                     array = end;
+                }
+                else if (kids is not null)
+                {
+                    _ = _single.Add(end);
+                    kids = kRaw;
                 }
             }
 
@@ -679,38 +696,79 @@ internal sealed class PageReferenceCleaner
         /// </summary>
         private int? Content(PdfObject item, int? elementPage, PdfObjectId holder)
         {
+            int told;
+
+            if (item is PdfReference reference)
+            {
+                if (_visited.Contains(reference.Id.Number))
+                {
+                    return null;
+                }
+
+                if (_told.TryGetValue(reference.Id, out told))
+                {
+                    return Place(told, elementPage);
+                }
+            }
+
             switch (item.Resolve())
             {
                 case PdfInteger:
                     // A marked-content identifier, on the element's page.
-                    return elementPage;
+                    told = OnElementPage;
+                    break;
                 case PdfDictionary dictionary when dictionary.GetName(PdfName.Type) == MarkedContentReference ||
                                                     dictionary.GetName(PdfName.Type) == ObjectReference:
-                    if (dictionary.GetName(PdfName.Type) == ObjectReference && dictionary.GetRaw(Obj) is PdfReference target)
-                    {
-                        if (cleaner._lostAnnotations.Contains(target.Id.Number))
-                        {
-                            // A link a page that stays held, removed for pointing at a page removed.
-                            return LinkRemoved;
-                        }
-
-                        if (cleaner._annotationPages.TryGetValue(target.Id, out var on))
-                        {
-                            // An annotation of a page removed, whatever page the reference names (#1009).
-                            return on;
-                        }
-                    }
-
-                    return dictionary.GetRaw(Pg) is PdfReference pg
-                        ? cleaner._removed.TryGetValue(pg.Id.Number, out var page) ? page : null
-                        : elementPage;
+                    told = Own(dictionary);
+                    break;
                 case PdfDictionary dictionary:
-                    _pending.Push(item is PdfReference reference ? (reference.Id, null) : (holder, dictionary));
+                    _pending.Push(item is PdfReference element ? (element.Id, null, false) : (holder, dictionary, false));
                     return null;
                 default:
-                    return null;
+                    told = NoPage;
+                    break;
             }
+
+            if (item is PdfReference content)
+            {
+                _told.Add(content.Id, told);
+            }
+
+            return Place(told, elementPage);
         }
+
+        /// <summary>
+        /// Gives where a marked-content or object reference places its content: the page removed it lies on, the links removed,
+        /// none removed, or the page of the element that lists it.
+        /// </summary>
+        private int Own(PdfDictionary reference)
+        {
+            if (reference.GetName(PdfName.Type) == ObjectReference && reference.GetRaw(Obj) is PdfReference target)
+            {
+                if (cleaner._lostAnnotations.Contains(target.Id.Number))
+                {
+                    // A link a page that stays held, removed for pointing at a page removed.
+                    return LinkRemoved;
+                }
+
+                if (cleaner._annotationPages.TryGetValue(target.Id, out var on))
+                {
+                    // An annotation of a page removed, whatever page the reference names (#1009).
+                    return on;
+                }
+            }
+
+            return reference.GetRaw(Pg) is PdfReference pg
+                ? cleaner._removed.TryGetValue(pg.Id.Number, out var page) ? page : NoPage
+                : OnElementPage;
+        }
+
+        private static int? Place(int told, int? elementPage) => told switch
+        {
+            OnElementPage => elementPage,
+            NoPage => null,
+            _ => told,
+        };
     }
 
     /// <summary>Hands the values of a parent tree to the walk.</summary>
@@ -731,12 +789,13 @@ internal sealed class PageReferenceCleaner
     /// </summary>
     private void RemovedAnnotations()
     {
+        var ends = new ChainEnds();
         var arrays = new HashSet<PdfObjectId>();
 
         foreach (var (number, index) in _removed)
         {
             if (_document.GetObject(number) is not PdfDictionary page || page.GetRaw(PdfName.Annots) is not { } annotsRaw ||
-                (annotsRaw is PdfReference array && !arrays.Add(_ends.Of(array))) || annotsRaw.AsArray() is not { } annots)
+                (annotsRaw is PdfReference array && !arrays.Add(ends.Of(array))) || annotsRaw.AsArray() is not { } annots)
             {
                 continue;
             }
@@ -775,7 +834,10 @@ internal sealed class PageReferenceCleaner
         // what went below a field is known when the field is judged.
         var order = new List<PdfObjectId>();
         var visited = new HashSet<int>(SeededComparer.Instance);
-        var arrays = new HashSet<PdfObjectId>();
+        var ends = new ChainEnds();
+
+        // Each /Kids array of its own, with the field that walked it: the first that names it.
+        var walkedBy = new Dictionary<PdfObjectId, PdfObjectId>();
         var pending = new Stack<(PdfObjectId Id, bool Finished)>();
         Push(fields, pending);
 
@@ -794,7 +856,7 @@ internal sealed class PageReferenceCleaner
 
             pending.Push((item.Id, true));
 
-            if (field.GetRaw(PdfName.Kids) is { } kidsRaw && (kidsRaw is not PdfReference shared || arrays.Add(_ends.Of(shared))) &&
+            if (field.GetRaw(PdfName.Kids) is { } kidsRaw && (kidsRaw is not PdfReference shared || walkedBy.TryAdd(ends.Of(shared), item.Id)) &&
                 kidsRaw.AsArray() is { } kids)
             {
                 Push(kids, pending);
@@ -828,7 +890,7 @@ internal sealed class PageReferenceCleaner
 
             if (kidsRaw is PdfReference shared)
             {
-                var end = _ends.Of(shared);
+                var end = ends.Of(shared);
 
                 if (judged.TryGetValue(end, out var emptied))
                 {
@@ -838,6 +900,13 @@ internal sealed class PageReferenceCleaner
                         Report(PdfOperationCode.FieldRemoved, "Every widget of a field lay on pages removed.", null, id);
                     }
 
+                    continue;
+                }
+
+                // A field below the one that walked the array, which names it again in a loop, finishes first: the array is
+                // judged by the field that walked it, once every kid in it is.
+                if (walkedBy[end] != id)
+                {
                     continue;
                 }
 
@@ -863,20 +932,21 @@ internal sealed class PageReferenceCleaner
             }
             else
             {
-                EditArray(place, PdfName.Kids, array => RemoveAll(array, lost));
+                EditArray(place, PdfName.Kids, array => RemoveGone(array, gone));
             }
         }
 
+        // What goes is found in the array as each edit takes it: an array also some field's kids may have been edited since.
         var formPlace = catalogPlace.Below(AcroForm, formRaw);
 
-        if (Lost(fields, gone) is { } roots)
+        if (Lost(fields, gone) is not null)
         {
-            EditArray(formPlace.Below(Fields, fieldsRaw), Fields, array => RemoveAll(array, roots));
+            EditArray(formPlace.Below(Fields, fieldsRaw), Fields, array => RemoveGone(array, gone));
         }
 
-        if (form.GetRaw(CalculationOrder) is { } orderRaw && orderRaw.AsArray() is { } calculation && Lost(calculation, gone) is { } calculated)
+        if (form.GetRaw(CalculationOrder) is { } orderRaw && orderRaw.AsArray() is { } calculation && Lost(calculation, gone) is not null)
         {
-            EditArray(formPlace.Below(CalculationOrder, orderRaw), CalculationOrder, array => RemoveAll(array, calculated));
+            EditArray(formPlace.Below(CalculationOrder, orderRaw), CalculationOrder, array => RemoveGone(array, gone));
         }
     }
 
@@ -927,8 +997,9 @@ internal sealed class PageReferenceCleaner
             return;
         }
 
-        List<int>? emptied = null;
         var visited = new HashSet<int>(SeededComparer.Instance);
+
+        // The articles that go, by number: each goes wherever /Threads lists it, and is reported once.
         var gone = new HashSet<int>(SeededComparer.Instance);
         var seen = new HashSet<int>(SeededComparer.Instance);
 
@@ -944,12 +1015,6 @@ internal sealed class PageReferenceCleaner
 
             if (!visited.Add(threadReference.Id.Number))
             {
-                // An article listed again goes again where it went, and is reported once.
-                if (gone.Contains(threadReference.Id.Number))
-                {
-                    (emptied ??= []).Add(at);
-                }
-
                 continue;
             }
 
@@ -972,7 +1037,6 @@ internal sealed class PageReferenceCleaner
                 }
                 else
                 {
-                    (emptied ??= []).Add(at);
                     gone.Add(threadReference.Id.Number);
                     Report(PdfOperationCode.ThreadShortened, "Every bead of an article lay on pages removed: the article goes.", null, threadReference.Id);
                 }
@@ -1016,7 +1080,6 @@ internal sealed class PageReferenceCleaner
 
             if (kept.Count == 0)
             {
-                (emptied ??= []).Add(at);
                 gone.Add(threadReference.Id.Number);
                 Report(PdfOperationCode.ThreadShortened, "Every bead of an article lay on pages removed: the article goes.", null, threadReference.Id);
                 continue;
@@ -1055,9 +1118,9 @@ internal sealed class PageReferenceCleaner
                 $"{lost.Count} bead(s) of an article lay on pages removed."), null, threadReference.Id);
         }
 
-        if (emptied is not null)
+        if (gone.Count > 0)
         {
-            EditArray(catalogPlace.Below(Threads, threadsRaw), Threads, array => RemoveAll(array, emptied));
+            EditArray(catalogPlace.Below(Threads, threadsRaw), Threads, array => RemoveGone(array, gone));
         }
     }
 
@@ -1164,14 +1227,51 @@ internal sealed class PageReferenceCleaner
         });
     }
 
+    /// <summary>
+    /// Removes the items at <paramref name="indexes"/>, in increasing order, in one pass: removing them one by one would move
+    /// the rest of the array each time, in time that follows its length times theirs.
+    /// </summary>
     private static void RemoveAll(PdfArray array, List<int> indexes)
     {
-        for (var at = indexes.Count - 1; at >= 0; at--)
+        var next = 0;
+        var kept = 0;
+
+        for (var at = 0; at < array.Count; at++)
         {
-            if (indexes[at] < array.Count)
+            if (next < indexes.Count && indexes[next] == at)
             {
-                array.RemoveAt(indexes[at]);
+                next++;
+                continue;
             }
+
+            array.Set(kept++, array[at]);
+        }
+
+        Truncate(array, kept);
+    }
+
+    /// <summary>Removes, in one pass, every reference to an object whose number <paramref name="gone"/> holds.</summary>
+    private static void RemoveGone(PdfArray array, HashSet<int> gone)
+    {
+        var kept = 0;
+
+        for (var at = 0; at < array.Count; at++)
+        {
+            if (array[at] is not PdfReference reference || !gone.Contains(reference.Id.Number))
+            {
+                array.Set(kept++, array[at]);
+            }
+        }
+
+        Truncate(array, kept);
+    }
+
+    /// <summary>Keeps the first <paramref name="count"/> items, removing the others from the end, which moves none.</summary>
+    private static void Truncate(PdfArray array, int count)
+    {
+        for (var at = array.Count - 1; at >= count; at--)
+        {
+            array.RemoveAt(at);
         }
     }
 

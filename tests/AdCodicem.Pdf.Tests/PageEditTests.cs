@@ -1104,9 +1104,9 @@ public class PageEditTests
     [Fact]
     public void Name_tree_nodes_that_share_one_kids_array_read_it_a_bounded_number_of_times()
     {
-        // The root of the name tree and a thousand nodes name one /Kids array, object 5, of the thousand nodes, all but the
-        // first of which name it again: pushed once per node, the array would be read again each time the cache of 64 objects
-        // let it go; it is walked once (#1008), and the name to the page removed, in the first node, goes.
+        // The root of the name tree names one /Kids array, object 5, of a thousand nodes, and each node but the first, a leaf,
+        // names it again: pushed once per node, the array would be read again each time the cache of 64 objects let it go; it
+        // is walked once (#1008), and the name to the page removed, in the leaf, goes.
         const int Nodes = 1000;
         var objects = new Dictionary<int, string>
         {
@@ -1141,7 +1141,8 @@ public class PageEditTests
     {
         // A hundred leaves name one /Names array, object 5, of two hundred names, each to a destination of its own, and one
         // name to the page removed: judged once per leaf, each destination would be read again once the cache of 64 objects
-        // let go of it; the array is judged once (#1008), where its chain of references ends, object 7 referring to it.
+        // let go of it; the array is judged once (#1008), by the leaf met first, which names it through object 7, and edited
+        // where that chain of references ends.
         const int Leaves = 100;
         const int Names = 200;
         var pairs = string.Join(' ', Enumerable.Range(0, Names).Select(at => $"(n{at:D3}) {1000 + at} 0 R"));
@@ -1158,7 +1159,7 @@ public class PageEditTests
 
         for (var at = 0; at < Leaves; at++)
         {
-            objects[10 + at] = at == 0 ? "<< /Names 7 0 R >>" : "<< /Names 5 0 R >>";
+            objects[10 + at] = at == Leaves - 1 ? "<< /Names 7 0 R >>" : "<< /Names 5 0 R >>";
         }
 
         for (var at = 0; at < Names; at++)
@@ -1182,9 +1183,9 @@ public class PageEditTests
     [Fact]
     public void Articles_whose_rings_meet_walk_each_bead_once()
     {
-        // A hundred articles begin in one ring of two hundred beads, every fourth on the page removed: walked once per article,
-        // the ring would be read again each time the cache of 64 objects let go of it; each bead is walked once (#1008), and an
-        // article that began at a bead that went begins at the first bead kept.
+        // A hundred articles begin at the odd beads of one ring of two hundred, every fourth bead on the page removed: walked
+        // once per article, the ring would be read again each time the cache of 64 objects let go of it; each bead is walked
+        // once (#1008), and the articles that began at a bead that went begin at the first bead kept.
         const int Threads = 100;
         const int Beads = 200;
         var objects = new Dictionary<int, string>
@@ -1197,7 +1198,7 @@ public class PageEditTests
 
         for (var at = 0; at < Threads; at++)
         {
-            objects[10 + at] = $"<< /Type /Thread /F {1000 + (at * 2)} 0 R >>";
+            objects[10 + at] = $"<< /Type /Thread /F {1000 + (at * 2) + 1} 0 R >>";
         }
 
         for (var at = 0; at < Beads; at++)
@@ -1220,6 +1221,8 @@ public class PageEditTests
                 var first = ((PdfDictionary)document.GetObject(10 + at)).GetRaw(PdfName.Get("F")).Should().BeOfType<PdfReference>().Subject.Id.Number;
                 (first % 4).Should().NotBe(1, $"article {at} begins at a bead that stays");
             }
+
+            document.Catalog!.GetArray(PdfName.Get("Threads"))!.Should().HaveCount(Threads, "every article keeps beads");
 
             ((PdfDictionary)document.GetObject(1000)).GetRaw(PdfName.N).Should().BeOfType<PdfReference>().Which.Id.Number.Should().Be(1002);
         }
@@ -1253,7 +1256,7 @@ public class PageEditTests
     public void Elements_only_the_parent_tree_names_lose_what_lay_on_a_page_removed()
     {
         // The tree reaches element 7 alone. The parent tree names element 8, which lists a widget of the page removed by an
-        // object reference that names no page — the widget's page says where it lies —, and element 9, whose parent 10 the
+        // object reference that names no page — the page removed lists the widget —, and element 9, whose parent 10 the
         // tree does not reach either, under a root the catalog no longer names, 11, which also leads to element 12, with
         // content on the page removed. Element 9's parent does not list it. The tree's root and a page are named too, and
         // array 13, which two keys share, is read once (#1009).
@@ -1282,6 +1285,296 @@ public class PageEditTests
         document.Catalog!.GetDictionary(PdfName.Get("AcroForm"))!.GetArray(PdfName.Get("Fields"))!.Should().BeEmpty();
         Report(document).Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.StructureContentRemoved)
             .Which.Message.Should().StartWith("4 ", "the object reference, two marked-content identifiers and one marked-content reference");
+    }
+
+    [Fact]
+    public void A_kids_array_a_field_below_names_again_in_a_loop_is_judged_by_the_field_that_walked_it()
+    {
+        // Field 20 walks array 25, whose field 21 leads to field 22, which names array 25 again and finishes before field 23,
+        // whose only widget lies on the page removed: judged by field 22, the array would keep field 23; field 20 judges it.
+        var (_, _, document) = Counted(new Dictionary<int, string>
+        {
+            [1] = "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [20 0 R] >> >>",
+            [2] = "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+            [3] = "<< /Type /Page /Parent 2 0 R /Annots [30 0 R 32 0 R] >>",
+            [4] = "<< /Type /Page /Parent 2 0 R /Annots [33 0 R] >>",
+            [20] = "<< /T (A) /Kids 25 0 R >>",
+            [21] = "<< /T (B) /Kids [22 0 R] >>",
+            [22] = "<< /T (C) /Kids 25 0 R >>",
+            [23] = "<< /T (E) /Kids [30 0 R] >>",
+            [24] = "<< /T (F) /Kids [32 0 R 33 0 R] >>",
+            [25] = "[21 0 R 23 0 R 24 0 R]",
+            [30] = "<< /Subtype /Widget /Parent 23 0 R /P 3 0 R >>",
+            [32] = "<< /Subtype /Widget /Parent 24 0 R /P 3 0 R >>",
+            [33] = "<< /Subtype /Widget /Parent 24 0 R /P 4 0 R >>",
+        });
+
+        using (document)
+        {
+            document.Pages.RemoveAt((PdfPageIndex)0);
+
+            document.GetObject(25).Should().BeOfType<PdfArray>().Which.Select(item => ((PdfReference)item).Id.Number).Should().Equal(21, 24);
+            ((PdfDictionary)document.GetObject(24)).GetArray(PdfName.Kids)!.Should().ContainSingle();
+        }
+    }
+
+    [Fact]
+    public void Fields_whose_array_is_also_the_form_s_list_lose_only_what_went()
+    {
+        // /Fields is array 5, which field 6 names as its kids too: its widget 7 on the page removed goes from it once, and
+        // widget 8, on the page that stays, is kept.
+        var (_, _, document) = Counted(new Dictionary<int, string>
+        {
+            [1] = "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields 5 0 R >> >>",
+            [2] = "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+            [3] = "<< /Type /Page /Parent 2 0 R /Annots [7 0 R] >>",
+            [4] = "<< /Type /Page /Parent 2 0 R /Annots [8 0 R] >>",
+            [5] = "[6 0 R 7 0 R 8 0 R]",
+            [6] = "<< /T (A) /Kids 5 0 R >>",
+            [7] = "<< /Subtype /Widget /Parent 6 0 R /P 3 0 R >>",
+            [8] = "<< /Subtype /Widget /Parent 6 0 R /P 4 0 R >>",
+        });
+
+        using (document)
+        {
+            document.Pages.RemoveAt((PdfPageIndex)0);
+
+            document.GetObject(5).Should().BeOfType<PdfArray>().Which.Select(item => ((PdfReference)item).Id.Number).Should().Equal(6, 8);
+        }
+    }
+
+    [Fact]
+    public void An_annotation_a_page_that_stays_lists_too_keeps_its_object_reference_and_its_field()
+    {
+        // Widget 7 is listed by page 3, removed, and by page 4, which stays, where it is still shown: element 6 keeps its
+        // object reference, which names page 4, and field 8 keeps the widget.
+        var (_, _, document) = Counted(new Dictionary<int, string>
+        {
+            [1] = "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 5 0 R /AcroForm << /Fields [8 0 R] >> >>",
+            [2] = "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+            [3] = "<< /Type /Page /Parent 2 0 R /Annots [7 0 R] >>",
+            [4] = "<< /Type /Page /Parent 2 0 R /Annots [7 0 R] >>",
+            [5] = "<< /Type /StructTreeRoot /K [6 0 R] >>",
+            [6] = "<< /Type /StructElem /S /Form /P 5 0 R /Pg 4 0 R /K << /Type /OBJR /Pg 4 0 R /Obj 7 0 R >> >>",
+            [7] = "<< /Subtype /Widget /Parent 8 0 R /P 4 0 R >>",
+            [8] = "<< /T (F) /FT /Tx /Kids [7 0 R] >>",
+        });
+
+        using (document)
+        {
+            document.Pages.RemoveAt((PdfPageIndex)0);
+
+            ((PdfDictionary)document.GetObject(6)).ContainsKey(PdfName.Get("K")).Should().BeTrue();
+            document.Catalog!.GetDictionary(PdfName.Get("AcroForm"))!.GetArray(PdfName.Get("Fields"))!.Should().ContainSingle();
+            Report(document).Entries.Should().NotContain(entry => entry.Code == PdfOperationCode.StructureContentRemoved || entry.Code == PdfOperationCode.WidgetRemoved);
+        }
+    }
+
+    [Fact]
+    public void An_element_between_one_the_parent_tree_names_and_the_tree_loses_the_widget_of_a_page_removed()
+    {
+        // The parent tree names element 9; its parent 10 lists it and a widget of the page removed, whose field holds a value;
+        // 10's parent 11 does not list 10, and 11's parent, the root's element 6, does not list 11. A rewrite keeps 10 through
+        // 9's /P: its object reference goes, and the widget and its value with the field.
+        var (_, _, document) = Counted(new Dictionary<int, string>
+        {
+            [1] = "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 5 0 R /AcroForm << /Fields [20 0 R] >> >>",
+            [2] = "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+            [3] = "<< /Type /Page /Parent 2 0 R /Annots [30 0 R] /StructParents 0 >>",
+            [4] = "<< /Type /Page /Parent 2 0 R >>",
+            [5] = "<< /Type /StructTreeRoot /K [6 0 R] /ParentTree << /Nums [0 [9 0 R]] >> >>",
+            [6] = "<< /Type /StructElem /S /Document /P 5 0 R /K [] >>",
+            [9] = "<< /S /Span /P 10 0 R /Pg 3 0 R /K 0 >>",
+            [10] = "<< /S /Form /P 11 0 R /K [9 0 R << /Type /OBJR /Obj 30 0 R >>] >>",
+            [11] = "<< /S /Sect /P 6 0 R /K [] >>",
+            [20] = "<< /T (Name) /FT /Tx /V (secret) /Kids [30 0 R] >>",
+            [30] = "<< /Subtype /Widget /Parent 20 0 R /P 3 0 R >>",
+        });
+
+        using (document)
+        {
+            document.Pages.RemoveAt((PdfPageIndex)0);
+
+            ((PdfDictionary)document.GetObject(10)).GetArray(PdfName.Get("K"))!.Should().ContainSingle();
+            using var output = new MemoryStream();
+            _ = document.Save(output, new PdfSaveOptions { Mode = PdfSaveMode.FullRewrite, ObjectStreams = PdfObjectStreamMode.Never }, cancellationToken: TestContext.Current.CancellationToken);
+            System.Text.Encoding.Latin1.GetString(output.ToArray()).Should().NotContain("secret").And.NotContain("/Widget");
+        }
+    }
+
+    [Fact]
+    public void An_element_only_the_id_tree_names_loses_what_lay_on_a_page_removed()
+    {
+        // Element 8, named by the ID tree alone, lies on the page removed.
+        var (_, _, document) = Counted(new Dictionary<int, string>
+        {
+            [1] = "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 5 0 R >>",
+            [2] = "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+            [3] = "<< /Type /Page /Parent 2 0 R >>",
+            [4] = "<< /Type /Page /Parent 2 0 R >>",
+            [5] = "<< /Type /StructTreeRoot /K [] /IDTree << /Names [(a) 8 0 R] >> >>",
+            [8] = "<< /Type /StructElem /S /Figure /Pg 3 0 R /K 0 >>",
+        });
+
+        using (document)
+        {
+            document.Pages.RemoveAt((PdfPageIndex)0);
+
+            var figure = (PdfDictionary)document.GetObject(8);
+            figure.ContainsKey(PdfName.Get("Pg")).Should().BeFalse();
+            figure.ContainsKey(PdfName.Get("K")).Should().BeFalse();
+        }
+    }
+
+    [Fact(Timeout = 60_000)]
+    public async Task Elements_whose_parents_name_each_other_are_walked_once_and_what_is_no_element_is_left()
+    {
+        // The parent tree names element 6, whose parent 7 names 6 as its parent in turn; 6 also names 8, which is no element
+        // though it holds a /K and a /Pg: 8 is left as it is.
+        var (_, _, document) = Counted(new Dictionary<int, string>
+        {
+            [1] = "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 5 0 R >>",
+            [2] = "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+            [3] = "<< /Type /Page /Parent 2 0 R >>",
+            [4] = "<< /Type /Page /Parent 2 0 R >>",
+            [5] = "<< /Type /StructTreeRoot /K [] /ParentTree << /Nums [0 [6 0 R 9 0 R]] >> >>",
+            [6] = "<< /Type /StructElem /S /P /P 7 0 R /Pg 3 0 R /K 0 >>",
+            [7] = "<< /Type /StructElem /S /Sect /P 6 0 R /K [] >>",
+            [8] = "<< /Pg 3 0 R /K 0 >>",
+            [9] = "<< /Type /StructElem /S /P /P 8 0 R /K [] >>",
+        });
+
+        using (document)
+        {
+            await Task.Run(() => document.Pages.RemoveAt((PdfPageIndex)0), TestContext.Current.CancellationToken);
+
+            ((PdfDictionary)document.GetObject(6)).ContainsKey(PdfName.Get("Pg")).Should().BeFalse();
+            ((PdfDictionary)document.GetObject(8)).ContainsKey(PdfName.Get("Pg")).Should().BeTrue();
+            ((PdfDictionary)document.GetObject(8)).ContainsKey(PdfName.Get("K")).Should().BeTrue();
+        }
+    }
+
+    [Fact]
+    public void Values_of_the_parent_tree_that_keys_share_are_each_read_a_bounded_number_of_times()
+    {
+        // Two thousand keys take turns through a hundred arrays of three elements: read once per key, each array would be read
+        // again once the cache of 64 objects let it go; each is read once (#1009).
+        const int Keys = 2000;
+        const int Arrays = 100;
+        var nums = string.Join(' ', Enumerable.Range(0, Keys).Select(key => $"{key} {1000 + (key % Arrays)} 0 R"));
+        var objects = new Dictionary<int, string>
+        {
+            [1] = "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 5 0 R >>",
+            [2] = "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+            [3] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>",
+            [4] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>",
+            [5] = "<< /Type /StructTreeRoot /K [] /ParentTree 6 0 R >>",
+            [6] = $"<< /Nums [{nums}] >>",
+        };
+
+        for (var at = 0; at < Arrays; at++)
+        {
+            objects[1000 + at] = $"[{References(2000 + (3 * at), 3)}]";
+        }
+
+        for (var at = 0; at < 3 * Arrays; at++)
+        {
+            objects[2000 + at] = "<< /Type /StructElem /S /P /K [] >>";
+        }
+
+        var (source, rows, document) = Counted(objects);
+
+        using (document)
+        {
+            document.Pages.RemoveAt((PdfPageIndex)0);
+
+            Enumerable.Range(1000, Arrays).Select(number => source.Reads.GetValueOrDefault(rows[number] - 1)).Max()
+                .Should().BeInRange(1, 2, "each array is read once");
+        }
+    }
+
+    [Fact]
+    public void Content_many_elements_list_is_read_a_bounded_number_of_times()
+    {
+        // A thousand elements on the page that stays each give marked-content reference 9, on the page removed and long, as
+        // their kid: told once, it is not read again once the cache of 64 objects let it go, and each element loses it.
+        const int Elements = 1000;
+        var objects = new Dictionary<int, string>
+        {
+            [1] = "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 5 0 R >>",
+            [2] = "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+            [3] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>",
+            [4] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>",
+            [5] = $"<< /Type /StructTreeRoot /K [{References(100, Elements)}] >>",
+            [9] = $"<< /Type /MCR /Pg 3 0 R /MCID 0 /Junk [{string.Join(' ', Enumerable.Repeat('0', 4000))}] >>",
+        };
+
+        for (var at = 0; at < Elements; at++)
+        {
+            objects[100 + at] = at % 2 == 0
+                ? "<< /Type /StructElem /S /P /P 5 0 R /Pg 4 0 R /K 9 0 R >>"
+                : "<< /Type /StructElem /S /P /P 5 0 R /Pg 4 0 R /K [9 0 R 0] >>";
+        }
+
+        var (source, rows, document) = Counted(objects);
+
+        using (document)
+        {
+            document.Pages.RemoveAt((PdfPageIndex)0);
+
+            source.Reads.GetValueOrDefault(rows[9] - 1).Should().BeInRange(1, 2, "the reference is told once");
+            ((PdfDictionary)document.GetObject(100)).ContainsKey(PdfName.Get("K")).Should().BeFalse();
+            ((PdfDictionary)document.GetObject(101)).GetArray(PdfName.Get("K"))!.Should().ContainSingle();
+            Report(document).Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.StructureContentRemoved)
+                .Which.Message.Should().StartWith($"{Elements} ");
+        }
+    }
+
+    /// <summary>
+    /// Many entries taken out of one long array, timed alone: taken out one by one, each would move the rest of the array, in
+    /// time that follows its length times theirs.
+    /// </summary>
+    [Collection(TimingCollection.Name)]
+    public sealed class LongArrays
+    {
+        [Fact]
+        public void Links_that_take_turns_with_annotations_that_stay_cost_what_links_at_the_end_do()
+        {
+            // A page that stays lists 200,000 annotations, half of them links to the page removed: taking turns with the others,
+            // or all at the end of the array, where taking them out one by one from the end moves nothing.
+            var turns = Measure(alternate: true);
+            var tail = Measure(alternate: false);
+
+            turns.Should().BeLessThan((3 * tail) + TimeSpan.FromMilliseconds(250));
+        }
+
+        private static TimeSpan Measure(bool alternate)
+        {
+            const int Entries = 200_000;
+            var annots = new System.Text.StringBuilder();
+
+            for (var at = 0; at < Entries; at++)
+            {
+                var link = alternate ? at % 2 == 0 : at >= Entries / 2;
+                annots.Append(link ? "5 0 R " : "6 0 R ");
+            }
+
+            using var document = Open(
+                Catalog,
+                "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+                "<< /Type /Page /Parent 2 0 R >>",
+                $"<< /Type /Page /Parent 2 0 R /Annots [{annots}] >>",
+                "<< /Subtype /Link /Dest [3 0 R /Fit] >>",
+                "<< /Subtype /Square >>");
+            _ = document.Pages.Count;
+
+            var started = ThreadCpuTime.Used;
+            document.Pages.RemoveAt((PdfPageIndex)0);
+            var used = ThreadCpuTime.Used - started;
+
+            ((PdfDictionary)document.GetObject(4)).GetArray(PdfName.Annots)!.Count.Should().Be(Entries / 2);
+            return used;
+        }
     }
 
     private static string References(int first, int count) =>
