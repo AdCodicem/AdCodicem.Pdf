@@ -102,6 +102,47 @@ public class OptionsConfigurationTests
     }
 
     [Fact]
+    public void The_reader_s_options_and_the_policies_of_an_assembly_are_set_by_the_keys_that_name_them()
+    {
+        using var provider = new ServiceCollection()
+            .AddAdCodicemPdf(Configuration(new()
+            {
+                ["Assembler:ReaderOptions:ThrowOnLimit"] = "true",
+                ["Assembler:ReaderOptions:Limits:MaxObjectLength"] = "4096",
+                ["Assembler:SignedParts"] = "attachoriginal",
+                ["Assembler:CertifiedParts"] = "Insist",
+                ["Assembler:FieldCollisions"] = "Join",
+                ["Assembler:Structure"] = "DROP",
+            }))
+            .BuildServiceProvider();
+
+        provider.GetRequiredService<IPdfAssembler>().Options.Should().Be(new PdfAssemblyOptions
+        {
+            ReaderOptions = new PdfReaderOptions { ThrowOnLimit = true, Limits = new PdfReaderLimits { MaxObjectLength = 4096 } },
+            SignedParts = PdfSignedPartPolicy.AttachOriginal,
+            CertifiedParts = PdfCertifiedPartPolicy.Insist,
+            FieldCollisions = PdfFieldCollisionPolicy.Join,
+            Structure = PdfStructurePolicy.Drop,
+        });
+
+        // Read from the record itself, so that an option added later is either bound or listed here as code's to set.
+        InitProperties(typeof(PdfAssemblyOptions)).Select(property => property.Name).Should().BeEquivalentTo(
+            nameof(PdfAssemblyOptions.ReaderOptions),
+            nameof(PdfAssemblyOptions.SignedParts),
+            nameof(PdfAssemblyOptions.CertifiedParts),
+            nameof(PdfAssemblyOptions.FieldCollisions),
+            nameof(PdfAssemblyOptions.Structure),
+            nameof(PdfAssemblyOptions.SaveOptions),
+            nameof(PdfAssemblyOptions.PageLabels),
+            nameof(PdfAssemblyOptions.ViewerPreferences),
+            nameof(PdfAssemblyOptions.PageMode),
+            nameof(PdfAssemblyOptions.PageLayout));
+        Refusal(services => services.AddPdfAssembler(Configuration(new() { ["PageMode"] = "UseNone" })))
+            .Should().Contain("'PageMode' is not an option of PdfAssemblyOptions")
+            .And.Contain("ReaderOptions, SignedParts, CertifiedParts, FieldCollisions, Structure");
+    }
+
+    [Fact]
     public void The_settings_the_reference_shows_set_what_it_says()
     {
         const string json = """
@@ -140,6 +181,7 @@ public class OptionsConfigurationTests
         provider.GetRequiredService<IPdfValidator>().Options.Should().Be(
             new PdfValidatorOptions { Profile = ValidationProfile.Structural, IncludeContentRules = false });
         provider.GetRequiredService<IPdfRepairer>().Options.Should().Be(new PdfRepairOptions { Mode = PdfRepairMode.Rebuild });
+        provider.GetRequiredService<IPdfAssembler>().Options.Should().Be(new PdfAssemblyOptions { FieldCollisions = PdfFieldCollisionPolicy.Nest });
     }
 
     [Fact]
@@ -197,6 +239,8 @@ public class OptionsConfigurationTests
     [InlineData("Repairer:Mode", "7", "'Repairer:Mode' is '7', which is not one of Conservative, Rebuild.")]
     [InlineData("Repairer:Mode", "1", "'Repairer:Mode' is '1', which is not one of Conservative, Rebuild.")]
     [InlineData("Repairer:Mode", "Conservative, Rebuild", "'Repairer:Mode' is 'Conservative, Rebuild', which is not one of Conservative, Rebuild.")]
+    [InlineData("Assembler:Structure", "Flatten", "'Assembler:Structure' is 'Flatten', which is not one of Nest, Keep, Drop.")]
+    [InlineData("Assembler:ReaderOptions:ThrowOnLimit", "always", "'Assembler:ReaderOptions:ThrowOnLimit' is 'always', which is not true or false.")]
     public void A_value_that_is_not_of_its_option_s_kind_is_refused_with_its_path(string key, string value, string message)
     {
         Refusal(services => services.AddAdCodicemPdf(Configuration(new() { [key] = value }))).Should().Be(message);
@@ -230,6 +274,8 @@ public class OptionsConfigurationTests
             .Should().Be("'Validator' is a section of options, not a value.");
         Refusal(services => services.AddAdCodicemPdf(Configuration(new() { ["Repairer"] = "strict" })))
             .Should().Be("'Repairer' is a section of options, not a value.");
+        Refusal(services => services.AddAdCodicemPdf(Configuration(new() { ["Assembler"] = "strict" })))
+            .Should().Be("'Assembler' is a section of options, not a value.");
     }
 
     [Fact]
@@ -258,6 +304,7 @@ public class OptionsConfigurationTests
             provider.GetService<IPdfReader>();
             provider.GetService<IPdfValidator>();
             provider.GetService<IPdfRepairer>();
+            provider.GetService<IPdfAssembler>();
         }).Message;
     }
 }
