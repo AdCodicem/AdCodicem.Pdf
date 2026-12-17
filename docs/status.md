@@ -137,8 +137,14 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     Then, on Clément's two answers, in a follow-up pull request: a file's content is a `Func<Stream>` or a `Stream` the
     caller holds, read from where it stood when given and left open, sought back for each read, a second read refused
     where it does not seek; and a file is pinned on a page as a `FileAttachment` annotation, without appearance until
-    M11, refused on a document that claims PDF/A or PDF/UA, or that is PDF 2.0 and the area more than a point. Debts:
-    [#956], [#957], [#958], [#959].
+    M11, refused on a document that claims PDF/A or PDF/UA, or that is PDF 2.0 and the area more than a point. Debts
+    [#956] and [#959] wait for M11. [#932], [#957] and [#958] are paid (2026-12-17): a Remove or a Replace takes out of
+    the session's change set the objects the collection added for the file it takes out, which nothing else holds, and
+    out of an annotation the collection changed last, so an incremental update writes none of the file's bytes; an edit whose file the document's PDF/A claim does not admit, or a removal that breaks it, throws
+    `PdfConformanceException` before anything changes (Clément's choice; `PdfAttachmentSpec.IsPdfA`, the tool's `--pdfa`
+    and exit 4); an incremental update past `PdfSaveOptions.IncrementalMemoryLimit` (4 MB) spills the revision to a
+    temporary file, beside the target of `Save(path)` or in `TemporaryDirectory` (Clément's choice). Left: [#1004],
+    [#1005], [#1019], [#1020].
   - **Slice 9** ([#888]) is done in its pull request: `StructureMerge` carries `/StructTreeRoot`, `/MarkInfo` and `/Lang`.
     Several parts give one `Document` element over a `Part` for each tagged part (`PdfStructurePolicy.Nest`, with its
     language where it differs from the first part's), or over their top-level elements (`Keep`); one part keeps its
@@ -2461,3 +2467,8 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#981]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/981
 [#993]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/993
 [#1000]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1000
+[#932]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/932
+[#1004]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1004
+[#1005]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1005
+[#1019]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1019
+[#1020]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1020

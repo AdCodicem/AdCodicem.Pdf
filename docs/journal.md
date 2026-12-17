@@ -7,6 +7,43 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-17 — M06's attachment debts ([#932], [#957], [#958])
+
+- **Found** (slice 8's follow-up review). An incremental update held a file attached whole in memory until committed
+  ([#932]: 48 MB attached, 127 MB peak); a file attached to a PDF/A document broke its claim unreported ([#957]); an
+  update wrote a file attached, then removed or replaced, in the same session ([#958]).
+- **[#958].** After each Remove or Replace, `OrphanedAdditions` takes out of the change set the objects the collection
+  added (never the caller's) that what the edit let go reaches and nothing else the change set or the listing holds. An
+  annotation the collection changed last, the file's or the caller's, taken off its page, keeps its change, the caller's
+  edits in it included; only the files withdrawn leave it: its arrays of associated files lose them, and a file a
+  Replace gave gives its place back to the one it replaced, with the text it wrote. The tree the collection writes is
+  its own: each edit of it withdraws the nodes it wrote before.
+- **[#957], Clément's choice: refuse.** An edit whose file the claim does not admit throws `PdfConformanceException`
+  (new, in the abstractions) before anything changes: PDF/A-1 none, PDF/A-2 a PDF/A file (`PdfAttachmentSpec.IsPdfA`,
+  the tool's `--pdfa`), PDF/A-3 and 4 a media type and a relationship, PDF/A-3 an association, PDF/A-4 but e and f a
+  PDF/A file. A removal is refused where it breaks the claim (the last file of a 4f document; a PDF/A-3 file left
+  listed and associated nowhere); the pin refusal throws it too; the tool exits 4. The claim is read once per metadata
+  stream, parsed only for PDF/A-4, its guards the caller's.
+- **[#932], Clément's choice: spill to disk by default.** `PdfSaveOptions.IncrementalMemoryLimit` (4 MB) and
+  `TemporaryDirectory`: past the limit, the revision's bytes go to a temporary file beside the target of `Save(path)`,
+  or in the directory named; `Save(Stream)` without one still holds it in memory, so the library makes no file it was
+  not given. The file is its owner's alone, unlinked at once outside Windows, deleted on close on Windows; the
+  signature guard reads the revision through it (`HeldRevision`). 48 MB attached: under 12 MB allocated.
+- **Review** (ADR 54, five rounds). 1: a blocker (an edited annotation removed kept the session's file), minors.
+  2: two blockers (a quadratic walk of what stays; the PDF/A-3 rule judged one holder), minors. 3: a blocker (an emptied
+  shared `/AF` forgotten while a page still named it), minors. 4: two blockers and a major, all from putting a released
+  object back as an earlier value — dropped for taking out only the session's files. 5: no blocker nor major; its two
+  minors (the caller's text, a written annotation's array) fixed. Left as a nit: a file put back that the caller had
+  removed by number.
+- **Mutation** (ADR 53): 110 mutants over the spool, the claims and the withdrawal. 26 tests written for survivors,
+  one of which found a gap, closed: an annotation the caller added and the session changed last was not released, so an
+  update wrote the file it was given. Three conditions shown redundant were removed. Seven mutants are equivalent; a
+  second agent checked them and refuted five more, since killed. Three only a 2 GB revision or an append-only directory
+  tells apart ([#1019]).
+- **Debts filed.** [#1004] (an XMP packet parsed holds nine times its size, M14), [#1005] (many adds cost quadratic
+  work, M07), [#1019] (those three mutants, M23), [#1020] (a file specification written in its array reports its
+  related files again after an edit, M07).
+
 ## 2026-12-16 — M06's page debts ([#935], [#936], [#937], [#984])
 
 - **Labels numbered before the edit** ([#935]). `RemoveAt`, `Move` and `InsertBlank` plan the label tree they write
@@ -5811,3 +5848,8 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#965]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/965
 [#969]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/969
 [#1000]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1000
+[#932]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/932
+[#1004]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1004
+[#1005]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1005
+[#1019]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1019
+[#1020]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1020
