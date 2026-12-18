@@ -378,6 +378,42 @@ public class BasePartTests
         }
     }
 
+    [Fact]
+    public void A_part_before_the_base_whose_packet_does_not_parse_breaks_its_PDF_UA_claim()
+    {
+        using var first = new PdfReader().Open(new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /Metadata 4 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 100 100] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R >>")
+            .Stream(4, "/Type /Metadata /Subtype /XML", "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><unclosed")
+            .BuildClassic(rootNumber: 1));
+        using var second = Claiming("xmlns:pdfuaid=\"http://www.aiim.org/pdfua/ns/id/\" pdfuaid:part=\"1\"");
+
+        var (report, merged) = Assemble(Kept with { BasePart = 1 }, first, second);
+
+        using (merged)
+        {
+            report.Entries.Where(entry => entry.Code == PdfOperationCode.ConformanceClaimRemoved).Select(entry => (entry.Message, entry.Part))
+                .Should().Equal(("The PDF/UA-1 claim was removed: the metadata of part 0 does not parse.", (int?)0));
+        }
+    }
+
+    [Fact]
+    public void Intents_that_name_no_subtype_are_held_as_one_subtype_until_the_base_s_are_kept()
+    {
+        using var first = Intents("<< /Type /OutputIntent /OutputConditionIdentifier (A) >>");
+        using var second = Intents("<< /Type /OutputIntent /OutputConditionIdentifier (B) >>");
+
+        var (report, merged) = Assemble(Kept with { BasePart = 1 }, first, second);
+
+        using (merged)
+        {
+            merged.Catalog!.GetArray(PdfName.OutputIntents)!.Resolved(0).Should().BeOfType<PdfDictionary>()
+                .Which.GetText(OutputConditionIdentifier).Should().Be("B", "the base's is kept");
+            report.Entries.Where(entry => entry.Code == PdfOperationCode.OutputIntentConflict).Select(entry => entry.Part).Should().Equal(0);
+        }
+    }
+
     [Theory]
     [InlineData(0, "[1 2]", "1 2", "the base is written first, whole: its range is carried as it is")]
     [InlineData(0, "[1 2 2 3]", "1 2 2 3", "each page it names is where the document written has it: it is carried as it is")]

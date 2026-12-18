@@ -59,11 +59,11 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
     /// <summary>Why the base's PDF/UA claim does not hold, and the part that broke it; null while it holds.</summary>
     private (string Reason, int? Part)? _pdfUA;
 
-    /// <summary>
-    /// What the parts analyzed before the base claim, in plan order, compared to the base's claims once those are read; null
-    /// once the base is analyzed.
-    /// </summary>
-    private List<(ConformanceClaims? Claims, bool Tagged, int? Part, string Name)>? _before = [];
+    /// <summary>What the parts analyzed before the base claim, in plan order, compared to the base's claims once those are read.</summary>
+    private readonly List<(ConformanceClaims? Claims, bool Tagged, int? Part, string Name)> _before = [];
+
+    /// <summary>Whether the base was analyzed: a part analyzed after it is compared at once.</summary>
+    private bool _baseAnalyzed;
 
     /// <inheritdoc/>
     public override bool Owns(PdfName key) => key == PdfName.Metadata;
@@ -75,10 +75,10 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
 
         if (!part.IsBase)
         {
-            if (_before is { } waiting)
+            if (!_baseAnalyzed)
             {
                 // A part before the base: what it claims is kept, as values, until the base's claims are read.
-                waiting.Add((ConformanceClaims.Read(catalog), Tagged(catalog), part.Reported, Name(part)));
+                _before.Add((ConformanceClaims.Read(catalog), Tagged(catalog), part.Reported, Name(part)));
             }
             else if (_packet is not null)
             {
@@ -89,8 +89,7 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
             return;
         }
 
-        var before = _before;
-        _before = null;
+        _baseAnalyzed = true;
 
         if (catalog.Get(PdfName.Metadata) is not PdfStream stream)
         {
@@ -121,10 +120,12 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
         }
 
         // The parts before the base in plan order, then the base, so that the first part that breaks a claim is the one named.
-        foreach (var (claims, wasTagged, reported, name) in before ?? [])
+        foreach (var (claims, wasTagged, reported, name) in _before)
         {
             Check(claims, wasTagged, reported, name);
         }
+
+        _before.Clear();
 
         Check(_claims, Tagged(catalog), part.Reported, Name(part));
     }
