@@ -44,7 +44,7 @@ internal static class NameTreeWriter
     /// <param name="objectStreams">Whether the nodes go into object streams.</param>
     /// <param name="byBytes">Whether the keys are sorted by their bytes alone (<see cref="Sort"/>).</param>
     public static PdfObjectId Write(
-        PdfWriter writer,
+        IObjectOutput writer,
         IReadOnlyList<(PdfString Key, PdfObject Value)> sorted,
         IPdfReferenceMap map,
         bool objectStreams,
@@ -70,7 +70,7 @@ internal static class NameTreeWriter
     /// <param name="byBytes">Whether the keys are sorted by their bytes alone (<see cref="Sort"/>).</param>
     /// <returns>A step after each node written, where the writer may be flushed.</returns>
     public static IEnumerable<bool> Writing(
-        PdfWriter writer,
+        IObjectOutput writer,
         IReadOnlyList<(PdfString Key, PdfObject Value)> sorted,
         IPdfReferenceMap map,
         bool objectStreams,
@@ -126,7 +126,7 @@ internal static class NameTreeWriter
         }
     }
 
-    private static PdfReference Place(PdfWriter writer, PdfDictionary node, IPdfReferenceMap map, bool objectStreams)
+    private static PdfReference Place(IObjectOutput writer, PdfDictionary node, IPdfReferenceMap map, bool objectStreams)
     {
         var id = writer.Reserve();
         writer.WriteObject(id, node, map, objectStreams);

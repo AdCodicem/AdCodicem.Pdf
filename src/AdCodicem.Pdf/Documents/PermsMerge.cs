@@ -24,6 +24,13 @@ internal sealed class PermsMerge : CatalogMerge
     /// <inheritdoc/>
     public override void Collect(in CatalogPart part, CatalogOutput output)
     {
+        if (part.Source.InPlace)
+        {
+            // The document pages are inserted into keeps its permissions: the save's write guard says what they allow.
+            output.Keep(part.Source.Catalog, Perms);
+            return;
+        }
+
         if (part.Source.Catalog.GetDictionary(Perms) is not { } permissions)
         {
             return;

@@ -24,6 +24,9 @@ internal sealed class PdfChangeSet
     /// <summary>What the edits reported beyond what was asked of them, in the order they were made.</summary>
     private List<PdfOperationEntry> _reported = [];
 
+    /// <summary>The documents whose stream data the edits hold, each once.</summary>
+    private List<PdfDocument> _sources = [];
+
     /// <summary>Gets the number of object numbers changed, added or removed, but for the pages <see cref="Reattachment"/> holds.</summary>
     public int Count => _changes.Count;
 
@@ -100,7 +103,7 @@ internal sealed class PdfChangeSet
     /// <summary>Gives a change set that holds what this one holds, which neither shares an edit made after with the other.</summary>
     internal PdfChangeSet Clone()
     {
-        var copy = new PdfChangeSet { HighestNumber = HighestNumber, PagesMoved = PagesMoved, InfoChanged = InfoChanged, Info = Info, Reattachment = Reattachment, Restated = Restated, ContentsLeftOut = ContentsLeftOut, _reported = [.. _reported] };
+        var copy = new PdfChangeSet { HighestNumber = HighestNumber, PagesMoved = PagesMoved, InfoChanged = InfoChanged, Info = Info, Reattachment = Reattachment, Restated = Restated, ContentsLeftOut = ContentsLeftOut, _reported = [.. _reported], _sources = [.. _sources] };
 
         foreach (var (number, change) in _changes)
         {
@@ -115,6 +118,21 @@ internal sealed class PdfChangeSet
 
     /// <summary>Records what an edit reported beyond what was asked of it.</summary>
     internal void Report(PdfOperationEntry entry) => _reported.Add(entry);
+
+    /// <summary>
+    /// Gets the documents whose stream data the edits hold, read when the document is saved: the sources of the pages
+    /// inserted into it (#1038), which must stay open until then.
+    /// </summary>
+    internal IReadOnlyList<PdfDocument> Sources => _sources;
+
+    /// <summary>Records that the edits hold stream data of <paramref name="source"/>.</summary>
+    internal void ReadFrom(PdfDocument source)
+    {
+        if (!_sources.Contains(source))
+        {
+            _sources.Add(source);
+        }
+    }
 
     /// <summary>Records <paramref name="change"/> in place of what its number held.</summary>
     internal void Record(PdfChange change)

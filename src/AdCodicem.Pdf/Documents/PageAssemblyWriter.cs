@@ -280,7 +280,7 @@ internal static class PageAssemblyWriter
     }
 
     /// <summary>Begins the save's operation and walk on <paramref name="document"/>, its index settled, counting what began.</summary>
-    private static void Begin(PdfDocument document, OperationMonitor monitor, ref int started, ref int walked)
+    internal static void Begin(PdfDocument document, OperationMonitor monitor, ref int started, ref int walked)
     {
         document.BeginOperation(PdfDocument.SaveOperation);
         var reader = document.Reader;
@@ -293,7 +293,7 @@ internal static class PageAssemblyWriter
     }
 
     /// <summary>Ends what <see cref="Begin"/> began on the first <paramref name="started"/> of <paramref name="documents"/>, last first.</summary>
-    private static void End(List<PdfDocument> documents, int started, int walked)
+    internal static void End(List<PdfDocument> documents, int started, int walked)
     {
         for (var i = started - 1; i >= 0; i--)
         {
@@ -311,7 +311,7 @@ internal static class PageAssemblyWriter
     }
 
     /// <summary>Refuses pages that name a page <paramref name="document"/> does not have, or one page twice.</summary>
-    private static void Check(PdfDocument document, int[] pages, string parameter)
+    internal static void Check(PdfDocument document, int[] pages, string parameter)
     {
         var list = document.Pages.Listed();
         var seen = new HashSet<int>(SeededComparer.Instance);
@@ -871,7 +871,7 @@ internal static class PageAssemblyWriter
     }
 
     /// <summary>Reports the pages of a part not copied that what was copied of it referred to.</summary>
-    private static void Report(List<PdfOperationEntry> entries, PdfObjectCopier copier, int? part)
+    internal static void Report(List<PdfOperationEntry> entries, PdfObjectCopier copier, int? part)
     {
         if (copier.DroppedPageReferences > 0)
         {

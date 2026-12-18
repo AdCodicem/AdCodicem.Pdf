@@ -84,7 +84,7 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     private readonly PdfDocument _document;
     private readonly PdfFileReader _reader;
     private readonly PdfFileReader _monitor;
-    private readonly PdfWriter _writer;
+    private readonly IObjectOutput _writer;
     private readonly bool _objectStreams;
     private readonly int _cuts;
 
@@ -142,7 +142,7 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     public PdfObjectCopier(
         PdfDocument document,
         PdfFileReader monitor,
-        PdfWriter writer,
+        IObjectOutput writer,
         bool objectStreams,
         Dictionary<PdfObjectId, PdfObjectId> pages,
         HashSet<PdfObjectId> allPages,
@@ -265,6 +265,20 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     public bool TryGetPage(PdfObjectId source, out PdfObjectId target) => _pages.TryGetValue(source, out target);
 
     /// <summary>
+    /// Gets a value indicating whether the source is the document the output writes into, kept in place (#1038): each of its
+    /// objects is its own target, never read nor written — a reference to one, carried or written, names it as it is —, and
+    /// what a merge writes of it is written as the output's. Nothing the source holds is left out: a signature's value stays.
+    /// </summary>
+    public bool InPlace { get; init; }
+
+    /// <summary>
+    /// Gets whether the node of the output the pages are written under gives a crop box, and a rotation, that a page written
+    /// would inherit in place of its document's: a page that has none of its own is then given its media box as its crop box,
+    /// and no rotation, as its document gave it (#1038).
+    /// </summary>
+    public (bool CropBox, bool Rotate) Shadowed { get; init; }
+
+    /// <summary>
     /// Gets or sets the pages of the document that other parts of it copy, each to the page of the document written that is
     /// its first copy: a reference to one is written as that page, not dropped, though this copier copies other pages.
     /// </summary>
@@ -301,6 +315,17 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     public void WritePage(PdfObjectId target, PdfPage page, PdfObjectId parent, int index, byte[] buffer, PdfObjectId associated = default)
     {
         var written = Flattened(page.Dictionary, page.Values, Own(parent), copy: true);
+
+        if (Shadowed.CropBox && PdfPage.Present(written.GetRaw(PdfName.CropBox)) is null)
+        {
+            written.Set(PdfName.CropBox, written.GetRaw(PdfName.MediaBox)!);
+        }
+
+        if (Shadowed.Rotate && PdfPage.Present(written.GetRaw(PdfName.Rotate)) is null)
+        {
+            written.Set(PdfName.Rotate, PdfInteger.Zero);
+        }
+
         MapStructureKey(written, StructParents);
 
         // A page is no content item, but one that says it is takes a key of the output's, never one another may hold.
@@ -342,6 +367,17 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
         written.Set(PdfName.Parent, Own(parent));
         written.Set(PdfName.MediaBox, Letter());
         written.Set(PdfName.Resources, new PdfDictionary(0));
+
+        if (Shadowed.CropBox)
+        {
+            written.Set(PdfName.CropBox, Letter());
+        }
+
+        if (Shadowed.Rotate)
+        {
+            written.Set(PdfName.Rotate, PdfInteger.Zero);
+        }
+
         Associate(written, associated);
         _writer.WriteObject(target, written, this, _objectStreams);
     }
@@ -466,7 +502,7 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
             if (source is PdfDictionary dictionary)
             {
                 var into = (PdfDictionary)target;
-                var signature = HoldsSignatureValue(dictionary);
+                var signature = !InPlace && HoldsSignatureValue(dictionary);
 
                 if (_structureKeys is not null && HoldsStructureKey(dictionary))
                 {
@@ -675,6 +711,13 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
             return true;
         }
 
+        if (InPlace)
+        {
+            // The document written: the object is there, under its number, whatever it holds.
+            mapped = id;
+            return true;
+        }
+
         if (Read(id) is PdfNull)
         {
             _ = _nothing.Add(id);
@@ -744,7 +787,7 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
             _monitor.Monitor.Check();
             var (target, stream, shared) = _streams[i];
             _shared = shared;
-            await StreamCopy.Write(_writer, _monitor, target, stream, buffer, this, flush, cancellationToken).ConfigureAwait(false);
+            await _writer.WriteStream(target, stream, _monitor, buffer, this, flush, cancellationToken).ConfigureAwait(false);
 
             // A cancellation the data's last piece met stops the write here, before what the stream's dictionary leads to.
             _monitor.Monitor.Check();
@@ -848,7 +891,7 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
                     _targets.TryGetValue(markup.Id, out var written) ? Own(written) : null);
             }
 
-            if (HoldsSignatureValue(dictionary))
+            if (!InPlace && HoldsSignatureValue(dictionary))
             {
                 _entries[count++] = new(V, null);
             }
@@ -871,7 +914,7 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
             entries[at++] = new(PdfName.Parent, null);
         }
 
-        if (!given.ContainsKey(V) && HoldsSignatureValue(dictionary))
+        if (!given.ContainsKey(V) && !InPlace && HoldsSignatureValue(dictionary))
         {
             entries[at++] = new(V, null);
         }
@@ -888,7 +931,7 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     /// </remarks>
     public KeyValuePair<PdfName, PdfObject?>[]? Replacing(PdfDictionary dictionary)
     {
-        var signature = HoldsSignatureValue(dictionary);
+        var signature = !InPlace && HoldsSignatureValue(dictionary);
         var structure = _structureKeys is not null && HoldsStructureKey(dictionary) && _carriedKeys?.Contains(dictionary) != true;
 
         if (!signature && !structure)

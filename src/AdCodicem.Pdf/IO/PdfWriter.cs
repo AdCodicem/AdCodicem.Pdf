@@ -54,7 +54,7 @@ namespace AdCodicem.Pdf.IO;
 /// and one row per number it lists.
 /// </para>
 /// </remarks>
-internal sealed class PdfWriter : IDisposable
+internal sealed class PdfWriter : IObjectOutput, IDisposable
 {
     /// <summary>The largest offset a classic table's row holds: ten digits.</summary>
     /// <remarks>
@@ -622,6 +622,12 @@ internal sealed class PdfWriter : IDisposable
         body.Write(data);
         EndStream();
     }
+
+    /// <inheritdoc/>
+    /// <remarks>The data is copied a piece at a time, as <see cref="StreamCopy"/> copies it.</remarks>
+    public ValueTask WriteStream(
+        PdfObjectId id, PdfStream stream, PdfFileReader monitor, byte[] buffer, IPdfReferenceMap map, bool flush, CancellationToken cancellationToken) =>
+        StreamCopy.Write(this, monitor, id, stream, buffer, map, flush, cancellationToken);
 
     /// <summary>
     /// Writes the stream <paramref name="id"/>'s dictionary and opens its data, which the caller writes into the stream

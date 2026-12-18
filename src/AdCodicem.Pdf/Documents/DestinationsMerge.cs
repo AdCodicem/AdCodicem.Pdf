@@ -54,6 +54,9 @@ internal sealed class DestinationsMerge : CatalogMerge
     private Dictionary<int, List<int>>? _documents;
     private PdfObject? _openAction;
 
+    /// <summary>The catalog's <c>/Dests</c> of the document pages are inserted into, kept as it is; null for none.</summary>
+    private PdfObject? _keptDests;
+
     /// <inheritdoc/>
     public override bool Owns(PdfName key) => key == PdfName.Dests || key == PdfName.Outlines || key == OpenAction;
 
@@ -89,10 +92,17 @@ internal sealed class DestinationsMerge : CatalogMerge
 
         if (part.IsOrigin && part.Catalog.GetDictionary(PdfName.Dests) is { } dests)
         {
+            // The document pages are inserted into keeps its /Dests, which its links name as they are: its destinations are
+            // named in the tree too, for what the merge writes, and one going nowhere stays there, unreported.
+            if (part.InPlace)
+            {
+                _keptDests = part.Catalog.GetRaw(PdfName.Dests);
+            }
+
             foreach (var (key, value) in dests)
             {
                 document.Reader.Monitor.Check();
-                Consider(part, map, key, key.Value, value, considered, output);
+                Consider(part, map, key, key.Value, value, considered, output, quiet: part.InPlace);
             }
         }
 
@@ -326,6 +336,11 @@ internal sealed class DestinationsMerge : CatalogMerge
         {
             output.Catalog.Set(OpenAction, openAction);
         }
+
+        if (_keptDests is { } dests)
+        {
+            output.Catalog.Set(PdfName.Dests, dests);
+        }
     }
 
     /// <summary>
@@ -340,7 +355,8 @@ internal sealed class DestinationsMerge : CatalogMerge
         string key,
         PdfObject value,
         Dictionary<PdfObjectId, (bool Explicitly, Landing Landing)> considered,
-        CatalogOutput output)
+        CatalogOutput output,
+        bool quiet = false)
     {
         var nameObject = name is PdfName;
 
@@ -375,6 +391,12 @@ internal sealed class DestinationsMerge : CatalogMerge
         }
 
         map.Name(nameObject, key, null, landing.Page);
+
+        if (quiet)
+        {
+            return;
+        }
+
         output.Report(
             PdfOperationCode.NamedDestinationRemoved,
             explicitly

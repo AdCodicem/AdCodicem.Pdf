@@ -1,0 +1,63 @@
+namespace AdCodicem.Pdf.Documents;
+
+/// <summary>
+/// The policies under which <see cref="IPdfPageCollection.Insert"/> carries pages of another document into a document,
+/// as an assembler carries a part (<see cref="PdfAssemblyOptions"/>): immutable, and safe to share.
+/// </summary>
+/// <remarks>
+/// The document the pages are inserted into is the base: its catalog, its signatures, its viewer preferences and what only
+/// one part keeps stay its own, and the policies say what becomes of what the pages bring.
+/// </remarks>
+public sealed record PdfPageInsertOptions
+{
+    /// <summary>Gets the options an insertion takes when none are given.</summary>
+    public static PdfPageInsertOptions Default { get; } = new();
+
+    /// <summary>
+    /// Gets what becomes of pages that hold signatures; <see cref="PdfSignedPartPolicy.CarryUnsigned"/> by default. The
+    /// document's own signatures stay where they are: an incremental save keeps them.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="PdfSignedPartPolicy"/>'s.</exception>
+    public PdfSignedPartPolicy SignedParts
+    {
+        get;
+        init => field = Defined(value, nameof(SignedParts));
+    }
+
+    /// <summary>Gets what becomes of pages of a certified document; <see cref="PdfCertifiedPartPolicy.Refuse"/> by default.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="PdfCertifiedPartPolicy"/>'s.</exception>
+    public PdfCertifiedPartPolicy CertifiedParts
+    {
+        get;
+        init => field = Defined(value, nameof(CertifiedParts));
+    }
+
+    /// <summary>
+    /// Gets the labels the document's pages show once the pages are inserted; <see cref="PdfPageLabelPlan.Keep"/> by
+    /// default, each page keeping its document's. <see cref="PdfPageLabelPlan.PerPart"/>, which numbers each part apart,
+    /// is refused: the document's own pages are no part of their own.
+    /// </summary>
+    /// <exception cref="ArgumentNullException">The value is null.</exception>
+    /// <exception cref="ArgumentException">The value is <see cref="PdfPageLabelPlan.PerPart"/>.</exception>
+    public PdfPageLabelPlan PageLabels
+    {
+        get;
+        init
+        {
+            ArgumentNullException.ThrowIfNull(value, nameof(PageLabels));
+
+            if (value.Kind == PdfPageLabelPlanKind.PerPart)
+            {
+                throw new ArgumentException(
+                    "PdfPageLabelPlan.PerPart numbers each part apart: the pages of the document an insertion goes into are no part of their own. Keep the labels, number the pages continuously, or give them explicitly.",
+                    nameof(PageLabels));
+            }
+
+            field = value;
+        }
+    } = PdfPageLabelPlan.Keep;
+
+    private static T Defined<T>(T value, string name)
+        where T : struct, Enum =>
+        Enum.IsDefined(value) ? value : throw new ArgumentOutOfRangeException(name, value, $"The value is not one of {typeof(T).Name}'s.");
+}

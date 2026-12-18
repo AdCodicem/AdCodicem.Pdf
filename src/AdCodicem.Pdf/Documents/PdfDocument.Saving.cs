@@ -25,6 +25,7 @@ public sealed partial class PdfDocument
     {
         ArgumentNullException.ThrowIfNull(output);
         ThrowIfDisposed();
+        ThrowIfSourceDisposed();
 
         // Refused before the index is settled, which may rebuild it, and before the catalog is read.
         if (!output.CanWrite)
@@ -46,6 +47,7 @@ public sealed partial class PdfDocument
         // Refused at the call, not when the task is awaited.
         ArgumentNullException.ThrowIfNull(output);
         ThrowIfDisposed();
+        ThrowIfSourceDisposed();
 
         // Refused before the index is settled, which may rebuild it, and before the catalog is read.
         if (!output.CanWrite)
@@ -93,6 +95,14 @@ public sealed partial class PdfDocument
         if (Source.FilePath is { } source && NamesSameFile(source, target))
         {
             throw new ArgumentException("The path names the file the document reads, which it holds open until it is disposed: Windows refuses to replace a file open for reading, once the whole save is written, and elsewhere the document would read on from a file that no longer has a name. Save to another file, and move it into place once the document is disposed.", nameof(path));
+        }
+
+        foreach (var inserted in _changes?.Sources ?? [])
+        {
+            if (inserted.Source.FilePath is { } read && NamesSameFile(read, target))
+            {
+                throw new ArgumentException("The path names the file of a document whose pages were inserted into this one, which the save reads their content from: save to another file.", nameof(path));
+            }
         }
 
         // A name of its own length, whatever the target's: a target whose name nears the file system's bound still saves.

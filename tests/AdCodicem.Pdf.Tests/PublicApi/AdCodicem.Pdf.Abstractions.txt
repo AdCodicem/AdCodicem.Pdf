@@ -340,6 +340,7 @@ namespace AdCodicem.Pdf.Documents
         AdCodicem.Pdf.Documents.PdfPageLabels Labels { get; }
         void AddBlank(AdCodicem.Pdf.Documents.PdfRectangle size);
         AdCodicem.Pdf.Documents.PdfSaveResult Extract(System.IO.Stream output, System.ReadOnlySpan<AdCodicem.Pdf.Documents.PdfPageIndex> indexes, AdCodicem.Pdf.Documents.PdfSaveOptions? options = null, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default);
+        void Insert(AdCodicem.Pdf.Documents.PdfPageIndex index, AdCodicem.Pdf.Documents.IPdfDocument source, AdCodicem.Pdf.Documents.PdfAssemblyPartOptions? part = null, AdCodicem.Pdf.Documents.PdfPageInsertOptions? options = null);
         void InsertBlank(AdCodicem.Pdf.Documents.PdfPageIndex index, AdCodicem.Pdf.Documents.PdfRectangle size);
         void Move(AdCodicem.Pdf.Documents.PdfPageIndex from, AdCodicem.Pdf.Documents.PdfPageIndex to);
         void RemoveAt([System.Runtime.CompilerServices.ParamCollection] [System.Runtime.CompilerServices.ScopedRef] System.ReadOnlySpan<AdCodicem.Pdf.Documents.PdfPageIndex> indexes);
@@ -937,6 +938,14 @@ namespace AdCodicem.Pdf.Documents
             public override object? ConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object value) { }
             public override object? ConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object? value, System.Type destinationType) { }
         }
+    }
+    public sealed record PdfPageInsertOptions : System.IEquatable<AdCodicem.Pdf.Documents.PdfPageInsertOptions>
+    {
+        public PdfPageInsertOptions() { }
+        public AdCodicem.Pdf.Documents.PdfCertifiedPartPolicy CertifiedParts { get; init; }
+        public AdCodicem.Pdf.Documents.PdfPageLabelPlan PageLabels { get; init; }
+        public AdCodicem.Pdf.Documents.PdfSignedPartPolicy SignedParts { get; init; }
+        public static AdCodicem.Pdf.Documents.PdfPageInsertOptions Default { get; }
     }
     public sealed class PdfPageLabelPlan
     {
@@ -2262,6 +2271,12 @@ namespace AdCodicem.Pdf.Validation
 // AdCodicem.Pdf.Documents.PdfOperationEntry.ToString() : System.String
 // AdCodicem.Pdf.Documents.PdfOperationEntry.op_Equality(AdCodicem.Pdf.Documents.PdfOperationEntry left, AdCodicem.Pdf.Documents.PdfOperationEntry right) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfOperationEntry.op_Inequality(AdCodicem.Pdf.Documents.PdfOperationEntry left, AdCodicem.Pdf.Documents.PdfOperationEntry right) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfPageInsertOptions.Equals(AdCodicem.Pdf.Documents.PdfPageInsertOptions other) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfPageInsertOptions.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfPageInsertOptions.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Documents.PdfPageInsertOptions.ToString() : System.String
+// AdCodicem.Pdf.Documents.PdfPageInsertOptions.op_Equality(AdCodicem.Pdf.Documents.PdfPageInsertOptions left, AdCodicem.Pdf.Documents.PdfPageInsertOptions right) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfPageInsertOptions.op_Inequality(AdCodicem.Pdf.Documents.PdfPageInsertOptions left, AdCodicem.Pdf.Documents.PdfPageInsertOptions right) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfPageLabelRange.Equals(AdCodicem.Pdf.Documents.PdfPageLabelRange other) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfPageLabelRange.Equals(System.Object obj) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfPageLabelRange.GetHashCode() : System.Int32

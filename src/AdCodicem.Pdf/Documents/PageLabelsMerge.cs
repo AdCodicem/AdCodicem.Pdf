@@ -20,6 +20,12 @@ internal sealed class PageLabelsMerge(PdfPageLabelPlan plan, IReadOnlyList<strin
     private readonly PageLabelBuilder _labels = new();
     private bool _labeled;
 
+    /// <summary>
+    /// The label of each page of a document pages are inserted into (<see cref="CatalogOutput.InPlace"/>), by its place in
+    /// it: the parts' pages land among one another, so their labels are added once all are known, in the document's order.
+    /// </summary>
+    private PageLabel[]? _placed;
+
     /// <inheritdoc />
     public override bool Owns(PdfName key) => key == PageLabelReader.PageLabels;
 
@@ -43,6 +49,19 @@ internal sealed class PageLabelsMerge(PdfPageLabelPlan plan, IReadOnlyList<strin
                     var own = PageLabelReader.Read(part.Document, part.Document.Pages.Count, weigh: false);
                     var labeled = own.Ranges.Count > 0;
                     _labeled |= labeled;
+
+                    if (output.InPlace)
+                    {
+                        _placed ??= new PageLabel[output.Tree.Count];
+
+                        for (var i = 0; i < part.Pages.Length; i++)
+                        {
+                            var at = output.Tree.Position(part.FirstPage + i);
+                            _placed[at] = labeled ? own.LabelAt(part.Pages[i]) : new PageLabel(PdfPageLabelStyle.Decimal, string.Empty, at + 1L);
+                        }
+
+                        break;
+                    }
 
                     foreach (var page in part.Pages)
                     {
@@ -69,6 +88,14 @@ internal sealed class PageLabelsMerge(PdfPageLabelPlan plan, IReadOnlyList<strin
     /// <inheritdoc />
     public override void Write(CatalogOutput output)
     {
+        if (_labeled && _placed is { } placed)
+        {
+            foreach (var label in placed)
+            {
+                _labels.Add(label);
+            }
+        }
+
         IReadOnlyList<PdfPageLabelRange> ranges = plan.Kind switch
         {
             PdfPageLabelPlanKind.Keep when _labeled => _labels.ToLabels().Ranges,

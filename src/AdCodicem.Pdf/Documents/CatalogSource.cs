@@ -28,6 +28,10 @@ namespace AdCodicem.Pdf.Documents;
 /// for a document given once. A merge reads what a document holds once, through that part, for all of its parts
 /// (<see cref="CatalogOutput.Layout"/>).
 /// </param>
+/// <param name="InPlace">
+/// Whether the part is the document pages are inserted into (#1038), whose objects stay where they are: a merge leaves what
+/// it holds as it is, where a document written whole would have it copied, renumbered or left out.
+/// </param>
 internal readonly record struct CatalogSource(
     int Index,
     int? Reported,
@@ -39,7 +43,8 @@ internal readonly record struct CatalogSource(
     string? Title = null,
     PdfOutlinePlacement Outline = PdfOutlinePlacement.Keep,
     bool Reopened = false,
-    int Origin = 0)
+    int Origin = 0,
+    bool InPlace = false)
 {
     /// <summary>Gets whether the part is the first of its document: the one whose merges read what its document holds.</summary>
     public bool IsOrigin => Origin == Index;

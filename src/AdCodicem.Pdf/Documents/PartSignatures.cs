@@ -52,6 +52,12 @@ internal sealed class PartSignatures : SignatureSink
     /// <summary>What the field walk reads its values through, for the walk alone (<see cref="Find"/>); null otherwise.</summary>
     private Reads? _search;
 
+    /// <summary>
+    /// Gets the signatures of a part none of which the copy leaves out: the document pages are inserted into (#1038), whose
+    /// signatures stay where they are.
+    /// </summary>
+    public static PartSignatures None { get; } = new();
+
     private PartSignatures()
     {
         Values = [];

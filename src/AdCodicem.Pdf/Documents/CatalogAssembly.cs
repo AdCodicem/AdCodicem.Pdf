@@ -26,7 +26,11 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
     /// Builds the merges of the milestone's table for one write under <paramref name="settings"/>: one for each family of
     /// keys, in the table's order.
     /// </summary>
-    public static CatalogMerge[] Table(AssemblySettings settings)
+    /// <param name="settings">The assembly's settings.</param>
+    /// <param name="inPlace">
+    /// Whether the output is a document pages are inserted into (#1038), which keeps its structure and its form as they are.
+    /// </param>
+    public static CatalogMerge[] Table(AssemblySettings settings, bool inPlace = false)
     {
         ArgumentNullException.ThrowIfNull(settings);
         var layers = new OptionalContentMerge();
@@ -36,10 +40,10 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
         // so that no other family's copy climbs an element's /P into the tree.
         return
         [
-            new StructureMerge(settings.Structure),
+            inPlace ? new InPlaceStructureMerge() : new StructureMerge(settings.Structure),
             new ExtensionsMerge(),
             new PageLabelsMerge(settings.PageLabels, settings.PageLabelPrefixes),
-            new AcroFormMerge(settings),
+            inPlace ? new InPlaceFormMerge() : new AcroFormMerge(settings),
             layers,
             intents,
             new ViewerPreferencesMerge(),
@@ -126,9 +130,19 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
 
             if (key == PdfName.Names && value.Resolve() is PdfDictionary names)
             {
-                foreach (var (name, _) in names)
+                foreach (var (name, tree) in names)
                 {
-                    if (!OwnsName(name))
+                    if (OwnsName(name))
+                    {
+                        continue;
+                    }
+
+                    // The document pages are inserted into keeps what it holds, its objects where they are.
+                    if (source.InPlace)
+                    {
+                        output.Names.Set(name, tree);
+                    }
+                    else
                     {
                         Drop($"/Names {name}", source.Reported);
                     }

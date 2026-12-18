@@ -13,9 +13,9 @@ namespace AdCodicem.Pdf.Documents;
 /// <see cref="PdfObjectCopier.Carry"/> gave back, or references to objects the merge wrote itself.
 /// </remarks>
 internal sealed class CatalogOutput(
-    PdfWriter writer,
+    IObjectOutput writer,
     bool objectStreams,
-    BalancedPageTree tree,
+    IOutputPages tree,
     List<PdfOperationEntry> entries,
     AssemblySettings settings,
     int version = 17)
@@ -24,7 +24,7 @@ internal sealed class CatalogOutput(
     public AssemblySettings Settings { get; } = settings;
 
     /// <summary>Gets the writer: a merge reserves numbers on it, and writes the objects it builds itself.</summary>
-    public PdfWriter Writer { get; } = writer;
+    public IObjectOutput Writer { get; } = writer;
 
     /// <summary>Gets the version written, as ten times its number: 17 for PDF 1.7, 20 for PDF 2.0.</summary>
     public int Version { get; } = version;
@@ -32,8 +32,8 @@ internal sealed class CatalogOutput(
     /// <summary>Gets a value indicating whether the objects but streams go into object streams.</summary>
     public bool ObjectStreams { get; } = objectStreams;
 
-    /// <summary>Gets the output's page tree, its numbers reserved: <see cref="BalancedPageTree.Page"/> gives each page's.</summary>
-    public BalancedPageTree Tree { get; } = tree;
+    /// <summary>Gets the output's pages, their numbers reserved: <see cref="IOutputPages.Page"/> gives each page's.</summary>
+    public IOutputPages Tree { get; } = tree;
 
     /// <summary>Gets the report's entries, in the order they were found.</summary>
     public List<PdfOperationEntry> Entries { get; } = entries;
@@ -44,11 +44,31 @@ internal sealed class CatalogOutput(
     /// </summary>
     public CatalogLayout[] Layout { get; init; } = [];
 
+    /// <summary>
+    /// Gets a value indicating whether the output is the document its first part is, which pages of the second are inserted
+    /// into (#1038): <see cref="Tree"/> lists the document's pages, then the pages inserted, and
+    /// <see cref="IOutputPages.Position"/> places them.
+    /// </summary>
+    public bool InPlace { get; init; }
+
     /// <summary>Gets the output's catalog, which names its type and its pages; each merge sets the keys it carries.</summary>
     public PdfDictionary Catalog { get; } = new();
 
     /// <summary>Gets the output's <c>/Names</c>, set on the catalog where a merge gave it an entry.</summary>
     public PdfDictionary Names { get; } = new();
+
+    /// <summary>
+    /// Sets the output catalog's <paramref name="key"/> to the value <paramref name="catalog"/> holds under it, as it is: the
+    /// catalog of the document pages are inserted into (<see cref="InPlace"/>), whose references name objects that stay where
+    /// they are. Nothing where it holds none.
+    /// </summary>
+    public void Keep(PdfDictionary catalog, PdfName key)
+    {
+        if (catalog.GetRaw(key) is { } value)
+        {
+            Catalog.Set(key, value);
+        }
+    }
 
     /// <summary>Adds an entry to the report.</summary>
     public void Report(PdfOperationCode code, string message, int? part, PdfPageIndex? page = null, PdfObjectId? id = null) =>

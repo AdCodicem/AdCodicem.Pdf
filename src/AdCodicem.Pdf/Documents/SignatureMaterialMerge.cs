@@ -29,6 +29,15 @@ internal sealed class SignatureMaterialMerge : CatalogMerge
         var source = part.Source;
         var catalog = source.Catalog;
 
+        if (source.InPlace)
+        {
+            // The document pages are inserted into keeps its signatures, and what they rest on, where they are.
+            output.Keep(catalog, Dss);
+            output.Keep(catalog, Legal);
+            output.Keep(catalog, Collection);
+            return;
+        }
+
         foreach (var key in (ReadOnlySpan<PdfName>)[Dss, Legal])
         {
             if (catalog.ContainsKey(key))
