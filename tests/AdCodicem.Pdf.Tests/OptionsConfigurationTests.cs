@@ -181,7 +181,11 @@ public class OptionsConfigurationTests
         provider.GetRequiredService<IPdfValidator>().Options.Should().Be(
             new PdfValidatorOptions { Profile = ValidationProfile.Structural, IncludeContentRules = false });
         provider.GetRequiredService<IPdfRepairer>().Options.Should().Be(new PdfRepairOptions { Mode = PdfRepairMode.Rebuild });
-        provider.GetRequiredService<IPdfAssembler>().Options.Should().Be(new PdfAssemblyOptions { FieldCollisions = PdfFieldCollisionPolicy.Nest });
+        provider.GetRequiredService<IPdfAssembler>().Options.Should().Be(new PdfAssemblyOptions
+        {
+            FieldCollisions = PdfFieldCollisionPolicy.Nest,
+            ReaderOptions = new PdfReaderOptions { Limits = new PdfReaderLimits { MaxStreamLength = 536870912 } },
+        });
     }
 
     [Fact]
