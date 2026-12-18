@@ -221,15 +221,16 @@ public sealed record PdfAssemblyOptions
     /// </summary>
     /// <remarks>
     /// The document's metadata — <see cref="Metadata"/>, or else the base part's packet — is brought in step with it as a save
-    /// brings the two forms in step where the caller changed the dictionary: what it changes of the base part's — a value
-    /// other than the base part's, or an entry the base part held that it leaves out — leads the packet, which takes the
-    /// value or loses it; an entry the packet holds that neither the base part nor the value holds is given to it; in PDF 2.0
-    /// output, every entry but the two dates is carried into the packet and left out of the dictionary. What the document
-    /// written does with the two forms is reported under <see cref="Diagnostics.PdfDiagnosticCode.WriteMetadataSynchronized"/>,
-    /// <see cref="Diagnostics.PdfDiagnosticCode.WriteMetadataConflict"/>,
-    /// <see cref="Diagnostics.PdfDiagnosticCode.WriteMetadataMovedToXmp"/> and
-    /// <see cref="Diagnostics.PdfDiagnosticCode.WriteMetadataNotMoved"/>, among the report's diagnostics. No date is the
-    /// clock's: a document written with no value given for one has none, the base part's left out as well.
+    /// brings the two forms in step where the caller changed the dictionary
+    /// (<see cref="Diagnostics.PdfDiagnosticCode.WriteMetadataSynchronized"/>), what the base part's packet holds counting as
+    /// the base part's: the packet takes each entry the value gives, whatever the base part held, and loses each one it leaves
+    /// out. Where <see cref="Metadata"/> changed the same property, its value is kept, reported as
+    /// <see cref="Diagnostics.PdfDiagnosticCode.WriteMetadataConflict"/> — but for an entry left out that PDF 2.0 takes out of
+    /// the dictionary anyway. PDF 2.0 and a
+    /// PDF/A-4 claim keep fewer entries in the dictionary
+    /// (<see cref="Diagnostics.PdfDiagnosticCode.WriteMetadataMovedToXmp"/>). What the document written does with the two
+    /// forms is reported among the report's diagnostics. No date is the clock's: a document written with no value given for
+    /// one has none, the base part's left out as well.
     /// </remarks>
     public PdfDocumentInformation? Information { get; init; }
 
@@ -242,8 +243,8 @@ public sealed record PdfAssemblyOptions
     /// <para>
     /// The packet stands in for the base part's: the PDF/A and PDF/UA claims it makes are kept only while they hold for the
     /// document written — every part, the base part included, claiming the same —, each one removed otherwise and reported
-    /// (<see cref="PdfOperationCode.ConformanceClaimRemoved"/>); a claim the base part makes that the packet does not is not
-    /// carried, reported alike.
+    /// (<see cref="PdfOperationCode.ConformanceClaimRemoved"/>); a standard the base part claims and the packet claims none of
+    /// is not carried, reported alike.
     /// </para>
     /// <para>
     /// The document information — <see cref="Information"/>, or else the base part's <c>/Info</c> — is brought in step with it
@@ -260,7 +261,7 @@ public sealed record PdfAssemblyOptions
     public ReadOnlyMemory<byte> Metadata
     {
         get;
-        init => field = value.ToArray();
+        init => field = value.IsEmpty ? default : value.ToArray();
     }
 
     private static T Defined<T>(T value, string name)

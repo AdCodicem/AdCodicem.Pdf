@@ -97,6 +97,41 @@ public class AssemblyMetadataTests
         }
     }
 
+    [Theory]
+    [InlineData("1.7")]
+    [InlineData("2.0")]
+    public void The_information_given_takes_out_of_the_packet_what_the_base_s_packet_alone_held(string version)
+    {
+        var packet = Packet(
+            TitleOf("Contrat") + "<dc:creator><rdf:Seq><rdf:li>Jean</rdf:li></rdf:Seq></dc:creator><xmp:CreatorTool>Word</xmp:CreatorTool>"
+            + "<pdf:Producer>Print To PDF</pdf:Producer><xmp:CreateDate>2024-01-02T03:04:05Z</xmp:CreateDate>"
+            + "<xmp:ModifyDate>2024-01-03T03:04:05Z</xmp:ModifyDate><xmpMM:DocumentID>uuid:base</xmpMM:DocumentID>");
+
+        var (_, merged) = Assemble(Kept with { Information = new PdfDocumentInformation { Title = "Dossier" } }, Document(null, packet, version));
+
+        using (merged)
+        {
+            if (version == "2.0")
+            {
+                merged.Info.Should().BeNull("PDF 2.0 keeps the dates alone in the dictionary, and the record gives none");
+            }
+            else
+            {
+                merged.Info!.Keys.Select(key => key.Value).Should().Equal(["Title"], "the record replaces the base's information whole, its packet's included");
+            }
+
+            var written = PacketOf(merged)!;
+            written.ValueOf(XmpProperty.Title).Should().Be("Dossier");
+
+            foreach (var property in new[] { XmpProperty.Author, XmpProperty.Creator, XmpProperty.Producer, XmpProperty.CreationDate, XmpProperty.ModDate })
+            {
+                written.Has(property).Should().BeFalse($"the base's packet alone held {property}, which the record leaves out");
+            }
+
+            written.Text.Should().Contain("uuid:base", "the base's other properties are kept");
+        }
+    }
+
     [Fact]
     public void An_information_that_gives_nothing_writes_no_dictionary()
     {
@@ -227,7 +262,7 @@ public class AssemblyMetadataTests
     }
 
     [Fact]
-    public void A_claim_of_the_packet_given_is_kept_where_every_part_makes_it_and_the_information_edits_it_once()
+    public void A_claim_of_the_packet_given_is_kept_where_every_part_makes_it_beside_the_information_given()
     {
         var options = Kept with
         {
@@ -326,14 +361,180 @@ public class AssemblyMetadataTests
 
         using (merged)
         {
-            merged.Info?.GetText(ModDate).Should().Be(modified);
-            merged.Info?.Count.Should().Be(1, "/ModDate alone stands beside a /PieceInfo");
+            if (modified is null)
+            {
+                merged.Info.Should().BeNull("PDF/A-4 admits no /Info without a /PieceInfo");
+            }
+            else
+            {
+                merged.Info!.Keys.Select(key => key.Value).Should().Equal(["ModDate"], "/ModDate alone stands beside a /PieceInfo");
+                merged.Info!.GetText(ModDate).Should().Be(modified);
+                merged.Catalog!.ContainsKey(PdfName.Get("PieceInfo")).Should().BeTrue("the base's /PieceInfo is carried, which /ModDate stands beside");
+            }
+
             var packet = PacketOf(merged)!;
             ConformanceClaims.Of(packet).PdfA.Should().Be("PDF/A-4");
             packet.ValueOf(XmpProperty.CreationDate).Should().Be("2026-12-18T10:30:15+01:00");
             packet.ValueOf(XmpProperty.ModDate).Should().Be("2026-12-18T10:30:15+01:00");
             packet.ValueOf(XmpProperty.Title).Should().Be("Dossier");
             report.Diagnostics.Select(diagnostic => diagnostic.Diagnostic.Message).Should().Contain(message);
+        }
+    }
+
+    [Theory]
+    [InlineData(false, 0, false, true)]
+    [InlineData(true, 1, true, true)]
+    [InlineData(true, 0, true, false)]
+    [InlineData(false, 1, false, false)]
+    public async Task The_information_held_for_a_PDF_A_4_claim_reaches_the_trailer_however_the_document_is_written(bool objectStreams, int basePart, bool asynchronous, bool holds)
+    {
+        var claiming = Packet(string.Empty, "pdfaid:part=\"4\" pdfaid:rev=\"2020\"");
+        PdfDocument Base() => Document("<< /CreationDate (D:20200101000000Z) /ModDate 6 0 R >>", claiming, "2.0", "/PieceInfo << /App << /LastModified (D:2020) /Private 1 >> >>", "(D:20210101000000Z)");
+        var other = holds ? Base() : Document(null, null, "2.0");
+        PdfDocument[] documents = basePart == 0 ? [Base(), other] : [other, Base()];
+        var options = Kept with
+        {
+            BasePart = basePart,
+            SaveOptions = objectStreams ? new PdfSaveOptions { ObjectStreams = PdfObjectStreamMode.Generate, CrossReference = PdfCrossReferenceFormat.Stream } : Kept.SaveOptions,
+        };
+        var assembler = new PdfAssembler(options);
+        var plan = assembler.Analyze([.. documents.Select(document => PdfAssemblyPart.FromDocument(document))], cancellationToken: TestContext.Current.CancellationToken);
+        using var output = new MemoryStream();
+        _ = asynchronous
+            ? await assembler.WriteAsync(plan, output, cancellationToken: TestContext.Current.CancellationToken)
+            : assembler.Write(plan, output, cancellationToken: TestContext.Current.CancellationToken);
+
+        foreach (var document in documents)
+        {
+            document.Dispose();
+        }
+
+        using var merged = new PdfReader().Open(output.ToArray(), cancellationToken: TestContext.Current.CancellationToken);
+        ConformanceClaims.Of(PacketOf(merged)!).PdfA.Should().Be(holds ? "PDF/A-4" : null);
+        merged.Info!.Keys.Select(key => key.Value).Should().Equal(holds ? ["ModDate"] : ["CreationDate", "ModDate"], "the claim, once settled, says what the dictionary keeps");
+        merged.Info!.GetText(ModDate).Should().Be("D:20210101000000Z", "the value the base's entry named is carried");
+    }
+
+    [Theory]
+    [InlineData("<< /Foo (1) >>", "PDF/A-4 admits no /Info without a /PieceInfo in the catalog: one entry of its own was left out of it, the packet holding the dates.")]
+    [InlineData("<< /Foo (1) /Bar (2) >>", "PDF/A-4 admits no /Info without a /PieceInfo in the catalog: 2 entries of its own were left out of it, the packet holding the dates.")]
+    [InlineData("<< /CreationDate (D:20200101) /Foo (1) >>", "PDF/A-4 admits no /Info without a /PieceInfo in the catalog: /CreationDate and one entry of its own were left out of it, the packet holding the dates.")]
+    public void Under_a_PDF_A_4_claim_the_base_s_own_entries_are_counted_out_of_the_information(string info, string message)
+    {
+        var claiming = Packet(string.Empty, "pdfaid:part=\"4\" pdfaid:rev=\"2020\"");
+
+        var (report, merged) = Assemble(Kept, Document(info, claiming, "2.0"), Document(null, claiming, "2.0"));
+
+        using (merged)
+        {
+            merged.Info.Should().BeNull("PDF/A-4 admits no /Info without a /PieceInfo");
+            ConformanceClaims.Of(PacketOf(merged)!).PdfA.Should().Be("PDF/A-4");
+            report.Diagnostics.Select(diagnostic => diagnostic.Diagnostic.Message).Should().Contain(message);
+        }
+    }
+
+    [Theory]
+    [InlineData(false, "The PDF/A-4 claim was removed: part 1 claims none.")]
+    [InlineData(true, "The PDF/A-4 claim was removed: the merged layers' default configuration has no name, the base having no layers.")]
+    public void Under_a_PDF_A_4_claim_that_falls_the_information_given_is_written_as_PDF_2_0_keeps_it(bool layered, string removal)
+    {
+        var claiming = Packet(string.Empty, "pdfaid:part=\"4\" pdfaid:rev=\"2020\"");
+        var options = Kept with { Information = new PdfDocumentInformation { Title = "Dossier", CreationDate = Moment, ModificationDate = Moment } };
+        var second = layered
+            ? Document(null, claiming, "2.0", "/OCProperties << /OCGs [6 0 R] /D << /ON [6 0 R] >> >>", "<< /Type /OCG /Name (Calque) >>")
+            : Document(null, null, "2.0");
+
+        var (report, merged) = Assemble(options, Document(null, claiming, "2.0"), second);
+
+        using (merged)
+        {
+            merged.Info!.Keys.Select(key => key.Value).Should().Equal(["CreationDate", "ModDate"], "PDF 2.0 keeps the two dates in the dictionary, and no PDF/A-4 claim stands");
+            ConformanceClaims.Of(PacketOf(merged)!).PdfA.Should().BeNull();
+            report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.ConformanceClaimRemoved).Which.Message.Should().Be(removal);
+            report.Diagnostics.Select(diagnostic => diagnostic.Diagnostic.Message).Should().NotContain(message => message.StartsWith("PDF/A-4 admits", StringComparison.Ordinal));
+        }
+    }
+
+    [Theory]
+    [InlineData("<dc:title xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><rdf:Alt><rdf:li xml:lang=\"x-default\">Rapport</rdf:li></rdf:Alt></dc:title>", "The PDF/UA-1 claim was removed: the document information given takes out the title (dc:title), which PDF/UA asks for.")]
+    [InlineData("<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\"></rdf:li></rdf:Alt></dc:title>", null)]
+    public void A_PDF_UA_claim_falls_with_a_title_the_information_takes_out_in_whatever_form_the_packet_held_it(string title, string? removal)
+    {
+        var claiming = Packet(title, "xmlns:pdfuaid=\"http://www.aiim.org/pdfua/ns/id/\" pdfuaid:part=\"1\"");
+        const string Tagged = "/StructTreeRoot << /Type /StructTreeRoot >> /MarkInfo << /Marked true >>";
+        var options = Kept with { Information = new PdfDocumentInformation { Author = "Cabinet" } };
+
+        var (report, merged) = Assemble(options, Document(null, claiming, catalog: Tagged), Document(null, claiming, catalog: Tagged));
+
+        using (merged)
+        {
+            var packet = PacketOf(merged)!;
+            packet.Has(XmpProperty.Title).Should().Be(removal is null, "a title held in either form is taken out, an empty one carrying none");
+            ConformanceClaims.Of(packet).PdfUA.Should().Be(removal is null ? "PDF/UA-1" : null);
+            report.Entries.Where(entry => entry.Code == PdfOperationCode.ConformanceClaimRemoved).Select(entry => entry.Message)
+                .Should().Equal(removal is null ? [] : [removal]);
+        }
+    }
+
+    [Fact]
+    public void An_entry_the_base_s_packet_holds_in_a_form_the_library_does_not_read_is_taken_out_with_the_information_given()
+    {
+        var unread = Packet("<dc:creator xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><rdf:Seq><rdf:li>Bob</rdf:li></rdf:Seq></dc:creator>");
+
+        var (_, merged) = Assemble(Kept with { Information = new PdfDocumentInformation { Title = "Dossier" } }, Document(null, unread), Document(null, null));
+
+        using (merged)
+        {
+            var packet = PacketOf(merged)!;
+            packet.Has(XmpProperty.Author).Should().BeFalse("the dictionary given replaces the base's whole, the author left out");
+            packet.ValueOf(XmpProperty.Title).Should().Be("Dossier");
+            merged.Info!.ContainsKey(Author).Should().BeFalse();
+        }
+    }
+
+    [Fact]
+    public void An_entry_given_as_the_base_s_dictionary_held_it_leads_a_packet_that_disagreed()
+    {
+        var stale = Packet(TitleOf("Contrat") + "<pdf:Producer>Word</pdf:Producer>");
+        var options = Kept with { Information = new PdfDocumentInformation { Title = "Dossier", Producer = "pdftk" } };
+
+        var (report, merged) = Assemble(options, Document("<< /Title (Contrat) /Producer (pdftk) >>", stale), Document(null, null));
+
+        using (merged)
+        {
+            merged.Info!.GetText(Producer).Should().Be("pdftk");
+            PacketOf(merged)!.ValueOf(XmpProperty.Producer).Should().Be("pdftk", "each entry given is the caller's, whatever either form of the base held");
+            report.Diagnostics.Should().NotContain(diagnostic => diagnostic.Diagnostic.Code == PdfDiagnosticCode.WriteMetadataConflict);
+        }
+    }
+
+    [Fact]
+    public void An_empty_packet_given_is_none()
+    {
+        var (report, merged) = Assemble(Kept with { Metadata = Array.Empty<byte>() }, Document(BaseInfo, BasePacket), Document(null, null));
+
+        using (merged)
+        {
+            PacketOf(merged)!.ValueOf(XmpProperty.Title).Should().Be("Contrat", "the base's packet is carried");
+            merged.Info!.GetText(Title).Should().Be("Contrat");
+            report.Diagnostics.Should().BeEmpty("nothing is settled where no option is given");
+        }
+    }
+
+    [Fact]
+    public void A_base_s_claim_a_scan_finds_in_a_packet_that_does_not_parse_is_reported_not_carried()
+    {
+        var options = Kept with { Metadata = Encoding.UTF8.GetBytes(Packet(TitleOf("Dossier"))) };
+        var broken = Packet(string.Empty, Claim).Replace("</rdf:RDF>", string.Empty, StringComparison.Ordinal);
+
+        var (report, merged) = Assemble(options, Document(null, broken), Document(null, null));
+
+        using (merged)
+        {
+            PacketOf(merged)!.ValueOf(XmpProperty.Title).Should().Be("Dossier");
+            report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.ConformanceClaimRemoved)
+                .Which.Should().Match<PdfOperationEntry>(entry => entry.Part == 0
+                    && entry.Message == "The base's PDF/A-2 claim was not carried: the metadata the options give stands in for the base's, and makes no PDF/A claim.");
         }
     }
 
@@ -365,12 +566,30 @@ public class AssemblyMetadataTests
     public void A_text_with_a_lone_surrogate_is_refused()
     {
         // Built here: a theory's data would be serialized, a lone surrogate replaced on its way.
-        foreach (var text in (string[])["\uD800", "a\uDC00b", "ab\uD83D"])
+        foreach (var (text, at) in ((string, int)[])[("\uD800", 0), ("a\uDC00b", 1), ("ab\uD83D", 2)])
         {
             var setting = () => new PdfDocumentInformation { Producer = text };
 
-            setting.Should().Throw<ArgumentException>().Which.ParamName.Should().Be("Producer");
+            setting.Should().Throw<ArgumentException>().Which.Should().Match<ArgumentException>(exception => exception.ParamName == "Producer"
+                && exception.Message.StartsWith($"The text holds a lone surrogate, U+{(int)text[at]:X4} at character {at}, which no text string encodes.", StringComparison.Ordinal));
         }
+    }
+
+    [Fact]
+    public void A_text_XML_cannot_hold_is_refused_and_one_it_can_is_taken()
+    {
+        foreach (var (text, at) in ((string, int)[])[("Dossier\u000Bde plaidoirie", 7), ("\u0000", 0), ("a\u001F", 1), ("ab\uFFFE", 2), ("\uFFFF", 0)])
+        {
+            var setting = () => new PdfDocumentInformation { Title = text };
+
+            setting.Should().Throw<ArgumentException>().Which.Should().Match<ArgumentException>(exception => exception.ParamName == "Title"
+                && exception.Message.StartsWith($"The text holds U+{(int)text[at]:X4} at character {at}, which XML cannot hold", StringComparison.Ordinal));
+        }
+
+        var information = new PdfDocumentInformation { Title = "Ligne\tun\r\nLigne deux", Author = "A", Subject = " \uFFFD" } with { Author = null };
+        information.Title.Should().Be("Ligne\tun\r\nLigne deux", "a tab, a line feed and a carriage return are text XML holds");
+        information.Subject.Should().Be(" \uFFFD", "a space and U+FFFD are text XML holds");
+        information.Author.Should().BeNull("a null clears an entry");
     }
 
     [Fact]
@@ -394,6 +613,52 @@ public class AssemblyMetadataTests
         MetadataDate.Of(moment).ToPdf().Should().Be(expected);
     }
 
+    /// <summary>
+    /// A packet that holds its title many times over, which the information given takes out under a PDF/UA claim. A nested
+    /// class, so that it runs alone in the <see cref="TimingCollection"/>.
+    /// </summary>
+    [Collection(TimingCollection.Name)]
+    public sealed class Titles
+    {
+        [Fact]
+        public void A_title_held_four_times_more_often_costs_about_four_times_more_to_take_out()
+        {
+            var shorter = Measure(Count / 4);
+            var longer = Measure(Count);
+
+            longer.Should().BeLessThan((8 * shorter) + TimeSpan.FromMilliseconds(250), "a search of every place for every place would make it sixteen times");
+        }
+
+        private const int Count = 300_000;
+
+        private static TimeSpan Measure(int count)
+        {
+            const string Tagged = "/StructTreeRoot << /Type /StructTreeRoot >> /MarkInfo << /Marked true >>";
+            const string Claims = "xmlns:pdfuaid=\"http://www.aiim.org/pdfua/ns/id/\" pdfuaid:part=\"1\"";
+            var titles = new StringBuilder();
+
+            for (var i = 0; i < count; i++)
+            {
+                _ = titles.Append("<dc:title>T</dc:title>");
+            }
+
+            var options = Kept with { Information = new PdfDocumentInformation { Author = "Cabinet" } };
+            var first = Document(null, Packet(titles.ToString(), Claims), catalog: Tagged);
+            var second = Document(null, Packet(string.Empty, Claims), catalog: Tagged);
+
+            var started = ThreadCpuTime.Used;
+            var (report, merged) = Assemble(options, first, second);
+            var used = ThreadCpuTime.Used - started;
+
+            using (merged)
+            {
+                report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.ConformanceClaimRemoved);
+            }
+
+            return used;
+        }
+    }
+
     private const string Claim = "pdfaid:part=\"2\" pdfaid:conformance=\"B\"";
 
     /// <summary>A packet whose description holds <paramref name="properties"/> as elements and <paramref name="attributes"/>.</summary>
@@ -408,7 +673,7 @@ public class AssemblyMetadataTests
     private static string TitleOf(string text) => $"<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">{text}</rdf:li></rdf:Alt></dc:title>";
 
     /// <summary>A document of one page with the document information dictionary <paramref name="info"/> and the packet <paramref name="packet"/>, each where it is not null.</summary>
-    private static PdfDocument Document(string? info, string? packet, string version = "1.7", string catalog = "")
+    private static PdfDocument Document(string? info, string? packet, string version = "1.7", string catalog = "", string? extra = null)
     {
         var builder = new TestPdfBuilder()
             .WithObject(1, $"<< /Type /Catalog /Pages 2 0 R {(packet is null ? string.Empty : "/Metadata 5 0 R")} {catalog} >>")
@@ -423,6 +688,11 @@ public class AssemblyMetadataTests
         if (packet is not null)
         {
             builder.Stream(5, "/Type /Metadata /Subtype /XML", Encoding.UTF8.GetBytes(packet));
+        }
+
+        if (extra is not null)
+        {
+            builder.WithObject(6, extra);
         }
 
         return new PdfReader().Open(builder.BuildClassic(rootNumber: 1, trailerEntries: info is null ? null : "/Info 4 0 R", version: version));

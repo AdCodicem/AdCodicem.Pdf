@@ -897,7 +897,7 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     /// entries moved; apart, those that held an empty text, which carries nothing, and those whose value the packet's,
     /// another, superseded — a value the caller changed in the packet, or one the packet held that wins. A document made of
     /// parts written in PDF 2.0 is reported alike (<see cref="Documents.PdfAssemblyOptions.Information"/>), and one whose
-    /// metadata claims PDF/A-4, which admits no <c>/Info</c> unless the catalog carries <c>/PieceInfo</c>, and then its
+    /// metadata keeps a PDF/A-4 claim, which admits no <c>/Info</c> unless the catalog carries <c>/PieceInfo</c>, and then its
     /// <c>/ModDate</c> alone (ISO 19005-4, 6.1.3), reports the entries it left out of the dictionary, the packet holding the
     /// dates. Information, reported once a save for each kind.
     /// </summary>

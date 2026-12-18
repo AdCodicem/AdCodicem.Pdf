@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Objects;
 
@@ -10,7 +11,7 @@ namespace AdCodicem.Pdf.Cli;
 /// pages it gives and its options, and the assembly's options. A member left out keeps the library's default; a member the
 /// schema does not name is refused, so that a misspelled option is not dropped unseen.
 /// </summary>
-internal sealed class MergePlan
+internal sealed partial class MergePlan
 {
     /// <summary>The schema a plan follows.</summary>
     public const string SchemaUri = "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-merge-plan-1.json";
@@ -294,18 +295,28 @@ internal sealed class MergePlan
             var name = $"{Where}.{member.Name}";
             var element = member.Value;
 
-            information = member.Name switch
+            try
             {
-                "title" => information with { Title = reader.String(element, name) },
-                "author" => information with { Author = reader.String(element, name) },
-                "subject" => information with { Subject = reader.String(element, name) },
-                "keywords" => information with { Keywords = reader.String(element, name) },
-                "creator" => information with { Creator = reader.String(element, name) },
-                "producer" => information with { Producer = reader.String(element, name) },
-                "creationDate" => information with { CreationDate = reader.Date(element, name) },
-                "modificationDate" => information with { ModificationDate = reader.Date(element, name) },
-                _ => throw reader.Unknown(member.Name, Where),
-            };
+                information = member.Name switch
+                {
+                    "title" => information with { Title = reader.String(element, name) },
+                    "author" => information with { Author = reader.String(element, name) },
+                    "subject" => information with { Subject = reader.String(element, name) },
+                    "keywords" => information with { Keywords = reader.String(element, name) },
+                    "creator" => information with { Creator = reader.String(element, name) },
+                    "producer" => information with { Producer = reader.String(element, name) },
+                    "creationDate" => information with { CreationDate = reader.Date(element, name) },
+                    "modificationDate" => information with { ModificationDate = reader.Date(element, name) },
+                    _ => throw reader.Unknown(member.Name, Where),
+                };
+            }
+            catch (ArgumentException exception)
+            {
+                // The record refuses what the document's metadata cannot carry, naming the character and where it stands; the
+                // reader already refused what is no text. The tool runs with invariant globalization: the message ends with the
+                // parameter's name, as the runtime words it.
+                throw reader.Rejected(name, exception.Message.Replace($" (Parameter '{exception.ParamName}')", string.Empty, StringComparison.Ordinal));
+            }
         }
 
         return information;
@@ -331,7 +342,10 @@ internal sealed class MergePlan
         try
         {
             using var stream = File.OpenRead(file);
-            return ReadAll(stream, file, MaxMetadataLength, "packet");
+            var packet = ReadAll(stream, file, MaxMetadataLength, "packet");
+
+            // An empty packet would read as none given, the base part's carried: what the plan names is refused instead.
+            return packet.IsEmpty ? throw new ToolInputException($"{path}: metadata: {file} is empty, which is no XMP packet.") : packet;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
         {
@@ -714,6 +728,13 @@ internal sealed class MergePlan
         "yyyy'-'MM'-'dd'T'HH':'mm':'ss'Z'", "yyyy'-'MM'-'dd'T'HH':'mm':'ss'.'FFFFFFF'Z'",
     ];
 
+    /// <summary>
+    /// The shape RFC 3339 writes a date and time with its offset in, as the schema's pattern says it: what
+    /// <see cref="DateFormats"/> would also read — an offset with no colon, a point with no digit after it — is refused.
+    /// </summary>
+    [GeneratedRegex(@"^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,7})?([Zz]|[+-][0-9]{2}:[0-9]{2})\z", RegexOptions.CultureInvariant)]
+    private static partial Regex DateShape();
+
     /// <summary>Reads the plan's values, each error naming the plan and the member it is in.</summary>
     private readonly struct Reader(string path)
     {
@@ -847,10 +868,15 @@ internal sealed class MergePlan
         {
             var text = String(value, where);
 
+            if (!DateShape().IsMatch(text))
+            {
+                throw Invalid(where, $"is '{text.Printable()}', which is no date and time with its offset as RFC 3339 writes one: 2026-12-18T10:30:00+01:00.");
+            }
+
             // RFC 3339 lets the T and the Z be written in lower case.
             if (!DateTimeOffset.TryParseExact(text.ToUpperInvariant(), DateFormats, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var date))
             {
-                throw Invalid(where, $"is '{text.Printable()}', which is no date and time with its offset as RFC 3339 writes one: 2026-12-18T10:30:00+01:00.");
+                throw Invalid(where, $"is '{text.Printable()}', which names no moment a date can hold: a day its month has, a second below 60 — no leap second — and an offset within ±14:00.");
             }
 
             return date;

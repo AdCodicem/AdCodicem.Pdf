@@ -111,8 +111,12 @@ written.
 ## Give the document its metadata
 
 A case file describes itself, not the contract it opens with: give its document information, which replaces the base
-part's whole — an entry left null is not written, the base part's included —, and the XMP metadata is brought in step with
-it, as a save brings the two forms in step. No date is the clock's: give the dates the document is to carry.
+part's whole — an entry left null is not written, in either form, what the base part's packet held included —, and the
+XMP metadata is brought in step with it, as a save brings the two forms in step. No date is the clock's: give the dates
+the document is to carry. A text XML cannot hold, such as a control character, is refused as it is set
+([`PdfDocumentInformation`](../reference/api/AdCodicem.Pdf.Documents.PdfDocumentInformation.md)). A PDF/UA claim falls
+with a title the document information leaves out
+([`ConformanceClaimRemoved`](../reference/api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_ConformanceClaimRemoved)).
 
 ```csharp
 var options = new PdfAssemblyOptions
@@ -132,7 +136,9 @@ stands in for the base part's, the document information follows it, and its PDF/
 every part makes them. The assembler refuses, as it is built, a packet the library cannot edit. What the document written
 does with the two forms is reported among the diagnostics (`write.metadata-*`):
 [`PdfAssemblyOptions.Information`](../reference/api/AdCodicem.Pdf.Documents.PdfAssemblyOptions.md) and `Metadata` say
-which form leads where they differ, and what PDF 2.0 and PDF/A-4 do with the dictionary.
+which form leads where they differ, and
+[`write.metadata-moved-to-xmp`](../reference/api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_WriteMetadataMovedToXmp)
+what PDF 2.0 and PDF/A-4 do with the dictionary.
 
 ## Read the plan, then write it
 

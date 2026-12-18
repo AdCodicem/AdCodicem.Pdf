@@ -444,7 +444,7 @@
       "type": "boolean"
     },
     "information": {
-      "description": "PdfAssemblyOptions.Information: the document information the document is written with, which replaces the base part's /Info whole, each member left out not written, no date the clock's; null, as left out, carries the base part's. The XMP metadata is brought in step with it, as a save brings the two forms in step.",
+      "description": "PdfAssemblyOptions.Information: the document information the document is written with, which replaces the base part's /Info whole, each member left out not written in either form, no date the clock's, a text XML cannot hold refused; null, as left out, carries the base part's. The XMP metadata is brought in step with it, as a save brings the two forms in step.",
       "oneOf": [
         {
           "type": "object",
@@ -475,13 +475,13 @@
               "type": "string"
             },
             "creationDate": {
-              "description": "/CreationDate, xmp:CreateDate: a date and time as RFC 3339 writes one, with its seconds and its offset, Z, +hh:mm or -hh:mm; a fraction of a second, seven digits at most, is not written.",
+              "description": "/CreationDate, xmp:CreateDate: a date and time as RFC 3339 writes one, with its seconds and its offset, Z, +hh:mm or -hh:mm; a fraction of a second, seven digits at most, is not written. The tool refuses a leap second and an offset beyond ±14:00, which no date it writes holds.",
               "type": "string",
               "format": "date-time",
               "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,7})?([Zz]|[+-][0-9]{2}:[0-9]{2})$"
             },
             "modificationDate": {
-              "description": "/ModDate, xmp:ModifyDate: a date and time as RFC 3339 writes one, with its seconds and its offset, Z, +hh:mm or -hh:mm; a fraction of a second, seven digits at most, is not written.",
+              "description": "/ModDate, xmp:ModifyDate: a date and time as RFC 3339 writes one, with its seconds and its offset, Z, +hh:mm or -hh:mm; a fraction of a second, seven digits at most, is not written. The tool refuses a leap second and an offset beyond ±14:00, which no date it writes holds.",
               "type": "string",
               "format": "date-time",
               "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,7})?([Zz]|[+-][0-9]{2}:[0-9]{2})$"
@@ -494,7 +494,7 @@
       ]
     },
     "metadata": {
-      "description": "PdfAssemblyOptions.Metadata: the file of the XMP packet the document's metadata is written from, found from the plan's folder where it is relative, 16 MiB at most; null, as left out, carries the base part's packet. Its claims are kept only while they hold for the document written; the document information is brought in step with it.",
+      "description": "PdfAssemblyOptions.Metadata: the file of the XMP packet the document's metadata is written from, found as a part's relative file is, from the plan's folder or the working directory for a plan piped in, 16 MiB at most and not empty; null, as left out, carries the base part's packet. Its claims are kept only while they hold for the document written; the document information is brought in step with it.",
       "oneOf": [
         {
           "type": "string",

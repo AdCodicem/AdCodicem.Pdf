@@ -20,10 +20,7 @@ public sealed class PdfAssembler : IPdfAssembler
 {
     /// <summary>Initializes an assembler.</summary>
     /// <param name="options">How to read the parts and write the document; <see cref="PdfAssemblyOptions.Default"/> when null.</param>
-    /// <exception cref="ArgumentException">
-    /// <see cref="PdfAssemblyOptions.Metadata"/> is no packet the library can edit: not well-formed XML, a document type
-    /// declared, not text in the encoding it announces, or no <c>rdf:RDF</c> element to add to.
-    /// </exception>
+    /// <exception cref="ArgumentException"><see cref="PdfAssemblyOptions.Metadata"/> is no packet the library can edit, as it says.</exception>
     public PdfAssembler(PdfAssemblyOptions? options = null)
     {
         Options = options ?? PdfAssemblyOptions.Default;

@@ -220,7 +220,9 @@ internal sealed class MergeCommand(IDocumentOpener opener, Func<PdfAssemblyOptio
         }
         catch (ArgumentException exception) when (plan?.MetadataPath is { } packet)
         {
-            throw new ToolInputException($"{packet}: {exception.Message}", exception);
+            // The tool runs with invariant globalization: the message ends with the parameter's name, as the runtime words it.
+            var message = exception.Message.Replace($" (Parameter '{exception.ParamName}')", string.Empty, StringComparison.Ordinal);
+            throw new ToolInputException($"{packet}: {message}", exception);
         }
     }
 

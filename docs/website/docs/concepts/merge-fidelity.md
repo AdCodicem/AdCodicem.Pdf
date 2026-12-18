@@ -77,7 +77,8 @@ it where no part's own check would show: an untagged part in a PDF/UA volume, tw
 that lose the names the standard asks for, a version the standard does not admit. The base's claim is kept only while
 every part makes the same claim and the merge breaks none of the standard's rules it can check; otherwise it is removed,
 and the report says which claim and why. A packet the caller gives stands in for the base's: its claims are held to the
-same test, and a claim the base made that it drops is reported too. An assembly never brings a document into conformance
+same test, a claim the base made that it drops is reported too, and a PDF/UA claim falls with a title the caller's
+document information leaves out. An assembly never brings a document into conformance
 — that is [M20](/project/milestones/M20)'s —, and never leaves a claim it has reason to doubt.
 
 ## Signed and certified documents

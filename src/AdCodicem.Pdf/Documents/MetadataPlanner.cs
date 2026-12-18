@@ -175,14 +175,20 @@ internal static class MetadataPlanner
     /// <summary>
     /// Settles the nine entries for a document made of parts (M06; #1037), as <see cref="Plan"/> settles them for a full
     /// rewrite: the base part's <c>/Info</c> and packet stand for the file's, <paramref name="info"/> for the dictionary the
-    /// caller set, <paramref name="packet"/> for the packet they set, reporting into <paramref name="diagnostics"/>.
+    /// caller set, <paramref name="packet"/> for the packet they set, reporting into <paramref name="diagnostics"/>. The
+    /// caller's dictionary replaces the base part's whole: each entry it gives is a change, whatever value the base part
+    /// held, and an entry the base part's packet holds counts as one the file held, so that an entry the caller leaves out
+    /// is taken out of the packet too.
     /// </summary>
     /// <param name="pdf20">Whether the document is written in PDF 2.0.</param>
     /// <param name="info">The dictionary the document is written with: the caller's, or the base part's.</param>
     /// <param name="fileInfo">The base part's <c>/Info</c>, which tells what the caller's changes; read where <paramref name="infoTouched"/>.</param>
     /// <param name="infoTouched">Whether <paramref name="info"/> is the caller's.</param>
     /// <param name="packet">The packet the document's metadata is written from: the caller's, or the base part's; null for none.</param>
-    /// <param name="filePacket">The base part's packet, which tells what the caller's changes; read where <paramref name="xmpTouched"/>.</param>
+    /// <param name="filePacket">
+    /// The base part's packet, null for none: it tells what the caller's packet changes, where <paramref name="xmpTouched"/>,
+    /// and what the file held that the caller's dictionary leaves out, where <paramref name="infoTouched"/>.
+    /// </param>
     /// <param name="xmpTouched">Whether <paramref name="packet"/> is the caller's.</param>
     /// <param name="diagnostics">The write's own record.</param>
     public static MetadataSettlement Settle(
@@ -201,6 +207,17 @@ internal static class MetadataPlanner
         if (infoTouched)
         {
             ReadInfo(fileInfo, fileValues, fileHeld);
+
+            foreach (var property in XmpPropertyInfo.All)
+            {
+                // The packet holds the property as the settling reads it (State.Settle): an empty value carries nothing, a
+                // form the library does not read is held all the same.
+                fileHeld[(int)property.Property] |= filePacket?.Has(property.Property) == true && filePacket.ValueOf(property.Property) is not "";
+            }
+
+            // Each entry the caller's dictionary gives is theirs, whatever either form of the base part held: none of the base
+            // part's values is kept to compare, so that the settling reads every entry given as a change the packet takes.
+            Array.Clear(fileValues);
         }
 
         var filePacketValues = new string?[XmpPropertyInfo.All.Count];

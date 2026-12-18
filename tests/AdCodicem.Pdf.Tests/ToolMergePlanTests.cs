@@ -172,6 +172,7 @@ public class ToolMergePlanTests
         using var directory = new TempDirectory();
         var (five, _, output) = Files(directory);
         File.WriteAllText(Path.Combine(directory.Path, "broken.xmp"), "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"/>");
+        File.WriteAllText(Path.Combine(directory.Path, "empty.xmp"), string.Empty);
 
         using (var large = File.Create(Path.Combine(directory.Path, "large.xmp")))
         {
@@ -181,13 +182,17 @@ public class ToolMergePlanTests
         var missing = ToolRun.Of("merge", "-o", output, "--plan", WritePlan(directory, """{ "metadata": "missing.xmp" }"""), five);
         var tooLong = ToolRun.Of("merge", "-o", output, "--plan", WritePlan(directory, """{ "metadata": "large.xmp" }"""), five);
         var broken = ToolRun.Of("merge", "-o", output, "--plan", WritePlan(directory, """{ "metadata": "broken.xmp" }"""), five);
+        var empty = ToolRun.Of("merge", "-o", output, "--plan", WritePlan(directory, """{ "metadata": "empty.xmp" }"""), five);
 
         missing.ExitCode.Should().Be(ToolExitCode.Unreadable);
         missing.Error.Should().Contain("plan.json: metadata: ").And.Contain("missing.xmp");
         tooLong.ExitCode.Should().Be(ToolExitCode.Unreadable);
         tooLong.Error.Should().Contain("large.xmp: the packet is 16777217 bytes long, past the 16777216 a packet may take.");
         broken.ExitCode.Should().Be(ToolExitCode.Unreadable);
-        broken.Error.Should().StartWith($"adpdf: {Path.Combine(directory.Path, "broken.xmp")}: PdfAssemblyOptions.Metadata is no XMP packet the library can edit");
+        broken.Error.Should().StartWith($"adpdf: {Path.Combine(directory.Path, "broken.xmp")}: PdfAssemblyOptions.Metadata is no XMP packet the library can edit")
+            .And.NotContain("(Parameter", "the message is the tool's line, not the runtime's");
+        empty.ExitCode.Should().Be(ToolExitCode.Unreadable, "an empty packet is no packet, which the plan names all the same");
+        empty.Error.Should().Contain($"plan.json: metadata: {Path.Combine(directory.Path, "empty.xmp")} is empty, which is no XMP packet.");
         File.Exists(output).Should().BeFalse();
     }
 
@@ -281,7 +286,12 @@ public class ToolMergePlanTests
     [InlineData("""{ "information": { "creationDate": 20261218 } }""", "information.creationDate is not a string.")]
     [InlineData("""{ "information": { "creationDate": "2026-12-18T10:30:00" } }""", "information.creationDate is '2026-12-18T10:30:00', which is no date and time with its offset as RFC 3339 writes one")]
     [InlineData("""{ "information": { "modificationDate": "2026-12-18" } }""", "information.modificationDate is '2026-12-18', which is no date and time")]
-    [InlineData("""{ "information": { "modificationDate": "2026-02-30T10:30:00Z" } }""", "information.modificationDate is '2026-02-30T10:30:00Z', which is no date and time")]
+    [InlineData("""{ "information": { "modificationDate": "2026-02-30T10:30:00Z" } }""", "information.modificationDate is '2026-02-30T10:30:00Z', which names no moment a date can hold: a day its month has")]
+    [InlineData("""{ "information": { "creationDate": "2026-12-18T10:30:00+0100" } }""", "information.creationDate is '2026-12-18T10:30:00+0100', which is no date and time")]
+    [InlineData("""{ "information": { "creationDate": "2026-12-18T10:30:00.+01:00" } }""", "information.creationDate is '2026-12-18T10:30:00.+01:00', which is no date and time")]
+    [InlineData("""{ "information": { "creationDate": "2026-12-18T10:30:00+15:00" } }""", "information.creationDate is '2026-12-18T10:30:00+15:00', which names no moment a date can hold")]
+    [InlineData("""{ "information": { "creationDate": "2026-12-18T10:30:60Z" } }""", "information.creationDate is '2026-12-18T10:30:60Z', which names no moment a date can hold")]
+    [InlineData("""{ "information": { "title": "Dossier\u000bde plaidoirie" } }""", "information.title: The text holds U+000B at character 7, which XML cannot hold: the document's metadata could not take it.")]
     [InlineData("""{ "metadata": "" }""", "metadata names no file")]
     [InlineData("""{ "metadata": 1 }""", "metadata is not a string.")]
     [InlineData("""{ "openAction": 1 }""", "openAction is not an object.")]
@@ -566,13 +576,33 @@ public class ToolMergePlanTests
     public void A_plan_piped_in_finds_its_parts_from_the_working_directory_and_one_read_from_a_file_from_its_folder()
     {
         using var directory = new TempDirectory();
-        var plan = WritePlan(directory, """{ "parts": [{ "file": "a.pdf" }, { "file": "case/b.pdf" }] }""");
+        var packet = Path.Combine(directory.Path, "packet.xmp");
+        File.WriteAllText(packet, "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"/>");
+        var plan = WritePlan(directory, $$"""{ "parts": [{ "file": "a.pdf" }, { "file": "case/b.pdf" }], "metadata": {{JsonSerializer.Serialize(packet)}} }""");
 
         var piped = MergePlan.Read(new ForwardOnlyStream(File.ReadAllBytes(plan)), Path.Combine(directory.Path, "fifo"));
         var filed = MergePlan.Read(plan);
 
         piped.Parts!.Select(part => part.Path).Should().Equal("a.pdf", "case/b.pdf");
         filed.Parts!.Select(part => part.Path).Should().Equal(Path.Combine(directory.Path, "a.pdf"), Path.Combine(directory.Path, "case/b.pdf"));
+        piped.MetadataPath.Should().Be(packet, "a packet named by its full path is found there, whatever the plan's folder");
+        filed.MetadataPath.Should().Be(packet);
+    }
+
+    [Fact]
+    public void A_relative_packet_file_is_found_from_the_working_directory_for_a_plan_piped_in_and_from_its_folder_for_one_filed()
+    {
+        using var directory = new TempDirectory();
+        var packet = Path.Combine(directory.Path, "packet.xmp");
+        File.WriteAllText(packet, "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"/>");
+        var relative = Path.GetRelativePath(Environment.CurrentDirectory, packet);
+        var text = $$"""{ "parts": [{ "file": "a.pdf" }], "metadata": {{JsonSerializer.Serialize(relative)}} }""";
+
+        var piped = MergePlan.Read(new ForwardOnlyStream(Encoding.UTF8.GetBytes(text)), Path.Combine(directory.Path, "fifo"));
+        var filed = MergePlan.Read(WritePlan(directory, """{ "parts": [{ "file": "a.pdf" }], "metadata": "packet.xmp" }"""));
+
+        piped.MetadataPath.Should().Be(relative, "a plan piped in has no folder: the working directory's is the packet's");
+        filed.MetadataPath.Should().Be(packet);
     }
 
     [Fact]
@@ -686,6 +716,9 @@ public class ToolMergePlanTests
         """{ "viewerPreferences": { "printPageRange": [[3, 1]] } }""",
         """{ "openAction": { "pageIndex": 0, "fit": "XYZ", "zoom": 1e400 } }""",
         """{ "information": { "modificationDate": "2026-02-30T10:30:00Z" } }""",
+        """{ "information": { "creationDate": "2026-12-18T10:30:00+15:00" } }""",
+        """{ "information": { "creationDate": "2026-12-18T10:30:60Z" } }""",
+        """{ "information": { "title": "Dossier\u000bde plaidoirie" } }""",
     ];
 
     private static MergePlan Read(TempDirectory directory, string text) => MergePlan.Read(WritePlan(directory, text));

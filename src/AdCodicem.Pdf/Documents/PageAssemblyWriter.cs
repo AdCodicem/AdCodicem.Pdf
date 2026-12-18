@@ -819,6 +819,12 @@ internal static class PageAssemblyWriter
                 await Flush(writer, async, cancellationToken).ConfigureAwait(false);
             }
 
+            // A dictionary a merge held until every part was written, and wrote itself (MetadataMerge, under a PDF/A-4 claim).
+            if (built.InformationId != default)
+            {
+                infoId = built.InformationId;
+            }
+
             writer.WriteObject(catalogId, built.Catalog, BalancedPageTree.OwnNumbers.Instance, plan.ObjectStreams);
             progress.End(written);
         }

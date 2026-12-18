@@ -65,6 +65,13 @@ internal sealed class CatalogOutput(
     /// </summary>
     public PdfDictionary? Information { get; set; }
 
+    /// <summary>
+    /// Gets or sets the number of the document information dictionary a merge wrote itself, once every part was written, in
+    /// place of <see cref="Information"/>: the one <see cref="MetadataMerge"/> holds until a PDF/A-4 claim is settled;
+    /// default for none.
+    /// </summary>
+    public PdfObjectId InformationId { get; set; }
+
     /// <summary>Gets the output's catalog, which names its type and its pages; each merge sets the keys it carries.</summary>
     public PdfDictionary Catalog { get; } = new();
 

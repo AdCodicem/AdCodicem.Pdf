@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 
 namespace AdCodicem.Pdf.Documents;
 
@@ -9,13 +8,15 @@ namespace AdCodicem.Pdf.Documents;
 /// Immutable, and safe to share.
 /// </summary>
 /// <remarks>
-/// Each entry is one the XMP metadata has an equivalent for, and is written in both forms (ADR 40); an entry left null is
-/// not written. A date is written to the second, with its offset from universal time: a fraction of a second is not.
+/// Each entry is one the XMP metadata has an equivalent for; an entry left null is not written. A text is refused when it
+/// holds what neither form could carry: a lone surrogate, which no text string encodes, or a character XML 1.0 cannot hold
+/// — a control character but tab, line feed and carriage return, U+FFFE or U+FFFF —, which the packet could not take. A
+/// date is written to the second, with its offset from universal time: a fraction of a second is not.
 /// </remarks>
 public sealed record PdfDocumentInformation
 {
     /// <summary>Gets the document's title (<c>/Title</c>, <c>dc:title</c>), or null for none.</summary>
-    /// <exception cref="ArgumentException">The value holds a lone surrogate, which no text string encodes.</exception>
+    /// <exception cref="ArgumentException">The value holds a lone surrogate, or a character XML cannot hold (<see cref="PdfDocumentInformation"/>).</exception>
     public string? Title
     {
         get;
@@ -26,7 +27,7 @@ public sealed record PdfDocumentInformation
     /// Gets the name of the person who created the document (<c>/Author</c>, <c>dc:creator</c>), or null for none; several
     /// people are separated by <c>"; "</c>, as a reader joins the items of <c>dc:creator</c>.
     /// </summary>
-    /// <exception cref="ArgumentException">The value holds a lone surrogate, which no text string encodes.</exception>
+    /// <exception cref="ArgumentException">The value holds a lone surrogate, or a character XML cannot hold (<see cref="PdfDocumentInformation"/>).</exception>
     public string? Author
     {
         get;
@@ -34,7 +35,7 @@ public sealed record PdfDocumentInformation
     }
 
     /// <summary>Gets the document's subject (<c>/Subject</c>, <c>dc:description</c>), or null for none.</summary>
-    /// <exception cref="ArgumentException">The value holds a lone surrogate, which no text string encodes.</exception>
+    /// <exception cref="ArgumentException">The value holds a lone surrogate, or a character XML cannot hold (<see cref="PdfDocumentInformation"/>).</exception>
     public string? Subject
     {
         get;
@@ -42,7 +43,7 @@ public sealed record PdfDocumentInformation
     }
 
     /// <summary>Gets keywords associated with the document (<c>/Keywords</c>, <c>pdf:Keywords</c>), or null for none.</summary>
-    /// <exception cref="ArgumentException">The value holds a lone surrogate, which no text string encodes.</exception>
+    /// <exception cref="ArgumentException">The value holds a lone surrogate, or a character XML cannot hold (<see cref="PdfDocumentInformation"/>).</exception>
     public string? Keywords
     {
         get;
@@ -53,7 +54,7 @@ public sealed record PdfDocumentInformation
     /// Gets the name of the application that created the document's original content (<c>/Creator</c>,
     /// <c>xmp:CreatorTool</c>), or null for none.
     /// </summary>
-    /// <exception cref="ArgumentException">The value holds a lone surrogate, which no text string encodes.</exception>
+    /// <exception cref="ArgumentException">The value holds a lone surrogate, or a character XML cannot hold (<see cref="PdfDocumentInformation"/>).</exception>
     public string? Creator
     {
         get;
@@ -61,7 +62,7 @@ public sealed record PdfDocumentInformation
     }
 
     /// <summary>Gets the name of the application that produced the file (<c>/Producer</c>, <c>pdf:Producer</c>), or null for none.</summary>
-    /// <exception cref="ArgumentException">The value holds a lone surrogate, which no text string encodes.</exception>
+    /// <exception cref="ArgumentException">The value holds a lone surrogate, or a character XML cannot hold (<see cref="PdfDocumentInformation"/>).</exception>
     public string? Producer
     {
         get;
@@ -74,7 +75,7 @@ public sealed record PdfDocumentInformation
     /// <summary>Gets when the document was last modified (<c>/ModDate</c>, <c>xmp:ModifyDate</c>), or null for none.</summary>
     public DateTimeOffset? ModificationDate { get; init; }
 
-    /// <summary>Refuses a text with a lone surrogate, which a text string written in UTF-16 cannot hold.</summary>
+    /// <summary>Refuses a text that holds a lone surrogate, or a character XML cannot hold, naming it and where it is.</summary>
     private static string? Text(string? value, string name)
     {
         if (value is null)
@@ -82,19 +83,26 @@ public sealed record PdfDocumentInformation
             return null;
         }
 
-        var rest = value.AsSpan();
-
-        while (!rest.IsEmpty)
+        for (var i = 0; i < value.Length; i++)
         {
-            if (Rune.DecodeFromUtf16(rest, out _, out var read) != System.Buffers.OperationStatus.Done)
+            var c = value[i];
+
+            if (char.IsHighSurrogate(c) && i + 1 < value.Length && char.IsLowSurrogate(value[i + 1]))
             {
-                var at = value.Length - rest.Length;
+                i++;
+            }
+            else if (char.IsSurrogate(c))
+            {
                 throw new ArgumentException(
-                    string.Create(CultureInfo.InvariantCulture, $"The text holds a lone surrogate, U+{(int)value[at]:X4} at character {at}, which no text string encodes."),
+                    string.Create(CultureInfo.InvariantCulture, $"The text holds a lone surrogate, U+{(int)c:X4} at character {i}, which no text string encodes."),
                     name);
             }
-
-            rest = rest[read..];
+            else if ((c < 0x20 && c is not ('\t' or '\n' or '\r')) || c is '\uFFFE' or '\uFFFF')
+            {
+                throw new ArgumentException(
+                    string.Create(CultureInfo.InvariantCulture, $"The text holds U+{(int)c:X4} at character {i}, which XML cannot hold: the document's metadata could not take it."),
+                    name);
+            }
         }
 
         return value;

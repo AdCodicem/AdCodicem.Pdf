@@ -75,13 +75,17 @@ public class ConformanceClaimRefereeTests(VeraPdfContainer referee, RefereeOutpu
         removed.Should().HaveCount((kept.PdfA is null ? 1 : 0) + (claims.PdfUA is null ? 0 : 1));
     }
 
-    /// <summary>PDF/A parts of each part of the standard veraPDF checks, each given twice, so that the claim holds (#1037).</summary>
+    /// <summary>
+    /// PDF/A parts of each part of the standard veraPDF checks, each given twice, so that the claim holds (#1037): a PDF/A-4
+    /// file whose catalog has <c>/PieceInfo</c> among them, which lacks the <c>/Info</c> beside it that the date given writes.
+    /// </summary>
     public static TheoryData<string> Claiming =>
     [
         "vendor/verapdf/pdfa1b-annotations-pass.pdf",
         "vendor/verapdf/pdfa2b-content-pass.pdf",
         "vendor/zugferd/mustang-zugferd2-en16931-invoice.pdf",
         "vendor/verapdf/pdfa4-metadata-pass.pdf",
+        "vendor/verapdf/pdf20-version-mismatch.pdf",
     ];
 
     [Theory]
