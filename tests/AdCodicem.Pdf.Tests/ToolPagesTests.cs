@@ -1,4 +1,5 @@
 using AdCodicem.Pdf.Cli;
+using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Objects;
 
@@ -430,6 +431,18 @@ public class ToolPagesTests
 
         rewritten.ExitCode.Should().Be(ToolExitCode.Success, rewritten.Error);
         Widths(output).Should().Equal(100, 100);
+    }
+
+    [Fact]
+    public void Insert_names_no_limits_only_for_a_write_refused_at_a_bound_of_the_reader_the_run_has_not_lifted()
+    {
+        var nesting = new PdfWriteException("The object nests containers deeper than 100, the bound a reader follows (PdfReaderLimits.MaxNestingDepth): it would read as null.");
+        var original = new PdfWriteException("The original file of the pages inserted holds 2147483648 bytes: pages inserted into a document carry a stream of at most 2147483647 bytes.");
+
+        PagesCommand.NoLimitsRemedy(nesting, unbounded: false).Should().Be(" Run with --no-limits to read past it, for a file you trust.");
+        PagesCommand.NoLimitsRemedy(nesting, unbounded: true).Should().BeEmpty("the limits are lifted already");
+        PagesCommand.NoLimitsRemedy(original, unbounded: false).Should().BeEmpty("no limit lifts it");
+        PagesCommand.NoLimitsRemedy(new ArgumentOutOfRangeException("index", "PdfReaderLimits"), unbounded: false).Should().BeEmpty("only a write's refusal meets a bound of the reader");
     }
 
     [Theory]

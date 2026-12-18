@@ -187,12 +187,22 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
         }
         catch (Exception exception) when (exception is ArgumentOutOfRangeException or PdfWriteException)
         {
-            var remedy = exception is PdfWriteException && !unbounded ? $" Run with {ToolOption.NoLimits.Name} to read past it, for a file you trust." : "";
-            throw new ToolInputException($"{from}: {exception.Message}{remedy}", exception);
+            throw new ToolInputException($"{from}: {exception.Message}{NoLimitsRemedy(exception, unbounded)}", exception);
         }
 
         return named.Count;
     }
+
+    /// <summary>
+    /// The remedy a refusal of the insertion gives: <see cref="ToolOption.NoLimits"/> where the refusal is a write's and names
+    /// the <see cref="PdfReaderLimits"/> property whose bound it met — a value nesting past what the document reads back —
+    /// and the run is not <paramref name="unbounded"/> already; nothing for a refusal no limit lifts, such as an original of
+    /// signed pages past 2 GiB.
+    /// </summary>
+    internal static string NoLimitsRemedy(Exception exception, bool unbounded) =>
+        exception is PdfWriteException && !unbounded && exception.Message.Contains(nameof(PdfReaderLimits), StringComparison.Ordinal)
+            ? $" Run with {ToolOption.NoLimits.Name} to read past it, for a file you trust."
+            : "";
 
     /// <summary>Keeps the pages named, in the order named: the others are removed, then the kept ones put in order.</summary>
     private static int Select(IPdfPageCollection pages, IReadOnlyList<int> named)
