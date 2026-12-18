@@ -21,15 +21,22 @@ internal sealed class MergePlan
     /// </summary>
     internal const int MaxLength = 1024 * 1024;
 
+    /// <summary>
+    /// The longest packet file read for <c>metadata</c>: a packet runs to a few kilobytes, some hundred with a thumbnail or
+    /// the extension schemas PDF/A asks for; a larger file is not one.
+    /// </summary>
+    internal const int MaxMetadataLength = 16 * 1024 * 1024;
+
     // A plan nests four levels deep at most: the plan, its parts or its viewer preferences, an element, a pair of pages.
     private static readonly JsonDocumentOptions Reading = new() { MaxDepth = 8, AllowDuplicateProperties = false };
 
-    private MergePlan(string path, IReadOnlyList<MergePlanPart>? parts, PdfAssemblyOptions options, bool allowInvalidatingSignatures)
+    private MergePlan(string path, IReadOnlyList<MergePlanPart>? parts, PdfAssemblyOptions options, bool allowInvalidatingSignatures, string? metadataPath)
     {
         Path = path;
         Parts = parts;
         Options = options;
         AllowInvalidatingSignatures = allowInvalidatingSignatures;
+        MetadataPath = metadataPath;
     }
 
     /// <summary>The plan's file, as the command line names it: what a refusal names.</summary>
@@ -43,6 +50,9 @@ internal sealed class MergePlan
 
     /// <summary>Whether the plan merges a certified part although its certification is voided.</summary>
     public bool AllowInvalidatingSignatures { get; }
+
+    /// <summary>The packet file the plan's <c>metadata</c> names, as it was opened, or null where it names none: what a refusal of its packet names.</summary>
+    public string? MetadataPath { get; }
 
     /// <summary>Reads the plan at <paramref name="path"/>, as <see cref="Read(Stream, string)"/> does.</summary>
     /// <exception cref="ToolInputException">The plan cannot be read: missing, unreadable, or past <see cref="MaxLength"/>.</exception>
@@ -79,7 +89,7 @@ internal sealed class MergePlan
 
         try
         {
-            bytes = ReadAll(file, path);
+            bytes = ReadAll(file, path, MaxLength, "plan");
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException)
         {
@@ -146,17 +156,21 @@ internal sealed class MergePlan
     }
 
     /// <summary>
-    /// Reads the whole of <paramref name="file"/>, <see cref="MaxLength"/> bytes at most: a file by its length, checked before a
+    /// Reads the whole of <paramref name="file"/>, <paramref name="most"/> bytes at most: a file by its length, checked before a
     /// byte is read; a pipe, which gives none — <c>--plan &lt;(jq …)</c> —, a chunk at a time, refused once it passes the bound.
     /// </summary>
-    /// <exception cref="ToolInputException">The file is longer than <see cref="MaxLength"/>.</exception>
-    internal static ReadOnlyMemory<byte> ReadAll(Stream file, string path)
+    /// <param name="file">The file, opened.</param>
+    /// <param name="path">Its path, which a refusal names.</param>
+    /// <param name="most">The most bytes it may hold: <see cref="MaxLength"/> for a plan, <see cref="MaxMetadataLength"/> for a packet.</param>
+    /// <param name="what">What it is, as a refusal names it: <c>plan</c>, <c>packet</c>.</param>
+    /// <exception cref="ToolInputException">The file is longer than <paramref name="most"/>.</exception>
+    internal static ReadOnlyMemory<byte> ReadAll(Stream file, string path, int most, string what)
     {
         if (file.CanSeek)
         {
-            if (file.Length > MaxLength)
+            if (file.Length > most)
             {
-                throw new ToolInputException($"{path}: the plan is {file.Length} bytes long, past the {MaxLength} a plan may take.");
+                throw new ToolInputException($"{path}: the {what} is {file.Length} bytes long, past the {most} a {what} may take.");
             }
 
             var bytes = new byte[file.Length];
@@ -171,12 +185,12 @@ internal sealed class MergePlan
         {
             if (count == buffer.Length)
             {
-                if (count > MaxLength)
+                if (count > most)
                 {
-                    throw new ToolInputException($"{path}: the plan is longer than the {MaxLength} bytes a plan may take.");
+                    throw new ToolInputException($"{path}: the {what} is longer than the {most} bytes a {what} may take.");
                 }
 
-                Array.Resize(ref buffer, Math.Min(buffer.Length * 2, MaxLength + 1));
+                Array.Resize(ref buffer, Math.Min(buffer.Length * 2, most + 1));
             }
 
             var read = file.Read(buffer, count, buffer.Length - count);
@@ -196,6 +210,7 @@ internal sealed class MergePlan
         IReadOnlyList<MergePlanPart>? parts = null;
         var options = new PdfAssemblyOptions();
         var allow = false;
+        string? metadataPath = null;
 
         foreach (var member in root.EnumerateObject())
         {
@@ -246,6 +261,13 @@ internal sealed class MergePlan
                 case "deduplicate":
                     options = options with { Deduplicate = reader.Boolean(value, member.Name) };
                     break;
+                case "information":
+                    options = options with { Information = value.ValueKind == JsonValueKind.Null ? null : Information(reader, value) };
+                    break;
+                case "metadata":
+                    metadataPath = value.ValueKind == JsonValueKind.Null ? null : MetadataFile(reader, value, folder);
+                    options = options with { Metadata = metadataPath is null ? default : ReadPacket(path, metadataPath) };
+                    break;
                 case "allowInvalidatingSignatures":
                     allow = reader.Boolean(value, member.Name);
                     break;
@@ -254,7 +276,67 @@ internal sealed class MergePlan
             }
         }
 
-        return new MergePlan(path, parts, options, allow);
+        return new MergePlan(path, parts, options, allow, metadataPath);
+    }
+
+    /// <summary>
+    /// Reads the document information the document is written with: each member a text, the two dates as RFC 3339 writes
+    /// one, with its offset, as invariant 6 asks — no date is the clock's, nor the machine's time zone.
+    /// </summary>
+    private static PdfDocumentInformation Information(Reader reader, JsonElement value)
+    {
+        const string Where = "information";
+        reader.Expect(value, JsonValueKind.Object, Where);
+        var information = new PdfDocumentInformation();
+
+        foreach (var member in value.EnumerateObject())
+        {
+            var name = $"{Where}.{member.Name}";
+            var element = member.Value;
+
+            information = member.Name switch
+            {
+                "title" => information with { Title = reader.String(element, name) },
+                "author" => information with { Author = reader.String(element, name) },
+                "subject" => information with { Subject = reader.String(element, name) },
+                "keywords" => information with { Keywords = reader.String(element, name) },
+                "creator" => information with { Creator = reader.String(element, name) },
+                "producer" => information with { Producer = reader.String(element, name) },
+                "creationDate" => information with { CreationDate = reader.Date(element, name) },
+                "modificationDate" => information with { ModificationDate = reader.Date(element, name) },
+                _ => throw reader.Unknown(member.Name, Where),
+            };
+        }
+
+        return information;
+    }
+
+    /// <summary>The packet file <c>metadata</c> names: found from the plan's folder where it is relative, as a part is.</summary>
+    private static string MetadataFile(Reader reader, JsonElement value, string? folder)
+    {
+        var file = reader.String(value, "metadata");
+
+        if (file.Length == 0)
+        {
+            throw reader.Invalid("metadata", "names no file: leave it out to carry the base part's packet.");
+        }
+
+        return folder is null ? file : System.IO.Path.Combine(folder, file);
+    }
+
+    /// <summary>Reads the packet file at <paramref name="file"/>, <see cref="MaxMetadataLength"/> bytes at most.</summary>
+    /// <exception cref="ToolInputException">The file cannot be read: missing, unreadable, or past <see cref="MaxMetadataLength"/>.</exception>
+    private static ReadOnlyMemory<byte> ReadPacket(string path, string file)
+    {
+        try
+        {
+            using var stream = File.OpenRead(file);
+            return ReadAll(stream, file, MaxMetadataLength, "packet");
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+        {
+            throw new ToolInputException($"{path}: metadata: {exception.Message}", exception);
+        }
     }
 
     private static List<MergePlanPart> ReadParts(Reader reader, JsonElement value, string? folder)
@@ -622,6 +704,16 @@ internal sealed class MergePlan
         ("lowerRoman", PdfPageLabelStyle.LowerRoman), ("upperLetters", PdfPageLabelStyle.UpperLetters), ("lowerLetters", PdfPageLabelStyle.LowerLetters),
     ];
 
+    /// <summary>
+    /// The forms of an RFC 3339 date and time, its T and Z in upper case: an offset, or Z — universal time —, never none, which
+    /// would read as the machine's time zone.
+    /// </summary>
+    private static readonly string[] DateFormats =
+    [
+        "yyyy'-'MM'-'dd'T'HH':'mm':'sszzz", "yyyy'-'MM'-'dd'T'HH':'mm':'ss'.'FFFFFFFzzz",
+        "yyyy'-'MM'-'dd'T'HH':'mm':'ss'Z'", "yyyy'-'MM'-'dd'T'HH':'mm':'ss'.'FFFFFFF'Z'",
+    ];
+
     /// <summary>Reads the plan's values, each error naming the plan and the member it is in.</summary>
     private readonly struct Reader(string path)
     {
@@ -745,6 +837,23 @@ internal sealed class MergePlan
             }
 
             return name;
+        }
+
+        /// <summary>
+        /// Reads a date and time as RFC 3339 writes one, as JSON Schema's <c>date-time</c> format names it: with its seconds and
+        /// its offset, <c>Z</c> or <c>±hh:mm</c>, a fraction of a second to seven digits.
+        /// </summary>
+        public DateTimeOffset Date(JsonElement value, string where)
+        {
+            var text = String(value, where);
+
+            // RFC 3339 lets the T and the Z be written in lower case.
+            if (!DateTimeOffset.TryParseExact(text.ToUpperInvariant(), DateFormats, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var date))
+            {
+                throw Invalid(where, $"is '{text.Printable()}', which is no date and time with its offset as RFC 3339 writes one: 2026-12-18T10:30:00+01:00.");
+            }
+
+            return date;
         }
 
         public ToolUsageException Invalid(string where, string problem) => new($"{path}: {where} {problem}");

@@ -5,13 +5,14 @@ using AdCodicem.Pdf.Objects;
 namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
-/// Carries the base's metadata (<c>/Metadata</c>; M06, *Conformance claims*) with its PDF/A and PDF/UA claims kept only
-/// while they hold for the output, each one removed otherwise and reported
-/// (<see cref="PdfOperationCode.ConformanceClaimRemoved"/>).
+/// Carries the base's metadata (<c>/Metadata</c>; M06, *Conformance claims*), or the caller's packet that stands in for it
+/// (<see cref="AssemblySettings.Metadata"/>), with its PDF/A and PDF/UA claims kept only while they hold for the output,
+/// each one removed otherwise and reported (<see cref="PdfOperationCode.ConformanceClaimRemoved"/>); and settles the
+/// output's document information dictionary with it (#1037).
 /// </summary>
 /// <remarks>
 /// <para>
-/// A claim — the <c>pdfaid</c> or the <c>pdfuaid</c> properties of the base's packet — is kept when every part makes the
+/// A claim — the <c>pdfaid</c> or the <c>pdfuaid</c> properties of the packet — is kept when every part makes the
 /// same, its part and its level alike; for PDF/A, when the output intents did not conflict
 /// (<see cref="OutputIntentsMerge.Conflicted"/>) and do not name two profiles from two parts
 /// (<see cref="OutputIntentsMerge.ProfilesDiffer"/>); when the merged layers keep the standard's rules on optional content
@@ -20,32 +21,68 @@ namespace AdCodicem.Pdf.Documents;
 /// structure tree and <c>/MarkInfo /Marked true</c> — and the output carries a structure too; and when the version written
 /// is one the standard's part admits: PDF 1.7 at most for PDF/A-1 to PDF/A-3 and for PDF/UA-1. A claim removed takes all
 /// the properties of its schema with it. M06 never repairs conformance: a claim the input already broke is kept while
-/// the merge breaks nothing more.
+/// the merge breaks nothing more. A claim the base makes that the caller's packet does not is not carried, reported alike.
 /// </para>
 /// <para>
-/// The other parts' metadata is not carried: theirs are the claims the base's are compared to, in plan order — a part before
+/// The other parts' metadata is not carried: theirs are the claims the packet's are compared to, in plan order — a part before
 /// the base, where the options name a later one (<see cref="AssemblySettings.BasePart"/>), keeps what it claims, as values,
 /// until the base's claims are read. A packet that does not
-/// decode whole or does not parse has claims none can compare: another part's breaks the base's, and the base's own, where
-/// a scan of its bytes (<see cref="PdfAClaim"/>) finds a PDF/A or a PDF/UA part claimed, can neither be checked nor taken out, so the metadata is
-/// left out. A base whose packet claims nothing has its metadata carried as it is; one that claims something has its
-/// packet, decoded once, held until every merge has written, then written unfiltered, as PDF/A asks, edited where a claim
-/// was removed. What decoding meets is the copy's affair, not the source's diagnostics: it is decoded aside.
+/// decode whole or does not parse has claims none can compare: another part's breaks the packet's, and the base's own, where
+/// no packet stands in for it and a scan of its bytes (<see cref="PdfAClaim"/>) finds a PDF/A or a PDF/UA part claimed, can
+/// neither be checked nor taken out, so the metadata is left out. A base whose packet claims nothing, and that no settling
+/// edits, has its metadata carried as it is; otherwise the packet, decoded once, is held until every merge has written, then
+/// written unfiltered, as PDF/A asks, edited where a claim was removed or the settling changed it. What decoding meets is
+/// the copy's affair, not the source's diagnostics: it is decoded aside.
+/// </para>
+/// <para>
+/// The two forms of the output's metadata — the document information dictionary, which the writer copies
+/// (<see cref="CatalogOutput.Information"/>), and the packet — are settled as a full rewrite settles a document's
+/// (<see cref="MetadataPlanner.Settle"/>) where the output is written in PDF 2.0, or the caller gives either form
+/// (<see cref="AssemblySettings.Information"/>, <see cref="AssemblySettings.Metadata"/>): the base's forms stand for the
+/// file's, the caller's for their edits, and the settling is reported into the write's diagnostics. A base whose packet does
+/// not parse, where no packet stands in for it, keeps the two forms as they are, reported. Under a PDF/A-4 claim the
+/// packet makes, the dictionary keeps no more than PDF/A-4 admits (ISO 19005-4, 6.1.3) — none without the catalog's
+/// <c>/PieceInfo</c>, its <c>/ModDate</c> alone beside it —, reported, the packet holding the dates. Otherwise the base's
+/// <c>/Info</c> is written as it is. A document pages are inserted into (<see cref="CatalogOutput.InPlace"/>) settles none:
+/// its save does.
 /// </para>
 /// </remarks>
 internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentMerge layers) : CatalogMerge
 {
     private static readonly PdfName Marked = PdfName.Get("Marked");
     private static readonly PdfName Xml = PdfName.Get("XML");
+    private static readonly PdfName PieceInfo = PdfName.Get("PieceInfo");
+    private static readonly PdfName ModDate = PdfName.Get("ModDate");
 
-    /// <summary>The base's claims.</summary>
+    /// <summary>The claims of the packet the output's metadata is written from.</summary>
     private ConformanceClaims _claims = ConformanceClaims.None;
 
-    /// <summary>The base's packet as it decoded, held while it claims something, to be written when the claims are settled.</summary>
+    /// <summary>What the base claims — none where it has no packet, null where its packet does not parse.</summary>
+    private ConformanceClaims? _baseClaims = ConformanceClaims.None;
+
+    /// <summary>The base's index in the report, where the parts are counted.</summary>
+    private int? _baseReported;
+
+    /// <summary>The bytes of the packet the output's metadata is written from, as they decoded or as the caller gave them.</summary>
     private ReadOnlyMemory<byte> _bytes;
 
-    /// <summary>The base's packet as it reads, held while it claims something; null while it claims nothing.</summary>
+    /// <summary>
+    /// The packet the output's metadata is written from, as it reads: the caller's; or the base's, held while it claims
+    /// something or the two forms are settled; null otherwise.
+    /// </summary>
     private XmpPacket? _packet;
+
+    /// <summary>Whether <see cref="_packet"/> is the caller's.</summary>
+    private bool _given;
+
+    /// <summary>The base's packet as it reads, where the caller's stands in for it: what tells the properties they changed.</summary>
+    private XmpPacket? _basePacket;
+
+    /// <summary>Why the base's packet does not parse; null where it parses, or where it has none.</summary>
+    private string? _unparsed;
+
+    /// <summary>What the settling of the two forms leaves to write, where they are settled.</summary>
+    private MetadataSettlement? _settled;
 
     /// <summary>The base's metadata as it is carried, where it claims nothing.</summary>
     private PdfObject? _carried;
@@ -80,41 +117,56 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
                 // A part before the base: what it claims is kept, as values, until the base's claims are read.
                 _before.Add((ConformanceClaims.Read(catalog), Tagged(catalog), part.Reported, Name(part)));
             }
-            else if (_packet is not null)
+            else if (_claims != ConformanceClaims.None)
             {
                 Check(ConformanceClaims.Read(catalog), Tagged(catalog), part.Reported, Name(part));
             }
 
-            // Where the base claims nothing, no part's claims matter.
+            // Where the packet claims nothing, no part's claims matter.
             return;
         }
 
         _baseAnalyzed = true;
+        _baseReported = part.Reported;
+        var given = output.Settings.Metadata;
 
-        if (catalog.Get(PdfName.Metadata) is not PdfStream stream)
+        if (catalog.Get(PdfName.Metadata) is PdfStream stream)
         {
-            return;
-        }
+            var bytes = ConformanceClaims.Decode(stream, out var whole);
+            var reason = "its data does not decode whole";
 
-        var bytes = ConformanceClaims.Decode(stream, out var whole);
-
-        if ((whole ? XmpPacketReader.Read(bytes.Span, out _) : null) is { } packet)
-        {
-            _claims = ConformanceClaims.Of(packet);
-
-            if (_claims != ConformanceClaims.None)
+            if ((whole ? XmpPacketReader.Read(bytes.Span, out reason) : null) is { } packet)
             {
-                _packet = packet;
-                _bytes = bytes;
+                _baseClaims = ConformanceClaims.Of(packet);
+
+                if (given is not null)
+                {
+                    _basePacket = packet;
+                }
+                else if (_baseClaims != ConformanceClaims.None || Settles(output))
+                {
+                    (_packet, _bytes, _claims) = (packet, bytes, _baseClaims);
+                }
+            }
+            else
+            {
+                _unparsed = reason;
+                _baseClaims = null;
+
+                if (given is null)
+                {
+                    var scanned = new ConformanceClaims(PdfAClaim.Part(bytes.Span), null, PdfAClaim.Part(bytes.Span, PdfAClaim.PdfUANamespace));
+                    _unread = scanned.PdfA is { } pdfA && scanned.PdfUA is { } pdfUA ? $"{pdfA} and {pdfUA}" : scanned.PdfA ?? scanned.PdfUA;
+                }
             }
         }
-        else
+
+        if (given is { } own)
         {
-            var scanned = new ConformanceClaims(PdfAClaim.Part(bytes.Span), null, PdfAClaim.Part(bytes.Span, PdfAClaim.PdfUANamespace));
-            _unread = scanned.PdfA is { } pdfA && scanned.PdfUA is { } pdfUA ? $"{pdfA} and {pdfUA}" : scanned.PdfA ?? scanned.PdfUA;
+            (_packet, _bytes, _claims, _given) = (own.Packet, own.Bytes, ConformanceClaims.Of(own.Packet), true);
         }
 
-        if (_packet is null)
+        if (_claims == ConformanceClaims.None)
         {
             return;
         }
@@ -127,7 +179,7 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
 
         _before.Clear();
 
-        Check(_claims, Tagged(catalog), part.Reported, Name(part));
+        Check(_baseClaims, Tagged(catalog), part.Reported, Name(part));
     }
 
     /// <summary>
@@ -154,9 +206,88 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
     }
 
     /// <inheritdoc/>
+    public override void Prepare(in CatalogPart part, CatalogOutput output)
+    {
+        var source = part.Source;
+
+        if (!source.IsBase)
+        {
+            return;
+        }
+
+        var document = source.Document;
+
+        if (!Settles(output))
+        {
+            output.Information = document.Info;
+            return;
+        }
+
+        var pdf20 = output.Version >= 20;
+        var baseInfo = MetadataPlanner.InfoOf(document.Trailer);
+        var given = output.Settings.Information is { } information ? MetadataPlanner.Info(information) : null;
+        var info = given ?? baseInfo;
+
+        if (_packet is null && _unparsed is not null)
+        {
+            // The base's packet does not parse, and none stands in for it: the two forms stay as they are, as a save leaves them.
+            MetadataPlanner.ReportUnread(info, pdf20, _unparsed, output.Diagnostics);
+            output.Information = Written(info, given);
+            return;
+        }
+
+        _settled = MetadataPlanner.Settle(pdf20, info, baseInfo, given is not null, _packet, _basePacket, _given, output.Diagnostics);
+        var written = _settled.InfoReplaced ? _settled.Info : Written(info, given);
+
+        // PDF/A-4, whose files are PDF 2.0, admits no more than this (ISO 19005-4, 6.1.3): the claim is settled once every
+        // part is written, after the dictionary, which is trimmed while the packet makes the claim.
+        output.Information = pdf20 && _claims.PdfAPart >= 4 && written is not null
+            ? TrimmedForPdfA4(written, source.Catalog.ContainsKey(PieceInfo), output.Diagnostics)
+            : written;
+        _basePacket = null;
+    }
+
+    /// <summary>
+    /// Gives what PDF/A-4 admits of <paramref name="info"/> (ISO 19005-4, 6.1.3): no document information dictionary unless
+    /// the catalog carries <c>/PieceInfo</c>, as the base's carries it into the output (<see cref="RemainingKeysMerge"/>),
+    /// and then its <c>/ModDate</c> alone; each other entry left out is reported. The settling gave the packet the dates.
+    /// </summary>
+    private static PdfDictionary? TrimmedForPdfA4(PdfDictionary info, bool pieceInfo, PdfDiagnostics diagnostics)
+    {
+        PdfDictionary? kept = null;
+
+        if (pieceInfo && info.GetRaw(ModDate) is { } modified)
+        {
+            kept = new PdfDictionary(1);
+            kept.Set(ModDate, modified);
+        }
+
+        var left = new List<string>();
+
+        foreach (var (key, _) in info)
+        {
+            if (kept?.ContainsKey(key) != true)
+            {
+                left.Add($"/{key.Value}");
+            }
+        }
+
+        if (left.Count > 0)
+        {
+            diagnostics.Add(
+                PdfDiagnosticSeverity.Information,
+                PdfDiagnosticCode.WriteMetadataMovedToXmp,
+                $"PDF/A-4 admits {(pieceInfo ? "no entry of /Info but /ModDate" : "no /Info without a /PieceInfo in the catalog")}: {(left.Count == 1 ? left[0] : $"{string.Join(", ", left[..^1])} and {left[^1]}")} {(left.Count == 1 ? "was" : "were")} left out of it, the packet holding the dates.");
+        }
+
+        return kept;
+    }
+
+    /// <inheritdoc/>
     public override void Collect(in CatalogPart part, CatalogOutput output)
     {
-        if (part.Source.IsBase && _packet is null && _unread is null && part.Source.Catalog.GetRaw(PdfName.Metadata) is { } metadata)
+        if (part.Source.IsBase && !_given && _unread is null && _claims == ConformanceClaims.None && _settled?.EditsPacket != true
+            && part.Source.Catalog.GetRaw(PdfName.Metadata) is { } metadata)
         {
             _carried = part.Copier.Carry(metadata, part.Buffer) is not PdfNull and var carried ? carried : null;
         }
@@ -174,9 +305,27 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
             return;
         }
 
+        var removed = new List<XmpSpan>();
+        IReadOnlyList<KeyValuePair<XmpPropertyInfo, string>> added = [];
+
+        if (_settled is { } settled)
+        {
+            removed.AddRange(settled.Removed);
+            added = settled.Added;
+        }
+
+        if (_given)
+        {
+            NotCarried(output);
+        }
+
         if (_packet is not { } packet)
         {
-            if (_carried is not null)
+            if (added.Count > 0)
+            {
+                Write(output, XmpPacketWriter.Create(added));
+            }
+            else if (_carried is not null)
             {
                 output.Catalog.Set(PdfName.Metadata, _carried);
             }
@@ -184,6 +333,36 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
             return;
         }
 
+        if (_claims != ConformanceClaims.None)
+        {
+            Settle(output);
+            Remove(output, packet, _claims.PdfA, _pdfA, XmpPropertyInfo.PdfAIdentification, removed);
+            Remove(output, packet, _claims.PdfUA, _pdfUA, XmpPropertyInfo.PdfUAIdentification, removed);
+        }
+
+        if (removed.Count == 0 && added.Count == 0)
+        {
+            if (_carried is not null)
+            {
+                output.Catalog.Set(PdfName.Metadata, _carried);
+            }
+            else
+            {
+                Write(output, _bytes.Span);
+            }
+
+            return;
+        }
+
+        Write(output, XmpPacketWriter.Edit(packet, removed, added));
+    }
+
+    /// <summary>
+    /// Records the first reason the packet's claims no longer hold for the output, where the parts left them standing: its
+    /// output intents, its layers, its structure, the version it is written in.
+    /// </summary>
+    private void Settle(CatalogOutput output)
+    {
         // The output's structure tree is a reference to what a merge wrote, which only the output's numbers name.
         var tagged = output.Catalog.ContainsKey(PdfName.StructTreeRoot) && IsMarked(output.Catalog);
 
@@ -204,24 +383,42 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
                 : output.Version >= 20 && _claims.PdfUAPart < 2 ? ("the output is written in PDF 2.0, which PDF/UA-1 does not admit", null)
                 : null;
         }
+    }
 
-        var data = _bytes;
-
-        if (_pdfA is not null || _pdfUA is not null)
+    /// <summary>Reports each claim the base makes that the caller's packet, which stands in for the base's, does not.</summary>
+    private void NotCarried(CatalogOutput output)
+    {
+        if (_baseClaims?.PdfA is { } pdfA && _claims.PdfAPart == 0)
         {
-            var removed = new List<XmpSpan>();
-            Remove(output, packet, _claims.PdfA, _pdfA, XmpPropertyInfo.PdfAIdentification, removed);
-            Remove(output, packet, _claims.PdfUA, _pdfUA, XmpPropertyInfo.PdfUAIdentification, removed);
-            data = XmpPacketWriter.Edit(packet, removed, []);
+            output.Report(PdfOperationCode.ConformanceClaimRemoved, $"The base's {pdfA} claim was not carried: the metadata the options give stands in for the base's, and makes no PDF/A claim.", _baseReported);
         }
 
+        if (_baseClaims?.PdfUA is { } pdfUA && _claims.PdfUAPart == 0)
+        {
+            output.Report(PdfOperationCode.ConformanceClaimRemoved, $"The base's {pdfUA} claim was not carried: the metadata the options give stands in for the base's, and makes no PDF/UA claim.", _baseReported);
+        }
+    }
+
+    /// <summary>Writes <paramref name="data"/> as the output's metadata stream, unfiltered, as PDF/A asks.</summary>
+    private static void Write(CatalogOutput output, ReadOnlySpan<byte> data)
+    {
         var dictionary = new PdfDictionary(2);
         dictionary.Set(PdfName.Type, PdfName.Metadata);
         dictionary.Set(PdfName.Subtype, Xml);
         var id = output.Writer.Reserve();
-        output.Writer.WriteStream(id, dictionary, data.Span);
+        output.Writer.WriteStream(id, dictionary, data);
         output.Catalog.Set(PdfName.Metadata, PdfObjectCopier.Own(id));
     }
+
+    /// <summary>
+    /// Whether the output's two forms of metadata are settled: written in PDF 2.0, or either form the caller's — never in a
+    /// document pages are inserted into, which its save settles.
+    /// </summary>
+    private static bool Settles(CatalogOutput output) =>
+        !output.InPlace && (output.Version >= 20 || output.Settings.Information is not null || output.Settings.Metadata is not null);
+
+    /// <summary>The dictionary written where the settling changed none: <paramref name="info"/>, but the caller's left with nothing, which is none.</summary>
+    private static PdfDictionary? Written(PdfDictionary? info, PdfDictionary? given) => given is { Count: 0 } ? null : info;
 
     /// <summary>Whether <paramref name="catalog"/>'s <c>/MarkInfo</c> says it is tagged: <c>/Marked true</c>, in the output's catalog written in it.</summary>
     private static bool IsMarked(PdfDictionary catalog) => catalog.GetDictionary(PdfName.MarkInfo).GetBoolean(Marked, false);

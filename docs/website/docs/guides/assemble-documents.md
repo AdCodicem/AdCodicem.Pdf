@@ -77,6 +77,8 @@ PdfAssemblyPart.FromFile("contract.pdf", new PdfAssemblyPartOptions { Title = "C
 | `OpenAction` | null | Where the document opens: a page of the document written and how it is shown; null keeps the base part's open action |
 | `BasePart` | 0 | The part whose catalog is the base: its metadata, document information, open action, preferences and language stand alone |
 | `Deduplicate` | true | Whether what parts share — a font, an image, a profile — is written once, or copied for each part |
+| `Information` | null | The document information written — title, author, subject, keywords, creator, producer, dates —; null keeps the base part's |
+| `Metadata` | empty | The XMP packet the metadata is written from; empty keeps the base part's |
 
 A case file opens on its bookmarks and shows its title by default; set `PageMode` and `ViewerPreferences` to null to keep
 what the base part had, or `PageMode` to `PdfPageMode.UseNone` where no part brings an outline nor a title.
@@ -105,6 +107,32 @@ var options = new PdfAssemblyOptions
 never one an assembly is given. [`PdfAssemblyOptions.OpenAction`](../reference/api/AdCodicem.Pdf.Documents.PdfAssemblyOptions.md)
 and [`PdfOpenAction`](../reference/api/AdCodicem.Pdf.Documents.PdfOpenAction.md) say which destinations are read and
 written.
+
+## Give the document its metadata
+
+A case file describes itself, not the contract it opens with: give its document information, which replaces the base
+part's whole — an entry left null is not written, the base part's included —, and the XMP metadata is brought in step with
+it, as a save brings the two forms in step. No date is the clock's: give the dates the document is to carry.
+
+```csharp
+var options = new PdfAssemblyOptions
+{
+    Information = new PdfDocumentInformation
+    {
+        Title = "Dossier de plaidoirie",
+        Author = "Cabinet Martin",
+        CreationDate = new DateTimeOffset(2026, 12, 18, 9, 0, 0, TimeSpan.FromHours(1)),
+        ModificationDate = new DateTimeOffset(2026, 12, 18, 9, 0, 0, TimeSpan.FromHours(1)),
+    },
+};
+```
+
+To write a packet of your own — your own schemas, an identifier your system assigns —, give its bytes as `Metadata`: it
+stands in for the base part's, the document information follows it, and its PDF/A and PDF/UA claims are kept only where
+every part makes them. The assembler refuses, as it is built, a packet the library cannot edit. What the document written
+does with the two forms is reported among the diagnostics (`write.metadata-*`):
+[`PdfAssemblyOptions.Information`](../reference/api/AdCodicem.Pdf.Documents.PdfAssemblyOptions.md) and `Metadata` say
+which form leads where they differ, and what PDF 2.0 and PDF/A-4 do with the dictionary.
 
 ## Read the plan, then write it
 

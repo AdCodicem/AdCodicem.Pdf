@@ -1,3 +1,5 @@
+using AdCodicem.Pdf.Metadata;
+
 namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
@@ -57,6 +59,18 @@ internal sealed record AssemblySettings
     /// (<see cref="DestinationsMerge"/>).
     /// </summary>
     public PdfOpenAction? OpenAction { get; init; }
+
+    /// <summary>
+    /// Gets the document information the output is written with, which replaces the base's; null to carry the base's
+    /// (<see cref="MetadataMerge"/>).
+    /// </summary>
+    public PdfDocumentInformation? Information { get; init; }
+
+    /// <summary>
+    /// Gets the packet the output's metadata is written from, as it reads and as its bytes are, which stands in for the
+    /// base's; null to carry the base's (<see cref="MetadataMerge"/>).
+    /// </summary>
+    public (XmpPacket Packet, ReadOnlyMemory<byte> Bytes)? Metadata { get; init; }
 
     /// <summary>Gets what a part whose signature fields hold signatures becomes: carried unsigned by default.</summary>
     public PdfSignedPartPolicy SignedParts { get; init; }

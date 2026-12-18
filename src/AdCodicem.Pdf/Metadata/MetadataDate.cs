@@ -145,6 +145,10 @@ internal readonly record struct MetadataDate(int Year, int Month, int Day, int H
         return at == text.Length && date.IsValid();
     }
 
+    /// <summary>The date <paramref name="moment"/> names, to the second, with its offset: a fraction of a second is not kept.</summary>
+    public static MetadataDate Of(DateTimeOffset moment) =>
+        new(moment.Year, moment.Month, moment.Day, moment.Hour, moment.Minute, moment.Second, (int)(moment.Offset.Ticks / TimeSpan.TicksPerMinute));
+
     /// <summary>
     /// Writes the date as a PDF date, <c>D:YYYYMMDDHHmmSS</c> down to the last field it holds, then <c>Z</c> or
     /// <c>±HH'mm</c> (ISO 32000-2, 7.9.4).

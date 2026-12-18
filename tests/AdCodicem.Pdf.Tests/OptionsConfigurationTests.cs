@@ -139,7 +139,9 @@ public class OptionsConfigurationTests
             nameof(PdfAssemblyOptions.PageLayout),
             nameof(PdfAssemblyOptions.OpenAction),
             nameof(PdfAssemblyOptions.BasePart),
-            nameof(PdfAssemblyOptions.Deduplicate));
+            nameof(PdfAssemblyOptions.Deduplicate),
+            nameof(PdfAssemblyOptions.Information),
+            nameof(PdfAssemblyOptions.Metadata));
         Refusal(services => services.AddPdfAssembler(Configuration(new() { ["PageMode"] = "UseNone" })))
             .Should().Contain("'PageMode' is not an option of PdfAssemblyOptions")
             .And.Contain("ReaderOptions, SignedParts, CertifiedParts, FieldCollisions, Structure");

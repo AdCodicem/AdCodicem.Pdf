@@ -382,6 +382,8 @@ namespace AdCodicem.Pdf.Documents
         public AdCodicem.Pdf.Documents.PdfCertifiedPartPolicy CertifiedParts { get; init; }
         public bool Deduplicate { get; init; }
         public AdCodicem.Pdf.Documents.PdfFieldCollisionPolicy FieldCollisions { get; init; }
+        public AdCodicem.Pdf.Documents.PdfDocumentInformation? Information { get; init; }
+        public System.ReadOnlyMemory<byte> Metadata { get; init; }
         public AdCodicem.Pdf.Documents.PdfOpenAction? OpenAction { get; init; }
         public AdCodicem.Pdf.Documents.PdfPageLabelPlan PageLabels { get; init; }
         public AdCodicem.Pdf.Documents.PdfPageLayout? PageLayout { get; init; }
@@ -667,6 +669,18 @@ namespace AdCodicem.Pdf.Documents
         public override string ToString() { }
         public static bool operator !=(AdCodicem.Pdf.Documents.PdfDocumentId? left, AdCodicem.Pdf.Documents.PdfDocumentId? right) { }
         public static bool operator ==(AdCodicem.Pdf.Documents.PdfDocumentId? left, AdCodicem.Pdf.Documents.PdfDocumentId? right) { }
+    }
+    public sealed record PdfDocumentInformation : System.IEquatable<AdCodicem.Pdf.Documents.PdfDocumentInformation>
+    {
+        public PdfDocumentInformation() { }
+        public string? Author { get; init; }
+        public System.DateTimeOffset? CreationDate { get; init; }
+        public string? Creator { get; init; }
+        public string? Keywords { get; init; }
+        public System.DateTimeOffset? ModificationDate { get; init; }
+        public string? Producer { get; init; }
+        public string? Subject { get; init; }
+        public string? Title { get; init; }
     }
     [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<string>(Description="A duplex mode: the name of the paper handling a print dialog starts with, such as" +
         " Simplex.", MaxLength=127, MinLength=1)]
@@ -2351,6 +2365,12 @@ namespace AdCodicem.Pdf.Validation
 // AdCodicem.Pdf.Documents.PdfDestination.ToString() : System.String
 // AdCodicem.Pdf.Documents.PdfDestination.op_Equality(AdCodicem.Pdf.Documents.PdfDestination left, AdCodicem.Pdf.Documents.PdfDestination right) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfDestination.op_Inequality(AdCodicem.Pdf.Documents.PdfDestination left, AdCodicem.Pdf.Documents.PdfDestination right) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfDocumentInformation.Equals(AdCodicem.Pdf.Documents.PdfDocumentInformation other) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfDocumentInformation.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfDocumentInformation.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Documents.PdfDocumentInformation.ToString() : System.String
+// AdCodicem.Pdf.Documents.PdfDocumentInformation.op_Equality(AdCodicem.Pdf.Documents.PdfDocumentInformation left, AdCodicem.Pdf.Documents.PdfDocumentInformation right) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfDocumentInformation.op_Inequality(AdCodicem.Pdf.Documents.PdfDocumentInformation left, AdCodicem.Pdf.Documents.PdfDocumentInformation right) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfFileRange.Deconstruct(out System.Int64 Offset, out System.Int64 Length) : System.Void
 // AdCodicem.Pdf.Documents.PdfFileRange.Equals(AdCodicem.Pdf.Documents.PdfFileRange other) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfFileRange.Equals(System.Object obj) : System.Boolean

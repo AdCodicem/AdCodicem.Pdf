@@ -101,7 +101,11 @@ default; `null` for `pageMode`, `pageLayout`, `viewerPreferences` or `openAction
 `basePart` names another by its index, counted from 0. `openAction` gives a `pageIndex`, `PdfDestination.Page`: a page of
 the document written, counted from 0; a `fit` — `Fit` when left out —, written as PDF writes it; and the numbers that fit
 takes, a number it does not take refused; an opening past
-the last page, or a base past the last part, ends with exit code 2 before anything is written. A part's `pages` are written as
+the last page, or a base past the last part, ends with exit code 2 before anything is written. `information` gives the
+`PdfDocumentInformation` written, each member a text but `creationDate` and `modificationDate`, RFC 3339 dates and times
+with their offset — `2026-12-18T09:00:00+01:00` —, never the clock's; `metadata` names the file of an XMP packet, found
+from the plan's folder where it is relative, 16 MiB at most; `null` for either keeps the base part's. A packet file that
+cannot be read, or that the library cannot edit, ends with exit code 3 naming it. A part's `pages` are written as
 after `IN:`; a relative `file` is found from the plan's folder, or from the working directory for a plan piped in or read from standard input. `pageLabels` is `keep`, `continuous`, `perPart`, or the
 ranges of an explicit plan, in the shape `adpdf info --json` gives a document's; a page mode, a layout and the viewer
 preferences' names are written as PDF writes them; `printPageRange` holds `[first, last]` pairs counted from 1. The reader

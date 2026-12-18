@@ -1,6 +1,7 @@
 using System.Globalization;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.IO;
+using AdCodicem.Pdf.Metadata;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Documents;
@@ -19,7 +20,23 @@ public sealed class PdfAssembler : IPdfAssembler
 {
     /// <summary>Initializes an assembler.</summary>
     /// <param name="options">How to read the parts and write the document; <see cref="PdfAssemblyOptions.Default"/> when null.</param>
-    public PdfAssembler(PdfAssemblyOptions? options = null) => Options = options ?? PdfAssemblyOptions.Default;
+    /// <exception cref="ArgumentException">
+    /// <see cref="PdfAssemblyOptions.Metadata"/> is no packet the library can edit: not well-formed XML, a document type
+    /// declared, not text in the encoding it announces, or no <c>rdf:RDF</c> element to add to.
+    /// </exception>
+    public PdfAssembler(PdfAssemblyOptions? options = null)
+    {
+        Options = options ?? PdfAssemblyOptions.Default;
+
+        if (!Options.Metadata.IsEmpty)
+        {
+            _metadata = XmpPacketReader.Read(Options.Metadata.Span, out var reason)
+                ?? throw new ArgumentException(Text($"PdfAssemblyOptions.Metadata is no XMP packet the library can edit: {reason}."), nameof(options));
+        }
+    }
+
+    /// <summary>The packet <see cref="PdfAssemblyOptions.Metadata"/> gives, as it reads; null where it gives none.</summary>
+    private readonly XmpPacket? _metadata;
 
     /// <inheritdoc/>
     public PdfAssemblyOptions Options { get; }
@@ -451,6 +468,8 @@ public sealed class PdfAssembler : IPdfAssembler
             PageMode = Options.PageMode,
             PageLayout = Options.PageLayout,
             OpenAction = Options.OpenAction,
+            Information = Options.Information,
+            Metadata = _metadata is null ? null : (_metadata, Options.Metadata),
             BasePart = Options.BasePart,
             Deduplicate = Options.Deduplicate,
             SignedParts = Options.SignedParts,

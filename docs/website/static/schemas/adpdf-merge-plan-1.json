@@ -443,6 +443,68 @@
       "description": "PdfAssemblyOptions.Deduplicate: true, the default, writes once what parts share; false copies each part's objects as its own.",
       "type": "boolean"
     },
+    "information": {
+      "description": "PdfAssemblyOptions.Information: the document information the document is written with, which replaces the base part's /Info whole, each member left out not written, no date the clock's; null, as left out, carries the base part's. The XMP metadata is brought in step with it, as a save brings the two forms in step.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "title": {
+              "description": "/Title, dc:title: text.",
+              "type": "string"
+            },
+            "author": {
+              "description": "/Author, dc:creator: text, several people separated by \"; \".",
+              "type": "string"
+            },
+            "subject": {
+              "description": "/Subject, dc:description: text.",
+              "type": "string"
+            },
+            "keywords": {
+              "description": "/Keywords, pdf:Keywords: text.",
+              "type": "string"
+            },
+            "creator": {
+              "description": "/Creator, xmp:CreatorTool: text.",
+              "type": "string"
+            },
+            "producer": {
+              "description": "/Producer, pdf:Producer: text.",
+              "type": "string"
+            },
+            "creationDate": {
+              "description": "/CreationDate, xmp:CreateDate: a date and time as RFC 3339 writes one, with its seconds and its offset, Z, +hh:mm or -hh:mm; a fraction of a second, seven digits at most, is not written.",
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,7})?([Zz]|[+-][0-9]{2}:[0-9]{2})$"
+            },
+            "modificationDate": {
+              "description": "/ModDate, xmp:ModifyDate: a date and time as RFC 3339 writes one, with its seconds and its offset, Z, +hh:mm or -hh:mm; a fraction of a second, seven digits at most, is not written.",
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,7})?([Zz]|[+-][0-9]{2}:[0-9]{2})$"
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "metadata": {
+      "description": "PdfAssemblyOptions.Metadata: the file of the XMP packet the document's metadata is written from, found from the plan's folder where it is relative, 16 MiB at most; null, as left out, carries the base part's packet. Its claims are kept only while they hold for the document written; the document information is brought in step with it.",
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "allowInvalidatingSignatures": {
       "description": "Merge a certified part although its certification is voided, as --allow-invalidating-signatures does.",
       "type": "boolean"

@@ -53,7 +53,7 @@ keep. [M06](/project/milestones/M06) gives the policy of every entry; they fall 
 | Rebuilt for the document written | The page tree, the page labels, the version | They describe the whole document, so no part's can stand: the pages form one balanced tree; each page keeps its label, or the plan gives new ones; the version is raised to what any part needs |
 | Merged by name, renamed where two collide | Named destinations, attachments, the other name trees, form fields, structure types, classes and identifiers | Two documents may give one name to two things. A name is the text it reads as, whatever its encoding, since that is what a viewer opens. The first keeps it; a later one takes a suffix (`~2`, `_2`) in its own encoding, and what names it in the document's objects is rewritten. A script that names it in its text is not |
 | Unioned | Extensions, layers, output intents, requirements, document-level associated files | Each part's are true of its pages, and stay true in the document written. Two layers of one name stay two layers; two output intents that name different profiles for one purpose conflict, and the base's is kept |
-| The base's | Viewer preferences, page mode and layout, open action, document actions, base URI, metadata and document information | They describe how one document opens, prints or names itself; another part's describe a document that no longer exists. The caller's own values replace the base's preferences and its open action, and a case file opens on its bookmarks by default |
+| The base's | Viewer preferences, page mode and layout, open action, document actions, base URI, metadata and document information | They describe how one document opens, prints or names itself; another part's describe a document that no longer exists. The caller's own values replace the base's preferences, its open action, its document information and its metadata, the two forms of which are then kept in step as a save keeps them, and a case file opens on its bookmarks by default |
 | Left out | Signature material, usage rights, a portfolio's collection, and any entry no policy names | They are true of a part as it was signed or packaged, or nothing says what they mean in another document. An entry no policy names is still the base's, and each other part's is reported by name |
 
 Bookmarks follow their part: each part's outline is kept at the top level, put under a bookmark titled for the part — what
@@ -76,8 +76,9 @@ A PDF/A or PDF/UA claim is a promise in a document's metadata, which the next re
 it where no part's own check would show: an untagged part in a PDF/UA volume, two output intents that disagree, layers
 that lose the names the standard asks for, a version the standard does not admit. The base's claim is kept only while
 every part makes the same claim and the merge breaks none of the standard's rules it can check; otherwise it is removed,
-and the report says which claim and why. An assembly never brings a document into conformance — that is
-[M20](/project/milestones/M20)'s —, and never leaves a claim it has reason to doubt.
+and the report says which claim and why. A packet the caller gives stands in for the base's: its claims are held to the
+same test, and a claim the base made that it drops is reported too. An assembly never brings a document into conformance
+— that is [M20](/project/milestones/M20)'s —, and never leaves a claim it has reason to doubt.
 
 ## Signed and certified documents
 

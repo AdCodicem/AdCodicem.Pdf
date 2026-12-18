@@ -4,8 +4,8 @@ using AdCodicem.Pdf.Objects;
 namespace AdCodicem.Pdf.Tests;
 
 /// <summary>
-/// The options #1037 gives an assembly, on real documents: the part whose catalog is the base, and the sharing of what
-/// parts hold alike turned off.
+/// The options #1037 gives an assembly, on real documents: the part whose catalog is the base, the sharing of what parts
+/// hold alike turned off, and the document information the caller gives.
 /// </summary>
 public partial class CorpusAssemblyTests
 {
@@ -78,6 +78,53 @@ public partial class CorpusAssemblyTests
 
             return seen.Count;
         }
+    }
+
+    [Theory]
+    [InlineData("vendor/verapdf/pdfa2b-content-pass.pdf", false)]
+    [InlineData("vendor/verapdf/pdfa4-metadata-pass.pdf", true)]
+    public void A_case_file_given_the_caller_s_information_keeps_its_claim_its_two_forms_agreeing(string file, bool pdf20)
+    {
+        var information = new PdfDocumentInformation
+        {
+            Title = "Dossier de plaidoirie",
+            Author = "Cabinet Martin",
+            CreationDate = new DateTimeOffset(2026, 12, 18, 9, 0, 0, TimeSpan.FromHours(1)),
+            ModificationDate = new DateTimeOffset(2026, 12, 18, 9, 0, 0, TimeSpan.FromHours(1)),
+        };
+        ConformanceClaims claims;
+
+        using (var original = new PdfReader().Open(Corpus.PathOf(file)))
+        {
+            claims = ClaimsOf(original);
+        }
+
+        var (report, merged) = Assemble(new PdfAssemblyOptions { Information = information }, file, file);
+
+        using (merged)
+        {
+            (merged.Version == PdfVersion.Pdf20).Should().Be(pdf20, "a PDF/A-4 file is written in PDF 2.0, as it declares");
+            ClaimsOf(merged).PdfA.Should().Be(claims.PdfA, "the parts agree, and the information given breaks nothing");
+            var packet = Metadata.XmpPacketReader.Read(Pdf.IO.Filters.PdfFilterPipeline.Decode(merged.Catalog!.GetStream(PdfName.Metadata)!, null).Span, out _)!;
+            packet.ValueOf(Metadata.XmpProperty.Title).Should().Be(information.Title);
+            packet.ValueOf(Metadata.XmpProperty.Author).Should().Be(information.Author);
+            packet.ValueOf(Metadata.XmpProperty.ModDate).Should().Be("2026-12-18T09:00:00+01:00");
+            packet.ValueOf(Metadata.XmpProperty.CreationDate).Should().Be("2026-12-18T09:00:00+01:00");
+
+            if (pdf20)
+            {
+                merged.Info.Should().BeNull("PDF/A-4 admits no /Info without a /PieceInfo in the catalog, the packet holding the dates");
+            }
+            else
+            {
+                var info = merged.Info!;
+                info.GetText(PdfName.Get("ModDate")).Should().Be("D:20261218090000+01'00");
+                info.GetText(PdfName.Get("Title")).Should().Be(information.Title);
+                info.GetText(PdfName.Get("Author")).Should().Be(information.Author);
+            }
+        }
+
+        report.Entries.Should().NotContain(entry => entry.Code == PdfOperationCode.ConformanceClaimRemoved);
     }
 
     /// <summary>Assembles <paramref name="files"/> under <paramref name="options"/>, through the service.</summary>

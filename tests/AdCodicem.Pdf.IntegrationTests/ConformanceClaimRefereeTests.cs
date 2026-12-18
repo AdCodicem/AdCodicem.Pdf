@@ -8,7 +8,8 @@ namespace AdCodicem.Pdf.IntegrationTests;
 
 /// <summary>
 /// M06's seventh slice held to veraPDF: a document merged from PDF/A parts keeps the base's claim only where veraPDF upholds
-/// it, and otherwise carries none and reports its removal — never a claim veraPDF rejects.
+/// it, and otherwise carries none and reports its removal — never a claim veraPDF rejects —, the document information the
+/// caller gives included (#1037).
 /// </summary>
 [Collection(VeraPdfCollection.Name)]
 public class ConformanceClaimRefereeTests(VeraPdfContainer referee, RefereeOutput output)
@@ -72,6 +73,52 @@ public class ConformanceClaimRefereeTests(VeraPdfContainer referee, RefereeOutpu
         // No merge here keeps a PDF/UA claim — one part makes none, or the output carries no structure yet —: its removal is reported.
         kept.PdfUA.Should().BeNull();
         removed.Should().HaveCount((kept.PdfA is null ? 1 : 0) + (claims.PdfUA is null ? 0 : 1));
+    }
+
+    /// <summary>PDF/A parts of each part of the standard veraPDF checks, each given twice, so that the claim holds (#1037).</summary>
+    public static TheoryData<string> Claiming =>
+    [
+        "vendor/verapdf/pdfa1b-annotations-pass.pdf",
+        "vendor/verapdf/pdfa2b-content-pass.pdf",
+        "vendor/zugferd/mustang-zugferd2-en16931-invoice.pdf",
+        "vendor/verapdf/pdfa4-metadata-pass.pdf",
+    ];
+
+    [Theory]
+    [MemberData(nameof(Claiming))]
+    public async Task A_claim_kept_beside_the_caller_s_document_information_is_one_veraPDF_upholds(string file)
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        var token = TestContext.Current.CancellationToken;
+        var merged = output.PathOf($"information-{Path.GetFileNameWithoutExtension(file)}.pdf");
+        var information = new PdfDocumentInformation
+        {
+            Title = "Dossier de plaidoirie",
+            Author = "Cabinet Martin; Associés",
+            Subject = "Pièces",
+            Keywords = "dossier, pièces",
+            Creator = "Word",
+            Producer = "AdCodicem.Pdf",
+            CreationDate = new DateTimeOffset(2026, 12, 18, 9, 0, 0, TimeSpan.FromHours(1)),
+            ModificationDate = new DateTimeOffset(2026, 12, 18, 9, 30, 0, TimeSpan.FromHours(1)),
+        };
+        var assembler = new PdfAssembler(new PdfAssemblyOptions { Information = information });
+        var plan = assembler.Analyze([PdfAssemblyPart.FromFile(Corpus.PathOf(file)), PdfAssemblyPart.FromFile(Corpus.PathOf(file))], cancellationToken: token);
+
+        using (var stream = File.Create(merged))
+        {
+            _ = assembler.Write(plan, stream, cancellationToken: token);
+        }
+
+        ConformanceClaims kept;
+
+        using (var document = new PdfReader().Open(merged, cancellationToken: token))
+        {
+            kept = ClaimsOf(document);
+        }
+
+        kept.PdfA.Should().NotBeNull($"{file} given twice keeps its claim");
+        (await _veraPdf.VerdictAsync(merged)).Should().Be(new VeraPdfVerdict(kept.PdfA, true), $"veraPDF upholds the {kept.PdfA} claim beside the document information given, its two forms in step");
     }
 
     private static PageAssemblyWriter.Part Whole(PdfDocument document) => new(document, [.. Enumerable.Range(0, document.Pages.Count)]);

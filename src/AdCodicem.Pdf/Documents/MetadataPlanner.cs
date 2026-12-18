@@ -89,12 +89,7 @@ internal static class MetadataPlanner
             return MetadataPlan.None;
         }
 
-        // An /Info that names the catalog, as only a damaged file has it, is no information dictionary to trim: the catalog
-        // would be written as the trimmed copy (PdfDocument.SetInfo refuses it alike).
-        var infoDictionary = trailer.GetRaw(PdfName.Info) is PdfReference infoReference && trailer.GetRaw(PdfName.Root) is PdfReference rootReference
-            && infoReference.Id.Number == rootReference.Id.Number
-                ? null
-                : trailer.Get(PdfName.Info) as PdfDictionary;
+        var infoDictionary = InfoOf(trailer);
         var stream = metadataEntry.Resolved() as PdfStream;
         XmpPacket? packet = null;
 
@@ -178,26 +173,132 @@ internal static class MetadataPlanner
     }
 
     /// <summary>
+    /// Settles the nine entries for a document made of parts (M06; #1037), as <see cref="Plan"/> settles them for a full
+    /// rewrite: the base part's <c>/Info</c> and packet stand for the file's, <paramref name="info"/> for the dictionary the
+    /// caller set, <paramref name="packet"/> for the packet they set, reporting into <paramref name="diagnostics"/>.
+    /// </summary>
+    /// <param name="pdf20">Whether the document is written in PDF 2.0.</param>
+    /// <param name="info">The dictionary the document is written with: the caller's, or the base part's.</param>
+    /// <param name="fileInfo">The base part's <c>/Info</c>, which tells what the caller's changes; read where <paramref name="infoTouched"/>.</param>
+    /// <param name="infoTouched">Whether <paramref name="info"/> is the caller's.</param>
+    /// <param name="packet">The packet the document's metadata is written from: the caller's, or the base part's; null for none.</param>
+    /// <param name="filePacket">The base part's packet, which tells what the caller's changes; read where <paramref name="xmpTouched"/>.</param>
+    /// <param name="xmpTouched">Whether <paramref name="packet"/> is the caller's.</param>
+    /// <param name="diagnostics">The write's own record.</param>
+    public static MetadataSettlement Settle(
+        bool pdf20,
+        PdfDictionary? info,
+        PdfDictionary? fileInfo,
+        bool infoTouched,
+        XmpPacket? packet,
+        XmpPacket? filePacket,
+        bool xmpTouched,
+        PdfDiagnostics diagnostics)
+    {
+        var fileValues = new string?[XmpPropertyInfo.All.Count];
+        var fileHeld = new bool[XmpPropertyInfo.All.Count];
+
+        if (infoTouched)
+        {
+            ReadInfo(fileInfo, fileValues, fileHeld);
+        }
+
+        var filePacketValues = new string?[XmpPropertyInfo.All.Count];
+
+        if (xmpTouched && filePacket is not null)
+        {
+            foreach (var property in XmpPropertyInfo.All)
+            {
+                filePacketValues[(int)property.Property] = filePacket.ValueOf(property.Property);
+            }
+        }
+
+        var state = new State(pdf20, infoTouched, xmpTouched, info, fileValues, fileHeld, filePacketValues, packet);
+
+        foreach (var property in XmpPropertyInfo.All)
+        {
+            state.Settle(property);
+        }
+
+        return state.Settled(diagnostics);
+    }
+
+    /// <summary>
+    /// Gives the document information dictionary <paramref name="trailer"/> names, or null: none where it names the catalog,
+    /// as only a damaged file has it, which is no information dictionary to trim — the catalog would be written as the
+    /// trimmed copy (<see cref="PdfDocument.SetInfo"/> refuses it alike).
+    /// </summary>
+    public static PdfDictionary? InfoOf(PdfDictionary trailer) =>
+        trailer.GetRaw(PdfName.Info) is PdfReference infoReference && trailer.GetRaw(PdfName.Root) is PdfReference root
+            && infoReference.Id.Number == root.Id.Number
+                ? null
+                : trailer.Get(PdfName.Info) as PdfDictionary;
+
+    /// <summary>
+    /// Gives the document information dictionary <paramref name="information"/> describes: each entry it gives, as a save
+    /// writes it — a text string, a date to the second with its offset —, in the order of the nine entries.
+    /// </summary>
+    public static PdfDictionary Info(PdfDocumentInformation information)
+    {
+        var info = new PdfDictionary();
+        Set(info, XmpProperty.Title, information.Title);
+        Set(info, XmpProperty.Author, information.Author);
+        Set(info, XmpProperty.Subject, information.Subject);
+        Set(info, XmpProperty.Keywords, information.Keywords);
+        Set(info, XmpProperty.Creator, information.Creator);
+        Set(info, XmpProperty.Producer, information.Producer);
+        Set(info, XmpProperty.CreationDate, information.CreationDate is { } created ? MetadataDate.Of(created).ToPdf() : null);
+        Set(info, XmpProperty.ModDate, information.ModificationDate is { } modified ? MetadataDate.Of(modified).ToPdf() : null);
+        return info;
+
+        static void Set(PdfDictionary info, XmpProperty property, string? text)
+        {
+            if (text is not null)
+            {
+                info.Set(XmpPropertyInfo.All[(int)property].Key, PdfString.FromText(text));
+            }
+        }
+    }
+
+    /// <summary>
     /// Reads the file's own <c>/Info</c> — none where it names the catalog, as only a damaged file has it — into
-    /// <paramref name="values"/>, each entry's value as its XMP property would hold it, and <paramref name="held"/>, whether
-    /// the file held the entry with a value: readable or not, but for an empty text — a date's, or a byte order mark alone,
-    /// included —, which carries none.
+    /// <paramref name="values"/> and <paramref name="held"/>, as <see cref="ReadInfo"/> reads a dictionary.
     /// </summary>
     /// <remarks>
-    /// A guard the read reaches under <see cref="PdfReaderOptions.ThrowOnLimit"/> is not the save's to throw: the dictionary
-    /// is read only to tell the caller's edits apart: an entry not read counts as changed where the caller's dictionary holds
-    /// it, and as not held where they removed it, so that removal is not taken as theirs. The trailer is read before,
+    /// A guard the read of the trailer's <c>/Info</c> reaches under <see cref="PdfReaderOptions.ThrowOnLimit"/> is not the
+    /// save's to throw, as none <see cref="ReadInfo"/> reaches is: no entry reads as held. The trailer is read before,
     /// outside the catch, as every read of it is.
     /// </remarks>
     private static void ReadFileInfo(PdfDictionary trailer, string?[] values, bool[] held)
     {
+        PdfDictionary? fileInfo;
+
         try
         {
-            var fileInfo = trailer.GetRaw(PdfName.Info) is PdfReference infoReference && trailer.GetRaw(PdfName.Root) is PdfReference root
-                && infoReference.Id.Number == root.Id.Number
-                    ? null
-                    : trailer.Get(PdfName.Info) as PdfDictionary;
+            fileInfo = InfoOf(trailer);
+        }
+        catch (PdfLimitExceededException)
+        {
+            return;
+        }
 
+        ReadInfo(fileInfo, values, held);
+    }
+
+    /// <summary>
+    /// Reads <paramref name="fileInfo"/>, the file's own <c>/Info</c>, into <paramref name="values"/>, each entry's value as
+    /// its XMP property would hold it, and <paramref name="held"/>, whether the file held the entry with a value: readable or
+    /// not, but for an empty text — a date's, or a byte order mark alone, included —, which carries none.
+    /// </summary>
+    /// <remarks>
+    /// A guard the read reaches under <see cref="PdfReaderOptions.ThrowOnLimit"/> is not the save's to throw: the dictionary
+    /// is read only to tell the caller's edits apart: an entry not read counts as changed where the caller's dictionary holds
+    /// it, and as not held where they removed it, so that removal is not taken as theirs.
+    /// </remarks>
+    private static void ReadInfo(PdfDictionary? fileInfo, string?[] values, bool[] held)
+    {
+        try
+        {
             foreach (var property in XmpPropertyInfo.All)
             {
                 var value = fileInfo.Get(property.Key);
@@ -284,7 +385,7 @@ internal static class MetadataPlanner
     }
 
     /// <summary>Reports a packet that does not parse, which leaves the dictionary as it is.</summary>
-    private static void ReportUnread(PdfDictionary? info, bool pdf20, string reason, PdfDiagnostics diagnostics)
+    public static void ReportUnread(PdfDictionary? info, bool pdf20, string reason, PdfDiagnostics diagnostics)
     {
         var keys = new List<string>();
 
@@ -544,10 +645,7 @@ internal static class MetadataPlanner
 
         public MetadataPlan Finish(PdfStream? stream, PdfObject? metadataEntry, PdfDiagnostics diagnostics)
         {
-            Report(diagnostics);
-
-            var infoReplaced = _infoChanges.Count > 0;
-            PdfDictionary? newInfo = null;
+            var settled = Settled(diagnostics);
             var unwritten = new HashSet<int>(SeededComparer.Instance);
 
             foreach (var (key, _) in _infoChanges)
@@ -557,6 +655,48 @@ internal static class MetadataPlanner
                     _ = unwritten.Add(value.Id.Number);
                 }
             }
+
+            if (!settled.EditsPacket)
+            {
+                return settled.InfoReplaced ? new MetadataPlan(true, settled.Info, null, default, unwritten) : MetadataPlan.None;
+            }
+
+            var bytes = packet is null ? XmpPacketWriter.Create(settled.Added) : XmpPacketWriter.Edit(packet, settled.Removed, settled.Added);
+            var dictionary = new PdfDictionary();
+
+            if (stream is not null)
+            {
+                foreach (var (key, value) in stream.Dictionary)
+                {
+                    if (Array.IndexOf(StreamEntriesDropped, key) < 0)
+                    {
+                        dictionary.Set(key, value);
+                    }
+                }
+            }
+
+            dictionary.Set(PdfName.Type, MetadataType);
+            dictionary.Set(PdfName.Subtype, Xml);
+            var target = stream is not null && metadataEntry is PdfReference reference ? reference.Id : default;
+
+            if (stream?.Dictionary.GetRaw(PdfName.Length) is PdfReference length)
+            {
+                _ = unwritten.Add(length.Id.Number);
+            }
+
+            return new MetadataPlan(settled.InfoReplaced, settled.Info, new PdfStream(dictionary, PdfStreamData.FromMemory(bytes)), target, unwritten);
+        }
+
+        /// <summary>
+        /// Reports what the settling did into <paramref name="diagnostics"/>, and gives what it leaves to write: the
+        /// dictionary, where an entry changed — null where it is left with nothing —, and the packet's edits.
+        /// </summary>
+        public MetadataSettlement Settled(PdfDiagnostics diagnostics)
+        {
+            Report(diagnostics);
+
+            var infoReplaced = _infoChanges.Count > 0;
+            PdfDictionary? newInfo = null;
 
             if (infoReplaced)
             {
@@ -585,36 +725,8 @@ internal static class MetadataPlanner
                 newInfo = newInfo.Count > 0 ? newInfo : null;
             }
 
-            if (_added.Count == 0 && _removed.Count == 0)
-            {
-                return infoReplaced ? new MetadataPlan(true, newInfo, null, default, unwritten) : MetadataPlan.None;
-            }
-
             _added.Sort(static (left, right) => left.Key.Property.CompareTo(right.Key.Property));
-            var bytes = packet is null ? XmpPacketWriter.Create(_added) : XmpPacketWriter.Edit(packet, _removed, _added);
-            var dictionary = new PdfDictionary();
-
-            if (stream is not null)
-            {
-                foreach (var (key, value) in stream.Dictionary)
-                {
-                    if (Array.IndexOf(StreamEntriesDropped, key) < 0)
-                    {
-                        dictionary.Set(key, value);
-                    }
-                }
-            }
-
-            dictionary.Set(PdfName.Type, MetadataType);
-            dictionary.Set(PdfName.Subtype, Xml);
-            var target = stream is not null && metadataEntry is PdfReference reference ? reference.Id : default;
-
-            if (stream?.Dictionary.GetRaw(PdfName.Length) is PdfReference length)
-            {
-                _ = unwritten.Add(length.Id.Number);
-            }
-
-            return new MetadataPlan(infoReplaced, newInfo, new PdfStream(dictionary, PdfStreamData.FromMemory(bytes)), target, unwritten);
+            return new MetadataSettlement(infoReplaced, newInfo, _removed, _added);
         }
 
         private void Report(PdfDiagnostics diagnostics)
