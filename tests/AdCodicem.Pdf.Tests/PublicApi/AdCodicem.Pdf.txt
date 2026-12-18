@@ -44,6 +44,7 @@ namespace AdCodicem.Pdf.Documents
         public bool IsReadOnly { get; }
         public int ObjectCount { get; }
         public System.Collections.Generic.IEnumerable<int> ObjectNumbers { get; }
+        public AdCodicem.Pdf.Documents.PdfOpenAction? OpenAction { get; }
         public AdCodicem.Pdf.Documents.PdfPageLayout? PageLayout { get; }
         public AdCodicem.Pdf.Documents.PdfPageMode? PageMode { get; }
         public AdCodicem.Pdf.Documents.PdfPageCollection Pages { get; }

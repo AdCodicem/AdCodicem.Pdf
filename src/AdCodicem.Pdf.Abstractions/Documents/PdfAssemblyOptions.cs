@@ -146,6 +146,40 @@ public sealed record PdfAssemblyOptions
         }
     }
 
+    /// <summary>
+    /// Gets where the document opens, or null — the default — to keep the first part's open action, its destination following
+    /// its page. The destination given names a page of the document written, by its index there, counted from 0.
+    /// </summary>
+    /// <remarks>
+    /// The value is a <see cref="PdfOpenAction"/>, what <see cref="IPdfDocument.OpenAction"/> reads, so that a document's
+    /// destination can be given again; an action it reads is the first part's alone, carried as it is. The page is checked
+    /// against the plan given to <see cref="IPdfAssembler.Write"/> or <see cref="IPdfAssembler.WriteAsync"/>, which refuse a
+    /// page past the last before anything is read or written.
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// The value runs an action, which is the first part's to carry, not one a caller sets; or it opens at a
+    /// <see cref="PdfDestinationFit.FitR"/> that lacks one of its four numbers.
+    /// </exception>
+    public PdfOpenAction? OpenAction
+    {
+        get;
+        init
+        {
+            if (value is { Action: not null })
+            {
+                throw new ArgumentException("The open action runs an action read from a document: an action is the first part's, carried as it is; give a destination.", nameof(OpenAction));
+            }
+
+            if (value?.Destination is { } destination && destination.Fit == PdfDestinationFit.FitR
+                && (destination.Left is null || destination.Bottom is null || destination.Right is null || destination.Top is null))
+            {
+                throw new ArgumentException("The open action's destination is a FitR that lacks one of Left, Bottom, Right and Top: the rectangle needs its four.", nameof(OpenAction));
+            }
+
+            field = value;
+        }
+    }
+
     private static T Defined<T>(T value, string name)
         where T : struct, Enum =>
         Enum.IsDefined(value) ? value : throw new ArgumentOutOfRangeException(name, value, $"The value is not one of {typeof(T).Name}'s.");

@@ -11,6 +11,8 @@
 //   navigation        where the bookmarks and links lead: the outline depth first — title, depth, and the page its
 //                     destination opens through getDestination and getPageIndex —, each page's links (the page, or the
 //                     URL), and each page's rotation
+//   openaction        doc.getOpenAction(): the page its explicit destination opens through getPageIndex, its fit's name and
+//                     the operands after it as written, or the named action it runs; null when pdf.js reads none
 import { readFile } from "node:fs/promises";
 import { getDocument, VerbosityLevel } from "pdfjs-dist/legacy/build/pdf.mjs";
 
@@ -21,6 +23,7 @@ const commands = {
   "optional-content": optionalContent,
   pagelabels: pageLabels,
   navigation,
+  openaction: openAction,
 };
 
 async function optionalContent(document) {
@@ -69,35 +72,53 @@ async function pageLabels(document) {
   return { labels: await document.getPageLabels() };
 }
 
-async function navigation(document) {
-  // The page a destination opens, counted from 0: an explicit one's page object through getPageIndex, a named one first
-  // through getDestination; null for none, or for one pdf.js cannot resolve.
-  const pageOf = async (destination) => {
-    try {
-      const explicit = typeof destination === "string" ? await document.getDestination(destination) : destination;
+// The page a destination opens, counted from 0: an explicit one's page object through getPageIndex, a named one first
+// through getDestination; null for none, or for one pdf.js cannot resolve.
+async function pageOf(document, destination) {
+  try {
+    const explicit = typeof destination === "string" ? await document.getDestination(destination) : destination;
 
-      if (!Array.isArray(explicit) || explicit.length === 0) {
-        return null;
-      }
-
-      const target = explicit[0];
-
-      if (Number.isInteger(target)) {
-        return target;
-      }
-
-      return target !== null && typeof target === "object" ? await document.getPageIndex(target) : null;
-    } catch {
+    if (!Array.isArray(explicit) || explicit.length === 0) {
       return null;
     }
-  };
 
+    const target = explicit[0];
+
+    if (Number.isInteger(target)) {
+      return target;
+    }
+
+    return target !== null && typeof target === "object" ? await document.getPageIndex(target) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function openAction(document) {
+  // A Map in pdf.js 6, a plain object before it.
+  const opened = await document.getOpenAction();
+  const entry = (key) => (opened instanceof Map ? opened.get(key) : opened?.[key]);
+  const destination = entry("dest");
+
+  if (!Array.isArray(destination)) {
+    return { page: null, fit: null, operands: [], action: entry("action") ?? null };
+  }
+
+  return {
+    page: await pageOf(document, destination),
+    fit: destination[1]?.name ?? null,
+    operands: destination.slice(2),
+    action: null,
+  };
+}
+
+async function navigation(document) {
   const outline = [];
   const stack = ((await document.getOutline()) ?? []).map((item) => [item, 0]).reverse();
 
   while (stack.length > 0) {
     const [item, depth] = stack.pop();
-    outline.push({ title: item.title, depth, page: item.dest == null ? null : await pageOf(item.dest) });
+    outline.push({ title: item.title, depth, page: item.dest == null ? null : await pageOf(document, item.dest) });
 
     for (let i = item.items.length - 1; i >= 0; i--) {
       stack.push([item.items[i], depth + 1]);
@@ -118,7 +139,7 @@ async function navigation(document) {
       }
 
       const uri = annotation.unsafeUrl ?? annotation.url;
-      listed.push(uri ? { page: null, uri } : { page: annotation.dest == null ? null : await pageOf(annotation.dest), uri: null });
+      listed.push(uri ? { page: null, uri } : { page: annotation.dest == null ? null : await pageOf(document, annotation.dest), uri: null });
     }
 
     links.push(listed);

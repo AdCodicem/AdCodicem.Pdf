@@ -269,8 +269,13 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     and one line, every verb taking `--no-limits`, which a guard's message names ([#1029]); a color profile is compared
     by its decoded bytes whatever its size, a lone Flate profile inflated and hashed 64 KB at a time, under a new guard,
     `MaxProfileDecodeLength` (256 MB a document, `limit.profile-decode`, [#1030]); the size row holds its three sets
-    ([#1033]); the determinism property draws 24 plans from the corpus ([#1034]). Left under M06: [#1032], [#1037] and
-    [#1038].
+    ([#1033]); the determinism property draws 24 plans from the corpus ([#1034]).
+  - **The open action** ([#1032], [#1042], 2026-12-18): `IPdfDocument.OpenAction` reads the catalog's `/OpenAction` as a
+    `PdfOpenAction` — a `PdfDestination` (a page index, one of ISO 32000's eight `PdfDestinationFit`s and the numbers it
+    takes), or the action as the document holds it, a go-to's named destination looked up as an assembly lands it —, a
+    destination read only where pdf.js opens one; `PdfAssemblyOptions.OpenAction` sets where a volume opens, a page past
+    the last the plan writes refused before anything is written. `adpdf merge --plan` does not take it yet ([#1037]).
+    Left under M06: [#1037] and [#1038].
   - **Pages of another document inserted in place, the first of three pull requests** ([#1041], 2026-12-18):
     `IPdfPageCollection.Insert(index, source, part, options)` writes a two-part assembly into the change set, the
     document itself in place through an identity copier, the source copied, deduplicated and put through every policy
@@ -1397,10 +1402,10 @@ in UTF-16BE, 5 to 7.5 ms for mixed encodings or keys starting with Ü, nothing a
 still finding a name by its bytes.
 
 The review of M06 is done (`docs/reviews/M06.md`): of the eight issues it filed under M06, [#1029], [#1030], [#1031],
-[#1033] and [#1034] are paid ([#1040]), which ticks the three exit criteria the review reopened on them; M06 waits on
-[#1032] (`PdfOpenAction`), [#1037] (the base part, the caller's metadata and dates, deduplication off) and [#1038] (pages
-from another document inserted in place: the first of its three pull requests, [#1041], refuses tagged sources and
-sources with form fields), then on a green `Remote corpus` run.
+[#1033] and [#1034] are paid ([#1040]), which ticks the three exit criteria the review reopened on them, and [#1032]
+(`PdfOpenAction`, [#1042]); M06 waits on [#1037] (the base part, the caller's metadata and dates, deduplication off) and
+[#1038] (pages from another document inserted in place: the first of its three pull requests, [#1041], refuses tagged
+sources and sources with form fields), then on a green `Remote corpus` run.
 
 M05 — repair (`docs/milestones/M05.md`), closed on 2026-12-12: the twelve issues its review filed under it, [#817] to
 [#828], paid in [#831], [#834], [#836], [#843] and [#845], and the debts their reviews and the referees found, [#832] to
@@ -2563,6 +2568,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1038]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1038
 [#1040]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1040
 [#1041]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1041
+[#1042]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1042
 [#1043]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1043
 [#1044]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1044
 [#1045]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1045

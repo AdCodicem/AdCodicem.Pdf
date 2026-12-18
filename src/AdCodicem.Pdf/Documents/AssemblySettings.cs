@@ -43,6 +43,12 @@ internal sealed record AssemblySettings
     /// <summary>Gets the page layout that replaces the base's; null to keep the base's.</summary>
     public PdfPageLayout? PageLayout { get; init; }
 
+    /// <summary>
+    /// Gets where the document written opens, a page of it by its index there; null to carry the base's open action
+    /// (<see cref="DestinationsMerge"/>).
+    /// </summary>
+    public PdfOpenAction? OpenAction { get; init; }
+
     /// <summary>Gets what a part whose signature fields hold signatures becomes: carried unsigned by default.</summary>
     public PdfSignedPartPolicy SignedParts { get; init; }
 

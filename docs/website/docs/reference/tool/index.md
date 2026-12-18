@@ -97,7 +97,8 @@ place ends with exit code 3, asking for `adpdf repair` first.
 a `file` with its [`PdfAssemblyPartOptions`](../api/AdCodicem.Pdf.Documents.PdfAssemblyPartOptions.md), and the
 [`PdfAssemblyOptions`](../api/AdCodicem.Pdf.Documents.PdfAssemblyOptions.md) of the assembly, each member named as the
 property is, in camel case, and an enumeration's member by its name in camel case. A member left out keeps the library's
-default; `null` for `pageMode`, `pageLayout` or `viewerPreferences` keeps the first part's. A part's `pages` are written as
+default; `null` for `pageMode`, `pageLayout` or `viewerPreferences` keeps the first part's. A plan sets no `openAction`
+yet: the document opens where its first part does. A part's `pages` are written as
 after `IN:`; a relative `file` is found from the plan's folder, or from the working directory for a plan piped in or read from standard input. `pageLabels` is `keep`, `continuous`, `perPart`, or the
 ranges of an explicit plan, in the shape `adpdf info --json` gives a document's; a page mode, a layout and the viewer
 preferences' names are written as PDF writes them; `printPageRange` holds `[first, last]` pairs counted from 1. The reader
