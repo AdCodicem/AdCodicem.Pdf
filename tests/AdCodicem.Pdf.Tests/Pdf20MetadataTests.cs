@@ -1472,6 +1472,21 @@ public sealed class Pdf20MetadataTests
     }
 
     [Fact]
+    public void A_guard_the_file_s_info_dictionary_reaches_under_throw_on_limit_does_not_fail_the_save_that_removes_it()
+    {
+        var bytes = OutputVersionTests.Minimal().WithObject(4, $"{new string(' ', 4096)}<< /Title (T) >>")
+            .BuildClassic(1, trailerEntries: "/Info 4 0 R");
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxObjectLength = 2048 } }).Open(bytes);
+        document.SetInfo(null);
+        var output = new MemoryStream();
+
+        _ = document.Save(output);
+
+        using var rewritten = new PdfReader().Open(output.ToArray());
+        rewritten.Info.Should().BeNull("the dictionary the caller removed is not written");
+    }
+
+    [Fact]
     public void An_empty_date_the_caller_removed_takes_nothing_out_of_the_packet()
     {
         var packet = Packet($"""<rdf:Description rdf:about="" {Namespaces}><xmp:ModifyDate>2021-01-01</xmp:ModifyDate></rdf:Description>""");

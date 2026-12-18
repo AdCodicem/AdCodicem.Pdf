@@ -4,8 +4,8 @@ using AdCodicem.Pdf.Objects;
 namespace AdCodicem.Pdf.Tests;
 
 /// <summary>
-/// The options #1037 gives an assembly, on real documents: the part whose catalog is the base, and the sharing of what
-/// parts hold alike turned off.
+/// The options #1037 gives an assembly, on real documents: the part whose catalog is the base, the sharing of what parts
+/// hold alike turned off, and the document information the caller gives.
 /// </summary>
 public partial class CorpusAssemblyTests
 {
@@ -78,6 +78,143 @@ public partial class CorpusAssemblyTests
 
             return seen.Count;
         }
+    }
+
+    [Theory]
+    [InlineData("vendor/verapdf/pdfa2b-content-pass.pdf", false)]
+    [InlineData("vendor/verapdf/pdfa4-metadata-pass.pdf", true)]
+    public void A_case_file_given_the_caller_s_information_keeps_its_claim_its_two_forms_agreeing(string file, bool pdf20)
+    {
+        var information = new PdfDocumentInformation
+        {
+            Title = "Dossier de plaidoirie",
+            Author = "Cabinet Martin",
+            CreationDate = new DateTimeOffset(2026, 12, 18, 9, 0, 0, TimeSpan.FromHours(1)),
+            ModificationDate = new DateTimeOffset(2026, 12, 18, 9, 0, 0, TimeSpan.FromHours(1)),
+        };
+        ConformanceClaims claims;
+
+        using (var original = new PdfReader().Open(Corpus.PathOf(file)))
+        {
+            claims = ClaimsOf(original);
+        }
+
+        var (report, merged) = Assemble(new PdfAssemblyOptions { Information = information }, file, file);
+
+        using (merged)
+        {
+            (merged.Version == PdfVersion.Pdf20).Should().Be(pdf20, "a PDF/A-4 file is written in PDF 2.0, as it declares");
+            ClaimsOf(merged).PdfA.Should().Be(claims.PdfA, "the parts agree, and the information given breaks nothing");
+            var packet = Metadata.XmpPacketReader.Read(Pdf.IO.Filters.PdfFilterPipeline.Decode(merged.Catalog!.GetStream(PdfName.Metadata)!, null).Span, out _)!;
+            packet.ValueOf(Metadata.XmpProperty.Title).Should().Be(information.Title);
+            packet.ValueOf(Metadata.XmpProperty.Author).Should().Be(information.Author);
+            packet.ValueOf(Metadata.XmpProperty.ModDate).Should().Be("2026-12-18T09:00:00+01:00");
+            packet.ValueOf(Metadata.XmpProperty.CreationDate).Should().Be("2026-12-18T09:00:00+01:00");
+
+            if (pdf20)
+            {
+                merged.Info.Should().BeNull("PDF/A-4 admits no /Info without a /PieceInfo in the catalog, the packet holding the dates");
+            }
+            else
+            {
+                var info = merged.Info!;
+                info.Keys.Select(key => key.Value).Should().Equal(["Title", "Author", "CreationDate", "ModDate"], "the record replaces the base's information whole, what its packet alone held included");
+                info.GetText(PdfName.Get("ModDate")).Should().Be("D:20261218090000+01'00");
+                info.GetText(PdfName.Get("Title")).Should().Be(information.Title);
+                info.GetText(PdfName.Get("Author")).Should().Be(information.Author);
+            }
+
+            packet.Has(Metadata.XmpProperty.Creator).Should().BeFalse("the base's packet held xmp:CreatorTool, which the record leaves out");
+            packet.Has(Metadata.XmpProperty.Producer).Should().BeFalse();
+        }
+
+        report.Entries.Should().NotContain(entry => entry.Code == PdfOperationCode.ConformanceClaimRemoved);
+    }
+
+    [Theory]
+    [InlineData(null, "The PDF/UA-1 claim was removed: the document information given takes out the title (dc:title), which PDF/UA asks for.")]
+    [InlineData("Facture", null)]
+    [InlineData("Invoice for John Q. Doe - Kraxi Systems, Inc.", null)]
+    public void A_PDF_UA_claim_falls_with_the_title_the_information_takes_out(string? title, string? removal)
+    {
+        const string File = "vendor/pdf-association/pdflib-pps-kraxi-pdfa2a-pdfua1-invoice.pdf";
+
+        var (report, merged) = Assemble(new PdfAssemblyOptions { Information = new PdfDocumentInformation { Title = title, Author = "Cabinet Martin" } }, File, File);
+
+        using (merged)
+        {
+            var claims = ClaimsOf(merged);
+            claims.PdfA.Should().Be("PDF/A-2a", "PDF/A asks for no title");
+            claims.PdfUA.Should().Be(removal is null ? "PDF/UA-1" : null);
+            report.Entries.Where(entry => entry.Code == PdfOperationCode.ConformanceClaimRemoved).Select(entry => entry.Message)
+                .Should().Equal(removal is null ? [] : [removal]);
+        }
+    }
+
+    [Fact]
+    public void A_case_file_raised_to_PDF_2_0_carries_its_base_s_information_into_a_packet_with_no_option_given()
+    {
+        const string Base = "documents/contract/chromium-contract-fr.pdf";
+        string? title;
+
+        using (var original = new PdfReader().Open(Corpus.PathOf(Base)))
+        {
+            title = original.Info!.GetText(PdfName.Get("Title"));
+        }
+
+        var (_, merged) = Assemble(new PdfAssemblyOptions(), Base, "vendor/verapdf/pdfa4-metadata-pass.pdf");
+
+        using (merged)
+        {
+            merged.Version.Should().Be(PdfVersion.Pdf20, "a part needs PDF 2.0, which the document is raised to");
+            merged.Info!.Keys.Select(key => key.Value).Should().BeSubsetOf(["CreationDate", "ModDate"], "PDF 2.0 deprecates every entry but the dates");
+            var packet = Metadata.XmpPacketReader.Read(Pdf.IO.Filters.PdfFilterPipeline.Decode(merged.Catalog!.GetStream(PdfName.Metadata)!, null).Span, out _)!;
+            packet.ValueOf(Metadata.XmpProperty.Title).Should().Be(title, "the base's title is carried into the packet");
+            packet.Has(Metadata.XmpProperty.Producer).Should().BeTrue();
+        }
+    }
+
+    [Fact]
+    public void A_case_file_given_the_caller_s_packet_keeps_the_claim_every_part_makes_and_its_information_follows()
+    {
+        const string File = "vendor/verapdf/pdfa2b-content-pass.pdf";
+        var packet = """
+            <?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
+            <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+            <rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" pdfaid:part="2" pdfaid:conformance="B">
+            <dc:title><rdf:Alt><rdf:li xml:lang="x-default">Dossier de plaidoirie</rdf:li></rdf:Alt></dc:title>
+            </rdf:Description></rdf:RDF></x:xmpmeta>
+            <?xpacket end="w"?>
+            """;
+
+        var (report, merged) = Assemble(new PdfAssemblyOptions { Metadata = System.Text.Encoding.UTF8.GetBytes(packet) }, File, File);
+
+        using (merged)
+        {
+            ClaimsOf(merged).PdfA.Should().Be("PDF/A-2b", "every part claims PDF/A-2b, as the packet given does");
+            merged.Info!.GetText(PdfName.Get("Title")).Should().Be("Dossier de plaidoirie", "the packet given leads the dictionary");
+        }
+
+        report.Entries.Should().NotContain(entry => entry.Code == PdfOperationCode.ConformanceClaimRemoved);
+    }
+
+    [Fact]
+    public void A_PDF_A_4_case_file_whose_catalog_has_a_piece_dictionary_is_given_its_modification_date_alone()
+    {
+        const string File = "vendor/verapdf/pdf20-version-mismatch.pdf";
+        var moment = new DateTimeOffset(2026, 12, 18, 9, 0, 0, TimeSpan.FromHours(1));
+
+        var (report, merged) = Assemble(new PdfAssemblyOptions { Information = new PdfDocumentInformation { Title = "Dossier", CreationDate = moment, ModificationDate = moment } }, File, File);
+
+        using (merged)
+        {
+            ClaimsOf(merged).PdfA.Should().Be("PDF/A-4");
+            merged.Catalog!.ContainsKey(PdfName.Get("PieceInfo")).Should().BeTrue();
+            merged.Info!.Keys.Select(key => key.Value).Should().Equal(["ModDate"], "PDF/A-4 admits /ModDate alone beside a /PieceInfo");
+            merged.Info!.GetText(PdfName.Get("ModDate")).Should().Be("D:20261218090000+01'00");
+        }
+
+        report.Entries.Should().NotContain(entry => entry.Code == PdfOperationCode.ConformanceClaimRemoved);
     }
 
     /// <summary>Assembles <paramref name="files"/> under <paramref name="options"/>, through the service.</summary>
