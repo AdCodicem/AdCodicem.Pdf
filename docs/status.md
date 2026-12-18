@@ -303,7 +303,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     names the pages' are renamed against. The fourth (the corpus acceptance case and its referee, the tool's `pages` verb,
     the user documentation) closes [#1038]. Filed under M23: [#1043] (an insertion held in memory until the save), [#1044] (no
     cancellation), [#1045] (a source whose pages all left still binds the save), [#1046] (a direct thread dictionary
-    dropped unreported in place).
+    dropped unreported in place), [#1057] (a structure object that is also a form field written twice in place).
 - **Nightly fuzzing** (2026-12-12): night 90 found a crash of the change classification on a form whose `/Fields` names a
   field under a generation it does not carry, fixed in `ChangeClassifier.CompareField` ([#906]). Nights 88 to 90 took 43
   to 47 minutes where earlier nights took 7 to 26, and night 89 was canceled at the job's 60-minute bound: the Flate
@@ -2598,3 +2598,4 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1050]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1050
 [#1051]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1051
 [#1052]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1052
+[#1057]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1057
