@@ -12235,6 +12235,7 @@
           "object.endobj-missing",
           "page-tree.kid-invalid",
           "page-tree.count-mismatch",
+          "page-tree.page-orphaned",
           "stream.end-unconfirmed",
           "stream.data-lost",
           "font.metrics-missing",

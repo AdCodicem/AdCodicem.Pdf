@@ -316,6 +316,18 @@ public class CorpusToolTests
             File.ReadAllBytes(Path.Combine(extracted, entry.GetProperty("writtenAs").GetString()!)).Should().Equal(expected.ToArray(), file);
         }
 
+        // PDF/A-4f asks its name dictionary for embedded files (ISO 19005-4, 6.9): the last file it lists is refused, not
+        // removed, so that the metadata never claims a conformance the document lost.
+        if (attachments[0] is { Level: PdfAttachmentLevel.Document, Key: not null }
+            && attachments.Count(attachment => attachment is { Level: PdfAttachmentLevel.Document, Key: not null }) == 1
+            && ConformanceClaims.Read(document.Catalog!) is { PdfAPart: 4, PdfAConformance: "F" })
+        {
+            remove.ExitCode.Should().Be(ToolExitCode.Refused, $"{file}: {remove.Error}");
+            remove.Error.Should().Contain("The document claims PDF/A-4f", file);
+            File.Exists(output).Should().BeFalse(file);
+            return;
+        }
+
         remove.ExitCode.Should().Be(ToolExitCode.Success, $"{file}: {remove.Error}");
         using var removed = JsonDocument.Parse(remove.Output);
         Evaluate(AttachmentsSchema.Value, removed, file);
