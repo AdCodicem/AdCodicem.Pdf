@@ -515,7 +515,12 @@ internal sealed class MergePlan
 
         return new PdfOpenAction(new PdfDestination((PdfPageIndex)page.Value)
         {
-            Fit = fit, Left = left, Top = top, Right = right, Bottom = bottom, Zoom = zoom,
+            Fit = fit,
+            Left = left,
+            Top = top,
+            Right = right,
+            Bottom = bottom,
+            Zoom = zoom,
         });
     }
 
