@@ -25,7 +25,9 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   `mutool` is two to five times faster and keeps the least, and the dotnet tool pays the JIT on every command.
 - **Deviation.** BenchmarkDotNet's `Medium` job was shortened (6 warm-ups of 250 ms, 2 × 15 iterations) after the full
   job took 65 s a case; the 99.9 % margin is within 5 % for 99 of 131 cases.
-- **Filed** under M23: [#1067] (paid next), [#1069] (a repair's analysis decodes content for rules it never remedies,
+- **Fixed at once**, as asked: [#1067] in [#1073], the structural keys' canonical form hashed a buffer at a time —
+  same keys, merges 10 to 18 % faster, the invoice's split from 1.12 to 0.97 ms against PDFsharp's 0.92.
+- **Filed** under M23: [#1069] (a repair's analysis decodes content for rules it never remedies,
   beside [#810]), [#1071] (the dotnet tool under the JIT), [#1072] (Native AOT without dynamic PGO); and [#1068], the
   feature comparison's PDFsharp license.
 
@@ -6420,3 +6422,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1070]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1070
 [#1071]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1071
 [#1072]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1072
+[#1073]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1073

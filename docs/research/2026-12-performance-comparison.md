@@ -168,8 +168,10 @@ PDFsharp splits the invoice in 0.92 ms against 1.18 ms; on the report and the ta
 - **The copier's structural keys take 15.7 % of the split, and 18.8 % of the 35-page merge.** Each tag, each 8-byte
   word and each character of a name reaches SHA-256 through a call of its own into the platform's cryptography.
   Gathering the canonical form in a buffer gives the same keys for a fraction of the calls:
-  [#1067](https://github.com/AdCodicem/AdCodicem.Pdf/issues/1067), paid in the pull request that follows this one, with
-  its benchmark.
+  [#1067](https://github.com/AdCodicem/AdCodicem.Pdf/issues/1067), paid in
+  [#1073](https://github.com/AdCodicem/AdCodicem.Pdf/pull/1073). Measured before and after in one session, the invoice's
+  split goes from 1.12 to 0.97 ms — within 5 % of PDFsharp's 0.92 —, the form's from 26.4 to 21.6 ms, the merges are
+  10 to 14 % faster, and nothing more is allocated.
 - **Indexing the structure tree before copying takes 16.5 %.** The index walks the document's whole tree once
   (`StructureIndex`), so that each part learns which elements live from the content on its own pages, in time that
   follows the tree. It is the price of keeping the structure, which PDFsharp drops, and no debt is filed for it.
