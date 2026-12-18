@@ -63,8 +63,9 @@ internal sealed class StructuralKeys(PdfObjectCopier copier) : IDisposable
     private bool _disposed;
 
     /// <summary>
-    /// The bytes gathered before they are hashed: past a few dictionaries' worth, a larger buffer saves no call that counts, and
-    /// a stream's data, read in pieces of <see cref="DocumentRewriter.CopyBufferLength"/>, goes to the hash as it comes.
+    /// The bytes gathered before they are hashed: past a few dictionaries' worth, a larger buffer saves no call that counts.
+    /// Data as long as the buffer goes to the hash by itself, a stream's pieces of
+    /// <see cref="DocumentRewriter.CopyBufferLength"/> among them.
     /// </summary>
     private const int PendingLength = 4096;
 
@@ -480,6 +481,10 @@ internal sealed class StructuralKeys(PdfObjectCopier copier) : IDisposable
     /// <remarks><paramref name="length"/> is at most <see cref="ObjectKey.Length"/>, far below <see cref="PendingLength"/>.</remarks>
     private Span<byte> Take(int length)
     {
+        // Disposed, the buffer is the pool's again, perhaps someone else's already: nothing may be written into it. Every form
+        // starts with a tag, so this check comes before any byte of it.
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
         if (length > PendingLength - _pendingCount)
         {
             Flush();
@@ -490,7 +495,10 @@ internal sealed class StructuralKeys(PdfObjectCopier copier) : IDisposable
         return taken;
     }
 
-    /// <summary>Appends <paramref name="bytes"/>: to the buffer when they fit, to the hash directly when they would fill it.</summary>
+    /// <summary>
+    /// Appends <paramref name="bytes"/> to the buffer, hashed first when they do not fit in what is left of it; bytes as long as
+    /// the buffer go to the hash directly.
+    /// </summary>
     private void AppendBytes(ReadOnlySpan<byte> bytes)
     {
         if (bytes.Length > PendingLength - _pendingCount)

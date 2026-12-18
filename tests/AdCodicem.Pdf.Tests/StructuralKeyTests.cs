@@ -50,7 +50,7 @@ public class StructuralKeyTests
     [Fact]
     public void A_dictionary_whose_names_straddle_the_buffer_is_keyed_on_its_entries_in_the_order_of_their_names()
     {
-        // Three names of 1,802 bytes each: the second and the third cross the buffer's edge.
+        // Three names of 1,802 bytes each, after the dictionary's 9: the third crosses the buffer's edge.
         var a = "A" + new string('x', 900);
         var b = "B" + new string('y', 900);
         var c = "C" + new string('z', 900);
@@ -94,19 +94,44 @@ public class StructuralKeyTests
     }
 
     [Fact]
-    public void Keys_disposed_twice_give_their_buffer_back_once()
+    public void A_name_whose_character_straddles_the_buffer_s_last_byte_is_keyed_on_every_byte_of_it()
+    {
+        // The array's tag and count take 9 bytes, the two-byte string 11, the name's tag and length 9: its characters start
+        // at an odd offset, and the 2,034th lies across the buffer's edge.
+        var text = Bytes(2, seed: 1);
+        var name = new string('n', 2_040);
+        var array = new PdfArray([new PdfString(text), PdfName.Get(name)]);
+
+        Key((copier, _) => copier.KeyOfValue(array)).Should().Be(new Form()
+            .Tag('a').Word(2)
+            .Tag('s').Word(text.Length).Raw(text)
+            .Name(name)
+            .Key);
+    }
+
+    [Fact]
+    public void Keys_give_their_buffer_back_once_and_write_nothing_into_it_after()
     {
         using var document = new PdfReader().Open(Builder().WithObject(4, "null").BuildClassic(rootNumber: 1));
         using var writer = new PdfWriter(new MemoryStream(), "1.7");
         using var copier = new PdfObjectCopier(document, document.Reader, writer, objectStreams: false, [], [], [], []);
+
+        // The pool gives a thread back the array it last returned: the keys rent the probe, and give it back.
+        var probe = ArrayPool<byte>.Shared.Rent(4_096);
+        ArrayPool<byte>.Shared.Return(probe);
         var keys = new StructuralKeys(copier);
         keys.Dispose();
         keys.Dispose();
 
-        // Returned twice, the buffer would be the next two rentals' both.
         var first = ArrayPool<byte>.Shared.Rent(4_096);
         var second = ArrayPool<byte>.Shared.Rent(4_096);
-        first.Should().NotBeSameAs(second);
+        Array.Clear(first);
+        var keyed = () => keys.KeyOfValue(new PdfString(Bytes(16, seed: 1)));
+
+        first.Should().BeSameAs(probe, "the keys give their buffer back");
+        second.Should().NotBeSameAs(first, "they give it back once");
+        keyed.Should().Throw<ObjectDisposedException>();
+        first.Should().OnlyContain(b => b == 0, "disposed keys write nothing into an array the pool has given someone else");
         ArrayPool<byte>.Shared.Return(first);
         ArrayPool<byte>.Shared.Return(second);
     }
