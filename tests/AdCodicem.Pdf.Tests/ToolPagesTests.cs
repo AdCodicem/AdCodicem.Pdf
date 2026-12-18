@@ -370,9 +370,24 @@ public class ToolPagesTests
     }
 
     [Theory]
-    [InlineData("<< /Type /Pages /Kids [3 0 R 3 0 R] /Count 2 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 610 800] >>", "", "Page 1 is a page object the tree lists twice")]
-    [InlineData("<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 610 800] >>", "/OutputIntents 4 0 R", "The object nests containers deeper than ")]
-    public void Insert_from_a_file_whose_pages_no_copy_can_take_ends_with_the_unreadable_code_and_names_that_file(string tree, string page, string catalog, string message)
+    [InlineData("1-z", "<< /Type /Pages /Kids [3 0 R 3 0 R] /Count 2 >>")]
+    [InlineData("3,1", "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>", "<< /Type /Pages /Parent 2 0 R /Kids [6 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R >>", "<< /Type /Pages /Parent 2 0 R /Kids [6 0 R] /Count 1 >>", "<< /Type /Page /Parent 3 0 R >>")]
+    public void Insert_of_one_page_object_named_twice_through_a_tree_that_lists_it_twice_ends_with_the_unreadable_code_and_names_that_file(
+        string pages, string tree, params string[] more)
+    {
+        using var directory = new TempDirectory();
+        var (input, output) = Files(directory);
+        var source = Write(directory, "source.pdf", ["<< /Type /Catalog /Pages 2 0 R >>", tree, .. more.Length > 0 ? more : ["<< /Type /Page /Parent 2 0 R >>"]]);
+
+        var run = ToolRun.Of("pages", input, "-o", output, "insert", pages, "--from", source, "--to", "1");
+
+        run.ExitCode.Should().Be(ToolExitCode.Unreadable, run.Error);
+        run.Error.Should().Be($"adpdf: {source}: two of the pages named are one page object its tree lists twice, which one insertion cannot copy twice. Insert them in separate runs.\n");
+        File.Exists(output).Should().BeFalse("nothing is written");
+    }
+
+    [Fact]
+    public void Insert_of_a_value_nesting_past_what_the_document_reads_back_ends_with_the_unreadable_code_unless_the_limits_are_lifted()
     {
         using var directory = new TempDirectory();
         var (input, output) = Files(directory);
@@ -380,16 +395,37 @@ public class ToolPagesTests
         var source = Write(
             directory,
             "source.pdf",
-            $"<< /Type /Catalog /Pages 2 0 R {catalog} >>",
-            tree,
-            page,
+            "<< /Type /Catalog /Pages 2 0 R /OutputIntents 4 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 610 800] >>",
             $"[<< /Type /OutputIntent /S /GTS_PDFA1 /OutputConditionIdentifier (sRGB) /X {new string('[', 126)}1{new string(']', 126)} >>]");
 
-        var run = ToolRun.Of("pages", input, "-o", output, "insert", "1-z", "--from", source, "--to", "1");
+        var refused = ToolRun.Of("pages", input, "-o", output, "insert", "1", "--from", source, "--to", "1");
+
+        refused.ExitCode.Should().Be(ToolExitCode.Unreadable, refused.Error);
+        refused.Error.Should().StartWith($"adpdf: {source}: The object nests containers deeper than ")
+            .And.EndWith(" Run with --no-limits to read past it, for a file you trust.\n");
+        File.Exists(output).Should().BeFalse("nothing is written");
+
+        var lifted = ToolRun.Of("pages", input, "-o", output, "insert", "1", "--from", source, "--to", "1", "--no-limits");
+
+        lifted.ExitCode.Should().Be(ToolExitCode.Success, lifted.Error);
+        Widths(output).Should().Equal(610, 100, 200, 300, 400, 500);
+    }
+
+    [Theory]
+    [InlineData("insert", "1", "--from", "{source}", "--to", "1")]
+    [InlineData("insert-blank", "1")]
+    public void An_update_that_needs_a_number_past_the_last_the_input_names_ends_with_the_unreadable_code_and_names_the_repair(params string[] action)
+    {
+        using var directory = new TempDirectory();
+        var input = ToolRun.WriteFile(directory, LastNumberTaken(), "input.pdf");
+        var source = Write(directory, "source.pdf", ThreePages);
+
+        var run = ToolRun.Of(["pages", input, "-o", Path.Combine(directory.Path, "out.pdf"), .. action.Select(part => part.Replace("{source}", source, StringComparison.Ordinal)), "--incremental"]);
 
         run.ExitCode.Should().Be(ToolExitCode.Unreadable, run.Error);
-        run.Error.Should().StartWith($"adpdf: {source}: {message}");
-        File.Exists(output).Should().BeFalse("nothing is written");
+        run.Error.Should().StartWith($"adpdf: {input}: ").And.EndWith("Run adpdf repair first.\n");
     }
 
     [Fact]
@@ -551,6 +587,45 @@ public class ToolPagesTests
         var run = ToolRun.Of("pages", input, "-o", Path.Combine(directory.Path, "missing", "out.pdf"), "rotate", "1");
 
         run.ExitCode.Should().Be(ToolExitCode.OutputFailed);
+    }
+
+    /// <summary>
+    /// A page in a file whose cross-reference stream names object 2147483646, the last but one number there is: the stream
+    /// itself takes the last once an update numbers anything, and nothing is left for the update's own.
+    /// </summary>
+    private static byte[] LastNumberTaken()
+    {
+        var file = new MemoryStream();
+        var offsets = new List<long>();
+
+        Write("%PDF-1.5\n");
+        Object("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+        Object("2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
+        Object("3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 800] >>\nendobj\n");
+        var high = file.Position;
+        Write("2147483646 0 obj\nnull\nendobj\n");
+        var stream = file.Position;
+        offsets.Add(stream);
+        offsets.Add(high);
+        var rows = new List<byte> { 0, 0, 0, 0, 0, 0xFF, 0xFF };
+
+        foreach (var offset in offsets)
+        {
+            rows.AddRange([1, (byte)(offset >> 24), (byte)(offset >> 16), (byte)(offset >> 8), (byte)offset, 0, 0]);
+        }
+
+        Write($"4 0 obj\n<< /Type /XRef /Size 2147483647 /W [1 4 2] /Index [0 5 2147483646 1] /Root 1 0 R /Length {rows.Count} >>\nstream\n");
+        file.Write([.. rows]);
+        Write($"\nendstream\nendobj\nstartxref\n{stream}\n%%EOF\n");
+        return file.ToArray();
+
+        void Object(string text)
+        {
+            offsets.Add(file.Position);
+            Write(text);
+        }
+
+        void Write(string text) => file.Write(System.Text.Encoding.ASCII.GetBytes(text));
     }
 
     private static (string Input, string Output) Files(TempDirectory directory) =>

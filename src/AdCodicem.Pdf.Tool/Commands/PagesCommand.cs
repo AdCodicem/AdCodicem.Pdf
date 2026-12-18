@@ -82,8 +82,8 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
             var before = pages.Count;
             var named = source is null
                 ? Edit(pages, action, ranges, arguments.Value(To.Name), degrees, size, input)
-                : Insert(pages, source, from!, ranges, arguments.Value(To.Name), allowInvalidating, input);
-            var saved = Save(document, file.WritePath, options, cancellationToken);
+                : Insert(pages, source, from!, ranges, arguments.Value(To.Name), allowInvalidating, unbounded, input);
+            var saved = Save(document, file.WritePath, options, input, cancellationToken);
             result = new PagesResult(action, named, before, pages.Count, saved);
         }
 
@@ -130,7 +130,7 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
     /// page at <paramref name="to"/> — or last, when it is one past the last page —, as one part under the policies' defaults;
     /// a certified source is refused unless <paramref name="allowInvalidating"/>.
     /// </summary>
-    private static int Insert(IPdfPageCollection pages, IPdfDocument source, string from, PageRanges ranges, string? to, bool allowInvalidating, string input)
+    private static int Insert(IPdfPageCollection pages, IPdfDocument source, string from, PageRanges ranges, string? to, bool allowInvalidating, bool unbounded, string input)
     {
         var count = source.Pages.Count;
 
@@ -172,11 +172,19 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
         {
             throw new ToolInputException($"{input}: {exception.Message} Run adpdf repair first.", exception);
         }
-        // What the other file holds that no copy can take — a page its tree lists twice, a value nesting past what the
-        // document reads back —: its fault, before anything is written.
-        catch (Exception exception) when (exception is ArgumentException or PdfWriteException)
+        // What the other file holds that no copy can take, its fault, before anything is written: a page object its tree
+        // lists twice, named twice through it — the ranges, resolved against its count and each page once, leave the library
+        // no other argument to refuse —, or a value nesting past what the document reads back, which --no-limits lifts.
+        catch (ArgumentException exception) when (exception is not ArgumentOutOfRangeException)
         {
-            throw new ToolInputException($"{from}: {exception.Message}", exception);
+            throw new ToolInputException(
+                $"{from}: two of the pages named are one page object its tree lists twice, which one insertion cannot copy twice. Insert them in separate runs.",
+                exception);
+        }
+        catch (Exception exception) when (exception is ArgumentOutOfRangeException or PdfWriteException)
+        {
+            var remedy = exception is PdfWriteException && !unbounded ? $" Run with {ToolOption.NoLimits.Name} to read past it, for a file you trust." : "";
+            throw new ToolInputException($"{from}: {exception.Message}{remedy}", exception);
         }
 
         return named.Count;
@@ -331,7 +339,7 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
         return places.Length;
     }
 
-    private static PdfSaveResult Save(IPdfDocument document, string output, PdfSaveOptions options, CancellationToken cancellationToken)
+    private static PdfSaveResult Save(IPdfDocument document, string output, PdfSaveOptions options, string input, CancellationToken cancellationToken)
     {
         try
         {
@@ -340,6 +348,12 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or PdfWriteException)
         {
             throw new ToolOutputException($"{output}: {exception.Message}", exception);
+        }
+        // An update that must number an object of its own where the input names the last number there is: a repair numbers
+        // the objects again. The tool saves from no callback, so no other save or read can be running.
+        catch (InvalidOperationException exception)
+        {
+            throw new ToolInputException($"{input}: {exception.Message} Run adpdf repair first.", exception);
         }
     }
 

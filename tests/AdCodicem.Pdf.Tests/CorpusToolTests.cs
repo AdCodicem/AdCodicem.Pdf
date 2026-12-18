@@ -174,8 +174,10 @@ public class CorpusToolTests
 
         if (run.ExitCode == ToolExitCode.Unreadable)
         {
-            // A tree an edit cannot change in place, or none, is the document's own: nothing is written.
-            run.Error.Should().StartWith($"adpdf: {Corpus.PathOf(file)}: ", file).And.EndWith("Run adpdf repair first.\n", file);
+            // A file whose catalog names no page tree, which the reader stands in for with none: nothing is written.
+            run.Error.Should().StartWith($"adpdf: {Corpus.PathOf(file)}: The document has no page tree node to edit", file)
+                .And.EndWith("Run adpdf repair first.\n", file);
+            count.Should().Be(0, file);
             File.Exists(output).Should().BeFalse(file);
             return;
         }
@@ -194,7 +196,7 @@ public class CorpusToolTests
     public void Pages_insert_matches_the_api()
     {
         // The German chapter, Kraxi's invoice inserted before its eleventh page by adpdf and by the page collection under
-        // the options the tool gives it: the same bytes and the same report.
+        // the part and the options the tool gives it: the same bytes and the same report.
         const string Chapter = "vendor/pdf-association/indesign13-pdfua1-german-book-chapter.pdf";
         const string Invoice = "vendor/pdf-association/pdflib-pps-kraxi-pdfa2a-pdfua1-invoice.pdf";
         using var directory = new TempDirectory();
@@ -204,9 +206,10 @@ public class CorpusToolTests
 
         using var document = new PdfReader().Open(Corpus.PathOf(Chapter), cancellationToken: TestContext.Current.CancellationToken);
         using var source = new PdfReader().Open(Corpus.PathOf(Invoice), cancellationToken: TestContext.Current.CancellationToken);
-        document.Pages.Insert((PdfPageIndex)10, source);
+        document.Pages.Insert(
+            (PdfPageIndex)10, source, new PdfAssemblyPartOptions { Pages = [PdfPageRange.Of((PdfPageIndex)0)] }, new PdfPageInsertOptions { CertifiedParts = PdfCertifiedPartPolicy.Refuse });
         var written = new MemoryStream();
-        var result = document.Save(written, cancellationToken: TestContext.Current.CancellationToken);
+        var result = document.Save(written, new PdfSaveOptions { Mode = PdfSaveMode.FullRewrite, AllowInvalidatingSignatures = false }, cancellationToken: TestContext.Current.CancellationToken);
 
         run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
         File.ReadAllBytes(output).Should().Equal(written.ToArray(), "adpdf pages insert writes what the page collection writes");
