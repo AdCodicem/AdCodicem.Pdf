@@ -4,23 +4,36 @@ using AdCodicem.Pdf.Documents;
 namespace AdCodicem.Pdf.Cli;
 
 /// <summary>
-/// Opens a file through the library's <see cref="IPdfReader"/>: <paramref name="reader"/> for a verb that writes,
-/// <paramref name="encryptedReader"/>, which opens an encrypted document without decrypting it, for one that only reads.
+/// Opens a file through the library's <see cref="IPdfReader"/>: under the default options for a verb that writes, under
+/// options that open an encrypted document without decrypting it for one that only reads, each with the reader's guards
+/// or, for a file the tool's user trusts, without them.
 /// </summary>
-internal sealed class DocumentOpener(IPdfReader reader, IPdfReader encryptedReader) : IDocumentOpener
+internal sealed class DocumentOpener : IDocumentOpener
 {
-    /// <summary>Builds the opener over the library's readers: the default options, and those that open an encrypted file.</summary>
-    public DocumentOpener()
-        : this(new PdfReader(), new PdfReader(PdfReaderOptions.Default with { ThrowOnEncrypted = false }))
-    {
-    }
+    private static readonly PdfReaderOptions Unbounded = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Unbounded };
+
+    private readonly PdfReader _reader = new();
+    private readonly PdfReader _encryptedReader = new(PdfReaderOptions.Default with { ThrowOnEncrypted = false });
+    private readonly PdfReader _unboundedReader = new(Unbounded);
+    private readonly PdfReader _unboundedEncryptedReader = new(Unbounded with { ThrowOnEncrypted = false });
+
+    /// <summary>The options a part of a merge is opened under, with the reader's guards or without them.</summary>
+    public static PdfReaderOptions ReaderOptions(bool unbounded) => unbounded ? Unbounded : PdfReaderOptions.Default;
 
     /// <inheritdoc/>
-    public IPdfDocument Open(string path, bool allowEncrypted)
+    public IPdfDocument Open(string path, bool allowEncrypted, bool unbounded)
     {
+        var reader = (allowEncrypted, unbounded) switch
+        {
+            (false, false) => _reader,
+            (true, false) => _encryptedReader,
+            (false, true) => _unboundedReader,
+            _ => _unboundedEncryptedReader,
+        };
+
         try
         {
-            return (allowEncrypted ? encryptedReader : reader).Open(path);
+            return reader.Open(path);
         }
         catch (PdfEncryptedException exception)
         {
@@ -28,7 +41,7 @@ internal sealed class DocumentOpener(IPdfReader reader, IPdfReader encryptedRead
         }
         catch (PdfException exception)
         {
-            throw new ToolInputException($"{path}: {exception.Message}", exception);
+            throw new ToolInputException($"{path}: {ToolApplication.ForTheTool(exception)}", exception);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {

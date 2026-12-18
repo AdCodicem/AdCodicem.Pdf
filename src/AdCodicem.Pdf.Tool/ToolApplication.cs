@@ -61,9 +61,57 @@ internal sealed class ToolApplication(IReadOnlyList<IToolCommand> commands)
             console.Error.WriteLine($"adpdf: {exception.Message.Printable()}");
             return ToolExitCode.OutputFailed;
         }
+        catch (PdfWriteException exception)
+        {
+            console.Error.WriteLine($"adpdf: {exception.Message.Printable()}");
+            return ToolExitCode.OutputFailed;
+        }
+        catch (PdfException exception)
+        {
+            // What the library throws for a file it cannot read on, whichever verb and phase met it — a guard a valid file
+            // reaches while a part is copied or a number is given to a new object included —: the input's fault, never a crash.
+            console.Error.WriteLine($"adpdf: {ForTheTool(exception).Printable()}");
+            return ToolExitCode.Unreadable;
+        }
         finally
         {
             console.Out.Flush();
+        }
+    }
+
+    /// <summary>
+    /// Gives <paramref name="exception"/>'s message, a guard's remedy — a property of the library's options, which the tool
+    /// does not take — turned into the option that lifts it.
+    /// </summary>
+    internal static string ForTheTool(PdfException exception) =>
+        exception is PdfLimitExceededException ? WithTheOption(exception.Message) : exception.Message;
+
+    /// <summary>
+    /// Gives <paramref name="diagnostic"/>'s message, the remedy of a guard's report turned into the option that lifts it.
+    /// </summary>
+    internal static string ForTheTool(PdfDiagnostic diagnostic) =>
+        diagnostic.Code.Value.StartsWith("limit.", StringComparison.Ordinal) ? WithTheOption(diagnostic.Message) : diagnostic.Message;
+
+    /// <summary>
+    /// Gives <paramref name="message"/> with the remedy a guard's message ends with — the property that lifts it, or its
+    /// standing at the most the reader can hold — turned into what the tool's user can do; any other message as it is.
+    /// </summary>
+    private static string WithTheOption(string message)
+    {
+        return Replaced(" Raise PdfReaderLimits.", " to read past it.", $" Run with {ToolOption.NoLimits.Name} to read past it, for a file you trust.")
+            ?? Replaced(" PdfReaderLimits.", " is already at the most the reader can hold.", " The reader cannot read past it, whatever the options.")
+            ?? message;
+
+        string? Replaced(string lead, string end, string remedy)
+        {
+            var start = message.LastIndexOf(lead, StringComparison.Ordinal);
+
+            // The property's name, and nothing else, between the remedy's two parts.
+            return start >= 0
+                && message.EndsWith(end, StringComparison.Ordinal)
+                && message.IndexOf(' ', start + lead.Length) == message.Length - end.Length
+                    ? string.Concat(message.AsSpan(0, start), remedy)
+                    : null;
         }
     }
 

@@ -22,13 +22,32 @@ public class ServiceRegistrationTests
         var reader = provider.GetRequiredService<IPdfReader>();
         var validator = provider.GetRequiredService<IPdfValidator>();
         var repairer = provider.GetRequiredService<IPdfRepairer>();
+        var assembler = provider.GetRequiredService<IPdfAssembler>();
 
         reader.Should().BeOfType<PdfReader>().And.BeSameAs(provider.GetRequiredService<IPdfReader>());
         validator.Should().BeOfType<PdfValidator>().And.BeSameAs(provider.GetRequiredService<IPdfValidator>());
         repairer.Should().BeOfType<PdfRepairer>().And.BeSameAs(provider.GetRequiredService<IPdfRepairer>());
+        assembler.Should().BeOfType<PdfAssembler>().And.BeSameAs(provider.GetRequiredService<IPdfAssembler>());
         reader.Options.Should().Be(PdfReaderOptions.Default);
         validator.Options.Should().Be(PdfValidatorOptions.Default);
         repairer.Options.Should().Be(PdfRepairOptions.Default);
+        assembler.Options.Should().Be(PdfAssemblyOptions.Default);
+    }
+
+    [Fact]
+    public void The_registered_assembler_makes_one_document_of_two()
+    {
+        using var provider = new ServiceCollection().AddAdCodicemPdf().BuildServiceProvider();
+        var assembler = provider.GetRequiredService<IPdfAssembler>();
+        using var output = new MemoryStream();
+
+        var plan = assembler.Analyze([PdfAssemblyPart.FromStream(Sound), PdfAssemblyPart.FromStream(Sound)], cancellationToken: TestContext.Current.CancellationToken);
+        assembler.Write(plan, output, cancellationToken: TestContext.Current.CancellationToken);
+
+        using var document = provider.GetRequiredService<IPdfReader>().Open(output.ToArray());
+        document.Pages.Count.Should().Be(2);
+
+        static Stream Sound() => new MemoryStream(PdfTemplate.Build(PdfTemplate.Sound));
     }
 
     [Fact]
@@ -50,12 +69,14 @@ public class ServiceRegistrationTests
                 .ConfigureReader(options => options with { ThrowOnLimit = true })
                 .ConfigureReader(options => options with { DiagnosticCapacity = options.ThrowOnLimit ? 7 : 0 })
                 .ConfigureValidator(options => options with { IncludeContentRules = false })
-                .ConfigureRepairer(options => options with { Mode = PdfRepairMode.Rebuild }))
+                .ConfigureRepairer(options => options with { Mode = PdfRepairMode.Rebuild })
+                .ConfigureAssembler(options => options with { Structure = PdfStructurePolicy.Keep }))
             .BuildServiceProvider();
 
         provider.GetRequiredService<IPdfReader>().Options.Should().Be(new PdfReaderOptions { ThrowOnLimit = true, DiagnosticCapacity = 7 });
         provider.GetRequiredService<IPdfValidator>().Options.Should().Be(new PdfValidatorOptions { IncludeContentRules = false });
         provider.GetRequiredService<IPdfRepairer>().Options.Should().Be(new PdfRepairOptions { Mode = PdfRepairMode.Rebuild });
+        provider.GetRequiredService<IPdfAssembler>().Options.Should().Be(new PdfAssemblyOptions { Structure = PdfStructurePolicy.Keep });
     }
 
     [Fact]
@@ -75,26 +96,33 @@ public class ServiceRegistrationTests
         var readerOptions = new PdfReaderOptions { ObjectCacheCapacity = 100 };
         var validatorOptions = new PdfValidatorOptions { FindingCapacity = 5 };
         var repairOptions = new PdfRepairOptions { AllowInvalidatingSignatures = true };
+        var assemblyOptions = new PdfAssemblyOptions { FieldCollisions = PdfFieldCollisionPolicy.Nest };
 
         using var provider = new ServiceCollection()
             .AddPdfReader(readerOptions)
             .AddPdfValidator(validatorOptions)
             .AddPdfRepairer(repairOptions)
+            .AddPdfAssembler(assemblyOptions)
             .BuildServiceProvider();
 
         provider.GetRequiredService<IPdfReader>().Options.Should().BeSameAs(readerOptions);
         provider.GetRequiredService<IPdfValidator>().Options.Should().BeSameAs(validatorOptions);
         provider.GetRequiredService<IPdfRepairer>().Options.Should().BeSameAs(repairOptions);
+        provider.GetRequiredService<IPdfAssembler>().Options.Should().BeSameAs(assemblyOptions);
     }
 
     [Fact]
     public void One_service_registered_alone_registers_no_other()
     {
         using var provider = new ServiceCollection().AddPdfValidator().BuildServiceProvider();
+        using var assembler = new ServiceCollection().AddPdfAssembler().BuildServiceProvider();
 
         provider.GetService<IPdfValidator>().Should().NotBeNull();
         provider.GetService<IPdfReader>().Should().BeNull();
         provider.GetService<IPdfRepairer>().Should().BeNull();
+        provider.GetService<IPdfAssembler>().Should().BeNull();
+        assembler.GetService<IPdfAssembler>().Should().NotBeNull();
+        assembler.GetService<IPdfReader>().Should().BeNull();
     }
 
     [Fact]
@@ -249,9 +277,13 @@ public class ServiceRegistrationTests
         Assert.Throws<ArgumentNullException>(() => none.AddPdfRepairer());
         Assert.Throws<ArgumentNullException>(() => none.AddPdfRepairer(configuration));
         Assert.Throws<ArgumentNullException>(() => services.AddPdfRepairer((Microsoft.Extensions.Configuration.IConfiguration)null!));
+        Assert.Throws<ArgumentNullException>(() => none.AddPdfAssembler());
+        Assert.Throws<ArgumentNullException>(() => none.AddPdfAssembler(configuration));
+        Assert.Throws<ArgumentNullException>(() => services.AddPdfAssembler((Microsoft.Extensions.Configuration.IConfiguration)null!));
         Assert.Throws<ArgumentNullException>(() => services.AddAdCodicemPdf(pdf => pdf.ConfigureReader(null!)));
         Assert.Throws<ArgumentNullException>(() => services.AddAdCodicemPdf(pdf => pdf.ConfigureValidator(null!)));
         Assert.Throws<ArgumentNullException>(() => services.AddAdCodicemPdf(pdf => pdf.ConfigureRepairer(null!)));
+        Assert.Throws<ArgumentNullException>(() => services.AddAdCodicemPdf(pdf => pdf.ConfigureAssembler(null!)));
         Assert.Throws<ArgumentNullException>(() => new PdfOptionsStep<PdfReaderOptions>(null!));
     }
 

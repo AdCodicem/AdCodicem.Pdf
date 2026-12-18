@@ -29,7 +29,7 @@ internal sealed class RepairCommand(IDocumentOpener opener) : IToolCommand
     public string Synopsis => "repair IN -o OUT";
 
     /// <inheritdoc/>
-    public IReadOnlyList<ToolOption> Options { get; } = [Output, Mode, AllowInvalidating, ToolOption.Json];
+    public IReadOnlyList<ToolOption> Options { get; } = [Output, Mode, AllowInvalidating, ToolOption.NoLimits, ToolOption.Json];
 
     /// <inheritdoc/>
     public ToolExitCode Run(ToolArguments arguments, ToolConsole console, CancellationToken cancellationToken)
@@ -45,7 +45,7 @@ internal sealed class RepairCommand(IDocumentOpener opener) : IToolCommand
         var file = new OutputFile(input, output);
         PdfRepairReport report;
 
-        using (var document = opener.Open(input, allowEncrypted: false))
+        using (var document = opener.Open(input, allowEncrypted: false, arguments.Has(ToolOption.NoLimits.Name)))
         {
             var repairer = new PdfRepairer(options);
             var plan = repairer.Analyze(document, cancellationToken: cancellationToken);

@@ -30,8 +30,10 @@ into the document written. Three choices keep that copy faithful and small.
 - **Equal resources are written once.** Documents from one producer often embed the same font or logo. A resource is
   keyed by a hash of its bytes and of what it refers to, so that two equal copies, numbered differently in their files,
   are written once; a color profile is compared on its decoded bytes, one sRGB profile being the same profile however a
-  producer compressed it. Pages, their content streams and what belongs to a document's logical structure are never
-  shared: changing one page must never change another, and a structure key belongs to one document's structure.
+  producer compressed it, as far as `PdfReaderLimits.MaxProfileDecodeLength` lets a document's profiles decode
+  ([Reader limits](../reference/reader-limits.md)). Pages, their content streams and what belongs to a document's
+  logical structure are never shared: changing one page must never change another, and a structure key belongs to one
+  document's structure.
 - **What leads out of a page is rewritten, not followed.** A page points at the node above it, an annotation at its page,
   a link at another page. A copy never follows those: they would drag a whole page tree, or another document's pages, in
   with it. Every page of the document written is numbered before any is copied, so that each reference to a page leads to

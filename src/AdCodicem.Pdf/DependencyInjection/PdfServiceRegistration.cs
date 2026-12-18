@@ -32,6 +32,12 @@ internal static class PdfServiceRegistration
         services.TryAddSingleton<IPdfRepairer>(static provider => new PdfRepairer(provider.GetRequiredService<IOptions<PdfRepairOptions>>().Value));
     }
 
+    public static void AddAssembler(IServiceCollection services)
+    {
+        AddFactory(services, PdfAssemblyOptions.Default, static (validation, name, options) => validation.Validate(name, options));
+        services.TryAddSingleton<IPdfAssembler>(static provider => new PdfAssembler(provider.GetRequiredService<IOptions<PdfAssemblyOptions>>().Value));
+    }
+
     /// <summary>Registers a change to the options, applied after those registered before it.</summary>
     public static void AddStep<TOptions>(IServiceCollection services, Func<TOptions, TOptions> apply)
         where TOptions : class

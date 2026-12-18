@@ -11,6 +11,12 @@ internal sealed record ToolOption(string Name, string? Alias, string? ValueName,
     public static ToolOption Json { get; } = new("--json", null, null, "Write the result as JSON on the standard output.");
 
     /// <summary>
+    /// Every verb's <c>--no-limits</c>: reads the files under <see cref="Documents.PdfReaderLimits.Unbounded"/>, for a file
+    /// its user trusts that reaches one of the reader's guards.
+    /// </summary>
+    public static ToolOption NoLimits { get; } = new("--no-limits", null, null, "Read without the reader's limits, for a file you trust.");
+
+    /// <summary>
     /// Whether the option takes an empty value: free text, such as a description, may be empty; a path, a number or a name
     /// from a set may not, an empty one being a script's variable left unset.
     /// </summary>

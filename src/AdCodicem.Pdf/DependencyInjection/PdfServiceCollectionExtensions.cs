@@ -9,9 +9,9 @@ using Microsoft.Extensions.Configuration;
 namespace Microsoft.Extensions.DependencyInjection;
 
 /// <summary>
-/// Registers the library's services for dependency injection (ADR 64): <see cref="IPdfReader"/>, <see cref="IPdfValidator"/>
-/// and <see cref="IPdfRepairer"/>, each a singleton built with its immutable options, which a configuration section, a
-/// callback or the options themselves set.
+/// Registers the library's services for dependency injection (ADR 64): <see cref="IPdfReader"/>, <see cref="IPdfValidator"/>,
+/// <see cref="IPdfRepairer"/> and <see cref="IPdfAssembler"/>, each a singleton built with its immutable options, which a
+/// configuration section, a callback or the options themselves set.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -39,10 +39,13 @@ public static class PdfServiceCollectionExtensions
     /// <summary>The section that sets the repairer's options.</summary>
     private const string RepairerSection = "Repairer";
 
+    /// <summary>The section that sets the assembler's options.</summary>
+    private const string AssemblerSection = "Assembler";
+
     /// <summary>
-    /// Registers every service of the library: <see cref="IPdfReader"/>, <see cref="IPdfValidator"/> and
-    /// <see cref="IPdfRepairer"/>, with the options registered for them before, or their defaults, as
-    /// <paramref name="configure"/> changes them.
+    /// Registers every service of the library: <see cref="IPdfReader"/>, <see cref="IPdfValidator"/>,
+    /// <see cref="IPdfRepairer"/> and <see cref="IPdfAssembler"/>, with the options registered for them before, or their
+    /// defaults, as <paramref name="configure"/> changes them.
     /// </summary>
     /// <param name="services">The service collection.</param>
     /// <param name="configure">Changes the options of the services, or null to keep their defaults.</param>
@@ -54,6 +57,7 @@ public static class PdfServiceCollectionExtensions
         PdfServiceRegistration.AddReader(services);
         PdfServiceRegistration.AddValidator(services);
         PdfServiceRegistration.AddRepairer(services);
+        PdfServiceRegistration.AddAssembler(services);
         configure?.Invoke(new PdfServicesBuilder(services));
         return services;
     }
@@ -65,10 +69,11 @@ public static class PdfServiceCollectionExtensions
     /// <param name="services">The service collection.</param>
     /// <param name="configuration">
     /// The section that holds the options: its <c>Reader</c> section sets <see cref="PdfReaderOptions"/>, its
-    /// <c>Validator</c> section <see cref="PdfValidatorOptions"/> and its <c>Repairer</c> section
-    /// <see cref="PdfRepairOptions"/>, as the method of each service says. A section missing leaves its options as they
-    /// were, and one of these three that holds a value rather than keys is an error; a section of another name is left to
-    /// the packages that extend the library, so a misspelled section name is not reported.
+    /// <c>Validator</c> section <see cref="PdfValidatorOptions"/>, its <c>Repairer</c> section
+    /// <see cref="PdfRepairOptions"/> and its <c>Assembler</c> section <see cref="PdfAssemblyOptions"/>, as the method of
+    /// each service says. A section missing leaves its options as they were, and one of these four that holds a value
+    /// rather than keys is an error; a section of another name is left to the packages that extend the library, so a
+    /// misspelled section name is not reported.
     /// </param>
     /// <param name="configure">Changes the options after the configuration, or null.</param>
     /// <returns>The service collection, to chain another call.</returns>
@@ -94,6 +99,7 @@ public static class PdfServiceCollectionExtensions
         services.AddPdfReader(configuration.GetSection(ReaderSection));
         services.AddPdfValidator(configuration.GetSection(ValidatorSection));
         services.AddPdfRepairer(configuration.GetSection(RepairerSection));
+        services.AddPdfAssembler(configuration.GetSection(AssemblerSection));
         configure?.Invoke(new PdfServicesBuilder(services));
         return services;
     }
@@ -214,6 +220,46 @@ public static class PdfServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(configuration);
         PdfServiceRegistration.AddRepairer(services);
         PdfServiceRegistration.AddStep<PdfRepairOptions>(services, options => PdfOptionsBinder.Bind(configuration, options));
+        return services;
+    }
+
+    /// <summary>Registers <see cref="IPdfAssembler"/>, with <paramref name="options"/> if given.</summary>
+    /// <param name="services">The service collection.</param>
+    /// <param name="options">The assembler's options, or null to keep those registered before, or the defaults.</param>
+    /// <returns>The service collection, to chain another call.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="services"/> is null.</exception>
+    public static IServiceCollection AddPdfAssembler(this IServiceCollection services, PdfAssemblyOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        PdfServiceRegistration.AddAssembler(services);
+        if (options is not null)
+        {
+            PdfServiceRegistration.AddStep<PdfAssemblyOptions>(services, _ => options);
+        }
+
+        return services;
+    }
+
+    /// <summary>Registers <see cref="IPdfAssembler"/>, with the options <paramref name="configuration"/> sets.</summary>
+    /// <param name="services">The service collection.</param>
+    /// <param name="configuration">
+    /// The section whose keys name properties of <see cref="PdfAssemblyOptions"/>: <c>ReaderOptions</c>, a section whose keys
+    /// are those <see cref="AddPdfReader(IServiceCollection, IConfiguration)"/> reads, and the names of the policies'
+    /// values: <c>SignedParts</c>, <c>CertifiedParts</c>, <c>FieldCollisions</c> and <c>Structure</c>. The other options —
+    /// the save options, the page labels, the viewer preferences, the page mode and layout — belong to the documents an
+    /// application makes rather than to its configuration: code sets them, through
+    /// <see cref="PdfServicesBuilder.ConfigureAssembler"/> or the options given whole. A key missing leaves its option as it
+    /// was.
+    /// </param>
+    /// <returns>The service collection, to chain another call.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="services"/> or <paramref name="configuration"/> is null.</exception>
+    /// <remarks>The section is read, and its errors reported, as <see cref="AddPdfReader(IServiceCollection, IConfiguration)"/> says.</remarks>
+    public static IServiceCollection AddPdfAssembler(this IServiceCollection services, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+        PdfServiceRegistration.AddAssembler(services);
+        PdfServiceRegistration.AddStep<PdfAssemblyOptions>(services, options => PdfOptionsBinder.Bind(configuration, options));
         return services;
     }
 }

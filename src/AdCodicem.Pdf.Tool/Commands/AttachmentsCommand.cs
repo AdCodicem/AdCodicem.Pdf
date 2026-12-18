@@ -57,7 +57,7 @@ internal sealed class AttachmentsCommand(IDocumentOpener opener) : IToolCommand
 
     /// <inheritdoc/>
     public IReadOnlyList<ToolOption> Options { get; } =
-        [Output, Key, Rename, Mime, Description, Relationship, Page, PdfA, Incremental, AllowInvalidating, ToolOption.Json];
+        [Output, Key, Rename, Mime, Description, Relationship, Page, PdfA, Incremental, AllowInvalidating, ToolOption.NoLimits, ToolOption.Json];
 
     /// <inheritdoc/>
     public ToolExitCode Run(ToolArguments arguments, ToolConsole console, CancellationToken cancellationToken)
@@ -74,6 +74,7 @@ internal sealed class AttachmentsCommand(IDocumentOpener opener) : IToolCommand
         var rest = Rest(arguments.Positionals);
         RefuseStrayOptions(arguments, action);
         var json = arguments.Has(ToolOption.Json.Name);
+        var unbounded = arguments.Has(ToolOption.NoLimits.Name);
 
         switch (action)
         {
@@ -83,9 +84,9 @@ internal sealed class AttachmentsCommand(IDocumentOpener opener) : IToolCommand
                     throw new ToolUsageException($"Unexpected argument '{rest[0].Printable()}': list takes none.");
                 }
 
-                return List(input, console, json);
+                return List(input, unbounded, console, json);
             case AttachmentAction.Extract:
-                return Extract(input, rest, arguments.Required(Output), console, json);
+                return Extract(input, unbounded, rest, arguments.Required(Output), console, json);
             default:
                 return Edit(input, action, rest, arguments, console, json, cancellationToken);
         }
@@ -158,9 +159,9 @@ internal sealed class AttachmentsCommand(IDocumentOpener opener) : IToolCommand
         return rest;
     }
 
-    private ToolExitCode List(string input, ToolConsole console, bool json)
+    private ToolExitCode List(string input, bool unbounded, ToolConsole console, bool json)
     {
-        using var document = opener.Open(input, allowEncrypted: false);
+        using var document = opener.Open(input, allowEncrypted: false, unbounded);
         var listed = ListOf(document);
 
         if (json)
@@ -191,9 +192,9 @@ internal sealed class AttachmentsCommand(IDocumentOpener opener) : IToolCommand
         return ToolExitCode.Success;
     }
 
-    private ToolExitCode Extract(string input, string[] numbers, string directory, ToolConsole console, bool json)
+    private ToolExitCode Extract(string input, bool unbounded, string[] numbers, string directory, ToolConsole console, bool json)
     {
-        using var document = opener.Open(input, allowEncrypted: false);
+        using var document = opener.Open(input, allowEncrypted: false, unbounded);
         var listed = ListOf(document);
         var named = numbers.Length == 0 ? All(listed.Length) : Resolve(numbers, listed.Length);
         var written = new List<(int Number, string Path, long Bytes)>(named.Count);
@@ -356,7 +357,7 @@ internal sealed class AttachmentsCommand(IDocumentOpener opener) : IToolCommand
         var file = new OutputFile(input, output);
         EditResult result;
 
-        using (var document = opener.Open(input, allowEncrypted: false))
+        using (var document = opener.Open(input, allowEncrypted: false, arguments.Has(ToolOption.NoLimits.Name)))
         {
             var before = ListOf(document);
             var page = arguments.Value(Page.Name) is { } number ? PageOf(number, document.Pages.Count) : (PdfPageIndex?)null;

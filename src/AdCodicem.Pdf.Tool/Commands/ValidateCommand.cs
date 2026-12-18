@@ -18,7 +18,7 @@ internal sealed class ValidateCommand(IDocumentOpener opener) : IToolCommand
     public string Synopsis => "validate FILE";
 
     /// <inheritdoc/>
-    public IReadOnlyList<ToolOption> Options { get; } = [Profile, NoContent, ToolOption.Json];
+    public IReadOnlyList<ToolOption> Options { get; } = [Profile, NoContent, ToolOption.NoLimits, ToolOption.Json];
 
     /// <inheritdoc/>
     public ToolExitCode Run(ToolArguments arguments, ToolConsole console, CancellationToken cancellationToken)
@@ -27,7 +27,7 @@ internal sealed class ValidateCommand(IDocumentOpener opener) : IToolCommand
         var profile = ProfileOf(arguments.Value(Profile.Name));
         var options = PdfValidatorOptions.Default with { Profile = profile, IncludeContentRules = !arguments.Has(NoContent.Name) };
 
-        using var document = opener.Open(path, allowEncrypted: true);
+        using var document = opener.Open(path, allowEncrypted: true, arguments.Has(ToolOption.NoLimits.Name));
         var report = new PdfValidator(options).Validate(document, cancellationToken: cancellationToken);
 
         if (arguments.Has(ToolOption.Json.Name))

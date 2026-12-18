@@ -1,11 +1,12 @@
 ---
 title: Register the services for dependency injection
-description: Register the reader, the validator and the repairer in a service container, set their options in code or in appsettings.json, and replace one in a test.
+description: Register the reader, the validator, the repairer and the assembler in a service container, set their options in code or in appsettings.json, and replace one in a test.
 ---
 
 # Register the services for dependency injection
 
-This guide shows how to make the library's services — `IPdfReader`, `IPdfValidator` and `IPdfRepairer` — available to
+This guide shows how to make the library's services — `IPdfReader`, `IPdfValidator`, `IPdfRepairer` and `IPdfAssembler`
+— available to
 an application built on `Microsoft.Extensions.DependencyInjection`: an ASP.NET Core application, a worker, a console
 with a generic host. The registration comes with `AdCodicem.Pdf` itself; on .NET 11 it needs no other package.
 
@@ -28,7 +29,7 @@ public sealed class UploadChecker(IPdfReader reader, IPdfValidator validator)
 
 ## Register every service
 
-One call registers the three services with their default options:
+One call registers the four services with their default options:
 
 ```csharp
 builder.Services.AddAdCodicemPdf();
@@ -41,7 +42,8 @@ options so far, with a `with` expression:
 builder.Services.AddAdCodicemPdf(pdf => pdf
     .ConfigureReader(options => options with { ThrowOnLimit = true })
     .ConfigureValidator(options => options with { IncludeContentRules = false })
-    .ConfigureRepairer(options => options with { Mode = PdfRepairMode.Rebuild }));
+    .ConfigureRepairer(options => options with { Mode = PdfRepairMode.Rebuild })
+    .ConfigureAssembler(options => options with { Structure = PdfStructurePolicy.Keep }));
 ```
 
 ## Register one service
@@ -58,8 +60,12 @@ registration without options keeps them.
 
 ## Set the options in appsettings.json
 
-Give the section that holds the options. Its `Reader`, `Validator` and `Repairer` sections set each service's options,
-under the names of their properties; a section you leave out keeps its defaults:
+Give the section that holds the options. Its `Reader`, `Validator`, `Repairer` and `Assembler` sections set each service's
+options, under the names of their properties; a section you leave out keeps its defaults. The `Assembler` section sets the
+options that describe an application's policy — the reader's options its parts are opened under, and what becomes of
+signed and certified parts, colliding fields and the structure —; those that describe the documents it makes, such as the
+save options or the page labels, are set in code. The assembler opens its parts under its own `ReaderOptions`, never under
+the `Reader` section's: give the limits in both where both read untrusted files.
 
 ```json
 {
@@ -67,7 +73,8 @@ under the names of their properties; a section you leave out keeps its defaults:
     "Pdf": {
       "Reader": { "ThrowOnLimit": true, "Limits": { "MaxStreamLength": 536870912 } },
       "Validator": { "Profile": "structural", "IncludeContentRules": false },
-      "Repairer": { "Mode": "Rebuild" }
+      "Repairer": { "Mode": "Rebuild" },
+      "Assembler": { "FieldCollisions": "Nest", "ReaderOptions": { "Limits": { "MaxStreamLength": 536870912 } } }
     }
   }
 }
@@ -77,13 +84,13 @@ under the names of their properties; a section you leave out keeps its defaults:
 builder.Services.AddAdCodicemPdf(builder.Configuration.GetSection("AdCodicem:Pdf"));
 ```
 
-`AddPdfReader`, `AddPdfValidator` and `AddPdfRepairer` take one service's section the same way. A callback given with
+`AddPdfReader`, `AddPdfValidator`, `AddPdfRepairer` and `AddPdfAssembler` take one service's section the same way. A callback given with
 the section applies after it, so code can still adjust what the configuration set.
 
-Inside the `Reader`, `Validator` and `Repairer` sections, a misspelled key is an error, not a key silently ignored:
+Inside the `Reader`, `Validator`, `Repairer` and `Assembler` sections, a misspelled key is an error, not a key silently ignored:
 resolving the service throws an `InvalidOperationException` that names the key's path and the keys the options have.
 So does a value of the wrong kind, or one the option refuses. A section of another name is left to the packages that
-extend the library, so check the spelling of those three: a misspelled one leaves its service's options as they were. The [`PdfServiceCollectionExtensions`](../reference/api/Microsoft.Extensions.DependencyInjection.PdfServiceCollectionExtensions.md)
+extend the library, so check the spelling of those four: a misspelled one leaves its service's options as they were. The [`PdfServiceCollectionExtensions`](../reference/api/Microsoft.Extensions.DependencyInjection.PdfServiceCollectionExtensions.md)
 reference lists the keys of each section.
 
 ## Check the options at startup
@@ -95,6 +102,9 @@ at startup rather than at the first document:
 ```csharp
 builder.Services.AddOptions<PdfReaderOptions>()
     .Validate(options => options.Limits != PdfReaderLimits.Unbounded, "This application reads untrusted files.")
+    .ValidateOnStart();
+builder.Services.AddOptions<PdfAssemblyOptions>()
+    .Validate(options => options.ReaderOptions.Limits != PdfReaderLimits.Unbounded, "This application merges untrusted files.")
     .ValidateOnStart();
 ```
 

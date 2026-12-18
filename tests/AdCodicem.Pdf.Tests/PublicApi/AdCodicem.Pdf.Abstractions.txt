@@ -57,6 +57,8 @@ namespace AdCodicem.Pdf.Diagnostics
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitPageLabel;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitProfileDecode;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitRebuildReads;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitSignatureClassification;
@@ -1276,6 +1278,7 @@ namespace AdCodicem.Pdf.Documents
         public int MaxObjectLength { get; init; }
         public int MaxObjectStreamDecodePasses { get; init; }
         public int MaxPageLabelLength { get; init; }
+        public int MaxProfileDecodeLength { get; init; }
         public int MaxRebuildReadPasses { get; init; }
         public int MaxSignatureClassifications { get; init; }
         public int MaxStreamLength { get; init; }

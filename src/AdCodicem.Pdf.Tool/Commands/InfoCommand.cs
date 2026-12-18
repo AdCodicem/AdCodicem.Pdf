@@ -38,14 +38,14 @@ internal sealed class InfoCommand(IDocumentOpener opener) : IToolCommand
     public string Synopsis => "info FILE";
 
     /// <inheritdoc/>
-    public IReadOnlyList<ToolOption> Options { get; } = [ToolOption.Json];
+    public IReadOnlyList<ToolOption> Options { get; } = [ToolOption.NoLimits, ToolOption.Json];
 
     /// <inheritdoc/>
     public ToolExitCode Run(ToolArguments arguments, ToolConsole console, CancellationToken cancellationToken)
     {
         var path = arguments.Single("FILE");
 
-        using var document = opener.Open(path, allowEncrypted: true);
+        using var document = opener.Open(path, allowEncrypted: true, arguments.Has(ToolOption.NoLimits.Name));
         var summary = Summarize(document, cancellationToken);
 
         if (arguments.Has(ToolOption.Json.Name))

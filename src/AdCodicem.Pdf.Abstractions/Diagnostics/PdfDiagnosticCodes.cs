@@ -58,6 +58,7 @@ internal static class PdfDiagnosticCodes
     internal const string LimitNestingDepth = "limit.nesting-depth";
     internal const string LimitNestedLoads = "limit.nested-loads";
     internal const string LimitPageLabel = "limit.page-label";
+    internal const string LimitProfileDecode = "limit.profile-decode";
     internal const string WriteCatalogVersionDropped = "write.catalog-version-dropped";
     internal const string WriteVersionRaised = "write.version-raised";
     internal const string WriteVersionUnknown = "write.version-unknown";

@@ -7,6 +7,39 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-18 — M06's review issues on the tool, the profiles, the registration and the acceptance ([#1029], [#1030], [#1031], [#1033], [#1034])
+
+- **The lots.** Five of the eight issues the review filed under M06, in one pull request ([#1040]); [#1032] and [#1037]
+  follow in this thread, [#1038] in a thread of its own.
+- **#1031.** `AddAdCodicemPdf` registers `IPdfAssembler` beside the reader, the validator and the repairer;
+  `AddPdfAssembler`, `ConfigureAssembler` and an `Assembler` section, the binder reading the policies by name and the
+  reader options the parts open under. The guide says those are the assembler's own, not the `Reader` section's.
+- **#1029, the maintainer's choice of `--no-limits`.** A `PdfException` a verb lets out ends the run with exit code 3
+  and one line, a write failure with 7; every verb takes `--no-limits` (`PdfReaderLimits.Unbounded`), and a guard's
+  message, thrown or reported, names it — or says that nothing lifts it — instead of a property the tool does not take.
+- **#1030, the maintainer's choice of a guard per document.** The 4 MB cap on a profile is gone. A lone Flate profile
+  with a plain zlib header is inflated 64 KB at a time and hashed as it decodes, accepted only where its Adler-32
+  agrees; anything else decodes through the pipeline, its repairs included, under the same bound. A new guard,
+  `MaxProfileDecodeLength` (256 MB a document, `limit.profile-decode`, `Unbounded` lifts it), weighs what every filter
+  produces, the larger of an inflation given up on and the pipeline's decoding after it; past it a profile not yet
+  decoded is compared as encoded, reported once under its part. The review's pair, 1.2 MB raw and Flate, now keeps its
+  intent and its claim.
+- **#1033.** The size row runs over its three sets: inputs less what deduplication saves, plus 4 % and 16 KB for the
+  rebuilt trees (report 290,904 / 115,084 saved / 97,081 written; invoice 161,203 / 51,393 / 67,614; journal
+  3,118,038 / 0 / 3,094,485, which names the standard fonts and holds the allowance alone).
+- **#1034.** An FsCheck property draws 24 assembly plans from the corpus's merge sets, every option included, and
+  writes each twice: the bytes, or the refusal and its message, match (about 6.5 s).
+- **Review** (ADR 54), one round of four lenses — correctness, real damage, documentation and API, tests: no blocker,
+  no major. Two minors fixed: a profile the stream decoder gave up on was charged twice and its second decoding bounded
+  by what the first left, so one that fits could be cut; the tool's pages promised exit code 3 for every guard. The
+  real-damage lens keyed 77 corpus profiles and 1,586 damaged ones both ways: the same digests as before.
+- **Mutation** (ADR 53): 49 mutants over the profiles' bounds, reports, memo, loop exits and checksum, the guard's
+  four arms, the limit's setter and default, and the tool's two catches: 48 killed, 7 of them by tests written for them
+  (a hidden end, a throwing read, a fallback charged the larger, a header check, a checksum across pieces or cut, output
+  the decoder holds when its input runs out); one equivalent, the inner loop's `!span.IsEmpty`, which a second agent
+  checked against zlib-ng (`NeedMoreData` only with every byte taken). Two claimed equivalents it refuted were killed.
+- **Left**: [#1032], [#1037] and [#1038] under M06, then a green `Remote corpus` run.
+
 ## 2026-12-17 — M06's adversarial review ([#892], `docs/reviews/M06.md`)
 
 - **How.** A fresh session (ADR 46), extent `f37508c`..`ecc1c53` (66 pull requests, [#893] to [#1027]), once every debt
@@ -6079,3 +6112,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1036]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1036
 [#1037]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1037
 [#1038]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1038
+[#1040]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1040
