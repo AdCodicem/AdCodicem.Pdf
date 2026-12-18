@@ -105,18 +105,33 @@ jobs:
       # every document fetched - and their derived variants, if any, are made here and discarded with the job.
       # Each test's duration is kept as a CTRF report: the margin under the corpus's time budget, 20 s for each operation
       # on a document (#193), measured on GitHub's runners rather than inferred from a sandbox's.
+      # Every test but the timing collection's, which the next step runs.
       - name: Acceptance tests
         id: acceptance
         run: |
           dotnet test --project tests/AdCodicem.Pdf.Tests/AdCodicem.Pdf.Tests.csproj -c Release \
-            -- --report-xunit-ctrf --report-xunit-ctrf-filename acceptance.ctrf.json --results-directory TestResults
+            -- --filter-not-trait "Category=timing" \
+            --report-xunit-ctrf --report-xunit-ctrf-filename acceptance.ctrf.json --results-directory TestResults
+
+      # The timing collection in a process of its own, its theories' rows enumerated as they run, as CI's `timing` job runs
+      # it: what the rest of the suite leaves behind weighs on the larger of a ratio's two runs. Run after some 31,000 test
+      # cases in their process, pages sharing one array of content streams took 10.2 to 10.6 times as long for four times
+      # as many (bound 10) in three nights of six; 3.9 to 5.3 times in a process of their own (2026-12-18).
+      - name: Timing and memory tests
+        if: ${{ !cancelled() && steps.acceptance.outcome != 'skipped' }}
+        run: |
+          dotnet test --project tests/AdCodicem.Pdf.Tests/AdCodicem.Pdf.Tests.csproj -c Release --no-build \
+            -- --filter-trait "Category=timing" --pre-enumerate-theories off \
+            --report-xunit-ctrf --report-xunit-ctrf-filename timing.ctrf.json --results-directory TestResults
 
       - name: Keep the acceptance tests' durations
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: acceptance-durations
-          path: TestResults/acceptance.ctrf.json
+          path: |
+            TestResults/acceptance.ctrf.json
+            TestResults/timing.ctrf.json
           if-no-files-found: warn
 
       # The images the referee containers run (RefereeImagesTests holds this list to them), pulled before the tests
