@@ -204,6 +204,27 @@ public class BasePartTests
         }
     }
 
+    [Theory]
+    [InlineData(true, null)]
+    [InlineData(false, "The PDF/A-2b claim was removed: the output intents name two profiles.")]
+    public void Two_intents_naming_one_profile_name_two_once_deduplication_is_off_and_the_PDF_A_claim_falls(bool deduplicate, string? removed)
+    {
+        using var first = ClaimingWithIntent("GTS_PDFA1");
+        using var second = ClaimingWithIntent("GTS_PDFX");
+
+        var (report, merged) = Assemble(Kept with { Deduplicate = deduplicate }, first, second);
+
+        using (merged)
+        {
+            var intents = merged.Catalog!.GetArray(PdfName.OutputIntents)!;
+            var profiles = intents.Select(intent => ((PdfReference)intent.Resolve().AsDictionary()!.GetRaw(PdfName.Get("DestOutputProfile"))!).Id).Distinct();
+            profiles.Should().HaveCount(deduplicate ? 1 : 2);
+            report.Entries.Where(entry => entry.Code == PdfOperationCode.ConformanceClaimRemoved).Select(entry => (entry.Message, entry.Part))
+                .Should().BeEquivalentTo(removed is null ? [] : new[] { (removed, (int?)1) });
+            report.Entries.Should().NotContain(entry => entry.Code == PdfOperationCode.OutputIntentConflict, "the intents are of two subtypes");
+        }
+    }
+
     private static int Count(byte[] bytes, string text)
     {
         var span = bytes.AsSpan();
@@ -270,6 +291,21 @@ public class BasePartTests
     }
 
     /// <summary>A document of one page that draws a form XObject every such document holds alike.</summary>
+    /// <summary>A PDF/A-2b document of one page whose one intent, of <paramref name="subtype"/>, names a profile both share.</summary>
+    private static PdfDocument ClaimingWithIntent(string subtype) => new PdfReader().Open(new TestPdfBuilder()
+        .WithObject(1, $"<< /Type /Catalog /Pages 2 0 R /Metadata 4 0 R /OutputIntents [<< /Type /OutputIntent /S /{subtype} /OutputConditionIdentifier (sRGB) /DestOutputProfile 5 0 R >>] >>")
+        .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 100 100] >>")
+        .WithObject(3, "<< /Type /Page /Parent 2 0 R >>")
+        .Stream(4, "/Type /Metadata /Subtype /XML", Encoding.UTF8.GetBytes("""
+            <?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
+            <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+            <rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" pdfaid:part="2" pdfaid:conformance="B"/>
+            </rdf:RDF></x:xmpmeta>
+            <?xpacket end="w"?>
+            """))
+        .Stream(5, "/N 3", Encoding.ASCII.GetBytes("one-shared-profile"))
+        .BuildClassic(rootNumber: 1));
+
     private static PdfDocument Drawing() => new PdfReader().Open(new TestPdfBuilder()
         .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
         .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 100 100] >>")
