@@ -17,7 +17,8 @@ namespace AdCodicem.Pdf.Documents;
 /// (<see cref="OutputIntentsMerge.ProfilesDiffer"/>); when the merged layers keep the standard's rules on optional content
 /// where every part kept them (<see cref="OptionalContentMerge.PdfABreak"/>, <see cref="OptionalContentMerge.PdfUABreak"/>);
 /// for PDF/UA and PDF/A's level <c>a</c>, when every part is tagged — a
-/// structure tree and <c>/MarkInfo /Marked true</c> — and the output carries a structure too; and when the version written
+/// structure tree and <c>/MarkInfo /Marked true</c> — and the output carries a structure too, pages inserted in place
+/// whose structure the policy leaves out counting as untagged, as the document keeps its own; and when the version written
 /// is one the standard's part admits: PDF 1.7 at most for PDF/A-1 to PDF/A-3 and for PDF/UA-1. A claim removed takes all
 /// the properties of its schema with it. M06 never repairs conformance: a claim the input already broke is kept while
 /// the merge breaks nothing more.
@@ -33,7 +34,7 @@ namespace AdCodicem.Pdf.Documents;
 /// was removed. What decoding meets is the copy's affair, not the source's diagnostics: it is decoded aside.
 /// </para>
 /// </remarks>
-internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentMerge layers) : CatalogMerge
+internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentMerge layers, PdfStructurePolicy structure) : CatalogMerge
 {
     private static readonly PdfName Marked = PdfName.Get("Marked");
     private static readonly PdfName Xml = PdfName.Get("XML");
@@ -60,10 +61,13 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
     private (string Reason, int? Part)? _pdfUA;
 
     /// <summary>What the parts analyzed before the base claim, in plan order, compared to the base's claims once those are read.</summary>
-    private readonly List<(ConformanceClaims? Claims, bool Tagged, int? Part, string Name)> _before = [];
+    private readonly List<(ConformanceClaims? Claims, string? Untagged, int? Part, string Name)> _before = [];
 
     /// <summary>Whether the base was analyzed: a part analyzed after it is compared at once.</summary>
     private bool _baseAnalyzed;
+
+    /// <summary>Whether the base is the document pages are inserted into, in place.</summary>
+    private bool _inPlace;
 
     /// <inheritdoc/>
     public override bool Owns(PdfName key) => key == PdfName.Metadata;
@@ -72,17 +76,18 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
     public override void Analyze(in CatalogSource part, CatalogOutput output)
     {
         var catalog = part.Catalog;
+        _inPlace |= part.InPlace;
 
         if (!part.IsBase)
         {
             if (!_baseAnalyzed)
             {
                 // A part before the base: what it claims is kept, as values, until the base's claims are read.
-                _before.Add((ConformanceClaims.Read(catalog), Tagged(catalog), part.Reported, Name(part)));
+                _before.Add((ConformanceClaims.Read(catalog), Untagged(part), part.Reported, Name(part)));
             }
             else if (_packet is not null)
             {
-                Check(ConformanceClaims.Read(catalog), Tagged(catalog), part.Reported, Name(part));
+                Check(ConformanceClaims.Read(catalog), Untagged(part), part.Reported, Name(part));
             }
 
             // Where the base claims nothing, no part's claims matter.
@@ -120,27 +125,28 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
         }
 
         // The parts before the base in plan order, then the base, so that the first part that breaks a claim is the one named.
-        foreach (var (claims, wasTagged, reported, name) in _before)
+        foreach (var (claims, untagged, reported, name) in _before)
         {
-            Check(claims, wasTagged, reported, name);
+            Check(claims, untagged, reported, name);
         }
 
         _before.Clear();
 
-        Check(_claims, Tagged(catalog), part.Reported, Name(part));
+        Check(_claims, Untagged(part), part.Reported, Name(part));
     }
 
     /// <summary>
     /// Compares what a part claims with the base's claims, and records the first reason one of them no longer holds: the part
-    /// claims another, its packet does not parse, or it is not tagged where the claim asks for tags.
+    /// claims another, its packet does not parse, or it is not tagged where the claim asks for tags, for
+    /// <paramref name="untagged"/>'s reason, null where it is.
     /// </summary>
-    private void Check(ConformanceClaims? claims, bool tagged, int? part, string name)
+    private void Check(ConformanceClaims? claims, string? untagged, int? part, string name)
     {
         if (_claims.PdfAPart > 0 && _pdfA is null)
         {
             _pdfA = claims is null ? (Unread(name), part)
                 : claims.PdfAPart != _claims.PdfAPart || claims.PdfAConformance != _claims.PdfAConformance ? ($"{name} claims {claims.PdfA ?? "none"}", part)
-                : _claims.PdfANeedsTags && !tagged ? ($"{name} is not tagged", part)
+                : _claims.PdfANeedsTags && untagged is not null ? (untagged, part)
                 : null;
         }
 
@@ -148,7 +154,7 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
         {
             _pdfUA = claims is null ? (Unread(name), part)
                 : claims.PdfUAPart != _claims.PdfUAPart ? ($"{name} claims {claims.PdfUA ?? "none"}", part)
-                : !tagged ? ($"{name} is not tagged", part)
+                : untagged is not null ? (untagged, part)
                 : null;
         }
     }
@@ -226,8 +232,15 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
     /// <summary>Whether <paramref name="catalog"/>'s <c>/MarkInfo</c> says it is tagged: <c>/Marked true</c>, in the output's catalog written in it.</summary>
     private static bool IsMarked(PdfDictionary catalog) => catalog.GetDictionary(PdfName.MarkInfo).GetBoolean(Marked, false);
 
-    /// <summary>Tells whether a part's catalog is tagged: a structure tree, and <c>/MarkInfo /Marked true</c>.</summary>
-    private static bool Tagged(PdfDictionary catalog) => catalog.Get(PdfName.StructTreeRoot) is PdfDictionary && IsMarked(catalog);
+    /// <summary>
+    /// Gives why <paramref name="part"/> counts as untagged: its catalog holds no structure tree or no
+    /// <c>/MarkInfo /Marked true</c>, or, inserted in place under <see cref="PdfStructurePolicy.Drop"/>, its structure is left
+    /// out while the document keeps its own, which the output's then says nothing of; null where it is tagged.
+    /// </summary>
+    private string? Untagged(in CatalogSource part) =>
+        part.Catalog.Get(PdfName.StructTreeRoot) is not PdfDictionary || !IsMarked(part.Catalog) ? $"{Name(part)} is not tagged"
+        : _inPlace && !part.IsBase && structure == PdfStructurePolicy.Drop ? $"the logical structure of {Name(part)} is left out"
+        : null;
 
     private static string Name(in CatalogSource part) => part.Reported is { } index ? $"part {index}" : "the document";
 

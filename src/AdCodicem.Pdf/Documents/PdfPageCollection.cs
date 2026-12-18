@@ -334,6 +334,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
             SignedParts = options.SignedParts,
             CertifiedParts = options.CertifiedParts,
             FieldCollision = options.FieldCollisions,
+            Structure = options.Structure,
             FieldGroupNames = [null, part.FieldGroupName],
         };
 

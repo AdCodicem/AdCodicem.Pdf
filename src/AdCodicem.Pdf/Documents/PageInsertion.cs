@@ -54,7 +54,6 @@ internal static class PageInsertion
     /// <returns>The pages put in the tree, in order, by their slots.</returns>
     /// <exception cref="PdfEncryptedException">Either document is encrypted.</exception>
     /// <exception cref="PdfSignatureInvalidationException">The policy for signed or certified parts refuses the pages.</exception>
-    /// <exception cref="NotSupportedException">The pages carry a structure, which an insertion does not merge yet.</exception>
     /// <exception cref="InvalidOperationException">The document was edited while it was read, from a callback.</exception>
     public static PageList.Slot[] Insert(
         PdfDocument document,
@@ -187,7 +186,7 @@ internal static class PageInsertion
         // The version the document is saved at rises to the one the pages need: the save raises it, and says so.
         var declared = PdfVersionRequirements.Resolve(document, null, crossReferenceStreams: false, new PdfDiagnostics());
         var need = VersionNeed.Of(source);
-        var merges = CatalogAssembly.Table(settings, inPlace: true);
+        var merges = CatalogAssembly.Table(settings);
         var built = new CatalogOutput(sink, objectStreams: false, output, entries, settings, Math.Max(declared, need.Plain))
         {
             Layout = [new CatalogLayout(0, own, 0), new CatalogLayout(1, pages, count)],

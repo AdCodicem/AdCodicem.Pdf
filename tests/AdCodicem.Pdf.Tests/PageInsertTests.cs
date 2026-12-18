@@ -377,24 +377,6 @@ public class PageInsertTests
     }
 
     [Fact]
-    public void A_tagged_source_is_refused_and_leaves_the_document_as_it_was()
-    {
-        using var document = Document("A");
-        using var source = Open(
-            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 4 0 R /MarkInfo << /Marked true >> >>",
-            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>",
-            "<< /Type /Page /Parent 2 0 R >>",
-            "<< /Type /StructTreeRoot >>");
-        var version = document.ChangeVersion;
-
-        var insert = () => document.Pages.Insert((PdfPageIndex)1, source);
-
-        insert.Should().Throw<NotSupportedException>().WithMessage("*tagged*");
-        document.ChangeVersion.Should().Be(version);
-        document.Pages.Count.Should().Be(1);
-    }
-
-    [Fact]
     public void The_documents_form_and_structure_stay_and_the_untagged_pages_are_reported()
     {
         using var document = Open(
@@ -410,10 +392,11 @@ public class PageInsertTests
 
         document.Pages.Insert((PdfPageIndex)1, source);
 
+        document.Changes!.TryGet(5, out _).Should().BeFalse("the document's structure root is not written again");
         var result = document.Save(new MemoryStream(), cancellationToken: TestContext.Current.CancellationToken);
         result.Report.Entries.Select(entry => entry.Code).Should().Contain([PdfOperationCode.UntaggedPart, PdfOperationCode.CatalogEntryDropped]);
         result.Report.Entries.Where(entry => entry.Code == PdfOperationCode.CatalogEntryDropped).Select(entry => entry.Message)
-            .Should().Contain(message => message.Contains("/MarkInfo", StringComparison.Ordinal));
+            .Should().ContainSingle().Which.Should().Contain("/Lang", "an untagged part's /MarkInfo is not reported in a tagged document, as an assembly reports none");
         var catalog = document.Catalog!;
         catalog.GetRaw(PdfName.Get("AcroForm")).Should().BeOfType<PdfDictionary>().Which.GetArray(PdfName.Get("Fields"))!.Count.Should().Be(1);
         ((PdfReference)catalog.GetRaw(PdfName.StructTreeRoot)!).Id.Number.Should().Be(5);
