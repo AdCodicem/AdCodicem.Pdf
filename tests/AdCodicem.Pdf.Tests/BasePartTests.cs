@@ -18,6 +18,12 @@ public class BasePartTests
     private static readonly PdfName Preferences = PdfName.Get("ViewerPreferences");
     private static readonly PdfName PrintPageRange = PdfName.Get("PrintPageRange");
 
+    /// <summary>The start of a PDF/A intent, then its condition identifier and one of the ends below (<see cref="Profiled"/>).</summary>
+    private const string Intent = "<< /S /GTS_PDFA1 /OutputConditionIdentifier ";
+    private const string OfP = " /DestOutputProfile 4 0 R >> ";
+    private const string OfQ = " /DestOutputProfile 5 0 R >> ";
+    private const string Bare = " >> ";
+
     /// <summary>Options that keep what the base gives: no page mode nor viewer preferences of the assembly's own.</summary>
     private static readonly PdfAssemblyOptions Kept = new() { PageMode = null, ViewerPreferences = null };
 
@@ -361,20 +367,21 @@ public class BasePartTests
     }
 
     [Theory]
-    [InlineData(0)]
-    [InlineData(1)]
-    public void Intents_naming_the_base_s_profile_under_other_identifiers_leave_room_for_one_that_differs(int basePart)
+    [InlineData(0, Intent + "(a)" + OfP + Intent + "(b)" + OfP + Intent + "(c)" + OfQ, Intent + "(k)" + OfP, "c")]
+    [InlineData(1, Intent + "(a)" + OfP + Intent + "(b)" + OfP + Intent + "(c)" + OfQ, Intent + "(k)" + OfP, "c")]
+    [InlineData(1, Intent + "(sRGB)" + Bare + Intent + "(a)" + OfP, Intent + "(sRGB)" + Bare, "a")]
+    public void A_part_before_the_base_holds_the_intents_its_comparison_tells_apart(int basePart, string intents, string kept, string lost)
     {
-        var part = Profiled("<< /S /GTS_PDFA1 /OutputConditionIdentifier (a) /DestOutputProfile 4 0 R >> << /S /GTS_PDFA1 /OutputConditionIdentifier (b) /DestOutputProfile 4 0 R >> << /S /GTS_PDFA1 /OutputConditionIdentifier (c) /DestOutputProfile 5 0 R >>");
-        var kept = Profiled("<< /S /GTS_PDFA1 /OutputConditionIdentifier (k) /DestOutputProfile 4 0 R >>");
-        PdfDocument[] documents = basePart == 0 ? [kept, part] : [part, kept];
+        var part = Profiled(intents);
+        var keeping = Profiled(kept);
+        PdfDocument[] documents = basePart == 0 ? [keeping, part] : [part, keeping];
 
         var (report, merged) = Assemble(Kept with { BasePart = basePart }, documents);
 
         using (merged)
         {
             report.Entries.Where(entry => entry.Code == PdfOperationCode.OutputIntentConflict).Select(entry => entry.Message).Should().Equal(
-                "The output intent /GTS_PDFA1 (c) differs from the one kept for that subtype: it was left out.");
+                $"The output intent /GTS_PDFA1 ({lost}) differs from the one kept for that subtype: it was left out.");
         }
     }
 
