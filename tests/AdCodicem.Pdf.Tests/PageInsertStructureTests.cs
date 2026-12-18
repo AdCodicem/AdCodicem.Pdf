@@ -358,6 +358,7 @@ public class PageInsertStructureTests
 
     [Theory]
     [InlineData(null, 2147483647L, null)]
+    [InlineData(null, 4294967296L, null)]
     [InlineData("<< /Nums [0 [12 0 R] 2147483646 [12 0 R]] >>", 1L, null)]
     [InlineData("<< /Nums [0 [12 0 R] 9223372036854775807 [12 0 R]] >>", 1L, null)]
     [InlineData(null, 1L, "/StructParents 2147483647")]
@@ -836,6 +837,174 @@ public class PageInsertStructureTests
     }
 
     [Fact]
+    public void The_pages_keys_start_past_every_key_the_documents_pages_hold_whichever_holds_the_greatest()
+    {
+        // Page 0 holds key 7, which no entry of the parent tree holds; page 1, read after it, holds 1.
+        using var document = Tagged(["A", "B"], page: i => i == 0 ? "/StructParents 7" : "/StructParents 1", tree: "<< /Nums [0 [12 0 R] 1 [15 0 R]] >>", next: 2);
+        using var source = Tagged(["x"]);
+
+        document.Pages.Insert((PdfPageIndex)2, source);
+
+        document.Pages[(PdfPageIndex)2].Dictionary.GetInteger(StructParents).Should().Be(8);
+        Root(document).GetInteger(ParentTreeNextKey).Should().Be(9);
+    }
+
+    [Fact]
+    public void Each_key_the_documents_parent_tree_holds_many_times_keeps_the_value_met_first_however_many_entries_it_holds()
+    {
+        // Keys 0 to 63, met in a scrambled order, each first with paragraph 12, then with paragraph 15.
+        const int Keys = 64;
+        var order = Enumerable.Range(0, Keys).Select(key => (key * 37) % Keys).ToList();
+        var nums = string.Concat(order.Select(key => $"{key} [12 0 R] ")) + string.Concat(order.Select(key => $"{key} [15 0 R] "));
+        using var document = Tagged(["A", "B"], tree: $"<< /Nums [{nums}] >>", next: Keys);
+        using var source = Tagged(["x"]);
+
+        document.Pages.Insert((PdfPageIndex)2, source);
+
+        var entries = Entries(Root(document));
+        entries.Take(Keys).Select(entry => entry.Key).Should().Equal(Enumerable.Range(0, Keys).Select(key => (long)key));
+        entries.Take(Keys).Select(entry => Number(((PdfArray)entry.Value.Resolve()!)[0])).Should().AllBeEquivalentTo(12);
+    }
+
+    [Fact]
+    public void A_root_that_lists_a_Document_element_beside_another_element_takes_the_pages_elements_itself()
+    {
+        // The Document element, object 5, holds paragraph 12 of page 0; section 30, beside it, paragraph 15 of page 1.
+        using var document = Tagged(
+            ["A", "B"],
+            kids: "[5 0 R 30 0 R]",
+            parent: i => i == 0 ? 5 : 30,
+            wrapper: "<< /Type /StructElem /S /Document /P 3 0 R /K [12 0 R] >>",
+            extra: [(30, "<< /Type /StructElem /S /Sect /P 3 0 R /K [15 0 R] >>")]);
+        using var source = Tagged(["x"]);
+
+        document.Pages.Insert((PdfPageIndex)1, source);
+
+        Kids(Root(document)).Select(kid => Type(kid)).Should().Equal("Document", "Part", "Sect");
+        Kids(Resolve(Kids(Root(document))[0])).Select(kid => Number(kid)).Should().Equal(12);
+    }
+
+    [Fact]
+    public void Two_sections_that_each_hold_one_pages_content_keep_the_pages_elements_between_them()
+    {
+        using var document = Tagged(
+            ["A", "B"],
+            parent: i => 30 + i,
+            wrapper: "<< /Type /StructElem /S /Document /P 3 0 R /K [30 0 R 31 0 R] >>",
+            extra: [(30, "<< /Type /StructElem /S /Sect /P 5 0 R /K [12 0 R] >>"), (31, "<< /Type /StructElem /S /Sect /P 5 0 R /K [15 0 R] >>")]);
+        using var source = Tagged(["x"]);
+
+        document.Pages.Insert((PdfPageIndex)1, source);
+
+        Kids(Resolve(Kids(Root(document))[0])).Select(kid => Type(kid)).Should().Equal("Sect", "Part", "Sect");
+    }
+
+    [Fact]
+    public void A_section_that_holds_the_content_of_the_pages_around_them_itself_stays_whole()
+    {
+        // Section 30 holds marked content of page 0, object 10, and of page 1, object 13, as its own kids.
+        using var document = Tagged(
+            ["A", "B"],
+            tree: "<< /Nums [0 [30 0 R] 1 [30 0 R]] >>",
+            wrapper: "<< /Type /StructElem /S /Document /P 3 0 R /K [30 0 R] >>",
+            extra: [(30, "<< /Type /StructElem /S /Sect /P 5 0 R /K [<< /Type /MCR /Pg 10 0 R /MCID 0 >> << /Type /MCR /Pg 13 0 R /MCID 0 >>] >>")]);
+        using var source = Tagged(["x"]);
+
+        document.Pages.Insert((PdfPageIndex)1, source);
+
+        var kids = Kids(Resolve(Kids(Root(document))[0]));
+        kids.Select(kid => Type(kid)).Should().Equal("Sect", "Part");
+        Kids(Resolve(kids[0])).Should().HaveCount(2);
+    }
+
+    [Fact]
+    public void What_follows_a_table_that_runs_on_past_them_and_holds_content_of_a_page_before_them_stays_before_them()
+    {
+        // Table 31 holds paragraphs 12 and 15 of pages 0 and 1; note 32, after it, marked content of page 0.
+        using var document = Tagged(
+            ["A", "B", "C"],
+            parent: i => i < 2 ? 31 : 5,
+            wrapper: "<< /Type /StructElem /S /Document /P 3 0 R /K [31 0 R 32 0 R 18 0 R] >>",
+            extra:
+            [
+                (31, "<< /Type /StructElem /S /Table /P 5 0 R /K [12 0 R 15 0 R] >>"),
+                (32, "<< /Type /StructElem /S /Note /P 5 0 R /Pg 10 0 R /K << /Type /MCR /Pg 10 0 R /MCID 1 >> >>"),
+            ]);
+        using var source = Tagged(["x"]);
+
+        document.Pages.Insert((PdfPageIndex)1, source);
+
+        Kids(Resolve(Kids(Root(document))[0])).Select(kid => Type(kid)).Should().Equal("Table", "Note", "Part", "P");
+    }
+
+    [Fact]
+    public void An_entry_item_that_is_no_dictionary_leads_nowhere_though_the_Document_element_lists_it()
+    {
+        // Page 0's entry names paragraph 12 and object 50, an integer the Document element lists after it.
+        using var document = Tagged(
+            ["A", "B", "C"],
+            tree: "<< /Nums [0 [12 0 R 50 0 R] 1 [15 0 R] 2 [18 0 R]] >>",
+            wrapper: "<< /Type /StructElem /S /Document /P 3 0 R /K [12 0 R 50 0 R 15 0 R 18 0 R] >>",
+            extra: [(50, "42")]);
+        using var source = Tagged(["x"]);
+
+        document.Pages.Insert((PdfPageIndex)1, source);
+
+        var kids = Kids(Resolve(Kids(Root(document))[0]));
+        kids.Select(kid => Number(kid) == 50 ? "50" : Type(kid)).Should().Equal("P", "Part", "50", "P", "P");
+    }
+
+    [Fact]
+    public void An_element_whose_parent_is_the_Document_element_that_does_not_list_it_leads_nowhere_whatever_that_elements_parent()
+    {
+        // Page 0's entry names element 40, whose parent is the Document element, which lists paragraph 12 as its own parent.
+        using var document = Tagged(
+            ["A", "B", "C"],
+            tree: "<< /Nums [0 [40 0 R] 1 [15 0 R] 2 [18 0 R]] >>",
+            wrapper: "<< /Type /StructElem /S /Document /P 12 0 R /K [12 0 R 15 0 R 18 0 R] >>",
+            extra: [(40, "<< /Type /StructElem /S /Span /P 5 0 R /Pg 10 0 R /K 0 >>")]);
+        using var source = Tagged(["x"]);
+
+        document.Pages.Insert((PdfPageIndex)1, source);
+
+        Kids(Resolve(Kids(Root(document))[0])).Select(kid => Type(kid)).Should().Equal("Part", "P", "P", "P");
+    }
+
+    [Fact]
+    public void Reading_the_keys_the_pages_hold_and_looking_for_content_around_them_are_checked_a_page_at_a_time()
+    {
+        // Pages 1 on hold no content: the pages' keys are read for each, and each before them is looked at for content.
+        const int Pages = 400;
+        var nest = ChecksOfLooking(Pages, PdfStructurePolicy.Nest);
+        var drop = ChecksOfLooking(Pages, PdfStructurePolicy.Drop);
+
+        (nest - drop).Should().BeGreaterThanOrEqualTo(2 * Pages);
+    }
+
+    [Fact]
+    public void Going_down_to_the_content_around_them_and_into_the_sections_is_checked_a_level_at_a_time()
+    {
+        // Each level climbed, gone down twice, and entered as a section the role map is looked up for.
+        var levels = ChecksOfDescending(depth: 200) - ChecksOfDescending(depth: 100);
+
+        levels.Should().BeGreaterThanOrEqualTo(350);
+    }
+
+    [Fact]
+    public void Each_kid_that_holds_content_of_a_page_before_them_is_checked_as_it_is_passed()
+    {
+        var passed = ChecksOfPassing(300) - ChecksOfPassing(0);
+
+        passed.Should().BeGreaterThanOrEqualTo(300);
+    }
+
+    [Fact]
+    public void A_kids_array_the_Document_element_lists_and_one_of_its_kids_lists_again_is_read_once()
+    {
+        ChecksOfRelisting(shared: true).Should().BeLessThan(ChecksOfRelisting(shared: false));
+    }
+
+    [Fact]
     public void A_blank_page_before_them_holds_no_content()
     {
         using var document = Tagged(["A"]);
@@ -1100,6 +1269,79 @@ public class PageInsertStructureTests
     }
 
     /// <summary>
+    /// Gives the checks of the reader's monitor that inserting before the last of <paramref name="pages"/> pages makes under
+    /// <paramref name="policy"/>, page 0 alone holding content.
+    /// </summary>
+    private static long ChecksOfLooking(int pages, PdfStructurePolicy policy)
+    {
+        using var document = Tagged(
+            [.. Enumerable.Range(0, pages).Select(i => $"T{i}")],
+            page: i => i == 0 ? "/StructParents 0" : string.Empty,
+            tree: "<< /Nums [0 [12 0 R]] >>",
+            wrapper: "<< /Type /StructElem /S /Document /P 3 0 R /K [12 0 R] >>");
+        using var source = Tagged(["x"]);
+
+        document.Pages.Insert((PdfPageIndex)(pages - 1), source, options: new PdfPageInsertOptions { Structure = policy });
+
+        return document.Reader.LastOperationChecks;
+    }
+
+    /// <summary>
+    /// Gives the checks of the reader's monitor that inserting before page 1 of 3 makes, the Document element listing the
+    /// first of <paramref name="depth"/> sections, objects 1000 on, each listing the next, the last the three paragraphs.
+    /// </summary>
+    private static long ChecksOfDescending(int depth)
+    {
+        var chain = Enumerable.Range(0, depth).Select(i =>
+            (1000 + i, $"<< /Type /StructElem /S /Sect /P {(i == 0 ? 5 : 999 + i)} 0 R /K {(i + 1 < depth ? $"[{1001 + i} 0 R]" : "[12 0 R 15 0 R 18 0 R]")} >>"));
+        using var document = Tagged(
+            ["A", "B", "C"],
+            parent: _ => 999 + depth,
+            wrapper: "<< /Type /StructElem /S /Document /P 3 0 R /K [1000 0 R] >>",
+            extra: [.. chain]);
+        using var source = Tagged(["x"]);
+
+        document.Pages.Insert((PdfPageIndex)1, source);
+
+        return document.Reader.LastOperationChecks;
+    }
+
+    /// <summary>
+    /// Gives the checks of the reader's monitor that inserting before page 1 of 3 makes, the Document element listing
+    /// <paramref name="kids"/> spans of page 0 between the paragraphs of pages 0 and 1.
+    /// </summary>
+    private static long ChecksOfPassing(int kids)
+    {
+        var spans = string.Concat(Enumerable.Repeat("<< /S /Span /Pg 10 0 R >> ", kids));
+        using var document = Tagged(["A", "B", "C"], wrapper: $"<< /Type /StructElem /S /Document /P 3 0 R /K [12 0 R {spans}15 0 R 18 0 R] >>");
+        using var source = Tagged(["x"]);
+
+        document.Pages.Insert((PdfPageIndex)1, source);
+
+        return document.Reader.LastOperationChecks;
+    }
+
+    /// <summary>
+    /// Gives the checks of the reader's monitor that inserting before page 1 of 3 makes, the Document element's kids being
+    /// array 98, which lists section 30 alone, whose kids are that array again where <paramref name="shared"/>, otherwise
+    /// array 97, which lists it too.
+    /// </summary>
+    private static long ChecksOfRelisting(bool shared)
+    {
+        using var document = Tagged(
+            ["A", "B", "C"],
+            parent: _ => 30,
+            wrapper: "<< /Type /StructElem /S /Document /P 3 0 R /K 98 0 R >>",
+            extra: [(97, "[30 0 R]"), (98, "[30 0 R]"), (30, $"<< /Type /StructElem /S /Sect /P 5 0 R /K {(shared ? 98 : 97)} 0 R >>")]);
+        using var source = Tagged(["x"]);
+
+        document.Pages.Insert((PdfPageIndex)1, source);
+
+        Kids(Resolve(Kids(Root(document))[0])).Select(kid => Type(kid)).Should().Equal("Sect", "Part");
+        return document.Reader.LastOperationChecks;
+    }
+
+    /// <summary>
     /// A tagged document of one page whose identifier tree lists leaves of identifiers <c>id100</c> to <c>id499</c>, objects
     /// 100 to 299 in object stream 10, 300 to 499 in 11, of 17 MB decoded each, in turn from each, read with a cache of 64
     /// objects and a guard of one decoding pass: the scan of the numbers decodes each stream once, the walk of the tree is cut.
@@ -1139,5 +1381,51 @@ public class PageInsertStructureTests
         return reader.Open(file.Bytes, cancellationToken: TestContext.Current.CancellationToken);
 
         static string Leaf(int number) => $"<< /Names [(id{number}) 6 0 R] >>";
+    }
+
+    /// <summary>
+    /// Many elements an entry of the parent tree names under one chain of sections, timed alone: each is climbed to what an
+    /// earlier one reached, and no further.
+    /// </summary>
+    [Collection(TimingCollection.Name)]
+    public sealed class ElementsUnderOneChain
+    {
+        [Fact]
+        public void Many_elements_under_a_deep_chain_cost_what_as_many_under_a_shallow_one_do()
+        {
+            var deep = Measure(10_000);
+            var shallow = Measure(1);
+
+            deep.Should().BeLessThan((3 * shallow) + TimeSpan.FromMilliseconds(250));
+        }
+
+        /// <summary>
+        /// Times inserting before page 1 of 2, page 0's entry naming 20,000 spans whose parent is the last of
+        /// <paramref name="depth"/> sections, objects 1000 on, the first a kid of the Document element, each the parent of the
+        /// next.
+        /// </summary>
+        private static TimeSpan Measure(int depth)
+        {
+            const int Elements = 20_000;
+            const int First = 100_000;
+            var spans = string.Join(' ', Enumerable.Range(First, Elements).Select(number => $"{number} 0 R"));
+            var chain = Enumerable.Range(0, depth).Select(i =>
+                (1000 + i, $"<< /Type /StructElem /S /Sect /P {(i == 0 ? 5 : 999 + i)} 0 R /K [{(i + 1 < depth ? $"{1001 + i} 0 R" : string.Empty)}] >>"));
+            var elements = Enumerable.Range(First, Elements).Select(number =>
+                (number, $"<< /Type /StructElem /S /Span /P {999 + depth} 0 R /Pg 10 0 R /K 0 >>"));
+            using var document = Tagged(
+                ["A", "B"],
+                tree: $"<< /Nums [0 [{spans}] 1 [15 0 R]] >>",
+                wrapper: "<< /Type /StructElem /S /Document /P 3 0 R /K [1000 0 R 15 0 R] >>",
+                extra: [.. chain, .. elements]);
+            using var source = Tagged(["x"]);
+
+            var started = ThreadCpuTime.Used;
+            document.Pages.Insert((PdfPageIndex)1, source);
+            var used = ThreadCpuTime.Used - started;
+
+            Kids(Resolve(Kids(Root(document))[0])).Select(kid => Type(kid)).Should().Equal("Sect", "Part", "P");
+            return used;
+        }
     }
 }
