@@ -1,0 +1,6 @@
+# The fidelity check's reader and what it depends on, each at an exact version, installed as built wheels without
+# resolution: `pip install --no-deps --only-binary=:all: -r` (the Comparison benchmarks workflow's cli job does).
+pikepdf==10.18.5
+lxml==6.1.3
+packaging==26.3
+Pillow==13.0.0

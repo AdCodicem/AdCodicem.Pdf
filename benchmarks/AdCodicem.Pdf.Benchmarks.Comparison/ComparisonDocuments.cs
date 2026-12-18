@@ -6,7 +6,7 @@ namespace AdCodicem.Pdf.Benchmarks.Comparison;
 /// </summary>
 internal static class ComparisonDocuments
 {
-    /// <summary>A short name for each document, as the results tables show it, and its path under <c>tests/corpus</c>.</summary>
+    /// <summary>A short name for each sound document, as the results tables show it, and its path under <c>tests/corpus</c>.</summary>
     private static readonly Dictionary<string, string> Paths = new(StringComparer.Ordinal)
     {
         ["invoice-1p"] = "documents/invoice/chromium-invoice-fr.pdf",                       // Chromium, object streams
@@ -16,9 +16,39 @@ internal static class ComparisonDocuments
         ["journal-1000p"] = "documents/stress/reportlab-journal-1000-pages.pdf",            // ReportLab, 1000 pages
     };
 
+    /// <summary>
+    /// The damaged documents the repair benchmark reads: each needs its index rebuilt, from a one-page invoice whose index is
+    /// gone to a 33-page Word export, so that every library has to recover the objects before it can write them.
+    /// </summary>
+    private static readonly Dictionary<string, string> DamagedPaths = new(StringComparer.Ordinal)
+    {
+        ["invoice-no-xref-1p"] = "documents/damaged/invoice-no-xref.pdf",
+        ["report-shifted-3p"] = "documents/damaged/libreoffice-report-fr-shifted-offsets.pdf",
+        ["cfr-damaged-19p"] = "vendor/opf-format-corpus/distiller3-dea-cfr-damaged.pdf",
+        ["word-damaged-33p"] = "vendor/opf-format-corpus/pdfmaker707-word-law-library-iraq-legal-history.pdf",
+    };
+
+    /// <summary>
+    /// The case files the merge benchmark assembles: the four short documents of four producers, then the same with the
+    /// thousand-page journal after them, so that one set measures what each part costs and the other what each page does.
+    /// </summary>
+    private static readonly Dictionary<string, string[]> MergeSets = new(StringComparer.Ordinal)
+    {
+        ["4-docs-35p"] = ["invoice-1p", "report-3p", "form-10p", "tagged-21p"],
+        ["5-docs-1035p"] = ["invoice-1p", "report-3p", "form-10p", "tagged-21p", "journal-1000p"],
+    };
+
     public static IEnumerable<string> Names => Paths.Keys;
 
+    public static IEnumerable<string> DamagedNames => DamagedPaths.Keys;
+
+    public static IEnumerable<string> MergeSetNames => MergeSets.Keys;
+
     public static byte[] Load(string name) => File.ReadAllBytes(Path.Combine(CorpusRoot(), Paths[name]));
+
+    public static byte[] LoadDamaged(string name) => File.ReadAllBytes(Path.Combine(CorpusRoot(), DamagedPaths[name]));
+
+    public static byte[][] LoadMergeSet(string name) => [.. MergeSets[name].Select(Load)];
 
     private static string CorpusRoot()
     {

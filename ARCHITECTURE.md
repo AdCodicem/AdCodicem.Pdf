@@ -144,7 +144,11 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   brings, MIT; Microsoft.Testing.Extensions.CodeCoverage the Microsoft .NET Library terms;
   JsonSchema.Net MIT, under json-everything's Open Source Maintenance Fee agreement for its binaries; iText and PDFsharp AGPL-3.0. The two AGPL libraries are referenced only by
   `benchmarks/AdCodicem.Pdf.Benchmarks.Comparison`, to measure this library against them, which is never packed or
-  distributed; nothing under `src/` or the tests references them.
+  distributed; nothing under `src/` or the tests references them. The same project's command-line comparison (`cli/compare.py`) runs, as
+  processes of their own and in the `Comparison benchmarks` workflow alone, qpdf (Apache-2.0), MuPDF's `mutool`
+  (AGPL-3.0), pdftk-java (GPL-2.0 or later) and poppler's `pdfunite` (GPL-2.0 or later) from Ubuntu's archive, pdfcpu
+  (Apache-2.0) built by `go install` at the version the workflow names, and reads their outputs with pikepdf (MPL-2.0)
+  and its dependencies at the exact versions `cli/requirements.txt` pins; none is linked, packed or distributed.
 - **The integration tests' referees** run in containers and are never linked, packed or distributed
   ([ADR 27](docs/adr/0027-integration-tests-run-the-referees-in-containers.md), `docs/corpus.md`, *The referees*):
   qpdf (Apache-2.0), poppler (GPL-2.0 or later), MuPDF's `mutool` (AGPL-3.0) and NSS's `certutil` (MPL-2.0) from Alpine

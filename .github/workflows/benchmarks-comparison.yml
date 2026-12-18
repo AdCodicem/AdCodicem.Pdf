@@ -14,13 +14,25 @@ on:
         type: choice
         options:
           - Default
+          - Medium
           - Short
+      aot:
+        description: "Also run AdCodicem.Pdf's rows under JIT and Native AOT side by side"
+        required: false
+        default: true
+        type: boolean
+      cli:
+        description: "Also compare adpdf (JIT, ReadyToRun, Native AOT) with qpdf, mutool, pdfcpu, pdftk and pdfunite"
+        required: false
+        default: true
+        type: boolean
 
 permissions: {}
 
-# Measures this library against PdfPig, PDFsharp and iText on the same corpus documents. Deliberately not on
-# push, like the Benchmarks workflow: the figures the comparison page publishes cite one run of this workflow,
-# by number, with its runner, its date and the versions it measured, so anyone can run it again.
+# Measures this library against PdfPig, PDFsharp and iText on the same corpus documents, AdCodicem.Pdf under JIT and
+# Native AOT, and adpdf against the command-line tools of other projects, with what each output kept. Deliberately not
+# on push, like the Benchmarks workflow: the figures the comparison page publishes cite one run of this workflow, by
+# number, with its runner, its date and the versions it measured, so anyone can run it again.
 jobs:
   compare:
     name: Run comparison benchmarks
@@ -48,8 +60,84 @@ jobs:
             --filter "$FILTER" --job "$JOB" \
             --memory --exporters json markdown
 
+      # AdCodicem.Pdf's rows alone, compiled both ways in one run so that their ratio is measured on the same machine at
+      # the same time. The other libraries are not run under Native AOT: iText and PDFsharp declare no support for it.
+      - name: Run AdCodicem.Pdf under JIT and Native AOT
+        if: inputs.aot
+        env:
+          JOB: ${{ inputs.job || 'Default' }}
+        run: |
+          dotnet run -c Release --project benchmarks/AdCodicem.Pdf.Benchmarks.Comparison -- \
+            --filter '*.AdCodicem*' --runtimes net11.0 nativeaot11.0 --job "$JOB" \
+            --memory --exporters json markdown --artifacts BenchmarkDotNet.Artifacts/aot
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: comparison-benchmark-results
-          path: BenchmarkDotNet.Artifacts/results/*
+          path: |
+            BenchmarkDotNet.Artifacts/results/*
+            BenchmarkDotNet.Artifacts/aot/results/*
+          if-no-files-found: error
+
+  # adpdf against the command-line tools other projects ship, each run as its own process (cli/compare.py), and what
+  # every output kept, the in-process benchmarks' included. A job of its own, so that it never shares the runner with the
+  # in-process measurements.
+  cli:
+    name: Compare the command-line tools
+    if: inputs.cli
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      # The other tools from Ubuntu's signed archive and, for pdfcpu, the Go module proxy, whose checksum database
+      # verifies the version named; pikepdf and its dependencies at the exact versions cli/requirements.txt pins.
+      - name: Install the other tools
+        env:
+          PDFCPU_VERSION: v0.16.4
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q qpdf mupdf-tools pdftk-java poppler-utils
+          go install "github.com/pdfcpu/pdfcpu/cmd/pdfcpu@${PDFCPU_VERSION}"
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          pip install --no-deps --only-binary=:all: -r benchmarks/AdCodicem.Pdf.Benchmarks.Comparison/cli/requirements.txt
+
+      - name: Publish adpdf three ways
+        run: |
+          dotnet publish src/AdCodicem.Pdf.Tool/AdCodicem.Pdf.Tool.csproj -c Release -o artifacts/adpdf-jit
+          dotnet publish src/AdCodicem.Pdf.Tool/AdCodicem.Pdf.Tool.csproj -c Release -r linux-x64 --self-contained false \
+            -p:PublishReadyToRun=true -o artifacts/adpdf-r2r
+          dotnet publish src/AdCodicem.Pdf.Tool/AdCodicem.Pdf.Tool.csproj -c Release -r linux-x64 \
+            -p:PublishAot=true -o artifacts/adpdf-aot
+
+      - name: Export the in-process outputs
+        run: dotnet run -c Release --project benchmarks/AdCodicem.Pdf.Benchmarks.Comparison -- --export artifacts/export
+
+      - name: Run
+        run: |
+          python3 benchmarks/AdCodicem.Pdf.Benchmarks.Comparison/cli/compare.py --out artifacts/cli \
+            --adpdf-jit artifacts/adpdf-jit --adpdf-r2r artifacts/adpdf-r2r --adpdf-aot artifacts/adpdf-aot \
+            --export artifacts/export
+          {
+            echo "## Versions"
+            qpdf --version | head -1; mutool -v 2>&1 | head -1; pdfcpu version | head -1
+            pdftk --version 2>/dev/null | head -1; pdfunite -v 2>&1 | head -1
+            ls -l artifacts/adpdf-aot/adpdf
+          } >> artifacts/cli/versions.txt
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: comparison-cli-results
+          path: |
+            artifacts/cli/results.*
+            artifacts/cli/versions.txt
           if-no-files-found: error
