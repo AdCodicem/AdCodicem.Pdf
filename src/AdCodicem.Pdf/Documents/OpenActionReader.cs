@@ -1,4 +1,3 @@
-using System.Text;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Documents;
@@ -80,19 +79,15 @@ internal static class OpenActionReader
     }
 
     /// <summary>
-    /// Gives the explicit destination <paramref name="array"/>: null where its page is none the page tree lists, a reference
-    /// to a page object or an index within the document.
+    /// Gives the explicit destination <paramref name="array"/>: null where it is none ISO 32000 defines (<see cref="Fits"/>), or
+    /// where its page is none the page tree lists, a reference to a page object or an index within the document.
     /// </summary>
     private static PdfDestination? Explicit(PdfDocument document, PdfArray array)
     {
-        if (array.Count == 0 || PageOf(document, array[0]) is not { } page)
+        if (array.Count < 2 || array[1] is not PdfName name || !PdfDestinationFit.TryCreate(name.Value, out var fit)
+            || !Fits(fit.Value, array) || PageOf(document, array[0]) is not { } page)
         {
             return null;
-        }
-
-        if (array.Count < 2 || array[1].Resolve() is not PdfName name || !PdfDestinationFit.TryCreate(name.Value, out var fit))
-        {
-            return new PdfDestination(page) { Fit = PdfDestinationFit.XYZ };
         }
 
         var read = new PdfDestination(page) { Fit = fit };
@@ -104,6 +99,38 @@ internal static class OpenActionReader
             "FitR" => read with { Left = Number(array, 2), Bottom = Number(array, 3), Right = Number(array, 4), Top = Number(array, 5) },
             _ => read,
         };
+    }
+
+    /// <summary>
+    /// Tells whether <paramref name="array"/> gives its fit the operands ISO 32000-1 has it take (Table 151), as pdf.js checks
+    /// a destination before it opens one: <c>/XYZ</c> two or three, <c>/FitH</c>, <c>/FitBH</c>, <c>/FitV</c> and
+    /// <c>/FitBV</c> one at most, <c>/FitR</c> four, <c>/Fit</c> and <c>/FitB</c> none; each a number, or null but for
+    /// <c>/FitR</c>'s, written in the array.
+    /// </summary>
+    private static bool Fits(string fit, PdfArray array)
+    {
+        var (fewest, most) = fit switch
+        {
+            "XYZ" => (2, 3),
+            "FitH" or "FitBH" or "FitV" or "FitBV" => (0, 1),
+            "FitR" => (4, 4),
+            _ => (0, 0),
+        };
+
+        if (array.Count - 2 < fewest || array.Count - 2 > most)
+        {
+            return false;
+        }
+
+        for (var index = 2; index < array.Count; index++)
+        {
+            if (array[index] is not (PdfInteger or PdfReal) && (fit == "FitR" || array[index] is not PdfNull))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>Gives the index of the page <paramref name="value"/> names, by its object or by its index; null for none.</summary>
@@ -132,10 +159,11 @@ internal static class OpenActionReader
         index < array.Count && array[index].AsNumber() is { } value && double.IsFinite(value) ? value : null;
 
     /// <summary>
-    /// Gives the value of the named destination <paramref name="name"/>, a name or a string, as viewers look it up: by its bytes
-    /// among the keys of its kind — the catalog's <c>/Dests</c> for a name, the <c>/Dests</c> name tree for a string —, then of
-    /// the other kind, then by the text it reads as, a string's key before a name's. The tree is walked only where
-    /// <c>/Dests</c> does not hold a name's bytes.
+    /// Gives the value of the named destination <paramref name="name"/>, a name or a string, as an assembly lands it
+    /// (<see cref="DestinationMap"/>): by its bytes among the keys of its kind — the catalog's <c>/Dests</c> for a name, the
+    /// <c>/Dests</c> name tree for a string —, then of the other kind; then by the text it reads as, a string's key before a
+    /// name's, and among keys of one kind the one whose bytes come first. The tree is walked for a string, and for a name only
+    /// where <c>/Dests</c> lacks its bytes.
     /// </summary>
     private static PdfObject? Named(PdfDocument document, PdfObject name)
     {
@@ -161,37 +189,54 @@ internal static class OpenActionReader
         return InTree(tree, text, byText: true) ?? InDests(dests, text, byText: true);
     }
 
-    /// <summary>Gives the value of the first key of <c>/Dests</c> whose bytes, or the text they read as, are <paramref name="key"/>.</summary>
+    /// <summary>
+    /// Gives the value of the key of <c>/Dests</c> whose bytes are <paramref name="key"/>, or, <paramref name="byText"/>, of the
+    /// one whose bytes come first among those that read as <paramref name="key"/>.
+    /// </summary>
     /// <remarks>Each key is compared rather than <paramref name="key"/> made a name: a name made is held for the process's life.</remarks>
     private static PdfObject? InDests(PdfDictionary? dests, string key, bool byText)
     {
-        if (dests is not null)
+        var (found, first) = ((PdfObject?)null, (string?)null);
+
+        foreach (var (held, value) in dests ?? [])
         {
-            foreach (var (held, value) in dests)
+            if (Matches(held.Value, key, byText, first))
             {
-                if ((byText ? NameKeys.TextOf(held.Value) : held.Value) == key)
-                {
-                    return value;
-                }
+                (found, first) = (value, held.Value);
             }
         }
 
-        return null;
+        return found;
     }
 
-    /// <summary>Gives the value of the tree's first key whose bytes, or the text they read as, are <paramref name="key"/>.</summary>
+    /// <summary>
+    /// Gives the value of the tree's key whose bytes are <paramref name="key"/>, or, <paramref name="byText"/>, of the one whose
+    /// bytes come first among those that read as <paramref name="key"/>.
+    /// </summary>
     private static PdfObject? InTree(List<(PdfString Key, PdfObject Value)> tree, string key, bool byText)
     {
+        var (found, first) = ((PdfObject?)null, (string?)null);
+
         foreach (var (held, value) in tree)
         {
-            var bytes = Encoding.Latin1.GetString(held.Bytes.Span);
+            var bytes = DestinationMap.Key(held);
 
-            if ((byText ? NameKeys.TextOf(bytes) : bytes) == key)
+            if (Matches(bytes, key, byText, first))
             {
-                return value;
+                (found, first) = (value, bytes);
             }
         }
 
-        return null;
+        return found;
     }
+
+    /// <summary>
+    /// Tells whether a key of bytes <paramref name="bytes"/> is the one looked for, before <paramref name="first"/>, the one
+    /// found so far: its bytes <paramref name="key"/>, which no other key of its kind has; or, <paramref name="byText"/>, its
+    /// text <paramref name="key"/> and its bytes before <paramref name="first"/>'s.
+    /// </summary>
+    private static bool Matches(string bytes, string key, bool byText, string? first) =>
+        byText
+            ? (first is null || string.CompareOrdinal(bytes, first) < 0) && NameKeys.TextOf(bytes) == key
+            : bytes == key;
 }

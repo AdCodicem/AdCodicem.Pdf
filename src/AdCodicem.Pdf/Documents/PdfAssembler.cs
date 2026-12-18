@@ -167,6 +167,10 @@ public sealed class PdfAssembler : IPdfAssembler
     /// the one analyzed — its length, its last <c>startxref</c> or its trailer's <c>/ID</c> differ —; a document given as a part
     /// was edited since it was analyzed.
     /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <see cref="PdfAssemblyOptions.OpenAction"/> opens at a page past the last <paramref name="plan"/> writes: refused before
+    /// anything is read or written.
+    /// </exception>
     /// <exception cref="InvalidOperationException">
     /// A part's stream factory gave no stream; or another operation runs on a part's document.
     /// </exception>
@@ -213,14 +217,26 @@ public sealed class PdfAssembler : IPdfAssembler
         return Written(PageAssemblyWriter.WriteAsync(parts, output, Options.SaveOptions, new OperationMonitor(progress, cancellationToken), Settings(own), own.Prelude, cancellationToken), read);
     }
 
-    /// <summary>Gives <paramref name="plan"/> as this assembler made it, refusing what no write takes.</summary>
-    private static PdfAssemblyPlan Own(IPdfAssemblyPlan plan, Stream output)
+    /// <summary>
+    /// Gives <paramref name="plan"/> as this assembler made it, refusing what no write takes: an open action at a page the plan
+    /// does not write among them, before anything is read or written.
+    /// </summary>
+    private PdfAssemblyPlan Own(IPdfAssemblyPlan plan, Stream output)
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(output);
 
-        return plan as PdfAssemblyPlan
+        var own = plan as PdfAssemblyPlan
             ?? throw new ArgumentException("The plan is not one a PdfAssembler made: give the plan Analyze returned.", nameof(plan));
+
+        if (Options.OpenAction?.Destination is { } opened && (int)opened.Page >= own.PageCount)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(plan),
+                Text($"PdfAssemblyOptions.OpenAction opens at page {opened.Page}, counted from 0, and the plan writes {own.PageCount} pages: give a page the document written has."));
+        }
+
+        return own;
     }
 
     /// <summary>Awaits the asynchronous write and gives its report, as <see cref="Write"/> does.</summary>

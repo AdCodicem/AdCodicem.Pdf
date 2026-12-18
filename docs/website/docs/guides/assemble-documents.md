@@ -80,7 +80,7 @@ what the first part had, or `PageMode` to `PdfPageMode.UseNone` where no part br
 
 The first part's open action is carried, its destination following its page. To open the document elsewhere — or to drop
 an action the first part runs, a script among them —, give a destination, which names a page by its index in the
-document written:
+document written, counted from 0; `Write` refuses a page past the last the plan writes before it writes anything:
 
 ```csharp
 var options = new PdfAssemblyOptions
@@ -90,7 +90,9 @@ var options = new PdfAssemblyOptions
 ```
 
 `IPdfDocument.OpenAction` reads where a document opens, or the action it runs: an action is carried from the first part,
-never one an assembly is given.
+never one an assembly is given. [`PdfAssemblyOptions.OpenAction`](../reference/api/AdCodicem.Pdf.Documents.PdfAssemblyOptions.md)
+and [`PdfOpenAction`](../reference/api/AdCodicem.Pdf.Documents.PdfOpenAction.md) say which destinations are read and
+written.
 
 ## Read the plan, then write it
 

@@ -4,18 +4,20 @@ namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
 /// What a document does as it opens (the catalog's <c>/OpenAction</c>, ISO 32000-1, 7.7.2 and 12.6): it opens at a
-/// <see cref="Destination"/>, or it runs an <see cref="Action"/>. Immutable, and safe to share.
+/// <see cref="Destination"/>, or it runs an <see cref="Action"/>.
 /// </summary>
 /// <remarks>
 /// <para>
 /// Read from a document (<see cref="IPdfDocument.OpenAction"/>), an action is given as the document holds it, with its type;
 /// a go-to action (<c>/S /GoTo</c>) has the destination its <c>/D</c> leads to as well, where that lands on a page of the
-/// document.
+/// document. The action is the document's own dictionary, as its reader read it, not a copy: a reference it holds is resolved
+/// through the document when read, so it is read while the document is open. Two open actions are equal where their
+/// destinations are, their types too, and they hold the same dictionary, the same object.
 /// </para>
 /// <para>
-/// Given to an assembly (<see cref="PdfAssemblyOptions.OpenAction"/>), it opens at a destination of the document written. An
-/// action is the base part's, carried as it is, its destination following its page: one read from a document is not one a
-/// caller sets.
+/// One that opens at a destination alone is immutable, and safe to share. Given to an assembly
+/// (<see cref="PdfAssemblyOptions.OpenAction"/>), it opens at a destination of the document written. An action is the first
+/// part's, carried as it is, its destination following its page: one read from a document is not one a caller sets.
 /// </para>
 /// </remarks>
 public sealed record PdfOpenAction
@@ -49,6 +51,9 @@ public sealed record PdfOpenAction
     /// <summary>Gets the action the document runs as it opens, as the document holds it; null where it opens at a destination.</summary>
     public PdfDictionary? Action { get; }
 
-    /// <summary>Gets the type of <see cref="Action"/>, its <c>/S</c>, such as <c>GoTo</c> or <c>JavaScript</c>; null where it names none.</summary>
+    /// <summary>
+    /// Gets the type of <see cref="Action"/>, its <c>/S</c>, such as <c>GoTo</c> or <c>JavaScript</c>; null where it names none,
+    /// or where the document opens at a destination.
+    /// </summary>
     public PdfName? ActionType { get; }
 }

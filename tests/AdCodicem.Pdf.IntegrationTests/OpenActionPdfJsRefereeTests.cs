@@ -8,7 +8,8 @@ namespace AdCodicem.Pdf.IntegrationTests;
 /// <summary>
 /// M06's open action (#1032) held to pdf.js: where the library reads a document opening — its destination's page, fit and
 /// numbers — is where <c>getOpenAction</c> and <c>getPageIndex</c> open it, for the corpus's documents, for hand-made ones
-/// that give every fit, and for volumes the assembler wrote, the base's open action following its page or the caller's set.
+/// that give every fit, and for volumes the assembler wrote, the base's open action following its page or the caller's set;
+/// and a destination ISO 32000 does not define, which neither opens at.
 /// </summary>
 /// <remarks>pdf.js reads an explicit destination alone, as ISO 32000 writes one: a named one, which the library looks up, it leaves.</remarks>
 [Collection(PdfJsRefereeCollection.Name)]
@@ -38,6 +39,13 @@ public class OpenActionPdfJsRefereeTests(PdfJsRefereeContainer referee, RefereeO
             "[4 0 R /XYZ 10 700 1.5]", "[5 0 R /XYZ null 500 null]", "[4 0 R /Fit]", "[5 0 R /FitH 620]", "[5 0 R /FitBH 620]",
             "[4 0 R /FitV 15]", "[4 0 R /FitBV 15]", "[5 0 R /FitR 1 2 30 40]", "[4 0 R /FitB]", "[2 /Fit]",
             "<< /S /GoTo /D [5 0 R /FitH 300] >>",
+
+            // Neither opens at these: a reference that lost its R, operands its fit does not take, a fit ISO 32000 lacks.
+            "[4 0 /XYZ 1 2 3]", "[4 0 R /XYZ 1 2 3 4]", "[4 0 R /Fit 1]", "[4 0 R /FitR 1 null 3 4]", "[4 0 R /Zoomed]",
+            "[4 0 R (XYZ) 1 2 3]", "[4 0 R /XYZ (1) 2 3]",
+
+            // An action that opens at no destination, which both read.
+            "<< /S /Named /N /Print >>",
         ];
         var paths = new List<string>(Opening);
         var expected = new List<PdfOpenAction?>();
@@ -121,12 +129,21 @@ public class OpenActionPdfJsRefereeTests(PdfJsRefereeContainer referee, RefereeO
         }
     }
 
-    /// <summary>Asserts that pdf.js opens <paramref name="path"/> at the page, with the fit and numbers, of <paramref name="expected"/>.</summary>
+    /// <summary>
+    /// Asserts that pdf.js opens <paramref name="path"/> at the page, with the fit and numbers, of <paramref name="expected"/>;
+    /// or at none, running the named action the library reads, where the library reads no destination.
+    /// </summary>
     private static void Opens(JsonElement answer, PdfOpenAction? expected, string path)
     {
-        var destination = expected?.Destination;
-        destination.Should().NotBeNull($"{path} opens at a destination pdf.js reads");
-        answer.GetProperty("page").GetInt32().Should().Be((int)destination!.Page, path);
+        if (expected?.Destination is not { } destination)
+        {
+            answer.GetProperty("page").ValueKind.Should().Be(JsonValueKind.Null, $"{path} opens at no destination");
+            var named = expected?.ActionType == PdfName.Get("Named") ? expected.Action!.GetName(PdfName.Get("N"))?.Value : null;
+            (answer.GetProperty("action").ValueKind == JsonValueKind.Null ? null : answer.GetProperty("action").GetString()).Should().Be(named, path);
+            return;
+        }
+
+        answer.GetProperty("page").GetInt32().Should().Be((int)destination.Page, path);
         answer.GetProperty("fit").GetString().Should().Be(destination.Fit.Value, path);
 
         var written = OpenActionReader.Written(destination, PdfInteger.Create(0));

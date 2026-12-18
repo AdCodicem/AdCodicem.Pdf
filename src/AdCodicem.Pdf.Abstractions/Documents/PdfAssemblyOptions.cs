@@ -147,15 +147,17 @@ public sealed record PdfAssemblyOptions
     }
 
     /// <summary>
-    /// Gets where the document opens, or null — the default — to keep the base part's open action, its destination following
-    /// its page. The destination given names a page of the document written, by its index there.
+    /// Gets where the document opens, or null — the default — to keep the first part's open action, its destination following
+    /// its page. The destination given names a page of the document written, by its index there, counted from 0.
     /// </summary>
     /// <remarks>
-    /// The page is checked against the pages written as they are written: a page past the last throws
-    /// <see cref="ArgumentException"/> from <see cref="IPdfAssembler.Write"/> before a page is copied.
+    /// The value is a <see cref="PdfOpenAction"/>, what <see cref="IPdfDocument.OpenAction"/> reads, so that a document's
+    /// destination can be given again; an action it reads is the first part's alone, carried as it is. The page is checked
+    /// against the plan given to <see cref="IPdfAssembler.Write"/> or <see cref="IPdfAssembler.WriteAsync"/>, which refuse a
+    /// page past the last before anything is read or written.
     /// </remarks>
     /// <exception cref="ArgumentException">
-    /// The value runs an action, which is the base part's to carry, not one a caller sets; or it opens at a
+    /// The value runs an action, which is the first part's to carry, not one a caller sets; or it opens at a
     /// <see cref="PdfDestinationFit.FitR"/> that lacks one of its four numbers.
     /// </exception>
     public PdfOpenAction? OpenAction
@@ -165,7 +167,7 @@ public sealed record PdfAssemblyOptions
         {
             if (value is { Action: not null })
             {
-                throw new ArgumentException("The open action runs an action read from a document: an action is the base part's, carried as it is; give a destination.", nameof(OpenAction));
+                throw new ArgumentException("The open action runs an action read from a document: an action is the first part's, carried as it is; give a destination.", nameof(OpenAction));
             }
 
             if (value?.Destination is { } destination && destination.Fit == PdfDestinationFit.FitR

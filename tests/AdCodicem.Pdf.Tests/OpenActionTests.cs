@@ -29,9 +29,13 @@ public class OpenActionTests
     [InlineData("[5 0 R /FitBH 620]", 2, "FitBH", null, 620d, null, null, null)]
     [InlineData("[5 0 R /FitV 15]", 2, "FitV", 15d, null, null, null, null)]
     [InlineData("[5 0 R /FitBV 15]", 2, "FitBV", 15d, null, null, null, null)]
+    [InlineData("[4 0 R /XYZ 10 700]", 1, "XYZ", 10d, 700d, null, null, null)]
+    [InlineData("[4 0 R /XYZ null null -3]", 1, "XYZ", null, null, null, null, null)]
+    [InlineData("[5 0 R /FitH]", 2, "FitH", null, null, null, null, null)]
+    [InlineData("[5 0 R /FitV null]", 2, "FitV", null, null, null, null, null)]
     [InlineData("[3 0 R /FitR 1 2 3 4]", 0, "FitR", 1d, 4d, 3d, 2d, null)]
-    [InlineData("[3 0 R /FitB 1 2 3]", 0, "FitB", null, null, null, null, null)]
-    [InlineData("[3 0 R /Zoomed 1 2]", 0, "Zoomed", null, null, null, null, null)]
+    [InlineData("[3 0 R /FitR 1.5 -2 3 4]", 0, "FitR", 1.5d, 4d, 3d, -2d, null)]
+    [InlineData("[3 0 R /FitB]", 0, "FitB", null, null, null, null, null)]
     public void An_explicit_destination_is_read_with_the_numbers_its_fit_takes(
         string destination, int page, string fit, double? left, double? top, double? right, double? bottom, double? zoom)
     {
@@ -51,14 +55,28 @@ public class OpenActionTests
     [Theory]
     [InlineData("[4 0 R]", "a destination that names no fit")]
     [InlineData("[4 0 R (XYZ) 1 2 3]", "a fit that is no name")]
-    [InlineData("[4 0 R /XYZ (1) /Top -3]", "operands that are no number, and a zoom below 0")]
-    [InlineData("[4 0 R /XYZ]", "operands left out")]
+    [InlineData("[4 0 R /Zoomed]", "a name no fit holds")]
+    [InlineData("[4 0 R /fit]", "a fit's name in another case")]
     [InlineData("[4 0 R /Fit#00H 3]", "a name no fit holds, with a byte 0")]
-    public void A_destination_a_viewer_cannot_fit_opens_its_page_as_it_was_shown(string destination, string because)
+    [InlineData("[4 0 /XYZ 1 2 3]", "a reference that lost its R, read as an index and a number")]
+    [InlineData("[4 0]", "a reference cut before its R")]
+    [InlineData("[4 0 R /XYZ]", "an XYZ without its operands")]
+    [InlineData("[4 0 R /XYZ 1]", "an XYZ with one operand")]
+    [InlineData("[4 0 R /XYZ 1 2 3 4]", "an XYZ with four operands")]
+    [InlineData("[4 0 R /XYZ (1) 2 3]", "an operand that is no number")]
+    [InlineData("[4 0 R /XYZ 1 6 0 R 3]", "an operand held as an object of its own")]
+    [InlineData("[4 0 R /Fit 1]", "a Fit with an operand")]
+    [InlineData("[4 0 R /FitB null]", "a FitB with an operand")]
+    [InlineData("[4 0 R /FitH 1 2]", "a FitH with two operands")]
+    [InlineData("[4 0 R /FitBV /Left]", "a FitBV whose operand is a name")]
+    [InlineData("[4 0 R /FitR 1 2 3]", "a FitR with three operands")]
+    [InlineData("[4 0 R /FitR 1 null 3 4]", "a FitR with a null")]
+    [InlineData("[4 0 R /FitR 1 2 3 4 5]", "a FitR with five operands")]
+    public void A_destination_ISO_32000_does_not_define_opens_at_nothing_read(string destination, string because)
     {
-        using var document = Document($"/OpenAction {destination}");
+        using var document = Document($"/OpenAction {destination}", "2");
 
-        document.OpenAction!.Destination.Should().BeEquivalentTo(new PdfDestination((PdfPageIndex)1) { Fit = PdfDestinationFit.XYZ }, because);
+        document.OpenAction.Should().BeNull(because);
     }
 
     [Theory]
@@ -111,6 +129,8 @@ public class OpenActionTests
     [InlineData("<< /S /Named /N /Print >>", "Named")]
     [InlineData("<< /S /GoTo /D [9 0 R /Fit] >>", "GoTo")]
     [InlineData("<< /S /GoTo /D (missing) >>", "GoTo")]
+    [InlineData("<< /S /GoTo /D /missing >>", "GoTo")]
+    [InlineData("<< /S /GoTo /D [4 0 R /Zoomed] >>", "GoTo")]
     [InlineData("<< /S /GoTo >>", "GoTo")]
     public void An_action_that_leads_to_no_page_listed_is_given_without_a_destination(string action, string type)
     {
@@ -140,11 +160,28 @@ public class OpenActionTests
     [InlineData("/D <FEFF0063006800610070007400650072> >> /Dests << /chapter [5 0 R /Fit] >>", "a string whose text a name holds")]
     [InlineData("/D (chapter) >> /Names << /Dests << /Names [(chapter) << /D [5 0 R /Fit] >>] >> >>", "a value that is a dictionary")]
     [InlineData("/D (chapter) >> /Names << /Dests << /Names [(chapter) 6 0 R] >> >>", "a value held as an object of its own")]
+    [InlineData("/D /chapter >> /Names << /Dests << /Names [<FEFF0063006800610070007400650072> [5 0 R /Fit]] >> >>", "a name whose text a string holds")]
+    [InlineData("/D (chapter) >> /Dests << /chapter [5 0 R /Fit] >> /Names << /Dests << /Names [<FEFF0063006800610070007400650072> [3 0 R /Fit]] >> >>", "a name holding the bytes before a string holding the text")]
+    [InlineData("/D <FEFF0063006800610070007400650072> >> /Dests << /chapter [3 0 R /Fit] >> /Names << /Dests << /Names [<EFBBBF63686170746572> [5 0 R /Fit]] >> >>", "a string holding the text before a name holding it")]
+    [InlineData("/D /chapter >> /Names << /Dests << /Names [<FEFF0063006800610070007400650072> [3 0 R /Fit] <EFBBBF63686170746572> [5 0 R /Fit]] >> >>", "the key whose bytes come first among those holding the text")]
     public void A_go_to_action_s_named_destination_is_looked_up_as_viewers_look_it_up(string entries, string because)
     {
         using var document = Document($"/OpenAction << /S /GoTo {entries}", "[5 0 R /Fit]");
 
         document.OpenAction!.Destination!.Page.Should().Be((PdfPageIndex)2, because);
+    }
+
+    [Theory]
+    [InlineData("/D (chapter) >> /Names << /Dests << /Names [(chapter) << /S /GoTo >>] >> >>", "a value with no /D")]
+    [InlineData("/D (chapter) >> /Names << /Dests << /Names [(chapter) << /D (other) >> (other) [5 0 R /Fit]] >> >>", "a value whose /D is another name")]
+    [InlineData("/D (chapter) >> /Names << /Dests << /Names [(chapter) (other) (other) [5 0 R /Fit]] >> >>", "a value that is another name")]
+    [InlineData("/D (chapter) >> /Names << /Dests << /Names [(chapter) /other] >> >> /Dests << /other [5 0 R /Fit] >>", "a value that is a name")]
+    [InlineData("/D (chapter) >> /Names << /Dests << /Names [(chapter) << /D << /D [5 0 R /Fit] >> >>] >> >>", "a /D that is a dictionary in its turn")]
+    public void A_named_destination_leads_to_one_destination_never_to_a_second_name(string entries, string because)
+    {
+        using var document = Document($"/OpenAction << /S /GoTo {entries}");
+
+        document.OpenAction!.Destination.Should().BeNull(because);
     }
 
     [Fact]
@@ -174,7 +211,44 @@ public class OpenActionTests
         using var document = Document("/OpenAction << /S /GoTo /D (chapter) >> /Names << /Dests << /Names [7 [3 0 R /Fit] (chapter) [5 0 R /Fit]] >> >>");
 
         document.OpenAction!.Destination!.Page.Should().Be((PdfPageIndex)2);
+        document.OpenAction!.Destination!.Page.Should().Be((PdfPageIndex)2, "a second read reads the tree again");
         document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.NameTreeEntriesIgnored);
+    }
+
+    [Fact]
+    public void A_name_tree_that_loops_ends_and_reports_what_it_left_out()
+    {
+        using var document = Document("/OpenAction << /S /GoTo /D (chapter) >> /Names << /Dests 6 0 R >>", "<< /Kids [6 0 R 7 0 R] >>", "<< /Kids [6 0 R] >>");
+
+        document.OpenAction!.Destination.Should().BeNull();
+        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.NameTreeEntriesIgnored);
+    }
+
+    [Fact]
+    public void A_name_found_in_the_catalog_s_dests_leaves_the_name_tree_unread()
+    {
+        using var document = Document("/OpenAction << /S /GoTo /D /chapter >> /Dests << /chapter [5 0 R /Fit] >> /Names << /Dests << /Names [7 [3 0 R /Fit]] >> >>");
+
+        document.OpenAction!.Destination!.Page.Should().Be((PdfPageIndex)2);
+        document.Diagnostics.Should().BeEmpty("the tree, which /Dests made needless, was not walked");
+    }
+
+    [Fact]
+    public void The_open_action_is_read_from_the_catalog_given_now()
+    {
+        using var document = Document("/OpenAction [3 0 R /Fit]");
+        document.OpenAction!.Destination!.Page.Should().Be((PdfPageIndex)0);
+        var catalog = document.Catalog!.Clone();
+        catalog.Set(OpenAction, new PdfArray(5)
+        {
+            new PdfReference(new PdfObjectId(5, 0)), PdfName.Get("XYZ"), new PdfReal(double.NaN), new PdfReal(double.PositiveInfinity), new PdfReal(-1),
+        });
+
+        document.SetObject(new PdfObjectId(1, 0), catalog);
+
+        document.OpenAction.Should().BeEquivalentTo(
+            new PdfOpenAction(new PdfDestination((PdfPageIndex)2) { Fit = PdfDestinationFit.XYZ }),
+            "a number that is not finite, and a negative magnification, keep what the viewer shows");
     }
 
     [Fact]
@@ -230,7 +304,6 @@ public class OpenActionTests
     [InlineData("FitBV", "[{0} /FitBV 1]")]
     [InlineData("FitR", "[{0} /FitR 1 3 4 2]")]
     [InlineData("FitB", "[{0} /FitB]")]
-    [InlineData("Zoomed", "[{0} /Zoomed]")]
     public void A_destination_given_is_written_with_the_numbers_its_fit_takes(string fit, string expected)
     {
         var destination = new PdfDestination((PdfPageIndex)0) { Fit = PdfDestinationFit.Create(fit), Left = 1, Top = 2, Right = 4, Bottom = 3 };
@@ -243,7 +316,7 @@ public class OpenActionTests
     }
 
     [Fact]
-    public void An_open_action_at_a_page_past_the_last_written_is_refused_before_a_page_is_copied()
+    public async Task An_open_action_at_a_page_past_the_last_written_is_refused_before_anything_is_written()
     {
         using var first = Document(string.Empty);
         var options = new PdfAssemblyOptions { OpenAction = new PdfOpenAction(new PdfDestination((PdfPageIndex)3)) };
@@ -252,9 +325,26 @@ public class OpenActionTests
         using var output = new MemoryStream();
 
         var write = () => assembler.Write(plan, output);
+        var writeAsync = () => assembler.WriteAsync(plan, output, cancellationToken: TestContext.Current.CancellationToken).AsTask();
 
-        write.Should().Throw<ArgumentException>().WithMessage("The open action opens at page 3, past the last page written, page 2.");
+        write.Should().Throw<ArgumentOutOfRangeException>().WithParameterName("plan").WithMessage(
+            "PdfAssemblyOptions.OpenAction opens at page 3, counted from 0, and the plan writes 3 pages: give a page the document written has.*");
+        await writeAsync.Should().ThrowAsync<ArgumentOutOfRangeException>().WithParameterName("plan");
         output.Length.Should().Be(0);
+    }
+
+    [Fact]
+    public void An_open_action_at_the_last_page_written_opens_it()
+    {
+        using var first = Document(string.Empty);
+        var options = new PdfAssemblyOptions { OpenAction = new PdfOpenAction(new PdfDestination((PdfPageIndex)2)) };
+
+        var (_, merged) = Assemble(options, first);
+
+        using (merged)
+        {
+            merged.OpenAction.Should().BeEquivalentTo(options.OpenAction);
+        }
     }
 
     [Fact]
@@ -265,7 +355,7 @@ public class OpenActionTests
         var given = () => new PdfAssemblyOptions { OpenAction = document.OpenAction };
 
         given.Should().Throw<ArgumentException>().WithParameterName(nameof(PdfAssemblyOptions.OpenAction));
-        new PdfAssemblyOptions { OpenAction = null }.OpenAction.Should().BeNull("null keeps the base's");
+        new PdfAssemblyOptions { OpenAction = null }.OpenAction.Should().BeNull("null keeps the first part's");
     }
 
     [Theory]
@@ -298,6 +388,46 @@ public class OpenActionTests
         ((Action)(() => _ = destination with { Zoom = -0.5 })).Should().Throw<ArgumentOutOfRangeException>().WithParameterName("Zoom");
         ((Action)(() => _ = destination with { Zoom = double.NaN })).Should().Throw<ArgumentOutOfRangeException>().WithParameterName("Zoom");
         ((Action)(() => _ = new PdfOpenAction(null!))).Should().Throw<ArgumentNullException>();
+    }
+
+    [Theory]
+    [InlineData("XYZ", true)]
+    [InlineData("Fit", true)]
+    [InlineData("FitH", true)]
+    [InlineData("FitV", true)]
+    [InlineData("FitR", true)]
+    [InlineData("FitB", true)]
+    [InlineData("FitBH", true)]
+    [InlineData("FitBV", true)]
+    [InlineData("", false)]
+    [InlineData("fit", false)]
+    [InlineData("xyz", false)]
+    [InlineData("Zoomed", false)]
+    [InlineData("FitBHV", false)]
+    public void A_fit_is_one_of_the_eight_ISO_32000_defines(string value, bool accepted)
+    {
+        PdfDestinationFit.TryCreate(value, out var fit).Should().Be(accepted);
+
+        if (accepted)
+        {
+            fit.Value.Should().Be(value);
+            PdfDestinationFit.Create(value).Should().Be(fit);
+        }
+        else
+        {
+            FluentActions.Invoking(() => PdfDestinationFit.Create(value)).Should().Throw<AdCodicem.ValueObjects.ValueObjectException>();
+        }
+    }
+
+    [Fact]
+    public void An_open_action_read_is_equal_to_another_where_it_holds_the_same_action()
+    {
+        using var document = Document("/OpenAction 6 0 R", "<< /S /GoTo /D [4 0 R /Fit] >>");
+        using var copy = Document("/OpenAction 6 0 R", "<< /S /GoTo /D [4 0 R /Fit] >>");
+
+        document.OpenAction.Should().Be(document.OpenAction, "each read gives the document's own dictionary");
+        document.OpenAction.Should().NotBe(copy.OpenAction, "another document's dictionary is another object");
+        new PdfOpenAction(new PdfDestination((PdfPageIndex)1)).Should().Be(new PdfOpenAction(new PdfDestination((PdfPageIndex)1)));
     }
 
     private static string Serialize(PdfObject value)

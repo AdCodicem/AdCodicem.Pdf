@@ -8,11 +8,10 @@ namespace AdCodicem.Pdf.Documents;
 /// page, such as <c>FitH</c>, which says which of <see cref="PdfDestination"/>'s numbers it takes.
 /// </summary>
 /// <remarks>
-/// The fits ISO 32000 defines are the named values below. Another name, which a file may write, is a fit all the same, read
-/// and written as it is, with no number: a viewer that does not know it opens the page as it was shown. The value is the
-/// name's bytes, each a character, as <see cref="Objects.PdfName.Value"/> holds them.
+/// The fits are the eight ISO 32000 defines, the named values below, and no other: a destination that names another is none,
+/// which a viewer does not open, so a document's is read as none and none can be made.
 /// </remarks>
-[ValueObject<string>(MinLength = 1, MaxLength = PdfNameValue.MaxLength, Description = "A destination's fit: the name of how it shows its page, such as FitH.")]
+[ValueObject<string>(MinLength = 1, MaxLength = 5, Description = "A destination's fit: the name of how it shows its page, such as FitH.")]
 public readonly partial struct PdfDestinationFit : IValueObjectValidator<string>
 {
     /// <summary>
@@ -53,8 +52,11 @@ public readonly partial struct PdfDestinationFit : IValueObjectValidator<string>
     [KnownValue]
     public static readonly PdfDestinationFit FitBV = Known("FitBV");
 
-    /// <summary>Accepts a name's bytes, each a character other than U+0000 and up to U+00FF.</summary>
+    /// <summary>Accepts the name of one of the eight fits, its case as ISO 32000 writes it.</summary>
     /// <param name="value">The name, without its solidus.</param>
     /// <returns>Success, or an invalid-format failure.</returns>
-    public static ValidationResult ValidateValue(in string value) => PdfNameValue.Validate(value);
+    public static ValidationResult ValidateValue(in string value) =>
+        value is "XYZ" or "Fit" or "FitH" or "FitV" or "FitR" or "FitB" or "FitBH" or "FitBV"
+            ? ValidationResult.Success
+            : ValidationResult.InvalidFormat("A destination's fit is one of XYZ, Fit, FitH, FitV, FitR, FitB, FitBH and FitBV.");
 }

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using AdCodicem.Pdf.IO;
@@ -66,17 +67,8 @@ internal sealed class DestinationsMerge : CatalogMerge
     /// destinations and its outline land on the first copy of their page any of its parts makes, and are left out only where
     /// none copies it; its other parts share the first's pages and names.
     /// </remarks>
-    /// <exception cref="ArgumentException">
-    /// The caller's open action opens at a page past the last written: checked as the first part is, before a page is copied.
-    /// </exception>
     public override void Analyze(in CatalogSource part, CatalogOutput output)
     {
-        if (part.Index == 0 && output.Settings.OpenAction?.Destination is { } given && (int)given.Page >= output.Tree.Count)
-        {
-            throw new ArgumentException(
-                $"The open action opens at page {given.Page}, past the last page written, page {output.Tree.Count - 1}.");
-        }
-
         var document = part.Document;
         var cuts = document.Reader.WalkCuts;
         var list = document.Pages.Listed();
@@ -333,6 +325,8 @@ internal sealed class DestinationsMerge : CatalogMerge
 
         if (output.Settings.OpenAction?.Destination is { } given)
         {
+            // The assembler refused a page past the last before the write began (PdfAssembler.Own).
+            Debug.Assert((int)given.Page < output.Tree.Count, "The caller's open action names a page written.");
             output.Catalog.Set(OpenAction, OpenActionReader.Written(given, PdfObjectCopier.Own(output.Tree.Page(given.Page))));
         }
         else if (_openAction is { } openAction and not PdfNull)

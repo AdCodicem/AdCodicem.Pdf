@@ -583,7 +583,7 @@ namespace AdCodicem.Pdf.Documents
         public double? Top { get; init; }
         public double? Zoom { get; init; }
     }
-    [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<string>(Description="A destination\'s fit: the name of how it shows its page, such as FitH.", MaxLength=127, MinLength=1)]
+    [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<string>(Description="A destination\'s fit: the name of how it shows its page, such as FitH.", MaxLength=5, MinLength=1)]
     [System.ComponentModel.TypeConverter(typeof(AdCodicem.Pdf.Documents.PdfDestinationFit.ValueTypeConverter))]
     [System.Text.Json.Serialization.JsonConverter(typeof(AdCodicem.Pdf.Documents.PdfDestinationFit.ValueJsonConverter))]
     public readonly struct PdfDestinationFit : AdCodicem.ValueObjects.IValueObject, AdCodicem.ValueObjects.IValueObjectValidator<string>, AdCodicem.ValueObjects.IValueObject<string>, AdCodicem.ValueObjects.IValueObject<AdCodicem.Pdf.Documents.PdfDestinationFit, string>, System.IComparable, System.IComparable<AdCodicem.Pdf.Documents.PdfDestinationFit>, System.IEquatable<AdCodicem.Pdf.Documents.PdfDestinationFit>, System.IFormattable, System.IParsable<AdCodicem.Pdf.Documents.PdfDestinationFit>, System.ISpanFormattable, System.ISpanParsable<AdCodicem.Pdf.Documents.PdfDestinationFit>

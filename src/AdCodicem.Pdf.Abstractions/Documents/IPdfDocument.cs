@@ -708,11 +708,12 @@ public interface IPdfDocument : IDisposable
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Read from the <see cref="Catalog"/> given now, at each call. A destination names its page by a reference to the page
-    /// object, or by its index, as a destination into another document does and some producers write. A named destination
-    /// — a go-to action's <c>/D</c> may be one — is looked up as viewers look it up, in the catalog's <c>/Dests</c> and its
-    /// <c>/Dests</c> name tree: by its bytes among the keys of its kind (names in <c>/Dests</c>, strings in the tree), then of
-    /// the other kind, then by the text it reads as.
+    /// Read from the <see cref="Catalog"/> given now, at each call. A destination is read as <see cref="PdfDestination"/> says:
+    /// it names its page by a reference to the page object, or by its index, as a destination into another document does and
+    /// some producers write. A named destination — a go-to action's <c>/D</c> may be one — is looked up as an assembly lands
+    /// it, in the catalog's <c>/Dests</c> and its <c>/Dests</c> name tree: by its bytes among the keys of its kind (names in
+    /// <c>/Dests</c>, strings in the tree), then of the other kind; then by the text it reads as, a string's key before a
+    /// name's, and among keys of one kind the one whose bytes come first.
     /// </para>
     /// <para>
     /// A name tree walked to look a name up reports what it left out once, as
@@ -723,7 +724,10 @@ public interface IPdfDocument : IDisposable
     /// <exception cref="InvalidOperationException">
     /// A save is under way, and the read came before its <c>SaveAsync</c>'s task completed (<see cref="SaveAsync(Stream, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/>).
     /// </exception>
-    /// <exception cref="PdfLimitExceededException">A read reached one of the reader's limits, which throw.</exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// Reading an object reached one of <see cref="PdfReaderOptions.Limits"/>, and <see cref="PdfReaderOptions.ThrowOnLimit"/>
+    /// is set.
+    /// </exception>
     PdfOpenAction? OpenAction { get; }
 
     /// <summary>
