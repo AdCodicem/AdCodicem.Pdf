@@ -267,6 +267,7 @@ public class BasePartTests
 
     [Theory]
     [InlineData("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "xxxxxxxxxxxxxxx")]
+    [InlineData("xxxxxxxxxxxxxxxx", "xxxxxxxxxxxxxxx")]
     [InlineData("xxxxxxxxxxxxxx\U0001F600xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "xxxxxxxxxxxxxx")]
     public void A_conformance_level_past_any_PDF_A_defines_is_kept_to_its_first_characters(string past, string quoted)
     {
@@ -303,11 +304,12 @@ public class BasePartTests
     }
 
     [Theory]
-    [InlineData(0)]
-    [InlineData(1)]
-    public void A_long_condition_identifier_is_compared_whole_and_quoted_as_its_start_and_digest(int basePart)
+    [InlineData(0, 201)]
+    [InlineData(1, 201)]
+    [InlineData(1, 129)]
+    public void A_long_condition_identifier_is_compared_whole_and_quoted_as_its_start_and_digest(int basePart, int length)
     {
-        var common = new string('I', 200);
+        var common = new string('I', length - 1);
         var first = Intents($"<< /S /GTS_PDFA1 /OutputConditionIdentifier ({common}a) >>");
         var second = Intents($"<< /S /GTS_PDFA1 /OutputConditionIdentifier ({common}b) >>");
         var other = Intents($"<< /S /GTS_PDFA1 /OutputConditionIdentifier ({common}b) >>");
@@ -322,7 +324,7 @@ public class BasePartTests
         using (again)
         {
             report.Entries.Where(entry => entry.Code == PdfOperationCode.OutputIntentConflict).Select(entry => entry.Message).Should().Equal(
-                $"The output intent /GTS_PDFA1 ({new string('I', 48)}… (201 characters, SHA-256 {digest})) differs from the one kept for that subtype: it was left out.");
+                $"The output intent /GTS_PDFA1 ({new string('I', 48)}… ({length} characters, SHA-256 {digest})) differs from the one kept for that subtype: it was left out.");
             silent.Entries.Should().NotContain(entry => entry.Code == PdfOperationCode.OutputIntentConflict);
         }
     }
@@ -386,6 +388,40 @@ public class BasePartTests
     }
 
     [Fact]
+    public void Each_part_before_the_base_holds_its_own_intents()
+    {
+        using var first = Intents("<< /S /GTS_PDFA1 /OutputConditionIdentifier (CGATS) >>");
+        using var second = Intents("<< /S /GTS_PDFA1 /OutputConditionIdentifier (CGATS) >>");
+        using var third = Intents("<< /S /GTS_PDFA1 /OutputConditionIdentifier (sRGB) >>");
+
+        var (report, merged) = Assemble(Kept with { BasePart = 2 }, first, second, third);
+
+        using (merged)
+        {
+            report.Entries.Where(entry => entry.Code == PdfOperationCode.OutputIntentConflict).Select(entry => entry.Part).Should().Equal(
+                [0, 1], "the second part's intent is its own, whatever the first held");
+        }
+    }
+
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(2, 0)]
+    public void A_claim_the_intents_break_names_the_first_part_whose_intent_conflicts(int basePart, int part)
+    {
+        PdfDocument[] documents = basePart == 0
+            ? [ClaimingWithProfile("profile-c"), ClaimingWithProfile("profile-a"), ClaimingWithProfile("profile-b")]
+            : [ClaimingWithProfile("profile-a"), ClaimingWithProfile("profile-b"), ClaimingWithProfile("profile-c")];
+
+        var (report, merged) = Assemble(Kept with { BasePart = basePart }, documents);
+
+        using (merged)
+        {
+            report.Entries.Where(entry => entry.Code == PdfOperationCode.ConformanceClaimRemoved).Select(entry => (entry.Message, entry.Part))
+                .Should().Equal(("The PDF/A-2b claim was removed: the output intents conflict.", (int?)part));
+        }
+    }
+
+    [Fact]
     public void A_part_before_the_base_whose_packet_does_not_parse_breaks_its_PDF_UA_claim()
     {
         using var first = new PdfReader().Open(new TestPdfBuilder()
@@ -425,6 +461,8 @@ public class BasePartTests
     [InlineData(0, "[1 2]", "1 2", "the base is written first, whole: its range is carried as it is")]
     [InlineData(0, "[1 2 2 3]", "1 2 2 3", "each page it names is where the document written has it: it is carried as it is")]
     [InlineData(0, "[1 5]", "1 3", "the fourth and fifth pages written are the other part's")]
+    [InlineData(0, "[1 1 2 2]", "1 1 2 2", "pairs that follow each other name their pages where they are written")]
+    [InlineData(1, "[1 3 2 2]", "3 5", "a pair within another names no page more")]
     [InlineData(1, "[2 3]", "4 5", "the base's pages follow the two of the part before it")]
     [InlineData(1, "[3 3 1 1 2 2]", "3 5", "the pages named follow each other once written")]
     [InlineData(1, "[1 1 3 3]", "3 3 5 5", "the pages named do not follow each other")]
@@ -604,6 +642,21 @@ public class BasePartTests
     }
 
     /// <summary>A PDF/A-2b document of one page whose one intent, of <paramref name="subtype"/>, names a profile both share.</summary>
+    /// <summary>A PDF/A-2b document of one page whose one intent names a profile of <paramref name="bytes"/>.</summary>
+    private static PdfDocument ClaimingWithProfile(string bytes) => new PdfReader().Open(new TestPdfBuilder()
+        .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /Metadata 4 0 R /OutputIntents [<< /Type /OutputIntent /S /GTS_PDFA1 /OutputConditionIdentifier (sRGB) /DestOutputProfile 5 0 R >>] >>")
+        .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 100 100] >>")
+        .WithObject(3, "<< /Type /Page /Parent 2 0 R >>")
+        .Stream(4, "/Type /Metadata /Subtype /XML", Encoding.UTF8.GetBytes("""
+            <?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
+            <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+            <rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" pdfaid:part="2" pdfaid:conformance="B"/>
+            </rdf:RDF></x:xmpmeta>
+            <?xpacket end="w"?>
+            """))
+        .Stream(5, "/N 3", Encoding.ASCII.GetBytes(bytes))
+        .BuildClassic(rootNumber: 1));
+
     private static PdfDocument ClaimingWithIntent(string subtype) => new PdfReader().Open(new TestPdfBuilder()
         .WithObject(1, $"<< /Type /Catalog /Pages 2 0 R /Metadata 4 0 R /OutputIntents [<< /Type /OutputIntent /S /{subtype} /OutputConditionIdentifier (sRGB) /DestOutputProfile 5 0 R >>] >>")
         .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 100 100] >>")
