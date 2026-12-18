@@ -223,19 +223,8 @@ internal sealed class PdfChangeSet
             }
         }
 
-        if (reached.Count == copied.Count)
-        {
-            return;
-        }
-
-        foreach (var number in (int[])[.. copied])
-        {
-            if (!reached.Contains(number))
-            {
-                _ = _changes.Remove(number);
-                _ = copied.Remove(number);
-            }
-        }
+        // Each number an insertion gave that nothing reached is forgotten, and no other.
+        _ = copied.RemoveWhere(number => !reached.Contains(number) && _changes.Remove(number));
     }
 
     /// <summary>Records <paramref name="change"/> in place of what its number held.</summary>

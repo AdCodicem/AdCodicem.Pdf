@@ -941,6 +941,113 @@ public class PageInsertTests
     }
 
     [Fact]
+    public void The_version_the_pages_need_is_the_highest_and_its_first_cause()
+    {
+        var token = TestContext.Current.CancellationToken;
+        static TestPdfBuilder Plain(string catalog) => new TestPdfBuilder()
+            .WithObject(1, catalog)
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R >>");
+        using var document = new PdfReader().Open(Plain("<< /Type /Catalog /Pages 2 0 R >>").BuildClassic(rootNumber: 1, version: "1.1"), cancellationToken: token);
+        using var declared = new PdfReader().Open(Plain("<< /Type /Catalog /Pages 2 0 R >>").BuildClassic(rootNumber: 1, version: "1.2"), cancellationToken: token);
+        using var named = new PdfReader().Open(Plain("<< /Type /Catalog /Pages 2 0 R /Dests << /here [3 0 R /Fit] >> >>").BuildClassic(rootNumber: 1, version: "1.0"), cancellationToken: token);
+        using var older = new PdfReader().Open(Plain("<< /Type /Catalog /Pages 2 0 R >>").BuildClassic(rootNumber: 1, version: "1.0"), cancellationToken: token);
+
+        document.Pages.Insert((PdfPageIndex)1, declared);
+        document.Pages.Insert((PdfPageIndex)2, named);
+        document.Pages.Insert((PdfPageIndex)3, older);
+
+        var result = document.Save(new MemoryStream(), cancellationToken: token);
+        result.Version.Should().Be(PdfVersion.Pdf12);
+        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteVersionRaised)
+            .Which.Message.Should().Be("The version written was raised from 1.1 to 1.2: in the document the pages inserted come from, the version the document declares, 1.2, needs it.");
+    }
+
+    [Fact]
+    public void The_page_label_plan_refuses_none()
+    {
+        var set = () => new PdfPageInsertOptions { PageLabels = null! };
+
+        set.Should().Throw<ArgumentNullException>().WithParameterName(nameof(PdfPageInsertOptions.PageLabels));
+    }
+
+    [Fact]
+    public void A_disposed_source_is_refused()
+    {
+        using var document = Document("A");
+        var source = Document("x");
+        source.Dispose();
+
+        var insert = () => document.Pages.Insert((PdfPageIndex)1, source);
+
+        insert.Should().Throw<ObjectDisposedException>();
+        document.Pages.Count.Should().Be(1);
+    }
+
+    [Fact]
+    public void Objects_of_the_source_that_name_each_other_end_the_insertion()
+    {
+        using var document = Document("A");
+        using var source = Open(
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>",
+            "<< /Type /Page /Parent 2 0 R /Ring 4 0 R >>",
+            "<< /Next 5 0 R >>",
+            "<< /Next 4 0 R /Again 4 0 R >>");
+
+        document.Pages.Insert((PdfPageIndex)1, source);
+
+        using var saved = Reopen(document, PdfSaveMode.Incremental);
+        var ring = saved.Pages[(PdfPageIndex)1].Dictionary.GetDictionary(PdfName.Get("Ring"))!;
+        ring.GetDictionary(PdfName.Get("Next"))!.GetDictionary(PdfName.Get("Next")).Should().NotBeNull();
+    }
+
+    [Fact]
+    public void A_signature_value_the_documents_own_values_hold_stays()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /Names << /JavaScript << /Names [(own) << /S /JavaScript /JS (x) /FT /Sig /V (kept) >>] >> >> >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>",
+            "<< /Type /Page /Parent 2 0 R >>");
+        using var source = Document("x");
+
+        document.Pages.Insert((PdfPageIndex)1, source);
+
+        var tree = document.Catalog!.GetDictionary(PdfName.Names)!.GetDictionary(PdfName.Get("JavaScript"))!.GetArray(PdfName.Names)!;
+        ((PdfDictionary)tree[1].Resolve()!).GetText(PdfName.Get("V")).Should().Be("kept");
+    }
+
+    [Theory]
+    [InlineData(int.MaxValue, true)]
+    [InlineData(int.MaxValue + 1L, false)]
+    public void The_original_of_a_signed_source_is_carried_up_to_two_gigabytes(long length, bool carried)
+    {
+        using var document = Document("A");
+        var bytes = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /Annots [4 0 R] >>")
+            .WithObject(4, "<< /Type /Annot /Subtype /Widget /FT /Sig /T (Signature1) /Rect [0 0 10 10] /P 3 0 R /V 5 0 R >>")
+            .WithObject(5, "<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached /ByteRange [0 10 20 30] /Contents <00> >>")
+            .BuildClassic(rootNumber: 1);
+        using var file = new SparseSource(bytes, length);
+        using var source = new PdfReader().Open(file, ownsSource: false, cancellationToken: TestContext.Current.CancellationToken);
+
+        var insert = () => document.Pages.Insert((PdfPageIndex)1, source, options: new PdfPageInsertOptions { SignedParts = PdfSignedPartPolicy.AttachOriginal });
+
+        if (carried)
+        {
+            insert();
+            document.Pages.Count.Should().Be(2);
+        }
+        else
+        {
+            insert.Should().Throw<PdfWriteException>().WithMessage("*2147483647 bytes*");
+            document.Pages.Count.Should().Be(1);
+        }
+    }
+
+    [Fact]
     public void Forgetting_what_no_insertion_added_changes_nothing()
     {
         using var document = Document("A");
@@ -1117,6 +1224,41 @@ public class PageInsertTests
             return text[start..text.IndexOf(')', start)];
         }),
     ];
+
+    /// <summary>
+    /// A file of <c>length</c> bytes that holds a small one: its body at the start, its <c>startxref</c> at the end, white
+    /// space between, which nothing reads into memory.
+    /// </summary>
+    private sealed class SparseSource : PdfFileSource
+    {
+        private readonly byte[] _body;
+        private readonly byte[] _tail;
+
+        public SparseSource(byte[] file, long length)
+        {
+            var text = Encoding.Latin1.GetString(file);
+            var at = text.LastIndexOf("startxref", StringComparison.Ordinal);
+            _body = file[..at];
+            _tail = file[at..];
+            Length = length;
+        }
+
+        public override long Length { get; }
+
+        public override int Read(long offset, Span<byte> buffer)
+        {
+            var count = (int)Math.Min(buffer.Length, Math.Max(0, Length - offset));
+
+            for (var i = 0; i < count; i++)
+            {
+                var at = offset + i;
+                var fromEnd = Length - at;
+                buffer[i] = at < _body.Length ? _body[at] : fromEnd <= _tail.Length ? _tail[_tail.Length - fromEnd] : (byte)' ';
+            }
+
+            return count;
+        }
+    }
 
     internal static PdfDocument Reopen(PdfDocument document, PdfSaveMode mode)
     {

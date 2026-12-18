@@ -164,6 +164,16 @@ public class ChangeSetOutputTests
         FluentActions.Invoking(output.Reserve).Should().Throw<InvalidOperationException>();
     }
 
+    [Fact]
+    public void The_last_number_is_reserved()
+    {
+        using var document = PageInsertTests.Document("A");
+        document.SetObject(new PdfObjectId(int.MaxValue - 1), PdfNull.Instance);
+        var output = new ChangeSetOutput(document, 8);
+
+        output.Reserve().Should().Be(new PdfObjectId(int.MaxValue));
+    }
+
     private static PdfDictionary Wrap(PdfObject value)
     {
         var dictionary = new PdfDictionary();
