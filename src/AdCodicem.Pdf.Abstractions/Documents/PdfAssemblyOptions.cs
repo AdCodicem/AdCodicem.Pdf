@@ -146,6 +146,38 @@ public sealed record PdfAssemblyOptions
         }
     }
 
+    /// <summary>
+    /// Gets where the document opens, or null — the default — to keep the base part's open action, its destination following
+    /// its page. The destination given names a page of the document written, by its index there.
+    /// </summary>
+    /// <remarks>
+    /// The page is checked against the pages written as they are written: a page past the last throws
+    /// <see cref="ArgumentException"/> from <see cref="IPdfAssembler.Write"/> before a page is copied.
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// The value runs an action, which is the base part's to carry, not one a caller sets; or it opens at a
+    /// <see cref="PdfDestinationFit.FitR"/> that lacks one of its four numbers.
+    /// </exception>
+    public PdfOpenAction? OpenAction
+    {
+        get;
+        init
+        {
+            if (value is { Action: not null })
+            {
+                throw new ArgumentException("The open action runs an action read from a document: an action is the base part's, carried as it is; give a destination.", nameof(OpenAction));
+            }
+
+            if (value?.Destination is { } destination && destination.Fit == PdfDestinationFit.FitR
+                && (destination.Left is null || destination.Bottom is null || destination.Right is null || destination.Top is null))
+            {
+                throw new ArgumentException("The open action's destination is a FitR that lacks one of Left, Bottom, Right and Top: the rectangle needs its four.", nameof(OpenAction));
+            }
+
+            field = value;
+        }
+    }
+
     private static T Defined<T>(T value, string name)
         where T : struct, Enum =>
         Enum.IsDefined(value) ? value : throw new ArgumentOutOfRangeException(name, value, $"The value is not one of {typeof(T).Name}'s.");

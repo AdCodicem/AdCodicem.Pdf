@@ -424,6 +424,7 @@ public sealed class PdfAssembler : IPdfAssembler
             ViewerPreferences = Options.ViewerPreferences,
             PageMode = Options.PageMode,
             PageLayout = Options.PageLayout,
+            OpenAction = Options.OpenAction,
             SignedParts = Options.SignedParts,
             CertifiedParts = CertifiedParts,
         };

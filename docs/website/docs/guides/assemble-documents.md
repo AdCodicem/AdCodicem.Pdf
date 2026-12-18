@@ -73,9 +73,24 @@ PdfAssemblyPart.FromFile("contract.pdf", new PdfAssemblyPartOptions { Title = "C
 | `CertifiedParts` | `Refuse` | A certified part: refused before a byte is written, unless `Insist` (or `SaveOptions.AllowInvalidatingSignatures`) |
 | `PageMode`, `PageLayout` | `UseOutlines`, null | How the document opens; null keeps the first part's |
 | `ViewerPreferences` | `DisplayDocTitle` | The viewer preferences written; null keeps the first part's |
+| `OpenAction` | null | Where the document opens: a page of the document written and how it is shown; null keeps the first part's open action |
 
 A case file opens on its bookmarks and shows its title by default; set `PageMode` and `ViewerPreferences` to null to keep
 what the first part had, or `PageMode` to `PdfPageMode.UseNone` where no part brings an outline nor a title.
+
+The first part's open action is carried, its destination following its page. To open the document elsewhere — or to drop
+an action the first part runs, a script among them —, give a destination, which names a page by its index in the
+document written:
+
+```csharp
+var options = new PdfAssemblyOptions
+{
+    OpenAction = new PdfOpenAction(new PdfDestination((PdfPageIndex)2) { Fit = PdfDestinationFit.FitH, Top = 700 }),
+};
+```
+
+`IPdfDocument.OpenAction` reads where a document opens, or the action it runs: an action is carried from the first part,
+never one an assembly is given.
 
 ## Read the plan, then write it
 
