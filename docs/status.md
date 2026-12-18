@@ -283,8 +283,10 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     before anything is written; the claims and intent subtypes of the parts before it are held as values until its
     catalog is read, a base other than the first opened once more as the write begins. `Deduplicate = false` copies each
     part's objects as its own. `adpdf merge --plan` takes `basePart`, `deduplicate` and `openAction`. The base's
-    `/PrintPageRange` names the pages its pages are written as, an insertion's too. The second pull request, the
-    caller's metadata and dates, closes [#1037].
+    `/PrintPageRange` names the pages its pages are written as, an insertion's too. Filed under M23: [#1050] (pieces of
+    the base's document reported as dropped), [#1051] (named-destination keys held once a part), [#1052] (the base's
+    unparsed packet reported without its part). The second pull request, the caller's metadata and dates, closes
+    [#1037].
   - **Pages of another document inserted in place, the first two of three pull requests** ([#1041], [#1047], 2026-12-18):
     `IPdfPageCollection.Insert(index, source, part, options)` writes a two-part assembly into the change set, the
     document itself in place through an identity copier, the source copied, deduplicated and put through every policy
@@ -2586,3 +2588,6 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1046]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1046
 [#1047]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1047
 [#1048]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1048
+[#1050]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1050
+[#1051]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1051
+[#1052]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1052

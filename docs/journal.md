@@ -7,7 +7,7 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
-## 2026-12-18 — The base part and deduplication off, the first of two pull requests of [#1037]
+## 2026-12-18 — The base part and deduplication off, the first of two pull requests of [#1037] ([#1048])
 
 - **The split.** [#1037] in two pull requests: this one, the base part, deduplication off and the plan's members
   (`basePart`, `deduplicate`, `openAction`, which [#1032] left); the second, the caller's metadata and dates, in the
@@ -27,6 +27,24 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   past the last page and a base past the last part with exit code 2, before writing.
 - **Corpus.** veraPDF's PDF/A-1b and PDF/A-2b files, the second the base: its intent, information and claim decide; the
   contract and a Distiller report given twice, their fonts doubled with deduplication off.
+- **Review** (ADR 54). Round 1, four lenses and a refuter: three blockers kept — what the parts before a later base held
+  grew with what a hostile file wrote (a conformance level now kept to 16 characters; an intent held once, two of a
+  subtype at most a part, a condition identifier past 128 characters as its start, length and digest), and the base's
+  `/PrintPageRange` stayed in its own page numbers (it now names the pages its pages are written as, wherever the parts
+  of its document put them, an insertion's too) —, one refuted (names keep the first part's keys, as the texts now
+  say), a minor (the open action of a piece of the base's document reported dropped) and about fifteen nits. Round 2:
+  no blocker, no major; its two minors lay in code this pull request adds — held intents told apart by an identifier
+  the comparison ignores, a shortened identifier another could write as it is — and were fixed in the final pass.
+- **Mutation** (ADR 53): 63 mutants over the base part's checks in code and in the tool, the opening's checks, the
+  conformance level's cut, the intents' hold and their identifier's form, the print range's remap, the copier's switch
+  and the open action's report: 61 killed, 8 of them by tests written for them (a level of 17 characters, an
+  identifier of 129, each part's own hold, the first conflicting part named, pairs joined); two equivalent, checked by a
+  second agent — the clearing of what `Settle`, which runs once, held. Five first written as branches the build refuses
+  as unreachable were rewritten.
+- **Debt**, under M23: [#1050] (pieces of the base's document reported as dropped by the document actions and the
+  remaining keys), [#1051] (named-destination keys held once a part), [#1052] (the base's unparsed packet reported
+  without its part).
+- **Left**: the second pull request of [#1037], the caller's metadata and dates, in the shape the maintainer chooses.
 
 ## 2026-12-18 — Form fields of the pages inserted in place, the second of three pull requests ([#1038], [#1047])
 
@@ -6228,3 +6246,6 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1046]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1046
 [#1047]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1047
 [#1048]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1048
+[#1050]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1050
+[#1051]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1051
+[#1052]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1052
