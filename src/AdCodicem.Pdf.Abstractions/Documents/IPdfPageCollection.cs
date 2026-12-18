@@ -153,7 +153,7 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// as they are. Their logical structure goes into the document's, as <see cref="PdfPageInsertOptions.Structure"/> says:
     /// the document's elements, its pages' keys into its parent tree and its identifiers stay, its structure root — and the
     /// grouping element that holds the content around them, where one does — written again with the pages' elements among
-    /// its kids, after the element that holds the content of the page before them, a type, class or identifier of the pages that
+    /// its kids, between the elements that hold the content of the pages around them, a type, class or identifier of the pages that
     /// the document means otherwise renamed and reported. The conformance the document claims stays claimed only while the
     /// pages keep it, and a claim lost is reported. A page that lands under a node giving a crop box or a rotation keeps its
     /// own.

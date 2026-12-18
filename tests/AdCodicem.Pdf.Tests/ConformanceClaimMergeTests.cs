@@ -582,7 +582,7 @@ public class ConformanceClaimMergeTests
         {
             var layers = new OptionalContentMerge();
             var intents = new OutputIntentsMerge();
-            return [layers, intents, new StructureStandIn(), new MetadataMerge(intents, layers)];
+            return [layers, intents, new StructureStandIn(), new MetadataMerge(intents, layers, PdfStructurePolicy.Nest)];
         }
     }
 

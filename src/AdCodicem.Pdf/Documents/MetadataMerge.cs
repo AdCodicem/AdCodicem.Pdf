@@ -17,7 +17,8 @@ namespace AdCodicem.Pdf.Documents;
 /// (<see cref="OutputIntentsMerge.ProfilesDiffer"/>); when the merged layers keep the standard's rules on optional content
 /// where every part kept them (<see cref="OptionalContentMerge.PdfABreak"/>, <see cref="OptionalContentMerge.PdfUABreak"/>);
 /// for PDF/UA and PDF/A's level <c>a</c>, when every part is tagged — a
-/// structure tree and <c>/MarkInfo /Marked true</c> — and the output carries a structure too; and when the version written
+/// structure tree and <c>/MarkInfo /Marked true</c> — and the output carries a structure too, pages inserted in place
+/// whose structure the policy leaves out counting as untagged, as the document keeps its own; and when the version written
 /// is one the standard's part admits: PDF 1.7 at most for PDF/A-1 to PDF/A-3 and for PDF/UA-1. A claim removed takes all
 /// the properties of its schema with it. M06 never repairs conformance: a claim the input already broke is kept while
 /// the merge breaks nothing more.
@@ -31,7 +32,7 @@ namespace AdCodicem.Pdf.Documents;
 /// was removed. What decoding meets is the copy's affair, not the source's diagnostics: it is decoded aside.
 /// </para>
 /// </remarks>
-internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentMerge layers) : CatalogMerge
+internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentMerge layers, PdfStructurePolicy structure) : CatalogMerge
 {
     private static readonly PdfName Marked = PdfName.Get("Marked");
     private static readonly PdfName Xml = PdfName.Get("XML");
@@ -57,6 +58,9 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
     /// <summary>Why the base's PDF/UA claim does not hold, and the part that broke it; null while it holds.</summary>
     private (string Reason, int? Part)? _pdfUA;
 
+    /// <summary>Whether the base is the document pages are inserted into, in place.</summary>
+    private bool _inPlace;
+
     /// <inheritdoc/>
     public override bool Owns(PdfName key) => key == PdfName.Metadata;
 
@@ -64,6 +68,7 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
     public override void Analyze(in CatalogSource part, CatalogOutput output)
     {
         var catalog = part.Catalog;
+        _inPlace |= part.InPlace;
 
         if (part.IsBase)
         {
@@ -98,13 +103,17 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
         }
 
         var claims = part.IsBase ? _claims : ConformanceClaims.Read(catalog);
-        var tagged = catalog.Get(PdfName.StructTreeRoot) is PdfDictionary && IsMarked(catalog);
+
+        // In place, the document keeps its structure whatever the policy: the output's says nothing of the pages inserted.
+        var dropped = _inPlace && !part.IsBase && structure == PdfStructurePolicy.Drop;
+        var tagged = !dropped && catalog.Get(PdfName.StructTreeRoot) is PdfDictionary && IsMarked(catalog);
+        var untagged = dropped ? $"the logical structure of {Name(part)} is left out" : $"{Name(part)} is not tagged";
 
         if (_claims.PdfAPart > 0 && _pdfA is null)
         {
             _pdfA = claims is null ? (Unread(part), part.Reported)
                 : claims.PdfAPart != _claims.PdfAPart || claims.PdfAConformance != _claims.PdfAConformance ? ($"{Name(part)} claims {claims.PdfA ?? "none"}", part.Reported)
-                : _claims.PdfANeedsTags && !tagged ? ($"{Name(part)} is not tagged", part.Reported)
+                : _claims.PdfANeedsTags && !tagged ? (untagged, part.Reported)
                 : null;
         }
 
@@ -112,7 +121,7 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
         {
             _pdfUA = claims is null ? (Unread(part), part.Reported)
                 : claims.PdfUAPart != _claims.PdfUAPart ? ($"{Name(part)} claims {claims.PdfUA ?? "none"}", part.Reported)
-                : !tagged ? ($"{Name(part)} is not tagged", part.Reported)
+                : !tagged ? (untagged, part.Reported)
                 : null;
         }
     }

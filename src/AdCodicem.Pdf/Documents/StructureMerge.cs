@@ -51,12 +51,13 @@ namespace AdCodicem.Pdf.Documents;
 /// with the pages' after them, whose keys start past every key the tree and the document's pages hold. The pages' elements
 /// go under the root's one <c>Document</c> element where it lists only that one, or under the root: among its kids right
 /// after the one that leads to the content of the last page before them that holds any read last in the tree's order,
-/// found through that page's entry of the parent tree and the elements' <c>/P</c>; first where no page before them holds
-/// any, last where they go after every page. Where that kid also leads to the content of the first page after them that
-/// holds any read first, and is a grouping element of its own — a section, an article, a division —, they go among its kids, and so on down, so that
-/// their content is read where their pages lie; the element they go under is written again under its number, as the root
-/// is. The identifier tree is read and written again only
-/// where the pages' elements hold identifiers. A document with no structure gets one for the pages' alone, its own content
+/// found through that page's entry of the parent tree and the elements' <c>/P</c>, and past the kids after it that hold
+/// content of a page before them, up to the one that leads to the content of the first page after them that holds any read
+/// first; first where no page before them holds any, last where they go after every page. Where one kid leads to both,
+/// and further down to either, and is a grouping element of its own — a section, an article, a division —, they go among
+/// its kids, and so on down, so that their content is read where their pages lie; the element they go under is written
+/// again under its number, as the root is. A paragraph, a list or a table that runs on past them stays whole, and they go
+/// after it. The identifier tree is read and written again only where the pages' elements hold identifiers. A document with no structure gets one for the pages' alone, its own content
 /// outside it, reported as an untagged part's.
 /// </para>
 /// </remarks>
@@ -70,7 +71,10 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
     private static readonly PdfName K = PdfName.Get("K");
     private static readonly PdfName Marked = PdfName.Get("Marked");
     private static readonly PdfName Namespaces = PdfName.Get("Namespaces");
+    private static readonly PdfName MarkedContentReference = PdfName.Get("MCR");
+    private static readonly PdfName ObjectReference = PdfName.Get("OBJR");
     private static readonly PdfName P = PdfName.Get("P");
+    private static readonly PdfName Pg = PdfName.Get("Pg");
     private static readonly PdfName ParentTree = PdfName.Get("ParentTree");
     private static readonly PdfName ParentTreeNextKey = PdfName.Get("ParentTreeNextKey");
     private static readonly PdfName PronunciationLexicon = PdfName.Get("PronunciationLexicon");
@@ -366,7 +370,8 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
 
         if (!tagged)
         {
-            if (_anyTagged && policy != PdfStructurePolicy.Drop)
+            // In place, a tagged document keeps its structure whatever the policy, the part's content outside it.
+            if (_anyTagged && (policy != PdfStructurePolicy.Drop || _inPlace))
             {
                 output.Report(
                     PdfOperationCode.UntaggedPart,
@@ -726,12 +731,13 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
         type is "Document" or "DocumentFragment" or "Part" or "Art" or "Sect" or "Div" or "NonStruct";
 
     /// <summary>
-    /// Finds where the pages' elements go: among the kids of <see cref="_container"/>, right after the one that leads to the
-    /// content read last of the last page before them that holds any; first where none does, last where they go after the
-    /// document's <paramref name="count"/> pages. Where that kid also leads to the content read first of the first page after
-    /// them that holds any, is a grouping element of its own, not one of <paramref name="excluded"/>, which it joins, and
-    /// lists the next element down to the content before them, they go among its kids instead, and so on down: a section,
-    /// an article that runs on past them takes them, a paragraph or a table does not.
+    /// Finds where the pages' elements go: among the kids of <see cref="_container"/>, between the one that leads to the
+    /// content read last of the last page before them that holds any and the one that leads to the content read first of
+    /// the first page after them that holds any; first where no page before them holds any, last where they go after the
+    /// document's <paramref name="count"/> pages, right after the first where no page after them holds any. Where both are
+    /// one, which leads further down to either, and a grouping element of its own, not one of <paramref name="excluded"/>,
+    /// which it joins, they go among its kids instead, and so on down: a section, an article that runs on past them takes
+    /// them, a paragraph or a table does not, and they go after it.
     /// </summary>
     private void Place(PdfDocument document, IOutputPages pages, int count, HashSet<PdfObjectId> excluded)
     {
@@ -767,7 +773,10 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
             return;
         }
 
-        for (var depth = 0; depth + 1 < before.Count && depth < after.Count && before[depth].Id == after[depth].Id; depth++)
+        var depth = 0;
+
+        while (depth < before.Count && depth < after.Count && before[depth].Id == after[depth].Id &&
+            (depth + 1 < before.Count || depth + 1 < after.Count))
         {
             var id = before[depth].Id;
 
@@ -778,9 +787,58 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
 
             _document = id;
             _container = element;
-            _kids = Items(element.GetRaw(K));
-            _insertAt = before[depth + 1].Place + 1;
+            depth++;
         }
+
+        if (depth > 0)
+        {
+            _kids = Items(_container.GetRaw(K));
+        }
+
+        // Right after the kid that leads to the content before them, and past what follows it that holds content of the pages
+        // before them, up to the kid that leads to the content after them where it follows.
+        var lead = depth < after.Count ? after[depth].Place : -1;
+        var behind = depth < before.Count ? before[depth].Place : -1;
+        var limit = lead > behind ? lead : _kids.Count;
+        _insertAt = behind + 1;
+
+        if (_insertAt < limit)
+        {
+            var earlier = new HashSet<PdfObjectId>();
+
+            for (var page = 0; page < at; page++)
+            {
+                if (pages.Page(page) is { Number: > 0 } id)
+                {
+                    _ = earlier.Add(id);
+                }
+            }
+
+            var parent = _container.GetRaw(Pg);
+
+            while (_insertAt < limit && Earlier(document, _kids[_insertAt], parent, earlier))
+            {
+                _insertAt++;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Determines whether <paramref name="kid"/>, a kid of the element the pages' elements go under, holds content of one of
+    /// the pages <paramref name="earlier"/> holds: the page its <c>/Pg</c> names, or <paramref name="parent"/>, its parent's,
+    /// for a marked-content identifier and a marked-content or object reference that names none.
+    /// </summary>
+    private static bool Earlier(PdfDocument document, PdfObject kid, PdfObject? parent, HashSet<PdfObjectId> earlier)
+    {
+        document.Reader.Monitor.Check();
+        var page = kid.Resolve() switch
+        {
+            PdfInteger => parent,
+            PdfDictionary item => item.GetRaw(Pg) ?? (item.GetRaw(PdfName.Type) is PdfName type && (type == MarkedContentReference || type == ObjectReference) ? parent : null),
+            _ => null,
+        };
+
+        return page is PdfReference reference && earlier.Contains(reference.Target());
     }
 
     /// <summary>
@@ -877,10 +935,17 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
             return null;
         }
 
-        // Each level a kid of the one above, as the climbs found it: each step goes down the tree they built, which ends.
+        // Each level a kid of the one above, as the climbs found it: each step goes down the tree they built, which ends. A
+        // kids array an element above lists already, which no valid file shares, ends it too, so that each is read once.
         var path = new List<(PdfObjectId Id, int Place)>();
         var container = _document;
         var kids = _kids;
+        var arrays = new HashSet<PdfObjectId>();
+
+        if (_container!.GetRaw(K) is PdfReference listed)
+        {
+            _ = arrays.Add(listed.Target());
+        }
 
         while (true)
         {
@@ -909,7 +974,14 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
 
             path.Add((next, place));
             container = next;
-            kids = Items(document.GetObject(next).AsDictionary()?.GetRaw(K));
+            var raw = document.GetObject(next).AsDictionary()?.GetRaw(K);
+
+            if (raw is PdfReference array && !arrays.Add(array.Target()))
+            {
+                return path;
+            }
+
+            kids = Items(raw);
         }
     }
 

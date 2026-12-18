@@ -12,6 +12,8 @@ namespace AdCodicem.Pdf.Tests;
 /// </summary>
 public class PageInsertStructureTests
 {
+    private const string Kraxi = "vendor/pdf-association/pdflib-pps-kraxi-pdfa2a-pdfua1-invoice.pdf";
+
     private static readonly PdfName K = PdfName.Get("K");
     private static readonly PdfName P = PdfName.Get("P");
     private static readonly PdfName Pg = PdfName.Get("Pg");
@@ -86,16 +88,17 @@ public class PageInsertStructureTests
     }
 
     [Fact]
-    public void A_page_before_them_with_no_content_leads_to_the_element_of_an_earlier_page()
+    public void A_page_before_them_with_no_entry_leads_to_an_earlier_page_and_its_element_stays_before_them()
     {
+        // Paragraph 15 is page 1's, which no entry of the parent tree names: its /Pg keeps it before them.
         using var document = Tagged(["A", "B", "C"], page: index => index == 1 ? string.Empty : $"/StructParents {index}");
         using var source = Tagged(["x"]);
 
         document.Pages.Insert((PdfPageIndex)2, source);
 
         var kids = Kids(Resolve(Root(document).GetRaw(K)!));
-        kids.Select(kid => Type(kid)).Should().Equal("P", "Part", "P", "P");
-        Number(kids[0]).Should().Be(12);
+        kids.Select(kid => Type(kid)).Should().Equal("P", "P", "Part", "P");
+        kids.Take(2).Select(Number).Should().Equal(12, 15);
     }
 
     [Fact]
@@ -125,6 +128,38 @@ public class PageInsertStructureTests
         Number(kids[0]).Should().Be(12);
         Number(kids[3]).Should().Be(15);
         Number(Resolve(kids[1]).GetRaw(P)!).Should().Be(5);
+    }
+
+    [Theory]
+    [InlineData(PdfStructurePolicy.Nest, false)]
+    [InlineData(PdfStructurePolicy.Drop, true)]
+    public void Under_drop_the_pages_untagged_take_the_documents_accessibility_claims_away(PdfStructurePolicy policy, bool removed)
+    {
+        using var document = new PdfReader().Open(Corpus.Read(Kraxi), cancellationToken: TestContext.Current.CancellationToken);
+        using var source = new PdfReader().Open(Corpus.Read(Kraxi), cancellationToken: TestContext.Current.CancellationToken);
+
+        document.Pages.Insert((PdfPageIndex)1, source, options: new PdfPageInsertOptions { Structure = policy });
+
+        var result = document.Save(new MemoryStream(), cancellationToken: TestContext.Current.CancellationToken);
+        var claims = result.Report.Entries.Where(entry => entry.Code == PdfOperationCode.ConformanceClaimRemoved).ToList();
+        claims.Select(entry => entry.Message).Should().Equal(
+            removed
+                ? ["The PDF/A-2a claim was removed: the logical structure of part 1 is left out.", "The PDF/UA-1 claim was removed: the logical structure of part 1 is left out."]
+                : []);
+        claims.Should().OnlyContain(entry => entry.Part == 1);
+    }
+
+    [Fact]
+    public void Under_drop_an_untagged_part_is_reported_outside_the_documents_structure()
+    {
+        using var document = Tagged(["A"]);
+        using var source = Open("<< /Type /Catalog /Pages 2 0 R /MarkInfo << /Marked false >> >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>", "<< /Type /Page /Parent 2 0 R >>");
+
+        document.Pages.Insert((PdfPageIndex)1, source, options: new PdfPageInsertOptions { Structure = PdfStructurePolicy.Drop });
+
+        var result = document.Save(new MemoryStream(), cancellationToken: TestContext.Current.CancellationToken);
+        result.Report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.UntaggedPart).Which.Part.Should().Be(1);
+        result.Report.Entries.Should().NotContain(entry => entry.Code == PdfOperationCode.CatalogEntryDropped);
     }
 
     [Fact]
@@ -475,28 +510,48 @@ public class PageInsertStructureTests
         Kids(Resolve(Kids(Resolve(Kids(Root(document))[0]))[0])).Select(kid => Type(kid)).Should().Equal("Div", "Part", "P", "P");
     }
 
-    [Theory]
-    [InlineData("<< /Nums [0 [12 0 R] 1 [31 0 R] 2 [18 0 R]] >>", "[31 0 R 18 0 R]")]
-    [InlineData("<< /Nums [0 [12 0 R] 1 [15 0 R] 2 [18 0 R]] >>", "[15 0 R 18 0 R]")]
-    public void An_element_that_is_no_grouping_one_or_does_not_list_the_element_below_it_is_not_entered(string tree, string kids)
+    [Fact]
+    public void A_table_that_runs_on_past_them_is_not_entered_and_they_go_after_it()
     {
-        // A table whose rows run on past them, or a section whose kids do not list the paragraph that names it as parent.
+        // Table 31 holds paragraph 12 of page 0 and content of page 1 of its own.
         using var document = Section(
             "Sect",
             string.Empty,
-            kids: kids,
-            parent: i => i == 0 && kids.StartsWith("[31", StringComparison.Ordinal) ? 31 : 30,
-            tree: tree,
+            kids: "[31 0 R 18 0 R]",
+            parent: i => i == 0 ? 31 : 30,
+            tree: "<< /Nums [0 [12 0 R] 1 [31 0 R] 2 [18 0 R]] >>",
             more: [(31, "<< /Type /StructElem /S /Table /P 30 0 R /K [12 0 R] >>")]);
         using var source = Tagged(["x"]);
 
         document.Pages.Insert((PdfPageIndex)1, source);
 
-        var outer = Kids(Resolve(Kids(Root(document))[0]));
-        var section = Resolve(outer[0]);
-        var entered = Kids(section).Any(kid => Type(kid) == "Part");
-        entered.Should().Be(kids.StartsWith("[31", StringComparison.Ordinal), "a table's section is entered, a section that does not list the paragraph is not");
-        outer.Select(kid => Type(kid)).Should().Equal(entered ? ["Sect"] : ["Sect", "Part"]);
+        Kids(Resolve(Kids(Resolve(Kids(Root(document))[0]))[0])).Select(kid => Type(kid)).Should().Equal("Table", "Part", "P");
+    }
+
+    [Theory]
+    [InlineData(null, "[12 0 R << /Type /MCR /Pg 10 0 R /MCID 1 >> 15 0 R 18 0 R]", "", 2)]
+    [InlineData(null, "[12 0 R << /Type /MCR /MCID 1 >> 15 0 R 18 0 R]", "/Pg 10 0 R", 2)]
+    [InlineData(null, "[12 0 R << /Type /OBJR /Obj 6 0 R >> 15 0 R 18 0 R]", "/Pg 10 0 R", 2)]
+    [InlineData(null, "[12 0 R 1 15 0 R 18 0 R]", "/Pg 10 0 R", 2)]
+    [InlineData(null, "[12 0 R << /S /Span /Pg 10 0 R >> 15 0 R 18 0 R]", "", 2)]
+    [InlineData(null, "[12 0 R << /Type /MCR /MCID 1 >> 15 0 R 18 0 R]", "", 1)]
+    [InlineData(null, "[12 0 R << /Type /MCR /Pg 13 0 R /MCID 1 >> 15 0 R 18 0 R]", "", 1)]
+    [InlineData(null, "[12 0 R << /S /Span >> 15 0 R 18 0 R]", "/Pg 10 0 R", 1)]
+    [InlineData(null, "[12 0 R /Span 15 0 R 18 0 R]", "/Pg 10 0 R", 1)]
+    [InlineData("<< /Nums [0 [30 0 R] 1 [15 0 R] 2 [18 0 R]] >>", "[<< /Type /MCR /Pg 10 0 R /MCID 0 >> 15 0 R 18 0 R]", "", 1)]
+    [InlineData("<< /Nums [0 [12 0 R] 1 [15 0 R] 2 [18 0 R]] >>", "[15 0 R 18 0 R]", "", 0)]
+    public void What_follows_the_content_before_them_and_holds_content_of_a_page_before_them_stays_before_them(string? tree, string kids, string page, int place)
+    {
+        // The section's kids: marked content of page 0, object 10, or of page 1, object 13, named by its /Pg or the section's,
+        // or none; an element whose /Pg names page 0, or no page; a name; the paragraph of page 0, object 12, listed or not.
+        using var document = Section($"Sect {page}", string.Empty, kids: kids, tree: tree);
+        using var source = Tagged(["x"]);
+
+        document.Pages.Insert((PdfPageIndex)1, source);
+
+        var section = Kids(Resolve(Kids(Resolve(Kids(Root(document))[0]))[0]));
+        section.FindIndex(kid => kid is PdfReference && Resolve(kid).GetRaw(S)?.AsName()?.Value == "Part").Should().Be(place);
+        section.Should().HaveCount(Items(kids) + 1);
     }
 
     [Fact]
@@ -604,7 +659,7 @@ public class PageInsertStructureTests
 
     [Theory]
     [InlineData("[5 0 R]", "/RoleMap << /Doc /Document >>", "Doc", true)]
-    [InlineData("5 0 R", "/RoleMap << /Doc /Sect /Sect /Doc >>", "Doc", false)]
+    [InlineData("5 0 R", "/RoleMap << /Doc /Chapter /Chapter /Doc >>", "Doc", false)]
     [InlineData("<< /Type /StructElem /S /Document /K [12 0 R] >>", "", "Document", false)]
     [InlineData("5 0 R", "", "Document /S 5", false)]
     public void Only_one_document_element_of_its_own_takes_the_pages_elements(string kids, string roles, string type, bool taken)
@@ -647,8 +702,18 @@ public class PageInsertStructureTests
         Kids(Root(document)).Select(kid => Type(kid)).Should().Equal("P", "Part", "Span", "P");
     }
 
+    [Fact]
+    public void An_entry_item_that_names_no_element_is_passed_over()
+    {
+        using var document = Tagged(["A", "B"], wrapped: false, tree: "<< /Nums [0 [12 0 R null] 1 [15 0 R]] >>");
+        using var source = Tagged(["x"]);
+
+        document.Pages.Insert((PdfPageIndex)1, source);
+
+        Kids(Root(document)).Select(kid => Type(kid)).Should().Equal("P", "Part", "P");
+    }
+
     [Theory]
-    [InlineData("<< /Nums [0 [12 0 R null] 1 [15 0 R]] >>", "P", "Part", "P")]
     [InlineData("<< /Nums [0 12 0 R 1 [15 0 R]] >>", "Part", "P", "P")]
     [InlineData("<< /Nums [1 [15 0 R]] >>", "Part", "P", "P")]
     [InlineData("<< /Nums [0 [30 0 R] 1 [15 0 R]] >>", "Part", "P", "P")]
@@ -668,6 +733,33 @@ public class PageInsertStructureTests
         document.Pages.Insert((PdfPageIndex)1, source);
 
         Kids(Root(document)).Select(kid => Type(kid)).Should().Equal(first, second, third);
+    }
+
+    [Fact]
+    public void A_kid_that_lists_its_parent_back_is_not_climbed_down_into()
+    {
+        // Section 31, under section 30, lists 30 back before the paragraphs of pages 0 and 1.
+        using var document = Tagged(
+            ["A", "B", "C"],
+            parent: i => i < 2 ? 31 : 5,
+            wrapper: "<< /Type /StructElem /S /Document /P 3 0 R /K [30 0 R 18 0 R] >>",
+            extra: [(30, "<< /Type /StructElem /S /Sect /P 5 0 R /K [31 0 R] >>"), (31, "<< /Type /StructElem /S /Sect /P 30 0 R /K [30 0 R 12 0 R 15 0 R] >>")]);
+        using var source = Tagged(["x"]);
+
+        document.Pages.Insert((PdfPageIndex)1, source);
+
+        var section = Kids(Resolve(Kids(Resolve(Kids(Resolve(Kids(Root(document))[0]))[0]))[0]));
+        section.Select(Number).Should().Equal(30, 12, section[2] is PdfReference part ? part.Id.Number : 0, 15);
+        Type(section[2]).Should().Be("Part");
+    }
+
+    [Fact]
+    public void A_kids_array_shared_down_a_chain_of_sections_is_read_once()
+    {
+        // Each level of the chain read is one check, besides the climb's: the array the sections share ends the descent.
+        var levels = ChecksOfSharing(depth: 200) - ChecksOfSharing(depth: 100);
+
+        levels.Should().BeInRange(100, 199);
     }
 
     [Fact]
@@ -786,6 +878,13 @@ public class PageInsertStructureTests
 
     private static PdfDictionary Root(PdfDocument document) => document.Catalog!.GetDictionary(PdfName.StructTreeRoot)!;
 
+    /// <summary>Gives how many items <paramref name="array"/>, an array written as the file writes it, lists.</summary>
+    private static int Items(string array)
+    {
+        using var document = new PdfReader().Open(new TestPdfBuilder().WithObject(1, $"<< /Type /Catalog /A {array} >>").BuildClassic(rootNumber: 1), cancellationToken: TestContext.Current.CancellationToken);
+        return ((PdfArray)document.Catalog!.GetRaw(PdfName.Get("A"))!).Count;
+    }
+
     private static PdfDictionary Resolve(PdfObject value) => value.AsDictionary()!;
 
     private static int Number(PdfObject value) => ((PdfReference)value).Id.Number;
@@ -876,6 +975,29 @@ public class PageInsertStructureTests
         using var source = Tagged(["x"]);
 
         document.Pages.Insert((PdfPageIndex)(Pages - 1), source);
+
+        return document.Reader.LastOperationChecks;
+    }
+
+    /// <summary>
+    /// Gives the checks of the reader's monitor that inserting before page 1 of 3 makes, the Document element listing the
+    /// first of <paramref name="depth"/> sections, objects 1000 on, each the parent of the next, which all list one array,
+    /// object 99: every section but the first, then the three paragraphs, whose parent is the last. The Document element's
+    /// kids are an array of their own, object 98.
+    /// </summary>
+    private static long ChecksOfSharing(int depth)
+    {
+        var shared = string.Join(' ', Enumerable.Range(1001, depth - 1).Select(number => $"{number} 0 R"));
+        (int Number, string Body)[] chain =
+        [
+            (98, "[1000 0 R]"),
+            (99, $"[{shared} 12 0 R 15 0 R 18 0 R]"),
+            .. Enumerable.Range(0, depth).Select(i => (1000 + i, $"<< /Type /StructElem /S /Sect /P {(i == 0 ? 5 : 999 + i)} 0 R /K 99 0 R >>")),
+        ];
+        using var document = Tagged(["A", "B", "C"], parent: _ => 999 + depth, wrapper: "<< /Type /StructElem /S /Document /P 3 0 R /K 98 0 R >>", extra: chain);
+        using var source = Tagged(["x"]);
+
+        document.Pages.Insert((PdfPageIndex)1, source);
 
         return document.Reader.LastOperationChecks;
     }
