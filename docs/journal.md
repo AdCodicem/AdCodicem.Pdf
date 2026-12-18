@@ -7,6 +7,29 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-18 — Pages of another document inserted in place: the tool, the corpus and the documentation ([#1038], [#1060])
+
+- **The last of four pull requests** of [#1038], after the core ([#1041]), the forms ([#1047]) and the structure ([#1049]).
+- **The tool.** `adpdf pages IN -o OUT insert PAGES --from FILE --to N` inserts the pages of `FILE` named, in the order
+  named, before page N, through `PdfPageCollection.Insert` under its default policies. `--allow-invalidating-signatures`,
+  which already let a full rewrite void a signature, also lets a certified file's pages in (`Insist`); without it they
+  are refused with exit code 4. The ranges are resolved against `FILE`'s count and their errors name it; a `FILE` with no
+  page ends with code 3, as in `merge`; a tree the insertion cannot change ends with code 3 naming the repair, as the
+  other edits; an output that is `FILE` is written beside it, `FILE` being read until the save. The schema gains the
+  action within version 1.
+- **The corpus case.** The German PDF/UA-1 chapter edited in place — Kraxi's invoice before its eleventh page, the
+  InDesign form after its last —, in either save mode: every marked-content identifier the three trees reach reached
+  once from the element the parent tree names, each document under a `Part` naming its language between the content of
+  the pages around it, nothing pruned, the claim kept. veraPDF's PDF/UA-1 profile finds nothing no input failed (run
+  locally, both modes); pikepdf's walk is new to CI, its container not starting in this sandbox.
+- **Through the tool**, Word's tagged invoice goes after the first page of each of the 180 committed documents the reader
+  opens; only the three damaged files with no page tree end with code 3. The remote documents are left out: their
+  structure and form reads would weigh on the nightly job's bound. The chapter's insertion writes the API's bytes.
+- **Documentation**: an edit-pages section, the pages and merge-fidelity concepts, the tool's reference and guide, the
+  threat model's command-line rows, M06's acceptance rows and its first exit criterion ticked again.
+- **Review** (ADR 54) and **mutation** (ADR 53): in the pull request's body.
+- **Left**: the second pull request of [#1037], then a green `Remote corpus` run, before M06 closes.
+
 ## 2026-12-18 — The structure of the pages inserted in place, the third of four pull requests ([#1038], [#1049])
 
 - **The plan grew by one.** ADR 54's size split the structure from the acceptance: this pull request carries the pages'
@@ -6285,3 +6308,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1051]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1051
 [#1052]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1052
 [#1057]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1057
+[#1060]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1060
