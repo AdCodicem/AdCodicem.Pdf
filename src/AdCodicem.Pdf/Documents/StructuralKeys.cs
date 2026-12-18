@@ -31,6 +31,10 @@ namespace AdCodicem.Pdf.Documents;
 /// digest of its bytes is kept. Keys are worked out with an explicit stack, never recursion, each object once:
 /// what is kept is a key, or its absence, per object met.
 /// </para>
+/// <para>
+/// The canonical form reaches the hash through a buffer: a tag, a word or a name's character is one call into the platform's
+/// cryptography when given alone, which cost a fifth of a merge (#1067). The bytes hashed, and so the keys, are the same.
+/// </para>
 /// </remarks>
 internal sealed class StructuralKeys(PdfObjectCopier copier) : IDisposable
 {
@@ -47,6 +51,22 @@ internal sealed class StructuralKeys(PdfObjectCopier copier) : IDisposable
     private readonly Stack<PdfObject> _walk = new();
     private readonly List<PdfObjectId> _references = [];
     private readonly IncrementalHash _hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+
+    /// <summary>
+    /// The canonical form appended and not yet hashed: the first <see cref="_pendingCount"/> bytes. Rented, and given back when
+    /// the keys are disposed, as a merge builds a copier, and so these keys, for each part.
+    /// </summary>
+    private readonly byte[] _pending = ArrayPool<byte>.Shared.Rent(PendingLength);
+
+    private int _pendingCount;
+
+    private bool _disposed;
+
+    /// <summary>
+    /// The bytes gathered before they are hashed: past a few dictionaries' worth, a larger buffer saves no call that counts, and
+    /// a stream's data, read in pieces of <see cref="DocumentRewriter.CopyBufferLength"/>, goes to the hash as it comes.
+    /// </summary>
+    private const int PendingLength = 4096;
 
     /// <summary>The objects keyed, for the tests.</summary>
     internal int Count => _keys.Count;
@@ -311,7 +331,7 @@ internal sealed class StructuralKeys(PdfObjectCopier copier) : IDisposable
                     break;
                 }
 
-                _hash.AppendData(piece.Span);
+                AppendBytes(piece.Span);
                 read += piece.Length;
             }
         }
@@ -339,7 +359,6 @@ internal sealed class StructuralKeys(PdfObjectCopier copier) : IDisposable
         _walk.Clear();
         _walk.Push(value);
         var top = value;
-        Span<byte> key = stackalloc byte[ObjectKey.Length];
 
         while (_walk.Count > 0)
         {
@@ -364,7 +383,7 @@ internal sealed class StructuralKeys(PdfObjectCopier copier) : IDisposable
                 case PdfString text:
                     Tag((byte)'s');
                     Length(text.Bytes.Length);
-                    _hash.AppendData(text.Bytes.Span);
+                    AppendBytes(text.Bytes.Span);
                     break;
                 case PdfName name:
                     Name(name);
@@ -376,8 +395,7 @@ internal sealed class StructuralKeys(PdfObjectCopier copier) : IDisposable
                     }
 
                     Tag((byte)'R');
-                    found.CopyTo(key);
-                    _hash.AppendData(key);
+                    Digest(found);
                     break;
                 case PdfArray array:
                     Tag((byte)'a');
@@ -443,40 +461,66 @@ internal sealed class StructuralKeys(PdfObjectCopier copier) : IDisposable
         Tag((byte)'N');
         var value = name.Value;
         Length(value.Length);
-        Span<byte> units = stackalloc byte[2];
 
         foreach (var unit in value)
         {
-            BinaryPrimitives.WriteUInt16BigEndian(units, unit);
-            _hash.AppendData(units);
+            BinaryPrimitives.WriteUInt16BigEndian(Take(sizeof(char)), unit);
         }
     }
 
-    private void Tag(byte tag)
-    {
-        Span<byte> one = stackalloc byte[1];
-        one[0] = tag;
-        _hash.AppendData(one);
-    }
+    private void Tag(byte tag) => Take(1)[0] = tag;
 
     private void Length(long length) => Word(length);
 
-    private void Digest(ObjectKey digest)
+    private void Digest(ObjectKey digest) => digest.CopyTo(Take(ObjectKey.Length));
+
+    private void Word(long word) => BinaryPrimitives.WriteInt64BigEndian(Take(sizeof(long)), word);
+
+    /// <summary>Gives the next <paramref name="length"/> bytes of the buffer to write, the buffer hashed first if they do not fit.</summary>
+    /// <remarks><paramref name="length"/> is at most <see cref="ObjectKey.Length"/>, far below <see cref="PendingLength"/>.</remarks>
+    private Span<byte> Take(int length)
     {
-        Span<byte> bytes = stackalloc byte[ObjectKey.Length];
-        digest.CopyTo(bytes);
-        _hash.AppendData(bytes);
+        if (length > PendingLength - _pendingCount)
+        {
+            Flush();
+        }
+
+        var taken = _pending.AsSpan(_pendingCount, length);
+        _pendingCount += length;
+        return taken;
     }
 
-    private void Word(long word)
+    /// <summary>Appends <paramref name="bytes"/>: to the buffer when they fit, to the hash directly when they would fill it.</summary>
+    private void AppendBytes(ReadOnlySpan<byte> bytes)
     {
-        Span<byte> bytes = stackalloc byte[8];
-        BinaryPrimitives.WriteInt64BigEndian(bytes, word);
-        _hash.AppendData(bytes);
+        if (bytes.Length > PendingLength - _pendingCount)
+        {
+            Flush();
+
+            if (bytes.Length >= PendingLength)
+            {
+                _hash.AppendData(bytes);
+                return;
+            }
+        }
+
+        bytes.CopyTo(_pending.AsSpan(_pendingCount));
+        _pendingCount += bytes.Length;
+    }
+
+    /// <summary>Hashes what the buffer holds, and empties it.</summary>
+    private void Flush()
+    {
+        if (_pendingCount > 0)
+        {
+            _hash.AppendData(_pending.AsSpan(0, _pendingCount));
+            _pendingCount = 0;
+        }
     }
 
     private ObjectKey Finish()
     {
+        Flush();
         Span<byte> hash = stackalloc byte[ObjectKey.Length];
         _ = _hash.GetHashAndReset(hash);
         return ObjectKey.From(hash);
@@ -484,12 +528,24 @@ internal sealed class StructuralKeys(PdfObjectCopier copier) : IDisposable
 
     private void Reset()
     {
+        _pendingCount = 0;
         Span<byte> discarded = stackalloc byte[ObjectKey.Length];
         _ = _hash.GetHashAndReset(discarded);
     }
 
     /// <inheritdoc/>
-    public void Dispose() => _hash.Dispose();
+    public void Dispose()
+    {
+        // Given back once: a buffer returned twice would be rented to two users at once.
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _hash.Dispose();
+        ArrayPool<byte>.Shared.Return(_pending);
+    }
 
     /// <summary>An object whose key is worked out: its value once read, its references pushed above it.</summary>
     private readonly record struct Frame(PdfObjectId Id, PdfObject? Value);
