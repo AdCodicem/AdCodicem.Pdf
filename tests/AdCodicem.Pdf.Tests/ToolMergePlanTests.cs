@@ -286,11 +286,13 @@ public class ToolMergePlanTests
     [InlineData("""{ "information": { "creationDate": 20261218 } }""", "information.creationDate is not a string.")]
     [InlineData("""{ "information": { "creationDate": "2026-12-18T10:30:00" } }""", "information.creationDate is '2026-12-18T10:30:00', which is no date and time with its offset as RFC 3339 writes one")]
     [InlineData("""{ "information": { "modificationDate": "2026-12-18" } }""", "information.modificationDate is '2026-12-18', which is no date and time")]
-    [InlineData("""{ "information": { "modificationDate": "2026-02-30T10:30:00Z" } }""", "information.modificationDate is '2026-02-30T10:30:00Z', which names no moment a date can hold: a day its month has")]
+    [InlineData("""{ "information": { "modificationDate": "2026-02-30T10:30:00Z" } }""", "information.modificationDate is '2026-02-30T10:30:00Z', which names no moment a date can hold: a month, day, hour, minute or second past its range")]
     [InlineData("""{ "information": { "creationDate": "2026-12-18T10:30:00+0100" } }""", "information.creationDate is '2026-12-18T10:30:00+0100', which is no date and time")]
     [InlineData("""{ "information": { "creationDate": "2026-12-18T10:30:00.+01:00" } }""", "information.creationDate is '2026-12-18T10:30:00.+01:00', which is no date and time")]
     [InlineData("""{ "information": { "creationDate": "2026-12-18T10:30:00+15:00" } }""", "information.creationDate is '2026-12-18T10:30:00+15:00', which names no moment a date can hold")]
     [InlineData("""{ "information": { "creationDate": "2026-12-18T10:30:60Z" } }""", "information.creationDate is '2026-12-18T10:30:60Z', which names no moment a date can hold")]
+    [InlineData("""{ "information": { "creationDate": "2026-12-18T25:00:00Z" } }""", "information.creationDate is '2026-12-18T25:00:00Z', which names no moment a date can hold")]
+    [InlineData("""{ "information": { "creationDate": "0001-01-01T00:00:00+01:00" } }""", "information.creationDate is '0001-01-01T00:00:00+01:00', which names no moment a date can hold")]
     [InlineData("""{ "information": { "title": "Dossier\u000bde plaidoirie" } }""", "information.title: The text holds U+000B at character 7, which XML cannot hold: the document's metadata could not take it.")]
     [InlineData("""{ "metadata": "" }""", "metadata names no file")]
     [InlineData("""{ "metadata": 1 }""", "metadata is not a string.")]
@@ -719,6 +721,8 @@ public class ToolMergePlanTests
         """{ "information": { "creationDate": "2026-12-18T10:30:00+15:00" } }""",
         """{ "information": { "creationDate": "2026-12-18T10:30:60Z" } }""",
         """{ "information": { "title": "Dossier\u000bde plaidoirie" } }""",
+        """{ "information": { "creationDate": "2026-12-18T25:00:00Z" } }""",
+        """{ "information": { "creationDate": "0001-01-01T00:00:00+01:00" } }""",
     ];
 
     private static MergePlan Read(TempDirectory directory, string text) => MergePlan.Read(WritePlan(directory, text));

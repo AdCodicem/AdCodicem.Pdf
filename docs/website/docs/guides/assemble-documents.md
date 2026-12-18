@@ -111,7 +111,8 @@ written.
 ## Give the document its metadata
 
 A case file describes itself, not the contract it opens with: give its document information, which replaces the base
-part's whole — an entry left null is not written, in either form, what the base part's packet held included —, and the
+part's whole — an entry left null is not written, in either form and in any language, what the base part's packet held
+included, unless the packet you give changes it —, and the
 XMP metadata is brought in step with it, as a save brings the two forms in step. No date is the clock's: give the dates
 the document is to carry. A text XML cannot hold, such as a control character, is refused as it is set
 ([`PdfDocumentInformation`](../reference/api/AdCodicem.Pdf.Documents.PdfDocumentInformation.md)). A PDF/UA claim falls

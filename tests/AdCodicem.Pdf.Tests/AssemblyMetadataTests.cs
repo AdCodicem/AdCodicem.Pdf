@@ -456,20 +456,25 @@ public class AssemblyMetadataTests
     }
 
     [Theory]
-    [InlineData("<dc:title xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><rdf:Alt><rdf:li xml:lang=\"x-default\">Rapport</rdf:li></rdf:Alt></dc:title>", "The PDF/UA-1 claim was removed: the document information given takes out the title (dc:title), which PDF/UA asks for.")]
-    [InlineData("<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\"></rdf:li></rdf:Alt></dc:title>", null)]
-    public void A_PDF_UA_claim_falls_with_a_title_the_information_takes_out_in_whatever_form_the_packet_held_it(string title, string? removal)
+    [InlineData("<dc:title xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><rdf:Alt><rdf:li xml:lang=\"x-default\">Rapport</rdf:li></rdf:Alt></dc:title>", null, true)]
+    [InlineData("<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\"></rdf:li><rdf:li xml:lang=\"fr\">Rapport</rdf:li></rdf:Alt></dc:title>", null, true)]
+    [InlineData("<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\"></rdf:li></rdf:Alt></dc:title><dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">Rapport</rdf:li></rdf:Alt></dc:title>", null, true)]
+    [InlineData("<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\"></rdf:li></rdf:Alt></dc:title>", "<< /Title (Rapport) >>", true)]
+    [InlineData("<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\"></rdf:li></rdf:Alt></dc:title>", null, false)]
+    [InlineData("<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\"></rdf:li><rdf:li xml:lang=\"fr\"></rdf:li></rdf:Alt></dc:title>", null, false)]
+    public void A_PDF_UA_claim_falls_with_a_title_the_information_takes_out_in_whatever_form_the_packet_held_it(string title, string? info, bool removed)
     {
         var claiming = Packet(title, "xmlns:pdfuaid=\"http://www.aiim.org/pdfua/ns/id/\" pdfuaid:part=\"1\"");
         const string Tagged = "/StructTreeRoot << /Type /StructTreeRoot >> /MarkInfo << /Marked true >>";
         var options = Kept with { Information = new PdfDocumentInformation { Author = "Cabinet" } };
+        var removal = removed ? "The PDF/UA-1 claim was removed: the document information given takes out the title (dc:title), which PDF/UA asks for." : null;
 
-        var (report, merged) = Assemble(options, Document(null, claiming, catalog: Tagged), Document(null, claiming, catalog: Tagged));
+        var (report, merged) = Assemble(options, Document(info, claiming, catalog: Tagged), Document(null, claiming, catalog: Tagged));
 
         using (merged)
         {
             var packet = PacketOf(merged)!;
-            packet.Has(XmpProperty.Title).Should().Be(removal is null, "a title held in either form is taken out, an empty one carrying none");
+            packet.Has(XmpProperty.Title).Should().Be(!removed, "a title held in any form or language is taken out, an empty one alone carrying none");
             ConformanceClaims.Of(packet).PdfUA.Should().Be(removal is null ? "PDF/UA-1" : null);
             report.Entries.Where(entry => entry.Code == PdfOperationCode.ConformanceClaimRemoved).Select(entry => entry.Message)
                 .Should().Equal(removal is null ? [] : [removal]);
@@ -489,6 +494,113 @@ public class AssemblyMetadataTests
             packet.Has(XmpProperty.Author).Should().BeFalse("the dictionary given replaces the base's whole, the author left out");
             packet.ValueOf(XmpProperty.Title).Should().Be("Dossier");
             merged.Info!.ContainsKey(Author).Should().BeFalse();
+        }
+    }
+
+    [Theory]
+    [InlineData(null, "Bob", "Alice", "/Author removed, dc:creator changed")]
+    [InlineData(null, "Bob", "Bob", null)]
+    [InlineData("<< /Author (Bob) >>", null, "Alice", "/Author removed, dc:creator changed")]
+    [InlineData("<< /Author (Bob) >>", "", "Alice", "/Author removed, dc:creator changed")]
+    public void A_property_of_the_packet_given_in_a_form_the_library_does_not_read_is_a_change_unless_written_as_the_base_s(string? info, string? basePacket, string author, string? conflict)
+    {
+        static string Creator(string name) => Packet($"<dc:creator xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><rdf:Seq><rdf:li>{name}</rdf:li></rdf:Seq></dc:creator>");
+        var options = Kept with { Information = new PdfDocumentInformation { Title = "Dossier" }, Metadata = Encoding.UTF8.GetBytes(Creator(author)) };
+        var held = basePacket switch
+        {
+            null => null,
+            "" => Packet(TitleOf("Contrat")),
+            _ => Creator(basePacket),
+        };
+
+        var (report, merged) = Assemble(options, Document(info, held), Document(null, null));
+
+        using (merged)
+        {
+            var packet = PacketOf(merged)!;
+            packet.Has(XmpProperty.Author).Should().Be(conflict is not null, "the packet's own change is kept, the base's author left out of the information taken out");
+            packet.Text.Contains(author, StringComparison.Ordinal).Should().Be(conflict is not null);
+            report.Diagnostics.Where(diagnostic => diagnostic.Diagnostic.Code == PdfDiagnosticCode.WriteMetadataConflict).Select(diagnostic => diagnostic.Diagnostic.Message)
+                .Should().Equal(conflict is null ? [] : [$"{conflict}: the XMP metadata, which is authoritative, was kept, and /Info given its value where it could hold it."]);
+        }
+    }
+
+    [Theory]
+    [InlineData(null, "<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\"></rdf:li><rdf:li xml:lang=\"fr\">Rapport</rdf:li></rdf:Alt></dc:title>", "<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\"></rdf:li><rdf:li xml:lang=\"fr\">Nouveau rapport</rdf:li></rdf:Alt></dc:title>", null, "/Title removed, dc:title changed", null, "", "Nouveau rapport")]
+    [InlineData(null, "<dc:title/><dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">Rapport</rdf:li></rdf:Alt></dc:title>", "<dc:title/><dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">Nouveau rapport</rdf:li></rdf:Alt></dc:title>", null, "/Title removed, dc:title changed", null, "", "Nouveau rapport")]
+    [InlineData(null, "<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">Report</rdf:li><rdf:li xml:lang=\"fr\">Rapport</rdf:li></rdf:Alt></dc:title>", "<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">Report</rdf:li><rdf:li xml:lang=\"fr\">Nouveau rapport</rdf:li></rdf:Alt></dc:title>", null, "/Title removed, dc:title changed", "Report", "Report", "Nouveau rapport")]
+    [InlineData("<< /Title (Rapport) >>", null, "<dc:title><rdf:Alt><rdf:li xml:lang=\"fr\">Nouveau rapport</rdf:li></rdf:Alt></dc:title>", null, "/Title removed, dc:title changed", "Nouveau rapport", "Nouveau rapport", "Nouveau rapport")]
+    [InlineData(null, "<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\"></rdf:li><rdf:li xml:lang=\"fr\">Rapport</rdf:li></rdf:Alt></dc:title>", "<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\"></rdf:li><rdf:li xml:lang=\"fr\">Nouveau rapport</rdf:li></rdf:Alt></dc:title>", "Dossier", null, "Dossier", "Dossier", "Nouveau rapport")]
+    [InlineData(null, "<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">Report</rdf:li></rdf:Alt></dc:title>", "<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">Report</rdf:li><rdf:li xml:lang=\"fr\">Nouveau rapport</rdf:li></rdf:Alt></dc:title>", null, "/Title removed, dc:title changed", "Report", "Report", "Nouveau rapport")]
+    [InlineData(null, "<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">Report</rdf:li><rdf:li xml:lang=\"fr\">Rapport</rdf:li></rdf:Alt></dc:title>", "<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">Report</rdf:li></rdf:Alt></dc:title>", null, "/Title removed, dc:title changed", "Report", "Report", "Report")]
+    [InlineData(null, "<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">Report</rdf:li><rdf:li xml:lang=\"fr\">Rapport</rdf:li></rdf:Alt></dc:title>", "<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">Report</rdf:li><rdf:li xml:lang=\"de\">Rapport</rdf:li></rdf:Alt></dc:title>", null, "/Title removed, dc:title changed", "Report", "Report", "xml:lang=\"de\"")]
+    public void A_title_the_packet_given_changes_in_any_language_or_place_is_kept_beside_the_information_given(
+        string? info, string? basePacket, string title, string? given, string? conflict, string? written, string value, string kept)
+    {
+        var options = Kept with { Information = new PdfDocumentInformation { Title = given, Author = "Cabinet" }, Metadata = Encoding.UTF8.GetBytes(Packet(title)) };
+
+        var (report, merged) = Assemble(options, Document(info, basePacket is null ? null : Packet(basePacket)), Document(null, null));
+
+        using (merged)
+        {
+            var packet = PacketOf(merged)!;
+            packet.Text.Should().Contain(kept, "the packet's own change is kept");
+            packet.ValueOf(XmpProperty.Title).Should().Be(value, "an empty default value takes the information's, and is kept where it gives none");
+            merged.Info!.GetText(Title).Should().Be(written, "the dictionary takes the information's title, or else the packet's default value where it holds one");
+            report.Diagnostics.Where(diagnostic => diagnostic.Diagnostic.Code == PdfDiagnosticCode.WriteMetadataConflict).Select(diagnostic => diagnostic.Diagnostic.Message)
+                .Should().Equal(conflict is null ? [] : [$"{conflict}: the XMP metadata, which is authoritative, was kept, and /Info given its value where it could hold it."]);
+        }
+    }
+
+    [Theory]
+    [InlineData("1.7")]
+    [InlineData("2.0")]
+    public void An_empty_default_title_of_the_packet_given_takes_the_dictionary_s_its_other_languages_kept(string version)
+    {
+        const string Translated = "<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\"></rdf:li><rdf:li xml:lang=\"fr\">Document de test</rdf:li></rdf:Alt></dc:title>";
+        var options = Kept with { Metadata = Encoding.UTF8.GetBytes(Packet(Translated)) };
+
+        var (report, merged) = Assemble(options, Document("<< /Title (Contrat) >>", Packet(TitleOf("Contrat")), version), Document(null, null, version));
+
+        using (merged)
+        {
+            var packet = PacketOf(merged)!;
+            packet.ValueOf(XmpProperty.Title).Should().Be("Contrat", "the dictionary's value takes the empty one's place, as a save gives it");
+            packet.OtherLanguagesOf(XmpProperty.Title).Should().Equal([new XmpLanguageItem("fr", "Document de test")]);
+            (merged.Info?.GetText(Title)).Should().Be(version == "2.0" ? null : "Contrat");
+            report.Diagnostics.Should().NotContain(diagnostic => diagnostic.Diagnostic.Code == PdfDiagnosticCode.WriteMetadataConflict);
+        }
+    }
+
+    [Fact]
+    public void A_title_the_packet_given_holds_as_the_base_s_did_in_another_language_but_for_the_case_of_its_tag_is_taken_out()
+    {
+        var options = Kept with
+        {
+            Information = new PdfDocumentInformation { Author = "Cabinet" },
+            Metadata = Encoding.UTF8.GetBytes(Packet("<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">Report</rdf:li><rdf:li xml:lang=\"fr-fr\">Rapport</rdf:li></rdf:Alt></dc:title>")),
+        };
+
+        var (_, merged) = Assemble(options, Document(null, Packet("<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">Report</rdf:li><rdf:li xml:lang=\"fr-FR\">Rapport</rdf:li></rdf:Alt></dc:title>")), Document(null, null));
+
+        using (merged)
+        {
+            PacketOf(merged)!.Has(XmpProperty.Title).Should().BeFalse("a language's tag tells it apart but for case: the packet changed nothing");
+        }
+    }
+
+    [Fact]
+    public void A_title_the_packet_given_holds_as_the_base_s_did_in_another_language_is_taken_out_with_the_information_given()
+    {
+        const string Title = "<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\"></rdf:li><rdf:li xml:lang=\"fr\">Rapport</rdf:li></rdf:Alt></dc:title>";
+        var options = Kept with { Information = new PdfDocumentInformation { Author = "Cabinet" }, Metadata = Encoding.UTF8.GetBytes(Packet(Title)) };
+
+        var (report, merged) = Assemble(options, Document(null, Packet(Title)), Document(null, null));
+
+        using (merged)
+        {
+            PacketOf(merged)!.Has(XmpProperty.Title).Should().BeFalse("the base held the title, which the information leaves out and the packet does not change");
+            report.Diagnostics.Should().NotContain(diagnostic => diagnostic.Diagnostic.Code == PdfDiagnosticCode.WriteMetadataConflict);
         }
     }
 
@@ -652,7 +764,8 @@ public class AssemblyMetadataTests
 
             using (merged)
             {
-                report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.ConformanceClaimRemoved);
+                report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.ConformanceClaimRemoved).Which.Message
+                    .Should().EndWith("takes out the title (dc:title), which PDF/UA asks for.", "the title, not another rule, takes the claim out");
             }
 
             return used;

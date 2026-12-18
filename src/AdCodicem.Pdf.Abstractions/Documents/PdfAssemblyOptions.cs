@@ -217,16 +217,20 @@ public sealed record PdfAssemblyOptions
     /// <summary>
     /// Gets the document information the document is written with, or null — the default — to carry the base part's
     /// (<see cref="BasePart"/>). Given, it replaces the base part's <c>/Info</c> whole: an entry it leaves null is not
-    /// written, and neither is the base part's <c>/Trapped</c> nor any entry of its own.
+    /// written unless <see cref="Metadata"/> changes it, or holds it where the base part held it in neither form, and neither
+    /// is the base part's <c>/Trapped</c> nor any entry of its own.
     /// </summary>
     /// <remarks>
     /// The document's metadata — <see cref="Metadata"/>, or else the base part's packet — is brought in step with it as a save
     /// brings the two forms in step where the caller changed the dictionary
     /// (<see cref="Diagnostics.PdfDiagnosticCode.WriteMetadataSynchronized"/>), what the base part's packet holds counting as
     /// the base part's: the packet takes each entry the value gives, whatever the base part held, and loses each one it leaves
-    /// out. Where <see cref="Metadata"/> changed the same property, its value is kept, reported as
-    /// <see cref="Diagnostics.PdfDiagnosticCode.WriteMetadataConflict"/> — but for an entry left out that PDF 2.0 takes out of
-    /// the dictionary anyway. PDF 2.0 and a
+    /// out that the base part held, in either form and in any language. Where <see cref="Metadata"/> changed the same
+    /// property — any text of it, in any language —, its value is kept, reported as
+    /// <see cref="Diagnostics.PdfDiagnosticCode.WriteMetadataConflict"/> but for an entry left out that PDF 2.0 takes out of
+    /// the dictionary anyway; one only <see cref="Metadata"/> holds is kept, and given to the dictionary in PDF 1.7 where
+    /// it can hold it. An empty default value leads nothing: the dictionary's value takes its place, the packet's other
+    /// languages kept. PDF 2.0 and a
     /// PDF/A-4 claim keep fewer entries in the dictionary
     /// (<see cref="Diagnostics.PdfDiagnosticCode.WriteMetadataMovedToXmp"/>). What the document written does with the two
     /// forms is reported among the report's diagnostics. No date is the clock's: a document written with no value given for
@@ -249,7 +253,8 @@ public sealed record PdfAssemblyOptions
     /// <para>
     /// The document information — <see cref="Information"/>, or else the base part's <c>/Info</c> — is brought in step with it
     /// as a save brings the two forms in step where the caller replaced the packet: what it changes of the base part's packet
-    /// leads the dictionary; where <see cref="Information"/> changes the same entry to another value, the packet's is kept,
+    /// leads the dictionary, but for an empty default value, whose place the dictionary's value takes, the packet's other
+    /// languages kept; where <see cref="Information"/> changes the same entry to another value, the packet's is kept,
     /// reported as <see cref="Diagnostics.PdfDiagnosticCode.WriteMetadataConflict"/>; an entry the dictionary holds that the
     /// packet lacks is given to the packet.
     /// </para>

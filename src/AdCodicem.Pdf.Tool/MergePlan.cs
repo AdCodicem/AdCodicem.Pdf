@@ -876,7 +876,7 @@ internal sealed partial class MergePlan
             // RFC 3339 lets the T and the Z be written in lower case.
             if (!DateTimeOffset.TryParseExact(text.ToUpperInvariant(), DateFormats, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var date))
             {
-                throw Invalid(where, $"is '{text.Printable()}', which names no moment a date can hold: a day its month has, a second below 60 — no leap second — and an offset within ±14:00.");
+                throw Invalid(where, $"is '{text.Printable()}', which names no moment a date can hold: a month, day, hour, minute or second past its range — a leap second included —, an offset past ±14:00, or a moment outside years 1 to 9999 once the offset is applied.");
             }
 
             return date;

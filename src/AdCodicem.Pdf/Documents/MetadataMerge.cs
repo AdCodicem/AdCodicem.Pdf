@@ -442,18 +442,12 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
     }
 
     /// <summary>
-    /// Whether the settling takes out the title <paramref name="packet"/> held — an empty one holds none, as the settling
-    /// reads it —: every place of it among <paramref name="removed"/>, and none given in <paramref name="added"/>. A packet
-    /// that held none is the input's, whose claim M06 does not repair.
+    /// Whether the settling takes out the title <paramref name="packet"/> held, in whatever form and language: every place of
+    /// it among <paramref name="removed"/>, and none given in <paramref name="added"/>. A packet whose title the settling
+    /// leaves, empty or none, is the input's, whose claim M06 does not repair.
     /// </summary>
     private static bool TitleTakenOut(XmpPacket packet, List<XmpSpan> removed, IReadOnlyList<KeyValuePair<XmpPropertyInfo, string>> added)
     {
-        // An empty title is none to take out, as the settling reads it; one in a form the library does not read is a title.
-        if (packet.ValueOf(XmpProperty.Title) is "")
-        {
-            return false;
-        }
-
         foreach (var (property, _) in added)
         {
             if (property.Property == XmpProperty.Title)

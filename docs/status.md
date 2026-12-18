@@ -297,8 +297,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     16 MiB at most. A PDF/UA claim falls with a title the caller's information takes out. veraPDF upholds the PDF/A-1b,
     2b, 3u and 4 claims of volumes given the caller's information, and PDF/UA-1 beside its title. Filed: [#1053] under
     M28 (a PDF 2.0 save of a PDF/A-4 document writes dates into `/Info`), [#1055] under M23 (guard reports of the base's
-    packet decoding dropped), [#1056] under M07 (XMP properties that declare their own namespace read as unread, the
-    claims pikepdf writes unseen).
+    packet decoding dropped), [#1056], [#1058] and [#1059] under M07 (XMP properties that declare their own namespace read
+    as unread, the claims pikepdf writes unseen; translations an entry given or cleared leaves in the packet).
   - **Pages of another document inserted in place, the first two of three pull requests** ([#1041], [#1047], 2026-12-18):
     `IPdfPageCollection.Insert(index, source, part, options)` writes a two-part assembly into the change set, the
     document itself in place through an identity copier, the source copied, deduplicated and put through every policy
@@ -2607,3 +2607,5 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1054]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1054
 [#1055]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1055
 [#1056]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1056
+[#1058]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1058
+[#1059]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1059

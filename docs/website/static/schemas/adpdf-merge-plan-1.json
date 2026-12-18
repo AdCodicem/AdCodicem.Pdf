@@ -444,7 +444,7 @@
       "type": "boolean"
     },
     "information": {
-      "description": "PdfAssemblyOptions.Information: the document information the document is written with, which replaces the base part's /Info whole, each member left out not written in either form, no date the clock's, a text XML cannot hold refused; null, as left out, carries the base part's. The XMP metadata is brought in step with it, as a save brings the two forms in step.",
+      "description": "PdfAssemblyOptions.Information: the document information the document is written with, which replaces the base part's /Info whole, each member left out not written in either form unless the metadata packet changes it, no date the clock's, a text XML cannot hold refused; null, as left out, carries the base part's. The XMP metadata is brought in step with it, as a save brings the two forms in step.",
       "oneOf": [
         {
           "type": "object",

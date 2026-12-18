@@ -125,6 +125,55 @@ public class ConformanceClaimRefereeTests(VeraPdfContainer referee, RefereeOutpu
         (await _veraPdf.VerdictAsync(merged)).Should().Be(new VeraPdfVerdict(kept.PdfA, true), $"veraPDF upholds the {kept.PdfA} claim beside the document information given, its two forms in step");
     }
 
+    /// <summary>
+    /// The PDF/A-1b report given twice with its own packet, whose default title the caller emptied and translated (#1037):
+    /// the document information's title takes the empty value's place, beside the caller's or alone, and the two forms agree.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_claim_kept_beside_a_packet_given_whose_default_title_is_empty_is_one_veraPDF_upholds(bool information)
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        const string File = "vendor/opf-format-corpus/pdfmaker9-word-distiller-pdfa1b-test-document.pdf";
+        var token = TestContext.Current.CancellationToken;
+        var merged = output.PathOf($"translated-{(information ? "information" : "packet")}.pdf");
+        string packet;
+
+        using (var document = new PdfReader().Open(Corpus.PathOf(File), cancellationToken: token))
+        {
+            packet = System.Text.Encoding.UTF8.GetString(PdfFilterPipeline.Decode((PdfStream)document.Catalog!.Get(PdfName.Metadata)!, null).Span);
+        }
+
+        var translated = packet.Replace(
+            "<rdf:li xml:lang=\"x-default\">This is a test document</rdf:li>",
+            "<rdf:li xml:lang=\"x-default\"></rdf:li><rdf:li xml:lang=\"fr\">Document de test</rdf:li>",
+            StringComparison.Ordinal);
+        translated.Should().NotBe(packet, "the report's packet holds its title in its default language");
+        var options = new PdfAssemblyOptions
+        {
+            Metadata = System.Text.Encoding.UTF8.GetBytes(translated),
+            Information = information ? new PdfDocumentInformation { Title = "Dossier de plaidoirie" } : null,
+        };
+        var assembler = new PdfAssembler(options);
+        var plan = assembler.Analyze([PdfAssemblyPart.FromFile(Corpus.PathOf(File)), PdfAssemblyPart.FromFile(Corpus.PathOf(File))], cancellationToken: token);
+
+        using (var stream = System.IO.File.Create(merged))
+        {
+            _ = assembler.Write(plan, stream, cancellationToken: token);
+        }
+
+        ConformanceClaims kept;
+
+        using (var document = new PdfReader().Open(merged, cancellationToken: token))
+        {
+            kept = ClaimsOf(document);
+        }
+
+        kept.PdfA.Should().Be("PDF/A-1b", "the packet given claims what every part claims");
+        (await _veraPdf.VerdictAsync(merged)).Should().Be(new VeraPdfVerdict(kept.PdfA, true), "veraPDF upholds the claim, the dictionary's title in the packet's default language");
+    }
+
     private static PageAssemblyWriter.Part Whole(PdfDocument document) => new(document, [.. Enumerable.Range(0, document.Pages.Count)]);
 
     /// <summary>The claims of a document's packet, none where it has none or it does not parse.</summary>

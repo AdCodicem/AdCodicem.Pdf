@@ -182,7 +182,7 @@ internal static class MetadataPlanner
     /// </summary>
     /// <param name="pdf20">Whether the document is written in PDF 2.0.</param>
     /// <param name="info">The dictionary the document is written with: the caller's, or the base part's.</param>
-    /// <param name="fileInfo">The base part's <c>/Info</c>, which tells what the caller's changes; read where <paramref name="infoTouched"/>.</param>
+    /// <param name="fileInfo">The base part's <c>/Info</c>, which tells what entries the base part held; read where <paramref name="infoTouched"/>.</param>
     /// <param name="infoTouched">Whether <paramref name="info"/> is the caller's.</param>
     /// <param name="packet">The packet the document's metadata is written from: the caller's, or the base part's; null for none.</param>
     /// <param name="filePacket">
@@ -210,9 +210,9 @@ internal static class MetadataPlanner
 
             foreach (var property in XmpPropertyInfo.All)
             {
-                // The packet holds the property as the settling reads it (State.Settle): an empty value carries nothing, a
-                // form the library does not read is held all the same.
-                fileHeld[(int)property.Property] |= filePacket?.Has(property.Property) == true && filePacket.ValueOf(property.Property) is not "";
+                // The base part's packet holds the property where it holds any text of it (HoldsText): the caller's
+                // dictionary, which replaces the base part's whole, takes it out where it leaves the entry out.
+                fileHeld[(int)property.Property] |= filePacket is not null && HoldsText(filePacket, property.Property);
             }
 
             // Each entry the caller's dictionary gives is theirs, whatever either form of the base part held: none of the base
@@ -220,17 +220,22 @@ internal static class MetadataPlanner
             Array.Clear(fileValues);
         }
 
-        var filePacketValues = new string?[XmpPropertyInfo.All.Count];
+        // The caller's packet changed a property where it holds any text of it that the base part's packet does not hold
+        // alike: in any language and at any place, not its first value alone.
+        var packetChanged = new bool[XmpPropertyInfo.All.Count];
 
-        if (xmpTouched && filePacket is not null)
+        if (xmpTouched && packet is not null)
         {
             foreach (var property in XmpPropertyInfo.All)
             {
-                filePacketValues[(int)property.Property] = filePacket.ValueOf(property.Property);
+                packetChanged[(int)property.Property] = HoldsText(packet, property.Property) && !HeldAlike(filePacket, packet, property.Property);
             }
         }
 
-        var state = new State(pdf20, infoTouched, xmpTouched, info, fileValues, fileHeld, filePacketValues, packet);
+        var state = new State(pdf20, infoTouched, xmpTouched, info, fileValues, fileHeld, new string?[XmpPropertyInfo.All.Count], packet)
+        {
+            PacketChanged = packetChanged,
+        };
 
         foreach (var property in XmpPropertyInfo.All)
         {
@@ -238,6 +243,97 @@ internal static class MetadataPlanner
         }
 
         return state.Settled(diagnostics);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="packet"/> holds <paramref name="property"/> with any text: in a form the library does not read,
+    /// in its value, or in an item of another language — an empty value alone carrying nothing. A property that stands at
+    /// more than one place counts as held, as the reader reads no value past the first.
+    /// </summary>
+    private static bool HoldsText(XmpPacket packet, XmpProperty property)
+    {
+        if (!packet.Has(property))
+        {
+            return false;
+        }
+
+        if (packet.ValueOf(property) is not "" || packet.SpansOf(property).Count > 1)
+        {
+            return true;
+        }
+
+        foreach (var item in packet.OtherLanguagesOf(property))
+        {
+            if (item.Text.Length > 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="filePacket"/> holds <paramref name="property"/> as <paramref name="packet"/>, which holds it,
+    /// holds it: as many places; where both read it, the same value and the same items in other languages
+    /// (<see cref="SameLanguages"/>), the places after the first written alike, character for character; where either does
+    /// not, every place written alike.
+    /// </summary>
+    private static bool HeldAlike(XmpPacket? filePacket, XmpPacket packet, XmpProperty property)
+    {
+        if (filePacket is null)
+        {
+            return false;
+        }
+
+        var places = filePacket.SpansOf(property);
+        var others = packet.SpansOf(property);
+
+        if (places.Count != others.Count)
+        {
+            return false;
+        }
+
+        var read = filePacket.ValueOf(property) is not null && packet.ValueOf(property) is not null;
+
+        if (read && (filePacket.ValueOf(property) != packet.ValueOf(property)
+            || !SameLanguages(filePacket.OtherLanguagesOf(property), packet.OtherLanguagesOf(property))))
+        {
+            return false;
+        }
+
+        for (var i = read ? 1 : 0; i < places.Count; i++)
+        {
+            if (!filePacket.Text.AsSpan(places[i].Start, places[i].End - places[i].Start)
+                .SequenceEqual(packet.Text.AsSpan(others[i].Start, others[i].End - others[i].Start)))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="items"/> and <paramref name="others"/> hold the same items in the same order: each language
+    /// alike but for case, as BCP 47 tells languages apart, and each text alike.
+    /// </summary>
+    private static bool SameLanguages(IReadOnlyList<XmpLanguageItem> items, IReadOnlyList<XmpLanguageItem> others)
+    {
+        if (items.Count != others.Count)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < items.Count; i++)
+        {
+            if (!string.Equals(items[i].Language, others[i].Language, StringComparison.OrdinalIgnoreCase) || items[i].Text != others[i].Text)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -477,6 +573,12 @@ internal static class MetadataPlanner
         private readonly List<string> _notMoved = [];
         private readonly List<string> _conflicts = [];
 
+        /// <summary>
+        /// Gets, for a document made of parts, whether the caller's packet changed each property, told from the whole
+        /// property (<see cref="HeldAlike"/>); null for a document's save, which compares the first value of each.
+        /// </summary>
+        public bool[]? PacketChanged { get; init; }
+
         public void Settle(XmpPropertyInfo property)
         {
             var key = $"/{property.Key.Value}";
@@ -517,12 +619,15 @@ internal static class MetadataPlanner
                     ? !infoDate.SameMoment(fileDate)
                     : fileValue != infoText);
 
-            // The caller changed this property of the packet: it holds a value other than the file's packet held. A property
-            // taken out of the packet is no change that leads: a caller who writes a new packet rarely means to drop the title,
-            // which /Info gives the packet again.
-            var xmpChanged = xmpTouched && inXmp && filePacketValues[(int)property.Property] != xmpText;
+            // The caller changed this property of the packet: it holds a value other than the file's packet held — for a
+            // document made of parts, any text the base part's packet does not hold alike. A property taken out of the
+            // packet is no change that leads: a caller who writes a new packet rarely means to drop the title, which /Info
+            // gives the packet again.
+            var xmpChanged = xmpTouched && (PacketChanged?[(int)property.Property] ?? (inXmp && filePacketValues[(int)property.Property] != xmpText));
 
-            if (inInfo && xmpChanged)
+            // An empty first value leads nothing, changed or not: /Info's value takes its place below, the packet's other
+            // languages kept and its places after the first, which XMP does not admit, taken out with it.
+            if (inInfo && xmpChanged && inXmp)
             {
                 // The caller changed this property of the packet: the dictionary takes its value — XMP leading where the caller
                 // changed the entry in both forms, a difference between their two edits reported.
