@@ -508,7 +508,7 @@ public class PageInsertTests
         var result = document.Save(new MemoryStream(), new PdfSaveOptions { Mode = PdfSaveMode.Incremental }, cancellationToken: TestContext.Current.CancellationToken);
         result.Version.Should().Be(PdfVersion.Pdf20);
         result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteVersionRaised)
-            .Which.Message.Should().Contain("in the pages inserted");
+            .Which.Message.Should().Be("The version written was raised from 1.7 to 2.0: in the document the pages inserted come from, the version the document declares, 2.0, needs it.");
     }
 
     [Theory]
@@ -906,15 +906,34 @@ public class PageInsertTests
     }
 
     [Fact]
+    public async Task A_value_of_the_callers_that_holds_itself_ends_the_insertion()
+    {
+        using var document = Document("A");
+        using var source = Document("x");
+        var looped = new PdfArray();
+        looped.Add(looped);
+        looped.Add(looped);
+        var added = document.AddObject(looped);
+
+        var insertion = Task.Run(() => document.Pages.Insert((PdfPageIndex)1, source), TestContext.Current.CancellationToken);
+
+        var first = await Task.WhenAny(insertion, Task.Delay(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
+        first.Should().BeSameAs(insertion, "each container is walked once");
+        await insertion;
+        document.Pages.Count.Should().Be(2);
+        document.GetObject(added.Id).Should().BeSameAs(looped);
+    }
+
+    [Fact]
     public void Forgetting_what_no_insertion_added_changes_nothing()
     {
         using var document = Document("A");
-        document.ForgetUnreached(8);
+        document.ForgetUnreached();
         document.ChangeVersion.Should().Be(0);
 
         document.Pages.Rotate((PdfPageIndex)0, PdfPageRotation.Clockwise90);
         var held = document.Changes!.Changes();
-        document.ForgetUnreached(8);
+        document.ForgetUnreached();
 
         document.Changes!.Changes().Should().Equal(held);
     }

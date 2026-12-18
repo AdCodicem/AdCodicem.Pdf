@@ -432,10 +432,9 @@ public sealed partial class PdfDocument : IPdfDocument
     internal void Require(int version, string cause) => StartEdit().Require(version, cause);
 
     /// <summary>
-    /// Forgets the objects insertions of pages added that the document no longer reaches (<see cref="PdfChangeSet.ForgetUnreached"/>),
-    /// each value walked as deep as <paramref name="depth"/>.
+    /// Forgets the objects insertions of pages added that the document no longer reaches (<see cref="PdfChangeSet.ForgetUnreached"/>).
     /// </summary>
-    internal void ForgetUnreached(int depth) => _changes?.ForgetUnreached(depth);
+    internal void ForgetUnreached() => _changes?.ForgetUnreached();
 
     /// <summary>
     /// Records that the change set holds stream data <paramref name="source"/> reads when this document is saved: the

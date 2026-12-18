@@ -149,8 +149,8 @@ internal static class PageInsertion
 
         _ = editor.PutIn(index, kids);
         document.ReadFrom(source);
-        document.Require(need.Version, $"in the pages inserted, {need.Cause}");
-        document.ForgetUnreached(depth);
+        document.Require(need.Version, $"in the document the pages inserted come from, {need.Cause}");
+        document.ForgetUnreached();
 
         foreach (var entry in entries)
         {

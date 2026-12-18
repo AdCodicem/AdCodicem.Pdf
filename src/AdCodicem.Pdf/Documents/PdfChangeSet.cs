@@ -163,9 +163,10 @@ internal sealed class PdfChangeSet
     /// <remarks>
     /// The values recorded for any other number, and the trailer's new <c>/Info</c>, are walked, and every object added by an
     /// insertion that they reach, through each other or not; a file's object names no number above the file's, and none of
-    /// them. A value is walked as deep as <paramref name="depth"/>, past which no save writes it.
+    /// them. Each object and each direct container is walked once: a value of the caller's that holds itself, or one held
+    /// many times, ends the walk in what the change set holds.
     /// </remarks>
-    internal void ForgetUnreached(int depth)
+    internal void ForgetUnreached()
     {
         if (_copied is not { } copied)
         {
@@ -173,48 +174,49 @@ internal sealed class PdfChangeSet
         }
 
         var reached = new HashSet<int>(SeededComparer.Instance);
-        var pending = new Stack<(PdfObject Value, int Depth)>();
+        var walked = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
+        var pending = new Stack<PdfObject>();
 
         foreach (var (number, change) in _changes)
         {
             if (change.Value is { } value && !copied.Contains(number))
             {
-                pending.Push((value, 0));
+                pending.Push(value);
             }
         }
 
         if (InfoChanged && Info is { } info)
         {
-            pending.Push((info, 0));
+            pending.Push(info);
         }
 
         while (pending.TryPop(out var item))
         {
-            switch (item.Value)
+            switch (item)
             {
                 case PdfReference reference:
                     var target = reference.Id.Number;
 
                     if (copied.Contains(target) && reached.Add(target) && _changes.TryGetValue(target, out var held) && held.Value is { } value)
                     {
-                        pending.Push((value, 0));
+                        pending.Push(value);
                     }
 
                     break;
-                case PdfStream stream:
-                    pending.Push((stream.Dictionary, item.Depth));
+                case PdfStream stream when walked.Add(stream):
+                    pending.Push(stream.Dictionary);
                     break;
-                case PdfDictionary dictionary when item.Depth < depth:
+                case PdfDictionary dictionary when walked.Add(dictionary):
                     foreach (var (_, entry) in dictionary)
                     {
-                        pending.Push((entry, item.Depth + 1));
+                        pending.Push(entry);
                     }
 
                     break;
-                case PdfArray array when item.Depth < depth:
+                case PdfArray array when walked.Add(array):
                     for (var i = 0; i < array.Count; i++)
                     {
-                        pending.Push((array[i], item.Depth + 1));
+                        pending.Push(array[i]);
                     }
 
                     break;
