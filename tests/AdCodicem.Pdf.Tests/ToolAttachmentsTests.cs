@@ -556,6 +556,29 @@ public class ToolAttachmentsTests
         run.Error.Should().EndWith("Run adpdf repair first.\n");
     }
 
+    [Theory]
+    [InlineData(2147483642, 2147483643L, "add", 2)]
+    [InlineData(2147483647, 2147483647L, "remove", 0)]
+    public void An_update_that_needs_a_number_past_the_last_the_input_names_ends_with_the_unreadable_code_and_a_full_rewrite_writes_it(int high, long size, string action, int left)
+    {
+        using var directory = new TempDirectory();
+        var input = ToolRun.WriteFile(directory, HighNumberFile.Of(high, size), "input.pdf");
+        var output = Path.Combine(directory.Path, "out.pdf");
+        string[] arguments = ["attachments", input, action, action == "add" ? Source(directory, "b.txt", "b") : "1", "-o", output];
+
+        var refused = ToolRun.Of([.. arguments, "--incremental"]);
+
+        refused.ExitCode.Should().Be(ToolExitCode.Unreadable, refused.Error);
+        refused.Error.Should().StartWith($"adpdf: {input}: ").And.EndWith("Save without --incremental, which numbers the objects again.\n");
+        File.Exists(output).Should().BeFalse("nothing is written");
+
+        var rewritten = ToolRun.Of(arguments);
+
+        rewritten.ExitCode.Should().Be(ToolExitCode.Success, rewritten.Error);
+        using var document = new PdfReader().Open(output);
+        document.Attachments.Count.Should().Be(left);
+    }
+
     [Fact]
     public void Add_to_a_document_whose_pdf_a_claim_the_file_breaks_is_refused_until_the_options_meet_it()
     {

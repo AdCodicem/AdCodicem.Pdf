@@ -98,6 +98,12 @@ internal sealed class RepairCommand(IDocumentOpener opener) : IToolCommand
         {
             throw new ToolOutputException($"{output}: {exception.Message}", exception);
         }
+        // A conservative repair, an update, that must number an object of its own where the input names the last number there
+        // is: a rebuild numbers the objects again. The tool repairs from no callback, so no other save or read can be running.
+        catch (InvalidOperationException exception)
+        {
+            throw new ToolInputException($"{input}: {exception.Message} Run with --mode rebuild, which numbers the objects again.", exception);
+        }
     }
 
     private static PdfRepairMode ModeOf(string? value) => value switch

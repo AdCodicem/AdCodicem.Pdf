@@ -51,12 +51,19 @@ lower-left corner comes first whatever order the file wrote them in.
 
 ## How an edit changes the tree
 
-An edit — a rotation, a removal, a move, a blank page inserted ([Edit pages](../guides/edit-pages.md)) — changes the tree
+An edit — a rotation, a removal, a move, a page inserted ([Edit pages](../guides/edit-pages.md)) — changes the tree
 in place: only the nodes on the path of the page it touches, and the page, are recorded in the document's change set,
 so that an incremental update writes those and nothing else. A rotation writes the page's own `/Rotate`; a page moved
 under another node writes what it inherited as its own entries; a page removed leaves its node, every `/Count` above it
 is lowered, and its object goes from the document, every reference to it dropped by its owner and reported
 ([Assembly report codes](../reference/assembly-report-codes.md)).
+
+Pages inserted from another document are an assembly of two parts, the document the first and kept as it is: the pages
+are copied as a merge copies a part ([Merge fidelity](merge-fidelity.md)), what they bring goes into the document's own
+outline, form, name trees and structure, and the document's objects keep their numbers. The insertion is recorded in the
+change set like any edit — the pages, the nodes they land under, and the catalog entries they add to —, so that an
+incremental update leaves the signed revisions as they are; the pages' content is not read until the save, which reads it
+from the document they came from.
 
 Only a tree whose every page and node is an object of its own, listed once, can be changed in place. Any other — a
 page or a node listed twice, a kid that is no page, a page written inside its node — is refused: no in-place change of

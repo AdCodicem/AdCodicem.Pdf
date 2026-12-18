@@ -301,7 +301,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     a value where it was held for a PDF/A-4 claim); [#1056], [#1058] and [#1059] under M07 (XMP properties that declare
     their own namespace read as unread, the claims pikepdf writes unseen; translations an entry given or cleared leaves
     in the packet).
-  - **Pages of another document inserted in place, the first three of four pull requests** ([#1041], [#1047], [#1049],
+  - **Pages of another document inserted in place, in four pull requests** ([#1041], [#1047], [#1049], [#1060],
     2026-12-18):
     `IPdfPageCollection.Insert(index, source, part, options)` writes a two-part assembly into the change set, the
     document itself in place through an identity copier, the source copied, deduplicated and put through every policy
@@ -314,10 +314,17 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     reading order, under the grouping element (the `Document` element, a section, an article) that holds the content
     around them, after the element that holds the content read last before them, the root and that element written again
     under their numbers; its parent tree written again with the pages' keys past every key it and the pages hold, its
-    names the pages' are renamed against. The fourth (the corpus acceptance case and its referee, the tool's `pages` verb,
-    the user documentation) closes [#1038]. Filed under M23: [#1043] (an insertion held in memory until the save), [#1044] (no
+    names the pages' are renamed against. The fourth closes [#1038]: `adpdf pages IN -o OUT insert PAGES --from FILE --to N`,
+    a certified file's pages refused but with `--allow-invalidating-signatures`; the German PDF/UA-1 chapter, Kraxi's
+    invoice inserted before its eleventh page and the InDesign form after its last, keeps every marked-content identifier
+    reached once, each document under a `Part` naming its language between the content of the pages around it, in either
+    save mode, and veraPDF's PDF/UA-1 profile finds nothing no input failed; Word's tagged invoice inserted by the tool
+    after the first page of every committed document whose tree an edit can change; the edit-pages guide and the pages
+    concept describe it. An edit of `pages` or `attachments`, or a conservative `repair`, that finds no object number left
+    above the highest the input names ends with exit code 3 and its remedy, where it crashed. Filed under M23: [#1043] (an insertion held in memory until the save), [#1044] (no
     cancellation), [#1045] (a source whose pages all left still binds the save), [#1046] (a direct thread dictionary
-    dropped unreported in place), [#1057] (a structure object that is also a form field written twice in place).
+    dropped unreported in place), [#1057] (a structure object that is also a form field written twice in place), [#1062] (a page tree that lists a page
+    through a bare reference, which neither repair clears).
 - **Nightly fuzzing** (2026-12-12): night 90 found a crash of the change classification on a form whose `/Fields` names a
   field under a generation it does not carry, fixed in `ChangeClassifier.CompareField` ([#906]). Nights 88 to 90 took 43
   to 47 minutes where earlier nights took 7 to 26, and night 89 was canceled at the job's 60-minute bound: the Flate
@@ -1435,10 +1442,9 @@ still finding a name by its bytes.
 
 The review of M06 is done (`docs/reviews/M06.md`): of the eight issues it filed under M06, [#1029], [#1030], [#1031],
 [#1033] and [#1034] are paid ([#1040]), which ticks the three exit criteria the review reopened on them, and [#1032]
-(`PdfOpenAction`, [#1042]), and [#1037] (the base part, deduplication off, the caller's metadata and dates: [#1048],
-[#1054]); M06 waits on [#1038] (pages from another document inserted in place: three of its four pull requests,
-[#1041], [#1047] and [#1049], the fourth bringing the corpus case, its referee, the tool's verb and the user
-documentation), then on a green `Remote corpus` run.
+(`PdfOpenAction`, [#1042]), [#1037] (the base part, deduplication off, the caller's metadata and dates: [#1048],
+[#1054]) and [#1038] (pages from another document inserted in place, [#1041], [#1047], [#1049] and [#1060]), which
+ticks the first exit criterion again; M06 waits on a green `Remote corpus` run.
 
 M05 — repair (`docs/milestones/M05.md`), closed on 2026-12-12: the twelve issues its review filed under it, [#817] to
 [#828], paid in [#831], [#834], [#836], [#843] and [#845], and the debts their reviews and the referees found, [#832] to
@@ -2619,4 +2625,6 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1057]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1057
 [#1058]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1058
 [#1059]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1059
+[#1060]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1060
 [#1061]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1061
+[#1062]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1062

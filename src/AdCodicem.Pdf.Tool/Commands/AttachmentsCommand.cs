@@ -364,7 +364,7 @@ internal sealed class AttachmentsCommand(IDocumentOpener opener) : IToolCommand
             var edited = action == AttachmentAction.Add
                 ? Add(document.Attachments, specs, page, input)
                 : Remove(document.Attachments, before, Resolve(rest, before.Length));
-            var saved = Save(document, file.WritePath, options, cancellationToken);
+            var saved = Save(document, file.WritePath, options, input, cancellationToken);
             result = new EditResult(action, edited, before.Length, document.Attachments.Count, saved);
         }
 
@@ -507,7 +507,7 @@ internal sealed class AttachmentsCommand(IDocumentOpener opener) : IToolCommand
         return removed;
     }
 
-    private static PdfSaveResult Save(IPdfDocument document, string output, PdfSaveOptions options, CancellationToken cancellationToken)
+    private static PdfSaveResult Save(IPdfDocument document, string output, PdfSaveOptions options, string input, CancellationToken cancellationToken)
     {
         try
         {
@@ -516,6 +516,12 @@ internal sealed class AttachmentsCommand(IDocumentOpener opener) : IToolCommand
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or PdfWriteException)
         {
             throw new ToolOutputException($"{output}: {exception.Message}", exception);
+        }
+        // An update that must number an object of its own where the input names the last number there is: a full rewrite
+        // numbers the objects again. The tool saves from no callback, so no other save or read can be running.
+        catch (InvalidOperationException exception)
+        {
+            throw new ToolInputException($"{input}: {exception.Message} Save without --incremental, which numbers the objects again.", exception);
         }
     }
 

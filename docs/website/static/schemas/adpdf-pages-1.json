@@ -25,11 +25,12 @@
         "remove",
         "rotate",
         "move",
+        "insert",
         "insert-blank"
       ]
     },
     "named": {
-      "description": "How many pages the ranges named, each counted once; for insert-blank, how many blank pages were inserted.",
+      "description": "How many pages the ranges named, each counted once — for insert, pages of the --from file —; for insert-blank, how many blank pages were inserted.",
       "type": "integer",
       "minimum": 0
     },

@@ -350,6 +350,26 @@ public class ToolCommandTests
     }
 
     [Fact]
+    public void A_conservative_repair_that_needs_a_number_past_the_last_the_input_names_ends_with_the_unreadable_code_and_a_rebuild_writes_it()
+    {
+        using var directory = new TempDirectory();
+        var input = ToolRun.WriteFile(directory, HighNumberFile.Of(2147483647, 2147483647), "input.pdf");
+        var output = Path.Combine(directory.Path, "out.pdf");
+
+        var refused = ToolRun.Of("repair", input, "-o", output);
+
+        refused.ExitCode.Should().Be(ToolExitCode.Unreadable, refused.Error);
+        refused.Error.Should().StartWith($"adpdf: {input}: ").And.EndWith("Run with --mode rebuild, which numbers the objects again.\n");
+        File.Exists(output).Should().BeFalse("nothing is written");
+
+        var rebuilt = ToolRun.Of("repair", input, "-o", output, "--mode", "rebuild");
+
+        rebuilt.ExitCode.Should().Be(ToolExitCode.Success, rebuilt.Error);
+        using var document = new PdfReader().Open(output);
+        document.Attachments.Count.Should().Be(1);
+    }
+
+    [Fact]
     public void Only_an_error_the_repair_leaves_as_a_fault_answers_findings()
     {
         using var document = new PdfReader().Open(NoIndex);

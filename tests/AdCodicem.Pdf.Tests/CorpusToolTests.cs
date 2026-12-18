@@ -17,11 +17,23 @@ public class CorpusToolTests
     private static readonly Lazy<JsonSchema> RepairSchema = new(() => LoadSchema("adpdf-repair-1.json"));
     private static readonly Lazy<JsonSchema> PagesSchema = new(() => LoadSchema("adpdf-pages-1.json"));
     private static readonly Lazy<JsonSchema> MergeSchema = new(() => LoadSchema("adpdf-merge-1.json"));
+    /// <summary>The page every document of the corpus is given by <c>pages insert</c>: Word's tagged invoice, as wide as A4.</summary>
+    private const string InsertedInvoice = "documents/invoice/word-invoice-fr.pdf";
+
+    private const int InsertedInvoiceWidth = 595;
+
     private static readonly Lazy<JsonSchema> AttachmentsSchema = new(() => LoadSchema("adpdf-attachments-1.json"));
 
     public static TheoryData<string> AllDocuments => [.. Corpus.Paths];
 
     public static TheoryData<string> WritableDocuments => [.. Corpus.PathsWhere(document => !document.Expect.Encrypted)];
+
+    /// <summary>
+    /// The committed documents the reader opens: an insertion in place reads each one's structure, form and page tree, which
+    /// the remote ones, the largest, would put on the nightly job's bounded time (ADR 32).
+    /// </summary>
+    public static TheoryData<string> CommittedWritableDocuments =>
+        [.. Corpus.PathsWhere(document => !document.Expect.Encrypted && document.Origin != "remote")];
 
     public static TheoryData<string> CarryingDocuments =>
         [.. Corpus.PathsWhere(document => !document.Expect.Encrypted && document.Expect.Attachments is { Length: > 0 })];
@@ -130,7 +142,7 @@ public class CorpusToolTests
         {
             // One page names itself twice; a tree an edit cannot change in place asks for a repair first.
             run.ExitCode.Should().Be(count < 2 ? ToolExitCode.Usage : ToolExitCode.Unreadable, $"{file}: {run.Error}");
-            run.Error.Should().EndWith(count < 2 ? "Run 'adpdf --help' for the verbs, 'adpdf <verb> --help' for a verb's options.\n" : "Run adpdf repair first.\n", file);
+            run.Error.Should().EndWith(count < 2 ? "Run 'adpdf --help' for the verbs, 'adpdf <verb> --help' for a verb's options.\n" : "Run adpdf repair first, with --mode rebuild where the default repair is not enough.\n", file);
             return;
         }
 
@@ -141,6 +153,70 @@ public class CorpusToolTests
 
         using var edited = new PdfReader().Open(output);
         edited.Pages.Count.Should().Be(2, file);
+    }
+
+    [Theory]
+    [MemberData(nameof(CommittedWritableDocuments))]
+    public void Pages_inserts_a_tagged_page_after_the_first_of_every_document_whose_tree_it_can_edit(string file)
+    {
+        using var directory = new TempDirectory();
+        var output = Path.Combine(directory.Path, "inserted.pdf");
+        int count;
+
+        using (var source = new PdfReader().Open(Corpus.PathOf(file)))
+        {
+            count = source.Pages.Count;
+        }
+
+        var run = ToolRun.Of(
+            "pages", Corpus.PathOf(file), "-o", output, "insert", "1", "--from", Corpus.PathOf(InsertedInvoice), "--to", $"{Math.Min(2, count + 1)}",
+            "--incremental", "--allow-invalidating-signatures", "--json");
+
+        if (run.ExitCode == ToolExitCode.Unreadable)
+        {
+            // A file whose catalog names no page tree, which the reader stands in for with none: nothing is written.
+            run.Error.Should().StartWith($"adpdf: {Corpus.PathOf(file)}: The document has no page tree node to edit", file)
+                .And.EndWith("Run adpdf repair first, with --mode rebuild where the default repair is not enough.\n", file);
+            count.Should().Be(0, file);
+            File.Exists(output).Should().BeFalse(file);
+            return;
+        }
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, $"{file}: {run.Error}");
+        using var json = JsonDocument.Parse(run.Output);
+        Evaluate(PagesSchema.Value, json, file);
+        json.RootElement.GetProperty("bytesWritten").GetInt64().Should().Be(new FileInfo(output).Length, file);
+
+        using var edited = new PdfReader().Open(output);
+        edited.Pages.Count.Should().Be(count + 1, file);
+        ((int)edited.Pages[(PdfPageIndex)Math.Min(1, count)].MediaBox.Width).Should().Be(InsertedInvoiceWidth, file);
+    }
+
+    [Fact]
+    public void Pages_insert_matches_the_api()
+    {
+        // The German chapter, Kraxi's invoice inserted before its eleventh page by adpdf and by the page collection under
+        // the part and the options the tool gives it: the same bytes and the same report.
+        const string Chapter = "vendor/pdf-association/indesign13-pdfua1-german-book-chapter.pdf";
+        const string Invoice = "vendor/pdf-association/pdflib-pps-kraxi-pdfa2a-pdfua1-invoice.pdf";
+        using var directory = new TempDirectory();
+        var output = Path.Combine(directory.Path, "inserted.pdf");
+
+        var run = ToolRun.Of("pages", Corpus.PathOf(Chapter), "-o", output, "insert", "1", "--from", Corpus.PathOf(Invoice), "--to", "11", "--json");
+
+        using var document = new PdfReader().Open(Corpus.PathOf(Chapter), cancellationToken: TestContext.Current.CancellationToken);
+        using var source = new PdfReader().Open(Corpus.PathOf(Invoice), cancellationToken: TestContext.Current.CancellationToken);
+        document.Pages.Insert(
+            (PdfPageIndex)10, source, new PdfAssemblyPartOptions { Pages = [PdfPageRange.Of((PdfPageIndex)0)] }, new PdfPageInsertOptions { CertifiedParts = PdfCertifiedPartPolicy.Refuse });
+        var written = new MemoryStream();
+        var result = document.Save(written, new PdfSaveOptions { Mode = PdfSaveMode.FullRewrite, AllowInvalidatingSignatures = false }, cancellationToken: TestContext.Current.CancellationToken);
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
+        File.ReadAllBytes(output).Should().Equal(written.ToArray(), "adpdf pages insert writes what the page collection writes");
+        using var json = JsonDocument.Parse(run.Output);
+        Evaluate(PagesSchema.Value, json, "the chapter");
+        using var expected = JsonDocument.Parse(result.Report.ToJson());
+        ToolRun.Compact(json.RootElement.GetProperty("report")).Should().Be(ToolRun.Compact(expected.RootElement.GetProperty("entries")), "the JSON lists the save's report");
     }
 
     [Theory]
