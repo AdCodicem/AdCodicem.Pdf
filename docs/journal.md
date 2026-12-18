@@ -7,6 +7,33 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-18 — M06 closed ([#1063])
+
+- **Closed.** Every issue filed under the [M06 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/7) is
+  closed, 74 of 74; M06 is `done` in the roadmap and its own file, and the `pages`, `merge-fidelity`, `attachments` and
+  `cli` features are `available`, the feature tables regenerated (`FeatureTablesTests`).
+- **What stood in the way.** The last green `Remote corpus` runs were 253 and 254 (2026-12-16), before the
+  review's issues; runs 255 to 257 failed, and none had met the tests [#1054] and [#1060] added. Three causes, none in
+  `src/`:
+  - `adpdf attachments remove 1` exits 4 on the corpus's one PDF/A-4f invoice, whose only embedded file the library
+    refuses to remove since [#1021] (ISO 19005-4, 6.9): the tool test now expects the refusal, and no output, where the
+    document claims PDF/A-4f and the file is the last its name tree lists;
+  - the orphan rule judges more openings since [#992], and finds in the truncated PDFBOX-3950 file the five pages whose
+    `/Parent`, lost to the cut, no kid lists: the finding is right, and its manifest entry declares it;
+  - `RepairHostileTests`' ratio for pages sharing one array of content streams past the cap measured 10.2 to 10.6 against
+    its bound of 10, in three nights of six, run after the whole suite in one process; 3.9 to 5.3 in a process of its
+    own, where CI's `timing` job runs it ([#914]). The job now runs the timing collection the same way, in a step of its
+    own, and keeps both CTRF reports; no bound is changed, the job's 80 minutes included.
+- **Evidence**: `Remote corpus` run 258 on [#1063]'s branch at `8234303`, the tree `main` holds at `525aeef` once it merged,
+  green with all 242 remote documents: 31,101 acceptance tests (31,080 passed, 21 skipped) in 8 minutes and 143 timing
+  tests in 6, against 19 for both before; 10,121 referee checks (9,923 passed, 198 skipped). Run 259, on `main` at
+  `525aeef`, passed its tests and was cut by the referee step's 50-minute bound, its runner a quarter slower; that step
+  took 30 to 50 minutes over fourteen runs. The maintainer chose, on 2026-12-18, to close on run 258 and to raise the
+  referee step's bound from 50 to 60 minutes, the job's 80 kept; [#1064], under M23, would shard the referees as CI's
+  are since [#950].
+- **Corpus**: 198 committed documents and 242 remote, 440 in the manifest; `status.md` said 436.
+- **Next**: M07 — case-file completion, not started.
+
 ## 2026-12-18 — Pages of another document inserted in place: the tool, the corpus and the documentation ([#1038], [#1060])
 
 - **The last of four pull requests** of [#1038], after the core ([#1041]), the forms ([#1047]) and the structure ([#1049]).
@@ -6359,3 +6386,8 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1060]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1060
 [#1061]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1061
 [#1062]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1062
+[#992]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/992
+[#1021]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1021
+[#1063]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1063
+[#950]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/950
+[#1064]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1064

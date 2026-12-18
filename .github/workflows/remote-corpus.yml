@@ -146,11 +146,14 @@ jobs:
           docker pull alpine:3.21
           docker pull verapdf/cli:v1.30.4@sha256:33c75662a7e35b4984b1debb67b6be92aaa7831137d3b78f555f67662f8e2733
 
-      # About 29 minutes before #669 put every update and every 2.0 rewrite to poppler and pikepdf as well.
+      # About 29 minutes before #669 put every update and every 2.0 rewrite to poppler and pikepdf as well; 30 to 50
+      # minutes over runs 246 to 259, as fast or slow as the runner is, on code that barely changed. Raised from 50 to 60
+      # by the maintainer's choice on 2026-12-18, after run 259 was cut at 50 on a runner a quarter slower than run 258's
+      # on the same tree; the tests before it take some 18 minutes, which leaves the job's 80. #1064 would shard it.
       # Not after a failed pull: every referee would fail to start, and say less than the pull's own failure does.
       - name: Referee checks
         if: ${{ !cancelled() && steps.pull.outcome == 'success' }}
-        timeout-minutes: 50
+        timeout-minutes: 60
         # Docker is on the runner: a referee that fails to start fails the run (ADR 27).
         env:
           ADCODICEM_REFEREE_REQUIRED: "true"

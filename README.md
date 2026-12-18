@@ -47,7 +47,7 @@ need: a fully managed engine whose memory use follows the complexity of a page, 
 | Opens any PDF without loading it: memory follows what is read, not the size of the file | ✅ Available |
 | Opens damaged files — rebuilds a broken index, relocates misplaced objects — and reports every repair as a structured diagnostic | ✅ Available |
 | Structural validation with stable, public rule identifiers, a severity, a location and a remedy for each finding | ✅ Available |
-| Merge that keeps bookmarks, links, forms, layers, named destinations, attachments and page labels | 🚧 In progress — M06 |
+| Merge that keeps bookmarks, links, forms, layers, named destinations, attachments and page labels | ✅ Available |
 | Exhibit stamps ("Pièce n° 12") and Bates numbering, tagged as artifacts so accessible files stay so | 📅 Planned — M09 |
 | HTML and CSS to PDF with a fully managed engine: no browser, no native PDF engine, no external process | 📅 Planned — M12 |
 | Tagged, accessible PDF: PDF/UA-1 | 📅 Planned — M13 |
@@ -56,7 +56,7 @@ need: a fully managed engine whose memory use follows the complexity of a page, 
 | A core with no native dependency, one managed package of 95 KB, and a satellite package for everything that needs more | ✅ Available |
 | MIT license, no revenue threshold, no per-developer fee | ✅ Available |
 
-Every feature, planned ones included, and how the library compares with other PDF libraries: [Features and comparison](https://adcodicem.github.io/AdCodicem.Pdf/docs/features), as of 2026-12-12.
+Every feature, planned ones included, and how the library compares with other PDF libraries: [Features and comparison](https://adcodicem.github.io/AdCodicem.Pdf/docs/features), as of 2026-12-18.
 <!-- features:end -->
 
 ## Install
@@ -108,13 +108,14 @@ builds this step by step, with what it prints for a sound file and a damaged one
 
 ## Packages
 
-One package exists today, and it holds the object model, the tolerant lazy reader and the document
-validator. Everything else is planned, in the order `docs/roadmap.md` gives.
+Three packages exist today, as previews: the core's contracts, the core, and the command-line tool. Everything else is
+planned, in the order `docs/roadmap.md` gives.
 
 | Package | Contents | State |
 |---|---|---|
-| `AdCodicem.Pdf` | Object model, lazy reader, validation, streaming writer, revisions, pages, fonts, logical structure, security, extraction, redaction | Published as previews |
-| `AdCodicem.Pdf.Tool` | The command-line tool, `adpdf`: `info`, `validate` and `repair` so far | In progress, M06 |
+| `AdCodicem.Pdf.Abstractions` | The core's contracts: the service interfaces, the object model, the options, the reports and the diagnostics | Published as previews, with `AdCodicem.Pdf` |
+| `AdCodicem.Pdf` | Object model, lazy reader, validation, streaming writer, revisions, pages, assembly, fonts, logical structure, security, extraction, redaction | Published as previews |
+| `AdCodicem.Pdf.Tool` | The command-line tool, `adpdf`: `info`, `validate`, `repair`, `pages`, `merge` and `attachments` | Published as previews since M06 |
 | `AdCodicem.Pdf.Fonts` | The OFL font set — Liberation Sans, Serif and Mono — as WOFF2 | Planned, M08 |
 | `AdCodicem.Pdf.Barcodes` | Vector barcodes and payment codes | Planned, M10 |
 | `AdCodicem.Pdf.Html` | HTML parsing, CSS engine, layout, painting to PDF | Planned, M12 |

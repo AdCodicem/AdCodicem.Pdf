@@ -1,6 +1,6 @@
 {
   "$comment": "What the library does and will do, each feature tied to the roadmap milestones that deliver it. The feature tables in README.md and docs/website/docs/features.md are generated from this file and docs/features/comparison.json; FeatureTablesTests holds them to it, and holds each status to its milestones' state in docs/roadmap.md. Regenerate with: ADCODICEM_UPDATE_FEATURE_TABLES=1 dotnet test --project tests/AdCodicem.Pdf.Tests -c Release --filter-class '*FeatureTablesTests'",
-  "asOf": "2026-12-12",
+  "asOf": "2026-12-18",
   "groups": [
     {
       "title": "Reading and validation",
@@ -28,9 +28,9 @@
     {
       "title": "Assembly and case files",
       "features": [
-        { "id": "pages", "name": "Insert, remove, reorder, rotate and extract pages, inherited attributes kept", "milestones": ["M06"], "status": "in-progress" },
-        { "id": "merge-fidelity", "name": "Merge that keeps bookmarks, links, forms, layers, named destinations, attachments and page labels", "milestones": ["M06"], "status": "in-progress", "headline": true },
-        { "id": "attachments", "name": "Attachments and associated files, at document, page and annotation level", "milestones": ["M06"], "status": "in-progress" },
+        { "id": "pages", "name": "Insert, remove, reorder, rotate and extract pages, inherited attributes kept", "milestones": ["M06"], "status": "available" },
+        { "id": "merge-fidelity", "name": "Merge that keeps bookmarks, links, forms, layers, named destinations, attachments and page labels", "milestones": ["M06"], "status": "available", "headline": true },
+        { "id": "attachments", "name": "Attachments and associated files, at document, page and annotation level", "milestones": ["M06"], "status": "available" },
         { "id": "split", "name": "Split by bookmark, size, page count or separator page; images to pages without re-encoding", "milestones": ["M07"], "status": "planned" },
         { "id": "stamps", "name": "Watermarks, stamps, headers, footers, overlay, N-up and imposition on existing documents", "milestones": ["M09"], "status": "planned" },
         { "id": "exhibits", "name": "Exhibit stamps (\"Pièce n° 12\") and Bates numbering, tagged as artifacts so accessible files stay so", "milestones": ["M09"], "status": "planned", "headline": true },
@@ -95,7 +95,7 @@
       "features": [
         { "id": "no-dependency", "name": "A core with no native dependency, one managed package of 95 KB, and a satellite package for everything that needs more", "milestones": ["M01"], "status": "available", "headline": true },
         { "id": "aot", "name": "Native AOT, trimming and browser WebAssembly, verified on every corpus document", "milestones": ["M23"], "status": "planned" },
-        { "id": "cli", "name": "A command-line tool, as a dotnet tool and a Native AOT binary", "milestones": ["M06"], "status": "in-progress" },
+        { "id": "cli", "name": "A command-line tool, as a dotnet tool and a Native AOT binary", "milestones": ["M06"], "status": "available" },
         { "id": "mit", "name": "MIT license, no revenue threshold, no per-developer fee", "milestones": ["M00"], "status": "available", "headline": true }
       ]
     }
