@@ -85,6 +85,14 @@ public class CorpusPageCopyTests
 
             merged.Pages.Count.Should().Be(documents.Sum(document => document.Pages.Count));
             FontPrograms(merged).Should().Be(DistinctFontPrograms(documents), "each font program is written once");
+
+            // The journal's pages name the standard fonts and no image: no stream to share, its row holds the overhead alone.
+            if (set != "journal")
+            {
+                DistinctFontPrograms(documents).Should().BePositive();
+                deduplicated.Should().BeGreaterThan(overhead, "what deduplication saves outweighs what the rebuilt trees may add");
+            }
+
             output.Length.Should().BeLessThanOrEqualTo(
                 inputs - deduplicated + overhead,
                 $"the inputs weigh {inputs} bytes, the resources written again in them {deduplicated}, and the rebuilt trees may add {overhead}");

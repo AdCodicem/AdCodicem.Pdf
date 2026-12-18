@@ -139,6 +139,13 @@ internal sealed class ProfileDecoding
         var perStream = guard.Bound(PdfLimit.DecodedStream);
         reached = PdfLimit.ProfileDecode;
 
+        // A stream one decoding found past MaxDecodedStreamLength is past it again: reported once, never decoded again.
+        if (_cut.Contains(stream.Data))
+        {
+            reached = PdfLimit.DecodedStream;
+            return null;
+        }
+
         if (budget.Left <= 0)
         {
             return null;
@@ -147,39 +154,36 @@ internal sealed class ProfileDecoding
         Decoded++;
         var bound = Bound(budget, perStream, ref reached);
         var parameters = stream.Dictionary.GetRaw(DecodeParms)?.Resolve();
+        var inflated = 0L;
 
         if (IsLoneFlate(filter) && parameters is null or PdfNull)
         {
             Span<byte> hash = stackalloc byte[ObjectKey.Length];
-            var streamed = Inflate(stream.Data, bound, hash, out var inflated);
-            budget.Left -= inflated;
+            var streamed = Inflate(stream.Data, bound, hash, out inflated);
 
-            if (streamed == Streamed.Whole)
+            if (streamed != Streamed.Fault)
             {
+                budget.Left -= inflated;
+
+                if (streamed == Streamed.Past)
+                {
+                    return null;
+                }
+
                 reached = null;
                 return ObjectKey.From(hash);
             }
 
-            if (streamed == Streamed.Past)
-            {
-                return null;
-            }
-
             // Data the stream decoder does not take whole — no plain zlib header, damage, a checksum that disagrees — is
-            // decoded as reading it would, its repairs included, within what is left.
-            if (budget.Left <= 0)
-            {
-                reached = PdfLimit.ProfileDecode;
-                return null;
-            }
-
-            bound = Bound(budget, perStream, ref reached);
+            // decoded as reading it would, its repairs included, under the same bound: a profile that fits is not cut for
+            // having been tried twice.
         }
 
         // Decoded aside, under guards that neither throw nor report: what decoding meets is the copy's affair, not the source's.
-        // Every filter's output is charged, a filter before the last included, which the last may decode to almost nothing.
+        // Every filter's output is charged, a filter before the last included, which the last may decode to almost nothing;
+        // after an inflation given up on, the larger of the two, so that the work stays within twice the bound.
         var decoded = PdfFilterPipeline.DecodeWithin(stream, bound, out var leftEncoded, out var cut, out var undecoded, out var produced);
-        budget.Left -= produced;
+        budget.Left -= Math.Max(produced, inflated);
 
         // Data past MaxStreamLength, which the pipeline reads in one piece, is cut there, and the reader reported it; other
         // than that, the data is neither cut by a guard nor of a hidden end (DigestOf): a cut is the bound's.
@@ -241,7 +245,7 @@ internal sealed class ProfileDecoding
             }
 
             budget.Reported = true;
-            what = $"The color profiles of a document decode past {PdfLimitGuard.FormatLength(guard.Bound(limit))} in all: each profile left is compared as encoded, and an output intent that names one may conflict with an intent that names the same profile encoded otherwise.";
+            what = $"The color profiles of a document decode past {PdfLimitGuard.FormatLength(guard.Bound(limit))} in all: each profile left whose encoding was not decoded yet is compared as encoded, and an output intent that names one may conflict with an intent that names the same profile encoded otherwise.";
         }
         else
         {

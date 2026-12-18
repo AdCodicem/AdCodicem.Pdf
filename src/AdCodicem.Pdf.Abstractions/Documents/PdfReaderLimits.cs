@@ -576,16 +576,16 @@ public sealed record PdfReaderLimits
     /// </summary>
     /// <remarks>
     /// <para>
-    /// A merge compares the color profiles it copies by their decoded bytes, so that one profile written under two encodings
-    /// is copied once, and output intents that name it under either are equal (<see cref="IPdfAssembler"/>). Each encoding
-    /// is decoded once an operation, its bytes hashed as they come out of the filters — a profile stored as it is or
-    /// compressed with Flate alone is never held whole —, and what every filter produces is weighed against this bound,
-    /// what the document's profiles decoded before counted, each decoding also under
-    /// <see cref="MaxDecodedStreamLength"/>.
+    /// An operation that copies pages — a merge (<see cref="IPdfAssembler"/>), an extraction — compares the color profiles it
+    /// copies by their decoded bytes, so that one profile written under two encodings is copied once, and output intents
+    /// that name it under either are equal. Each encoding decoded whole is decoded once an operation: one stored as it is,
+    /// or compressed with Flate alone into zlib data whose checksum agrees, is hashed a piece at a time and never held
+    /// whole; any other is decoded whole, then hashed. What every filter produces is weighed against this bound, what the
+    /// document's profiles decoded before counted, each decoding also under <see cref="MaxDecodedStreamLength"/>.
     /// </para>
     /// <para>
-    /// Once it is spent, each profile of the document left to compare is compared as encoded, as one whose data is damaged
-    /// is: two encodings of it no longer compare equal, so that the merge copies both, and output intents that name it under
+    /// Once it is spent, each profile of the document left to compare whose encoding the operation has not decoded yet is
+    /// compared as encoded, as one whose data is damaged is: two encodings of it no longer compare equal, so that the merge copies both, and output intents that name it under
     /// each may conflict (<see cref="PdfOperationCode.OutputIntentConflict"/>). Reaching it reports
     /// <see cref="Diagnostics.PdfDiagnosticCode.LimitProfileDecode"/>, once a document an operation reads, where the data of
     /// the first profile left lies; a profile that alone decodes past <see cref="MaxDecodedStreamLength"/> reports

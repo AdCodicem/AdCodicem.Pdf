@@ -64,7 +64,8 @@ Give the section that holds the options. Its `Reader`, `Validator`, `Repairer` a
 options, under the names of their properties; a section you leave out keeps its defaults. The `Assembler` section sets the
 options that describe an application's policy — the reader's options its parts are opened under, and what becomes of
 signed and certified parts, colliding fields and the structure —; those that describe the documents it makes, such as the
-save options or the page labels, are set in code:
+save options or the page labels, are set in code. The assembler opens its parts under its own `ReaderOptions`, never under
+the `Reader` section's: give the limits in both where both read untrusted files.
 
 ```json
 {
@@ -73,7 +74,7 @@ save options or the page labels, are set in code:
       "Reader": { "ThrowOnLimit": true, "Limits": { "MaxStreamLength": 536870912 } },
       "Validator": { "Profile": "structural", "IncludeContentRules": false },
       "Repairer": { "Mode": "Rebuild" },
-      "Assembler": { "FieldCollisions": "Nest" }
+      "Assembler": { "FieldCollisions": "Nest", "ReaderOptions": { "Limits": { "MaxStreamLength": 536870912 } } }
     }
   }
 }
@@ -101,6 +102,9 @@ at startup rather than at the first document:
 ```csharp
 builder.Services.AddOptions<PdfReaderOptions>()
     .Validate(options => options.Limits != PdfReaderLimits.Unbounded, "This application reads untrusted files.")
+    .ValidateOnStart();
+builder.Services.AddOptions<PdfAssemblyOptions>()
+    .Validate(options => options.ReaderOptions.Limits != PdfReaderLimits.Unbounded, "This application merges untrusted files.")
     .ValidateOnStart();
 ```
 

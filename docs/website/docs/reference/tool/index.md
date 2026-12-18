@@ -25,12 +25,12 @@ in UTF-8 with line feeds. A control character a file's text holds, such as an es
 
 | Verb | Synopsis | What it does |
 |---|---|---|
-| `info` | `adpdf info FILE [--json]` | Describes the file: version, encryption, document information, pages and their labels, page mode and layout, the files it carries, revisions, signatures and their coverage, and what the reader met. An encrypted file is described as far as it can be without decrypting it: neither its document information, its pages nor its files. |
-| `validate` | `adpdf validate FILE [--profile NAME] [--no-content] [--json]` | Validates the file and lists every finding, as [`PdfValidator`](../validation.md) reports it. |
-| `repair` | `adpdf repair IN -o OUT [--mode MODE] [--allow-invalidating-signatures] [--json]` | Repairs the file as [`PdfRepairer`](../../guides/repairing-a-document.md) does and writes it to `OUT`, which may be `IN`. |
-| `pages` | `adpdf pages IN -o OUT ACTION PAGES [options] [--json]` | Edits the pages as [`PdfDocument.Pages`](../../guides/edit-pages.md) does and writes the result to `OUT`, which may be `IN`. `ACTION` is one of the actions below. |
-| `merge` | `adpdf merge -o OUT [--plan PLAN] IN[:PAGES]... [--json]` | Makes one document of the parts, in the order given, as [`IPdfAssembler`](../../guides/assemble-documents.md) does: each part a file, whole or the pages `PAGES` names, and writes it to `OUT`, which may be one of the parts. A plan gives the parts and the assembly's options, or the options alone. |
-| `attachments` | `adpdf attachments FILE list\|extract\|add\|remove [ARGS] [options] [--json]` | Lists the files the document carries at every level, writes them out, attaches files or removes them, as [`PdfDocument.Attachments`](../../guides/attachments.md) does. `add` and `remove` write the result to `-o OUT`, which may be `FILE`. |
+| `info` | `adpdf info FILE [--no-limits] [--json]` | Describes the file: version, encryption, document information, pages and their labels, page mode and layout, the files it carries, revisions, signatures and their coverage, and what the reader met. An encrypted file is described as far as it can be without decrypting it: neither its document information, its pages nor its files. |
+| `validate` | `adpdf validate FILE [--profile NAME] [--no-content] [--no-limits] [--json]` | Validates the file and lists every finding, as [`PdfValidator`](../validation.md) reports it. |
+| `repair` | `adpdf repair IN -o OUT [--mode MODE] [--allow-invalidating-signatures] [--no-limits] [--json]` | Repairs the file as [`PdfRepairer`](../../guides/repairing-a-document.md) does and writes it to `OUT`, which may be `IN`. |
+| `pages` | `adpdf pages IN -o OUT ACTION PAGES [options] [--no-limits] [--json]` | Edits the pages as [`PdfDocument.Pages`](../../guides/edit-pages.md) does and writes the result to `OUT`, which may be `IN`. `ACTION` is one of the actions below. |
+| `merge` | `adpdf merge -o OUT [--plan PLAN] IN[:PAGES]... [--no-limits] [--json]` | Makes one document of the parts, in the order given, as [`IPdfAssembler`](../../guides/assemble-documents.md) does: each part a file, whole or the pages `PAGES` names, and writes it to `OUT`, which may be one of the parts. A plan gives the parts and the assembly's options, or the options alone. |
+| `attachments` | `adpdf attachments FILE list\|extract\|add\|remove [ARGS] [options] [--no-limits] [--json]` | Lists the files the document carries at every level, writes them out, attaches files or removes them, as [`PdfDocument.Attachments`](../../guides/attachments.md) does. `add` and `remove` write the result to `-o OUT`, which may be `FILE`. |
 
 `split`, `collate`, `images`, `outline` and `unpack` with M07.
 
@@ -40,7 +40,7 @@ in UTF-8 with line feeds. A control character a file's text holds, such as an es
 |---|---|---|
 | every verb | `--json` | Writes the result as the JSON document described below, instead of text. |
 | every verb | `-h`, `--help` | Shows the verb's options. |
-| every verb | `--no-limits` | Reads the files under [`PdfReaderLimits.Unbounded`](../api/AdCodicem.Pdf.Documents.PdfReaderLimits.md): without the reader's guards, for a file you trust that reaches one. Without it, a guard reached ends the run with exit code 3. |
+| every verb | `--no-limits` | Reads the files under [`PdfReaderLimits.Unbounded`](../api/AdCodicem.Pdf.Documents.PdfReaderLimits.md#AdCodicem_Pdf_Documents_PdfReaderLimits_Unbounded): without the reader's guards, for a file you trust that reaches one. Without it, a guard reached is reported among the diagnostics and the run goes on with what the guard kept, unless the library cannot go on — a write that would lose what the guard cut —, which ends the run with exit code 3. A guard's message, among the diagnostics or in the error, names this option rather than a property of the library's options. |
 | `validate` | `--profile NAME` | The profile to validate against. This version has `structural`, the default; the name is read without regard to case. |
 | `validate` | `--no-content` | Leaves out the content rules, which decode the streams: the validation reads objects and nothing more ([`IncludeContentRules`](../validation.md)). |
 | `repair` | `-o`, `--output OUT` | The file to write. Required. It is written beside its final place and moved into it, so that a failure leaves it as it was. |
@@ -147,7 +147,7 @@ One table for every verb. A later verb uses it and never gives a code a second m
 | 0 | The verb did what it was asked, and found nothing at error severity. |
 | 1 | Findings at error severity: `validate` found one; `repair` left one it counts as a fault — one only a rebuild repairs, one that cannot be restored. |
 | 2 | Usage: an unknown verb or option, a missing or empty argument, a value outside its set, an output that names a folder. |
-| 3 | The input could not be read: missing, not a PDF the reader can open, encrypted where the verb needs to decrypt it (`repair`, `pages`, `merge` and `attachments`, until M16), a page tree `pages` cannot edit in place or a catalog `attachments` cannot, a part `merge` finds no page in, a file to attach that does not exist, or a file that reaches one of the reader's guards as it is read or written, which `--no-limits` lifts. |
+| 3 | The input could not be read: missing, not a PDF the reader can open, encrypted where the verb needs to decrypt it (`repair`, `pages`, `merge` and `attachments`, until M16), a page tree `pages` cannot edit in place or a catalog `attachments` cannot, a part `merge` finds no page in, a file to attach that does not exist, or a file that reaches one of the reader's guards where the library cannot go on past it — a write that would lose what the guard cut —, which `--no-limits` lifts. |
 | 4 | Refused by policy: a repair, a page edit or an attachment edit that would void a signature, or a merge of a certified part, without `--allow-invalidating-signatures`; or an attachment, or a removal, that would break the document's PDF/A claim. |
 | 5 | Undecided: nothing failed, and a verdict waits for a person, for missing material or for a check that could not run. No verb answers it yet. |
 | 6 | Done at a lower level than asked, as the caller allowed. No verb answers it yet. |

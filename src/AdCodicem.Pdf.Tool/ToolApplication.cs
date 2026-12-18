@@ -83,16 +83,36 @@ internal sealed class ToolApplication(IReadOnlyList<IToolCommand> commands)
     /// Gives <paramref name="exception"/>'s message, a guard's remedy — a property of the library's options, which the tool
     /// does not take — turned into the option that lifts it.
     /// </summary>
-    internal static string ForTheTool(PdfException exception)
-    {
-        if (exception is PdfLimitExceededException limit
-            && exception.Message.EndsWith($" Raise PdfReaderLimits.{limit.LimitName} to read past it.", StringComparison.Ordinal))
-        {
-            var cut = exception.Message.Length - $"Raise PdfReaderLimits.{limit.LimitName} to read past it.".Length;
-            return $"{exception.Message[..cut]}Run with {ToolOption.NoLimits.Name} to read past it, for a file you trust.";
-        }
+    internal static string ForTheTool(PdfException exception) =>
+        exception is PdfLimitExceededException ? WithTheOption(exception.Message) : exception.Message;
 
-        return exception.Message;
+    /// <summary>
+    /// Gives <paramref name="diagnostic"/>'s message, the remedy of a guard's report turned into the option that lifts it.
+    /// </summary>
+    internal static string ForTheTool(PdfDiagnostic diagnostic) =>
+        diagnostic.Code.Value.StartsWith("limit.", StringComparison.Ordinal) ? WithTheOption(diagnostic.Message) : diagnostic.Message;
+
+    /// <summary>
+    /// Gives <paramref name="message"/> with the remedy a guard's message ends with — the property that lifts it, or its
+    /// standing at the most the reader can hold — turned into what the tool's user can do; any other message as it is.
+    /// </summary>
+    private static string WithTheOption(string message)
+    {
+        return Replaced(" Raise PdfReaderLimits.", " to read past it.", $" Run with {ToolOption.NoLimits.Name} to read past it, for a file you trust.")
+            ?? Replaced(" PdfReaderLimits.", " is already at the most the reader can hold.", " The reader cannot read past it, whatever the options.")
+            ?? message;
+
+        string? Replaced(string lead, string end, string remedy)
+        {
+            var start = message.LastIndexOf(lead, StringComparison.Ordinal);
+
+            // The property's name, and nothing else, between the remedy's two parts.
+            return start >= 0
+                && message.EndsWith(end, StringComparison.Ordinal)
+                && message.IndexOf(' ', start + lead.Length) == message.Length - end.Length
+                    ? string.Concat(message.AsSpan(0, start), remedy)
+                    : null;
+        }
     }
 
     private ToolExitCode Dispatch(ReadOnlySpan<string> arguments, ToolConsole console, CancellationToken cancellationToken)

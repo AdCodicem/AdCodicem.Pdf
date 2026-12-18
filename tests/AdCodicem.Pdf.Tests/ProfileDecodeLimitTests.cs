@@ -43,7 +43,7 @@ public class ProfileDecodeLimitTests
         var limit = report.Diagnostics.Should().ContainSingle().Subject;
         limit.Part.Should().Be(1);
         limit.Diagnostic.Code.Should().Be(PdfDiagnosticCode.LimitProfileDecode);
-        limit.Diagnostic.Message.Should().Be("The color profiles of a document decode past 1 MB in all: each profile left is compared as encoded, and an output intent that names one may conflict with an intent that names the same profile encoded otherwise. Raise PdfReaderLimits.MaxProfileDecodeLength to read past it.");
+        limit.Diagnostic.Message.Should().Be("The color profiles of a document decode past 1 MB in all: each profile left whose encoding was not decoded yet is compared as encoded, and an output intent that names one may conflict with an intent that names the same profile encoded otherwise. Raise PdfReaderLimits.MaxProfileDecodeLength to read past it.");
         report.Contains(PdfOperationCode.OutputIntentConflict).Should().BeTrue("the profile is compared as encoded");
         report.Contains(PdfOperationCode.ConformanceClaimRemoved).Should().BeTrue();
         merged.Catalog!.GetArray(PdfName.OutputIntents)!.Count.Should().Be(1, "the base's intent is kept");

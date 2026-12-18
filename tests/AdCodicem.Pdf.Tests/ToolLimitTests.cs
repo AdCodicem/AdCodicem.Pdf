@@ -6,8 +6,9 @@ using AdCodicem.Pdf.Documents;
 namespace AdCodicem.Pdf.Tests;
 
 /// <summary>
-/// A reader guard a valid file reaches while a verb reads or writes it: the run ends with the unreadable code and a message
-/// the tool's user can act on, never a stack trace, and <c>--no-limits</c> reads the file whole.
+/// A reader guard a valid file reaches while a verb reads or writes it: one the library cannot go past ends the run with the
+/// unreadable code and a message the tool's user can act on, never a stack trace, one reported names the option where the
+/// tool writes it, and <c>--no-limits</c> reads the file whole.
 /// </summary>
 public class ToolLimitTests
 {
@@ -65,7 +66,7 @@ public class ToolLimitTests
     }
 
     [Fact]
-    public void A_guard_reached_as_a_file_opens_names_the_file_and_the_option()
+    public void A_guard_s_refusal_names_the_option_or_says_that_nothing_lifts_it()
     {
         var exception = new PdfLimitExceededException(
             PdfDiagnosticCode.LimitObject, nameof(PdfReaderLimits.MaxObjectLength), 10, "An object runs past 10 bytes. Raise PdfReaderLimits.MaxObjectLength to read past it.");
@@ -74,7 +75,55 @@ public class ToolLimitTests
         ToolApplication.ForTheTool(new PdfLimitExceededException(PdfDiagnosticCode.LimitObject, nameof(PdfReaderLimits.MaxObjectLength), int.MaxValue, "At the most."))
             .Should().Be("At the most.");
         ToolApplication.ForTheTool(new PdfFormatException("No object.")).Should().Be("No object.");
+        ToolApplication.ForTheTool(new PdfLimitExceededException(
+                PdfDiagnosticCode.LimitObjectStreamDecodes, nameof(PdfReaderLimits.MaxObjectStreamDecodePasses), int.MaxValue, "The save decoded again. PdfReaderLimits.MaxObjectStreamDecodePasses is already at the most the reader can hold."))
+            .Should().Be("The save decoded again. The reader cannot read past it, whatever the options.");
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_guard_reported_while_a_verb_reads_names_the_option(bool json)
+    {
+        // A valid file whose labels run in letters from 200,000: each is some 7,700 letters, past the reader's default bound on
+        // a label, which listing them reports.
+        using var directory = new TempDirectory();
+        var builder = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /PageLabels << /Nums [0 << /S /A /St 200000 >>] >> >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>");
+        var input = ToolRun.WriteFile(directory, builder.BuildClassic(rootNumber: 1));
+
+        var run = ToolRun.Of(json ? ["info", input, "--json"] : ["info", input]);
+        var lifted = ToolRun.Of(json ? ["info", input, "--json", "--no-limits"] : ["info", input, "--no-limits"]);
+
+        run.ExitCode.Should().Be(ToolExitCode.Success);
+        run.Output.Should().Contain(PdfDiagnosticCode.LimitPageLabel.Value)
+            .And.Contain("Run with --no-limits to read past it, for a file you trust.").And.NotContain("PdfReaderLimits");
+        lifted.ExitCode.Should().Be(ToolExitCode.Success);
+        lifted.Output.Should().NotContain("limit.");
+    }
+
+    [Fact]
+    public void A_guard_s_report_names_the_option_and_no_other_report_changes()
+    {
+        const string Cut = "A stream decodes past 1 MB.";
+
+        ToolApplication.ForTheTool(Reported(PdfDiagnosticCode.LimitDecodedStream, $"{Cut} Raise PdfReaderLimits.MaxDecodedStreamLength to read past it."))
+            .Should().Be($"{Cut} Run with --no-limits to read past it, for a file you trust.");
+        ToolApplication.ForTheTool(Reported(PdfDiagnosticCode.LimitDecodedStream, $"{Cut} PdfReaderLimits.MaxDecodedStreamLength is already at the most the reader can hold."))
+            .Should().Be($"{Cut} The reader cannot read past it, whatever the options.");
+        ToolApplication.ForTheTool(Reported(PdfDiagnosticCode.LimitDecodedStream, $"{Cut} PdfReaderLimits.Max Length is already at the most the reader can hold."))
+            .Should().EndWith("PdfReaderLimits.Max Length is already at the most the reader can hold.");
+        ToolApplication.ForTheTool(Reported(PdfDiagnosticCode.LimitDecodedStream, $"{Cut} Raise PdfReaderLimits.Max Length to read past it."))
+            .Should().EndWith("Raise PdfReaderLimits.Max Length to read past it.", "two words are no property's name");
+        ToolApplication.ForTheTool(Reported(PdfDiagnosticCode.FilterFailed, $"{Cut} Raise PdfReaderLimits.MaxDecodedStreamLength to read past it."))
+            .Should().EndWith("Raise PdfReaderLimits.MaxDecodedStreamLength to read past it.", "a message no guard wrote is the file's text");
+        ToolApplication.ForTheTool(Reported(PdfDiagnosticCode.LimitDecodedStream, "Raise PdfReaderLimits.X to read past it! Raise it."))
+            .Should().EndWith("Raise it.");
+    }
+
+    private static PdfDiagnostic Reported(PdfDiagnosticCode code, string message) => new(PdfDiagnosticSeverity.Warning, code, message);
 
     /// <summary>The pages of <see cref="LengthsInTurn"/>.</summary>
     private const int Pages = 60;

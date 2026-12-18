@@ -206,7 +206,7 @@ internal sealed class MergeCommand(IDocumentOpener opener, Func<PdfAssemblyOptio
         // A part its signature policy refuses is refused by the plan, before a byte is written: the refusal's own exit code.
         catch (Exception exception) when (exception is (PdfException and not PdfSignatureInvalidationException) or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            throw new ToolInputException(exception.Message, exception);
+            throw new ToolInputException(exception is PdfException library ? ToolApplication.ForTheTool(library) : exception.Message, exception);
         }
     }
 

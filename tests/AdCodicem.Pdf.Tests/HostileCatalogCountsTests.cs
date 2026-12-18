@@ -139,8 +139,9 @@ public class HostileCatalogCountsTests
 
         profiles.Decoded.Should().Be(Fit);
         profiles.Left(Guard(document)).Should().Be(0);
-        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.LimitProfileDecode)
-            .Which.Message.Should().Be("The color profiles of a document decode past 8 MB in all: each profile left is compared as encoded, and an output intent that names one may conflict with an intent that names the same profile encoded otherwise. Raise PdfReaderLimits.MaxProfileDecodeLength to read past it.");
+        var reported = document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.LimitProfileDecode).Which;
+        reported.Message.Should().Be("The color profiles of a document decode past 8 MB in all: each profile left whose encoding was not decoded yet is compared as encoded, and an output intent that names one may conflict with an intent that names the same profile encoded otherwise. Raise PdfReaderLimits.MaxProfileDecodeLength to read past it.");
+        reported.Position.Should().Be(Stream(document, 10 + Fit).Data.Position, "where the data of the first profile left lies");
 
         var allocated = Allocations.Least(() => Merge(document), out _);
         allocated.Should().BeLessThan(4L * 1024 * 1024, "a profile compressed with Flate alone is hashed as it decodes, never held whole");
@@ -183,13 +184,105 @@ public class HostileCatalogCountsTests
 
         profiles.DigestOf(Stream(document, 5)).Should().BeNull();
         profiles.Left(Guard(document)).Should().BeLessThanOrEqualTo((4 * Bound) - ProfileLength);
-        profiles.DigestOf(Stream(document, 5)).Should().BeNull("a verdict a bound gave is not remembered");
+        profiles.DigestOf(Stream(document, 5)).Should().BeNull("a stream past what one stream may decode to stays past it");
         profiles.DigestOf(Stream(document, 6)).Should().NotBeNull("a profile of the bound's length decodes");
         profiles.DigestOf(Stream(document, 7)).Should().BeNull("filters the pipeline decodes are cut there too");
+        profiles.Decoded.Should().Be(3, "a stream found past what one stream may decode to is not decoded again");
 
         document.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCode.LimitDecodedStream).Select(entry => entry.Message).Should().Equal(
             "A color profile decodes past 1 MB: it is compared as encoded, and an output intent that names it may conflict with an intent that names the same profile encoded otherwise. Raise PdfReaderLimits.MaxDecodedStreamLength to read past it.",
             "A color profile decodes past 1 MB: it is compared as encoded, and an output intent that names it may conflict with an intent that names the same profile encoded otherwise. Raise PdfReaderLimits.MaxDecodedStreamLength to read past it.");
+    }
+
+    [Fact]
+    public void A_profile_past_both_bounds_where_they_are_equal_reports_what_one_stream_may_decode_to_once()
+    {
+        // The defaults give both bounds 256 MB: the profile is past what one stream may decode to, whatever the document's
+        // bound would have left, and keying it again reports nothing more.
+        var builder = Builder("[]");
+        builder.Stream(5, "/N 3 /Filter /FlateDecode", Deflate(new byte[ProfileLength + 1]));
+        using var document = new PdfReader(Options(PdfReaderLimits.Default with { MaxProfileDecodeLength = ProfileLength, MaxDecodedStreamLength = ProfileLength }))
+            .Open(builder.BuildClassic(rootNumber: 1));
+        var profiles = new ProfileDecoding();
+
+        profiles.DigestOf(Stream(document, 5)).Should().BeNull();
+        profiles.DigestOf(Stream(document, 5)).Should().BeNull();
+
+        profiles.Decoded.Should().Be(1);
+        document.Diagnostics.Where(entry => entry.Code.Value.StartsWith("limit.", StringComparison.Ordinal)).Select(entry => entry.Code)
+            .Should().Equal(PdfDiagnosticCode.LimitDecodedStream);
+    }
+
+    [Fact]
+    public void A_profile_the_stream_decoder_gives_up_on_decodes_whole_where_it_fits_the_bound()
+    {
+        // Its checksum lost: the stream decoder reaches the data's end and gives up, the pipeline decodes it again under the
+        // same bound, and the larger of the two decodings is charged.
+        var bytes = new byte[100_000];
+
+        for (var i = 0; i < bytes.Length; i++)
+        {
+            bytes[i] = (byte)((i * 7) % 251);
+        }
+
+        var builder = Builder("[]");
+        builder.Stream(5, "/N 3 /Filter /FlateDecode", Deflate(bytes)[..^4]);
+        using var document = new PdfReader(Options(PdfReaderLimits.Default with { MaxProfileDecodeLength = 150_000 })).Open(builder.BuildClassic(rootNumber: 1));
+        var profiles = new ProfileDecoding();
+
+        profiles.DigestOf(Stream(document, 5)).Should().Be(ObjectKey.From(SHA256.HashData(bytes)));
+
+        profiles.Left(Guard(document)).Should().Be(150_000 - bytes.Length);
+        document.Diagnostics.Should().NotContain(entry => entry.Code.Value.StartsWith("limit.", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_profile_whose_line_endings_a_transfer_converted_keys_as_the_reader_restores_it()
+    {
+        // Stored blocks keep their length: the stream decoder reaches the data's end with a checksum that disagrees, and the
+        // reader undoes the conversion that broke it.
+        var bytes = Encoding.ASCII.GetBytes(string.Concat(Enumerable.Repeat("profile line\r\n", 400)));
+        var data = Stored(bytes);
+        data[data.AsSpan().IndexOf((byte)'\r')] = (byte)'\n';
+        var builder = Builder("[]");
+        builder.Stream(5, "/N 3 /Filter /FlateDecode", data);
+        builder.Stream(6, "/N 3", bytes);
+        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
+        var profiles = new ProfileDecoding();
+
+        profiles.DigestOf(Stream(document, 5)).Should().Be(profiles.DigestOf(Stream(document, 6)));
+    }
+
+    [Fact]
+    public void A_profile_encoded_with_a_predictor_keys_as_its_bytes()
+    {
+        // PNG's Up predictor, rows of 16 bytes: the stream decoder, which knows no parameters, leaves it to the pipeline.
+        const int Columns = 16;
+        var bytes = new byte[Columns * 64];
+
+        for (var i = 0; i < bytes.Length; i++)
+        {
+            bytes[i] = (byte)(i * 13);
+        }
+
+        var predicted = new byte[bytes.Length + (bytes.Length / Columns)];
+
+        for (var row = 0; row < bytes.Length / Columns; row++)
+        {
+            predicted[row * (Columns + 1)] = 2;
+
+            for (var column = 0; column < Columns; column++)
+            {
+                var above = row == 0 ? 0 : bytes[((row - 1) * Columns) + column];
+                predicted[(row * (Columns + 1)) + 1 + column] = (byte)(bytes[(row * Columns) + column] - above);
+            }
+        }
+
+        var builder = Builder("[]");
+        builder.Stream(5, "/N 3 /Filter /FlateDecode /DecodeParms << /Predictor 12 /Columns 16 >>", Deflate(predicted));
+        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
+
+        new ProfileDecoding().DigestOf(Stream(document, 5)).Should().Be(ObjectKey.From(SHA256.HashData(bytes)));
     }
 
     [Fact]
@@ -304,20 +397,24 @@ public class HostileCatalogCountsTests
         // MaxStreamLength bounds what a read holds in one piece: hashed a piece at a time, as a copy writes it, a profile is read
         // whole; the pipeline's read is cut, which the reader reports, and no bound of the profiles' is reached.
         var bytes = new byte[300];
-        bytes[^1] = 1;
+        new Random(1030).NextBytes(bytes);
         var builder = Builder("[]");
         builder.Stream(5, "/N 3", bytes);
         builder.Stream(6, "/N 3 /Filter /FlateDecode", Deflate(bytes));
         builder.Stream(7, "/N 3 /Filter /ASCIIHexDecode", Encoding.ASCII.GetBytes(Convert.ToHexString(bytes) + ">"));
-        using var document = new PdfReader(Options(PdfReaderLimits.Default with { MaxStreamLength = 100 })).Open(builder.BuildClassic(rootNumber: 1));
+        var file = builder.BuildClassic(rootNumber: 1);
+        using var document = new PdfReader(Options(PdfReaderLimits.Default with { MaxStreamLength = 100 })).Open(file);
+        using var whole = new PdfReader().Open(file);
         var profiles = new ProfileDecoding();
         var digest = ObjectKey.From(SHA256.HashData(bytes));
 
+        Deflate(bytes).Length.Should().BeGreaterThan(100, "the Flate data is past what a read holds too");
         profiles.DigestOf(Stream(document, 5)).Should().Be(digest);
         profiles.DigestOf(Stream(document, 6)).Should().Be(digest);
         profiles.DigestOf(Stream(document, 7)).Should().BeNull();
         profiles.DigestOf(Stream(document, 7)).Should().BeNull();
         profiles.Decoded.Should().Be(2, "data known to be cut is not decoded again");
+        profiles.DigestOf(Stream(whole, 7)).Should().Be(digest, "a verdict cut data gave is not remembered for a document that reads it whole");
 
         document.Diagnostics.Should().Contain(entry => entry.Code == PdfDiagnosticCode.LimitStreamLength);
         document.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCode.LimitDecodedStream || entry.Code == PdfDiagnosticCode.LimitProfileDecode);
