@@ -7,8 +7,9 @@ using AdCodicem.Pdf.Objects;
 namespace AdCodicem.Pdf.Cli;
 
 /// <summary>
-/// <c>adpdf pages IN -o OUT ACTION PAGES</c>: M06's page edits on one document — keep, remove, turn, move or insert —,
-/// saved as a full rewrite or an incremental update, with the report of what a removal took with it.
+/// <c>adpdf pages IN -o OUT ACTION PAGES</c>: M06's page edits on one document — keep, remove, turn, move, insert pages of
+/// another document or blank ones —, saved as a full rewrite or an incremental update, with the report of what an edit took
+/// with it.
 /// </summary>
 internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
 {
@@ -24,7 +25,8 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
 
     private static readonly ToolOption Output = new("--output", "-o", "OUT", "The file to write; it may be the input.");
     private static readonly ToolOption Degrees = new("--degrees", null, "N", "rotate: a multiple of 90, clockwise, negative counterclockwise; 90 by default.");
-    private static readonly ToolOption To = new("--to", null, "N", "move: the page number the pages are moved before, or one past the last page to move them last.");
+    private static readonly ToolOption To = new("--to", null, "N", "move, insert: the page number the pages go before, or one past the last page to put them last.");
+    private static readonly ToolOption From = new("--from", null, "FILE", "insert: the file the pages named come from.");
     private static readonly ToolOption Size = new("--size", null, "SIZE", "insert-blank: a4, letter, or WIDTHxHEIGHT in points; by default the size of the page it goes before.");
     private static readonly ToolOption Incremental = new("--incremental", null, null, "Save as an incremental update, which leaves the signed revisions as they are.");
     private static readonly ToolOption AllowInvalidating =
@@ -37,10 +39,10 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
     public string Summary => "Keep, remove, turn, move or insert pages.";
 
     /// <inheritdoc/>
-    public string Synopsis => "pages IN -o OUT select|remove|rotate|move|insert-blank PAGES";
+    public string Synopsis => "pages IN -o OUT select|remove|rotate|move|insert|insert-blank PAGES";
 
     /// <inheritdoc/>
-    public IReadOnlyList<ToolOption> Options { get; } = [Output, Degrees, To, Size, Incremental, AllowInvalidating, ToolOption.NoLimits, ToolOption.Json];
+    public IReadOnlyList<ToolOption> Options { get; } = [Output, Degrees, To, From, Size, Incremental, AllowInvalidating, ToolOption.NoLimits, ToolOption.Json];
 
     /// <inheritdoc/>
     public ToolExitCode Run(ToolArguments arguments, ToolConsole console, CancellationToken cancellationToken)
@@ -59,20 +61,28 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
         RefuseStrayOptions(arguments, action);
         var degrees = action == PageAction.Rotate ? DegreesOf(arguments.Value(Degrees.Name)) : 0;
         var size = action == PageAction.InsertBlank ? SizeOf(arguments.Value(Size.Name)) : null;
+        var allowInvalidating = arguments.Has(AllowInvalidating.Name);
+        var unbounded = arguments.Has(ToolOption.NoLimits.Name);
         var options = new PdfSaveOptions
         {
             Mode = arguments.Has(Incremental.Name) ? PdfSaveMode.Incremental : PdfSaveMode.FullRewrite,
-            AllowInvalidatingSignatures = arguments.Has(AllowInvalidating.Name),
+            AllowInvalidatingSignatures = allowInvalidating,
         };
 
-        var file = new OutputFile(input, output);
+        var from = action == PageAction.Insert ? arguments.Value(From.Name)! : null;
+        // The pages inserted are read from their file until the save is written: an output that is that file is written beside
+        // it too.
+        var file = new OutputFile(output, OutputFile.SameFile(input, output) || (from is not null && OutputFile.SameFile(from, output)));
         PagesResult result;
 
-        using (var document = opener.Open(input, allowEncrypted: false, arguments.Has(ToolOption.NoLimits.Name)))
+        using (var document = opener.Open(input, allowEncrypted: false, unbounded))
         {
+            using var source = from is null ? null : opener.Open(from, allowEncrypted: false, unbounded);
             var pages = document.Pages;
             var before = pages.Count;
-            var named = Edit(pages, action, ranges, arguments.Value(To.Name), degrees, size, input);
+            var named = source is null
+                ? Edit(pages, action, ranges, arguments.Value(To.Name), degrees, size, input)
+                : Insert(pages, source, from!, ranges, arguments.Value(To.Name), allowInvalidating, input);
             var saved = Save(document, file.WritePath, options, cancellationToken);
             result = new PagesResult(action, named, before, pages.Count, saved);
         }
@@ -113,6 +123,57 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
         {
             throw new ToolInputException($"{input}: {exception.Message} Run adpdf repair first.", exception);
         }
+    }
+
+    /// <summary>
+    /// Inserts the pages of <paramref name="source"/>, read from <paramref name="from"/>, named, in the order named, before the
+    /// page at <paramref name="to"/> — or last, when it is one past the last page —, as one part under the policies' defaults;
+    /// a certified source is refused unless <paramref name="allowInvalidating"/>.
+    /// </summary>
+    private static int Insert(IPdfPageCollection pages, IPdfDocument source, string from, PageRanges ranges, string? to, bool allowInvalidating, string input)
+    {
+        var count = source.Pages.Count;
+
+        if (count == 0)
+        {
+            throw new ToolInputException($"{from}: the document has no page to take.");
+        }
+
+        IReadOnlyList<int> named;
+
+        try
+        {
+            named = ranges.Resolve(count, refuseRepeats: true);
+        }
+        catch (ToolUsageException exception)
+        {
+            throw new ToolUsageException($"{from}: {exception.Message}");
+        }
+
+        var place = PlaceOf(to, pages.Count);
+        var taken = new PdfPageRange[named.Count];
+
+        for (var at = 0; at < taken.Length; at++)
+        {
+            taken[at] = PdfPageRange.Of((PdfPageIndex)named[at]);
+        }
+
+        try
+        {
+            pages.Insert(
+                (PdfPageIndex)place,
+                source,
+                new PdfAssemblyPartOptions { Pages = taken },
+                new PdfPageInsertOptions { CertifiedParts = allowInvalidating ? PdfCertifiedPartPolicy.Insist : PdfCertifiedPartPolicy.Refuse });
+        }
+        // What the document holds that an insertion cannot change — its tree, its catalog —, as for the other edits: nothing has
+        // changed.
+        catch (InvalidOperationException exception)
+        {
+            throw new ToolInputException($"{input}: {exception.Message} Run adpdf repair first.", exception);
+        }
+
+        return named.Count;
     }
 
     /// <summary>Keeps the pages named, in the order named: the others are removed, then the kept ones put in order.</summary>
@@ -279,19 +340,34 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
     private static void RefuseStrayOptions(ToolArguments arguments, PageAction action)
     {
         Refuse(Degrees, PageAction.Rotate);
-        Refuse(To, PageAction.Move);
+        Refuse(To, PageAction.Move, PageAction.Insert);
+        Refuse(From, PageAction.Insert);
         Refuse(Size, PageAction.InsertBlank);
 
-        if (action == PageAction.Move && !arguments.Has(To.Name))
+        if (action == PageAction.Insert)
         {
-            throw new ToolUsageException($"Missing option: {To.Name} {To.ValueName}.");
+            Require(From);
         }
 
-        void Refuse(ToolOption option, PageAction owner)
+        if (action is PageAction.Move or PageAction.Insert)
         {
-            if (action != owner && arguments.Has(option.Name))
+            Require(To);
+        }
+
+        void Refuse(ToolOption option, PageAction owner, PageAction? other = null)
+        {
+            if (action != owner && action != other && arguments.Has(option.Name))
             {
-                throw new ToolUsageException($"Option '{option.Name}' goes with {NameOf(owner)} only.");
+                var owners = other is { } second ? $"{NameOf(owner)} or {NameOf(second)}" : NameOf(owner);
+                throw new ToolUsageException($"Option '{option.Name}' goes with {owners} only.");
+            }
+        }
+
+        void Require(ToolOption option)
+        {
+            if (!arguments.Has(option.Name))
+            {
+                throw new ToolUsageException($"Missing option: {option.Name} {option.ValueName}.");
             }
         }
     }
@@ -302,8 +378,9 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
         "remove" => PageAction.Remove,
         "rotate" => PageAction.Rotate,
         "move" => PageAction.Move,
+        "insert" => PageAction.Insert,
         "insert-blank" => PageAction.InsertBlank,
-        _ => throw new ToolUsageException($"Unknown action '{value.Printable()}': select, remove, rotate, move or insert-blank."),
+        _ => throw new ToolUsageException($"Unknown action '{value.Printable()}': select, remove, rotate, move, insert or insert-blank."),
     };
 
     private static string NameOf(PageAction action) => action == PageAction.InsertBlank ? "insert-blank" : action.ToCamelCase();
@@ -394,6 +471,7 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
         Remove,
         Rotate,
         Move,
+        Insert,
         InsertBlank,
     }
 

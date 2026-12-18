@@ -20,6 +20,10 @@ returns a [`PdfOperationReport`](../reference/api/AdCodicem.Pdf.Documents.PdfOpe
 [Assembly report codes](../reference/assembly-report-codes.md) lists what it can say. A check that the output opens with
 the right number of pages passes on the worst merge; the report is what tells a good one from it.
 
+Pages inserted into a document in place ([Edit pages](../guides/edit-pages.md#insert-pages-of-another-document)) are an
+assembly of two parts, the document the first and kept where it is: the same copy, the same policies and the same rule
+hold, and the save's report says what the pages could not carry.
+
 ## What travels with a page
 
 Copying a page copies what it needs — its content, its resources, its annotations and what they refer to —, renumbered

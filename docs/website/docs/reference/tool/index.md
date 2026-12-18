@@ -51,10 +51,11 @@ in UTF-8 with line feeds. A control character a file's text holds, such as an es
 | `merge` | `--allow-invalidating-signatures` | Merges a certified part, whose certification the copy of its pages voids, which is otherwise refused with exit code 4. A part's signatures are never carried, with the option or without: each is left out and reported. |
 | `pages` | `-o`, `--output OUT` | The file to write. Required. Written beside its final place and moved into it, as for `repair`. |
 | `pages` | `--degrees N` | `rotate` only: a multiple of 90, clockwise, or counterclockwise when negative. 90 by default. |
-| `pages` | `--to N` | `move` only, and required: the page number the pages are moved before, or the page count plus one to move them last. |
+| `pages` | `--to N` | `move` and `insert`, and required: the page number the pages go before, or the page count plus one to put them last. |
+| `pages` | `--from FILE` | `insert` only, and required: the file the pages named come from. It is read until the output is written, and may be `OUT`. |
 | `pages` | `--size SIZE` | `insert-blank` only: `a4`, `letter`, or `WIDTHxHEIGHT` in points, each side up to 14,400. By default the size of the page the blank goes before, or of the last page. |
 | `pages` | `--incremental` | Saves as an incremental update, which leaves the original bytes — and a signature over them — as they are. A full rewrite by default. |
-| `pages` | `--allow-invalidating-signatures` | Writes an edit that voids a signature — any edit of a signed file saved as a full rewrite, any page edit of a certified one —, which is otherwise refused with exit code 4. |
+| `pages` | `--allow-invalidating-signatures` | Writes an edit that voids a signature — any edit of a signed file saved as a full rewrite, any page edit of a certified one, an insertion of a certified file's pages, whose copy voids its certification —, which is otherwise refused with exit code 4. |
 | `attachments` | `-o`, `--output OUT` | `extract`: the directory to write the files in, created if missing. `add`, `remove`: the file to write, required, written beside its final place and moved into it, as for `repair`. |
 | `attachments` | `--key KEY` | `add`, one file only: the file's key in the document's embedded files. Its name by default. |
 | `attachments` | `--rename` | `add`: where the key is taken, takes the first free one, `name~2`, `name~3`; refused with exit code 2 otherwise. |
@@ -68,8 +69,8 @@ in UTF-8 with line feeds. A control character a file's text holds, such as an es
 ### Page actions and ranges
 
 `PAGES` names pages from 1: `7`, `z` for the last page, `a-b` for a range — backward when `b` comes before `a` —, the items
-separated by commas, as in `1-3,7,z`. A page named twice counts once; `select` and `move`, where its place would be
-ambiguous, refuse it. M07 brings the full selection grammar.
+separated by commas, as in `1-3,7,z`. A page named twice counts once; `select`, `move` and `insert`, where its place would
+be ambiguous, refuse it. M07 brings the full selection grammar.
 
 | Action | What it does |
 |---|---|
@@ -77,6 +78,7 @@ ambiguous, refuse it. M07 brings the full selection grammar.
 | `remove` | Removes the pages named; removing every page is refused. |
 | `rotate` | Turns the pages named by `--degrees`. |
 | `move` | Moves the pages named, in the order named, before page `--to`. |
+| `insert` | Inserts the pages of `--from` named, in the order named, before page `--to`, with what they bring, as [`PdfDocument.Pages`](../../guides/edit-pages.md#insert-pages-of-another-document) inserts them. |
 | `insert-blank` | Inserts a blank page before each page named; the page count plus one adds one at the end. |
 
 In `merge`, `IN:PAGES` takes the pages of `IN` that `PAGES` names, in that order, each once; an argument that names an
@@ -84,6 +86,10 @@ existing file as it stands is that whole file, so that a path holding a colon is
 what it left out of each part — a catalog entry a copy of pages does not carry, a conformance claim that no longer
 holds —, and what reading each part and writing the file raised — an index rebuilt, a value repaired, the version
 raised —, each counted by code in the text and listed in the JSON, by part where it comes from one.
+
+In `insert`, `PAGES` names pages of `--from`. The pages bring their outline, named destinations, form fields, logical
+structure and attachments into the document, under the policies a merge applies by default — a name that collides renamed,
+a signed file's pages carried unsigned —, and the save reports each as a merge does.
 
 A removal drops every reference to the pages it takes out — links, outline destinations, named destinations, structure
 content, form widgets — and reports each as an entry of the save's report: the text counts them by code, the JSON lists
@@ -151,8 +157,8 @@ One table for every verb. A later verb uses it and never gives a code a second m
 | 0 | The verb did what it was asked, and found nothing at error severity. |
 | 1 | Findings at error severity: `validate` found one; `repair` left one it counts as a fault — one only a rebuild repairs, one that cannot be restored. |
 | 2 | Usage: an unknown verb or option, a missing or empty argument, a value outside its set, an output that names a folder. |
-| 3 | The input could not be read: missing, not a PDF the reader can open, encrypted where the verb needs to decrypt it (`repair`, `pages`, `merge` and `attachments`, until M16), a page tree `pages` cannot edit in place or a catalog `attachments` cannot, a part `merge` finds no page in, a file to attach that does not exist, or a file that reaches one of the reader's guards where the library cannot go on past it — a write that would lose what the guard cut —, which `--no-limits` lifts. |
-| 4 | Refused by policy: a repair, a page edit or an attachment edit that would void a signature, or a merge of a certified part, without `--allow-invalidating-signatures`; or an attachment, or a removal, that would break the document's PDF/A claim. |
+| 3 | The input could not be read: missing, not a PDF the reader can open, encrypted where the verb needs to decrypt it (`repair`, `pages`, `merge` and `attachments`, until M16), a page tree `pages` cannot edit in place or a catalog `attachments` cannot, a part `merge` or the file `pages insert` takes from finds no page in, a file to attach that does not exist, or a file that reaches one of the reader's guards where the library cannot go on past it — a write that would lose what the guard cut —, which `--no-limits` lifts. |
+| 4 | Refused by policy: a repair, a page edit or an attachment edit that would void a signature, or a merge or an insertion of a certified file's pages, without `--allow-invalidating-signatures`; or an attachment, or a removal, that would break the document's PDF/A claim. |
 | 5 | Undecided: nothing failed, and a verdict waits for a person, for missing material or for a check that could not run. No verb answers it yet. |
 | 6 | Done at a lower level than asked, as the caller allowed. No verb answers it yet. |
 | 7 | The input was read, and the output could not be written. |

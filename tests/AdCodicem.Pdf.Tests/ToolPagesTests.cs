@@ -22,6 +22,16 @@ public class ToolPagesTests
         "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 500 800] >>",
     ];
 
+    /// <summary>Three pages, page n (from 1) as wide as 600 plus n tens of points: the pages another file brings.</summary>
+    private static readonly string[] ThreePages =
+    [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 610 800] >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 620 800] >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 630 800] >>",
+    ];
+
     public static TheoryData<string, int[]> Ranges => new()
     {
         { "1-3,7,z", [0, 1, 2, 6, 9] },
@@ -255,11 +265,192 @@ public class ToolPagesTests
     }
 
     [Theory]
-    [InlineData("Option '--to' goes with move only.", "rotate", "1", "--to", "2")]
+    [InlineData("3,1", "2", new[] { 100, 630, 610, 200, 300, 400, 500 })]
+    [InlineData("1-z", "6", new[] { 100, 200, 300, 400, 500, 610, 620, 630 })]
+    [InlineData("z", "1", new[] { 630, 100, 200, 300, 400, 500 })]
+    public void Insert_puts_the_pages_named_of_another_file_before_the_place_given(string pages, string place, int[] widths)
+    {
+        using var directory = new TempDirectory();
+        var (input, output) = Files(directory);
+        var source = Write(directory, "source.pdf", ThreePages);
+
+        var run = ToolRun.Of("pages", input, "-o", output, "insert", pages, "--from", source, "--to", place);
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
+        Widths(output).Should().Equal(widths);
+        run.Output.Should().StartWith($"Inserted {widths.Length - 5} page{(widths.Length == 6 ? "" : "s")} into {output}: {widths.Length} pages, full rewrite, ");
+    }
+
+    [Fact]
+    public void Pages_help_names_the_insert_action_and_the_file_its_pages_come_from()
+    {
+        var run = ToolRun.Of("pages", "--help");
+
+        run.ExitCode.Should().Be(ToolExitCode.Success);
+        run.Output.Should().StartWith("Usage: adpdf pages IN -o OUT select|remove|rotate|move|insert|insert-blank PAGES [options]\n")
+            .And.Contain("--from FILE").And.Contain("insert: the file the pages named come from.");
+    }
+
+    [Fact]
+    public void Insert_reports_the_pages_named_and_the_count_before_and_after_in_its_json()
+    {
+        using var directory = new TempDirectory();
+        var (input, output) = Files(directory);
+        var source = Write(directory, "source.pdf", ThreePages);
+
+        var run = ToolRun.Of("pages", input, "-o", output, "insert", "2-3", "--from", source, "--to", "1", "--incremental", "--json");
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
+        Widths(output).Should().Equal(620, 630, 100, 200, 300, 400, 500);
+        run.Output.Should().Be(
+            $$"""
+            {
+              "$schema": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-pages-1.json",
+              "action": "insert",
+              "named": 2,
+              "pages": {
+                "before": 5,
+                "after": 7
+              },
+              "mode": "incremental",
+              "version": "1.7",
+              "bytesWritten": {{new FileInfo(output).Length}},
+              "report": [],
+              "diagnostics": []
+            }
+
+            """.ReplaceLineEndings("\n"));
+    }
+
+    [Theory]
+    [InlineData("4", "Invalid pages '4': page 4 is past the last page, 3.")]
+    [InlineData("1,1", "Invalid pages '1,1': page 1 is named twice.")]
+    public void Insert_refuses_pages_the_other_file_does_not_have_and_names_that_file(string pages, string message)
+    {
+        using var directory = new TempDirectory();
+        var (input, output) = Files(directory);
+        var source = Write(directory, "source.pdf", ThreePages);
+
+        var run = ToolRun.Of("pages", input, "-o", output, "insert", pages, "--from", source, "--to", "1");
+
+        run.ExitCode.Should().Be(ToolExitCode.Usage);
+        run.Error.Should().StartWith($"adpdf: {source}: {message}\n");
+        File.Exists(output).Should().BeFalse();
+    }
+
+    [Fact]
+    public void Insert_refuses_a_place_outside_the_document()
+    {
+        using var directory = new TempDirectory();
+        var (input, output) = Files(directory);
+        var source = Write(directory, "source.pdf", ThreePages);
+
+        var run = ToolRun.Of("pages", input, "-o", output, "insert", "1", "--from", source, "--to", "7");
+
+        run.ExitCode.Should().Be(ToolExitCode.Usage);
+        run.Error.Should().StartWith("adpdf: Invalid place '7': a page number from 1 to 6, one past the last page.\n");
+    }
+
+    [Fact]
+    public void Insert_from_a_file_with_no_page_or_none_at_all_ends_with_the_unreadable_code()
+    {
+        using var directory = new TempDirectory();
+        var (input, output) = Files(directory);
+        var empty = Write(directory, "empty.pdf", "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [] /Count 0 >>");
+        var missing = Path.Combine(directory.Path, "missing.pdf");
+
+        var none = ToolRun.Of("pages", input, "-o", output, "insert", "1", "--from", empty, "--to", "1");
+        var absent = ToolRun.Of("pages", input, "-o", output, "insert", "1", "--from", missing, "--to", "1");
+
+        none.ExitCode.Should().Be(ToolExitCode.Unreadable);
+        none.Error.Should().Be($"adpdf: {empty}: the document has no page to take.\n");
+        absent.ExitCode.Should().Be(ToolExitCode.Unreadable);
+        absent.Error.Should().StartWith($"adpdf: {missing}: ");
+        File.Exists(output).Should().BeFalse();
+    }
+
+    [Fact]
+    public void Insert_into_a_tree_an_edit_cannot_change_ends_with_the_unreadable_code_and_names_the_repair()
+    {
+        using var directory = new TempDirectory();
+        var input = Write(directory, "input.pdf", "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [4 0 R 5 0 R] /Count 2 >>", "<< /Type /Page /Parent 2 0 R >>", "3 0 R", "<< /Type /Page /Parent 2 0 R >>");
+        var source = Write(directory, "source.pdf", ThreePages);
+
+        var run = ToolRun.Of("pages", input, "-o", Path.Combine(directory.Path, "out.pdf"), "insert", "1", "--from", source, "--to", "1");
+
+        run.ExitCode.Should().Be(ToolExitCode.Unreadable);
+        run.Error.Should().StartWith($"adpdf: {input}: Page tree node ").And.EndWith("Run adpdf repair first.\n");
+    }
+
+    [Fact]
+    public void Insert_may_write_over_the_file_its_pages_come_from()
+    {
+        using var directory = new TempDirectory();
+        var (input, _) = Files(directory);
+        var source = Write(directory, "source.pdf", ThreePages);
+
+        ToolRun.Of("pages", input, "-o", source, "insert", "1", "--from", source, "--to", "6").ExitCode.Should().Be(ToolExitCode.Success);
+
+        Widths(source).Should().Equal(100, 200, 300, 400, 500, 610);
+        Directory.GetFiles(directory.Path).Should().HaveCount(2);
+    }
+
+    [Fact]
+    public void A_certified_file_s_pages_are_refused_unless_the_caller_allows_its_certification_voided()
+    {
+        using var directory = new TempDirectory();
+        var (input, output) = Files(directory);
+        var certified = Corpus.PathOf("documents/signed/pyhanko-contract-certified-p2-annotated.pdf");
+
+        var refused = ToolRun.Of("pages", input, "-o", output, "insert", "1", "--from", certified, "--to", "1");
+
+        refused.ExitCode.Should().Be(ToolExitCode.Refused);
+        refused.Error.Should().Contain("certified").And.Contain("--allow-invalidating-signatures");
+        File.Exists(output).Should().BeFalse("nothing is written");
+
+        var inserted = ToolRun.Of("pages", input, "-o", output, "insert", "1", "--from", certified, "--to", "1", "--allow-invalidating-signatures", "--json");
+
+        inserted.ExitCode.Should().Be(ToolExitCode.Success, inserted.Error);
+        inserted.Output.Should().Contain("assembly.certification-voided");
+        using var written = new PdfReader().Open(output);
+        written.Pages.Should().HaveCount(6);
+        written.GetSignatures().Should().BeEmpty("the certification does not survive its pages' copy");
+    }
+
+    [Fact]
+    public void A_signed_file_keeps_its_signature_through_an_update_that_inserts_pages()
+    {
+        using var directory = new TempDirectory();
+        var output = Path.Combine(directory.Path, "out.pdf");
+        var source = Write(directory, "source.pdf", ThreePages);
+        var signed = Corpus.PathOf("documents/signed/pyhanko-contract-fr-signed.pdf");
+        int before;
+
+        using (var original = new PdfReader().Open(signed))
+        {
+            before = original.Pages.Count;
+        }
+
+        var run = ToolRun.Of("pages", signed, "-o", output, "insert", "2", "--from", source, "--to", $"{before + 1}", "--incremental");
+
+        run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
+        using var document = new PdfReader().Open(output);
+        document.Pages.Should().HaveCount(before + 1);
+        ((int)document.Pages[(PdfPageIndex)before].MediaBox.Width).Should().Be(620);
+        document.GetSignatures().Should().ContainSingle();
+        var revision = File.ReadAllBytes(signed);
+        File.ReadAllBytes(output).AsSpan(0, revision.Length).SequenceEqual(revision).Should().BeTrue("the signed revision is left as it is");
+    }
+
+    [Theory]
+    [InlineData("Option '--to' goes with move or insert only.", "rotate", "1", "--to", "2")]
+    [InlineData("Option '--from' goes with insert only.", "select", "1", "--from", "other.pdf")]
+    [InlineData("Missing option: --from FILE.", "insert", "1", "--to", "1")]
+    [InlineData("Missing option: --to N.", "insert", "1", "--from", "other.pdf")]
     [InlineData("Option '--degrees' goes with rotate only.", "remove", "1", "--degrees", "90")]
     [InlineData("Option '--size' goes with insert-blank only.", "select", "1", "--size", "a4")]
     [InlineData("Missing option: --to N.", "move", "1")]
-    [InlineData("Unknown action 'split': select, remove, rotate, move or insert-blank.", "split", "1")]
+    [InlineData("Unknown action 'split': select, remove, rotate, move, insert or insert-blank.", "split", "1")]
     [InlineData("Invalid pages '1,1': page 1 is named twice.", "select", "1,1")]
     [InlineData("Missing arguments: IN, then the action, then the pages.", "remove")]
     [InlineData("Unexpected argument 'extra': IN, the action and the pages are expected.", "remove", "1", "extra")]

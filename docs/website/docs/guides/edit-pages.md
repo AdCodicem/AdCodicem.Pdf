@@ -1,6 +1,6 @@
 ---
 title: Edit pages
-description: Turn, remove, reorder and insert pages of a document, read their labels, save the edits as a full rewrite or an incremental update, extract pages into a new document, and read what each took with it.
+description: Turn, remove, reorder and insert pages of a document — blank or from another document —, read their labels, save the edits as a full rewrite or an incremental update, extract pages into a new document, and read what each took with it.
 ---
 
 # Edit pages
@@ -68,6 +68,47 @@ boxes, its rotation and its resources.
 document.Pages.InsertBlank((PdfPageIndex)1, PdfRectangle.Letter);
 document.Pages.AddBlank(new PdfRectangle(0, 0, 595.28, 841.89));   // A4
 ```
+
+## Insert pages of another document
+
+`Insert` puts pages of another document at an index, from 0 to `Count`. `PdfAssemblyPartOptions` names which pages — all by
+default — and the title their outline goes under:
+
+```csharp
+using var document = new PdfReader().Open("contract.pdf");
+using var annex = new PdfReader().Open("annex.pdf");
+
+document.Pages.Insert((PdfPageIndex)3, annex, new PdfAssemblyPartOptions
+{
+    Pages = [new PdfPageRange((PdfPageIndex)0, (PdfPageIndex)1)],
+    Title = "Annex",
+});
+
+var result = document.Save("contract-with-annex.pdf");
+```
+
+Keep the other document open, and its file as it is, until the save: the insertion copies no content, and the save reads
+the pages' streams from it.
+
+The insertion is a merge of two parts, the document kept in place ([Assemble documents](assemble-documents.md)): the pages
+are copied with everything they lead to, what they share written once, and they bring their outline, named destinations,
+attachments, layers, form fields and logical structure, a name that collides renamed. The document's own objects, fields
+and structure elements keep their numbers, so that an incremental update writes the pages, what they bring and what they
+changed, and leaves the document's signatures as they are. `PdfPageInsertOptions` sets the policies, as an assembler's
+options do — what a field whose name collides becomes, where the pages' structure goes, which labels the pages show, what
+becomes of signed and certified pages:
+
+```csharp
+document.Pages.Insert((PdfPageIndex)document.Pages.Count, annex, options: new PdfPageInsertOptions
+{
+    FieldCollisions = PdfFieldCollisionPolicy.Nest,   // the annex's fields under a field of their own
+    PageLabels = PdfPageLabelPlan.Continuous,         // one decimal run over every page
+});
+```
+
+Each policy and its default are in [`PdfPageInsertOptions`](../reference/api/AdCodicem.Pdf.Documents.PdfPageInsertOptions.md).
+What the pages brought, and what a policy renamed or left out, is in `result.Report`
+([Assembly report codes](../reference/assembly-report-codes.md)).
 
 ## What a save writes of the tree
 
@@ -146,5 +187,5 @@ var result = document.Pages.Extract(output, [(PdfPageIndex)0], new PdfSaveOption
 ## When a tree cannot be edited in place
 
 A tree that lists a page or a node twice, holds a kid that is no page, or writes a page inside its node's array cannot be
-changed in place: `RemoveAt`, `Move` and `InsertBlank` throw `InvalidOperationException`. Repair the document first
+changed in place: `RemoveAt`, `Move`, `InsertBlank` and `Insert` throw `InvalidOperationException`. Repair the document first
 ([Repair a document](repairing-a-document.md)): the repair derives the tree again.
