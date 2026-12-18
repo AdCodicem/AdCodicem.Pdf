@@ -38,6 +38,25 @@ public sealed record PdfPageInsertOptions
         init => field = Defined(value, nameof(FieldCollisions));
     }
 
+    /// <summary>
+    /// Gets what becomes of the logical structure of the pages inserted; <see cref="PdfStructurePolicy.Nest"/> by default, their
+    /// elements going under a <c>Part</c> element of their own. The document's own structure stays where it is, whatever the
+    /// policy: <see cref="PdfStructurePolicy.Drop"/> leaves out the pages' alone, which then count as untagged against the
+    /// document's conformance claims. Otherwise the pages' elements go where their pages lie in the document's reading
+    /// order: under the grouping element that holds the content of the last page before them that holds any and of the first
+    /// page after them that holds any — the root's one <c>Document</c> element, a section, an article —, or under the root,
+    /// between the elements that hold those two pages' content; first where no page before them holds any, and after the
+    /// elements that hold the content of the pages before them where no page after them does. A paragraph, a list or a
+    /// table that runs on past them stays whole, and they go after it, as they do after an element that wraps the whole
+    /// document as another type than these.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="PdfStructurePolicy"/>'s.</exception>
+    public PdfStructurePolicy Structure
+    {
+        get;
+        init => field = Defined(value, nameof(Structure));
+    }
+
     /// <summary>Gets what becomes of pages of a certified document; <see cref="PdfCertifiedPartPolicy.Refuse"/> by default.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="PdfCertifiedPartPolicy"/>'s.</exception>
     public PdfCertifiedPartPolicy CertifiedParts

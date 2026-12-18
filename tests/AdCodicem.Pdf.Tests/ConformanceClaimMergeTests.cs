@@ -223,6 +223,36 @@ public class ConformanceClaimMergeTests
     }
 
     [Fact]
+    public void Under_drop_the_tagged_parts_of_an_assembly_break_level_a_and_PDF_UA_through_the_output()
+    {
+        using var first = Document(Packet("pdfaid:part=\"2\" pdfaid:conformance=\"A\" pdfuaid:part=\"1\"", "Base"), Tagged);
+        using var second = Document(Packet("pdfaid:part=\"2\" pdfaid:conformance=\"A\" pdfuaid:part=\"1\"", "Other"), Tagged);
+
+        var (result, merged) = Merge(new AssemblySettings { Structure = PdfStructurePolicy.Drop }, first, second);
+        merged.Dispose();
+
+        Removed(result).Should().Equal(
+            ("The PDF/A-2a claim was removed: the output carries no logical structure.", (int?)null),
+            ("The PDF/UA-1 claim was removed: the output carries no logical structure.", null));
+    }
+
+    [Fact]
+    public void A_part_whose_structure_tree_is_not_marked_breaks_level_a_and_PDF_UA()
+    {
+        using var first = Document(Packet("pdfaid:part=\"2\" pdfaid:conformance=\"A\" pdfuaid:part=\"1\"", "Base"), Tagged);
+        using var second = Document(
+            Packet("pdfaid:part=\"2\" pdfaid:conformance=\"A\" pdfuaid:part=\"1\"", "Other"),
+            "/StructTreeRoot << /Type /StructTreeRoot >> /MarkInfo << /Marked false >>");
+
+        var (result, merged) = Merge(Structured, first, second);
+        merged.Dispose();
+
+        Removed(result).Should().Equal(
+            ("The PDF/A-2a claim was removed: part 1 is not tagged.", (int?)1),
+            ("The PDF/UA-1 claim was removed: part 1 is not tagged.", 1));
+    }
+
+    [Fact]
     public void A_PDF_UA_claim_another_part_does_not_make_goes_while_the_PDF_A_claim_stays()
     {
         using var first = Document(Packet("pdfaid:part=\"2\" pdfaid:conformance=\"B\" pdfuaid:part=\"1\"", "Base"), Tagged);
@@ -582,7 +612,7 @@ public class ConformanceClaimMergeTests
         {
             var layers = new OptionalContentMerge();
             var intents = new OutputIntentsMerge();
-            return [layers, intents, new StructureStandIn(), new MetadataMerge(intents, layers)];
+            return [layers, intents, new StructureStandIn(), new MetadataMerge(intents, layers, PdfStructurePolicy.Nest)];
         }
     }
 

@@ -119,7 +119,9 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// <summary>
     /// A part has no logical structure in a document where another part has one: its content is outside the structure
     /// written, which stays marked (<c>/MarkInfo /Marked true</c>) for the rest, and no claim that needs a tagged document —
-    /// PDF/UA, PDF/A level a — holds for the volume. One entry for each such part.
+    /// PDF/UA, PDF/A level a — holds for the volume. One entry for each such part. Pages inserted into a document
+    /// (<see cref="IPdfPageCollection.Insert"/>) are the second part, the document the first: an untagged document that
+    /// tagged pages go into is reported so, its content outside the structure they bring.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode UntaggedPart = Known(PdfOperationCodes.UntaggedPart);
@@ -127,6 +129,7 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// <summary>
     /// A part's logical structure was left out, as <see cref="PdfStructurePolicy.Drop"/> asks: its structure tree, its
     /// <c>/MarkInfo</c>, and the keys its pages, annotations and XObjects held into the tree. One entry for each tagged part.
+    /// Pages inserted into a document (<see cref="IPdfPageCollection.Insert"/>) lose theirs alone: the document keeps its own.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode StructureDropped = Known(PdfOperationCodes.StructureDropped);

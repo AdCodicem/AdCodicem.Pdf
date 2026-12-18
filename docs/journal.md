@@ -7,6 +7,40 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-18 — The structure of the pages inserted in place, the third of four pull requests ([#1038], [#1049])
+
+- **The plan grew by one.** ADR 54's size split the structure from the acceptance: this pull request carries the pages'
+  structure into the document's tree; the fourth brings the corpus case and its referee, the tool's `pages` verb and the
+  user documentation, and closes [#1038].
+- **The change.** An insertion no longer refuses a tagged source: `StructureMerge`, the assembler's own structure merge,
+  learned the part in place, and `InPlaceStructureMerge` is gone. The document's structure is read only once the pages
+  bring one the policy keeps (`PdfPageInsertOptions.Structure`, Nest by default): its root and the element the pages'
+  elements go under are written again under their numbers, entries kept; its parent tree is read, each key once, and
+  written again with the pages' keys past every key it, its next key and its pages hold, a key past `int.MaxValue`
+  refused before anything is recorded; its role map, class map and identifiers are what the pages' are renamed against.
+- **Placement.** First written as "after the last content of the page before them", which sent the pages to the end on
+  real producers that wrap everything in one section. Now in the reading order: the paths down to the content read last
+  of the page before them and first of the page after them that hold any, found through the parent tree and `/P`, then
+  down the grouping elements both share, then past the kids holding content of a page before them. A probe over the
+  tagged corpus finds no added step back but the accepted shapes: a paragraph, list or table that spans the insertion,
+  a whole-document wrapper typed as a heading.
+- **Review** (ADR 54), four rounds, a correctness and a hostile lens each. Round 1: the placement above, a shared parent
+  tree array rescanned per page, the identifier tree read without the walk guard, a key at `long.MaxValue`. Round 2: the
+  accessibility claims kept under Drop, an untagged source reported as a dropped catalog entry, content kids ignored, a
+  shared kids array quadratic down a chain. Round 3: a role-map chain followed again per element (now memoized per
+  name), no skip where no page after holds content. Round 4: no blocker, no major; a minor filed, a nit fixed.
+- **Merge with main.** [#1048] reshaped `MetadataMerge` for parts before the base; a part's reason for counting as
+  untagged now travels with its claims, the in-place Drop reason included.
+- **Mutation** (ADR 53): 70 mutants over the keys' bounds and clamp, the refusal, the dedupe, the numbers written again,
+  the container's choice, the role map's walk and memo, the descent's and the skip's bounds, the climbs' guards, the
+  memos of entries, arrays and kids arrays, the monitor's checks, the identifier guards and the claims' reasons: 64
+  killed, 18 of them by tests written for them (a check a page, a level and a kid at a time, a timed climb, the claims
+  under Drop among them); three first written so the build refused them were rewritten; six equivalent, checked by a
+  second agent: the page numbers past 0 (three), the key past `int.MaxValue` clamped, the climb's set of elements
+  leading nowhere read after the map of parents, the identifiers renamed before they are written.
+- **Debt**, under M23: [#1057] (a structure object that is also a form field, written twice in place).
+- **Left**: the fourth pull request of [#1038]; then the second of [#1037] and a green `Remote corpus` run.
+
 ## 2026-12-18 — The base part and deduplication off, the first of two pull requests of [#1037] ([#1048])
 
 - **The split.** [#1037] in two pull requests: this one, the base part, deduplication off and the plan's members
@@ -6246,6 +6280,8 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1046]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1046
 [#1047]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1047
 [#1048]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1048
+[#1049]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1049
 [#1050]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1050
 [#1051]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1051
 [#1052]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1052
+[#1057]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1057

@@ -299,18 +299,23 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     M28 (a PDF 2.0 save of a PDF/A-4 document writes dates into `/Info`), [#1055] under M23 (guard reports of the base's
     packet decoding dropped), [#1056], [#1058] and [#1059] under M07 (XMP properties that declare their own namespace read
     as unread, the claims pikepdf writes unseen; translations an entry given or cleared leaves in the packet).
-  - **Pages of another document inserted in place, the first two of three pull requests** ([#1041], [#1047], 2026-12-18):
+  - **Pages of another document inserted in place, the first three of four pull requests** ([#1041], [#1047], [#1049],
+    2026-12-18):
     `IPdfPageCollection.Insert(index, source, part, options)` writes a two-part assembly into the change set, the
     document itself in place through an identity copier, the source copied, deduplicated and put through every policy
     of the assembler; `ChangeSetOutput` holds the writes and records them only once the insertion succeeded, and the
     source's streams are read at the save, which refuses once a source is disposed. The second merges the fields of the
     pages inserted into the document's form, its own fields kept under their numbers and names and written again only
     where a join changes them, collisions under `PdfPageInsertOptions.FieldCollisions` (renamed by default), its field
-    tree read only once a field is kept. A tagged source is refused (`NotSupportedException`) until the third (structure
-    in place, the corpus acceptance case and its referee, the tool's `pages` verb, the user documentation), which closes
-    [#1038]. Filed under M23: [#1043] (an insertion held in memory until the save), [#1044] (no
+    tree read only once a field is kept. The third carries the structure of the pages into the document's tree, under
+    `PdfPageInsertOptions.Structure` (a `Part` element by default): the pages' elements go where their pages lie in the
+    reading order, under the grouping element (the `Document` element, a section, an article) that holds the content
+    around them, after the element that holds the content read last before them, the root and that element written again
+    under their numbers; its parent tree written again with the pages' keys past every key it and the pages hold, its
+    names the pages' are renamed against. The fourth (the corpus acceptance case and its referee, the tool's `pages` verb,
+    the user documentation) closes [#1038]. Filed under M23: [#1043] (an insertion held in memory until the save), [#1044] (no
     cancellation), [#1045] (a source whose pages all left still binds the save), [#1046] (a direct thread dictionary
-    dropped unreported in place).
+    dropped unreported in place), [#1057] (a structure object that is also a form field written twice in place).
 - **Nightly fuzzing** (2026-12-12): night 90 found a crash of the change classification on a form whose `/Fields` names a
   field under a generation it does not carry, fixed in `ChangeClassifier.CompareField` ([#906]). Nights 88 to 90 took 43
   to 47 minutes where earlier nights took 7 to 26, and night 89 was canceled at the job's 60-minute bound: the Flate
@@ -1429,8 +1434,9 @@ still finding a name by its bytes.
 The review of M06 is done (`docs/reviews/M06.md`): of the eight issues it filed under M06, [#1029], [#1030], [#1031],
 [#1033] and [#1034] are paid ([#1040]), which ticks the three exit criteria the review reopened on them, and [#1032]
 (`PdfOpenAction`, [#1042]), and [#1037] (the base part, deduplication off, the caller's metadata and dates: [#1048],
-[#1054]); M06 waits on [#1038] (pages from another document inserted in place: the first two of its three pull
-requests, [#1041] and [#1047], refuse tagged sources), then on a green `Remote corpus` run.
+[#1054]); M06 waits on [#1038] (pages from another document inserted in place: three of its four pull requests,
+[#1041], [#1047] and [#1049], the fourth bringing the corpus case, its referee, the tool's verb and the user
+documentation), then on a green `Remote corpus` run.
 
 M05 — repair (`docs/milestones/M05.md`), closed on 2026-12-12: the twelve issues its review filed under it, [#817] to
 [#828], paid in [#831], [#834], [#836], [#843] and [#845], and the debts their reviews and the referees found, [#832] to
@@ -2600,6 +2606,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1046]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1046
 [#1047]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1047
 [#1048]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1048
+[#1049]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1049
 [#1050]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1050
 [#1051]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1051
 [#1052]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1052
@@ -2607,5 +2614,6 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1054]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1054
 [#1055]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1055
 [#1056]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1056
+[#1057]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1057
 [#1058]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1058
 [#1059]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1059
