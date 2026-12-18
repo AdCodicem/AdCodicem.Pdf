@@ -28,8 +28,9 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   green with all 242 remote documents: 31,101 acceptance tests (31,080 passed, 21 skipped) in 8 minutes and 143 timing
   tests in 6, against 19 for both before; 10,121 referee checks (9,923 passed, 198 skipped). Run 259, on `main` at
   `525aeef`, passed its tests and was cut by the referee step's 50-minute bound, its runner a quarter slower; that step
-  took 30 to 50 minutes over fourteen runs. The maintainer chose, on 2026-12-18, to close on run 258; [#1064],
-  under M23, would shard the referees as CI's are since [#950], no bound raised.
+  took 30 to 50 minutes over fourteen runs. The maintainer chose, on 2026-12-18, to close on run 258 and to raise the
+  referee step's bound from 50 to 60 minutes, the job's 80 kept; [#1064], under M23, would shard the referees as CI's
+  are since [#950].
 - **Corpus**: 198 committed documents and 242 remote, 440 in the manifest; `status.md` said 436.
 - **Next**: M07 — case-file completion, not started.
 

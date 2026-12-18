@@ -342,7 +342,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     passed and 21 skipped; 143 timing tests; 10,121 referee checks, 9,923 passed and 198 skipped. Run 259, dispatched on
     `main` at `525aeef`, passed its tests and was cut by the referee step's 50-minute bound on a runner a quarter slower;
     that step took 30 to 50 minutes over fourteen runs, filed as [#1064] under M23. The maintainer chose to close on run
-    258 (2026-12-18).
+    258 (2026-12-18), and raised the referee step's bound from 50 to 60 minutes, the job's 80 kept.
 - **Nightly fuzzing** (2026-12-12): night 90 found a crash of the change classification on a form whose `/Fields` names a
   field under a generation it does not carry, fixed in `ChangeClassifier.CompareField` ([#906]). Nights 88 to 90 took 43
   to 47 minutes where earlier nights took 7 to 26, and night 89 was canceled at the job's 60-minute bound: the Flate
