@@ -94,6 +94,84 @@ public class PageInsertFormTests
     }
 
     [Fact]
+    public void A_field_of_the_documents_a_join_rewrites_keeps_its_parent_as_it_holds_it()
+    {
+        // The field under the group names no parent: the walk finds one, which the field written does not take.
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>",
+            "<< /Type /Page /Parent 2 0 R /Annots [5 0 R] >>",
+            "<< /T (person) /Kids [6 0 R] >>",
+            "<< /Type /Annot /Subtype /Widget /Parent 6 0 R /Rect [0 0 10 10] /P 3 0 R >>",
+            "<< /FT /Tx /T (name) /Kids [5 0 R] >>");
+        using var source = Open(
+            "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>",
+            "<< /Type /Page /Parent 2 0 R /Annots [5 0 R] >>",
+            "<< /T (person) /Kids [6 0 R] >>",
+            "<< /Type /Annot /Subtype /Widget /Parent 6 0 R /Rect [0 0 10 10] /P 3 0 R >>",
+            "<< /FT /Tx /T (name) /Parent 4 0 R /Kids [5 0 R] >>");
+
+        document.Pages.Insert((PdfPageIndex)1, source, options: new PdfPageInsertOptions { FieldCollisions = PdfFieldCollisionPolicy.Join });
+
+        var field = (PdfDictionary)document.GetObject(6);
+        field.GetArray(PdfName.Kids)!.Should().HaveCount(2);
+        field.ContainsKey(PdfName.Parent).Should().BeFalse();
+        document.Changes!.TryGet(4, out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_document_whose_field_walk_the_guard_cuts_refuses_the_insertion()
+    {
+        // Fields 21 to 26 lie in turn in object streams 10 and 11 of 17 MB each, which the reader cannot keep together: the
+        // walk of the document's fields decodes them again past a guard of one pass, what it read not what the file holds.
+        const int Decoded = 17 * 1024 * 1024;
+        var file = new HandWrittenFile(version: "1.5");
+        var catalog = file.Object(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [21 0 R 22 0 R 23 0 R 24 0 R 25 0 R 26 0 R] >> >>");
+        var tree = file.Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>");
+        var page = file.Object(3, "<< /Type /Page /Parent 2 0 R >>");
+        var odd = file.PaddedObjectStream(10, [(21, Field("a")), (23, Field("c")), (25, Field("e"))], Decoded);
+        var even = file.PaddedObjectStream(11, [(22, Field("b")), (24, Field("d")), (26, Field("f"))], Decoded);
+        file.CompressedCrossReferenceStream(
+            12,
+            27,
+            number => number switch
+            {
+                1 => (1, catalog, 0),
+                2 => (1, tree, 0),
+                3 => (1, page, 0),
+                10 => (1, odd, 0),
+                11 => (1, even, 0),
+                21 or 23 or 25 => (2, 10, (number - 21) / 2),
+                22 or 24 or 26 => (2, 11, (number - 22) / 2),
+                _ => (0, 0, 0),
+            },
+            "/Root 1 0 R");
+        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } })
+            .Open(file.Bytes, cancellationToken: TestContext.Current.CancellationToken);
+        using var source = Form("city");
+
+        var insert = () => document.Pages.Insert((PdfPageIndex)1, source);
+
+        insert.Should().Throw<PdfLimitExceededException>().Which.Code.Should().Be(PdfDiagnosticCode.LimitObjectStreamDecodes);
+        document.Pages.Count.Should().Be(1);
+
+        static string Field(string name) => $"<< /FT /Tx /T ({name}) >>";
+    }
+
+    [Fact]
+    public void A_direct_signature_field_of_the_documents_keeps_its_value()
+    {
+        using var document = Form("name", form: "<< /Fields [4 0 R << /FT /Sig /T (sig) /V 6 0 R >>] >>");
+        using var source = Form("city");
+
+        document.Pages.Insert((PdfPageIndex)1, source);
+
+        var signature = (PdfDictionary)FormOf(document).GetArray(Fields)![1];
+        ((PdfReference)signature.GetRaw(V)!).Id.Number.Should().Be(6, "the document's own signature stays");
+    }
+
+    [Fact]
     public void A_join_with_a_field_of_no_widget_parts_the_documents_field_and_names_it()
     {
         using var document = Form("name", value: "Ann");
@@ -265,8 +343,9 @@ public class PageInsertFormTests
 
         document.Pages.Insert((PdfPageIndex)1, source);
 
-        using var saved = Reopen(document, PdfSaveMode.Incremental);
+        using var saved = Saved(document, PdfSaveMode.Incremental, out var report);
         Names(saved).Should().Equal("city");
+        report.Entries.Should().NotContain(entry => entry.Code == PdfOperationCode.CatalogEntryDropped, "the document had no form to replace");
     }
 
     [Fact]
@@ -353,14 +432,16 @@ public class PageInsertFormTests
     [Fact]
     public void The_documents_fields_and_calculation_order_stay_as_it_holds_them()
     {
-        // Even a page the document's /Fields names, which no field can be, stays where it is: a null names nothing.
-        using var document = Form("name", form: "<< /Fields [4 0 R 3 0 R null] /CO [4 0 R] >>");
+        // Even a page or a direct value the document's /Fields names, which no field can be, stays where it is, unreported: a
+        // null names nothing.
+        using var document = Form("name", form: "<< /Fields [4 0 R 3 0 R null << /T (direct) >>] /CO [4 0 R] >>");
         using var source = Form("city", form: "<< /Fields [4 0 R] /CO [4 0 R] >>");
 
         document.Pages.Insert((PdfPageIndex)1, source);
 
-        using var saved = Reopen(document, PdfSaveMode.Incremental);
-        Names(saved).Should().Equal("name", string.Empty, "city");
+        using var saved = Saved(document, PdfSaveMode.Incremental, out var report);
+        Names(saved).Should().Equal("name", string.Empty, "direct", "city");
+        report.Entries.Should().NotContain(entry => entry.Code == PdfOperationCode.FieldRemoved || entry.Code == PdfOperationCode.FieldTreeRepaired);
         ((PdfReference)FormOf(saved).GetArray(Fields)![1]).Id.Number.Should().Be(3);
         var order = FormOf(saved).GetArray(CO)!;
         order.Should().HaveCount(2);
@@ -524,6 +605,14 @@ public class PageInsertFormTests
         document.Pages.Insert((PdfPageIndex)2, source);
 
         return document.Reader.LastOperationChecks;
+    }
+
+    /// <summary>Saves <paramref name="document"/> in <paramref name="mode"/>, its report given, and opens what it wrote.</summary>
+    private static PdfDocument Saved(PdfDocument document, PdfSaveMode mode, out PdfOperationReport report)
+    {
+        using var output = new MemoryStream();
+        report = document.Save(output, new PdfSaveOptions { Mode = mode }, cancellationToken: TestContext.Current.CancellationToken).Report;
+        return new PdfReader().Open(output.ToArray(), cancellationToken: TestContext.Current.CancellationToken);
     }
 
     private static PdfDictionary FormOf(PdfDocument document) =>

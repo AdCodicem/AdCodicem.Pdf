@@ -298,8 +298,9 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
                 continue;
             }
 
-            // In place, a field stays as the document holds it, unless a join changes it.
-            if (analyzed.InPlace && (_keptAsIs || !JoinChanges(tree, node)))
+            // In place, a field stays as the document holds it, unless a join changes it: a document whose form is kept as it
+            // is has no tree read.
+            if (analyzed.InPlace && !JoinChanges(tree, node))
             {
                 continue;
             }
