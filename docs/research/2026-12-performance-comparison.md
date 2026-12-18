@@ -14,7 +14,8 @@ workflow instead, cited by run number; this run is the analysis.
   (turning the first, removing the last) saved in full and as an incremental update, rewriting unchanged, and repairing
   a damaged file. Each library does each job with its own natural call; one that has none takes no part rather than
   being made to. The merge runs twice, as each library does it by default and doing pages only — no outline, no
-  structure, no deduplication on our side, iText without its outline and tag merging — so that the work is equal.
+  structure, no deduplication on our side, iText without its outline and tag merging — as near equal work as each
+  allows: ours still keeps the form and the named destinations, which the others drop.
 - **AdCodicem.Pdf under the JIT and Native AOT**, the same benchmarks compiled both ways in one run, our rows alone:
   iText and PDFsharp declare no support for Native AOT.
 - **On the command line**, `adpdf` against qpdf 11.9.0, MuPDF's `mutool` 1.23.10, pdfcpu 0.16.4, pdftk-java 3.3.3 and
@@ -46,22 +47,24 @@ Each cell is the other library's mean time divided by ours: above 1, AdCodicem.P
 | Decode every page | 67 µs to 25 ms | 21× to 57× ¹ | 1.6× to 17× | 2.4× to 12× |
 | Merge, 35 pages | 40.1 ms | 5.9× | 2.6× | 2.7× |
 | Merge, 1,035 pages | 59.0 ms | 25× | 1.8× | 3.2× |
-| Merge pages only, 35 / 1,035 pages | 18.7 / 32.6 ms | — | — | 5.1× / 3.7× ² |
+| Merge pages only, 35 / 1,035 pages | 18.7 / 32.6 ms | — | 5.6× / 3.3× ² | 5.1× / 3.7× ² |
 | Every other page | 1.18 ms to 31 ms | 2.2× to 79× | **0.78×** to 4.3× | 1.27× to 3.0× |
 | Edit, saved in full | 0.66 ms to 23.6 ms | — | 1.8× to 4.3× | 2.4× to 3.4× |
 | Edit, incremental update | 0.46 ms to 16 ms | — | — | 1.5× to 2.3× |
-| Rewrite unchanged | 0.64 ms to 22.7 ms | 3.6× to 132× | 2.0× to 5.2× | 2.7× to 3.5× |
+| Rewrite unchanged | 0.64 ms to 22.7 ms | 3.5× to 132× | 2.0× to 5.2× | 2.7× to 3.5× |
 | Repair | 1.5 ms to 22.4 ms | 2.1× to 13.8× ³ | fails ⁴ | 1.9× to 2.4×, **0.61×** ⁵ |
 
 1. PdfPig parses every operator and positions every letter where the others decode the streams only.
-2. iText merging pages only, against our merge doing pages only.
+2. iText merging pages only, and PDFsharp's own merge, which keeps pages only already, against our merge doing pages
+   only.
 3. PdfPig has no repair: it rebuilds the document page by page into a new one, and refuses the invoice without its index.
 4. PDFsharp opens none of the four damaged files; iText and PdfPig refuse the invoice without its index, which only
    AdCodicem.Pdf repairs.
 5. The Word document of 33 pages: 22.4 ms against iText's 13.7 ms (below).
 
-**Memory follows**: AdCodicem.Pdf allocates the least managed memory in every case but one — opening the thousand-page
-journal, 2.4 MB against PdfPig's 7.4, PDFsharp's 9.1 and iText's 6.2 — usually by a factor of 2 to 10. Merging the
+**Memory follows**: AdCodicem.Pdf allocates the least managed memory in every case, usually by a factor of 2 to 10 —
+opening the thousand-page journal, 2.4 MB against PdfPig's 7.4, PDFsharp's 9.1 and iText's 6.2; the closest is decoding
+it, 22.2 MB against PDFsharp's 23.7. Merging the
 35-page case file allocates 13.7 MB, against 59 MB for PDFsharp, 121 MB for iText and 149 MB for PdfPig; the 1,035-page
 one, 19 MB against 89, 144 and 1,589.
 
@@ -82,18 +85,20 @@ running, by a steady factor, and allocates the same memory:
 | Every other page | 1.26 ms to 28 ms | 1.24× to 1.41× |
 | Edit, in full and incremental | 0.49 ms to 24 ms | 1.27× to 1.49× |
 | Rewrite unchanged | 0.61 ms to 24 ms | 1.18× to 1.49× |
-| Repair | 1.5 ms to 23 ms | 0.98× to 1.31× |
+| Repair | 1.5 ms to 23 ms | 0.99× to 1.31× |
 
 **Why.** A second run took the JIT's dynamic profile-guided optimization away (`DOTNET_TieredPGO=0`) and compiled Native
 AOT for this machine's instruction set (`IlcInstructionSet=native`, AVX-512 as the JIT uses), over the opening, the
-rewrite, the split and the merge. Without its profile, the JIT lands where Native AOT is — 1.12× to 1.68× slower than with
-it, against 1.18× to 1.74× for Native AOT — while the instruction set gains nothing. The gap is dynamic PGO: the JIT
-devirtualizes the calls its profile shows to go one way, lays out hot paths and inlines along them; a binary compiled ahead
-of time has no profile. BenchmarkDotNet compiles Native AOT optimized for speed; the `adpdf` binary CI publishes is
+rewrite, the split and the merge. Without its profile, the JIT is 1.12× to 1.68× slower than the first run's JIT (median
+1.39×), near Native AOT's 1.18× to 1.74× (median 1.42×). Within the second run, Native AOT is still 0.94× to 1.52× the
+JIT without its profile (median 1.08×): dynamic PGO is most of the gap, not all of it. The JIT devirtualizes the calls its
+profile shows to go one way, lays out hot paths and inlines along them; a binary compiled ahead of time has no profile.
+The instruction set showed no gain: Native AOT compiled for this machine ran 0 to 28 % slower than the first run's
+(median 6 %), the drift of a shared host, which would hide a small gain. BenchmarkDotNet compiles Native AOT optimized for speed; the `adpdf` binary CI publishes is
 compiled blended, and optimizing it for speed (`OptimizationPreference=Speed`) gained 0 to 11 % on the command line, for a
 binary 6 % larger (12.9 MB against 12.1).
 
-**What it means.** In a process that lives — a server, a batch — the JIT runs the library about 1.4 times faster than
+**What it means.** In a process that lives — a server, a batch — the JIT runs the library about 1.3 times faster than
 Native AOT once warm. Native AOT pays where the process is short: on the command line, below, it starts in 10 ms against
 about 90.
 
@@ -113,11 +118,11 @@ is the other library's time divided by ours:
 - The Word document's repair is as far behind under the JIT: Native AOT changes nothing there
   ([below](#repairing-the-damaged-word-document)).
 - The short documents' split was level or behind under the JIT already, and Native AOT adds 25 to 40 %.
-  [#1073](https://github.com/AdCodicem/AdCodicem.Pdf/pull/1073) takes the invoice's to about 1.2 ms, still behind.
+  [#1073](https://github.com/AdCodicem/AdCodicem.Pdf/pull/1073) takes the invoice's to about 1.3 ms, still behind.
 - Opening is the path that loses most without dynamic PGO, 1.5 to 1.7 times: on the thousand-page journal, iText passes
   ahead.
 - Everywhere else AdCodicem.Pdf stays ahead: decoding every page 1.35 to 6.6 times faster, merging 1.5 to 3.7, editing
-  and rewriting 1.3 to 2.0, repairing the three other damaged files 1.5 to 2.2, opening the four other documents 1.24 to
+  and rewriting 1.3 to 2.0, repairing the two other damaged files a competitor opens 1.5 to 2.2, opening the four other documents 1.24 to
   9.9, splitting the form and the journal 1.3 and 2.1, and the incremental update 1.06 to 1.6 — its two shortest cases
   within this run's noise.
 
@@ -129,8 +134,9 @@ instead gives the same six cases.
 
 Each job is its own process: what a script pays, the start of the runtime included. Median wall time of ten runs after
 a warm-up, and peak resident memory in MiB as GNU time reads it. `adpdf` runs as the dotnet tool runs (framework-dependent,
-JIT), with ReadyToRun code beside its IL, and as the Native AOT binary CI publishes (12.1 MB). A second run gave figures
-within about 15 % of these.
+JIT), with ReadyToRun code beside its IL, and as the Native AOT binary CI publishes (12.1 MB). A first run, earlier, was
+14 % faster at the median and up to 37 % on single cells; the order of the tools changed in 8 of 407 pairs, all but one
+within 10 % of each other.
 
 | Job | adpdf JIT | adpdf R2R | adpdf AOT | qpdf | mutool | pdfcpu | pdftk | pdfunite |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -154,11 +160,12 @@ Times in milliseconds, then peak memory in MiB. `mutool` has no command that tur
 writes an incremental update; qpdf and pdftk refuse the invoice without its index.
 
 - **The dotnet tool pays the JIT on every run**: 250 to 1,000 ms where the Native AOT binary takes 8 to 190 ms, and
-  ReadyToRun only halves it. Most users install `adpdf` as a dotnet tool, which runs the first way.
+  ReadyToRun only halves it. On the merges and the repairs it is the slowest of all, behind pdftk. Most users install `adpdf` as a dotnet tool, which runs the first way.
 - **The Native AOT binary is level with qpdf and pdfcpu on small files**, within a few milliseconds of qpdf, and ahead of
   both on the larger ones: the form's split in 59 ms against qpdf's 118, the journal's in 34 against 167, the 1,035-page
-  merge in 186 against 424 and 366. pdftk, on the JVM, is the slowest everywhere.
-- **MuPDF's `mutool` is the fastest tool**, two to five times faster than the Native AOT binary, in a third of its memory —
+  merge in 186 against 424 and 366. It is behind qpdf on the journal's page count (25 ms against 14) and the Word
+  document's repair (39 against 22). pdftk, on the JVM, is the slowest of the native tools.
+- **MuPDF's `mutool` is the fastest tool**, 1.4 to 5 times faster than the Native AOT binary, in a third of its memory —
   and it keeps the least: its split and merge drop the form fields, the widgets, the links and the structure tree, keeping
   the outline. `pdfunite` drops the form and the outline, qpdf the outline and the structure when it merges. Of all the
   tools, only `adpdf` and pdfcpu merge keeping fields, outline and structure, and pdfcpu takes 1.8 to 2 times longer.
@@ -167,10 +174,10 @@ writes an incremental update; qpdf and pdftk refuse the invoice without its inde
 
 ## What each output kept
 
-Every output passes `qpdf --check` but three kinds: the repairs of the two damaged files of the Open Preservation
+Every output passes `qpdf --check` but four kinds: the repairs of the two damaged files of the Open Preservation
 Foundation, whose page content every tool leaves as damaged as it found it; PdfPig's rebuild of the CFR, whose stream
-lengths qpdf has to recover; and iText's incremental update of the form, whose new cross-reference entries qpdf finds of
-an unexpected type. Beyond that:
+lengths qpdf has to recover; iText's incremental update of the form, whose new cross-reference entries qpdf finds of
+an unexpected type; and `pdfunite`'s two merges, which it checks with warnings. Beyond that:
 
 - **Merging**, only AdCodicem.Pdf keeps the form: 406 fields in the merged file, against none for the three others,
   which keep the widgets but drop the `/AcroForm` that makes them fields. The outline (48 items) and the structure tree
@@ -178,8 +185,8 @@ an unexpected type. Beyond that:
   file is the largest — 2.38 MB against 1.44 for PDFsharp and 1.82 for iText — because of what the others drop: the
   form's default resources alone carry a complete 572 KB Arial.
 - **Splitting**, AdCodicem.Pdf alone keeps the structure tree, the outline items that point at a page kept and the named
-  destinations (iText keeps 13 of the chapter's 24); its outputs are 20 to 50 % larger for it on the tagged and the form
-  documents, and on par on the journal, which has none of these (772 KB against 768 to 879 KB).
+  destinations of the pages kept (24 for the chapter, of which iText keeps 13); its outputs are 53 to 60 % larger than
+  PDFsharp's and iText's for it on the tagged chapter and the form, and on par on the journal, which has none of these (772 KB against 768 to 879 KB).
 - **Editing and rewriting**, AdCodicem.Pdf, PDFsharp and iText keep the same things; PdfPig, which rebuilds page by page,
   drops the outline, the fields and the structure.
 - **Repairing**, AdCodicem.Pdf and iText give the same pages, outline and structure on the three files both open.
@@ -196,8 +203,9 @@ PDFsharp splits the invoice in 0.92 ms against 1.18 ms; on the report and the ta
   Gathering the canonical form in a buffer gives the same keys for a fraction of the calls:
   [#1067](https://github.com/AdCodicem/AdCodicem.Pdf/issues/1067), paid in
   [#1073](https://github.com/AdCodicem/AdCodicem.Pdf/pull/1073). Measured before and after in one session, the invoice's
-  split goes from 1.12 to 0.97 ms — within 5 % of PDFsharp's 0.92 —, the form's from 26.4 to 21.6 ms, the merges are
-  10 to 14 % faster, and nothing more is allocated.
+  split goes from 1.12 to 0.97 ms, 14 % faster — about 1.02 ms on the main run's scale, 11 % behind PDFsharp's 0.92 —,
+  the form's from 26.4 to 21.6 ms, the default merges are 10 to 14 % faster, the merges of pages only, which compute no
+  key, unchanged, and allocations within 1 %.
 - **Indexing the structure tree before copying takes 16.5 %.** The index walks the document's whole tree once
   (`StructureIndex`), so that each part learns which elements live from the content on its own pages, in time that
   follows the tree. It is the price of keeping the structure, which PDFsharp drops, and no debt is filed for it.
@@ -220,8 +228,9 @@ The command line shows the same file behind qpdf (39 ms against 22) and `mutool`
 
 ### The dotnet tool
 
-Installed as a dotnet tool, `adpdf` runs under the JIT and pays 100 to 250 ms before its work, ten times the Native AOT
-binary's time in all, and behind every other tool but pdftk; ReadyToRun only halves it. The Native AOT binaries CI builds
+Installed as a dotnet tool, `adpdf` runs under the JIT and takes 5 to 30 times the Native AOT binary's time — 90 to
+250 ms more on the shortest jobs, 390 to 850 ms more on the merges and the repairs, where it is behind every other tool,
+pdftk included; ReadyToRun only halves it. The Native AOT binaries CI builds
 are not published yet ([#1036](https://github.com/AdCodicem/AdCodicem.Pdf/issues/1036)). The .NET 10 SDK packs a tool
 per runtime identifier, Native AOT where it is built and framework-dependent elsewhere, so that `dotnet tool install`
 would take the fast binary: [#1071](https://github.com/AdCodicem/AdCodicem.Pdf/issues/1071), a decision on what a release
@@ -229,8 +238,8 @@ publishes and attests.
 
 ### Native AOT once warm
 
-An application published with Native AOT runs every path of the library 1.2 to 1.7 times slower than under the JIT, for
-want of dynamic PGO. A profile under Native AOT would show which calls the JIT's profile devirtualizes; where a few carry
+An application published with Native AOT runs the library up to 1.7 times slower than under the JIT — 1.07 to 1.74 on
+every path but the repair, up to 1.31 there —, mostly for want of dynamic PGO. A profile under Native AOT would show which calls the JIT's profile devirtualizes; where a few carry
 it, they can be made direct, and static PGO — a profile gathered over the corpus and given to the compiler — measured
 against it: [#1072](https://github.com/AdCodicem/AdCodicem.Pdf/issues/1072).
 
@@ -238,7 +247,7 @@ against it: [#1072](https://github.com/AdCodicem/AdCodicem.Pdf/issues/1072).
 
 - **The merged file's size.** It is the form and the structure the others drop; merging pages only, our file is
   2.05 MB against PDFsharp's 1.44, the rest being the form's fields and resources that only AdCodicem.Pdf keeps.
-- **`mutool`'s speed.** MuPDF is two to five times faster than the Native AOT binary, but its split and merge drop the
+- **`mutool`'s speed.** MuPDF is 1.4 to 5 times faster than the Native AOT binary, but its split and merge drop the
   form, the links and the structure: not the same work.
 
 ### And a correction
@@ -248,6 +257,6 @@ until a license is loaded: [#1068](https://github.com/AdCodicem/AdCodicem.Pdf/is
 
 ## Reproducing it
 
-The comparison project's README gives the commands. The `Comparison benchmarks` workflow runs all three parts on a
-GitHub runner — the job `Medium`, with Native AOT and the command-line job switched on — and uploads the results, the
-outputs' fidelity and the versions of the tools.
+The comparison project's README gives the commands. The `Comparison benchmarks` workflow runs the three parts on three
+GitHub runners at once — with the job set to `Medium`, Native AOT and the command-line job switched on — and uploads the
+results, the outputs' fidelity and the versions of the tools. With `Medium`, the in-process part takes over two hours.

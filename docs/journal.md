@@ -19,18 +19,25 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   workflow gains `Medium`, a Native AOT step and a `cli` job.
 - **What one local run says** ([the report](research/2026-12-performance-comparison.md)): in process, AdCodicem.Pdf is
   faster than the three libraries in every case but splitting the one-page invoice (PDFsharp, 0.78×) and repairing the
-  damaged Word file (iText, 0.61×), and allocates the least nearly everywhere; it alone keeps a merged form. Native AOT is
-  1.2 to 1.7 times slower than the JIT once warm, and a run without the JIT's dynamic PGO lands where Native AOT is: the
-  gap is the profile, not the instruction set. Under Native AOT it stays ahead of the others under the JIT in 34 cases of
-  40, behind on splitting the three short documents, opening the journal and the Word repair. On the command line the Native AOT binary is level with qpdf and pdfcpu,
-  `mutool` is two to five times faster and keeps the least, and the dotnet tool pays the JIT on every command.
+  damaged Word file (iText, 0.61×), and allocates the least everywhere; it alone keeps a merged form. Native AOT is up to
+  1.7 times slower than the JIT once warm, and a run without the JIT's dynamic PGO lands near Native AOT: most of the gap
+  is the profile. Under Native AOT it stays ahead of the others under the JIT in 34 cases of 40, behind on splitting the
+  three short documents, opening the journal and the Word repair. On the command line the Native AOT binary is level
+  with qpdf and pdfcpu, `mutool` is 1.4 to 5 times faster and keeps the least, and the dotnet tool pays the JIT on every
+  command, behind pdftk on the merges and the repairs.
 - **Deviation.** BenchmarkDotNet's `Medium` job was shortened (6 warm-ups of 250 ms, 2 × 15 iterations) after the full
   job took 65 s a case; the 99.9 % margin is within 5 % for 99 of 131 cases.
 - **Fixed at once**, as asked: [#1067] in [#1073], the structural keys' canonical form hashed a buffer at a time —
-  same keys, merges 10 to 18 % faster, the invoice's split from 1.12 to 0.97 ms against PDFsharp's 0.92.
+  same keys, the default merges 10 to 14 % faster, the invoice's split from 1.12 to 0.97 ms.
 - **Filed** under M23: [#1069] (a repair's analysis decodes content for rules it never remedies,
   beside [#810]), [#1071] (the dotnet tool under the JIT), [#1072] (Native AOT without dynamic PGO); and [#1068], the
   feature comparison's PDFsharp license.
+- **Reviewed** (ADR 54), two lenses, figures and fairness, workflow and supply chain. Two majors, both fixed: the dotnet
+  tool said ahead of pdftk where it is behind on the merges and the repairs, and the in-process job's 90 minutes, which
+  `Medium` with Native AOT could not meet — the Native AOT run now has a job of its own, each under six hours, uploading
+  what it measured even when it stops. With them the minors and nits: figures of the report corrected, each command of
+  `compare.py` bounded at five minutes, the outside hosts named in `ARCHITECTURE.md`, pdfcpu and pikepdf followed by
+  Renovate.
 
 ## 2026-12-18 — M06 closed ([#1063])
 

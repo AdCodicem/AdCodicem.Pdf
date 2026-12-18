@@ -128,20 +128,33 @@ def jobs(adpdf: dict[str, list[str]]) -> list[dict]:
 
 GNU_TIME = "/usr/bin/time"
 
+# A run that takes longer than this has hung, on a damaged file or waiting for input it will never get: it counts as
+# failed rather than holding the job until its own limit, which would lose every result already measured.
+RUN_TIMEOUT_SECONDS = 300
 
-def run_once(command: list[str], report: Path) -> tuple[float, int, int]:
+
+def run_once(command: list[str], report: Path) -> tuple[float, int | None, int | str]:
     """
-    Runs the command once and gives its wall time in seconds, its peak resident memory in KiB and its exit code.
+    Runs the command once and gives its wall time in seconds, its peak resident memory in KiB (None when GNU time wrote
+    none) and its exit code, or "timeout".
 
     The command runs under GNU time, which forks it and reads its peak: a process this script started itself would carry
     this script's own peak, which the kernel counts when the child replaces its image, as a floor of about 16 MiB.
     """
+    report.unlink(missing_ok=True)
     start = time.perf_counter()
-    status = subprocess.run([GNU_TIME, "-f", "%M", "-o", str(report), *command],
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False).returncode
+
+    try:
+        status: int | str = subprocess.run([GNU_TIME, "-f", "%M", "-o", str(report), *command],
+                                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                           stderr=subprocess.DEVNULL, check=False,
+                                           timeout=RUN_TIMEOUT_SECONDS).returncode
+    except subprocess.TimeoutExpired:
+        return time.perf_counter() - start, None, "timeout"
+
     elapsed = time.perf_counter() - start
-    lines = report.read_text(encoding="utf-8").split()
-    return elapsed, int(lines[-1]) if lines and lines[-1].isdigit() else 0, status
+    lines = report.read_text(encoding="utf-8").split() if report.exists() else []
+    return elapsed, int(lines[-1]) if lines and lines[-1].isdigit() else None, status
 
 
 def timing(adpdf: dict[str, list[str]], runs: int, outputs: Path) -> list[dict]:
@@ -162,7 +175,7 @@ def timing(adpdf: dict[str, list[str]], runs: int, outputs: Path) -> list[dict]:
         accepted = SUCCESS.get(job["tool"], {0})
         times: list[float] = []
         peaks: list[int] = []
-        code = 0
+        code: int | str = 0
 
         for attempt in range(runs + 1):
             out.unlink(missing_ok=True)
@@ -173,7 +186,9 @@ def timing(adpdf: dict[str, list[str]], runs: int, outputs: Path) -> list[dict]:
 
             if attempt > 0:
                 times.append(elapsed)
-                peaks.append(peak)
+
+                if peak is not None:
+                    peaks.append(peak)
 
         writes = "{out}" in job["command"]
         failed = code not in accepted or (writes and (not out.exists() or out.stat().st_size == 0))
@@ -181,7 +196,9 @@ def timing(adpdf: dict[str, list[str]], runs: int, outputs: Path) -> list[dict]:
         entry["command"] = " ".join(command).replace(str(REPOSITORY) + "/", "")
 
         if failed:
-            entry["failed"] = f"exit code {code}"
+            entry["failed"] = "timed out" if code == "timeout" else f"exit code {code}"
+        elif len(peaks) < len(times):
+            entry["failed"] = "GNU time wrote no peak memory"
         else:
             entry["median_ms"] = round(statistics.median(times) * 1000, 2)
             entry["min_ms"] = round(min(times) * 1000, 2)
@@ -237,8 +254,14 @@ def fidelity(path: Path) -> dict:
     """What a PDF holds that a merge or an extraction may keep or drop, and whether qpdf finds it sound."""
     import pikepdf
 
-    check = subprocess.run(["qpdf", "--check", str(path)], capture_output=True, text=True)
-    facts: dict = {"bytes": path.stat().st_size, "qpdf_check": {0: "ok", 3: "warnings"}.get(check.returncode, "errors")}
+    try:
+        check = subprocess.run(["qpdf", "--check", str(path)], capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                               timeout=RUN_TIMEOUT_SECONDS)
+        verdict = {0: "ok", 3: "warnings"}.get(check.returncode, "errors")
+    except subprocess.TimeoutExpired:
+        verdict = "timed out"
+
+    facts: dict = {"bytes": path.stat().st_size, "qpdf_check": verdict}
 
     try:
         with pikepdf.open(path) as pdf:
@@ -374,6 +397,9 @@ def main() -> int:
     parser.add_argument("--export", type=Path, help="the folder `dotnet run ... -- --export` wrote the in-process outputs in")
     parser.add_argument("--no-timing", action="store_true", help="checks the fidelity of the in-process outputs alone")
     arguments = parser.parse_args()
+
+    if arguments.runs < 1:
+        parser.error("--runs must be at least 1")
 
     adpdf = {
         name: command

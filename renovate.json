@@ -8,6 +8,14 @@
   "customManagers": [
     {
       "customType": "regex",
+      "description": "pdfcpu, by the Go module version the comparison's command-line job installs.",
+      "managerFilePatterns": ["/^\\.github/workflows/benchmarks-comparison\\.yml$/"],
+      "matchStrings": ["PDFCPU_VERSION: (?<currentValue>v\\d+\\.\\d+\\.\\d+)"],
+      "depNameTemplate": "github.com/pdfcpu/pdfcpu",
+      "datasourceTemplate": "go"
+    },
+    {
+      "customType": "regex",
       "description": "The veraPDF referee's image, by tag and digest, in the container the integration tests start and in the docker pull of each job running them, which RefereeImagesTests keeps equal and RenovateTests holds this manager to.",
       "managerFilePatterns": [
         "/^tests/AdCodicem\\.Pdf\\.IntegrationTests/VeraPdfContainer\\.cs$/",
@@ -68,6 +76,17 @@
       "description": "The Python referees are installed without resolving dependencies, so they move as one set: test(deps), which releases nothing.",
       "matchFileNames": ["tests/AdCodicem.Pdf.IntegrationTests/Referees/requirements.txt"],
       "groupName": "Python referees",
+      "semanticCommitType": "test"
+    },
+    {
+      "description": "The comparison's command-line job installs pikepdf and its dependencies without resolving them, so they move as one set: test(deps), which releases nothing.",
+      "matchFileNames": ["benchmarks/AdCodicem.Pdf.Benchmarks.Comparison/cli/requirements.txt"],
+      "groupName": "Comparison's Python tools",
+      "semanticCommitType": "test"
+    },
+    {
+      "description": "pdfcpu, which the comparison's command-line job installs by its Go module version: test(deps), which releases nothing.",
+      "matchDepNames": ["github.com/pdfcpu/pdfcpu"],
       "semanticCommitType": "test"
     },
     {

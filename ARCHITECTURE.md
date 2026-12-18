@@ -104,7 +104,9 @@ written out in [`docs/architecture.md`](docs/architecture.md).
 - **The repository's own automation** reaches nuget.org (publishing, and the API baseline package validation
   downloads), Codecov, the OpenSSF Scorecard API, the remote corpus's publishers and its copy, and, for the integration
   tests' referees and for the remote corpus's referee verdicts `remote-corpus.yml` records on demand, Docker Hub (the
-  `alpine` and `verapdf/cli` images), Alpine's package mirrors, PyPI and npm.
+  `alpine` and `verapdf/cli` images), Alpine's package mirrors, PyPI and npm. The comparison benchmarks, run on demand,
+  also reach Ubuntu's package archive (qpdf, MuPDF, pdftk-java, poppler) and the Go module proxy and checksum database
+  (pdfcpu, and the Go toolchain its module asks for when the runner's is older).
 
 ## Related repositories
 
