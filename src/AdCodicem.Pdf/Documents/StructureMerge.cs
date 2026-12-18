@@ -49,10 +49,13 @@ namespace AdCodicem.Pdf.Documents;
 /// those the merge extends; its role map, class map, identifiers, namespaces, lexicons and associated files are the first
 /// part's, which the pages' names are renamed against; its parent tree's entries are read, each key once, and written again
 /// with the pages' after them, whose keys start past every key the tree and the document's pages hold. The pages' elements
-/// go under the root's one <c>Document</c> element where it lists only that one — written again under its number, as the
-/// root is —, or under the root, among its kids right after the one that holds the last content of the last page before
-/// them that holds any, found through that page's entry of the parent tree and the elements' <c>/P</c>; first where no
-/// page before them holds any, last where they go after every page. The identifier tree is read and written again only
+/// go under the root's one <c>Document</c> element where it lists only that one, or under the root: among its kids right
+/// after the one that leads to the content of the last page before them that holds any read last in the tree's order,
+/// found through that page's entry of the parent tree and the elements' <c>/P</c>; first where no page before them holds
+/// any, last where they go after every page. Where that kid also leads to the content of the first page after them that
+/// holds any read first, and is a grouping element of its own — a section, an article, a division —, they go among its kids, and so on down, so that
+/// their content is read where their pages lie; the element they go under is written again under its number, as the root
+/// is. The identifier tree is read and written again only
 /// where the pages' elements hold identifiers. A document with no structure gets one for the pages' alone, its own content
 /// outside it, reported as an untagged part's.
 /// </para>
@@ -99,7 +102,11 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
     private PdfDictionary? _own;
     private PdfDictionary? _container;
 
-    /// <summary>In place, where the pages' elements go among the kids of <see cref="_container"/>.</summary>
+    /// <summary>
+    /// In place, the kids of <see cref="_container"/> as it held them when it was read, and where among them the pages'
+    /// elements go.
+    /// </summary>
+    private List<PdfObject> _kids = [];
     private int _insertAt;
 
     /// <summary>In place, the document's identifier tree as its root holds it, and its pairs and keys once a part looked one up.</summary>
@@ -126,7 +133,10 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
     /// <summary>Gets the structure root's number, reserved once a tagged part is readied; default before.</summary>
     internal PdfObjectId Root => _root;
 
-    /// <summary>Gets the <c>Document</c> element's number, which a part's top-level elements go under; default for one part.</summary>
+    /// <summary>
+    /// Gets the number of the element a part's top-level elements go under: the <c>Document</c> element's, or, in place, the
+    /// root's or the grouping element's that holds the content around the pages inserted; default for one part.
+    /// </summary>
     internal PdfObjectId DocumentElement => _document;
 
     /// <summary>Gets the role map written: each structure type's value, by the type's name.</summary>
@@ -408,12 +418,12 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
             if (_container != _own)
             {
                 var container = Copy(_container!, new PdfDictionary(_container!.Count));
-                container.Set(K, Merged(_container!.GetRaw(K)));
+                container.Set(K, Merged());
                 writer.WriteObject(_document, container, own, output.ObjectStreams);
             }
             else
             {
-                root.Set(K, Merged(_own.GetRaw(K)));
+                root.Set(K, Merged());
             }
         }
         else if (Single)
@@ -520,7 +530,8 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
 
     /// <summary>Gives the parent tree the next key.</summary>
     /// <exception cref="InvalidOperationException">
-    /// In place, the document's parent tree or pages hold keys up to the greatest an integer key can be: none is left.
+    /// In place, the document's parent tree or pages hold keys up to the greatest an integer key can be: none is left. An
+    /// assembly's keys start at 0, and never reach it.
     /// </exception>
     internal int TakeKey() =>
         NextKey < int.MaxValue
@@ -534,11 +545,16 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
     internal bool DocumentHolds(string identifier) => _ownDocument is { } document && OwnIdentifiers(document).Contains(identifier);
 
     /// <summary>Gives the identifiers the document pages are inserted into holds, its tree read the first time.</summary>
+    /// <exception cref="PdfLimitExceededException">The walks' guard cut a read of the tree.</exception>
     private HashSet<string> OwnIdentifiers(PdfDocument document)
     {
         if (_ownIdKeys is null)
         {
+            // Read while a part is copied, past the checks of the document's own reads: a tree cut would lose identifiers.
+            var reader = document.Reader;
+            var cuts = reader.WalkCuts;
             _ownIdPairs = NameTreeReader.Read(document, _ownIdTree, out var faults);
+            DocumentRewriter.ThrowIfCut(reader, cuts);
             NameTreeReader.Report(document, IDTree, faults, PdfDiagnosticCode.NameTreeEntriesIgnored, "The structure tree's identifier tree", "the identifier tree written again holds the value each key was met with first.");
             _ownIdKeys = new HashSet<string>(_ownIdPairs.Count, StringComparer.Ordinal);
 
@@ -598,7 +614,7 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
 
             if (pages.Page(written) is { Number: > 0 } page && document.GetObject(page).AsDictionary().GetInteger(StructParents) is { } key)
             {
-                next = Math.Max(next, key + 1);
+                next = Math.Max(next, Past(key));
             }
         }
 
@@ -611,6 +627,9 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
 
         NextKey = (int)Math.Clamp(next, 0, int.MaxValue);
     }
+
+    /// <summary>Gives the key past <paramref name="key"/>, or the greatest a key can be where none is past it.</summary>
+    private static long Past(long key) => key < int.MaxValue ? key + 1 : int.MaxValue;
 
     /// <summary>Reads, in place, the document's structure root <paramref name="own"/>, as <paramref name="catalog"/> writes it, <paramref name="raw"/>.</summary>
     /// <returns>The key past every key its parent tree holds and its root says next.</returns>
@@ -657,7 +676,7 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
             if (ParentTreeEntries.Count == 0 || ParentTreeEntries[^1].Key != key)
             {
                 ParentTreeEntries.Add(new NumberTree.Entry(key, value));
-                next = Math.Max(next, key + 1);
+                next = Math.Max(next, Past(key));
             }
         }
 
@@ -667,14 +686,14 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
         var kids = own.GetRaw(K);
         var lone = kids?.Resolve() is PdfArray { Count: 1 } single ? single[0] : kids;
 
-        if (lone is PdfReference reference && reference.Resolve().AsDictionary() is { } element && IsDocument(element) &&
+        if (lone is PdfReference reference && reference.Resolve().AsDictionary() is { } element && Grouping(element) == "Document" &&
             Own(reference, excluded) is { } id)
         {
             _document = id;
             _container = element;
         }
 
-        _insertAt = Place(document, output.Tree, count, Items(_container.GetRaw(K)));
+        Place(document, output.Tree, count, excluded);
         return next;
     }
 
@@ -685,62 +704,118 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
     private static PdfObjectId? Own(PdfObject? raw, HashSet<PdfObjectId> excluded) =>
         raw is PdfReference reference && reference.Resolve() is PdfDictionary && excluded.Add(reference.Target()) ? reference.Target() : null;
 
-    /// <summary>Determines whether <paramref name="element"/>'s type is <c>Document</c>, as the document's role map maps it.</summary>
-    private bool IsDocument(PdfDictionary element)
+    /// <summary>
+    /// Gives the grouping type — <c>Document</c>, <c>DocumentFragment</c>, <c>Part</c>, <c>Art</c>, <c>Sect</c>, <c>Div</c> or
+    /// <c>NonStruct</c> — <paramref name="element"/>'s type is, as the document's role map maps it; null for another.
+    /// </summary>
+    private string? Grouping(PdfDictionary element)
     {
         var type = element.GetRaw(S).AsName()?.Value;
         var met = new HashSet<string>(StringComparer.Ordinal);
 
-        while (type is not null && type != "Document" && met.Add(type))
+        while (type is not null && !Groups(type) && met.Add(type))
         {
             type = RoleMapWritten.GetValueOrDefault(type);
         }
 
-        return type == "Document";
+        return type is not null && Groups(type) ? type : null;
     }
 
+    /// <summary>Determines whether <paramref name="type"/> is a standard type that groups elements a page or more long.</summary>
+    private static bool Groups(string type) =>
+        type is "Document" or "DocumentFragment" or "Part" or "Art" or "Sect" or "Div" or "NonStruct";
+
     /// <summary>
-    /// Gives where, among <paramref name="items"/>, the kids of the element the pages' elements go under, they go: right after
-    /// the kid that holds the last content of the last page before them that holds any; first where none does, last where they
-    /// go after the document's <paramref name="count"/> pages.
+    /// Finds where the pages' elements go: among the kids of <see cref="_container"/>, right after the one that leads to the
+    /// content read last of the last page before them that holds any; first where none does, last where they go after the
+    /// document's <paramref name="count"/> pages. Where that kid also leads to the content read first of the first page after
+    /// them that holds any, is a grouping element of its own, not one of <paramref name="excluded"/>, which it joins, and
+    /// lists the next element down to the content before them, they go among its kids instead, and so on down: a section,
+    /// an article that runs on past them takes them, a paragraph or a table does not.
     /// </summary>
-    private int Place(PdfDocument document, IOutputPages pages, int count, List<PdfObject> items)
+    private void Place(PdfDocument document, IOutputPages pages, int count, HashSet<PdfObjectId> excluded)
     {
         var at = pages.Position(count);
+        _kids = Items(_container!.GetRaw(K));
+        _insertAt = 0;
 
         if (at >= count)
         {
-            return items.Count;
+            _insertAt = _kids.Count;
+            return;
         }
 
-        var places = new Dictionary<PdfObjectId, int>();
+        var walk = new Walk([], [], []);
 
-        for (var i = 0; i < items.Count; i++)
+        foreach (var item in _kids)
         {
-            if (items[i] is PdfReference kid)
+            if (item is PdfReference kid)
             {
-                _ = places.TryAdd(kid.Target(), i);
+                _ = walk.Kids.Add(kid.Target());
             }
         }
 
-        // Each element climbed once, whatever the pages that lead to it: what it led to, or -1 for no kid.
-        var climbed = new Dictionary<PdfObjectId, int>();
+        if (Around(document, pages, at - 1, -1, walk) is not { } before)
+        {
+            return;
+        }
 
-        for (var page = at - 1; page >= 0; page--)
+        _insertAt = before[0].Place + 1;
+
+        if (Around(document, pages, at, count, walk) is not { } after)
+        {
+            return;
+        }
+
+        for (var depth = 0; depth + 1 < before.Count && depth < after.Count && before[depth].Id == after[depth].Id; depth++)
+        {
+            var id = before[depth].Id;
+
+            if (document.GetObject(id) is not PdfDictionary element || Grouping(element) is null || !excluded.Add(id))
+            {
+                break;
+            }
+
+            _document = id;
+            _container = element;
+            _kids = Items(element.GetRaw(K));
+            _insertAt = before[depth + 1].Place + 1;
+        }
+    }
+
+    /// <summary>
+    /// Walks the document's pages from <paramref name="from"/> towards <paramref name="to"/>, which it stops short of, to the
+    /// first whose content leads to a kid of <see cref="_container"/>, and gives the elements from that kid down to the one
+    /// that holds its content read last walking back, read first walking on, each with its place among its parent's kids;
+    /// null where none does.
+    /// </summary>
+    private List<(PdfObjectId Id, int Place)>? Around(PdfDocument document, IOutputPages pages, int from, int to, Walk walk)
+    {
+        var step = from < to ? 1 : -1;
+
+        // Each entry of the parent tree, and each array several entries name, read once, whatever the pages that lead to it.
+        var ends = new Ends(new(SeededComparer.Instance), []);
+
+        for (var page = from; page != to; page += step)
         {
             document.Reader.Monitor.Check();
 
-            if (Last(document, pages.Page(page)) is { } element && Climb(document, element, places, climbed) is var place and >= 0)
+            if (End(document, pages.Page(page), ends, last: step < 0, walk) is { } path)
             {
-                return place + 1;
+                return path;
             }
         }
 
-        return 0;
+        return null;
     }
 
-    /// <summary>Gives the element that holds the last content of <paramref name="page"/>, through its entry of the parent tree; null for none.</summary>
-    private PdfObjectId? Last(PdfDocument document, PdfObjectId page)
+    /// <summary>
+    /// Gives the elements from a kid of <see cref="_container"/> down to the one that holds the content of
+    /// <paramref name="page"/> read <paramref name="last"/>, or first, through its entry of the parent tree; null where none
+    /// leads to a kid. An entry, and an array several entries name, is read the first time a page leads to it, what it gives
+    /// kept in <paramref name="ends"/>.
+    /// </summary>
+    private List<(PdfObjectId Id, int Place)>? End(PdfDocument document, PdfObjectId page, Ends ends, bool last, Walk walk)
     {
         if (page.Number <= 0 || document.GetObject(page).AsDictionary().GetInteger(StructParents) is not { } key)
         {
@@ -749,65 +824,165 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
 
         var found = ParentTreeEntries.BinarySearch(new NumberTree.Entry(key, PdfNull.Instance), EntryKeys.Instance);
 
-        if (found < 0 || ParentTreeEntries[found].Value.Resolve() is not PdfArray elements)
+        if (found < 0)
         {
             return null;
         }
 
-        for (var i = elements.Count - 1; i >= 0; i--)
+        if (ends.ByEntry.TryGetValue(found, out var end))
         {
-            if (elements[i] is PdfReference element && element.Resolve() is PdfDictionary)
+            return end;
+        }
+
+        var value = ParentTreeEntries[found].Value;
+        var array = value is PdfReference reference ? reference.Target() : default;
+
+        if (array.Number <= 0 || !ends.ByArray.TryGetValue(array, out end))
+        {
+            end = Reach(document, value.Resolve() as PdfArray, last, walk);
+
+            if (array.Number > 0)
             {
-                return element.Target();
+                ends.ByArray.Add(array, end);
             }
         }
 
-        return null;
+        ends.ByEntry.Add(found, end);
+        return end;
     }
 
     /// <summary>
-    /// Climbs from <paramref name="element"/> up the <c>/P</c> of each element to a kid of the element the pages' elements go
-    /// under, and gives its place among them; -1 where the climb meets none — it ends, loops, or reaches that element first.
+    /// Gives the elements from a kid of <see cref="_container"/> down to the one that holds the content
+    /// <paramref name="elements"/>, an entry of the parent tree, names that is read <paramref name="last"/>, or first: down
+    /// from the container, the last kid, or the first, that leads to any of it, at each level, with its place among them;
+    /// null where none leads to a kid.
     /// </summary>
-    private int Climb(PdfDocument document, PdfObjectId element, Dictionary<PdfObjectId, int> places, Dictionary<PdfObjectId, int> climbed)
+    private List<(PdfObjectId Id, int Place)>? Reach(PdfDocument document, PdfArray? elements, bool last, Walk walk)
+    {
+        var reached = new HashSet<PdfObjectId>();
+        var count = elements?.Count ?? 0;
+
+        for (var i = 0; i < count; i++)
+        {
+            document.Reader.Monitor.Check();
+
+            if (elements![i] is PdfReference element && element.Resolve() is PdfDictionary)
+            {
+                Climb(document, element.Target(), walk, reached);
+            }
+        }
+
+        if (reached.Count == 0)
+        {
+            return null;
+        }
+
+        // Each level a kid of the one above, as the climbs found it: each step goes down the tree they built, which ends.
+        var path = new List<(PdfObjectId Id, int Place)>();
+        var container = _document;
+        var kids = _kids;
+
+        while (true)
+        {
+            document.Reader.Monitor.Check();
+            PdfObjectId? chosen = null;
+            var place = 0;
+
+            for (var i = 0; i < kids.Count; i++)
+            {
+                if (kids[i] is PdfReference kid && reached.Contains(kid.Target()) && walk.Ups[kid.Target()] == container)
+                {
+                    chosen = kid.Target();
+                    place = i;
+
+                    if (!last)
+                    {
+                        break;
+                    }
+                }
+            }
+
+            if (chosen is not { } next)
+            {
+                return path;
+            }
+
+            path.Add((next, place));
+            container = next;
+            kids = Items(document.GetObject(next).AsDictionary()?.GetRaw(K));
+        }
+    }
+
+    /// <summary>
+    /// Climbs from <paramref name="element"/> up the <c>/P</c> of each element to a kid of <see cref="_container"/>, or to an
+    /// element known to lead to one, and adds it and every element above it to <paramref name="reached"/>; adds nothing
+    /// where the climb meets no kid — it ends, loops, reaches the container first, or meets an element known to lead to none
+    /// —, each element it climbed then known to lead to none.
+    /// </summary>
+    private void Climb(PdfDocument document, PdfObjectId element, Walk walk, HashSet<PdfObjectId> reached)
     {
         var path = new List<PdfObjectId>();
         var current = element;
-        int place;
 
-        while (!places.TryGetValue(current, out place) && !climbed.TryGetValue(current, out place))
+        while (true)
         {
-            // Marked as leading nowhere while it is climbed, so that a loop of /P ends there.
-            climbed.Add(current, -1);
+            if (current == _document)
+            {
+                return;
+            }
+
+            if (walk.Ups.ContainsKey(current))
+            {
+                break;
+            }
+
+            if (walk.Kids.Contains(current))
+            {
+                walk.Ups.Add(current, _document);
+                break;
+            }
+
+            // Marked as leading to no kid while it is climbed, so that a loop of /P ends there.
+            if (!walk.Nowhere.Add(current))
+            {
+                return;
+            }
+
             path.Add(current);
             document.Reader.Monitor.Check();
 
-            if (current == _document || document.GetObject(current).AsDictionary()?.GetRaw(P) is not PdfReference parent)
+            if (document.GetObject(current).AsDictionary()?.GetRaw(P) is not PdfReference parent)
             {
-                place = -1;
-                break;
+                return;
             }
 
             current = parent.Target();
         }
 
-        foreach (var id in path)
+        // What leads to a kid leads somewhere: the walk the other way may climb it again.
+        for (var i = 0; i < path.Count; i++)
         {
-            climbed[id] = place;
+            _ = walk.Nowhere.Remove(path[i]);
+            walk.Ups.Add(path[i], i + 1 < path.Count ? path[i + 1] : current);
         }
 
-        return place;
+        var up = element;
+
+        while (up != _document && reached.Add(up))
+        {
+            up = walk.Ups[up];
+        }
     }
 
     /// <summary>Gives the kids <paramref name="raw"/>, an element's <c>/K</c>, lists: its array's items, the one kid it names, or none.</summary>
     private static List<PdfObject> Items(PdfObject? raw) =>
         raw is null ? [] : raw.Resolve() is PdfArray array ? [.. array] : [raw];
 
-    /// <summary>Gives the kids of an element of the document, <paramref name="raw"/>, with the pages' top-level elements among them.</summary>
-    private PdfArray Merged(PdfObject? raw)
+    /// <summary>Gives the kids of the element the pages' elements go under, with the pages' top-level elements among them.</summary>
+    private PdfArray Merged()
     {
-        var items = Items(raw);
-        var at = Math.Min(_insertAt, items.Count);
+        var items = _kids;
+        var at = _insertAt;
         var merged = new PdfArray(items.Count + TopElements.Count);
 
         for (var i = 0; i < at; i++)
@@ -895,6 +1070,21 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
         NameTreeWriter.Sort(sorted);
         return sorted;
     }
+
+    /// <summary>
+    /// The elements down to the one that holds the content read last, or first, of the pages that lead to each entry of the
+    /// parent tree, by its index, and to each array of the file an entry names, by its number; null for none.
+    /// </summary>
+    private readonly record struct Ends(
+        Dictionary<int, List<(PdfObjectId Id, int Place)>?> ByEntry,
+        Dictionary<PdfObjectId, List<(PdfObjectId Id, int Place)>?> ByArray);
+
+    /// <summary>
+    /// What the walks around the pages inserted learn of the document's elements: the kids of the element they go under, the
+    /// elements found to lead to none of them, and the element each found to lead to one climbs to — the container itself for
+    /// a kid —, a tree whose every branch ends.
+    /// </summary>
+    private readonly record struct Walk(HashSet<PdfObjectId> Kids, HashSet<PdfObjectId> Nowhere, Dictionary<PdfObjectId, PdfObjectId> Ups);
 
     /// <summary>Collects the entries of a parent tree as the walk meets them, each with the order it was met in.</summary>
     private readonly struct Entries(List<(long Key, PdfObject Value, int Order)> met) : NumberTree.IVisitor

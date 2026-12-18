@@ -151,9 +151,9 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// the field is written apart —. Where a field of the pages is kept, the document's form is written again, and an XFA form
     /// it holds is removed and reported (<see cref="PdfOperationCode.XfaRemoved"/>): a dynamic one leaves its placeholder pages
     /// as they are. Their logical structure goes into the document's, as <see cref="PdfPageInsertOptions.Structure"/> says:
-    /// the document's elements, its pages' keys into its parent tree and its identifiers stay, its structure root — and its
-    /// one <c>Document</c> element where the root lists only that one — written again with the pages' elements among its
-    /// kids, after the element that holds the content of the page before them, a type, class or identifier of the pages that
+    /// the document's elements, its pages' keys into its parent tree and its identifiers stay, its structure root — and the
+    /// grouping element that holds the content around them, where one does — written again with the pages' elements among
+    /// its kids, after the element that holds the content of the page before them, a type, class or identifier of the pages that
     /// the document means otherwise renamed and reported. The conformance the document claims stays claimed only while the
     /// pages keep it, and a claim lost is reported. A page that lands under a node giving a crop box or a rotation keeps its
     /// own.

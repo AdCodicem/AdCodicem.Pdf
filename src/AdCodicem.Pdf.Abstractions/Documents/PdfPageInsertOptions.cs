@@ -41,8 +41,10 @@ public sealed record PdfPageInsertOptions
     /// <summary>
     /// Gets what becomes of the logical structure of the pages inserted; <see cref="PdfStructurePolicy.Nest"/> by default, their
     /// elements going under a <c>Part</c> element of their own. The document's own structure stays where it is, whatever the
-    /// policy: <see cref="PdfStructurePolicy.Drop"/> leaves out the pages' alone, and the pages' elements go under the
-    /// document's one <c>Document</c> element where its structure root lists only that one, otherwise under the root.
+    /// policy: <see cref="PdfStructurePolicy.Drop"/> leaves out the pages' alone, and the pages' elements go where their pages
+    /// lie in the document's reading order: under the grouping element that holds the content around them — the root's one
+    /// <c>Document</c> element, a section, an article that runs on past them —, or the root, right after the element that
+    /// holds the content of the page before them.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="PdfStructurePolicy"/>'s.</exception>
     public PdfStructurePolicy Structure

@@ -1,4 +1,5 @@
 using System.Text;
+using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Objects;
 using static AdCodicem.Pdf.Tests.PageInsertTests;
@@ -62,10 +63,10 @@ public class PageInsertStructureTests
         saved.Pages[(PdfPageIndex)2].Dictionary.GetInteger(StructParents).Should().Be(1);
         root.GetInteger(ParentTreeNextKey).Should().Be(3);
         var entries = Entries(root);
-        entries.Keys.Should().Equal(0, 1, 2);
-        ((PdfArray)entries[0].Resolve()!)[0].Resolve().Should().BeSameAs(kids[0].Resolve());
-        ((PdfArray)entries[1].Resolve()!)[0].Resolve().Should().BeSameAs(kids[2].Resolve());
-        ((PdfArray)entries[2].Resolve()!)[0].Resolve().Should().BeSameAs(inserted);
+        entries.Select(entry => entry.Key).Should().Equal(0, 1, 2);
+        ((PdfArray)entries[0].Value.Resolve()!)[0].Resolve().Should().BeSameAs(kids[0].Resolve());
+        ((PdfArray)entries[1].Value.Resolve()!)[0].Resolve().Should().BeSameAs(kids[2].Resolve());
+        ((PdfArray)entries[2].Value.Resolve()!)[0].Resolve().Should().BeSameAs(inserted);
     }
 
     [Theory]
@@ -127,7 +128,7 @@ public class PageInsertStructureTests
     }
 
     [Fact]
-    public void Under_drop_the_documents_structure_stays_unread_and_the_pages_lose_theirs()
+    public void Under_drop_the_documents_structure_stays_as_it_is_and_the_pages_lose_theirs()
     {
         using var document = Tagged(["A"]);
         using var source = Tagged(["x"]);
@@ -288,14 +289,20 @@ public class PageInsertStructureTests
         document.Pages.Insert((PdfPageIndex)2, source);
 
         var entries = Entries(Root(document));
-        entries.Keys.Should().Equal(0, 1, 2);
-        Number(((PdfArray)entries[1].Resolve()!)[0]).Should().Be(15, "a key met again keeps the value met first");
+        entries.Select(entry => entry.Key).Should().Equal(0, 1, 2);
+        Number(((PdfArray)entries[1].Value.Resolve()!)[0]).Should().Be(15, "a key met again keeps the value met first");
     }
 
-    [Fact]
-    public void A_key_left_past_the_greatest_one_refuses_the_insertion()
+    [Theory]
+    [InlineData(null, 2147483647L, null)]
+    [InlineData("<< /Nums [0 [12 0 R] 2147483646 [12 0 R]] >>", 1L, null)]
+    [InlineData("<< /Nums [0 [12 0 R] 9223372036854775807 [12 0 R]] >>", 1L, null)]
+    [InlineData(null, 1L, "/StructParents 2147483647")]
+    [InlineData(null, 1L, "/StructParents 9223372036854775807")]
+    public void A_key_left_past_the_greatest_one_refuses_the_insertion(string? tree, long next, string? keys)
     {
-        using var document = Tagged(["A"], next: int.MaxValue);
+        // Through the next key the root names, a key of its parent tree, a key a page holds.
+        using var document = Tagged(["A"], tree: tree, next: next, page: keys is null ? null : _ => keys);
         using var source = Tagged(["x"]);
         var version = document.ChangeVersion;
 
@@ -308,11 +315,12 @@ public class PageInsertStructureTests
 
     [Theory]
     [InlineData("1 0 R")]
+    [InlineData("2 0 R")]
     [InlineData("10 0 R")]
     [InlineData("8 0 R")]
     public void A_root_whose_number_is_no_root_of_its_own_is_written_under_another(string named)
     {
-        // The catalog, a page, a stream: none is written over.
+        // The catalog, the page tree, a page, a stream: none is written over.
         using var document = Tagged(["A"], named: named, more: builder => builder.Stream(8, "/Type /StructTreeRoot /K 12 0 R", string.Empty));
         using var source = Tagged(["x"]);
 
@@ -324,17 +332,259 @@ public class PageInsertStructureTests
     }
 
     [Fact]
-    public void A_document_element_that_is_a_page_is_not_written_over()
+    public void A_root_whose_number_is_the_forms_is_written_under_another()
     {
-        using var document = Tagged(["A"], kids: "10 0 R", page: _ => "/StructParents 0 /S /Document");
+        using var document = Tagged(["A"], named: "7 0 R", catalog: "/AcroForm 7 0 R", extra: [(7, "<< /Fields [] /Type /StructTreeRoot /K 12 0 R >>")]);
+        using var source = Tagged(["x"]);
+
+        document.Pages.Insert((PdfPageIndex)1, source);
+
+        Number(document.Catalog!.GetRaw(PdfName.StructTreeRoot)!).Should().NotBe(7);
+        document.Changes!.TryGet(7, out _).Should().BeFalse("the form is not written over");
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(7)]
+    [InlineData(8)]
+    [InlineData(10)]
+    public void A_document_element_that_is_no_element_of_its_own_is_not_written_over(int number)
+    {
+        // The catalog, the form, a stream, a page: the pages' elements go under the root, beside it.
+        using var document = Tagged(
+            ["A"],
+            kids: $"{number} 0 R",
+            catalog: number == 1 ? "/S /Document /AcroForm 7 0 R" : "/AcroForm 7 0 R",
+            page: _ => number == 10 ? "/StructParents 0 /S /Document" : "/StructParents 0",
+            extra: [(7, "<< /Fields [] /S /Document >>")],
+            more: builder => builder.Stream(8, "/S /Document /K 12 0 R", string.Empty));
         using var source = Tagged(["x"]);
 
         document.Pages.Insert((PdfPageIndex)1, source);
 
         var kids = Kids(Root(document));
-        Number(kids[0]).Should().Be(10);
+        kids.Should().HaveCount(2);
+        Number(kids[0]).Should().Be(number);
         Type(kids[1]).Should().Be("Part");
-        document.Changes!.TryGet(10, out _).Should().BeFalse();
+        document.Changes!.TryGet(number, out _).Should().Be(number == 1, "the catalog alone is written again, as an insertion writes it");
+    }
+
+    [Theory]
+    [InlineData(PdfSaveMode.FullRewrite, "Sect", "")]
+    [InlineData(PdfSaveMode.Incremental, "Chapter", "/RoleMap << /Chapter /Sect >>")]
+    [InlineData(PdfSaveMode.FullRewrite, "Document", "")]
+    [InlineData(PdfSaveMode.FullRewrite, "DocumentFragment", "")]
+    [InlineData(PdfSaveMode.FullRewrite, "Part", "")]
+    [InlineData(PdfSaveMode.FullRewrite, "Art", "")]
+    [InlineData(PdfSaveMode.FullRewrite, "Div", "")]
+    [InlineData(PdfSaveMode.FullRewrite, "NonStruct", "")]
+    public void A_section_that_runs_on_past_them_takes_the_pages_elements(PdfSaveMode mode, string type, string roles)
+    {
+        using var document = Section(type, roles);
+        using var source = Tagged(["x"]);
+
+        document.Pages.Insert((PdfPageIndex)1, source);
+
+        var section = Resolve(Kids(Resolve(Kids(Root(document))[0]))[0]);
+        var kids = Kids(section);
+        kids.Select(kid => Type(kid)).Should().Equal("P", "Part", "P", "P");
+        Number(Resolve(kids[1]).GetRaw(P)!).Should().Be(30);
+        document.Changes!.TryGet(5, out _).Should().BeFalse("the Document element lists the section as it did");
+        using var saved = Reopen(document, mode);
+        Kids(Resolve(Kids(Resolve(Kids(Root(saved))[0]))[0])).Select(kid => Type(kid)).Should().Equal("P", "Part", "P", "P");
+    }
+
+    [Fact]
+    public void A_page_after_them_with_no_content_leads_to_the_element_of_a_later_page()
+    {
+        using var document = Section("Sect", string.Empty, keys: i => i == 1 ? string.Empty : $"/StructParents {i}");
+        using var source = Tagged(["x"]);
+
+        document.Pages.Insert((PdfPageIndex)1, source);
+
+        Kids(Resolve(Kids(Resolve(Kids(Root(document))[0]))[0])).Select(kid => Type(kid)).Should().Equal("P", "Part", "P", "P");
+    }
+
+    [Fact]
+    public void Where_no_page_after_them_holds_content_they_go_after_the_content_before_them()
+    {
+        using var document = Section("Sect", string.Empty, keys: i => i == 0 ? "/StructParents 0" : string.Empty);
+        using var source = Tagged(["x"]);
+
+        document.Pages.Insert((PdfPageIndex)1, source);
+
+        // Section 30 holds the content before them; nothing says it runs on past them.
+        Kids(Resolve(Kids(Root(document))[0])).Select(kid => Type(kid)).Should().Equal("Sect", "Part");
+    }
+
+    [Fact]
+    public void A_kid_that_is_no_dictionary_leads_no_further_down()
+    {
+        // Paragraph 12 names as parent object 50, a number the Document element lists.
+        using var document = Tagged(
+            ["A", "B", "C"],
+            parent: i => i == 0 ? 50 : 5,
+            wrapper: "<< /Type /StructElem /S /Document /P 3 0 R /K [50 0 R 15 0 R 18 0 R] >>",
+            extra: [(50, "42")]);
+        using var source = Tagged(["x"]);
+
+        document.Pages.Insert((PdfPageIndex)1, source);
+
+        var kids = Kids(Resolve(Kids(Root(document))[0]));
+        Number(kids[0]).Should().Be(50);
+        kids.Skip(1).Select(kid => Type(kid)).Should().Equal("Part", "P", "P");
+    }
+
+    [Fact]
+    public void The_pages_elements_go_down_every_grouping_element_that_runs_on_past_them()
+    {
+        // Section 30 holds division 31, which holds the paragraphs of pages 0 and 1, and the paragraph of page 2.
+        using var document = Section(
+            "Sect",
+            string.Empty,
+            kids: "[31 0 R 18 0 R]",
+            parent: i => i < 2 ? 31 : 30,
+            more: [(31, "<< /Type /StructElem /S /Div /P 30 0 R /K [12 0 R 15 0 R] >>")]);
+        using var source = Tagged(["x"]);
+
+        document.Pages.Insert((PdfPageIndex)1, source);
+
+        var section = Resolve(Kids(Resolve(Kids(Root(document))[0]))[0]);
+        Kids(section).Select(kid => Type(kid)).Should().Equal("Div", "P");
+        var division = Kids(section)[0];
+        Kids(Resolve(division)).Select(kid => Type(kid)).Should().Equal("P", "Part", "P");
+        Number(Resolve(Kids(Resolve(division))[1]).GetRaw(P)!).Should().Be(31);
+        document.Changes!.TryGet(30, out _).Should().BeFalse("the section lists the division as it did");
+    }
+
+    [Fact]
+    public void Content_of_a_section_of_its_own_after_them_keeps_them_in_that_section()
+    {
+        // Page 1's content is the section's own; the division before them, which it does not run into, stays whole.
+        using var document = Section(
+            "Sect",
+            string.Empty,
+            kids: "[31 0 R 15 0 R 18 0 R]",
+            parent: i => i == 0 ? 31 : 30,
+            tree: "<< /Nums [0 [12 0 R] 1 [30 0 R] 2 [18 0 R]] >>",
+            more: [(31, "<< /Type /StructElem /S /Div /P 30 0 R /K [12 0 R] >>")]);
+        using var source = Tagged(["x"]);
+
+        document.Pages.Insert((PdfPageIndex)1, source);
+
+        Kids(Resolve(Kids(Resolve(Kids(Root(document))[0]))[0])).Select(kid => Type(kid)).Should().Equal("Div", "Part", "P", "P");
+    }
+
+    [Theory]
+    [InlineData("<< /Nums [0 [12 0 R] 1 [31 0 R] 2 [18 0 R]] >>", "[31 0 R 18 0 R]")]
+    [InlineData("<< /Nums [0 [12 0 R] 1 [15 0 R] 2 [18 0 R]] >>", "[15 0 R 18 0 R]")]
+    public void An_element_that_is_no_grouping_one_or_does_not_list_the_element_below_it_is_not_entered(string tree, string kids)
+    {
+        // A table whose rows run on past them, or a section whose kids do not list the paragraph that names it as parent.
+        using var document = Section(
+            "Sect",
+            string.Empty,
+            kids: kids,
+            parent: i => i == 0 && kids.StartsWith("[31", StringComparison.Ordinal) ? 31 : 30,
+            tree: tree,
+            more: [(31, "<< /Type /StructElem /S /Table /P 30 0 R /K [12 0 R] >>")]);
+        using var source = Tagged(["x"]);
+
+        document.Pages.Insert((PdfPageIndex)1, source);
+
+        var outer = Kids(Resolve(Kids(Root(document))[0]));
+        var section = Resolve(outer[0]);
+        var entered = Kids(section).Any(kid => Type(kid) == "Part");
+        entered.Should().Be(kids.StartsWith("[31", StringComparison.Ordinal), "a table's section is entered, a section that does not list the paragraph is not");
+        outer.Select(kid => Type(kid)).Should().Equal(entered ? ["Sect"] : ["Sect", "Part"]);
+    }
+
+    [Fact]
+    public void The_content_before_them_read_last_is_the_trees_not_the_pages()
+    {
+        // Page 0 draws paragraph 40 of section 31 first, paragraph 12 of section 30 last; the tree reads section 31 after 30.
+        using var document = Tagged(
+            ["A", "B", "C"],
+            parent: i => i switch { 0 => 30, 1 => 31, _ => 5 },
+            tree: "<< /Nums [0 [40 0 R 12 0 R] 1 [15 0 R] 2 [18 0 R]] >>",
+            wrapper: "<< /Type /StructElem /S /Document /P 3 0 R /K [30 0 R 31 0 R 18 0 R] >>",
+            extra:
+            [
+                (30, "<< /Type /StructElem /S /Sect /P 5 0 R /K [12 0 R] >>"),
+                (31, "<< /Type /StructElem /S /Sect /P 5 0 R /K [40 0 R 15 0 R] >>"),
+                (40, "<< /Type /StructElem /S /P /P 31 0 R /Pg 10 0 R /K 1 >>"),
+            ]);
+        using var source = Tagged(["x"]);
+
+        document.Pages.Insert((PdfPageIndex)1, source);
+
+        var outer = Kids(Resolve(Kids(Root(document))[0]));
+        outer.Select(Number).Should().Equal(30, 31, 18);
+        var section = Kids(Resolve(outer[1]));
+        Number(section[0]).Should().Be(40);
+        section.Select(kid => Type(kid)).Should().Equal("P", "Part", "P");
+    }
+
+    [Fact]
+    public void The_content_after_them_read_first_is_the_trees_not_the_pages()
+    {
+        // Page 1 draws paragraph 45 of section 31 first, paragraph 15 of section 30 last; the tree reads section 30 first.
+        using var document = Tagged(
+            ["A", "B", "C"],
+            parent: i => i < 2 ? 30 : 31,
+            tree: "<< /Nums [0 [12 0 R] 1 [45 0 R 15 0 R] 2 [18 0 R]] >>",
+            wrapper: "<< /Type /StructElem /S /Document /P 3 0 R /K [30 0 R 31 0 R] >>",
+            extra:
+            [
+                (30, "<< /Type /StructElem /S /Sect /P 5 0 R /K [12 0 R 15 0 R] >>"),
+                (31, "<< /Type /StructElem /S /Sect /P 5 0 R /K [45 0 R 18 0 R] >>"),
+                (45, "<< /Type /StructElem /S /P /P 31 0 R /Pg 13 0 R /K 1 >>"),
+            ]);
+        using var source = Tagged(["x"]);
+
+        document.Pages.Insert((PdfPageIndex)1, source);
+
+        var outer = Kids(Resolve(Kids(Root(document))[0]));
+        outer.Select(Number).Should().Equal(30, 31);
+        Kids(Resolve(outer[0])).Select(kid => Type(kid)).Should().Equal("P", "Part", "P");
+    }
+
+    [Fact]
+    public void A_paragraph_that_runs_on_past_them_stays_whole_and_they_go_after_it()
+    {
+        using var document = Tagged(["A", "B", "C"], tree: "<< /Nums [0 [12 0 R] 1 [12 0 R] 2 [18 0 R]] >>", wrapper: "<< /Type /StructElem /S /Document /P 3 0 R /K [12 0 R 18 0 R] >>");
+        using var source = Tagged(["x"]);
+
+        document.Pages.Insert((PdfPageIndex)1, source);
+
+        Kids(Resolve(Kids(Root(document))[0])).Select(kid => Type(kid)).Should().Equal("P", "Part", "P");
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(7)]
+    [InlineData(8)]
+    [InlineData(10)]
+    public void A_grouping_element_that_is_no_element_of_its_own_is_not_entered(int number)
+    {
+        // The catalog, the form, a stream, a page, written as the section the paragraphs of pages 0 and 1 name as parent.
+        const string Section = "/S /Sect /P 5 0 R /K [12 0 R 15 0 R]";
+        using var document = Tagged(
+            ["A", "B", "C"],
+            catalog: number == 1 ? $"{Section} /AcroForm 7 0 R" : "/AcroForm 7 0 R",
+            page: i => i == 0 && number == 10 ? $"/StructParents 0 {Section}" : $"/StructParents {i}",
+            parent: i => i < 2 ? number : 5,
+            wrapper: $"<< /Type /StructElem /S /Document /P 3 0 R /K [{number} 0 R 18 0 R] >>",
+            extra: [(7, $"<< /Fields [] {Section} >>")],
+            more: builder => builder.Stream(8, Section, string.Empty));
+        using var source = Tagged(["x"]);
+
+        document.Pages.Insert((PdfPageIndex)1, source);
+
+        var kids = Kids(Resolve(Kids(Root(document))[0]));
+        Number(kids[0]).Should().Be(number);
+        Type(kids[1]).Should().Be("Part");
+        Number(kids[2]).Should().Be(18);
     }
 
     [Fact]
@@ -447,6 +697,32 @@ public class PageInsertStructureTests
         document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == Diagnostics.PdfDiagnosticCode.NameTreeEntriesIgnored);
     }
 
+    [Fact]
+    public void A_document_whose_identifier_walk_the_guard_cuts_refuses_the_insertion()
+    {
+        using var document = StreamedIdentifiers();
+        using var source = Tagged(["x"], element: _ => "/ID (y)", root: "/IDTree << /Names [(y) 12 0 R] >>");
+        var version = document.ChangeVersion;
+
+        var insert = () => document.Pages.Insert((PdfPageIndex)1, source);
+
+        insert.Should().Throw<PdfLimitExceededException>().Which.Code.Should().Be(PdfDiagnosticCode.LimitObjectStreamDecodes);
+        document.ChangeVersion.Should().Be(version);
+        document.Pages.Count.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData("key")]
+    [InlineData("array")]
+    [InlineData("direct")]
+    public void An_entry_many_pages_lead_to_is_scanned_once(string shared)
+    {
+        // Each item of an entry scanned is one check: the pages before the insertion scan it once between them, not each.
+        var scanned = ChecksOfPlacing(shared, items: 400) - ChecksOfPlacing(shared, items: 0);
+
+        scanned.Should().BeInRange(400, 799);
+    }
+
     /// <summary>
     /// Opens a tagged document of one page per text: page <c>i</c>, object <c>10 + 3i</c>, draws its text as marked content 0
     /// of a paragraph of its own, object <c>12 + 3i</c>, keyed <c>i</c> in the parent tree, object 4; the root, object 3, lists
@@ -467,7 +743,8 @@ public class PageInsertStructureTests
         string named = "3 0 R",
         string marks = "<< /Marked true >>",
         Action<TestPdfBuilder>? more = null,
-        string? wrapper = null)
+        string? wrapper = null,
+        Func<int, int>? parent = null)
     {
         var builder = new TestPdfBuilder();
         var pages = new StringBuilder();
@@ -495,7 +772,7 @@ public class PageInsertStructureTests
             var keys = page?.Invoke(i) ?? $"/StructParents {i}";
             builder.WithObject(number, $"<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 6 0 R >> >> /Contents {number + 1} 0 R {keys} >>");
             builder.Stream(number + 1, string.Empty, $"BT /F1 12 Tf /P << /MCID 0 >> BDC ({texts[i]}) Tj EMC ET");
-            builder.WithObject(number + 2, $"<< /Type /StructElem /P {(wrapped ? 5 : 3)} 0 R /Pg {number} 0 R /K 0 /S /{type} {element?.Invoke(i)} >>");
+            builder.WithObject(number + 2, $"<< /Type /StructElem /P {parent?.Invoke(i) ?? (wrapped ? 5 : 3)} 0 R /Pg {number} 0 R /K 0 /S /{type} {element?.Invoke(i)} >>");
         }
 
         foreach (var (number, body) in extra ?? [])
@@ -518,9 +795,31 @@ public class PageInsertStructureTests
     private static List<PdfObject> Kids(PdfDictionary element) =>
         element.GetRaw(K)!.Resolve() is PdfArray array ? [.. array] : [element.GetRaw(K)!];
 
-    private static SortedDictionary<long, PdfObject> Entries(PdfDictionary root)
+    /// <summary>
+    /// A tagged document of three pages whose Document element, object 5, lists one element of <paramref name="type"/>,
+    /// object 30, which lists <paramref name="kids"/>, the paragraphs of the three pages by default, each naming as parent
+    /// what <paramref name="parent"/> gives, 30 by default.
+    /// </summary>
+    private static PdfDocument Section(
+        string type,
+        string roles,
+        string kids = "[12 0 R 15 0 R 18 0 R]",
+        Func<int, int>? parent = null,
+        string? tree = null,
+        Func<int, string>? keys = null,
+        (int Number, string Body)[]? more = null) => Tagged(
+            ["A", "B", "C"],
+            root: roles,
+            page: keys,
+            tree: tree,
+            parent: parent ?? (_ => 30),
+            wrapper: "<< /Type /StructElem /S /Document /P 3 0 R /K [30 0 R] >>",
+            extra: [(30, $"<< /Type /StructElem /S /{type} /P 5 0 R /K {kids} >>"), .. more ?? []]);
+
+    /// <summary>Gives the entries of <paramref name="root"/>'s parent tree in the order its nodes list them.</summary>
+    private static List<(long Key, PdfObject Value)> Entries(PdfDictionary root)
     {
-        var entries = new SortedDictionary<long, PdfObject>();
+        var entries = new List<(long Key, PdfObject Value)>();
         var pending = new Stack<PdfDictionary>();
         pending.Push(root.GetDictionary(ParentTree)!);
 
@@ -532,16 +831,94 @@ public class PageInsertStructureTests
             {
                 for (var i = 0; i + 1 < nums.Count; i += 2)
                 {
-                    entries.Add(nums[i].AsInteger()!.Value, nums[i + 1]);
+                    entries.Add((nums[i].AsInteger()!.Value, nums[i + 1]));
                 }
             }
 
-            foreach (var kid in node.GetArray(PdfName.Kids) ?? [])
+            var kids = node.GetArray(PdfName.Kids) ?? [];
+
+            for (var i = kids.Count - 1; i >= 0; i--)
             {
-                pending.Push(kid.AsDictionary()!);
+                pending.Push(kids[i].AsDictionary()!);
             }
         }
 
         return entries;
+    }
+
+    /// <summary>
+    /// Gives the checks of the reader's monitor that inserting before the last of 50 pages makes, every page leading to an
+    /// entry of <paramref name="items"/> nulls: one array, object 9, all keyed 0 (<c>key</c>) or each its own key
+    /// (<c>array</c>), or one array written in the tree, all keyed 0 (<c>direct</c>).
+    /// </summary>
+    private static long ChecksOfPlacing(string shared, int items)
+    {
+        const int Pages = 50;
+        var nulls = string.Concat(Enumerable.Repeat("null ", items));
+        var builder = new TestPdfBuilder();
+        builder.WithObject(1, "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 3 0 R /MarkInfo << /Marked true >> >>");
+        builder.WithObject(2, $"<< /Type /Pages /Kids [{string.Join(' ', Enumerable.Range(100, Pages).Select(number => $"{number} 0 R"))}] /Count {Pages} /MediaBox [0 0 200 200] >>");
+        builder.WithObject(3, $"<< /Type /StructTreeRoot /K [] /ParentTree 4 0 R /ParentTreeNextKey {Pages} >>");
+        builder.WithObject(4, shared switch
+        {
+            "key" => "<< /Nums [0 9 0 R] >>",
+            "array" => $"<< /Nums [{string.Join(' ', Enumerable.Range(0, Pages).Select(key => $"{key} 9 0 R"))}] >>",
+            _ => $"<< /Nums [0 [{nulls}]] >>",
+        });
+        builder.WithObject(9, $"[{nulls}]");
+
+        for (var i = 0; i < Pages; i++)
+        {
+            builder.WithObject(100 + i, $"<< /Type /Page /Parent 2 0 R /StructParents {(shared == "array" ? i : 0)} >>");
+        }
+
+        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1), cancellationToken: TestContext.Current.CancellationToken);
+        using var source = Tagged(["x"]);
+
+        document.Pages.Insert((PdfPageIndex)(Pages - 1), source);
+
+        return document.Reader.LastOperationChecks;
+    }
+
+    /// <summary>
+    /// A tagged document of one page whose identifier tree lists leaves of identifiers <c>id100</c> to <c>id499</c>, objects
+    /// 100 to 299 in object stream 10, 300 to 499 in 11, of 17 MB decoded each, in turn from each, read with a cache of 64
+    /// objects and a guard of one decoding pass: the scan of the numbers decodes each stream once, the walk of the tree is cut.
+    /// </summary>
+    private static PdfDocument StreamedIdentifiers()
+    {
+        const int Decoded = 17 * 1024 * 1024;
+        var listed = Enumerable.Range(100, 200).SelectMany(number => new[] { number, number + 200 });
+        var file = new HandWrittenFile(version: "1.5");
+        var catalog = file.Object(1, "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 5 0 R /MarkInfo << /Marked true >> >>");
+        var tree = file.Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>");
+        var page = file.Object(3, "<< /Type /Page /Parent 2 0 R /StructParents 0 >>");
+        var root = file.Object(5, $"<< /Type /StructTreeRoot /K [6 0 R] /ParentTree << /Nums [0 [6 0 R]] >> /ParentTreeNextKey 1 /IDTree << /Kids [{string.Join(' ', listed.Select(number => $"{number} 0 R"))}] >> >>");
+        var element = file.Object(6, "<< /Type /StructElem /S /P /P 5 0 R /Pg 3 0 R /K 0 >>");
+        var first = Enumerable.Range(100, 200).ToArray();
+        var second = Enumerable.Range(300, 200).ToArray();
+        var odd = file.PaddedObjectStream(10, [.. first.Select(number => (number, Leaf(number)))], Decoded);
+        var even = file.PaddedObjectStream(11, [.. second.Select(number => (number, Leaf(number)))], Decoded);
+        file.CompressedCrossReferenceStream(
+            12,
+            500,
+            number => number switch
+            {
+                1 => (1, catalog, 0),
+                2 => (1, tree, 0),
+                3 => (1, page, 0),
+                5 => (1, root, 0),
+                6 => (1, element, 0),
+                10 => (1, odd, 0),
+                11 => (1, even, 0),
+                >= 100 and < 300 => (2, 10, number - 100),
+                >= 300 and < 500 => (2, 11, number - 300),
+                _ => (0, 0, 0),
+            },
+            "/Root 1 0 R");
+        var reader = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64, Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } });
+        return reader.Open(file.Bytes, cancellationToken: TestContext.Current.CancellationToken);
+
+        static string Leaf(int number) => $"<< /Names [(id{number}) 6 0 R] >>";
     }
 }
