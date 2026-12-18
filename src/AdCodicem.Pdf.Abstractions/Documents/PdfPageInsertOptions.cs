@@ -17,16 +17,25 @@ public sealed record PdfPageInsertOptions
     /// Gets what becomes of pages that hold signatures; <see cref="PdfSignedPartPolicy.CarryUnsigned"/> by default. The
     /// document's own signatures stay where they are: an incremental save keeps them.
     /// </summary>
-    /// <remarks>
-    /// A document whose form holds its signature fields is refused for now, whatever the policy but
-    /// <see cref="PdfSignedPartPolicy.Refuse"/>, which refuses it first (<see cref="IPdfPageCollection.Insert"/>): the policy
-    /// applies to signature widgets no field of the form reaches.
-    /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="PdfSignedPartPolicy"/>'s.</exception>
     public PdfSignedPartPolicy SignedParts
     {
         get;
         init => field = Defined(value, nameof(SignedParts));
+    }
+
+    /// <summary>
+    /// Gets what is done with a form field of the pages inserted whose name collides with one of the document's;
+    /// <see cref="PdfFieldCollisionPolicy.Rename"/> by default. The document's own fields keep their names: a field of the pages
+    /// inserted is renamed, joined to the document's, or refused, and under <see cref="PdfFieldCollisionPolicy.Nest"/> only the
+    /// fields of the pages inserted go under a field of their own (<see cref="PdfAssemblyPartOptions.FieldGroupName"/>,
+    /// <c>part-2</c> by default, the document being the first part).
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="PdfFieldCollisionPolicy"/>'s.</exception>
+    public PdfFieldCollisionPolicy FieldCollisions
+    {
+        get;
+        init => field = Defined(value, nameof(FieldCollisions));
     }
 
     /// <summary>Gets what becomes of pages of a certified document; <see cref="PdfCertifiedPartPolicy.Refuse"/> by default.</summary>

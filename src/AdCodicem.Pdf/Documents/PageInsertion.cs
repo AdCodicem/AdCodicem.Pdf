@@ -54,7 +54,7 @@ internal static class PageInsertion
     /// <returns>The pages put in the tree, in order, by their slots.</returns>
     /// <exception cref="PdfEncryptedException">Either document is encrypted.</exception>
     /// <exception cref="PdfSignatureInvalidationException">The policy for signed or certified parts refuses the pages.</exception>
-    /// <exception cref="NotSupportedException">The pages carry a structure or a form, which an insertion does not merge yet.</exception>
+    /// <exception cref="NotSupportedException">The pages carry a structure, which an insertion does not merge yet.</exception>
     /// <exception cref="InvalidOperationException">The document was edited while it was read, from a callback.</exception>
     public static PageList.Slot[] Insert(
         PdfDocument document,

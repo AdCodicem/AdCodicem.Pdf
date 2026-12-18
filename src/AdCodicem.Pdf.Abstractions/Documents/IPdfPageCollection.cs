@@ -145,9 +145,13 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// This document is the base: its objects stay where they are, its catalog keeps what it holds, and the merges add what the
     /// pages bring — their outline, under <see cref="PdfAssemblyPartOptions.Title"/> where <paramref name="part"/> gives one,
     /// after the document's; their named destinations, attachments, layers, output intents and name trees, a name that
-    /// collides renamed; their labels, as <see cref="PdfPageInsertOptions.PageLabels"/> says. The conformance the document
-    /// claims stays claimed only while the pages keep it, and a claim lost is reported. A page that lands under a node giving
-    /// a crop box or a rotation keeps its own.
+    /// collides renamed; their labels, as <see cref="PdfPageInsertOptions.PageLabels"/> says; their form fields, into the
+    /// document's form, as <see cref="PdfPageInsertOptions.FieldCollisions"/> says, the document's own fields keeping their
+    /// names and their numbers — but a field merged with its widget that a join parts from it: the widget keeps the number,
+    /// the field is written apart —. Where a field of the pages is kept, the document's form is written again, and an XFA form
+    /// it holds is removed and reported (<see cref="PdfOperationCode.XfaRemoved"/>): a dynamic one leaves its placeholder pages
+    /// as they are. The conformance the document claims stays claimed only while the pages keep it, and a claim lost is
+    /// reported. A page that lands under a node giving a crop box or a rotation keeps its own.
     /// </para>
     /// <para>
     /// The content of the pages is not read: the change set holds their streams as <paramref name="source"/> holds them, and
@@ -155,15 +159,16 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// unchanged, for as long as this document is used; a save refuses once it is disposed.
     /// </para>
     /// <para>
-    /// Pages of a tagged document, or of a document whose form has fields, are refused for now: assemble the documents into a
-    /// new one instead (<see cref="IPdfAssembler"/>), which merges their structure and their forms.
+    /// Pages of a tagged document are refused for now: assemble the documents into a new one instead
+    /// (<see cref="IPdfAssembler"/>), which merges their structure.
     /// </para>
     /// </remarks>
     /// <param name="index">The index the first page inserted has: up to <see cref="IReadOnlyCollection{T}.Count"/>.</param>
     /// <param name="source">The document the pages come from: another document than this one, opened by the same library.</param>
     /// <param name="part">
-    /// Which pages of <paramref name="source"/> are inserted — all by default —, and the title their outline goes under;
-    /// <see cref="PdfAssemblyPartOptions.LabelPrefix"/> and <see cref="PdfAssemblyPartOptions.FieldGroupName"/> are not read.
+    /// Which pages of <paramref name="source"/> are inserted — all by default —, the title their outline goes under, and the
+    /// name of the field their fields go under (<see cref="PdfPageInsertOptions.FieldCollisions"/>);
+    /// <see cref="PdfAssemblyPartOptions.LabelPrefix"/> is not read.
     /// </param>
     /// <param name="options">The policies; <see cref="PdfPageInsertOptions.Default"/> when null.</param>
     /// <exception cref="ArgumentOutOfRangeException">
@@ -178,9 +183,11 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// <exception cref="Diagnostics.PdfSignatureInvalidationException">
     /// The policy for signed or certified parts refuses the pages.
     /// </exception>
-    /// <exception cref="NotSupportedException">The pages come from a tagged document, or one whose form has fields.</exception>
+    /// <exception cref="NotSupportedException">The pages come from a tagged document.</exception>
     /// <exception cref="InvalidOperationException">
-    /// The document has no page tree, or one an edit cannot change in place, its trailer names no catalog to write back, no
+    /// A field of the pages inserted collides with one of the document's and <see cref="PdfPageInsertOptions.FieldCollisions"/>
+    /// refuses it, or cannot join it; the document has no page tree, or one an edit cannot change in place, its trailer names no
+    /// catalog to write back, no
     /// object number is left, either document cannot change or be read now, or the document was edited while it was read,
     /// from a callback. Nothing has changed then.
     /// </exception>

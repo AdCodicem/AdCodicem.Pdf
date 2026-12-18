@@ -4,7 +4,10 @@ namespace AdCodicem.Pdf.Documents;
 /// What a merge does with form fields of two parts whose fully qualified names collide: equal, or one the other plus a
 /// <c>.</c> and a tail (a terminal <c>a</c> in one part, <c>a.b</c> in another).
 /// </summary>
-/// <remarks>The assembly takes it from <see cref="PdfAssemblyOptions.FieldCollisions"/>.</remarks>
+/// <remarks>
+/// The assembly takes it from <see cref="PdfAssemblyOptions.FieldCollisions"/>, an insertion of pages from
+/// <see cref="PdfPageInsertOptions.FieldCollisions"/>, the document's own fields the earlier part.
+/// </remarks>
 public enum PdfFieldCollisionPolicy
 {
     /// <summary>
