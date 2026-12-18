@@ -16,7 +16,8 @@ namespace AdCodicem.Pdf.Documents;
 /// <b>Analysis.</b> Each part's named destinations are read — the name tree's strings, then <c>/Dests</c>'s names, a key met
 /// twice kept at its first —, and each lands through the part's page map (<see cref="DestinationMap"/>): one whose page is not
 /// copied is left out and reported. Once every part is analyzed, every key kept is given the key it is written under
-/// (<see cref="NameKeys"/>): the base keeps its own, a later key whose text collides with one given is renamed in its own
+/// (<see cref="NameKeys"/>): the first part in plan order keeps its own, whatever the base, a later key whose text collides
+/// with one given is renamed in its own
 /// encoding and reported, and every link, action and item naming it follows. Keys are compared as the text they read as, as
 /// viewers compare them (#933): <c>(chapter)</c> and <c>&lt;FEFF0063…&gt;</c> are one key, which two parts holding it in the two
 /// encodings would otherwise each write, a link of the later part opening the earlier part's destination. A name object
@@ -51,6 +52,9 @@ internal sealed class DestinationsMerge : CatalogMerge
     private readonly OutlineAssembly _outlines = new();
     private bool _given;
 
+    /// <summary>The first part of the base's document, read as the base is analyzed: its other parts carry the base's action.</summary>
+    private int _baseOrigin = -1;
+
     /// <summary>The parts of each document, by the document's first part: built once, at the first part's analysis.</summary>
     private Dictionary<int, List<int>>? _documents;
     private PdfObject? _openAction;
@@ -78,6 +82,12 @@ internal sealed class DestinationsMerge : CatalogMerge
         var document = part.Document;
         var cuts = document.Reader.WalkCuts;
         var list = document.Pages.Listed();
+
+        if (part.IsBase)
+        {
+            _baseOrigin = part.Origin;
+        }
+
         var map = part.IsOrigin
             ? new DestinationMap(document.Reader, list, Pages(part, list, output), output.Entries, part.Reported)
             : new DestinationMap(document.Reader, list, _maps[part.Origin].Shared, output.Entries, part.Reported);
@@ -295,8 +305,8 @@ internal sealed class DestinationsMerge : CatalogMerge
         if (!source.IsBase)
         {
             // A document given as several parts is reported once, at its first part; the base's other parts carry nothing
-            // the base's action does not (#976).
-            if (source.IsOrigin)
+            // the base's action does not (#976), wherever the base stands among them.
+            if (source.IsOrigin && source.Origin != _baseOrigin)
             {
                 output.Report(PdfOperationCode.CatalogEntryDropped, "The catalog's /OpenAction is the base's alone: this part's was left out.", source.Reported);
             }

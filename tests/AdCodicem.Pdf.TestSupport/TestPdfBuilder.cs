@@ -72,6 +72,7 @@ public sealed class TestPdfBuilder
     /// How hard Flate compresses either stream. <see cref="CompressionLevel.NoCompression"/> writes stored blocks, the same
     /// bytes whatever zlib the runtime carries; the others depend on it.
     /// </param>
+    /// <param name="trailerEntries">Entries added to the cross-reference stream's dictionary, such as <c>/Info 4 0 R</c>.</param>
     public byte[] BuildWithXRefStream(
         int rootNumber,
         int[]? compressedObjects = null,
@@ -79,7 +80,8 @@ public sealed class TestPdfBuilder
         bool compressObjectStream = false,
         bool compressXRefStream = false,
         string? objectStreamEntries = null,
-        CompressionLevel compressionLevel = CompressionLevel.Optimal)
+        CompressionLevel compressionLevel = CompressionLevel.Optimal,
+        string? trailerEntries = null)
     {
         using var writer = new Writer();
         writer.WriteHeader("1.5");
@@ -149,7 +151,7 @@ public sealed class TestPdfBuilder
 
         writer.WriteObject(
             xrefNumber,
-            StreamBody($"/Type /XRef /Size {size} /W [1 4 2] /Root {rootNumber} 0 R", [.. rows], compressXRefStream, compressionLevel));
+            StreamBody($"/Type /XRef /Size {size} /W [1 4 2] /Root {rootNumber} 0 R {trailerEntries}".TrimEnd(), [.. rows], compressXRefStream, compressionLevel));
 
         writer.WriteStartXRef(xrefOffset);
         return writer.ToArray();

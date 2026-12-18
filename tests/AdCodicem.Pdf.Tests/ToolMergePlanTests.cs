@@ -48,7 +48,10 @@ public class ToolMergePlanTests
                 "displayDocTitle": true, "nonFullScreenPageMode": "UseOutlines", "direction": "R2L", "printScaling": "None",
                 "duplex": "DuplexFlipLongEdge", "pickTrayByPdfSize": true, "printPageRange": [[1, 2], [4, 4]], "numCopies": 2,
                 "enforce": ["PrintScaling"]
-              }
+              },
+              "openAction": { "pageIndex": 3, "fit": "XYZ", "left": 10, "top": 700.5, "zoom": 1.25 },
+              "basePart": 1,
+              "deduplicate": false
             }
             """);
 
@@ -80,6 +83,9 @@ public class ToolMergePlanTests
                 NumCopies = 2,
                 Enforce = [PdfName.Get("PrintScaling")],
             },
+            OpenAction = new PdfOpenAction(new PdfDestination((PdfPageIndex)3) { Fit = PdfDestinationFit.XYZ, Left = 10, Top = 700.5, Zoom = 1.25 }),
+            BasePart = 1,
+            Deduplicate = false,
         };
         var assembler = new PdfAssembler(options);
         var parts = new[]
@@ -100,6 +106,7 @@ public class ToolMergePlanTests
         merged.Pages.Labels.GetLabel((PdfPageIndex)0).Should().Be("F-1");
         merged.PageMode.Should().Be(PdfPageMode.UseThumbs);
         merged.ViewerPreferences.NumCopies.Should().Be(2);
+        merged.OpenAction!.Destination.Should().Be(options.OpenAction.Destination);
         Evaluate(plan);
     }
 
@@ -108,7 +115,7 @@ public class ToolMergePlanTests
     {
         using var directory = new TempDirectory();
         var (five, two, output) = Files(directory);
-        var plan = WritePlan(directory, """{ "pageLabels": [{ "startIndex": 0, "style": "lowerRoman" }, { "startIndex": 1, "style": "decimal", "prefix": "A-", "firstNumber": 5 }], "pageMode": null, "pageLayout": null, "viewerPreferences": null }""");
+        var plan = WritePlan(directory, """{ "pageLabels": [{ "startIndex": 0, "style": "lowerRoman" }, { "startIndex": 1, "style": "decimal", "prefix": "A-", "firstNumber": 5 }], "pageMode": null, "pageLayout": null, "viewerPreferences": null, "openAction": null }""");
 
         var run = ToolRun.Of("merge", "-o", output, "--plan", plan, $"{five}:z", two);
 
@@ -119,6 +126,7 @@ public class ToolMergePlanTests
         merged.PageMode.Should().BeNull("null keeps the first part's, which has none");
         merged.PageLayout.Should().BeNull("null keeps the first part's, which has none");
         merged.ViewerPreferences.Should().Be(PdfViewerPreferences.None, "null keeps the first part's, which has none");
+        merged.OpenAction.Should().BeNull("null keeps the first part's, which has none");
         Evaluate(plan);
     }
 
@@ -182,6 +190,21 @@ public class ToolMergePlanTests
     [InlineData("""{ "viewerPreferences": { "enforce": ["A\u0000B"] } }""", "viewerPreferences.enforce[0] is 'A\\u0000B', which is no PDF name.")]
     [InlineData("""{ "pageMode": "Use\u20ac" }""", "pageMode is 'Use€', which is no PDF name.")]
     [InlineData("""{ "allowInvalidatingSignatures": 1 }""", "allowInvalidatingSignatures is not true or false.")]
+    [InlineData("""{ "basePart": -1 }""", "basePart is not a whole number from 0 to 2147483647.")]
+    [InlineData("""{ "basePart": 1.5 }""", "basePart is not a whole number from 0 to 2147483647.")]
+    [InlineData("""{ "basePart": 2147483648 }""", "basePart is not a whole number from 0 to 2147483647.")]
+    [InlineData("""{ "deduplicate": "no" }""", "deduplicate is not true or false.")]
+    [InlineData("""{ "openAction": 1 }""", "openAction is not an object.")]
+    [InlineData("""{ "openAction": { "fit": "Fit" } }""", "openAction needs its pageIndex.")]
+    [InlineData("""{ "openAction": { "pageIndex": -1 } }""", "openAction.pageIndex is not a whole number from 0 to 2147483647.")]
+    [InlineData("""{ "openAction": { "pageIndex": 0, "page": 1 } }""", "openAction has a member 'page'")]
+    [InlineData("""{ "openAction": { "pageIndex": 0, "fit": "FitX" } }""", "openAction.fit is 'FitX', none of XYZ, Fit, FitH, FitV, FitR, FitB, FitBH, FitBV.")]
+    [InlineData("""{ "openAction": { "pageIndex": 0, "fit": "XYZ", "left": "1" } }""", "openAction.left is not a finite number.")]
+    [InlineData("""{ "openAction": { "pageIndex": 0, "fit": "XYZ", "top": null } }""", "openAction.top is not a finite number.")]
+    [InlineData("""{ "openAction": { "pageIndex": 0, "fit": "XYZ", "zoom": 1e400 } }""", "openAction.zoom is not a finite number.")]
+    [InlineData("""{ "openAction": { "pageIndex": 0, "fit": "XYZ", "zoom": -0.5 } }""", "openAction.zoom is negative")]
+    [InlineData("""{ "openAction": { "pageIndex": 0, "top": 5 } }""", "openAction.top is a number its fit Fit does not take.")]
+    [InlineData("""{ "openAction": { "pageIndex": 0, "fit": "FitR", "left": 0, "top": 1, "right": 1 } }""", "openAction is a FitR without its bottom: the rectangle needs its left, top, right and bottom.")]
     public void A_plan_that_does_not_follow_its_schema_is_refused_naming_the_member_at_fault_and_nothing_is_written(string text, string problem)
     {
         using var directory = new TempDirectory();
@@ -241,6 +264,12 @@ public class ToolMergePlanTests
             Read(directory, $$"""{ "pageLabels": [{ "startIndex": 0, "style": "{{name}}" }] }""").Options.PageLabels.Labels!.Ranges[0].Style.Should().Be(Enum.Parse<PdfPageLabelStyle>(name, ignoreCase: true));
         }
 
+        foreach (var name in SchemaNames("openAction", "oneOf", "0", "properties", "fit"))
+        {
+            var fit = Read(directory, $$"""{ "openAction": { "pageIndex": 0, "fit": "{{name}}"{{(name == "FitR" ? """, "left": 0, "top": 1, "right": 1, "bottom": 0""" : "")}} } }""").Options.OpenAction!.Destination!.Fit;
+            fit.Should().Be(PdfDestinationFit.Create(name));
+        }
+
         var part = Read(directory, """{ "parts": [{ "file": "a.pdf", "title": "A", "labelPrefix": "A-", "fieldGroupName": "annex" }] }""").Parts![0].Options;
         part.Should().Be(PdfAssemblyPartOptions.Default with { Title = "A", LabelPrefix = "A-", FieldGroupName = "annex" });
     }
@@ -258,6 +287,131 @@ public class ToolMergePlanTests
         plan.Options.ViewerPreferences!.NumCopies.Should().Be(2);
         plan.Options.ViewerPreferences.PrintPageRange.Should().Equal(new PdfPageRange((PdfPageIndex)0, (PdfPageIndex)2));
         plan.Options.PageLabels.Labels!.Ranges[0].FirstNumber.Should().Be(3_000_000_000);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("Fit")]
+    [InlineData("FitB")]
+    [InlineData("XYZ", "left", "top", "zoom")]
+    [InlineData("FitH", "top")]
+    [InlineData("FitBH", "top")]
+    [InlineData("FitV", "left")]
+    [InlineData("FitBV", "left")]
+    [InlineData("FitR", "left", "top", "right", "bottom")]
+    public void A_plan_opening_takes_the_numbers_its_fit_takes_and_refuses_each_other_as_its_schema_does(string? fit, params string[] taken)
+    {
+        using var directory = new TempDirectory();
+        string[] numbers = ["left", "top", "right", "bottom", "zoom"];
+        var named = fit is null ? "" : $$""", "fit": "{{fit}}" """;
+        var rectangle = fit == "FitR" ? """, "left": 1, "top": 4, "right": 3, "bottom": 2""" : "";
+
+        foreach (var number in numbers)
+        {
+            var text = fit == "FitR" && number != "zoom"
+                ? $$"""{ "openAction": { "pageIndex": 2{{named}}{{rectangle}} } }"""
+                : $$"""{ "openAction": { "pageIndex": 2{{named}}{{rectangle}}, "{{number}}": 0.5 } }""";
+            using var json = JsonDocument.Parse(text);
+            var valid = Schema.Value.Evaluate(json.RootElement).IsValid;
+
+            if (taken.Contains(number))
+            {
+                var destination = Read(directory, text).Options.OpenAction!.Destination!;
+                destination.Page.Should().Be((PdfPageIndex)2);
+                destination.Fit.Should().Be(fit is null ? PdfDestinationFit.Fit : PdfDestinationFit.Create(fit));
+                Given(destination, number).Should().Be(fit == "FitR" ? Rectangle(number) : 0.5, $"{fit} takes {number}");
+                valid.Should().BeTrue($"the schema lets {fit} take {number}");
+            }
+            else
+            {
+                var read = () => Read(directory, text);
+                read.Should().Throw<ToolUsageException>().WithMessage($"*: openAction.{number} is a number its fit {fit ?? "Fit"} does not take.", $"{fit} takes no {number}");
+                valid.Should().BeFalse($"the schema refuses {number} on {fit}");
+            }
+        }
+
+        static double? Given(PdfDestination destination, string number) => number switch
+        {
+            "left" => destination.Left,
+            "top" => destination.Top,
+            "right" => destination.Right,
+            "bottom" => destination.Bottom,
+            _ => destination.Zoom,
+        };
+
+        static double Rectangle(string number) => number switch
+        {
+            "left" => 1,
+            "bottom" => 2,
+            "right" => 3,
+            _ => 4,
+        };
+    }
+
+    [Theory]
+    [InlineData("left")]
+    [InlineData("top")]
+    [InlineData("right")]
+    [InlineData("bottom")]
+    public void A_plan_opening_at_a_rectangle_that_lacks_one_of_its_four_numbers_is_refused_as_its_schema_does(string lacking)
+    {
+        using var directory = new TempDirectory();
+        var given = string.Join(", ", RectangleNumbers.Where(number => number != lacking).Select(number => $"\"{number}\": 1"));
+        var text = $$"""{ "openAction": { "pageIndex": 0, "fit": "FitR", {{given}} } }""";
+
+        var read = () => Read(directory, text);
+
+        read.Should().Throw<ToolUsageException>().WithMessage($"*: openAction is a FitR without its {lacking}: the rectangle needs its left, top, right and bottom.");
+        using var json = JsonDocument.Parse(text);
+        Schema.Value.Evaluate(json.RootElement).IsValid.Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_plan_reads_a_magnification_of_zero_and_a_page_index_at_its_bound()
+    {
+        using var directory = new TempDirectory();
+
+        var opening = Read(directory, """{ "openAction": { "pageIndex": 2147483647, "fit": "XYZ", "zoom": 0, "left": -1e300 } }""").Options.OpenAction!.Destination!;
+        var bounds = Read(directory, """{ "basePart": 2147483647, "deduplicate": true }""").Options;
+
+        opening.Page.Should().Be((PdfPageIndex)int.MaxValue);
+        opening.Zoom.Should().Be(0);
+        opening.Left.Should().Be(-1e300);
+        bounds.BasePart.Should().Be(int.MaxValue);
+        bounds.Deduplicate.Should().BeTrue();
+        Read(directory, """{ "deduplicate": false }""").Options.Deduplicate.Should().BeFalse();
+        Read(directory, "{}").Options.Should().Be(new PdfAssemblyOptions(), "a member left out keeps the library's default");
+    }
+
+    [Fact]
+    public void An_opening_past_the_last_page_or_a_base_past_the_last_part_is_refused_naming_the_plan_before_anything_is_written()
+    {
+        using var directory = new TempDirectory();
+        var (five, two, output) = Files(directory);
+
+        var pastPage = WritePlan(directory, """{ "openAction": { "pageIndex": 7 } }""");
+        var refusedPage = ToolRun.Of("merge", "-o", output, "--plan", pastPage, five, two);
+        refusedPage.ExitCode.Should().Be(ToolExitCode.Usage, refusedPage.Error);
+        refusedPage.Error.Should().StartWith($"adpdf: {pastPage}: openAction opens at pageIndex 7, past the 7 pages merged.\n");
+        File.Exists(output).Should().BeFalse();
+
+        var one = WritePlan(directory, """{ "openAction": { "pageIndex": 1 } }""");
+        ToolRun.Of("merge", "-o", output, "--plan", one, $"{five}:1").Error.Should().StartWith($"adpdf: {one}: openAction opens at pageIndex 1, past the 1 page merged.\n");
+
+        var pastPart = WritePlan(directory, """{ "basePart": 2 }""");
+        var refusedPart = ToolRun.Of("merge", "-o", output, "--plan", pastPart, five, two);
+        refusedPart.ExitCode.Should().Be(ToolExitCode.Usage, refusedPart.Error);
+        refusedPart.Error.Should().StartWith($"adpdf: {pastPart}: basePart is 2, past the 2 parts merged.\n");
+        ToolRun.Of("merge", "-o", output, "--plan", WritePlan(directory, """{ "basePart": 1 }"""), five).Error.Should().StartWith("adpdf: ").And.Contain("basePart is 1, past the 1 part merged.\n");
+        File.Exists(output).Should().BeFalse();
+        Directory.GetFiles(directory.Path).Should().HaveCount(3);
+
+        var last = WritePlan(directory, """{ "openAction": { "pageIndex": 6, "fit": "FitV", "left": 12 }, "basePart": 1 }""");
+        var run = ToolRun.Of("merge", "-o", output, "--plan", last, five, two);
+        run.ExitCode.Should().Be(ToolExitCode.Success, run.Error);
+        using var merged = new PdfReader().Open(output);
+        merged.OpenAction!.Destination.Should().Be(new PdfDestination((PdfPageIndex)6) { Fit = PdfDestinationFit.FitV, Left = 12 });
+        Evaluate(last);
     }
 
     [Fact]
@@ -429,7 +583,9 @@ public class ToolMergePlanTests
         results.IsValid.Should().BeTrue("a plan the tool reads follows its schema");
     }
 
-    /// <summary>The refusals no schema tells: text that is not JSON, a member given twice, an order, a string that is no text.</summary>
+    private static readonly string[] RectangleNumbers = ["left", "top", "right", "bottom"];
+
+    /// <summary>The refusals no schema tells: text that is not JSON, a member given twice, an order, a string that is no text, a number past what a double holds.</summary>
     private static readonly HashSet<string> BeyondTheSchema =
     [
         "{",
@@ -438,6 +594,7 @@ public class ToolMergePlanTests
         """{ "pageLabels": [{ "startIndex": 0, "style": "decimal", "prefix": "\ud800" }] }""",
         """{ "\udc00": 1 }""",
         """{ "viewerPreferences": { "printPageRange": [[3, 1]] } }""",
+        """{ "openAction": { "pageIndex": 0, "fit": "XYZ", "zoom": 1e400 } }""",
     ];
 
     private static MergePlan Read(TempDirectory directory, string text) => MergePlan.Read(WritePlan(directory, text));

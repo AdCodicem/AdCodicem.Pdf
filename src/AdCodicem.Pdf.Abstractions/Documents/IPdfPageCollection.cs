@@ -142,8 +142,8 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// </summary>
     /// <remarks>
     /// <para>
-    /// This document is the base: its objects stay where they are, its catalog keeps what it holds, and the merges add what the
-    /// pages bring — their outline, under <see cref="PdfAssemblyPartOptions.Title"/> where <paramref name="part"/> gives one,
+    /// This document is the base: its objects stay where they are, its catalog keeps what it holds — the pages its viewer
+    /// preferences print following its pages —, and the merges add what the pages bring — their outline, under <see cref="PdfAssemblyPartOptions.Title"/> where <paramref name="part"/> gives one,
     /// after the document's; their named destinations, attachments, layers, output intents and name trees, a name that
     /// collides renamed; their labels, as <see cref="PdfPageInsertOptions.PageLabels"/> says; their form fields, into the
     /// document's form, as <see cref="PdfPageInsertOptions.FieldCollisions"/> says, the document's own fields keeping their

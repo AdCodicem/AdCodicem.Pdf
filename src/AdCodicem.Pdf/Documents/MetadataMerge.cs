@@ -24,7 +24,9 @@ namespace AdCodicem.Pdf.Documents;
 /// the merge breaks nothing more.
 /// </para>
 /// <para>
-/// The other parts' metadata is not carried: theirs are the claims the base's are compared to. A packet that does not
+/// The other parts' metadata is not carried: theirs are the claims the base's are compared to, in plan order — a part before
+/// the base, where the options name a later one (<see cref="AssemblySettings.BasePart"/>), keeps what it claims, as values,
+/// until the base's claims are read. A packet that does not
 /// decode whole or does not parse has claims none can compare: another part's breaks the base's, and the base's own, where
 /// a scan of its bytes (<see cref="PdfAClaim"/>) finds a PDF/A or a PDF/UA part claimed, can neither be checked nor taken out, so the metadata is
 /// left out. A base whose packet claims nothing has its metadata carried as it is; one that claims something has its
@@ -58,6 +60,12 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
     /// <summary>Why the base's PDF/UA claim does not hold, and the part that broke it; null while it holds.</summary>
     private (string Reason, int? Part)? _pdfUA;
 
+    /// <summary>What the parts analyzed before the base claim, in plan order, compared to the base's claims once those are read.</summary>
+    private readonly List<(ConformanceClaims? Claims, string? Untagged, int? Part, string Name)> _before = [];
+
+    /// <summary>Whether the base was analyzed: a part analyzed after it is compared at once.</summary>
+    private bool _baseAnalyzed;
+
     /// <summary>Whether the base is the document pages are inserted into, in place.</summary>
     private bool _inPlace;
 
@@ -70,59 +78,83 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
         var catalog = part.Catalog;
         _inPlace |= part.InPlace;
 
-        if (part.IsBase)
+        if (!part.IsBase)
         {
-            if (catalog.Get(PdfName.Metadata) is not PdfStream stream)
+            if (!_baseAnalyzed)
             {
-                return;
+                // A part before the base: what it claims is kept, as values, until the base's claims are read.
+                _before.Add((ConformanceClaims.Read(catalog), Untagged(part), part.Reported, Name(part)));
+            }
+            else if (_packet is not null)
+            {
+                Check(ConformanceClaims.Read(catalog), Untagged(part), part.Reported, Name(part));
             }
 
-            var bytes = ConformanceClaims.Decode(stream, out var whole);
+            // Where the base claims nothing, no part's claims matter.
+            return;
+        }
 
-            if ((whole ? XmpPacketReader.Read(bytes.Span, out _) : null) is { } packet)
-            {
-                _claims = ConformanceClaims.Of(packet);
+        _baseAnalyzed = true;
 
-                if (_claims != ConformanceClaims.None)
-                {
-                    _packet = packet;
-                    _bytes = bytes;
-                }
-            }
-            else
+        if (catalog.Get(PdfName.Metadata) is not PdfStream stream)
+        {
+            return;
+        }
+
+        var bytes = ConformanceClaims.Decode(stream, out var whole);
+
+        if ((whole ? XmpPacketReader.Read(bytes.Span, out _) : null) is { } packet)
+        {
+            _claims = ConformanceClaims.Of(packet);
+
+            if (_claims != ConformanceClaims.None)
             {
-                var scanned = new ConformanceClaims(PdfAClaim.Part(bytes.Span), null, PdfAClaim.Part(bytes.Span, PdfAClaim.PdfUANamespace));
-                _unread = scanned.PdfA is { } pdfA && scanned.PdfUA is { } pdfUA ? $"{pdfA} and {pdfUA}" : scanned.PdfA ?? scanned.PdfUA;
+                _packet = packet;
+                _bytes = bytes;
             }
+        }
+        else
+        {
+            var scanned = new ConformanceClaims(PdfAClaim.Part(bytes.Span), null, PdfAClaim.Part(bytes.Span, PdfAClaim.PdfUANamespace));
+            _unread = scanned.PdfA is { } pdfA && scanned.PdfUA is { } pdfUA ? $"{pdfA} and {pdfUA}" : scanned.PdfA ?? scanned.PdfUA;
         }
 
         if (_packet is null)
         {
-            // The base claims nothing: no part's claims matter.
             return;
         }
 
-        var claims = part.IsBase ? _claims : ConformanceClaims.Read(catalog);
+        // The parts before the base in plan order, then the base, so that the first part that breaks a claim is the one named.
+        foreach (var (claims, untagged, reported, name) in _before)
+        {
+            Check(claims, untagged, reported, name);
+        }
 
-        // In place, the document keeps its structure whatever the policy: the output's says nothing of the pages inserted.
-        var structured = catalog.Get(PdfName.StructTreeRoot) is PdfDictionary && IsMarked(catalog);
-        var dropped = structured && _inPlace && !part.IsBase && structure == PdfStructurePolicy.Drop;
-        var tagged = structured && !dropped;
-        var untagged = dropped ? $"the logical structure of {Name(part)} is left out" : $"{Name(part)} is not tagged";
+        _before.Clear();
 
+        Check(_claims, Untagged(part), part.Reported, Name(part));
+    }
+
+    /// <summary>
+    /// Compares what a part claims with the base's claims, and records the first reason one of them no longer holds: the part
+    /// claims another, its packet does not parse, or it is not tagged where the claim asks for tags, for
+    /// <paramref name="untagged"/>'s reason, null where it is.
+    /// </summary>
+    private void Check(ConformanceClaims? claims, string? untagged, int? part, string name)
+    {
         if (_claims.PdfAPart > 0 && _pdfA is null)
         {
-            _pdfA = claims is null ? (Unread(part), part.Reported)
-                : claims.PdfAPart != _claims.PdfAPart || claims.PdfAConformance != _claims.PdfAConformance ? ($"{Name(part)} claims {claims.PdfA ?? "none"}", part.Reported)
-                : _claims.PdfANeedsTags && !tagged ? (untagged, part.Reported)
+            _pdfA = claims is null ? (Unread(name), part)
+                : claims.PdfAPart != _claims.PdfAPart || claims.PdfAConformance != _claims.PdfAConformance ? ($"{name} claims {claims.PdfA ?? "none"}", part)
+                : _claims.PdfANeedsTags && untagged is not null ? (untagged, part)
                 : null;
         }
 
         if (_claims.PdfUAPart > 0 && _pdfUA is null)
         {
-            _pdfUA = claims is null ? (Unread(part), part.Reported)
-                : claims.PdfUAPart != _claims.PdfUAPart ? ($"{Name(part)} claims {claims.PdfUA ?? "none"}", part.Reported)
-                : !tagged ? (untagged, part.Reported)
+            _pdfUA = claims is null ? (Unread(name), part)
+                : claims.PdfUAPart != _claims.PdfUAPart ? ($"{name} claims {claims.PdfUA ?? "none"}", part)
+                : untagged is not null ? (untagged, part)
                 : null;
         }
     }
@@ -200,9 +232,19 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
     /// <summary>Whether <paramref name="catalog"/>'s <c>/MarkInfo</c> says it is tagged: <c>/Marked true</c>, in the output's catalog written in it.</summary>
     private static bool IsMarked(PdfDictionary catalog) => catalog.GetDictionary(PdfName.MarkInfo).GetBoolean(Marked, false);
 
+    /// <summary>
+    /// Gives why <paramref name="part"/> counts as untagged: its catalog holds no structure tree or no
+    /// <c>/MarkInfo /Marked true</c>, or, inserted in place under <see cref="PdfStructurePolicy.Drop"/>, its structure is left
+    /// out while the document keeps its own, which the output's then says nothing of; null where it is tagged.
+    /// </summary>
+    private string? Untagged(in CatalogSource part) =>
+        part.Catalog.Get(PdfName.StructTreeRoot) is not PdfDictionary || !IsMarked(part.Catalog) ? $"{Name(part)} is not tagged"
+        : _inPlace && !part.IsBase && structure == PdfStructurePolicy.Drop ? $"the logical structure of {Name(part)} is left out"
+        : null;
+
     private static string Name(in CatalogSource part) => part.Reported is { } index ? $"part {index}" : "the document";
 
-    private static string Unread(in CatalogSource part) => $"the metadata of {Name(part)} does not parse";
+    private static string Unread(string name) => $"the metadata of {name} does not parse";
 
     /// <summary>Reports <paramref name="claim"/> removed for <paramref name="broken"/>'s reason, and adds the places of its schema's properties to <paramref name="removed"/>.</summary>
     private static void Remove(CatalogOutput output, XmpPacket packet, string? claim, (string Reason, int? Part)? broken, string schema, List<XmpSpan> removed)

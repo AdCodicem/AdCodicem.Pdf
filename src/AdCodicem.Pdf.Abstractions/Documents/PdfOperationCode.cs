@@ -94,7 +94,8 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// <see cref="PdfOperationEntry.Part"/>, but a later part's <c>/URI</c> whose base the merge applies to the part's
     /// links, or which is the output's (<see cref="UriBaseResolved"/>); a later version carries more of them. A key of a
     /// part's interactive form that the merge of forms does not know, past the first part's, is named so as well, as
-    /// <c>/AcroForm /Key</c>, and so is a part's <c>/AcroForm</c> that is no dictionary.
+    /// <c>/AcroForm /Key</c>, and so is a part's <c>/AcroForm</c> that is no dictionary. The base's
+    /// <c>/ViewerPreferences /PrintPageRange</c>, where none of the pages it names is written, is named so too.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode CatalogEntryDropped = Known(PdfOperationCodes.CatalogEntryDropped);
@@ -235,8 +236,10 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// Two parts of a merge give an output intent of one subtype — <c>/GTS_PDFA1</c>, <c>/GTS_PDFX</c> — with different
     /// destination profiles, compared on their decoded bytes as far as the reader's guards let them decode
     /// (<see cref="PdfReaderLimits.MaxProfileDecodeLength"/>), or with different condition identifiers where neither names a
-    /// profile: the intent met first, the base's, is kept, the other left out. A conformance claim the output intents
-    /// conflict on is not kept. One entry for each intent left out, naming its subtype and its part.
+    /// profile: the base's intent of that subtype is kept — for a subtype the base gives none of, the one met first —, the
+    /// other left out. A conformance claim the output intents conflict on is not kept. One entry for each intent left out,
+    /// naming its subtype and its part — of a part before a later base, held until the base's are kept, for each intent told
+    /// apart from the part's others, two of a subtype at most.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode OutputIntentConflict = Known(PdfOperationCodes.OutputIntentConflict);
@@ -347,7 +350,8 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// A named destination of a part collides with one a part before it gave the merged name tree — or, in one part, a name
     /// of the catalog's <c>/Dests</c> with a string of the <c>/Dests</c> name tree —: it is written under the key with the
     /// smallest suffix <c>~2</c>, <c>~3</c>… that collides with nothing, and every link, action and outline item of its part
-    /// naming it names the new key. The base keeps its keys. The message names the key and the key it is written under.
+    /// naming it names the new key. The first part in plan order keeps its keys, whatever the base. The message names the key
+    /// and the key it is written under.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode DestinationRenamed = Known(PdfOperationCodes.DestinationRenamed);

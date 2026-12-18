@@ -154,11 +154,13 @@ public sealed class PdfAssembler : IPdfAssembler
     /// </returns>
     /// <remarks>
     /// The pages follow one another in the plan's order, under a balanced page tree; the document information dictionary is the
-    /// first part's. The same parts and options write the same bytes. A part given as a file or a stream is opened twice, one
-    /// such part at a time — once for the analysis of its catalog, once for the copy of its pages —, and closed after each:
+    /// base part's (<see cref="PdfAssemblyOptions.BasePart"/>). The same parts and options write the same bytes. A part given
+    /// as a file or a stream is opened twice, one such part at a time — once for the analysis of its catalog, once for the
+    /// copy of its pages, and a base other than the first once more before, for the version and the cross-reference format
+    /// its file decides —, and closed after each:
     /// the memory a write holds follows the heaviest part's page and the plan, not the number of parts. A document given is
-    /// held throughout, as the caller keeps it. The header is written before the second part is opened again: where a write
-    /// fails, <paramref name="output"/> holds what was written before the failure, which is no document.
+    /// held throughout, as the caller keeps it. The header is written as the write opens its first part — the base where it
+    /// is another —: where a write fails, <paramref name="output"/> holds what was written before the failure, which is no document.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="plan"/> or <paramref name="output"/> is null.</exception>
     /// <exception cref="ArgumentException">
@@ -168,8 +170,9 @@ public sealed class PdfAssembler : IPdfAssembler
     /// was edited since it was analyzed.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// <see cref="PdfAssemblyOptions.OpenAction"/> opens at a page past the last <paramref name="plan"/> writes: refused before
-    /// anything is read or written.
+    /// <see cref="PdfAssemblyOptions.BasePart"/> names a part past the last of <paramref name="plan"/>, or
+    /// <see cref="PdfAssemblyOptions.OpenAction"/> opens at a page past the last it writes: refused before anything is read or
+    /// written.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// A part's stream factory gave no stream; or another operation runs on a part's document.
@@ -218,8 +221,8 @@ public sealed class PdfAssembler : IPdfAssembler
     }
 
     /// <summary>
-    /// Gives <paramref name="plan"/> as this assembler made it, refusing what no write takes: an open action at a page the plan
-    /// does not write among them, before anything is read or written.
+    /// Gives <paramref name="plan"/> as this assembler made it, refusing what no write takes — a base part the plan does not
+    /// have, an open action at a page it does not write among them — before anything is read or written.
     /// </summary>
     private PdfAssemblyPlan Own(IPdfAssemblyPlan plan, Stream output)
     {
@@ -228,6 +231,13 @@ public sealed class PdfAssembler : IPdfAssembler
 
         var own = plan as PdfAssemblyPlan
             ?? throw new ArgumentException("The plan is not one a PdfAssembler made: give the plan Analyze returned.", nameof(plan));
+
+        if (Options.BasePart >= own.Parts.Count)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(plan),
+                Text($"PdfAssemblyOptions.BasePart is part {Options.BasePart}, counted from 0, and the plan has {own.Parts.Count} part{(own.Parts.Count == 1 ? "" : "s")}: name a part the plan has."));
+        }
 
         if (Options.OpenAction?.Destination is { } opened && (int)opened.Page >= own.PageCount)
         {
@@ -441,6 +451,8 @@ public sealed class PdfAssembler : IPdfAssembler
             PageMode = Options.PageMode,
             PageLayout = Options.PageLayout,
             OpenAction = Options.OpenAction,
+            BasePart = Options.BasePart,
+            Deduplicate = Options.Deduplicate,
             SignedParts = Options.SignedParts,
             CertifiedParts = CertifiedParts,
         };

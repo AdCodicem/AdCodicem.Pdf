@@ -139,7 +139,7 @@
       ]
     },
     "pageMode": {
-      "description": "PdfAssemblyOptions.PageMode, a name as PDF writes it (UseNone, UseOutlines, UseThumbs, FullScreen, UseOC, UseAttachments), or null to keep the first part's; UseOutlines by default.",
+      "description": "PdfAssemblyOptions.PageMode, a name as PDF writes it (UseNone, UseOutlines, UseThumbs, FullScreen, UseOC, UseAttachments), or null to keep the base part's; UseOutlines by default.",
       "type": [
         "string",
         "null"
@@ -149,7 +149,7 @@
       "pattern": "^[\\u0001-\\u00ff]+$"
     },
     "pageLayout": {
-      "description": "PdfAssemblyOptions.PageLayout, a name as PDF writes it (SinglePage, OneColumn, TwoColumnLeft, TwoColumnRight, TwoPageLeft, TwoPageRight), or null, the default, to keep the first part's.",
+      "description": "PdfAssemblyOptions.PageLayout, a name as PDF writes it (SinglePage, OneColumn, TwoColumnLeft, TwoColumnRight, TwoPageLeft, TwoPageRight), or null, the default, to keep the base part's.",
       "type": [
         "string",
         "null"
@@ -159,7 +159,7 @@
       "pattern": "^[\\u0001-\\u00ff]+$"
     },
     "viewerPreferences": {
-      "description": "PdfAssemblyOptions.ViewerPreferences: each one given replaces the first part's; null keeps the first part's as they are. Left out, the window shows the document's title.",
+      "description": "PdfAssemblyOptions.ViewerPreferences: each one given replaces the base part's; null keeps the base part's as they are. Left out, the window shows the document's title.",
       "oneOf": [
         {
           "type": "object",
@@ -258,6 +258,190 @@
           "type": "null"
         }
       ]
+    },
+    "openAction": {
+      "description": "PdfAssemblyOptions.OpenAction: where the document opens, a page of the document written and how it is shown; null, as left out, keeps the base part's open action. Each fit takes its own numbers, in the page's user space, and a number its fit does not take is refused: XYZ left, top and zoom; FitH and FitBH top; FitV and FitBV left; FitR its four; Fit and FitB none. A number left out keeps what the viewer shows.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "pageIndex"
+          ],
+          "properties": {
+            "pageIndex": {
+              "description": "The page's index in the document written, counted from 0.",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "fit": {
+              "description": "PdfDestinationFit; Fit, the whole page, by default.",
+              "enum": [
+                "XYZ",
+                "Fit",
+                "FitH",
+                "FitV",
+                "FitR",
+                "FitB",
+                "FitBH",
+                "FitBV"
+              ]
+            },
+            "left": {
+              "type": "number"
+            },
+            "top": {
+              "type": "number"
+            },
+            "right": {
+              "type": "number"
+            },
+            "bottom": {
+              "type": "number"
+            },
+            "zoom": {
+              "description": "The magnification, 1 for 100 %; 0 keeps the viewer's.",
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "fit": {
+                    "const": "XYZ"
+                  }
+                },
+                "required": [
+                  "fit"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "right": false,
+                  "bottom": false
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "fit": {
+                    "enum": [
+                      "FitH",
+                      "FitBH"
+                    ]
+                  }
+                },
+                "required": [
+                  "fit"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "left": false,
+                  "right": false,
+                  "bottom": false,
+                  "zoom": false
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "fit": {
+                    "enum": [
+                      "FitV",
+                      "FitBV"
+                    ]
+                  }
+                },
+                "required": [
+                  "fit"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "top": false,
+                  "right": false,
+                  "bottom": false,
+                  "zoom": false
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "fit": {
+                    "const": "FitR"
+                  }
+                },
+                "required": [
+                  "fit"
+                ]
+              },
+              "then": {
+                "required": [
+                  "left",
+                  "top",
+                  "right",
+                  "bottom"
+                ],
+                "properties": {
+                  "zoom": false
+                }
+              }
+            },
+            {
+              "if": {
+                "anyOf": [
+                  {
+                    "not": {
+                      "required": [
+                        "fit"
+                      ]
+                    }
+                  },
+                  {
+                    "properties": {
+                      "fit": {
+                        "enum": [
+                          "Fit",
+                          "FitB"
+                        ]
+                      }
+                    }
+                  }
+                ]
+              },
+              "then": {
+                "properties": {
+                  "left": false,
+                  "top": false,
+                  "right": false,
+                  "bottom": false,
+                  "zoom": false
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "basePart": {
+      "description": "PdfAssemblyOptions.BasePart: the part whose catalog is the base, by its index among the parts, counted from 0; 0 by default. Where only one part's entry can stand, it is the base's; the pages keep the parts' order.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    "deduplicate": {
+      "description": "PdfAssemblyOptions.Deduplicate: true, the default, writes once what parts share; false copies each part's objects as its own.",
+      "type": "boolean"
     },
     "allowInvalidatingSignatures": {
       "description": "Merge a certified part although its certification is voided, as --allow-invalidating-signatures does.",

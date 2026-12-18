@@ -34,6 +34,15 @@ internal sealed record AssemblySettings
     /// </summary>
     public IReadOnlyList<string?>? FieldGroupNames { get; init; }
 
+    /// <summary>Gets the index of the base part (<see cref="CatalogSource.IsBase"/>): the first, by default.</summary>
+    public int BasePart { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the copiers share one deduplication index (<see cref="PdfObjectCopier"/>): true by
+    /// default; false copies each part's objects as its own.
+    /// </summary>
+    public bool Deduplicate { get; init; } = true;
+
     /// <summary>Gets the viewer preferences that replace the base's, each one set; null to keep the base's as they are.</summary>
     public PdfViewerPreferences? ViewerPreferences { get; init; }
 

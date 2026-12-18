@@ -11,7 +11,7 @@ namespace AdCodicem.Pdf.Documents;
 /// <remarks>
 /// <para>
 /// Every part's tree is read before a page is copied, so that a key renamed lands on no key any part holds; the keys are given
-/// in part order, the base first, so that the base's keep themselves. Keys are compared as the text they read as, as the
+/// in part order, so that the first part's keep themselves, whatever the base. Keys are compared as the text they read as, as the
 /// attachments and readers such as qpdf compare them: <c>MathML.xml</c> in UTF-16BE, as Acrobat writes it, and in
 /// PDFDocEncoding are one key. One held already takes the first free suffix, <c>~2</c>, <c>~3</c>, that no part holds, written
 /// in the key's own encoding (<see cref="NameKeys"/>), as every merged name tree's. A key that had to be renamed is reported
@@ -165,7 +165,7 @@ internal sealed class AttachmentsMerge : CatalogMerge
             return;
         }
 
-        // The keys are given in part order, the base first; within a part, its tree's in their order, then those added.
+        // The keys are given in part order, whatever the base; within a part, its tree's in their order, then those added.
         var ordered = _entries.ToArray();
         var positions = new int[ordered.Length];
 

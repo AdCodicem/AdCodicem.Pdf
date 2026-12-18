@@ -33,7 +33,8 @@ into the document written. Three choices keep that copy faithful and small.
   producer compressed it, as far as `PdfReaderLimits.MaxProfileDecodeLength` lets a document's profiles decode
   ([Reader limits](../reference/reader-limits.md)). Pages, their content streams and what belongs to a document's
   logical structure are never shared: changing one page must never change another, and a structure key belongs to one
-  document's structure.
+  document's structure. `PdfAssemblyOptions.Deduplicate` turns the sharing off, each part's objects then copied as its
+  own — a larger file, for a caller who will edit one part's resources without touching another's.
 - **What leads out of a page is rewritten, not followed.** A page points at the node above it, an annotation at its page,
   a link at another page. A copy never follows those: they would drag a whole page tree, or another document's pages, in
   with it. Every page of the document written is numbered before any is copied, so that each reference to a page leads to
@@ -43,15 +44,16 @@ into the document written. Three choices keep that copy faithful and small.
 ## The catalog, one policy per entry
 
 Each entry a document's catalog can hold has a written policy for what an assembly does with it, chosen by what the entry
-means once its document is a part of another. The first part is the base: where only one document's entry can stand, it
-is the base's. [M06](/project/milestones/M06) gives the policy of every entry; they fall into five kinds.
+means once its document is a part of another. One part is the base — the first, unless the caller names another —: where
+only one document's entry can stand, it is the base's, and so are the version and cross-reference format a save would
+keep. [M06](/project/milestones/M06) gives the policy of every entry; they fall into five kinds.
 
 | Kind | Entries | Why |
 |---|---|---|
 | Rebuilt for the document written | The page tree, the page labels, the version | They describe the whole document, so no part's can stand: the pages form one balanced tree; each page keeps its label, or the plan gives new ones; the version is raised to what any part needs |
 | Merged by name, renamed where two collide | Named destinations, attachments, the other name trees, form fields, structure types, classes and identifiers | Two documents may give one name to two things. A name is the text it reads as, whatever its encoding, since that is what a viewer opens. The first keeps it; a later one takes a suffix (`~2`, `_2`) in its own encoding, and what names it in the document's objects is rewritten. A script that names it in its text is not |
 | Unioned | Extensions, layers, output intents, requirements, document-level associated files | Each part's are true of its pages, and stay true in the document written. Two layers of one name stay two layers; two output intents that name different profiles for one purpose conflict, and the base's is kept |
-| The base's | Viewer preferences, page mode and layout, open action, document actions, base URI, metadata and document information | They describe how one document opens, prints or names itself; a later part's describe a document that no longer exists. The caller's own values replace the base's preferences and its open action, and a case file opens on its bookmarks by default |
+| The base's | Viewer preferences, page mode and layout, open action, document actions, base URI, metadata and document information | They describe how one document opens, prints or names itself; another part's describe a document that no longer exists. The caller's own values replace the base's preferences and its open action, and a case file opens on its bookmarks by default |
 | Left out | Signature material, usage rights, a portfolio's collection, and any entry no policy names | They are true of a part as it was signed or packaged, or nothing says what they mean in another document. An entry no policy names is still the base's, and each other part's is reported by name |
 
 Bookmarks follow their part: each part's outline is kept at the top level, put under a bookmark titled for the part — what
