@@ -107,7 +107,7 @@ jobs:
           PDFCPU_VERSION: v0.16.4
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q qpdf mupdf-tools pdftk-java poppler-utils
+          sudo apt-get install -y -q qpdf mupdf-tools pdftk-java poppler-utils time
           go install "github.com/pdfcpu/pdfcpu/cmd/pdfcpu@${PDFCPU_VERSION}"
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
           python3 -m venv "$RUNNER_TEMP/venv"

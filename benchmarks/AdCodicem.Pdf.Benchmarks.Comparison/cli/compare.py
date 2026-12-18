@@ -6,7 +6,7 @@ Two parts, each optional:
 * Timing. Each tool runs the same job on the same corpus files — print the page count, merge a case file, keep every other
   page, turn the first page, repair a damaged file — a warm-up run then --runs measured runs, each its own process, so that
   what a script or a pipeline pays is measured: the start of the process, the reading, the writing. The wall time is the
-  median of the runs; the peak resident memory is the child's own (ru_maxrss), the highest of the runs. adpdf runs three
+  median of the runs; the peak resident memory is the highest of the runs, as GNU time reports it (`time` package). adpdf runs three
   ways: the dotnet tool as it is packed (JIT), the same program compiled ahead of time to ReadyToRun beside its IL, and the
   Native AOT binary CI publishes. A tool that is not on the PATH is left out and listed as such.
 
@@ -95,10 +95,10 @@ def jobs(adpdf: dict[str, list[str]]) -> list[dict]:
         add("info", name, "pdftk", ["pdftk", path, "dump_data"])
         add("split", name, "qpdf", ["qpdf", path, "--pages", ".", "1-z:odd", "--", "{out}"])
         add("split", name, "mutool", ["mutool", "merge", "-o", "{out}", path, odd])
-        add("split", name, "pdfcpu", ["pdfcpu", "trim", "-pages", "odd", path, "{out}"])
+        add("split", name, "pdfcpu", ["pdfcpu", "trim", "-p", "odd", path, "{out}"])
         add("split", name, "pdftk", ["pdftk", path, "cat", "1-endodd", "output", "{out}"])
         add("rotate", name, "qpdf", ["qpdf", path, "{out}", "--rotate=+90:1"])
-        add("rotate", name, "pdfcpu", ["pdfcpu", "rotate", "-pages", "1", path, "90", "{out}"])
+        add("rotate", name, "pdfcpu", ["pdfcpu", "rotate", "-p", "1", path, "90", "{out}"])
         add("rotate", name, "pdftk", ["pdftk", path, "rotate", "1east", *(["2-end"] if PAGES[name] > 1 else []), "output", "{out}"])
 
     for name, members in MERGE_SETS.items():
@@ -126,14 +126,22 @@ def jobs(adpdf: dict[str, list[str]]) -> list[dict]:
     return result
 
 
-def run_once(command: list[str]) -> tuple[float, int, int]:
-    """Runs the command once and gives its wall time in seconds, its peak resident memory in KiB and its exit code."""
+GNU_TIME = "/usr/bin/time"
+
+
+def run_once(command: list[str], report: Path) -> tuple[float, int, int]:
+    """
+    Runs the command once and gives its wall time in seconds, its peak resident memory in KiB and its exit code.
+
+    The command runs under GNU time, which forks it and reads its peak: a process this script started itself would carry
+    this script's own peak, which the kernel counts when the child replaces its image, as a floor of about 16 MiB.
+    """
     start = time.perf_counter()
-    process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    _, status, usage = os.wait4(process.pid, 0)
+    status = subprocess.run([GNU_TIME, "-f", "%M", "-o", str(report), *command],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False).returncode
     elapsed = time.perf_counter() - start
-    process.returncode = os.waitstatus_to_exitcode(status)
-    return elapsed, usage.ru_maxrss, process.returncode
+    lines = report.read_text(encoding="utf-8").split()
+    return elapsed, int(lines[-1]) if lines and lines[-1].isdigit() else 0, status
 
 
 def timing(adpdf: dict[str, list[str]], runs: int, outputs: Path) -> list[dict]:
@@ -158,7 +166,7 @@ def timing(adpdf: dict[str, list[str]], runs: int, outputs: Path) -> list[dict]:
 
         for attempt in range(runs + 1):
             out.unlink(missing_ok=True)
-            elapsed, peak, code = run_once(command)
+            elapsed, peak, code = run_once(command, outputs / "time.txt")
 
             if code not in accepted:
                 break
@@ -378,6 +386,9 @@ def main() -> int:
     timed: list[dict] = []
 
     if not arguments.no_timing:
+        if not Path(GNU_TIME).exists():
+            sys.exit(f"{GNU_TIME} does not exist: install GNU time (the `time` package), which measures each run's peak memory.")
+
         timed = timing(adpdf, arguments.runs, arguments.out / "outputs")
 
     rows = fidelity_rows(timed, arguments.export)

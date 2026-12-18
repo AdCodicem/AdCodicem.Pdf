@@ -55,7 +55,8 @@ library that only happens to run trimmed would not be one a user could rely on.
 
 `cli/compare.py` runs each job — print the page count, merge a case file, keep every other page, turn the first page
 (in full and as an incremental update), repair a damaged file — with every tool installed, a warm-up then ten measured
-runs, each its own process. It reports the median wall time and the peak resident memory of the child. `adpdf` runs
+runs, each its own process. It reports the median wall time and the peak resident memory GNU time reads (the `time`
+package, which the script needs besides the tools it compares). `adpdf` runs
 three ways: framework-dependent with the JIT, as the dotnet tool runs; the same with ReadyToRun code beside its IL; and the
 Native AOT binary CI publishes.
 

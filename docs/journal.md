@@ -7,6 +7,28 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-18 — How the library compares: libraries, command-line tools, JIT and Native AOT ([#1066], [#1070])
+
+- **The question.** The maintainer asked for a comparison of what is comparable, managed against Native AOT, and for axes
+  of improvement where the library is behind; competitors PdfPig, PDFsharp, iText and the native command-line tools, all
+  four scenario families, the merge both by default and on equal work, both levels of Native AOT, one local run with the
+  workflow as the source of published figures, and the largest gap fixed at once in a pull request of its own.
+- **The harness.** Each scenario is written once per library (`Libraries/`) and called by the benchmarks, the Native AOT
+  run and `--export`; `cli/compare.py` times `adpdf` three ways against the five tools, one process a job, peak memory
+  read by GNU time (a child of Python carries Python's peak as a floor), and reads every output with pikepdf. The
+  workflow gains `Medium`, a Native AOT step and a `cli` job.
+- **What one local run says** ([the report](research/2026-12-performance-comparison.md)): in process, AdCodicem.Pdf is
+  faster than the three libraries in every case but splitting the one-page invoice (PDFsharp, 0.78×) and repairing the
+  damaged Word file (iText, 0.61×), and allocates the least nearly everywhere; it alone keeps a merged form. Native AOT is
+  1.2 to 1.7 times slower than the JIT once warm, and a run without the JIT's dynamic PGO lands where Native AOT is: the
+  gap is the profile, not the instruction set. On the command line the Native AOT binary is level with qpdf and pdfcpu,
+  `mutool` is two to five times faster and keeps the least, and the dotnet tool pays the JIT on every command.
+- **Deviation.** BenchmarkDotNet's `Medium` job was shortened (6 warm-ups of 250 ms, 2 × 15 iterations) after the full
+  job took 65 s a case; the 99.9 % margin is within 5 % for 99 of 131 cases.
+- **Filed** under M23: [#1067] (paid next), [#1069] (a repair's analysis decodes content for rules it never remedies,
+  beside [#810]), [#1071] (the dotnet tool under the JIT), [#1072] (Native AOT without dynamic PGO); and [#1068], the
+  feature comparison's PDFsharp license.
+
 ## 2026-12-18 — M06 closed ([#1063])
 
 - **Closed.** Every issue filed under the [M06 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/7) is
@@ -6391,3 +6413,10 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1063]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1063
 [#950]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/950
 [#1064]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1064
+[#1066]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1066
+[#1067]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1067
+[#1068]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1068
+[#1069]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1069
+[#1070]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1070
+[#1071]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1071
+[#1072]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1072
