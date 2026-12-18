@@ -322,7 +322,9 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
             else if (analyzed.InPlace)
             {
                 // Its /Kids as it holds them, then those a join gives it; its /Parent as it holds it: nothing repaired.
-                copier.Replace(node.Id, PdfName.Kids, HeldKids(tree, node, part));
+                var held = part.Source.Document.GetObject(node.Id).AsDictionary();
+                copier.Replace(node.Id, PdfName.Kids, HeldKids(tree, node, held, part));
+                copier.Replace(node.Id, PdfName.Parent, held?.GetRaw(PdfName.Parent) is { } own ? copier.Carry(own, part.Buffer) : null);
                 continue;
             }
             else if (node.HasKids || node.Joined is not null)
@@ -649,9 +651,9 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
     /// changes: its <c>/Kids</c> as it holds them (<see cref="Kept"/>), then those the join gives it. An entry the walk did not
     /// enter under it — a direct value, a kid another field lists first — stays where the document has it.
     /// </summary>
-    private PdfArray HeldKids(FormFieldTree tree, FormField node, in CatalogPart part)
+    private PdfArray HeldKids(FormFieldTree tree, FormField node, PdfDictionary? field, in CatalogPart part)
     {
-        var held = part.Source.Document.GetObject(node.Id).AsDictionary()?.GetRaw(PdfName.Kids).AsArray();
+        var held = field?.GetRaw(PdfName.Kids).AsArray();
         var kids = new PdfArray((held?.Count ?? 0) + (node.Joined?.Count ?? 0));
         Kept(held, kids, tree, part);
 

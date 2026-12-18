@@ -93,17 +93,21 @@ public class PageInsertFormTests
         inserted.ContainsKey(V).Should().BeFalse("it shares the document's value");
     }
 
-    [Fact]
-    public void A_field_of_the_documents_a_join_rewrites_keeps_its_parent_as_it_holds_it()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_field_of_the_documents_a_join_rewrites_keeps_its_parent_as_it_holds_it(bool direct)
     {
-        // The field under the group names no parent: the walk finds one, which the field written does not take.
+        // Direct, the field's parent is no group: the walk finds the group, which the field written does not take, and the
+        // dictionary keeps the signature value it holds; so does one written where no field is.
         using var document = Open(
             "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>",
             "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>",
             "<< /Type /Page /Parent 2 0 R /Annots [5 0 R] >>",
             "<< /T (person) /Kids [6 0 R] >>",
             "<< /Type /Annot /Subtype /Widget /Parent 6 0 R /Rect [0 0 10 10] /P 3 0 R >>",
-            "<< /FT /Tx /T (name) /Kids [5 0 R] >>");
+            $"<< /FT /Tx /T (name) /Parent {(direct ? "<< /FT /Sig /V 7 0 R >>" : "4 0 R")} /Odd << /FT /Sig /V 7 0 R >> /Kids [5 0 R] >>",
+            "<< /Type /Sig /Filter /Adobe.PPKLite /Contents <00> >>");
         using var source = Open(
             "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>",
             "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>",
@@ -116,7 +120,17 @@ public class PageInsertFormTests
 
         var field = (PdfDictionary)document.GetObject(6);
         field.GetArray(PdfName.Kids)!.Should().HaveCount(2);
-        field.ContainsKey(PdfName.Parent).Should().BeFalse();
+        ((PdfReference)field.GetDictionary(PdfName.Get("Odd"))!.GetRaw(V)!).Id.Number.Should().Be(7);
+
+        if (direct)
+        {
+            ((PdfReference)field.GetRaw(PdfName.Parent).Should().BeOfType<PdfDictionary>().Which.GetRaw(V)!).Id.Number.Should().Be(7);
+        }
+        else
+        {
+            field.GetRaw(PdfName.Parent).Should().BeOfType<PdfReference>().Which.Id.Number.Should().Be(4);
+        }
+
         document.Changes!.TryGet(4, out _).Should().BeFalse();
     }
 
