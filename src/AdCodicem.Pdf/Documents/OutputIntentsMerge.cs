@@ -20,7 +20,7 @@ namespace AdCodicem.Pdf.Documents;
 /// before the base, where the options name a later one, has an intent of a subtype the base gives — its subtypes read as the
 /// base is analyzed — held, as its profile's key and its condition identifier, until the base's is kept, and compared then:
 /// each intent once however often the part's array names it, and two of a subtype at most, which tell a conflict as surely
-/// as more would. A condition identifier longer than 128 characters is compared and quoted as its start and its digest.
+/// as more would. A condition identifier longer than 128 characters is compared and quoted as its start, its length and its digest.
 /// </para>
 /// <para>
 /// An intent kept is carried in the shared context, so that its profile is written once, with any page's color space that
@@ -43,6 +43,12 @@ internal sealed class OutputIntentsMerge : CatalogMerge
 
     /// <summary>The longest condition identifier compared and quoted as it is; a longer one stands as its start and digest.</summary>
     private const int MaxIdentifierLength = 128;
+
+    /// <summary>
+    /// The characters a longer identifier keeps of its start: with its length, three digits at least, and its digest, 64, its
+    /// shortened form is longer than <see cref="MaxIdentifierLength"/>, by ten characters at least.
+    /// </summary>
+    private const int IdentifierStart = 48;
 
     private readonly PdfArray _kept = new();
     private readonly Dictionary<PdfName, (ObjectKey? Profile, bool HasProfile, string? Identifier)> _subtypes = [];
@@ -162,6 +168,11 @@ internal sealed class OutputIntentsMerge : CatalogMerge
     /// Holds an intent of a part before the base until the base's are kept: once however often the part's array names it,
     /// and two of a subtype at most, a third telling no more than the two before it.
     /// </summary>
+    /// <remarks>
+    /// Two intents are told apart as the comparison with the base's tells them (<see cref="Held.Compared"/>): by their profile
+    /// where they name one, by their condition identifier where they do not. Of two told apart so, one at least differs from
+    /// any intent the base keeps.
+    /// </remarks>
     private void Hold(Held intent)
     {
         if (!_heldOfPart.TryGetValue(intent.Subtype, out var held))
@@ -169,7 +180,7 @@ internal sealed class OutputIntentsMerge : CatalogMerge
             _heldOfPart.Add(intent.Subtype, (intent, null));
             _waiting.Add(intent);
         }
-        else if (held.Second is null && held.First != intent)
+        else if (held.Second is null && held.First.Compared != intent.Compared)
         {
             _heldOfPart[intent.Subtype] = (held.First, intent);
             _waiting.Add(intent);
@@ -194,7 +205,9 @@ internal sealed class OutputIntentsMerge : CatalogMerge
 
     /// <summary>
     /// The condition identifier as it is compared and quoted: as written up to <see cref="MaxIdentifierLength"/> characters,
-    /// a longer one as its start and the SHA-256 of its text, so that what is held of an intent never weighs past that.
+    /// a longer one as its start, its length and the SHA-256 of its text, so that what is held of an intent weighs about as
+    /// much at most. That form is always longer than <see cref="MaxIdentifierLength"/> characters, so that no identifier
+    /// written as it is reads as another's shortened.
     /// </summary>
     private static string? Identifier(string? text)
     {
@@ -203,12 +216,18 @@ internal sealed class OutputIntentsMerge : CatalogMerge
             return text;
         }
 
+        // The start never ends between the two halves of a surrogate pair, which would quote half a character.
+        var start = char.IsHighSurrogate(text[IdentifierStart - 1]) ? IdentifierStart - 1 : IdentifierStart;
         var digest = SHA256.HashData(MemoryMarshal.AsBytes(text.AsSpan()));
-        return string.Create(CultureInfo.InvariantCulture, $"{text.AsSpan(0, 32)}… ({text.Length} characters, SHA-256 {Convert.ToHexStringLower(digest)})");
+        return string.Create(CultureInfo.InvariantCulture, $"{text.AsSpan(0, start)}… ({text.Length} characters, SHA-256 {Convert.ToHexStringLower(digest)})");
     }
 
     /// <summary>An intent of a part before the base, held as the values its comparison takes.</summary>
-    private readonly record struct Held(PdfName Subtype, ObjectKey? Profile, bool HasProfile, string? Identifier, int? Part);
+    private readonly record struct Held(PdfName Subtype, ObjectKey? Profile, bool HasProfile, string? Identifier, int? Part)
+    {
+        /// <summary>Gets what its comparison reads of it: its profile where it names one, its condition identifier otherwise.</summary>
+        public (bool HasProfile, ObjectKey? Profile, string? Identifier) Compared => HasProfile ? (true, Profile, null) : (false, null, Identifier);
+    }
 
     /// <summary>
     /// Compares an intent left out with the one kept for its subtype: the same where both name one decoded profile, or where

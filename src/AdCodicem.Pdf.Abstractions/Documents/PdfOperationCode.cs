@@ -235,7 +235,8 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// (<see cref="PdfReaderLimits.MaxProfileDecodeLength"/>), or with different condition identifiers where neither names a
     /// profile: the base's intent of that subtype is kept — for a subtype the base gives none of, the one met first —, the
     /// other left out. A conformance claim the output intents conflict on is not kept. One entry for each intent left out,
-    /// naming its subtype and its part.
+    /// naming its subtype and its part — of a part before a later base, held until the base's are kept, for each intent told
+    /// apart from the part's others, two of a subtype at most.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode OutputIntentConflict = Known(PdfOperationCodes.OutputIntentConflict);

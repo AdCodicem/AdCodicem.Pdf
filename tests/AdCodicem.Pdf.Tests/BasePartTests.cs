@@ -259,10 +259,12 @@ public class BasePartTests
             .Should().Equal([1], "the base's document carries its own action, and only the other document's is left out");
     }
 
-    [Fact]
-    public void A_conformance_level_past_any_PDF_A_defines_is_kept_to_its_first_characters()
+    [Theory]
+    [InlineData("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "xxxxxxxxxxxxxxx")]
+    [InlineData("xxxxxxxxxxxxxx\U0001F600xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "xxxxxxxxxxxxxx")]
+    public void A_conformance_level_past_any_PDF_A_defines_is_kept_to_its_first_characters(string past, string quoted)
     {
-        using var first = Claiming($"pdfaid:part=\"2\" pdfaid:conformance=\"B{new string('x', 100)}\"");
+        using var first = Claiming($"pdfaid:part=\"2\" pdfaid:conformance=\"B{past}\"");
         using var second = Claiming($"pdfaid:part=\"2\" pdfaid:conformance=\"B{new string('x', 15)}\"");
         using var third = Claiming("pdfaid:part=\"2\" pdfaid:conformance=\"B\"");
 
@@ -271,7 +273,7 @@ public class BasePartTests
         using (merged)
         {
             report.Entries.Where(entry => entry.Code == PdfOperationCode.ConformanceClaimRemoved).Select(entry => entry.Message)
-                .Should().Equal($"The PDF/A-2b claim was removed: part 0 claims PDF/A-2b{new string('x', 15)}.");
+                .Should().Equal([$"The PDF/A-2b claim was removed: part 0 claims PDF/A-2b{quoted}."], "half a character is never kept");
         }
     }
 
@@ -314,8 +316,65 @@ public class BasePartTests
         using (again)
         {
             report.Entries.Where(entry => entry.Code == PdfOperationCode.OutputIntentConflict).Select(entry => entry.Message).Should().Equal(
-                $"The output intent /GTS_PDFA1 ({new string('I', 32)}… (201 characters, SHA-256 {digest})) differs from the one kept for that subtype: it was left out.");
+                $"The output intent /GTS_PDFA1 ({new string('I', 48)}… (201 characters, SHA-256 {digest})) differs from the one kept for that subtype: it was left out.");
             silent.Entries.Should().NotContain(entry => entry.Code == PdfOperationCode.OutputIntentConflict);
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void A_long_condition_identifier_never_reads_as_one_written_as_its_shortened_form(int basePart)
+    {
+        var identifier = new string('I', 200);
+        var digest = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Runtime.InteropServices.MemoryMarshal.AsBytes(identifier.AsSpan())));
+        var written = $"{new string('I', 48)}… (200 characters, SHA-256 {digest})";
+        var bytes = Encoding.BigEndianUnicode.GetPreamble().Concat(Encoding.BigEndianUnicode.GetBytes(written)).ToArray();
+        var shortened = Intents($"<< /S /GTS_PDFA1 /OutputConditionIdentifier <{Convert.ToHexString(bytes)}> >>");
+        var whole = Intents($"<< /S /GTS_PDFA1 /OutputConditionIdentifier ({identifier}) >>");
+        PdfDocument[] documents = basePart == 0 ? [whole, shortened] : [shortened, whole];
+
+        var (report, merged) = Assemble(Kept with { BasePart = basePart }, documents);
+
+        using (merged)
+        {
+            report.Entries.Where(entry => entry.Code == PdfOperationCode.OutputIntentConflict).Select(entry => entry.Part).Should().Equal(
+                [basePart == 0 ? 1 : 0], "the two identifiers differ");
+        }
+    }
+
+    [Fact]
+    public void The_start_quoted_of_a_long_condition_identifier_never_ends_inside_a_character()
+    {
+        var text = new string('I', 47) + "\U0001F600" + new string('I', 100);
+        var bytes = Encoding.BigEndianUnicode.GetPreamble().Concat(Encoding.BigEndianUnicode.GetBytes(text)).ToArray();
+        var first = Intents($"<< /S /GTS_PDFA1 /OutputConditionIdentifier <{Convert.ToHexString(bytes)}> >>");
+        var second = Intents("<< /S /GTS_PDFA1 /OutputConditionIdentifier (sRGB) >>");
+
+        var (report, merged) = Assemble(Kept with { BasePart = 1 }, first, second);
+
+        using (merged)
+        {
+            report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.OutputIntentConflict)
+                .Which.Message.Should().StartWith($"The output intent /GTS_PDFA1 ({new string('I', 47)}… (149 characters, SHA-256 ");
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void Intents_naming_the_base_s_profile_under_other_identifiers_leave_room_for_one_that_differs(int basePart)
+    {
+        var part = Profiled("<< /S /GTS_PDFA1 /OutputConditionIdentifier (a) /DestOutputProfile 4 0 R >> << /S /GTS_PDFA1 /OutputConditionIdentifier (b) /DestOutputProfile 4 0 R >> << /S /GTS_PDFA1 /OutputConditionIdentifier (c) /DestOutputProfile 5 0 R >>");
+        var kept = Profiled("<< /S /GTS_PDFA1 /OutputConditionIdentifier (k) /DestOutputProfile 4 0 R >>");
+        PdfDocument[] documents = basePart == 0 ? [kept, part] : [part, kept];
+
+        var (report, merged) = Assemble(Kept with { BasePart = basePart }, documents);
+
+        using (merged)
+        {
+            report.Entries.Where(entry => entry.Code == PdfOperationCode.OutputIntentConflict).Select(entry => entry.Message).Should().Equal(
+                "The output intent /GTS_PDFA1 (c) differs from the one kept for that subtype: it was left out.");
         }
     }
 
@@ -463,6 +522,15 @@ public class BasePartTests
 
         return new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
     }
+
+    /// <summary>A document of one page whose intents may name two profiles, objects 4 and 5, whose bytes differ.</summary>
+    private static PdfDocument Profiled(string intents) => new PdfReader().Open(new TestPdfBuilder()
+        .WithObject(1, $"<< /Type /Catalog /Pages 2 0 R /OutputIntents [{intents}] >>")
+        .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 100 100] >>")
+        .WithObject(3, "<< /Type /Page /Parent 2 0 R >>")
+        .Stream(4, "/N 3", Encoding.ASCII.GetBytes("profile-p"))
+        .Stream(5, "/N 3", Encoding.ASCII.GetBytes("profile-q"))
+        .BuildClassic(rootNumber: 1));
 
     private static PdfDocument Intents(string intents) => new PdfReader().Open(new TestPdfBuilder()
         .WithObject(1, $"<< /Type /Catalog /Pages 2 0 R /OutputIntents [{intents}] >>")

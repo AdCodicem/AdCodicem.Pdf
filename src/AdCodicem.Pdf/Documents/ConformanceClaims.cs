@@ -56,7 +56,7 @@ internal sealed record ConformanceClaims(int PdfAPart, string? PdfAConformance, 
         // still told from every level defined, so that what a packet claims never weighs more than that.
         if (level is { Length: > MaxConformanceLength })
         {
-            level = level[..MaxConformanceLength];
+            level = level[..(char.IsHighSurrogate(level[MaxConformanceLength - 1]) ? MaxConformanceLength - 1 : MaxConformanceLength)];
         }
 
         return new ConformanceClaims(Part(pdfAPart), string.IsNullOrEmpty(level) ? null : level.ToUpperInvariant(), Part(pdfUAPart));

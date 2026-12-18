@@ -12,9 +12,9 @@ namespace AdCodicem.Pdf.Documents;
 /// set over them, and what they replace is never carried. Preferences the base writes as something other than a dictionary
 /// are carried as they are, unless the caller gives preferences. The base's <c>/PrintPageRange</c>, unless the caller gives
 /// one, names the pages of the document written that its pages are written as, wherever the parts of its document put them:
-/// carried as it is where each page it names is where the document written has it, written anew as runs of pages that follow
-/// each other otherwise, and left out, reported (<see cref="PdfOperationCode.CatalogEntryDropped"/>), where none of the
-/// pages it names is written.
+/// carried as it is where the pages written of its pages are, as a set, the very pages it names, written anew as runs of pages
+/// that follow each other otherwise, and left out, reported (<see cref="PdfOperationCode.CatalogEntryDropped"/>), where none
+/// of the pages it names is written.
 /// </remarks>
 internal sealed class ViewerPreferencesMerge : CatalogMerge
 {
@@ -120,7 +120,8 @@ internal sealed class ViewerPreferencesMerge : CatalogMerge
     /// <summary>
     /// Gives the base's <c>/PrintPageRange</c> in the pages of the document written: each place a part of its document writes
     /// a page it names, as runs of pages that follow each other; null where it is carried as it is — none of its pairs names
-    /// a page, or each page it names is written where it is —, empty where none of the pages it names is written.
+    /// a page, or the pages written of the pages it names are, as a set, those very pages —, empty where none of the pages it
+    /// names is written.
     /// </summary>
     private static PdfArray? Printed(in CatalogSource source, PdfObject value, CatalogOutput output)
     {
