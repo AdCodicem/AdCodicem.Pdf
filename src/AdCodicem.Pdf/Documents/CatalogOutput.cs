@@ -1,3 +1,4 @@
+using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
 
@@ -50,6 +51,26 @@ internal sealed class CatalogOutput(
     /// <see cref="IOutputPages.Position"/> places them.
     /// </summary>
     public bool InPlace { get; init; }
+
+    /// <summary>
+    /// Gets the write's own record, where what concerns the document written rather than a part goes: the settling of its
+    /// two forms of metadata (<see cref="MetadataMerge"/>).
+    /// </summary>
+    public PdfDiagnostics Diagnostics { get; init; } = new();
+
+    /// <summary>
+    /// Gets or sets the document information dictionary the output is written with, which <see cref="MetadataMerge"/> sets
+    /// as the base part is prepared, and the writer copies through the base part's copier once every merge prepared it; null
+    /// for none. It may name objects of the base part's.
+    /// </summary>
+    public PdfDictionary? Information { get; set; }
+
+    /// <summary>
+    /// Gets or sets the number of the document information dictionary a merge wrote itself, once every part was written, in
+    /// place of <see cref="Information"/>: the one <see cref="MetadataMerge"/> holds until a PDF/A-4 claim is settled;
+    /// default for none.
+    /// </summary>
+    public PdfObjectId InformationId { get; set; }
 
     /// <summary>Gets the output's catalog, which names its type and its pages; each merge sets the keys it carries.</summary>
     public PdfDictionary Catalog { get; } = new();

@@ -661,7 +661,7 @@ internal static class PageAssemblyWriter
                 objectStreams: plan.ObjectStreams);
             catalogId = writer.Reserve();
             tree = BalancedPageTree.Reserve(writer, total);
-            built = new CatalogOutput(writer, plan.ObjectStreams, tree, entries, settings, number) { Layout = layout };
+            built = new CatalogOutput(writer, plan.ObjectStreams, tree, entries, settings, number) { Layout = layout, Diagnostics = diagnostics };
             built.Catalog.Set(PdfName.Type, PdfName.Catalog);
             built.Catalog.Set(PdfName.Pages, PdfObjectCopier.Own(tree.Root));
             catalog = new CatalogAssembly(built, merges);
@@ -750,10 +750,12 @@ internal static class PageAssemblyWriter
                     catalog.Prepare(part);
 
                     // After the merges prepared the part, which map the objects a value must not lead the copy to — a structure
-                    // element, which an /Info that names one would otherwise copy with the tree above it.
-                    if (p == built.Settings.BasePart && document.Info is { } info)
+                    // element, which an /Info that names one would otherwise copy with the tree above it —, and settled the
+                    // dictionary the output is written with: the base's, the caller's, or one of them settled with the packet.
+                    if (p == built.Settings.BasePart && built.Information is { } info)
                     {
                         infoId = copier.WriteDirect(info, buffer);
+                        built.Information = null;
                     }
 
                     await copier.Settle(buffer, async, cancellationToken).ConfigureAwait(false);
@@ -815,6 +817,12 @@ internal static class PageAssemblyWriter
             foreach (var _ in catalog.Write())
             {
                 await Flush(writer, async, cancellationToken).ConfigureAwait(false);
+            }
+
+            // A dictionary a merge held until every part was written, and wrote itself (MetadataMerge, under a PDF/A-4 claim).
+            if (built.InformationId != default)
+            {
+                infoId = built.InformationId;
             }
 
             writer.WriteObject(catalogId, built.Catalog, BalancedPageTree.OwnNumbers.Instance, plan.ObjectStreams);

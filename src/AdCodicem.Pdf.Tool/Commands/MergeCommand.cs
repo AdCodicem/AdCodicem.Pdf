@@ -69,11 +69,11 @@ internal sealed class MergeCommand(IDocumentOpener opener, Func<PdfAssemblyOptio
         }
 
         var allowInvalidating = arguments.Has(AllowInvalidating.Name) || plan?.AllowInvalidatingSignatures == true;
-        var assembler = assemblers((plan?.Options ?? new PdfAssemblyOptions()) with
+        var assembler = Assembler((plan?.Options ?? new PdfAssemblyOptions()) with
         {
             ReaderOptions = DocumentOpener.ReaderOptions(unbounded),
             SaveOptions = new PdfSaveOptions { AllowInvalidatingSignatures = allowInvalidating },
-        });
+        }, plan);
         var analyzed = Analyze(assembler, parts, cancellationToken);
 
         // The assembler refuses explicit ranges past the last page as it writes, once the pages are counted: named here first.
@@ -206,6 +206,24 @@ internal sealed class MergeCommand(IDocumentOpener opener, Func<PdfAssemblyOptio
         }
 
         return ranges;
+    }
+
+    /// <summary>
+    /// Builds the assembler under <paramref name="options"/>: one refuses, as it is built, a packet the plan's <c>metadata</c>
+    /// names that the library cannot edit, refused here naming the file.
+    /// </summary>
+    private IPdfAssembler Assembler(PdfAssemblyOptions options, MergePlan? plan)
+    {
+        try
+        {
+            return assemblers(options);
+        }
+        catch (ArgumentException exception) when (plan?.MetadataPath is { } packet)
+        {
+            // The tool runs with invariant globalization: the message ends with the parameter's name, as the runtime words it.
+            var message = exception.Message.Replace($" (Parameter '{exception.ParamName}')", string.Empty, StringComparison.Ordinal);
+            throw new ToolInputException($"{packet}: {message}", exception);
+        }
     }
 
     private static IPdfAssemblyPlan Analyze(IPdfAssembler assembler, List<PdfAssemblyPart> parts, CancellationToken cancellationToken)

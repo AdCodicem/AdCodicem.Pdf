@@ -287,6 +287,20 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     the base's document reported as dropped), [#1051] (named-destination keys held once a part), [#1052] (the base's
     unparsed packet reported without its part). The second pull request, the caller's metadata and dates, closes
     [#1037].
+  - **The caller's metadata and dates, the second pull request of [#1037]** ([#1054], 2026-12-18):
+    `PdfAssemblyOptions.Information`, a `PdfDocumentInformation` — the six text entries and the two dates, none the
+    clock's —, replaces the base's `/Info` whole, and `PdfAssemblyOptions.Metadata` stands in for the base's packet, one
+    the library cannot edit refused when the assembler is built. The two forms are settled by the rules a save applies
+    (`MetadataPlanner.Settle`), in PDF 2.0 also when no option is given; the claims of the caller's packet go through the
+    claim rule, a base claim it drops reported as not carried; under a PDF/A-4 claim in PDF 2.0, `/Info` keeps
+    `/ModDate` at most (ISO 19005-4, 6.1.3). `adpdf merge --plan` takes `information` and `metadata`, a packet file of
+    16 MiB at most. A PDF/UA claim falls with a title the caller's information takes out. veraPDF upholds the PDF/A-1b,
+    2b, 3u and 4 claims of volumes given the caller's information, and PDF/UA-1 beside its title. Filed: [#1053] under
+    M28 (a PDF 2.0 save of a PDF/A-4 document writes dates into `/Info`); [#1055] and [#1061] under M23 (guard reports of
+    the base's packet decoding dropped; the base's `/Info` written as a page's object, a custom `/Parent` left out, or as
+    a value where it was held for a PDF/A-4 claim); [#1056], [#1058] and [#1059] under M07 (XMP properties that declare
+    their own namespace read as unread, the claims pikepdf writes unseen; translations an entry given or cleared leaves
+    in the packet).
   - **Pages of another document inserted in place, in four pull requests** ([#1041], [#1047], [#1049], [#1060],
     2026-12-18):
     `IPdfPageCollection.Insert(index, source, part, options)` writes a two-part assembly into the change set, the
@@ -1426,9 +1440,9 @@ still finding a name by its bytes.
 
 The review of M06 is done (`docs/reviews/M06.md`): of the eight issues it filed under M06, [#1029], [#1030], [#1031],
 [#1033] and [#1034] are paid ([#1040]), which ticks the three exit criteria the review reopened on them, and [#1032]
-(`PdfOpenAction`, [#1042]), and [#1038] (pages from another document inserted in place, [#1041], [#1047], [#1049] and
-[#1060]), which ticks the first exit criterion again; M06 waits on [#1037] (the caller's metadata and dates, its base part
-and deduplication switch delivered first, [#1048]), then on a green `Remote corpus` run.
+(`PdfOpenAction`, [#1042]), [#1037] (the base part, deduplication off, the caller's metadata and dates: [#1048],
+[#1054]) and [#1038] (pages from another document inserted in place, [#1041], [#1047], [#1049] and [#1060]), which
+ticks the first exit criterion again; M06 waits on a green `Remote corpus` run.
 
 M05 — repair (`docs/milestones/M05.md`), closed on 2026-12-12: the twelve issues its review filed under it, [#817] to
 [#828], paid in [#831], [#834], [#836], [#843] and [#845], and the debts their reviews and the referees found, [#832] to
@@ -2602,5 +2616,12 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1050]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1050
 [#1051]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1051
 [#1052]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1052
+[#1053]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1053
+[#1054]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1054
+[#1055]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1055
+[#1056]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1056
 [#1057]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1057
+[#1058]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1058
+[#1059]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1059
 [#1060]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1060
+[#1061]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1061

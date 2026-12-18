@@ -895,8 +895,11 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     /// catalog's XMP metadata, giving the packet those it lacked, and removed them from <c>/Info</c>; a dictionary left with
     /// nothing is not written. The two dates stay, the packet given those it lacked. Custom keys stay. The message names the
     /// entries moved; apart, those that held an empty text, which carries nothing, and those whose value the packet's,
-    /// another, superseded — a value the caller changed in the packet, or one the packet held that wins. Information,
-    /// reported once a save for each kind.
+    /// another, superseded — a value the caller changed in the packet, or one the packet held that wins. A document made of
+    /// parts written in PDF 2.0 is reported alike (<see cref="Documents.PdfAssemblyOptions.Information"/>), and one whose
+    /// metadata keeps a PDF/A-4 claim, which admits no <c>/Info</c> unless the catalog carries <c>/PieceInfo</c>, and then its
+    /// <c>/ModDate</c> alone (ISO 19005-4, 6.1.3), reports the entries it left out of the dictionary, the packet holding the
+    /// dates. Information, reported once a save for each kind.
     /// </summary>
     [KnownValue]
     public static readonly PdfDiagnosticCode WriteMetadataMovedToXmp = Known(PdfDiagnosticCodes.WriteMetadataMovedToXmp);
@@ -929,8 +932,11 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
 
     /// <summary>
     /// The change set touched one of the document's two forms of metadata — the document information dictionary, or the
-    /// metadata stream of the catalog's <c>/Metadata</c> — and the save brought the other in step for the nine entries the
-    /// dictionary has an XMP equivalent for (ADR 40), entry by entry: what the caller changed in one form — a value other than
+    /// metadata stream of the catalog's <c>/Metadata</c> —, or an assembly's options gave either form, which a document made
+    /// of parts is written with in place of its base part's (<see cref="Documents.PdfAssemblyOptions.Information"/>,
+    /// <see cref="Documents.PdfAssemblyOptions.Metadata"/>), the base part's standing for the file's; and the save brought the
+    /// other in step for the nine entries the dictionary has an XMP equivalent for (ADR 40), entry by entry: what the caller
+    /// changed in one form — a value other than
     /// the file's, or an entry of <c>/Info</c> the file held taken out — leads the other, which takes the value or loses it;
     /// where they changed an entry in both forms, XMP leads, reported as <see cref="WriteMetadataConflict"/>. An entry no
     /// edit touched, or a property taken out of a packet the caller wrote, is given to the form that lacks it. In 2.0 output,
