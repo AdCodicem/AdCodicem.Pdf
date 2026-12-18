@@ -807,6 +807,118 @@ public class PageInsertTests
         custom[0].Should().BeOfType<PdfString>().Which.ToText().Should().Be("c");
     }
 
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void An_outline_item_naming_a_catalog_dests_entry_keeps_its_name(PdfSaveMode mode)
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /Dests << /intro [3 0 R /Fit] >> /Outlines 4 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Outlines /First 5 0 R /Last 5 0 R /Count 1 >>",
+            "<< /Title (Intro) /Parent 4 0 R /Dest /intro >>");
+        using var source = Document("x");
+
+        document.Pages.Insert((PdfPageIndex)0, source);
+
+        using var saved = Reopen(document, mode);
+        new AssemblyNavigation(saved).Bookmarks().Should().Equal(new NavigationBookmark("Intro", 0, 1));
+        var outline = saved.Catalog!.GetDictionary(PdfName.Get("Outlines"))!;
+        outline.GetDictionary(PdfName.Get("First"))!.GetRaw(PdfName.Get("Dest")).Should().Be(PdfName.Get("intro"));
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void A_name_of_the_documents_tree_going_nowhere_is_given_to_none_of_the_pages(PdfSaveMode mode)
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /Names << /Dests << /Names [(gone) [9 0 R /Fit]] >> >> >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>",
+            "<< /Type /Page /Parent 2 0 R >>");
+        using var source = Open(
+            "<< /Type /Catalog /Pages 2 0 R /Names << /Dests 5 0 R >> >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>",
+            "<< /Type /Page /Parent 2 0 R /Annots [4 0 R] >>",
+            "<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /Dest (gone) >>",
+            "<< /Names [(gone) [3 0 R /Fit]] >>");
+
+        document.Pages.Insert((PdfPageIndex)1, source);
+
+        using var output = new MemoryStream();
+        var result = document.Save(output, new PdfSaveOptions { Mode = mode }, cancellationToken: TestContext.Current.CancellationToken);
+        result.Report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.NamedDestinationRemoved).Which.Part.Should().Be(0);
+        result.Report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.DestinationRenamed).Which.Part.Should().Be(1);
+        using var saved = new PdfReader().Open(output.ToArray(), cancellationToken: TestContext.Current.CancellationToken);
+        new AssemblyNavigation(saved).Links(1).Should().ContainSingle().Which.Page.Should().Be(1);
+        var tree = saved.Catalog!.GetDictionary(PdfName.Names)!.GetDictionary(PdfName.Dests)!.GetArray(PdfName.Names)!;
+        tree.Count.Should().Be(2);
+        tree[0].Should().BeOfType<PdfString>().Which.ToText().Should().NotBe("gone");
+    }
+
+    [Fact]
+    public void The_documents_info_set_before_the_insertion_stays()
+    {
+        using var document = Document("A");
+        using var source = Document("x");
+        var info = new PdfDictionary(1);
+        info.Set(PdfName.Get("Title"), PdfString.FromText("Case file"));
+        document.SetInfo(info);
+
+        document.Pages.Insert((PdfPageIndex)1, source);
+
+        using var saved = Reopen(document, PdfSaveMode.Incremental);
+        saved.Info.GetText(PdfName.Get("Title")).Should().Be("Case file");
+        Texts(saved.Pages).Should().Equal("A", "x");
+    }
+
+    [Fact]
+    public void The_documents_info_removed_before_the_insertion_stays_removed()
+    {
+        using var document = Document("A");
+        using var source = Document("x");
+        var info = new PdfDictionary(1);
+        info.Set(PdfName.Get("Title"), PdfString.FromText("Case file"));
+        document.SetInfo(info);
+        using var titled = Reopen(document, PdfSaveMode.FullRewrite);
+        titled.SetInfo(null);
+
+        titled.Pages.Insert((PdfPageIndex)1, source);
+
+        titled.Info.Should().BeNull();
+        using var saved = Reopen(titled, PdfSaveMode.FullRewrite);
+        saved.Info.Should().BeNull();
+        Texts(saved.Pages).Should().Equal("A", "x");
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void A_file_attached_after_the_insertion_is_written_with_the_pages(PdfSaveMode mode)
+    {
+        using var document = Document("A");
+        using var source = Document("x");
+        document.Pages.Insert((PdfPageIndex)1, source);
+
+        _ = document.Attachments.Add(new PdfAttachmentSpec("after.txt", () => new MemoryStream(Encoding.UTF8.GetBytes("after"))));
+
+        using var saved = Reopen(document, mode);
+        saved.Attachments.Select(file => file.FileName).Should().Equal("after.txt");
+        Texts(saved.Pages).Should().Equal("A", "x");
+    }
+
+    [Fact]
+    public void Forgetting_what_no_insertion_added_changes_nothing()
+    {
+        using var document = Document("A");
+        document.ForgetUnreached(8);
+        document.ChangeVersion.Should().Be(0);
+
+        document.Pages.Rotate((PdfPageIndex)0, PdfPageRotation.Clockwise90);
+        var held = document.Changes!.Changes();
+        document.ForgetUnreached(8);
+
+        document.Changes!.Changes().Should().Equal(held);
+    }
+
     [Fact]
     public void A_catalog_dests_entry_going_nowhere_stays_unreported()
     {
