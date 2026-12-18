@@ -320,9 +320,11 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     reached once, each document under a `Part` naming its language between the content of the pages around it, in either
     save mode, and veraPDF's PDF/UA-1 profile finds nothing no input failed; Word's tagged invoice inserted by the tool
     after the first page of every committed document whose tree an edit can change; the edit-pages guide and the pages
-    concept describe it. Filed under M23: [#1043] (an insertion held in memory until the save), [#1044] (no
+    concept describe it. An edit of `pages` or `attachments`, or a conservative `repair`, that finds no object number left
+    above the highest the input names ends with exit code 3 and its remedy, where it crashed. Filed under M23: [#1043] (an insertion held in memory until the save), [#1044] (no
     cancellation), [#1045] (a source whose pages all left still binds the save), [#1046] (a direct thread dictionary
-    dropped unreported in place), [#1057] (a structure object that is also a form field written twice in place).
+    dropped unreported in place), [#1057] (a structure object that is also a form field written twice in place), [#1062] (a page tree that lists a page
+    through a bare reference, which neither repair clears).
 - **Nightly fuzzing** (2026-12-12): night 90 found a crash of the change classification on a form whose `/Fields` names a
   field under a generation it does not carry, fixed in `ChangeClassifier.CompareField` ([#906]). Nights 88 to 90 took 43
   to 47 minutes where earlier nights took 7 to 26, and night 89 was canceled at the job's 60-minute bound: the Flate
@@ -2625,3 +2627,4 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1059]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1059
 [#1060]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1060
 [#1061]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1061
+[#1062]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1062

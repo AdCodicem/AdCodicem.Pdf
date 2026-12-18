@@ -413,19 +413,48 @@ public class ToolPagesTests
         Widths(output).Should().Equal(610, 100, 200, 300, 400, 500);
     }
 
-    [Theory]
-    [InlineData("insert", "1", "--from", "{source}", "--to", "1")]
-    [InlineData("insert-blank", "1")]
-    public void An_update_that_needs_a_number_past_the_last_the_input_names_ends_with_the_unreadable_code_and_names_the_repair(params string[] action)
+    [Fact]
+    public void An_update_that_needs_a_number_past_the_last_the_input_names_ends_with_the_unreadable_code_and_a_full_rewrite_writes_it()
     {
         using var directory = new TempDirectory();
-        var input = ToolRun.WriteFile(directory, LastNumberTaken(), "input.pdf");
+        var input = ToolRun.WriteFile(directory, HighNumberFile.Of(2147483646, 2147483647), "input.pdf");
+        var output = Path.Combine(directory.Path, "out.pdf");
+
+        var refused = ToolRun.Of("pages", input, "-o", output, "insert-blank", "1", "--incremental");
+
+        refused.ExitCode.Should().Be(ToolExitCode.Unreadable, refused.Error);
+        refused.Error.Should().StartWith($"adpdf: {input}: ").And.EndWith("Save without --incremental, which numbers the objects again.\n");
+        File.Exists(output).Should().BeFalse("nothing is written");
+
+        var rewritten = ToolRun.Of("pages", input, "-o", output, "insert-blank", "1");
+
+        rewritten.ExitCode.Should().Be(ToolExitCode.Success, rewritten.Error);
+        Widths(output).Should().Equal(100, 100);
+    }
+
+    [Theory]
+    [InlineData("--incremental")]
+    [InlineData("--json")]
+    public void Insert_into_a_file_that_names_the_last_number_but_one_ends_with_the_unreadable_code_in_either_mode_and_a_rebuild_clears_it(string option)
+    {
+        using var directory = new TempDirectory();
+        var input = ToolRun.WriteFile(directory, HighNumberFile.Of(2147483646, 2147483647), "input.pdf");
         var source = Write(directory, "source.pdf", ThreePages);
+        var output = Path.Combine(directory.Path, "out.pdf");
+        var rebuilt = Path.Combine(directory.Path, "rebuilt.pdf");
 
-        var run = ToolRun.Of(["pages", input, "-o", Path.Combine(directory.Path, "out.pdf"), .. action.Select(part => part.Replace("{source}", source, StringComparison.Ordinal)), "--incremental"]);
+        var refused = ToolRun.Of("pages", input, "-o", output, "insert", "1", "--from", source, "--to", "1", option);
 
-        run.ExitCode.Should().Be(ToolExitCode.Unreadable, run.Error);
-        run.Error.Should().StartWith($"adpdf: {input}: ").And.EndWith("Run adpdf repair first.\n");
+        refused.ExitCode.Should().Be(ToolExitCode.Unreadable, refused.Error);
+        refused.Error.Should().StartWith($"adpdf: {input}: No object number is left ")
+            .And.EndWith("Run adpdf repair first, with --mode rebuild where the default repair is not enough.\n");
+        File.Exists(output).Should().BeFalse("nothing is written");
+
+        ToolRun.Of("repair", input, "-o", rebuilt, "--mode", "rebuild").ExitCode.Should().Be(ToolExitCode.Success);
+        var inserted = ToolRun.Of("pages", rebuilt, "-o", output, "insert", "1", "--from", source, "--to", "1", option);
+
+        inserted.ExitCode.Should().Be(ToolExitCode.Success, inserted.Error);
+        Widths(output).Should().Equal(610, 100);
     }
 
     [Fact]
@@ -451,7 +480,7 @@ public class ToolPagesTests
         var run = ToolRun.Of("pages", input, "-o", Path.Combine(directory.Path, "out.pdf"), "insert", "1", "--from", source, "--to", "1");
 
         run.ExitCode.Should().Be(ToolExitCode.Unreadable);
-        run.Error.Should().StartWith($"adpdf: {input}: Page tree node ").And.EndWith("Run adpdf repair first.\n");
+        run.Error.Should().StartWith($"adpdf: {input}: Page tree node ").And.EndWith("Run adpdf repair first, with --mode rebuild where the default repair is not enough.\n");
     }
 
     [Fact]
@@ -575,7 +604,7 @@ public class ToolPagesTests
         var run = ToolRun.Of("pages", input, "-o", Path.Combine(directory.Path, "out.pdf"), "remove", "1");
 
         run.ExitCode.Should().Be(ToolExitCode.Unreadable);
-        run.Error.Should().EndWith("Run adpdf repair first.\n");
+        run.Error.Should().EndWith("Run adpdf repair first, with --mode rebuild where the default repair is not enough.\n");
     }
 
     [Fact]
@@ -587,45 +616,6 @@ public class ToolPagesTests
         var run = ToolRun.Of("pages", input, "-o", Path.Combine(directory.Path, "missing", "out.pdf"), "rotate", "1");
 
         run.ExitCode.Should().Be(ToolExitCode.OutputFailed);
-    }
-
-    /// <summary>
-    /// A page in a file whose cross-reference stream names object 2147483646, the last but one number there is: the stream
-    /// itself takes the last once an update numbers anything, and nothing is left for the update's own.
-    /// </summary>
-    private static byte[] LastNumberTaken()
-    {
-        var file = new MemoryStream();
-        var offsets = new List<long>();
-
-        Write("%PDF-1.5\n");
-        Object("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
-        Object("2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
-        Object("3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 800] >>\nendobj\n");
-        var high = file.Position;
-        Write("2147483646 0 obj\nnull\nendobj\n");
-        var stream = file.Position;
-        offsets.Add(stream);
-        offsets.Add(high);
-        var rows = new List<byte> { 0, 0, 0, 0, 0, 0xFF, 0xFF };
-
-        foreach (var offset in offsets)
-        {
-            rows.AddRange([1, (byte)(offset >> 24), (byte)(offset >> 16), (byte)(offset >> 8), (byte)offset, 0, 0]);
-        }
-
-        Write($"4 0 obj\n<< /Type /XRef /Size 2147483647 /W [1 4 2] /Index [0 5 2147483646 1] /Root 1 0 R /Length {rows.Count} >>\nstream\n");
-        file.Write([.. rows]);
-        Write($"\nendstream\nendobj\nstartxref\n{stream}\n%%EOF\n");
-        return file.ToArray();
-
-        void Object(string text)
-        {
-            offsets.Add(file.Position);
-            Write(text);
-        }
-
-        void Write(string text) => file.Write(System.Text.Encoding.ASCII.GetBytes(text));
     }
 
     private static (string Input, string Output) Files(TempDirectory directory) =>

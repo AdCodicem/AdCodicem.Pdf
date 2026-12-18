@@ -21,6 +21,10 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
     // ISO 32000-2's annex C: a page is at most 14,400 units on a side.
     private const double MaxSide = 14400;
 
+    // A default repair, an update, derives a tree listed twice again but leaves a catalog that names no tree, and numbers
+    // nothing again; a rebuild does both.
+    private const string RepairFirst = "Run adpdf repair first, with --mode rebuild where the default repair is not enough.";
+
     private static readonly PdfRectangle A4 = new(0, 0, Math.Round(210 * PointsPerMillimeter, 2), Math.Round(297 * PointsPerMillimeter, 2));
 
     private static readonly ToolOption Output = new("--output", "-o", "OUT", "The file to write; it may be the input.");
@@ -121,7 +125,7 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
         }
         catch (InvalidOperationException exception)
         {
-            throw new ToolInputException($"{input}: {exception.Message} Run adpdf repair first.", exception);
+            throw new ToolInputException($"{input}: {exception.Message} {RepairFirst}", exception);
         }
     }
 
@@ -166,11 +170,11 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
                 new PdfAssemblyPartOptions { Pages = taken },
                 new PdfPageInsertOptions { CertifiedParts = allowInvalidating ? PdfCertifiedPartPolicy.Insist : PdfCertifiedPartPolicy.Refuse });
         }
-        // What the document holds that an insertion cannot change — its tree, its catalog —, as for the other edits: nothing has
-        // changed.
+        // What the document holds that an insertion cannot change — its tree, its catalog —, as for the other edits, or no number
+        // left above the highest it names for the pages' copies, in either save mode: nothing has changed.
         catch (InvalidOperationException exception)
         {
-            throw new ToolInputException($"{input}: {exception.Message} Run adpdf repair first.", exception);
+            throw new ToolInputException($"{input}: {exception.Message} {RepairFirst}", exception);
         }
         // What the other file holds that no copy can take, its fault, before anything is written: a page object its tree
         // lists twice, named twice through it — the ranges, resolved against its count and each page once, leave the library
@@ -349,11 +353,11 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
         {
             throw new ToolOutputException($"{output}: {exception.Message}", exception);
         }
-        // An update that must number an object of its own where the input names the last number there is: a repair numbers
-        // the objects again. The tool saves from no callback, so no other save or read can be running.
+        // An update that must number an object of its own where the input names the last number there is: a full rewrite
+        // numbers the objects again. The tool saves from no callback, so no other save or read can be running.
         catch (InvalidOperationException exception)
         {
-            throw new ToolInputException($"{input}: {exception.Message} Run adpdf repair first.", exception);
+            throw new ToolInputException($"{input}: {exception.Message} Save without --incremental, which numbers the objects again.", exception);
         }
     }
 

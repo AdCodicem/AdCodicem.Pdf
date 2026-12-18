@@ -94,7 +94,7 @@ a signed file's pages carried unsigned —, and the save reports each as a merge
 A removal drops every reference to the pages it takes out — links, outline destinations, named destinations, structure
 content, form widgets — and reports each as an entry of the save's report: the text counts them by code, the JSON lists
 them, with the codes [Assembly report codes](../assembly-report-codes.md) describes. A page tree an edit cannot change in
-place ends with exit code 3, asking for `adpdf repair` first.
+place ends with exit code 3, asking for `adpdf repair` first, with `--mode rebuild` where the default repair is not enough.
 
 ### Merge plan
 
@@ -163,7 +163,7 @@ One table for every verb. A later verb uses it and never gives a code a second m
 | 0 | The verb did what it was asked, and found nothing at error severity. |
 | 1 | Findings at error severity: `validate` found one; `repair` left one it counts as a fault — one only a rebuild repairs, one that cannot be restored. |
 | 2 | Usage: an unknown verb or option, a missing or empty argument, a value outside its set, an output that names a folder. |
-| 3 | The input could not be read: missing, not a PDF the reader can open, encrypted where the verb needs to decrypt it (`repair`, `pages`, `merge` and `attachments`, until M16), a page tree `pages` cannot edit in place or a catalog `attachments` cannot, an update `pages` cannot number its objects in, a part `merge` or the file `pages insert` takes from finds no page in, pages of that file no copy can take — one page object its tree lists twice, named twice, or a value nesting past what the document reads back —, a file to attach that does not exist, or a file that reaches one of the reader's guards where the library cannot go on past it — a write that would lose what the guard cut —, which `--no-limits` lifts. |
+| 3 | The input could not be read: missing, not a PDF the reader can open, encrypted where the verb needs to decrypt it (`repair`, `pages`, `merge` and `attachments`, until M16), a page tree `pages` cannot edit in place or a catalog `attachments` cannot, an edit `pages` or `attachments`, or a conservative `repair`, cannot number its objects in — the input naming the last number there is —, a part `merge` or the file `pages insert` takes from finds no page in, pages of that file no copy can take — one page object its tree lists twice, named twice, or a value nesting past what the document reads back —, a file to attach that does not exist, or a file that reaches one of the reader's guards where the library cannot go on past it — a write that would lose what the guard cut —, which `--no-limits` lifts. |
 | 4 | Refused by policy: a repair, a page edit or an attachment edit that would void a signature, or a merge or an insertion of a certified file's pages, without `--allow-invalidating-signatures`; or an attachment, or a removal, that would break the document's PDF/A claim. |
 | 5 | Undecided: nothing failed, and a verdict waits for a person, for missing material or for a check that could not run. No verb answers it yet. |
 | 6 | Done at a lower level than asked, as the caller allowed. No verb answers it yet. |

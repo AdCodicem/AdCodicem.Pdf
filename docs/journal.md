@@ -27,7 +27,12 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   structure and form reads would weigh on the nightly job's bound. The chapter's insertion writes the API's bytes.
 - **Documentation**: an edit-pages section, the pages and merge-fidelity concepts, the tool's reference and guide, the
   threat model's command-line rows, M06's acceptance rows and its first exit criterion ticked again.
-- **Review** (ADR 54) and **mutation** (ADR 53): in the pull request's body.
+- **Found on the way**: an edit of `pages` or `attachments`, or a conservative `repair`, on an input that names the last
+  object number but one crashed the tool; it ends with exit code 3, the remedy a full rewrite, or a rebuild where the
+  insertion's own copies need the numbers. A default repair leaves a catalog that names no page tree, which a rebuild
+  derives: the `pages` verb names the rebuild. Filed under M23: [#1062] (a tree listing a page through a bare reference,
+  which neither repair clears).
+- **Review** (ADR 54), three rounds, and **mutation** (ADR 53): in the pull request's body.
 - **Left**: a green `Remote corpus` run, before M06 closes.
 
 ## 2026-12-18 — The caller's metadata and dates, the second of two pull requests of [#1037] ([#1054])
@@ -6353,3 +6358,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1059]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1059
 [#1060]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1060
 [#1061]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1061
+[#1062]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1062

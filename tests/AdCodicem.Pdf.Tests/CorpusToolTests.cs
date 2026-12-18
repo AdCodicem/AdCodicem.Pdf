@@ -142,7 +142,7 @@ public class CorpusToolTests
         {
             // One page names itself twice; a tree an edit cannot change in place asks for a repair first.
             run.ExitCode.Should().Be(count < 2 ? ToolExitCode.Usage : ToolExitCode.Unreadable, $"{file}: {run.Error}");
-            run.Error.Should().EndWith(count < 2 ? "Run 'adpdf --help' for the verbs, 'adpdf <verb> --help' for a verb's options.\n" : "Run adpdf repair first.\n", file);
+            run.Error.Should().EndWith(count < 2 ? "Run 'adpdf --help' for the verbs, 'adpdf <verb> --help' for a verb's options.\n" : "Run adpdf repair first, with --mode rebuild where the default repair is not enough.\n", file);
             return;
         }
 
@@ -176,7 +176,7 @@ public class CorpusToolTests
         {
             // A file whose catalog names no page tree, which the reader stands in for with none: nothing is written.
             run.Error.Should().StartWith($"adpdf: {Corpus.PathOf(file)}: The document has no page tree node to edit", file)
-                .And.EndWith("Run adpdf repair first.\n", file);
+                .And.EndWith("Run adpdf repair first, with --mode rebuild where the default repair is not enough.\n", file);
             count.Should().Be(0, file);
             File.Exists(output).Should().BeFalse(file);
             return;
