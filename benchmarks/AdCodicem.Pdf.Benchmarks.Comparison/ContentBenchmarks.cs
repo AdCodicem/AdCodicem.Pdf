@@ -1,9 +1,5 @@
-using AdCodicem.Pdf.Documents;
-using AdCodicem.Pdf.Objects;
+using AdCodicem.Pdf.Benchmarks.Comparison.Libraries;
 using BenchmarkDotNet.Attributes;
-using PdfSharp.Pdf.IO;
-using PigDocument = UglyToad.PdfPig.PdfDocument;
-using SharpReader = PdfSharp.Pdf.IO.PdfReader;
 
 namespace AdCodicem.Pdf.Benchmarks.Comparison;
 
@@ -19,8 +15,6 @@ namespace AdCodicem.Pdf.Benchmarks.Comparison;
 [MemoryDiagnoser]
 public class ContentBenchmarks
 {
-    private static readonly AdCodicem.Pdf.Documents.PdfReader Reader = new();
-
     private byte[] _bytes = [];
 
     [ParamsSource(nameof(Documents))]
@@ -32,103 +26,14 @@ public class ContentBenchmarks
     public void Setup() => _bytes = ComparisonDocuments.Load(Document);
 
     [Benchmark(Baseline = true, Description = "AdCodicem.Pdf")]
-    public long AdCodicem()
-    {
-        using var document = Reader.Open(_bytes);
-        var root = document.Catalog.GetDictionary(PdfName.Pages);
-        return root is null ? 0 : DecodePages(root, [], depth: 0);
-    }
+    public long AdCodicem() => AdCodicemScenarios.DecodeContent(_bytes);
 
     [Benchmark(Description = "PdfPig (parses operations and letters)")]
-    public long PdfPig()
-    {
-        using var document = PigDocument.Open(_bytes);
-        long total = 0;
-
-        for (var number = 1; number <= document.NumberOfPages; number++)
-        {
-            total += document.GetPage(number).Operations.Count;
-        }
-
-        return total;
-    }
+    public long PdfPig() => PdfPigScenarios.DecodeContent(_bytes);
 
     [Benchmark(Description = "PDFsharp")]
-    public long PdfSharp()
-    {
-        using var stream = new MemoryStream(_bytes, writable: false);
-        using var document = SharpReader.Open(stream, PdfDocumentOpenMode.Import);
-        long total = 0;
-
-        foreach (var page in document.Pages)
-        {
-            for (var index = 0; index < page.Contents.Elements.Count; index++)
-            {
-                total += page.Contents.Elements.GetDictionary(index)?.Stream?.UnfilteredValue.Length ?? 0;
-            }
-        }
-
-        return total;
-    }
+    public long PdfSharp() => PdfSharpScenarios.DecodeContent(_bytes);
 
     [Benchmark(Description = "iText")]
-    public long IText()
-    {
-        using var stream = new MemoryStream(_bytes, writable: false);
-        using var document = new iText.Kernel.Pdf.PdfDocument(new iText.Kernel.Pdf.PdfReader(stream));
-        long total = 0;
-
-        for (var number = 1; number <= document.GetNumberOfPages(); number++)
-        {
-            total += document.GetPage(number).GetContentBytes().Length;
-        }
-
-        return total;
-    }
-
-    /// <summary>
-    /// Walks the page tree and decodes each page's contents. There is no page API before M06, so the walk is
-    /// written here, bounded in depth and guarded against cycles as the reader's own tests are.
-    /// </summary>
-    private static long DecodePages(PdfDictionary node, HashSet<PdfDictionary> visited, int depth)
-    {
-        if (depth > 64 || !visited.Add(node))
-        {
-            return 0;
-        }
-
-        if (node.GetArray(PdfName.Kids) is not { } kids)
-        {
-            return DecodeContents(node);
-        }
-
-        long total = 0;
-
-        for (var index = 0; index < kids.Count; index++)
-        {
-            if (kids.Resolved(index).AsDictionary() is { } kid)
-            {
-                total += DecodePages(kid, visited, depth + 1);
-            }
-        }
-
-        return total;
-    }
-
-    private static long DecodeContents(PdfDictionary page)
-    {
-        if (page.GetArray(PdfName.Contents) is { } parts)
-        {
-            long total = 0;
-
-            for (var index = 0; index < parts.Count; index++)
-            {
-                total += parts.Resolved(index).AsStream()?.Decode().Length ?? 0;
-            }
-
-            return total;
-        }
-
-        return page.GetStream(PdfName.Contents)?.Decode().Length ?? 0;
-    }
+    public long IText() => ITextScenarios.DecodeContent(_bytes);
 }

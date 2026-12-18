@@ -30,6 +30,7 @@ const sidebars = {
         'research/2026-09-feature-survey',
         'research/2026-09-milestone-open-points',
         'research/2026-11-session-speed',
+        'research/2026-12-performance-comparison',
       ],
     },
     {
