@@ -53,6 +53,13 @@ internal sealed class MergeCommand(IDocumentOpener opener, Func<PdfAssemblyOptio
         var output = arguments.Required(Output);
         var unbounded = arguments.Has(ToolOption.NoLimits.Name);
         var inputs = plan?.Parts ?? ArgumentParts(arguments.Positionals);
+
+        // The assembler refuses a base past the last part as it writes: named here, before any part is read.
+        if (plan is not null && plan.Options.BasePart >= inputs.Count)
+        {
+            throw new ToolUsageException($"{plan.Path}: basePart is {plan.Options.BasePart}, past the {inputs.Count} part{(inputs.Count == 1 ? "" : "s")} merged.");
+        }
+
         var parts = new List<PdfAssemblyPart>(inputs.Count);
 
         foreach (var (path, pages, options) in inputs)
@@ -75,6 +82,14 @@ internal sealed class MergeCommand(IDocumentOpener opener, Func<PdfAssemblyOptio
             throw new ToolUsageException(
                 $"{plan.Path}: pageLabels gives a range at startIndex {(int)last.StartIndex}, past the {analyzed.PageCount} page{(analyzed.PageCount == 1 ? "" : "s")} merged.");
         }
+
+        // So it refuses an opening past the last page: named here too, the plan with it.
+        if (plan?.Options.OpenAction?.Destination is { } opened && (int)opened.Page >= analyzed.PageCount)
+        {
+            throw new ToolUsageException(
+                $"{plan.Path}: openAction opens at pageIndex {(int)opened.Page}, past the {analyzed.PageCount} page{(analyzed.PageCount == 1 ? "" : "s")} merged.");
+        }
+
         var file = new OutputFile(output, beside: true);
         PdfOperationReport report;
         long bytes;

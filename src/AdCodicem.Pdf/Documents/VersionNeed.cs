@@ -5,7 +5,7 @@ namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
 /// The version a part of a document made of parts needs (ADR 40), found while the part is open, under either answer to whether
-/// the output's cross-reference plan needs PDF 1.5, which the first part decides: what it declares, its developer extensions,
+/// the output's cross-reference plan needs PDF 1.5, which the base part decides: what it declares, its developer extensions,
 /// and the catalog's <c>/Dests</c>, carried as a name tree.
 /// </summary>
 /// <param name="Plain">The version needed, with a classic cross-reference table.</param>

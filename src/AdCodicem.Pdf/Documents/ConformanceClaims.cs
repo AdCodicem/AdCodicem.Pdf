@@ -12,6 +12,9 @@ namespace AdCodicem.Pdf.Documents;
 /// <param name="PdfUAPart">The <c>pdfuaid:part</c> claimed, 0 for none.</param>
 internal sealed record ConformanceClaims(int PdfAPart, string? PdfAConformance, int PdfUAPart)
 {
+    /// <summary>The longest <c>pdfaid:conformance</c> kept: PDF/A's levels are one letter each (ISO 19005-1 to 4).</summary>
+    internal const int MaxConformanceLength = 16;
+
     /// <summary>Gets the claims of a document that makes none.</summary>
     public static ConformanceClaims None { get; } = new(0, null, 0);
 
@@ -48,6 +51,14 @@ internal sealed record ConformanceClaims(int PdfAPart, string? PdfAConformance, 
         }
 
         var level = conformance?.Trim();
+
+        // A level PDF/A defines is one letter: a longer value, which no valid packet holds, is kept to its first characters,
+        // still told from every level defined, so that what a packet claims never weighs more than that.
+        if (level is { Length: > MaxConformanceLength })
+        {
+            level = level[..(char.IsHighSurrogate(level[MaxConformanceLength - 1]) ? MaxConformanceLength - 1 : MaxConformanceLength)];
+        }
+
         return new ConformanceClaims(Part(pdfAPart), string.IsNullOrEmpty(level) ? null : level.ToUpperInvariant(), Part(pdfUAPart));
     }
 

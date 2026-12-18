@@ -246,8 +246,9 @@ public static class PdfServiceCollectionExtensions
     /// The section whose keys name properties of <see cref="PdfAssemblyOptions"/>: <c>ReaderOptions</c>, a section whose keys
     /// are those <see cref="AddPdfReader(IServiceCollection, IConfiguration)"/> reads, and the names of the policies'
     /// values: <c>SignedParts</c>, <c>CertifiedParts</c>, <c>FieldCollisions</c> and <c>Structure</c>. The other options —
-    /// the save options, the page labels, the viewer preferences, the page mode and layout — belong to the documents an
-    /// application makes rather than to its configuration: code sets them, through
+    /// the save options, the page labels, the viewer preferences, the page mode and layout, the open action, the base part
+    /// and the deduplication — belong to the documents an application makes rather than to its configuration: code sets
+    /// them, through
     /// <see cref="PdfServicesBuilder.ConfigureAssembler"/> or the options given whole. A key missing leaves its option as it
     /// was.
     /// </param>

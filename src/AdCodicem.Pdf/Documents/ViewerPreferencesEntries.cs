@@ -23,6 +23,9 @@ internal static class ViewerPreferencesEntries
     /// <summary>The catalog's key of the page layout.</summary>
     public static readonly PdfName PageLayoutKey = PdfName.Get("PageLayout");
 
+    /// <summary>The preferences' key of the pages the print dialog starts with.</summary>
+    public static readonly PdfName PrintPageRangeKey = PdfName.Get("PrintPageRange");
+
     private static readonly PdfName HideToolbar = PdfName.Get("HideToolbar");
     private static readonly PdfName HideMenubar = PdfName.Get("HideMenubar");
     private static readonly PdfName HideWindowUI = PdfName.Get("HideWindowUI");
@@ -34,7 +37,7 @@ internal static class ViewerPreferencesEntries
     private static readonly PdfName PrintScaling = PdfName.Get("PrintScaling");
     private static readonly PdfName Duplex = PdfName.Get("Duplex");
     private static readonly PdfName PickTrayByPdfSize = PdfName.Get("PickTrayByPDFSize");
-    private static readonly PdfName PrintPageRange = PdfName.Get("PrintPageRange");
+
     private static readonly PdfName NumCopies = PdfName.Get("NumCopies");
     private static readonly PdfName Enforce = PdfName.Get("Enforce");
 
@@ -61,7 +64,7 @@ internal static class ViewerPreferencesEntries
             PrintScaling = preferences.GetName(PrintScaling) is { } scaling && PdfPrintScaling.TryCreate(scaling.Value, out var printScaling) ? printScaling : null,
             Duplex = preferences.GetName(Duplex) is { } duplex && PdfDuplex.TryCreate(duplex.Value, out var paper) ? paper : null,
             PickTrayByPdfSize = preferences.Get(PickTrayByPdfSize).AsBoolean(),
-            PrintPageRange = Ranges(preferences.GetArray(PrintPageRange)),
+            PrintPageRange = Ranges(preferences.GetArray(PrintPageRangeKey)),
             NumCopies = preferences.GetInteger(NumCopies) is >= 1 and <= int.MaxValue and var copies ? (int)copies : null,
             Enforce = Names(preferences.GetArray(Enforce)),
         };
@@ -94,7 +97,7 @@ internal static class ViewerPreferencesEntries
                 pages.Add(PdfInteger.Create((long)range.Last + 1));
             }
 
-            into.Set(PrintPageRange, pages);
+            into.Set(PrintPageRangeKey, pages);
         }
 
         if (preferences.NumCopies is { } copies)
@@ -132,7 +135,8 @@ internal static class ViewerPreferencesEntries
     }
 
     /// <summary>Reads the pairs of <c>/PrintPageRange</c> that name pages; null where none does.</summary>
-    private static PdfPageRange[]? Ranges(PdfArray? numbers)
+    /// <param name="numbers">The array, as the parser read it; null where the value is no array.</param>
+    public static PdfPageRange[]? Ranges(PdfArray? numbers)
     {
         if (numbers is null)
         {
