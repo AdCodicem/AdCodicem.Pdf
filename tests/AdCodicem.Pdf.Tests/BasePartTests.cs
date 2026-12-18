@@ -15,6 +15,8 @@ public class BasePartTests
     private static readonly PdfName Title = PdfName.Get("Title");
     private static readonly PdfName OpenAction = PdfName.Get("OpenAction");
     private static readonly PdfName OutputConditionIdentifier = PdfName.Get("OutputConditionIdentifier");
+    private static readonly PdfName Preferences = PdfName.Get("ViewerPreferences");
+    private static readonly PdfName PrintPageRange = PdfName.Get("PrintPageRange");
 
     /// <summary>Options that keep what the base gives: no page mode nor viewer preferences of the assembly's own.</summary>
     private static readonly PdfAssemblyOptions Kept = new() { PageMode = null, ViewerPreferences = null };
@@ -140,7 +142,7 @@ public class BasePartTests
     }
 
     [Fact]
-    public void A_later_base_that_claims_nothing_reads_no_part_s_claims()
+    public void A_later_base_that_claims_nothing_has_no_claim_removed()
     {
         using var first = Claiming("pdfaid:part=\"2\" pdfaid:conformance=\"B\"");
         using var second = Claiming(null);
@@ -185,6 +187,9 @@ public class BasePartTests
 
         write.Should().Throw<ArgumentOutOfRangeException>().WithParameterName("plan").WithMessage(
             "PdfAssemblyOptions.BasePart is part 2, counted from 0, and the plan has 2 parts: name a part the plan has.*");
+        var alone = assembler.Analyze([PdfAssemblyPart.FromDocument(first)], cancellationToken: TestContext.Current.CancellationToken);
+        FluentActions.Invoking(() => new PdfAssembler(new PdfAssemblyOptions { BasePart = 1 }).Write(alone, output, cancellationToken: TestContext.Current.CancellationToken))
+            .Should().Throw<ArgumentOutOfRangeException>().WithMessage("*the plan has 1 part: name a part the plan has.*");
         output.Length.Should().Be(0);
         FluentActions.Invoking(() => new PdfAssemblyOptions { BasePart = -1 }).Should().Throw<ArgumentOutOfRangeException>().WithParameterName("BasePart");
         new PdfAssemblyOptions { BasePart = 1 }.BasePart.Should().Be(1);
@@ -225,6 +230,178 @@ public class BasePartTests
         }
     }
 
+    [Fact]
+    public void A_base_that_is_a_later_part_of_a_document_given_in_pieces_carries_its_open_action_unreported()
+    {
+        using var whole = new PdfReader().Open(new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /OpenAction [4 0 R /Fit] >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 100 100] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R >>")
+            .WithObject(4, "<< /Type /Page /Parent 2 0 R >>")
+            .BuildClassic(rootNumber: 1));
+        using var other = First();
+        var assembler = new PdfAssembler(Kept with { BasePart = 2 });
+        var token = TestContext.Current.CancellationToken;
+        var plan = assembler.Analyze(
+            [
+                PdfAssemblyPart.FromDocument(whole, new PdfAssemblyPartOptions { Pages = [PdfPageRange.Of((PdfPageIndex)0)] }),
+                PdfAssemblyPart.FromDocument(other),
+                PdfAssemblyPart.FromDocument(whole, new PdfAssemblyPartOptions { Pages = [PdfPageRange.Of((PdfPageIndex)1)] }),
+            ],
+            cancellationToken: token);
+        using var output = new MemoryStream();
+
+        var report = assembler.Write(plan, output, cancellationToken: token);
+
+        using var merged = new PdfReader().Open(output.ToArray());
+        merged.OpenAction!.Destination!.Page.Should().Be((PdfPageIndex)2, "the base's document opens at its second page, the third written");
+        report.Entries.Where(entry => entry.Message.Contains("/OpenAction", StringComparison.Ordinal)).Select(entry => entry.Part)
+            .Should().Equal([1], "the base's document carries its own action, and only the other document's is left out");
+    }
+
+    [Fact]
+    public void A_conformance_level_past_any_PDF_A_defines_is_kept_to_its_first_characters()
+    {
+        using var first = Claiming($"pdfaid:part=\"2\" pdfaid:conformance=\"B{new string('x', 100)}\"");
+        using var second = Claiming($"pdfaid:part=\"2\" pdfaid:conformance=\"B{new string('x', 15)}\"");
+        using var third = Claiming("pdfaid:part=\"2\" pdfaid:conformance=\"B\"");
+
+        var (report, merged) = Assemble(Kept with { BasePart = 2 }, first, second, third);
+
+        using (merged)
+        {
+            report.Entries.Where(entry => entry.Code == PdfOperationCode.ConformanceClaimRemoved).Select(entry => entry.Message)
+                .Should().Equal($"The PDF/A-2b claim was removed: part 0 claims PDF/A-2b{new string('x', 15)}.");
+        }
+    }
+
+    [Theory]
+    [InlineData("<< /S /GTS_PDFA1 /OutputConditionIdentifier (CGATS) >>", "<< /S /GTS_PDFA1 /OutputConditionIdentifier (CGATS) >>", "<< /S /GTS_PDFA1 /OutputConditionIdentifier (CGATS) >>", 1)]
+    [InlineData("<< /S /GTS_PDFA1 /OutputConditionIdentifier (A) >>", "<< /S /GTS_PDFA1 /OutputConditionIdentifier (B) >>", "<< /S /GTS_PDFA1 /OutputConditionIdentifier (C) >>", 2)]
+    [InlineData("<< /S /GTS_PDFA1 /OutputConditionIdentifier (sRGB) >>", "<< /S /GTS_PDFA1 /OutputConditionIdentifier (B) >>", "<< /S /GTS_PDFA1 /OutputConditionIdentifier (C) >>", 1)]
+    [InlineData("<< /S /GTS_PDFA1 /OutputConditionIdentifier (sRGB) >>", "<< /S /GTS_PDFA1 /OutputConditionIdentifier (sRGB) >>", "<< /S /GTS_PDFA1 /OutputConditionIdentifier (C) >>", 1)]
+    public void A_part_before_the_base_is_held_once_an_intent_and_two_of_a_subtype_at_most(string a, string b, string c, int conflicts)
+    {
+        using var first = Intents($"{a} {b} {c}");
+        using var second = Intents("<< /S /GTS_PDFA1 /OutputConditionIdentifier (sRGB) >>");
+
+        var (report, merged) = Assemble(Kept with { BasePart = 1 }, first, second);
+
+        using (merged)
+        {
+            report.Entries.Where(entry => entry.Code == PdfOperationCode.OutputIntentConflict).Select(entry => entry.Part)
+                .Should().Equal(Enumerable.Repeat<int?>(0, conflicts));
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void A_long_condition_identifier_is_compared_whole_and_quoted_as_its_start_and_digest(int basePart)
+    {
+        var common = new string('I', 200);
+        var first = Intents($"<< /S /GTS_PDFA1 /OutputConditionIdentifier ({common}a) >>");
+        var second = Intents($"<< /S /GTS_PDFA1 /OutputConditionIdentifier ({common}b) >>");
+        var other = Intents($"<< /S /GTS_PDFA1 /OutputConditionIdentifier ({common}b) >>");
+        var same = Intents($"<< /S /GTS_PDFA1 /OutputConditionIdentifier ({common}b) >>");
+        var lost = basePart == 0 ? common + "b" : common + "a";
+        var digest = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Runtime.InteropServices.MemoryMarshal.AsBytes(lost.AsSpan())));
+
+        var (report, merged) = Assemble(Kept with { BasePart = basePart }, first, second);
+        var (silent, again) = Assemble(Kept with { BasePart = 1 }, other, same);
+
+        using (merged)
+        using (again)
+        {
+            report.Entries.Where(entry => entry.Code == PdfOperationCode.OutputIntentConflict).Select(entry => entry.Message).Should().Equal(
+                $"The output intent /GTS_PDFA1 ({new string('I', 32)}… (201 characters, SHA-256 {digest})) differs from the one kept for that subtype: it was left out.");
+            silent.Entries.Should().NotContain(entry => entry.Code == PdfOperationCode.OutputIntentConflict);
+        }
+    }
+
+    [Theory]
+    [InlineData(0, "[1 2]", "1 2", "the base is written first, whole: its range is carried as it is")]
+    [InlineData(0, "[1 2 2 3]", "1 2 2 3", "each page it names is where the document written has it: it is carried as it is")]
+    [InlineData(0, "[1 5]", "1 3", "the fourth and fifth pages written are the other part's")]
+    [InlineData(1, "[2 3]", "4 5", "the base's pages follow the two of the part before it")]
+    [InlineData(1, "[3 3 1 1 2 2]", "3 5", "the pages named follow each other once written")]
+    [InlineData(1, "[1 1 3 3]", "3 3 5 5", "the pages named do not follow each other")]
+    [InlineData(1, "[0 0 3 2]", "0 0 3 2", "no pair names a page: there is nothing to follow")]
+    public void The_base_s_print_range_names_the_pages_its_pages_are_written_as(int basePart, string range, string written, string because)
+    {
+        PdfDocument[] documents = basePart == 0 ? [Printing(range), Pages(2)] : [Pages(2), Printing(range)];
+
+        var (report, merged) = Assemble(Kept with { BasePart = basePart }, documents);
+
+        using (merged)
+        {
+            var numbers = merged.Catalog!.GetDictionary(Preferences)!.GetArray(PrintPageRange)!;
+            string.Join(' ', numbers.Select(number => ((PdfInteger)number).Value)).Should().Be(written, because);
+            report.Entries.Should().NotContain(entry => entry.Message.Contains("PrintPageRange", StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
+    public void A_print_range_that_names_no_page_written_is_left_out_and_reported()
+    {
+        var (report, merged) = Assemble(Kept with { BasePart = 1 }, Pages(2), Printing("[4 6]"));
+
+        using (merged)
+        {
+            merged.Catalog!.GetDictionary(Preferences)!.ContainsKey(PrintPageRange).Should().BeFalse();
+            merged.ViewerPreferences.HideToolbar.Should().BeTrue("the base's other preferences are kept");
+        }
+
+        report.Entries.Where(entry => entry.Code == PdfOperationCode.CatalogEntryDropped).Select(entry => (entry.Message, entry.Part)).Should().Equal(
+            ("/ViewerPreferences /PrintPageRange names none of the pages of the base written: it was left out.", (int?)1));
+    }
+
+    [Fact]
+    public void A_print_range_follows_the_pages_of_the_base_s_document_into_each_part_that_writes_them()
+    {
+        using var printing = Printing("[1 2]");
+        using var other = Pages(1);
+        var assembler = new PdfAssembler(Kept);
+        var token = TestContext.Current.CancellationToken;
+        var plan = assembler.Analyze(
+            [
+                PdfAssemblyPart.FromDocument(printing, new PdfAssemblyPartOptions { Pages = [PdfPageRange.Of((PdfPageIndex)2), PdfPageRange.Of((PdfPageIndex)0)] }),
+                PdfAssemblyPart.FromDocument(other),
+                PdfAssemblyPart.FromDocument(printing, new PdfAssemblyPartOptions { Pages = [PdfPageRange.Of((PdfPageIndex)1)] }),
+            ],
+            cancellationToken: token);
+        using var output = new MemoryStream();
+
+        _ = assembler.Write(plan, output, cancellationToken: token);
+
+        using var merged = new PdfReader().Open(output.ToArray());
+        merged.ViewerPreferences.PrintPageRange.Should().Equal(
+            [PdfPageRange.Of((PdfPageIndex)1), PdfPageRange.Of((PdfPageIndex)3)],
+            "the first page is written second, and the second fourth, by the base's document's last part");
+    }
+
+    [Fact]
+    public void Pages_inserted_before_the_pages_a_print_range_names_move_it()
+    {
+        using var document = new PdfReader().Open(new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /ViewerPreferences << /PrintPageRange 6 0 R >> >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 /MediaBox [0 0 100 100] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R >>")
+            .WithObject(4, "<< /Type /Page /Parent 2 0 R >>")
+            .WithObject(5, "<< /Type /Page /Parent 2 0 R >>")
+            .WithObject(6, "[2 3]")
+            .BuildClassic(rootNumber: 1));
+        using var inserted = Pages(2);
+
+        document.Pages.Insert((PdfPageIndex)1, inserted);
+
+        using var output = new MemoryStream();
+        document.Save(output, cancellationToken: TestContext.Current.CancellationToken);
+        using var saved = new PdfReader().Open(output.ToArray());
+        saved.ViewerPreferences.PrintPageRange.Should().Equal(
+            [new PdfPageRange((PdfPageIndex)3, (PdfPageIndex)4)], "the two pages inserted at the second place push the range's two");
+    }
+
     private static int Count(byte[] bytes, string text)
     {
         var span = bytes.AsSpan();
@@ -262,6 +439,31 @@ public class BasePartTests
         .WithObject(4, "<< /Title (Base part) >>")
         .BuildWithXRefStream(rootNumber: 1, trailerEntries: "/Info 4 0 R");
 
+    /// <summary>A document of three pages whose viewer preferences hide the toolbar and name <paramref name="range"/> to print.</summary>
+    private static PdfDocument Printing(string range) => new PdfReader().Open(new TestPdfBuilder()
+        .WithObject(1, $"<< /Type /Catalog /Pages 2 0 R /ViewerPreferences << /HideToolbar true /PrintPageRange {range} >> >>")
+        .WithObject(2, "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 /MediaBox [0 0 100 100] >>")
+        .WithObject(3, "<< /Type /Page /Parent 2 0 R >>")
+        .WithObject(4, "<< /Type /Page /Parent 2 0 R >>")
+        .WithObject(5, "<< /Type /Page /Parent 2 0 R >>")
+        .BuildClassic(rootNumber: 1));
+
+    /// <summary>A document of <paramref name="count"/> pages, with nothing else in its catalog.</summary>
+    private static PdfDocument Pages(int count)
+    {
+        var kids = string.Join(' ', Enumerable.Range(3, count).Select(number => $"{number} 0 R"));
+        var builder = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, $"<< /Type /Pages /Kids [{kids}] /Count {count} /MediaBox [0 0 100 100] >>");
+
+        for (var number = 3; number < 3 + count; number++)
+        {
+            builder.WithObject(number, "<< /Type /Page /Parent 2 0 R >>");
+        }
+
+        return new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
+    }
+
     private static PdfDocument Intents(string intents) => new PdfReader().Open(new TestPdfBuilder()
         .WithObject(1, $"<< /Type /Catalog /Pages 2 0 R /OutputIntents [{intents}] >>")
         .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 100 100] >>")
@@ -290,7 +492,6 @@ public class BasePartTests
         return new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
     }
 
-    /// <summary>A document of one page that draws a form XObject every such document holds alike.</summary>
     /// <summary>A PDF/A-2b document of one page whose one intent, of <paramref name="subtype"/>, names a profile both share.</summary>
     private static PdfDocument ClaimingWithIntent(string subtype) => new PdfReader().Open(new TestPdfBuilder()
         .WithObject(1, $"<< /Type /Catalog /Pages 2 0 R /Metadata 4 0 R /OutputIntents [<< /Type /OutputIntent /S /{subtype} /OutputConditionIdentifier (sRGB) /DestOutputProfile 5 0 R >>] >>")
@@ -306,6 +507,7 @@ public class BasePartTests
         .Stream(5, "/N 3", Encoding.ASCII.GetBytes("one-shared-profile"))
         .BuildClassic(rootNumber: 1));
 
+    /// <summary>A document of one page that draws a form XObject every such document holds alike.</summary>
     private static PdfDocument Drawing() => new PdfReader().Open(new TestPdfBuilder()
         .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
         .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 100 100] >>")

@@ -12,10 +12,10 @@ namespace AdCodicem.Pdf.Documents;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Renamed.</b> The base keeps its keys; a later part's key whose text collides with one kept takes the smallest free
-/// suffix, in its own encoding (<see cref="NameKeys"/>), reported (<see cref="PdfOperationCode.NameRenamed"/>). Nothing in the
-/// file's objects names an entry of these trees by its key — a script does, by its text, which the merge never rewrites —, so a
-/// renamed entry is found under its new key alone.
+/// <b>Renamed.</b> The first part in plan order keeps its keys, whatever the base; a later part's key whose text collides
+/// with one kept takes the smallest free suffix, in its own encoding (<see cref="NameKeys"/>), reported
+/// (<see cref="PdfOperationCode.NameRenamed"/>). Nothing in the file's objects names an entry of these trees by its key — a
+/// script does, by its text, which the merge never rewrites —, so a renamed entry is found under its new key alone.
 /// </para>
 /// <para>
 /// <b>Scripts.</b> The document's scripts (<c>/JavaScript</c>) are carried as the parts wrote them, never run

@@ -159,8 +159,8 @@ public sealed class PdfAssembler : IPdfAssembler
     /// copy of its pages, and a base other than the first once more before, for the version and the cross-reference format
     /// its file decides —, and closed after each:
     /// the memory a write holds follows the heaviest part's page and the plan, not the number of parts. A document given is
-    /// held throughout, as the caller keeps it. The header is written before the second part is opened again: where a write
-    /// fails, <paramref name="output"/> holds what was written before the failure, which is no document.
+    /// held throughout, as the caller keeps it. The header is written as the write opens its first part — the base where it
+    /// is another —: where a write fails, <paramref name="output"/> holds what was written before the failure, which is no document.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="plan"/> or <paramref name="output"/> is null.</exception>
     /// <exception cref="ArgumentException">
@@ -236,7 +236,7 @@ public sealed class PdfAssembler : IPdfAssembler
         {
             throw new ArgumentOutOfRangeException(
                 nameof(plan),
-                Text($"PdfAssemblyOptions.BasePart is part {Options.BasePart}, counted from 0, and the plan has {own.Parts.Count} parts: name a part the plan has."));
+                Text($"PdfAssemblyOptions.BasePart is part {Options.BasePart}, counted from 0, and the plan has {own.Parts.Count} part{(own.Parts.Count == 1 ? "" : "s")}: name a part the plan has."));
         }
 
         if (Options.OpenAction?.Destination is { } opened && (int)opened.Page >= own.PageCount)

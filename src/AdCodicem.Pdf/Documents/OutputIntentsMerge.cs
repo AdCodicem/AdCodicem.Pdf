@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Documents;
@@ -16,7 +18,9 @@ namespace AdCodicem.Pdf.Documents;
 /// where neither names a profile and their condition identifiers are equal; as a conflict otherwise
 /// (<see cref="PdfOperationCode.OutputIntentConflict"/>), which <see cref="Conflicted"/> tells the conformance claims. A part
 /// before the base, where the options name a later one, has an intent of a subtype the base gives — its subtypes read as the
-/// base is analyzed — held, as its profile's key, until the base's is kept, and compared then.
+/// base is analyzed — held, as its profile's key and its condition identifier, until the base's is kept, and compared then:
+/// each intent once however often the part's array names it, and two of a subtype at most, which tell a conflict as surely
+/// as more would. A condition identifier longer than 128 characters is compared and quoted as its start and its digest.
 /// </para>
 /// <para>
 /// An intent kept is carried in the shared context, so that its profile is written once, with any page's color space that
@@ -37,6 +41,9 @@ internal sealed class OutputIntentsMerge : CatalogMerge
     /// <summary>The subtype an intent that names none is filed under: a name no intent can have, as names are not empty.</summary>
     private static readonly PdfName NoSubtype = PdfName.Get("#");
 
+    /// <summary>The longest condition identifier compared and quoted as it is; a longer one stands as its start and digest.</summary>
+    private const int MaxIdentifierLength = 128;
+
     private readonly PdfArray _kept = new();
     private readonly Dictionary<PdfName, (ObjectKey? Profile, bool HasProfile, string? Identifier)> _subtypes = [];
 
@@ -44,7 +51,13 @@ internal sealed class OutputIntentsMerge : CatalogMerge
     private readonly HashSet<PdfName> _baseSubtypes = [];
 
     /// <summary>The intents of parts before the base whose subtype the base gives, held until the base's are kept.</summary>
-    private readonly List<(PdfName Subtype, ObjectKey? Profile, bool HasProfile, string? Identifier, int? Part)> _waiting = [];
+    private readonly List<Held> _waiting = [];
+
+    /// <summary>
+    /// The intents of each subtype the part being collected holds, distinct: two tell a conflict with the base's one, since one
+    /// of two different intents differs from it, so that a part's array is held as far as two of a subtype, whatever its length.
+    /// </summary>
+    private readonly Dictionary<PdfName, (Held First, Held? Second)> _heldOfPart = [];
 
     /// <summary>Whether the base's intents have been collected.</summary>
     private bool _baseCollected;
@@ -105,6 +118,8 @@ internal sealed class OutputIntentsMerge : CatalogMerge
             return;
         }
 
+        _heldOfPart.Clear();
+
         for (var i = 0; i < intents.Count; i++)
         {
             if (intents.Resolved(i) is not PdfDictionary intent)
@@ -115,11 +130,11 @@ internal sealed class OutputIntentsMerge : CatalogMerge
             var subtype = intent.GetName(S) ?? NoSubtype;
             var profile = intent.GetRaw(DestOutputProfile);
             var key = profile is PdfReference reference ? part.Copier.ProfileKeyOf(reference) : null;
-            var identifier = intent.GetText(OutputConditionIdentifier);
+            var identifier = Identifier(intent.GetText(OutputConditionIdentifier));
 
             if (!part.Source.IsBase && !_baseCollected && _baseSubtypes.Contains(subtype))
             {
-                _waiting.Add((subtype, key, profile is not null, identifier, part.Source.Reported));
+                Hold(new Held(subtype, key, profile is not null, identifier, part.Source.Reported));
                 continue;
             }
 
@@ -143,6 +158,24 @@ internal sealed class OutputIntentsMerge : CatalogMerge
         }
     }
 
+    /// <summary>
+    /// Holds an intent of a part before the base until the base's are kept: once however often the part's array names it,
+    /// and two of a subtype at most, a third telling no more than the two before it.
+    /// </summary>
+    private void Hold(Held intent)
+    {
+        if (!_heldOfPart.TryGetValue(intent.Subtype, out var held))
+        {
+            _heldOfPart.Add(intent.Subtype, (intent, null));
+            _waiting.Add(intent);
+        }
+        else if (held.Second is null && held.First != intent)
+        {
+            _heldOfPart[intent.Subtype] = (held.First, intent);
+            _waiting.Add(intent);
+        }
+    }
+
     /// <summary>Compares the intents of parts before the base, held, with the base's kept for their subtypes.</summary>
     private void Settle(CatalogOutput output)
     {
@@ -156,7 +189,26 @@ internal sealed class OutputIntentsMerge : CatalogMerge
         }
 
         _waiting.Clear();
+        _heldOfPart.Clear();
     }
+
+    /// <summary>
+    /// The condition identifier as it is compared and quoted: as written up to <see cref="MaxIdentifierLength"/> characters,
+    /// a longer one as its start and the SHA-256 of its text, so that what is held of an intent never weighs past that.
+    /// </summary>
+    private static string? Identifier(string? text)
+    {
+        if (text is not { Length: > MaxIdentifierLength })
+        {
+            return text;
+        }
+
+        var digest = SHA256.HashData(MemoryMarshal.AsBytes(text.AsSpan()));
+        return string.Create(CultureInfo.InvariantCulture, $"{text.AsSpan(0, 32)}… ({text.Length} characters, SHA-256 {Convert.ToHexStringLower(digest)})");
+    }
+
+    /// <summary>An intent of a part before the base, held as the values its comparison takes.</summary>
+    private readonly record struct Held(PdfName Subtype, ObjectKey? Profile, bool HasProfile, string? Identifier, int? Part);
 
     /// <summary>
     /// Compares an intent left out with the one kept for its subtype: the same where both name one decoded profile, or where

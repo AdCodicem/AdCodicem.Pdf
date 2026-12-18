@@ -16,7 +16,7 @@ namespace AdCodicem.Pdf.Documents;
 /// </para>
 /// <para>
 /// One that opens at a destination alone is immutable, and safe to share. Given to an assembly
-/// (<see cref="PdfAssemblyOptions.OpenAction"/>), it opens at a destination of the document written. An action is the first
+/// (<see cref="PdfAssemblyOptions.OpenAction"/>), it opens at a destination of the document written. An action is the base
 /// part's, carried as it is, its destination following its page: one read from a document is not one a caller sets.
 /// </para>
 /// </remarks>

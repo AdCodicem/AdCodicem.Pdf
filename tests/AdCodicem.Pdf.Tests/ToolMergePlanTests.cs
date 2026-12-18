@@ -203,8 +203,8 @@ public class ToolMergePlanTests
     [InlineData("""{ "openAction": { "pageIndex": 0, "fit": "XYZ", "top": null } }""", "openAction.top is not a finite number.")]
     [InlineData("""{ "openAction": { "pageIndex": 0, "fit": "XYZ", "zoom": 1e400 } }""", "openAction.zoom is not a finite number.")]
     [InlineData("""{ "openAction": { "pageIndex": 0, "fit": "XYZ", "zoom": -0.5 } }""", "openAction.zoom is negative")]
-    [InlineData("""{ "openAction": { "pageIndex": 0, "top": 5 } }""", "openAction gives a number its fit Fit does not take.")]
-    [InlineData("""{ "openAction": { "pageIndex": 0, "fit": "FitR", "left": 0, "top": 1, "right": 1 } }""", "openAction is a FitR that lacks one of left, top, right and bottom")]
+    [InlineData("""{ "openAction": { "pageIndex": 0, "top": 5 } }""", "openAction.top is a number its fit Fit does not take.")]
+    [InlineData("""{ "openAction": { "pageIndex": 0, "fit": "FitR", "left": 0, "top": 1, "right": 1 } }""", "openAction is a FitR without its bottom: the rectangle needs its left, top, right and bottom.")]
     public void A_plan_that_does_not_follow_its_schema_is_refused_naming_the_member_at_fault_and_nothing_is_written(string text, string problem)
     {
         using var directory = new TempDirectory();
@@ -325,7 +325,7 @@ public class ToolMergePlanTests
             else
             {
                 var read = () => Read(directory, text);
-                read.Should().Throw<ToolUsageException>().WithMessage($"*: openAction gives a number its fit {fit ?? "Fit"} does not take.", $"{fit} takes no {number}");
+                read.Should().Throw<ToolUsageException>().WithMessage($"*: openAction.{number} is a number its fit {fit ?? "Fit"} does not take.", $"{fit} takes no {number}");
                 valid.Should().BeFalse($"the schema refuses {number} on {fit}");
             }
         }
@@ -361,7 +361,7 @@ public class ToolMergePlanTests
 
         var read = () => Read(directory, text);
 
-        read.Should().Throw<ToolUsageException>().WithMessage("*: openAction is a FitR that lacks one of left, top, right and bottom: the rectangle needs its four.");
+        read.Should().Throw<ToolUsageException>().WithMessage($"*: openAction is a FitR without its {lacking}: the rectangle needs its left, top, right and bottom.");
         using var json = JsonDocument.Parse(text);
         Schema.Value.Evaluate(json.RootElement).IsValid.Should().BeFalse();
     }

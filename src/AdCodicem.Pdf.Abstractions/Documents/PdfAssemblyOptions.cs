@@ -203,7 +203,8 @@ public sealed record PdfAssemblyOptions
     /// <summary>
     /// Gets a value indicating whether a resource equal to one written already — a font, an image, a color profile two parts
     /// share — is written once; true by default. False copies each part's objects as its own, two parts of one document
-    /// included: the document written is larger, and written without hashing what it copies.
+    /// included: the document written is larger where parts share anything, and the resources copied are not keyed — the
+    /// profiles of output intents, which are compared, and the structure's values aside.
     /// </summary>
     /// <remarks>
     /// PDF/A asks that the output intents that name a profile name one object: where two parts' intents of two subtypes named

@@ -31,7 +31,8 @@ var report = assembler.Write(plan, output);
 
 A part reads a file (`FromFile`), the streams a factory gives (`FromStream`), or a document you opened and keep
 (`FromDocument`). The assembler opens a file or a stream under `PdfAssemblyOptions.ReaderOptions` each time it reads the
-part — once to analyze it, then once for its catalog and once for its pages as it writes —, one at a time, and closes it
+part — once to analyze it, then once for its catalog and once for its pages as it writes, and a base other than the first
+once more as the write begins —, one at a time, and closes it
 after each: a case file of a hundred documents holds one open. A document you give is read where it stands and left open.
 
 `PdfAssemblyPartOptions.Pages` takes ranges of pages, counted from 0, in the order given; left null, the part gives every
@@ -81,8 +82,9 @@ A case file opens on its bookmarks and shows its title by default; set `PageMode
 what the base part had, or `PageMode` to `PdfPageMode.UseNone` where no part brings an outline nor a title.
 
 The base part is the first unless `BasePart` names another, by its index among the parts: a cover page generated first
-can then leave the catalog to the contract that follows it, its metadata and its PDF/A claim. The pages keep the parts'
-order, and `Write` refuses a base past the last part before it writes anything:
+can then leave the catalog to the contract that follows it — its metadata, and its PDF/A claim where the cover makes the
+same one. The pages keep the parts' order, the base's print range following its pages, and `Write` refuses a base past the
+last part before it writes anything:
 
 ```csharp
 var options = new PdfAssemblyOptions { BasePart = 1 };
@@ -114,7 +116,7 @@ assembler made under looser ones is refused before a byte is written. A write th
 in the output, which is no document.
 
 The pages follow one another under a balanced page tree, each keeping what it inherited; a resource two parts share in
-equal copies is written once. `PdfAssemblyOptions.SaveOptions` set the version, the cross-reference format and the object
+equal copies is written once, unless `Deduplicate` is false. `PdfAssemblyOptions.SaveOptions` set the version, the cross-reference format and the object
 streams; the same parts and options write the same bytes.
 
 No signature of a part survives into the document written, which is new bytes: each is left out and reported. A
@@ -133,7 +135,7 @@ var report = await assembler.WriteAsync(plan, response.Body, cancellationToken: 
 
 `Write` returns a `PdfOperationReport`: each reference to a page not taken written as nothing, each key of a part's
 catalog left out, each page the file lacked written blank, each link, outline item or named destination that led to a page
-not taken, each named destination renamed where two parts' collide, and the open action of a first page not taken; an
+not taken, each named destination renamed where two parts' collide, and the base part's open action to a page not taken; an
 entry about one part names it in `Part`, counted from 0. [Assembly report codes](../reference/assembly-report-codes.md)
 lists the codes. Each part's outline, named destinations and links come with its pages, and its
 catalog's structures merge under the policies above.

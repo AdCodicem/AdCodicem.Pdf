@@ -497,15 +497,23 @@ internal sealed class MergePlan
             _ => (false, false, false, false),
         };
 
-        if ((left is not null && !takesLeft) || (top is not null && !takesTop) || ((right ?? bottom) is not null && !takesRect)
-            || (zoom is not null && !takesZoom))
+        var untaken = left is not null && !takesLeft ? "left"
+            : top is not null && !takesTop ? "top"
+            : right is not null && !takesRect ? "right"
+            : bottom is not null && !takesRect ? "bottom"
+            : zoom is not null && !takesZoom ? "zoom"
+            : null;
+
+        if (untaken is not null)
         {
-            throw reader.Invalid(Where, $"gives a number its fit {fit.Value} does not take.");
+            throw reader.Invalid($"{Where}.{untaken}", $"is a number its fit {fit.Value} does not take.");
         }
 
-        if (takesRect && (left is null || top is null || right is null || bottom is null))
+        var lacking = !takesRect ? null : left is null ? "left" : top is null ? "top" : right is null ? "right" : bottom is null ? "bottom" : null;
+
+        if (lacking is not null)
         {
-            throw reader.Invalid(Where, "is a FitR that lacks one of left, top, right and bottom: the rectangle needs its four.");
+            throw reader.Invalid(Where, $"is a FitR without its {lacking}: the rectangle needs its left, top, right and bottom.");
         }
 
         if (zoom is < 0)
