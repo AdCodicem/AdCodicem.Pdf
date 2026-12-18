@@ -271,6 +271,16 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     `MaxProfileDecodeLength` (256 MB a document, `limit.profile-decode`, [#1030]); the size row holds its three sets
     ([#1033]); the determinism property draws 24 plans from the corpus ([#1034]). Left under M06: [#1032], [#1037] and
     [#1038].
+  - **Pages of another document inserted in place, the first of three pull requests** ([#1041], 2026-12-18):
+    `IPdfPageCollection.Insert(index, source, part, options)` writes a two-part assembly into the change set, the
+    document itself in place through an identity copier, the source copied, deduplicated and put through every policy
+    of the assembler; `ChangeSetOutput` holds the writes and records them only once the insertion succeeded, and the
+    source's streams are read at the save, which refuses once a source is disposed. A tagged source and a source whose
+    form has fields are refused (`NotSupportedException`) until the second pull request (forms in place) and the third
+    (structure in place, the corpus acceptance case and its referee, the tool's `pages` verb, the user documentation),
+    which closes [#1038]. Filed under M23: [#1043] (an insertion held in memory until the save), [#1044] (no
+    cancellation), [#1045] (a source whose pages all left still binds the save), [#1046] (a direct thread dictionary
+    dropped unreported in place).
 - **Nightly fuzzing** (2026-12-12): night 90 found a crash of the change classification on a form whose `/Fields` names a
   field under a generation it does not carry, fixed in `ChangeClassifier.CompareField` ([#906]). Nights 88 to 90 took 43
   to 47 minutes where earlier nights took 7 to 26, and night 89 was canceled at the job's 60-minute bound: the Flate
@@ -1389,7 +1399,8 @@ still finding a name by its bytes.
 The review of M06 is done (`docs/reviews/M06.md`): of the eight issues it filed under M06, [#1029], [#1030], [#1031],
 [#1033] and [#1034] are paid ([#1040]), which ticks the three exit criteria the review reopened on them; M06 waits on
 [#1032] (`PdfOpenAction`), [#1037] (the base part, the caller's metadata and dates, deduplication off) and [#1038] (pages
-from another document inserted in place), then on a green `Remote corpus` run.
+from another document inserted in place: the first of its three pull requests, [#1041], refuses tagged sources and
+sources with form fields), then on a green `Remote corpus` run.
 
 M05 — repair (`docs/milestones/M05.md`), closed on 2026-12-12: the twelve issues its review filed under it, [#817] to
 [#828], paid in [#831], [#834], [#836], [#843] and [#845], and the debts their reviews and the referees found, [#832] to
@@ -2551,3 +2562,8 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1037]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1037
 [#1038]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1038
 [#1040]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1040
+[#1041]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1041
+[#1043]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1043
+[#1044]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1044
+[#1045]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1045
+[#1046]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1046

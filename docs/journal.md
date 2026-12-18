@@ -7,6 +7,36 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-18 — Pages of another document inserted in place, the first of three pull requests ([#1038], [#1041])
+
+- **The plan.** [#1038] in three pull requests, each under ADR 54's thousand lines of `src/`: this one, the core and the
+  catalog's simple families, refusing a tagged source and a source whose form has fields (`NotSupportedException`); the
+  second, forms in place; the third, structure in place, the corpus acceptance case and its referee, the tool's `pages`
+  verb and the user documentation, which closes the issue.
+- **The design.** `IPdfPageCollection.Insert(index, source, part, options)` is a two-part assembly into the change set:
+  part 0 the document itself, through an identity copier (`PdfObjectCopier.InPlace`), its catalog keys kept where the
+  assembler would merge them; part 1 the source, copied, deduplicated and put through every policy. `ChangeSetOutput`,
+  an `IObjectOutput` beside `PdfWriter`, holds the writes and records them only once the insertion succeeded; the page
+  tree takes the pages in one shift (`PageTreeEditor.PutIn`); the report names real positions (`IOutputPages`). The
+  source's streams are read at the save, which refuses once a source is disposed or over a source's own file.
+- **Review** (ADR 54). Round 1, four lenses: four blockers — the change set grew as the square of repeated insertions
+  (`PdfChangeSet.ForgetUnreached` forgets what an earlier insertion wrote and nothing reaches), the catalog's `/Dests`
+  rewritten, a portfolio's members dropped in place, a source's `/StructParents` kept into an untagged document — and
+  nine minors (the version raised now says why, an edit from a callback refuses the insertion, sources held
+  transitively), each fix checked by reverting it. Round 2, two lenses: one blocker, a caller's value that holds itself
+  walked in 2^depth steps by the depth-bounded walk, now walked once per container by identity. Round 3: nothing.
+- **Debt**, under M23: [#1043] (an insertion held in memory until the save), [#1044] (no cancellation, no progress),
+  [#1045] (a source whose inserted pages all left still binds the save and the version), [#1046] (a direct thread
+  dictionary dropped unreported in place).
+- **Mutation** (ADR 53): 42 mutants over the change set's walk and removal, the output's number bounds and frames, the
+  sources' checks, the version required, the cut and disposal guards, the in-place copier's signature values and the
+  2 GB bound on a signed source's original: 34 killed, 10 of them by tests written for them (the last number reserved, a
+  signature value the document's own values hold, a null label plan, the version's highest need and its first cause,
+  a sparse source past 2 GB, and the three the second agent refuted: an object whose value names itself, a source
+  inserted from twice, a source list cut inside the insertion's walk after a callback edited it); seven equivalent,
+  checked by that agent; one not compilable, the catalog guard's pattern binding what follows.
+- **Left**: the second and third pull requests of [#1038], then [#1032], [#1037] and a green `Remote corpus` run.
+
 ## 2026-12-18 — M06's review issues on the tool, the profiles, the registration and the acceptance ([#1029], [#1030], [#1031], [#1033], [#1034])
 
 - **The lots.** Five of the eight issues the review filed under M06, in one pull request ([#1040]); [#1032] and [#1037]
@@ -6113,3 +6143,8 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1037]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1037
 [#1038]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1038
 [#1040]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1040
+[#1041]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1041
+[#1043]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1043
+[#1044]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1044
+[#1045]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1045
+[#1046]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1046
