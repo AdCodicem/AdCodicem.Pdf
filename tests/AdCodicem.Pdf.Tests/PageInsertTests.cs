@@ -478,6 +478,25 @@ public class PageInsertTests
             .Which.Message.Should().Be("The version written was raised from 1.7 to 2.0: in the document the pages inserted come from, the version the document declares, 2.0, needs it.");
     }
 
+    [Fact]
+    public void Pages_inserted_into_a_PDF_2_0_document_leave_its_information_to_its_save()
+    {
+        var builder = new TestPdfBuilder();
+        builder.WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>");
+        builder.WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>");
+        builder.WithObject(3, "<< /Type /Page /Parent 2 0 R >>");
+        builder.WithObject(4, "<< /Title (Rapport) >>");
+        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1, trailerEntries: "/Info 4 0 R", version: "2.0"), cancellationToken: TestContext.Current.CancellationToken);
+        using var source = Document("x");
+
+        document.Pages.Insert((PdfPageIndex)1, source);
+
+        document.Catalog!.ContainsKey(PdfName.Metadata).Should().BeFalse("the insertion writes no packet: the save settles the two forms");
+        var result = document.Save(new MemoryStream(), cancellationToken: TestContext.Current.CancellationToken);
+        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.WriteMetadataMovedToXmp)
+            .Which.Message.Should().Be("PDF 2.0 deprecates /Title in /Info: it was carried into the XMP metadata, and removed from /Info.");
+    }
+
     [Theory]
     [MemberData(nameof(Modes))]
     public void A_portfolio_keeps_its_members(PdfSaveMode mode)

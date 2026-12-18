@@ -183,6 +183,7 @@ public class ToolMergePlanTests
         var tooLong = ToolRun.Of("merge", "-o", output, "--plan", WritePlan(directory, """{ "metadata": "large.xmp" }"""), five);
         var broken = ToolRun.Of("merge", "-o", output, "--plan", WritePlan(directory, """{ "metadata": "broken.xmp" }"""), five);
         var empty = ToolRun.Of("merge", "-o", output, "--plan", WritePlan(directory, """{ "metadata": "empty.xmp" }"""), five);
+        var unnamed = ToolRun.Of("merge", "-o", output, "--plan", WritePlan(directory, """{ "metadata": "packet\u0000.xmp" }"""), five);
 
         missing.ExitCode.Should().Be(ToolExitCode.Unreadable);
         missing.Error.Should().Contain("plan.json: metadata: ").And.Contain("missing.xmp");
@@ -193,6 +194,8 @@ public class ToolMergePlanTests
             .And.NotContain("(Parameter", "the message is the tool's line, not the runtime's");
         empty.ExitCode.Should().Be(ToolExitCode.Unreadable, "an empty packet is no packet, which the plan names all the same");
         empty.Error.Should().Contain($"plan.json: metadata: {Path.Combine(directory.Path, "empty.xmp")} is empty, which is no XMP packet.");
+        unnamed.ExitCode.Should().Be(ToolExitCode.Unreadable, "a path the file system refuses names no file the tool can read");
+        unnamed.Error.Should().Contain("plan.json: metadata: ");
         File.Exists(output).Should().BeFalse();
     }
 

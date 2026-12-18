@@ -7,6 +7,43 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-18 — The caller's metadata and dates, the second of two pull requests of [#1037] ([#1054])
+
+- **The shape.** The maintainer chose a typed record and an optional packet: `PdfAssemblyOptions.Information`, a
+  `PdfDocumentInformation` (the six text entries and the two dates, none the clock's), replaces the base's `/Info` whole;
+  `PdfAssemblyOptions.Metadata`, an XMP packet parsed once when the assembler is built, stands in for the base's packet.
+- **One rule for both forms.** `MetadataPlanner.Settle`, split out of the save's `Plan`, settles them in an assembly as a
+  save does: the base's forms stand for the file's, the caller's for the edits, the packet authoritative where they
+  disagree. It runs when an option is given, and in PDF 2.0 also without one; never in place, where the save settles.
+  The claims of the caller's packet go through the claim rule, a base claim it drops reported as not carried. Under a
+  PDF/A-4 claim in PDF 2.0, `/Info` waits until every part is written: trimmed to `/ModDate` beside `/PieceInfo` where
+  the claim holds (veraPDF failed the first output on ISO 19005-4, 6.1.3), whole where it fell.
+- **The tool.** `adpdf merge --plan` takes `information` and `metadata`, a packet file of 16 MiB at most; an impossible
+  date, a leap second, an offset past ±14:00 and a character XML cannot hold end with exit code 2.
+- **Review** (ADR 54), six rounds, a correctness and a hostile lens each, then a final pass. Round 1, four blockers;
+  round 2, four (a title search quadratic in its places, an unread title, an unread base entry, an entry given as the
+  base's `/Info` held it); round 3, two (an empty default with a translation, two unread forms read as alike); round 4,
+  one (a change in another language unseen); round 5, one (an empty default left the two forms disagreeing, which
+  veraPDF failed); round 6, no blocker, no major. The rule that came out: the base's packet holds an entry where it
+  holds any text of it, in any place or language; the caller's packet changes one where it holds text the base's does
+  not hold alike; a PDF/UA claim falls where the settling takes the title out without giving one.
+- **Merge with main.** [#1049] brought the reason a part counts as untagged into `MetadataMerge`'s checks; both kept.
+- **Mutation** (ADR 53): 89 mutants over the settling's switch, the PDF/A-4 hold and trim, the packet's release and carry,
+  the title rule, the claims not carried, what the base's packet holds and what the caller's changes, the languages
+  compared, the record's text checks, the assembler's packet and the tool's dates, packet file and messages: 88 killed,
+  9 of them by tests written for them (an insertion into a PDF 2.0 document, a PDF/A-4 claim before PDF 2.0, the held
+  dictionary carried by the base's copy alone, a claim fallen before the copy writing it as an assembly with no claim
+  does, an edited packet written once, a packet given over one that does not parse, a translation of one character, a
+  high surrogate before a letter, a path the file system refuses); two first written so the build refused them were
+  rewritten; one equivalent, checked by a second agent: the title search skipped where nothing settled. The second
+  agent refuted the other equivalence offered: the held dictionary is carried as a value, the one written at once copied
+  as a page's object, a custom `/Parent` left out ([#1061]).
+- **Debt**: [#1053] under M28 (a PDF 2.0 save of a PDF/A-4 document writes dates into `/Info`); [#1055] and [#1061]
+  under M23 (the guard reports of the base's packet decoding dropped; `/Info` written two ways); [#1056], [#1058] and
+  [#1059] under M07 (XMP properties that declare their own namespace read as unread; translations an entry given or
+  cleared leaves in the packet).
+- **Left**: the fourth pull request of [#1038], then a green `Remote corpus` run.
+
 ## 2026-12-18 — The structure of the pages inserted in place, the third of four pull requests ([#1038], [#1049])
 
 - **The plan grew by one.** ADR 54's size split the structure from the acceptance: this pull request carries the pages'
@@ -6284,4 +6321,11 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1050]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1050
 [#1051]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1051
 [#1052]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1052
+[#1053]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1053
+[#1054]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1054
+[#1055]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1055
+[#1056]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1056
 [#1057]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1057
+[#1058]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1058
+[#1059]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1059
+[#1061]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1061

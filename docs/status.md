@@ -296,9 +296,11 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     `/ModDate` at most (ISO 19005-4, 6.1.3). `adpdf merge --plan` takes `information` and `metadata`, a packet file of
     16 MiB at most. A PDF/UA claim falls with a title the caller's information takes out. veraPDF upholds the PDF/A-1b,
     2b, 3u and 4 claims of volumes given the caller's information, and PDF/UA-1 beside its title. Filed: [#1053] under
-    M28 (a PDF 2.0 save of a PDF/A-4 document writes dates into `/Info`), [#1055] under M23 (guard reports of the base's
-    packet decoding dropped), [#1056], [#1058] and [#1059] under M07 (XMP properties that declare their own namespace read
-    as unread, the claims pikepdf writes unseen; translations an entry given or cleared leaves in the packet).
+    M28 (a PDF 2.0 save of a PDF/A-4 document writes dates into `/Info`); [#1055] and [#1061] under M23 (guard reports of
+    the base's packet decoding dropped; the base's `/Info` written as a page's object, a custom `/Parent` left out, or as
+    a value where it was held for a PDF/A-4 claim); [#1056], [#1058] and [#1059] under M07 (XMP properties that declare
+    their own namespace read as unread, the claims pikepdf writes unseen; translations an entry given or cleared leaves
+    in the packet).
   - **Pages of another document inserted in place, the first three of four pull requests** ([#1041], [#1047], [#1049],
     2026-12-18):
     `IPdfPageCollection.Insert(index, source, part, options)` writes a two-part assembly into the change set, the
@@ -2617,3 +2619,4 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1057]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1057
 [#1058]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1058
 [#1059]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1059
+[#1061]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1061

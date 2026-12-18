@@ -262,6 +262,33 @@ public class AssemblyMetadataTests
     }
 
     [Fact]
+    public void A_packet_given_in_place_of_a_base_packet_that_does_not_parse_leads_the_information()
+    {
+        const string Broken = "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF>";
+
+        var (report, merged) = Assemble(Kept with { Metadata = Encoding.UTF8.GetBytes(Packet(TitleOf("Dossier"))) }, Document("<< /Title (Contrat) >>", Broken));
+
+        using (merged)
+        {
+            merged.Info!.GetText(Title).Should().Be("Dossier", "the packet given stands in for the base's, which does not parse");
+            PacketOf(merged)!.ValueOf(XmpProperty.Title).Should().Be("Dossier");
+            report.Diagnostics.Should().NotContain(diagnostic => diagnostic.Diagnostic.Code == PdfDiagnosticCode.WriteMetadataNotMoved);
+        }
+    }
+
+    [Fact]
+    public void A_base_packet_the_information_given_edits_is_written_once_edited()
+    {
+        var (_, merged) = Assemble(Kept with { Information = new PdfDocumentInformation { Title = "Dossier" } }, out var bytes, Document(null, Packet(TitleOf("Contrat"))));
+
+        using (merged)
+        {
+            PacketOf(merged)!.ValueOf(XmpProperty.Title).Should().Be("Dossier");
+            Encoding.ASCII.GetString(bytes).Should().NotContain("Contrat", "the base's packet, which the settling edits, is not written as well, unedited and unnamed");
+        }
+    }
+
+    [Fact]
     public void A_claim_of_the_packet_given_is_kept_where_every_part_makes_it_beside_the_information_given()
     {
         var options = Kept with
@@ -415,6 +442,24 @@ public class AssemblyMetadataTests
         merged.Info!.GetText(ModDate).Should().Be("D:20210101000000Z", "the value the base's entry named is carried");
     }
 
+    [Fact]
+    public void A_PDF_A_4_claim_on_a_document_written_before_PDF_2_0_leaves_the_information_whole()
+    {
+        // PDF/A-4 files are PDF 2.0: a claim on an earlier version is the input's error, which M06 does not repair.
+        var claiming = Packet(string.Empty, "pdfaid:part=\"4\" pdfaid:rev=\"2020\"");
+        var options = Kept with { Information = new PdfDocumentInformation { Title = "Dossier" } };
+
+        var (report, merged) = Assemble(options, Document(null, claiming), Document(null, claiming));
+
+        using (merged)
+        {
+            merged.Version.Should().Be(PdfVersion.Pdf17);
+            merged.Info!.GetText(Title).Should().Be("Dossier");
+            ConformanceClaims.Of(PacketOf(merged)!).PdfA.Should().Be("PDF/A-4");
+            report.Diagnostics.Select(diagnostic => diagnostic.Diagnostic.Message).Should().NotContain(message => message.StartsWith("PDF/A-4 admits", StringComparison.Ordinal));
+        }
+    }
+
     [Theory]
     [InlineData("<< /Foo (1) >>", "PDF/A-4 admits no /Info without a /PieceInfo in the catalog: one entry of its own was left out of it, the packet holding the dates.")]
     [InlineData("<< /Foo (1) /Bar (2) >>", "PDF/A-4 admits no /Info without a /PieceInfo in the catalog: 2 entries of its own were left out of it, the packet holding the dates.")]
@@ -430,6 +475,42 @@ public class AssemblyMetadataTests
             merged.Info.Should().BeNull("PDF/A-4 admits no /Info without a /PieceInfo");
             ConformanceClaims.Of(PacketOf(merged)!).PdfA.Should().Be("PDF/A-4");
             report.Diagnostics.Select(diagnostic => diagnostic.Diagnostic.Message).Should().Contain(message);
+        }
+    }
+
+    [Fact]
+    public void Under_a_PDF_A_4_claim_a_part_breaks_the_information_is_written_as_an_assembly_with_no_claim_writes_it()
+    {
+        // The claim falls before any page is copied: the dictionary is not held, and is written as any other assembly writes
+        // it, entry for entry, whatever it holds.
+        const string Info = "<< /Title (Rapport) /Department (Ventes) /Parent (Cabinet Martin) >>";
+        var claiming = Packet(string.Empty, "pdfaid:part=\"4\" pdfaid:rev=\"2020\"");
+
+        var (report, claimed) = Assemble(Kept, Document(Info, claiming, "2.0"), Document(null, null, "2.0"));
+        var (_, unclaimed) = Assemble(Kept, Document(Info, Packet(string.Empty), "2.0"), Document(null, null, "2.0"));
+
+        using (claimed)
+        using (unclaimed)
+        {
+            report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.ConformanceClaimRemoved).Which.Message.Should().Be("The PDF/A-4 claim was removed: part 1 claims none.");
+            claimed.Info!.Keys.Select(key => key.Value).Should().Equal(unclaimed.Info!.Keys.Select(key => key.Value));
+            claimed.Info!.GetText(PdfName.Get("Department")).Should().Be("Ventes");
+        }
+    }
+
+    [Fact]
+    public void The_information_held_for_a_PDF_A_4_claim_is_carried_by_the_base_s_copy_alone()
+    {
+        // A later part's copy makes its links absolute against its own base URI: the dictionary, the base's, is out of its reach.
+        var claiming = Packet(string.Empty, "pdfaid:part=\"4\" pdfaid:rev=\"2020\"");
+        var later = Document(null, claiming, "2.0", "/OCProperties << /OCGs [6 0 R] /D << /ON [6 0 R] >> >> /URI << /Base (https://example.org/) >>", "<< /Type /OCG /Name (Calque) >>");
+
+        var (report, merged) = Assemble(Kept, Document("<< /ModDate (D:20210101000000Z) /Link << /S /URI /URI (annexe.html) >> >>", claiming, "2.0"), later);
+
+        using (merged)
+        {
+            report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.ConformanceClaimRemoved, "the claim falls once every part is written, the dictionary written whole");
+            merged.Info!.GetDictionary(PdfName.Get("Link"))!.GetText(PdfName.Get("URI")).Should().Be("annexe.html");
         }
     }
 
@@ -458,6 +539,7 @@ public class AssemblyMetadataTests
     [Theory]
     [InlineData("<dc:title xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><rdf:Alt><rdf:li xml:lang=\"x-default\">Rapport</rdf:li></rdf:Alt></dc:title>", null, true)]
     [InlineData("<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\"></rdf:li><rdf:li xml:lang=\"fr\">Rapport</rdf:li></rdf:Alt></dc:title>", null, true)]
+    [InlineData("<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\"></rdf:li><rdf:li xml:lang=\"fr\">R</rdf:li></rdf:Alt></dc:title>", null, true)]
     [InlineData("<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\"></rdf:li></rdf:Alt></dc:title><dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">Rapport</rdf:li></rdf:Alt></dc:title>", null, true)]
     [InlineData("<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\"></rdf:li></rdf:Alt></dc:title>", "<< /Title (Rapport) >>", true)]
     [InlineData("<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\"></rdf:li></rdf:Alt></dc:title>", null, false)]
@@ -678,7 +760,7 @@ public class AssemblyMetadataTests
     public void A_text_with_a_lone_surrogate_is_refused()
     {
         // Built here: a theory's data would be serialized, a lone surrogate replaced on its way.
-        foreach (var (text, at) in ((string, int)[])[("\uD800", 0), ("a\uDC00b", 1), ("ab\uD83D", 2)])
+        foreach (var (text, at) in ((string, int)[])[("\uD800", 0), ("a\uDC00b", 1), ("ab\uD83D", 2), ("\uD83Dx", 0)])
         {
             var setting = () => new PdfDocumentInformation { Producer = text };
 
