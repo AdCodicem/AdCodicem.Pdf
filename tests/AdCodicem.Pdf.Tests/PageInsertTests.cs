@@ -905,14 +905,30 @@ public class PageInsertTests
         Texts(saved.Pages).Should().Equal("A", "x");
     }
 
-    [Fact]
-    public async Task A_value_of_the_callers_that_holds_itself_ends_the_insertion()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_value_of_the_callers_that_holds_itself_ends_the_insertion(bool dictionary)
     {
         using var document = Document("A");
         using var source = Document("x");
-        var looped = new PdfArray();
-        looped.Add(looped);
-        looped.Add(looped);
+        PdfObject looped;
+
+        if (dictionary)
+        {
+            var holder = new PdfDictionary(2);
+            holder.Set(PdfName.Get("A"), holder);
+            holder.Set(PdfName.Get("B"), holder);
+            looped = holder;
+        }
+        else
+        {
+            var holder = new PdfArray();
+            holder.Add(holder);
+            holder.Add(holder);
+            looped = holder;
+        }
+
         var added = document.AddObject(looped);
 
         var insertion = Task.Run(() => document.Pages.Insert((PdfPageIndex)1, source), TestContext.Current.CancellationToken);
