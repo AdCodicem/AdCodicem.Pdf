@@ -1034,6 +1034,7 @@ namespace AdCodicem.Pdf.Documents
     {
         public PdfPageInsertOptions() { }
         public AdCodicem.Pdf.Documents.PdfCertifiedPartPolicy CertifiedParts { get; init; }
+        public AdCodicem.Pdf.Documents.PdfFieldCollisionPolicy FieldCollisions { get; init; }
         public AdCodicem.Pdf.Documents.PdfPageLabelPlan PageLabels { get; init; }
         public AdCodicem.Pdf.Documents.PdfSignedPartPolicy SignedParts { get; init; }
         public static AdCodicem.Pdf.Documents.PdfPageInsertOptions Default { get; }

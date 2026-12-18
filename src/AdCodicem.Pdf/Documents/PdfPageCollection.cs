@@ -333,6 +333,8 @@ public sealed class PdfPageCollection : IPdfPageCollection
             PageLabels = options.PageLabels,
             SignedParts = options.SignedParts,
             CertifiedParts = options.CertifiedParts,
+            FieldCollision = options.FieldCollisions,
+            FieldGroupNames = [null, part.FieldGroupName],
         };
 
         var slots = PageInsertion.Insert(_document, list, state, editor, index, from, pages, part, settings);
