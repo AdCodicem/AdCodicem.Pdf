@@ -45,8 +45,10 @@ public sealed record PdfPageInsertOptions
     /// document's conformance claims. Otherwise the pages' elements go where their pages lie in the document's reading
     /// order: under the grouping element that holds the content of the last page before them that holds any and of the first
     /// page after them that holds any — the root's one <c>Document</c> element, a section, an article —, or under the root,
-    /// between the elements that hold those two pages' content. A paragraph, a list or a table that runs on past them stays
-    /// whole, and they go after it, as they do after an element that wraps the whole document as another type than these.
+    /// between the elements that hold those two pages' content; first where no page before them holds any, and after the
+    /// elements that hold the content of the pages before them where no page after them does. A paragraph, a list or a
+    /// table that runs on past them stays whole, and they go after it, as they do after an element that wraps the whole
+    /// document as another type than these.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="PdfStructurePolicy"/>'s.</exception>
     public PdfStructurePolicy Structure

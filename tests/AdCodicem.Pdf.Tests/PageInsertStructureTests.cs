@@ -14,6 +14,15 @@ public class PageInsertStructureTests
 {
     private const string Kraxi = "vendor/pdf-association/pdflib-pps-kraxi-pdfa2a-pdfua1-invoice.pdf";
 
+    /// <summary>An XMP packet that claims PDF/UA-1.</summary>
+    private const string AccessibleMetadata = """
+        <?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
+        <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+        <rdf:Description rdf:about="" xmlns:pdfuaid="http://www.aiim.org/pdfua/ns/id/" pdfuaid:part="1"/>
+        </rdf:RDF></x:xmpmeta>
+        <?xpacket end="w"?>
+        """;
+
     private static readonly PdfName K = PdfName.Get("K");
     private static readonly PdfName P = PdfName.Get("P");
     private static readonly PdfName Pg = PdfName.Get("Pg");
@@ -147,6 +156,25 @@ public class PageInsertStructureTests
                 ? ["The PDF/A-2a claim was removed: the logical structure of part 1 is left out.", "The PDF/UA-1 claim was removed: the logical structure of part 1 is left out."]
                 : []);
         claims.Should().OnlyContain(entry => entry.Part == 1);
+    }
+
+    [Theory]
+    [InlineData(PdfStructurePolicy.Nest)]
+    [InlineData(PdfStructurePolicy.Drop)]
+    public void An_untagged_part_takes_the_documents_accessibility_claim_away_as_untagged_whatever_the_policy(PdfStructurePolicy policy)
+    {
+        using var document = Tagged(["A"], catalog: "/Metadata 40 0 R", more: builder => builder.Stream(40, "/Type /Metadata /Subtype /XML", AccessibleMetadata));
+        using var source = Open(
+            "<< /Type /Catalog /Pages 2 0 R /Metadata 4 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            $"<< /Type /Metadata /Subtype /XML /Length {Encoding.UTF8.GetByteCount(AccessibleMetadata)} >>\nstream\n{AccessibleMetadata}\nendstream");
+
+        document.Pages.Insert((PdfPageIndex)1, source, options: new PdfPageInsertOptions { Structure = policy });
+
+        var result = document.Save(new MemoryStream(), cancellationToken: TestContext.Current.CancellationToken);
+        result.Report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.ConformanceClaimRemoved)
+            .Which.Message.Should().Be("The PDF/UA-1 claim was removed: part 1 is not tagged.");
     }
 
     [Fact]
@@ -452,6 +480,25 @@ public class PageInsertStructureTests
         Kids(Resolve(Kids(Root(document))[0])).Select(kid => Type(kid)).Should().Equal("Sect", "Part");
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void What_follows_the_content_before_them_and_holds_content_of_a_page_before_them_stays_before_them_whatever_follows(bool tagged)
+    {
+        // Note 30 holds content of page 0 after paragraph 15 of page 1; page 2 holds paragraph 18, or no content at all.
+        using var document = Tagged(
+            ["A", "B", "C"],
+            page: i => i < 2 || tagged ? $"/StructParents {i}" : string.Empty,
+            tree: $"<< /Nums [0 [12 0 R 30 0 R] 1 [15 0 R] {(tagged ? "2 [18 0 R]" : string.Empty)}] >>",
+            wrapper: $"<< /Type /StructElem /S /Document /P 3 0 R /K [12 0 R 15 0 R 30 0 R {(tagged ? "18 0 R" : string.Empty)}] >>",
+            extra: [(30, "<< /Type /StructElem /S /Note /P 5 0 R /Pg 10 0 R /K << /Type /MCR /Pg 10 0 R /MCID 1 >> >>")]);
+        using var source = Tagged(["x"]);
+
+        document.Pages.Insert((PdfPageIndex)2, source);
+
+        Kids(Resolve(Kids(Root(document))[0])).Select(kid => Type(kid)).Should().Equal(tagged ? ["P", "P", "Note", "Part", "P"] : ["P", "P", "Note", "Part"]);
+    }
+
     [Fact]
     public void A_kid_that_is_no_dictionary_leads_no_further_down()
     {
@@ -754,6 +801,32 @@ public class PageInsertStructureTests
     }
 
     [Fact]
+    public void The_kid_that_leads_to_the_content_after_them_ends_what_they_go_past()
+    {
+        // Paragraph 45 holds page 1's content though its /Pg names page 0: they go before it all the same.
+        using var document = Section(
+            "Sect",
+            string.Empty,
+            kids: "[12 0 R 45 0 R 18 0 R]",
+            tree: "<< /Nums [0 [12 0 R] 1 [45 0 R] 2 [18 0 R]] >>",
+            more: [(45, "<< /Type /StructElem /S /P /P 30 0 R /Pg 10 0 R /K 0 >>")]);
+        using var source = Tagged(["x"]);
+
+        document.Pages.Insert((PdfPageIndex)1, source);
+
+        Kids(Resolve(Kids(Resolve(Kids(Root(document))[0]))[0])).Select(kid => Type(kid)).Should().Equal("P", "Part", "P", "P");
+    }
+
+    [Fact]
+    public void A_role_map_chain_is_followed_once_down_a_chain_of_sections()
+    {
+        // Each type followed is one check: the chain is followed for the first section, its end known for the others.
+        var steps = ChecksOfMapping(depth: 200) - ChecksOfMapping(depth: 100);
+
+        steps.Should().BeLessThan(1_000);
+    }
+
+    [Fact]
     public void A_kids_array_shared_down_a_chain_of_sections_is_read_once()
     {
         // Each level of the chain read is one check, besides the climb's: the array the sections share ends the descent.
@@ -995,6 +1068,30 @@ public class PageInsertStructureTests
             .. Enumerable.Range(0, depth).Select(i => (1000 + i, $"<< /Type /StructElem /S /Sect /P {(i == 0 ? 5 : 999 + i)} 0 R /K 99 0 R >>")),
         ];
         using var document = Tagged(["A", "B", "C"], parent: _ => 999 + depth, wrapper: "<< /Type /StructElem /S /Document /P 3 0 R /K 98 0 R >>", extra: chain);
+        using var source = Tagged(["x"]);
+
+        document.Pages.Insert((PdfPageIndex)1, source);
+
+        return document.Reader.LastOperationChecks;
+    }
+
+    /// <summary>
+    /// Gives the checks of the reader's monitor that inserting before page 1 of 3 makes, the Document element listing the
+    /// first of <paramref name="depth"/> sections, objects 1000 on, each listing the next, the last the three paragraphs,
+    /// each of type <c>T0</c>, which the role map maps through <c>T1</c> to <c>T</c><paramref name="depth"/>, then to
+    /// <c>Sect</c>.
+    /// </summary>
+    private static long ChecksOfMapping(int depth)
+    {
+        var roles = string.Concat(Enumerable.Range(0, depth).Select(i => $"/T{i} /T{i + 1} ")) + $"/T{depth} /Sect";
+        var chain = Enumerable.Range(0, depth).Select(i =>
+            (1000 + i, $"<< /Type /StructElem /S /T0 /P {(i == 0 ? 5 : 999 + i)} 0 R /K {(i + 1 < depth ? $"[{1001 + i} 0 R]" : "[12 0 R 15 0 R 18 0 R]")} >>"));
+        using var document = Tagged(
+            ["A", "B", "C"],
+            root: $"/RoleMap << {roles} >>",
+            parent: _ => 999 + depth,
+            wrapper: "<< /Type /StructElem /S /Document /P 3 0 R /K [1000 0 R] >>",
+            extra: [.. chain]);
         using var source = Tagged(["x"]);
 
         document.Pages.Insert((PdfPageIndex)1, source);

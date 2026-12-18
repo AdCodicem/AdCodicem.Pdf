@@ -53,12 +53,12 @@ namespace AdCodicem.Pdf.Documents;
 /// after the one that leads to the content of the last page before them that holds any read last in the tree's order,
 /// found through that page's entry of the parent tree and the elements' <c>/P</c>, and past the kids after it that hold
 /// content of a page before them, up to the one that leads to the content of the first page after them that holds any read
-/// first; first where no page before them holds any, last where they go after every page. Where one kid leads to both,
-/// and further down to either, and is a grouping element of its own — a section, an article, a division —, they go among
-/// its kids, and so on down, so that their content is read where their pages lie; the element they go under is written
-/// again under its number, as the root is. A paragraph, a list or a table that runs on past them stays whole, and they go
-/// after it. The identifier tree is read and written again only where the pages' elements hold identifiers. A document with no structure gets one for the pages' alone, its own content
-/// outside it, reported as an untagged part's.
+/// first, or up to the last where no page after them holds any; first where no page before them holds any, last where
+/// they go after every page. Where one kid leads to both, and further down to either, and is a grouping element of its own
+/// — a section, an article, a division —, they go among its kids, and so on down, so that their content is read where
+/// their pages lie; the element they go under is written again under its number, as the root is. A paragraph, a list or a
+/// table that runs on past them stays whole, and they go after it. The identifier tree is read and written again only where the pages' elements hold identifiers. A document
+/// with no structure gets one for the pages' alone, its own content outside it, reported as an untagged part's.
 /// </para>
 /// </remarks>
 internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
@@ -118,6 +118,12 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
     private PdfObject? _ownIdTree;
     private List<(PdfString Key, PdfObject Value)>? _ownIdPairs;
     private HashSet<string>? _ownIdKeys;
+    /// <summary>
+    /// In place, the grouping type each type the document's elements were looked at with maps to, through its role map
+    /// alone, before the pages' are merged into it; null for none.
+    /// </summary>
+    private readonly Dictionary<string, string?> _groupings = new(StringComparer.Ordinal);
+
     private PdfObjectId _root;
     private PdfObjectId _document;
     private StructurePart? _current;
@@ -691,7 +697,7 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
         var kids = own.GetRaw(K);
         var lone = kids?.Resolve() is PdfArray { Count: 1 } single ? single[0] : kids;
 
-        if (lone is PdfReference reference && reference.Resolve().AsDictionary() is { } element && Grouping(element) == "Document" &&
+        if (lone is PdfReference reference && reference.Resolve().AsDictionary() is { } element && Grouping(document, element) == "Document" &&
             Own(reference, excluded) is { } id)
         {
             _document = id;
@@ -711,19 +717,39 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
 
     /// <summary>
     /// Gives the grouping type — <c>Document</c>, <c>DocumentFragment</c>, <c>Part</c>, <c>Art</c>, <c>Sect</c>, <c>Div</c> or
-    /// <c>NonStruct</c> — <paramref name="element"/>'s type is, as the document's role map maps it; null for another.
+    /// <c>NonStruct</c> — <paramref name="element"/>'s type is, as the document's role map maps it; null for another. Each type
+    /// the role map is followed through is followed once, what it maps to kept for the next element.
     /// </summary>
-    private string? Grouping(PdfDictionary element)
+    private string? Grouping(PdfDocument document, PdfDictionary element)
     {
         var type = element.GetRaw(S).AsName()?.Value;
         var met = new HashSet<string>(StringComparer.Ordinal);
+        string? grouping = null;
 
-        while (type is not null && !Groups(type) && met.Add(type))
+        while (type is not null && met.Add(type))
         {
+            document.Reader.Monitor.Check();
+
+            if (Groups(type))
+            {
+                grouping = type;
+                break;
+            }
+
+            if (_groupings.TryGetValue(type, out grouping))
+            {
+                break;
+            }
+
             type = RoleMapWritten.GetValueOrDefault(type);
         }
 
-        return type is not null && Groups(type) ? type : null;
+        foreach (var name in met)
+        {
+            _ = _groupings.TryAdd(name, grouping);
+        }
+
+        return grouping;
     }
 
     /// <summary>Determines whether <paramref name="type"/> is a standard type that groups elements a page or more long.</summary>
@@ -734,7 +760,8 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
     /// Finds where the pages' elements go: among the kids of <see cref="_container"/>, between the one that leads to the
     /// content read last of the last page before them that holds any and the one that leads to the content read first of
     /// the first page after them that holds any; first where no page before them holds any, last where they go after the
-    /// document's <paramref name="count"/> pages, right after the first where no page after them holds any. Where both are
+    /// document's <paramref name="count"/> pages; past the kids after the first that hold content of the pages before them,
+    /// up to the second, or up to the last where no page after them holds any. Where both are
     /// one, which leads further down to either, and a grouping element of its own, not one of <paramref name="excluded"/>,
     /// which it joins, they go among its kids instead, and so on down: a section, an article that runs on past them takes
     /// them, a paragraph or a table does not, and they go after it.
@@ -766,13 +793,9 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
             return;
         }
 
-        _insertAt = before[0].Place + 1;
-
-        if (Around(document, pages, at, count, walk) is not { } after)
-        {
-            return;
-        }
-
+        // Where no page after them holds content, there is nothing to descend toward, and they go past the kids that hold
+        // content of the pages before them, up to the last.
+        var after = Around(document, pages, at, count, walk) ?? [];
         var depth = 0;
 
         while (depth < before.Count && depth < after.Count && before[depth].Id == after[depth].Id &&
@@ -780,7 +803,7 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
         {
             var id = before[depth].Id;
 
-            if (document.GetObject(id) is not PdfDictionary element || Grouping(element) is null || !excluded.Add(id))
+            if (document.GetObject(id) is not PdfDictionary element || Grouping(document, element) is null || !excluded.Add(id))
             {
                 break;
             }

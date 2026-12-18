@@ -105,8 +105,9 @@ internal sealed class MetadataMerge(OutputIntentsMerge intents, OptionalContentM
         var claims = part.IsBase ? _claims : ConformanceClaims.Read(catalog);
 
         // In place, the document keeps its structure whatever the policy: the output's says nothing of the pages inserted.
-        var dropped = _inPlace && !part.IsBase && structure == PdfStructurePolicy.Drop;
-        var tagged = !dropped && catalog.Get(PdfName.StructTreeRoot) is PdfDictionary && IsMarked(catalog);
+        var structured = catalog.Get(PdfName.StructTreeRoot) is PdfDictionary && IsMarked(catalog);
+        var dropped = structured && _inPlace && !part.IsBase && structure == PdfStructurePolicy.Drop;
+        var tagged = structured && !dropped;
         var untagged = dropped ? $"the logical structure of {Name(part)} is left out" : $"{Name(part)} is not tagged";
 
         if (_claims.PdfAPart > 0 && _pdfA is null)
