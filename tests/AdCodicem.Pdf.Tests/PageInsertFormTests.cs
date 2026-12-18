@@ -134,43 +134,43 @@ public class PageInsertFormTests
         document.Changes!.TryGet(4, out _).Should().BeFalse();
     }
 
-    [Fact]
-    public void A_document_whose_field_walk_the_guard_cuts_refuses_the_insertion()
+    [Theory]
+    [InlineData(PdfFieldCollisionPolicy.Rename, "city")]
+    [InlineData(PdfFieldCollisionPolicy.Refuse, "f100")]
+    public void A_document_whose_field_walk_the_guard_cuts_refuses_the_insertion(PdfFieldCollisionPolicy policy, string name)
     {
-        // Fields 21 to 26 lie in turn in object streams 10 and 11 of 17 MB each, which the reader cannot keep together: the
-        // walk of the document's fields decodes them again past a guard of one pass, what it read not what the file holds.
-        const int Decoded = 17 * 1024 * 1024;
-        var file = new HandWrittenFile(version: "1.5");
-        var catalog = file.Object(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [21 0 R 22 0 R 23 0 R 24 0 R 25 0 R 26 0 R] >> >>");
-        var tree = file.Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>");
-        var page = file.Object(3, "<< /Type /Page /Parent 2 0 R >>");
-        var odd = file.PaddedObjectStream(10, [(21, Field("a")), (23, Field("c")), (25, Field("e"))], Decoded);
-        var even = file.PaddedObjectStream(11, [(22, Field("b")), (24, Field("d")), (26, Field("f"))], Decoded);
-        file.CompressedCrossReferenceStream(
-            12,
-            27,
-            number => number switch
-            {
-                1 => (1, catalog, 0),
-                2 => (1, tree, 0),
-                3 => (1, page, 0),
-                10 => (1, odd, 0),
-                11 => (1, even, 0),
-                21 or 23 or 25 => (2, 10, (number - 21) / 2),
-                22 or 24 or 26 => (2, 11, (number - 22) / 2),
-                _ => (0, 0, 0),
-            },
-            "/Root 1 0 R");
-        using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } })
-            .Open(file.Bytes, cancellationToken: TestContext.Current.CancellationToken);
-        using var source = Form("city");
+        using var document = Streamed(alternated: true);
+        using var source = Form(name);
 
-        var insert = () => document.Pages.Insert((PdfPageIndex)1, source);
+        // Refused for the cut, not for what the tree the cut left says: "f100", read first, collides.
+        var insert = () => document.Pages.Insert((PdfPageIndex)1, source, options: new PdfPageInsertOptions { FieldCollisions = policy });
 
         insert.Should().Throw<PdfLimitExceededException>().Which.Code.Should().Be(PdfDiagnosticCode.LimitObjectStreamDecodes);
         document.Pages.Count.Should().Be(1);
+    }
 
-        static string Field(string name) => $"<< /FT /Tx /T ({name}) >>";
+    [Fact]
+    public void The_documents_fields_no_join_changes_are_read_once()
+    {
+        using var document = Streamed(alternated: false);
+        using var source = Form("city");
+
+        document.Pages.Insert((PdfPageIndex)1, source);
+
+        document.Pages.Count.Should().Be(2);
+        FormOf(document).GetArray(Fields)!.Should().HaveCount(401);
+    }
+
+    [Fact]
+    public void A_field_a_join_changes_whose_read_again_the_guard_cuts_refuses_the_insertion()
+    {
+        using var document = Streamed(alternated: false);
+        using var source = Form("f100");
+
+        var insert = () => document.Pages.Insert((PdfPageIndex)1, source, options: new PdfPageInsertOptions { FieldCollisions = PdfFieldCollisionPolicy.Join });
+
+        insert.Should().Throw<PdfLimitExceededException>().Which.Code.Should().Be(PdfDiagnosticCode.LimitObjectStreamDecodes);
+        document.Pages.Count.Should().Be(1);
     }
 
     [Fact]
@@ -183,6 +183,26 @@ public class PageInsertFormTests
 
         var signature = (PdfDictionary)FormOf(document).GetArray(Fields)![1];
         ((PdfReference)signature.GetRaw(V)!).Id.Number.Should().Be(6, "the document's own signature stays");
+    }
+
+    [Fact]
+    public void A_field_of_the_documents_with_no_widget_takes_the_widget_a_join_gives()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /FT /Tx /T (name) /V (Ann) >>");
+        using var source = Form("name", value: "Bob");
+
+        document.Pages.Insert((PdfPageIndex)1, source, options: new PdfPageInsertOptions { FieldCollisions = PdfFieldCollisionPolicy.Join });
+
+        using var saved = Reopen(document, PdfSaveMode.Incremental);
+        var field = (PdfDictionary)saved.GetObject(4);
+        field.GetText(V).Should().Be("Ann");
+        var widget = (PdfDictionary)field.GetArray(PdfName.Kids).Should().ContainSingle().Which.Resolve()!;
+        ((PdfReference)widget.GetRaw(PdfName.Parent)!).Id.Number.Should().Be(4);
+        ((PdfReference)saved.Pages[(PdfPageIndex)1].Dictionary.GetArray(PdfName.Annots)![0]).Id.Should().Be(((PdfReference)field.GetArray(PdfName.Kids)![0]).Id);
     }
 
     [Fact]
@@ -619,6 +639,50 @@ public class PageInsertFormTests
         document.Pages.Insert((PdfPageIndex)2, source);
 
         return document.Reader.LastOperationChecks;
+    }
+
+    /// <summary>
+    /// A document of one page whose form lists fields <c>f100</c> to <c>f499</c>, objects 100 to 499 in object streams 10
+    /// and 11 of 17 MB decoded each, which the reader cannot keep together, read with a cache of 64 objects and a guard of
+    /// one decoding pass. Not <paramref name="alternated"/>, the objects lie by hundreds in turn in 10 and 11 and the form
+    /// lists them in order: the scan of the numbers and the walk of the form each decode a stream twice, which spends the
+    /// walk's budget, and a field read again after it is cut. <paramref name="alternated"/>, objects 100 to 299 lie in 10,
+    /// 300 to 499 in 11, and the form lists them in turn from each: the scan decodes each stream once, the walk of the form
+    /// is cut at its fifth field.
+    /// </summary>
+    private static PdfDocument Streamed(bool alternated)
+    {
+        const int Decoded = 17 * 1024 * 1024;
+        var numbers = Enumerable.Range(100, 400).ToArray();
+        var listed = alternated ? Enumerable.Range(100, 200).SelectMany(number => new[] { number, number + 200 }) : numbers;
+        var file = new HandWrittenFile(version: "1.5");
+        var catalog = file.Object(1, $"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [{string.Join(' ', listed.Select(number => $"{number} 0 R"))}] >> >>");
+        var tree = file.Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>");
+        var page = file.Object(3, "<< /Type /Page /Parent 2 0 R >>");
+        var first = numbers.Where(number => Stream(number) == 10).ToArray();
+        var second = numbers.Where(number => Stream(number) == 11).ToArray();
+        var odd = file.PaddedObjectStream(10, [.. first.Select(number => (number, Field(number)))], Decoded);
+        var even = file.PaddedObjectStream(11, [.. second.Select(number => (number, Field(number)))], Decoded);
+        file.CompressedCrossReferenceStream(
+            12,
+            500,
+            number => number switch
+            {
+                1 => (1, catalog, 0),
+                2 => (1, tree, 0),
+                3 => (1, page, 0),
+                10 => (1, odd, 0),
+                11 => (1, even, 0),
+                >= 100 and < 500 => (2, Stream(number), Array.IndexOf(Stream(number) == 10 ? first : second, number)),
+                _ => (0, 0, 0),
+            },
+            "/Root 1 0 R");
+        var reader = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64, Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } });
+        return reader.Open(file.Bytes, cancellationToken: TestContext.Current.CancellationToken);
+
+        int Stream(int number) => (alternated ? number < 300 : (number / 100) % 2 == 1) ? 10 : 11;
+
+        static string Field(int number) => $"<< /FT /Tx /T (f{number}) >>";
     }
 
     /// <summary>Saves <paramref name="document"/> in <paramref name="mode"/>, its report given, and opens what it wrote.</summary>

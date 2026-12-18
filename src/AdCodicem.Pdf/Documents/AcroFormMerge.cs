@@ -322,6 +322,7 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
             else if (analyzed.InPlace)
             {
                 // Its /Kids as it holds them, then those a join gives it; its /Parent as it holds it: nothing repaired.
+                // Read again, null where a guard cut the read: the assembly refuses the insertion for the cut once this returns.
                 var held = part.Source.Document.GetObject(node.Id).AsDictionary();
                 copier.Replace(node.Id, PdfName.Kids, HeldKids(tree, node, held, part));
                 copier.Replace(node.Id, PdfName.Parent, held?.GetRaw(PdfName.Parent) is { } own ? copier.Carry(own, part.Buffer) : null);
