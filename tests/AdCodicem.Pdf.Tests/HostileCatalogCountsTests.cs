@@ -335,6 +335,7 @@ public class HostileCatalogCountsTests
     [InlineData("checksum cut")]
     [InlineData("run out")]
     [InlineData("one byte")]
+    [InlineData("header check wrong")]
     public void Flate_data_the_stream_decoder_does_not_take_whole_is_decoded_as_reading_it_would(string shape)
     {
         // What the reader repairs keys as the reader reads it: the digest is the one of the bytes the pipeline decodes to.
@@ -353,6 +354,7 @@ public class HostileCatalogCountsTests
             "checksum wrong" => [.. zlib[..^1], (byte)(zlib[^1] ^ 0xFF)],
             "checksum cut" => zlib[..^2],
             "run out" => zlib[..^40],
+            "header check wrong" => [zlib[0], (byte)(zlib[1] ^ 1), .. zlib[2..]],
             _ => zlib[..1],
         };
         var builder = Builder("[]");
@@ -392,6 +394,87 @@ public class HostileCatalogCountsTests
     }
 
     [Fact]
+    public void A_profile_whose_checksum_ends_in_another_piece_is_compared_there_too()
+    {
+        // Stored blocks whose checksum's first byte ends the first piece: a carriage return turned into a line feed near the
+        // data's end leaves that byte as it was, and the next piece's bytes disagree. The reader undoes the conversion.
+        var bytes = new byte[(64 * 1024) - 13];
+        bytes[^10] = (byte)'\r';
+        bytes[^9] = (byte)'\n';
+        var data = Stored(bytes);
+        data[data.AsSpan().IndexOf((byte)'\r')] = (byte)'\n';
+        var builder = Builder("[]");
+        builder.Stream(5, "/N 3 /Filter /FlateDecode", data);
+        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1));
+
+        data.Length.Should().Be((64 * 1024) + 3, "the checksum's first byte is the first piece's last");
+        new ProfileDecoding().DigestOf(Stream(document, 5)).Should().Be(ObjectKey.From(SHA256.HashData(bytes)));
+    }
+
+    [Fact]
+    public void A_profile_whose_checksum_runs_out_is_read_again_as_reading_it_would()
+    {
+        // Its checksum cut after two bytes that agree, and the data past what a read holds: the stream decoder read it whole,
+        // and gives up on the checksum; the pipeline's read is the reader's, cut and reported.
+        var builder = Builder("[]");
+        builder.Stream(5, "/N 3 /Filter /FlateDecode", Deflate(new byte[1000])[..^2]);
+        using var document = new PdfReader(Options(PdfReaderLimits.Default with { MaxStreamLength = 8 })).Open(builder.BuildClassic(rootNumber: 1));
+
+        new ProfileDecoding().DigestOf(Stream(document, 5)).Should().BeNull();
+        document.Diagnostics.Should().Contain(entry => entry.Code == PdfDiagnosticCode.LimitStreamLength);
+    }
+
+    [Fact]
+    public void A_profile_read_where_the_document_throws_at_a_guard_is_keyed_as_encoded()
+    {
+        // The pipeline's read reaches MaxStreamLength, which throws: the profile is keyed as encoded, the copy needing no guard.
+        var builder = Builder("[]");
+        builder.Stream(5, "/N 3 /Filter /ASCIIHexDecode", Encoding.ASCII.GetBytes(Convert.ToHexString(new byte[300]) + ">"));
+        using var document = new PdfReader(Options(PdfReaderLimits.Default with { MaxStreamLength = 100 }) with { ThrowOnLimit = true })
+            .Open(builder.BuildClassic(rootNumber: 1));
+
+        new ProfileDecoding().DigestOf(Stream(document, 5)).Should().BeNull();
+    }
+
+    [Fact]
+    public void Output_a_decoder_holds_when_its_input_runs_out_is_counted_against_the_bound()
+    {
+        // The data's last byte holds its last match's distance: the decoder takes every byte while 255 bytes of the match are
+        // still to come, which push it past what one stream may decode to.
+        var builder = Builder("[]");
+        builder.Stream(5, "/N 3 /Filter /FlateDecode", HeldAtTheEnd());
+        using var document = new PdfReader(Options(PdfReaderLimits.Default with { MaxDecodedStreamLength = 65_536, MaxProfileDecodeLength = 66_791 }))
+            .Open(builder.BuildClassic(rootNumber: 1));
+        var profiles = new ProfileDecoding();
+
+        profiles.DigestOf(Stream(document, 5)).Should().BeNull();
+        profiles.Left(Guard(document)).Should().Be(1000, "the 65,791 bytes it decodes to are charged");
+    }
+
+    [Fact]
+    public void A_profile_whose_end_a_guard_hides_is_keyed_as_encoded()
+    {
+        // Its /Length in an object a guard cut: whether the end-of-line before endstream is the data's only that length says.
+        var data = Deflate(new byte[1000]);
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            [3] = file.Object(3, Page),
+            [20] = file.Object(20, new string(' ', 2000) + data.Length.ToString(CultureInfo.InvariantCulture)),
+            [4] = file.Position,
+        };
+        file.Raw($"4 0 obj\n<< /N 3 /Length 20 0 R /Filter /FlateDecode >>\nstream\n{Encoding.Latin1.GetString(data)}\nendstream\nendobj\n");
+        file.Table(21, rows, "/Size 21 /Root 1 0 R");
+        using var document = new PdfReader(Options(PdfReaderLimits.Default with { MaxObjectLength = 1024 })).Open(file.Bytes);
+        var stream = Stream(document, 4);
+
+        stream.Data.EndHidden.Should().BeTrue();
+        new ProfileDecoding().DigestOf(stream).Should().BeNull();
+    }
+
+    [Fact]
     public void A_profile_past_what_a_read_holds_is_hashed_whole_as_it_streams_and_cut_where_the_pipeline_reads_it()
     {
         // MaxStreamLength bounds what a read holds in one piece: hashed a piece at a time, as a copy writes it, a profile is read
@@ -402,6 +485,7 @@ public class HostileCatalogCountsTests
         builder.Stream(5, "/N 3", bytes);
         builder.Stream(6, "/N 3 /Filter /FlateDecode", Deflate(bytes));
         builder.Stream(7, "/N 3 /Filter /ASCIIHexDecode", Encoding.ASCII.GetBytes(Convert.ToHexString(bytes) + ">"));
+        builder.Stream(8, "/N 3 /Filter /FlateDecode", [.. Deflate(bytes)[..^1], (byte)(Deflate(bytes)[^1] ^ 0xFF)]);
         var file = builder.BuildClassic(rootNumber: 1);
         using var document = new PdfReader(Options(PdfReaderLimits.Default with { MaxStreamLength = 100 })).Open(file);
         using var whole = new PdfReader().Open(file);
@@ -415,6 +499,12 @@ public class HostileCatalogCountsTests
         profiles.DigestOf(Stream(document, 7)).Should().BeNull();
         profiles.Decoded.Should().Be(2, "data known to be cut is not decoded again");
         profiles.DigestOf(Stream(whole, 7)).Should().Be(digest, "a verdict cut data gave is not remembered for a document that reads it whole");
+
+        // Its checksum wrong, the stream decoder gives up on data it read whole; the pipeline's read is cut short. The larger
+        // of the two decodings is charged.
+        var left = profiles.Left(Guard(document));
+        profiles.DigestOf(Stream(document, 8)).Should().BeNull();
+        profiles.Left(Guard(document)).Should().Be(left - bytes.Length);
 
         document.Diagnostics.Should().Contain(entry => entry.Code == PdfDiagnosticCode.LimitStreamLength);
         document.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCode.LimitDecodedStream || entry.Code == PdfDiagnosticCode.LimitProfileDecode);
@@ -665,6 +755,61 @@ public class HostileCatalogCountsTests
         var adler = Adler32.Update(Adler32.Initial, bytes);
         output.Write([(byte)(adler >> 24), (byte)(adler >> 16), (byte)(adler >> 8), (byte)adler]);
         return output.ToArray();
+    }
+
+    /// <summary>
+    /// Zlib data of one fixed-Huffman block that gives a zero, then 255 matches of 258 bytes at distance 1 — 65,791 bytes —,
+    /// and stops there, with no end of block and no checksum: its last byte holds the last match's distance.
+    /// </summary>
+    private static byte[] HeldAtTheEnd()
+    {
+        var output = new List<byte> { 0x78, 0x9C };
+        var buffer = 0;
+        var used = 0;
+        Bits(1, 1);
+        Bits(1, 2);
+        Code(0x30, 8);
+
+        for (var i = 0; i < 255; i++)
+        {
+            Code(0xC5, 8);
+            Code(0, 5);
+        }
+
+        if (used > 0)
+        {
+            output.Add((byte)buffer);
+        }
+
+        return [.. output];
+
+        // Header fields go least significant bit first, Huffman codes most significant bit first.
+        void Bits(int value, int length)
+        {
+            for (var i = 0; i < length; i++)
+            {
+                Bit((value >> i) & 1);
+            }
+        }
+
+        void Code(int value, int length)
+        {
+            for (var i = length - 1; i >= 0; i--)
+            {
+                Bit((value >> i) & 1);
+            }
+        }
+
+        void Bit(int bit)
+        {
+            buffer |= bit << used;
+
+            if (++used == 8)
+            {
+                output.Add((byte)buffer);
+                (buffer, used) = (0, 0);
+            }
+        }
     }
 
     private static PdfReaderOptions Options(PdfReaderLimits limits) => new() { Limits = limits };
