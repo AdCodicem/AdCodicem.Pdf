@@ -1002,6 +1002,80 @@ public class PageInsertTests
         ring.GetDictionary(PdfName.Get("Next"))!.GetDictionary(PdfName.Get("Next")).Should().NotBeNull();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Objects_of_the_source_whose_values_are_references_end_the_insertion(bool pair)
+    {
+        // An object whose value is a reference, which only an invalid file writes (ISO 32000-1, 7.3.10), is copied as it is:
+        // what the change set holds then names itself, or its pair.
+        using var document = Document("A");
+        string[] bodies = pair
+            ? ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>", "<< /Type /Page /Parent 2 0 R /Ring 4 0 R >>", "5 0 R", "4 0 R"]
+            : ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>", "<< /Type /Page /Parent 2 0 R /Ring 4 0 R >>", "4 0 R"];
+        using var source = Open(bodies);
+
+        var insertion = Task.Run(() => document.Pages.Insert((PdfPageIndex)1, source), TestContext.Current.CancellationToken);
+
+        var first = await Task.WhenAny(insertion, Task.Delay(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
+        first.Should().BeSameAs(insertion, "each object an insertion added is followed once");
+        await insertion;
+        document.Pages.Count.Should().Be(2);
+        document.Pages[(PdfPageIndex)1].Dictionary.GetRaw(PdfName.Get("Ring")).Should().BeOfType<PdfReference>();
+    }
+
+    [Fact]
+    public void A_source_inserted_from_again_is_held_once()
+    {
+        using var document = Document("A");
+        using var middle = Document("B");
+        using var source = Document("x");
+        middle.Pages.Insert((PdfPageIndex)1, source);
+
+        document.Pages.Insert((PdfPageIndex)1, middle);
+        document.Pages.Insert((PdfPageIndex)3, middle);
+
+        document.Changes!.Sources.Should().Equal(middle, source);
+        Texts(document.Pages).Should().Equal("A", "B", "x", "B", "x");
+    }
+
+    [Fact]
+    public void A_source_whose_pages_the_insertions_walk_lists_again_and_cuts_is_refused()
+    {
+        // The source lists one page, read whole, when the insertion takes its count. The document's file, read next, edits the
+        // source's tree to list eight pages lying in turn in two object streams of 17 MB, which the walk of one pass the
+        // insertion begins lists again, and cuts: a page read as null could have held a signature, and nothing is inserted.
+        var token = TestContext.Current.CancellationToken;
+        var limits = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } };
+        using var source = new PdfReader(limits).Open(
+            HostileInputTests.AlternatingPages(8, 17 * 1024 * 1024, "<< /Type /Page /Parent 2 0 R >>"), cancellationToken: token);
+        var eight = (PdfDictionary)source.GetObject(2);
+        var one = new PdfDictionary(eight.Count);
+
+        foreach (var (key, value) in eight)
+        {
+            one.Set(key, value);
+        }
+
+        one.Set(PdfName.Kids, new PdfArray { new PdfReference(new PdfObjectId(20)) });
+        one.Set(PdfName.Count, PdfInteger.Create(1));
+        source.SetObject(new PdfObjectId(2), one);
+        source.Pages.Count.Should().Be(1);
+        var builder = new TestPdfBuilder();
+        builder.WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>");
+        builder.WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>");
+        builder.WithObject(3, "<< /Type /Page /Parent 2 0 R >>");
+        using var file = new CallbackSource(builder.BuildClassic(rootNumber: 1));
+        using var document = new PdfReader().Open(file, ownsSource: false, cancellationToken: token);
+        file.OnNextRead = () => source.SetObject(new PdfObjectId(2), eight);
+
+        var insert = () => document.Pages.Insert((PdfPageIndex)1, source);
+
+        insert.Should().Throw<PdfLimitExceededException>().Which.Code.Should().Be(PdfDiagnosticCode.LimitObjectStreamDecodes);
+        file.OnNextRead.Should().BeNull("the document's file was read after the source's count was taken");
+        document.Pages.Count.Should().Be(1);
+    }
+
     [Fact]
     public void A_signature_value_the_documents_own_values_hold_stays()
     {
