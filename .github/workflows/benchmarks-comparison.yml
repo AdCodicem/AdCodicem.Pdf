@@ -100,7 +100,8 @@ jobs:
           global-json-file: global.json
 
       # The other tools from Ubuntu's signed archive and, for pdfcpu, the Go module proxy, whose checksum database
-      # verifies the version named; pikepdf and its dependencies at the exact versions cli/requirements.txt pins.
+      # verifies the version named; pikepdf and its dependencies at the exact versions cli/requirements.txt pins, as
+      # wheels, in a virtual environment of the runner's Python, which the system's own refuses to be installed into.
       - name: Install the other tools
         env:
           PDFCPU_VERSION: v0.16.4
@@ -109,7 +110,10 @@ jobs:
           sudo apt-get install -y -q qpdf mupdf-tools pdftk-java poppler-utils
           go install "github.com/pdfcpu/pdfcpu/cmd/pdfcpu@${PDFCPU_VERSION}"
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
-          pip install --no-deps --only-binary=:all: -r benchmarks/AdCodicem.Pdf.Benchmarks.Comparison/cli/requirements.txt
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --no-deps --only-binary=:all: \
+            -r benchmarks/AdCodicem.Pdf.Benchmarks.Comparison/cli/requirements.txt
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
 
       - name: Publish adpdf three ways
         run: |

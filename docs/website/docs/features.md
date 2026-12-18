@@ -210,11 +210,15 @@ On AdCodicem.Pdf's column:
 ## Performance
 
 The [comparison benchmarks](https://github.com/AdCodicem/AdCodicem.Pdf/tree/main/benchmarks/AdCodicem.Pdf.Benchmarks.Comparison)
-open five corpus documents — a one-page invoice to a thousand-page report — with AdCodicem.Pdf, PdfPig,
-PDFsharp and iText, and measure the time and the memory each takes to open a document and to decode every
-page. They run on demand in the `Comparison benchmarks` workflow, so that anyone can reproduce them; the
-figures will be published here from its first run, cited by run number, runner, date and package versions.
-When the HTML engine exists, the same benchmarks will measure it against headless Chromium.
+run real corpus documents — a one-page invoice to a thousand-page report, case files of them, and damaged files —
+through AdCodicem.Pdf, PdfPig, PDFsharp and iText: opening, decoding every page, merging, splitting, editing pages
+in full and as an incremental update, rewriting and repairing, with the time and the memory each takes and what
+each output kept. They also compare AdCodicem.Pdf under the JIT and under Native AOT, and `adpdf` with qpdf,
+MuPDF, pdfcpu, pdftk and poppler on the command line. They run on demand in the `Comparison benchmarks`
+workflow, so that anyone can reproduce them; the figures will be published here from its first run, cited by run
+number, runner, date and package versions. A first local run is analyzed in
+[How AdCodicem.Pdf compares, December 2026](/project/research/2026-12-performance-comparison). When the HTML
+engine exists, the same benchmarks will measure it against headless Chromium.
 
 ## When to choose something else
 
