@@ -95,9 +95,35 @@ binary 6 % larger (12.9 MB against 12.1).
 
 **What it means.** In a process that lives — a server, a batch — the JIT runs the library about 1.4 times faster than
 Native AOT once warm. Native AOT pays where the process is short: on the command line, below, it starts in 10 ms against
-about 90. Even under Native AOT, AdCodicem.Pdf stays faster than the three other libraries under the JIT in most cases —
-the 35-page merge in 53 ms against PDFsharp's 104 —, but no longer on opening the thousand-page journal (5.7 ms against
-iText's 4.4) nor on splitting the short documents (1.55 ms against PDFsharp's 0.92 for the invoice).
+about 90.
+
+**Against the other libraries.** None of the three declares support for Native AOT, so a team that publishes with it
+weighs AdCodicem.Pdf under Native AOT against the others under the JIT. Of the 40 cases where another library does the
+same job, AdCodicem.Pdf under Native AOT stays ahead of the fastest of them in 34, and is behind in six. As above, the ratio
+is the other library's time divided by ours:
+
+| Case | AdCodicem.Pdf, Native AOT | Fastest other, JIT | Ratio |
+|---|---:|---:|---:|
+| Splitting the invoice (1 page) | 1.55 ms | PDFsharp, 0.92 ms | 0.59× |
+| Splitting the report (3 pages) | 1.73 ms | PDFsharp, 1.22 ms | 0.71× |
+| Splitting the tagged chapter (21 pages) | 10.6 ms | PDFsharp, 7.67 ms | 0.72× |
+| Opening the journal (1,000 pages) | 5.7 ms | iText, 4.4 ms | 0.77× |
+| Repairing the damaged Word document, rebuilding or conservative | 22.8 ms | iText, 13.7 ms | 0.60× |
+
+- The Word document's repair is as far behind under the JIT: Native AOT changes nothing there
+  ([below](#repairing-the-damaged-word-document)).
+- The short documents' split was level or behind under the JIT already, and Native AOT adds 25 to 40 %.
+  [#1073](https://github.com/AdCodicem/AdCodicem.Pdf/pull/1073) takes the invoice's to about 1.2 ms, still behind.
+- Opening is the path that loses most without dynamic PGO, 1.5 to 1.7 times: on the thousand-page journal, iText passes
+  ahead.
+- Everywhere else AdCodicem.Pdf stays ahead: decoding every page 1.35 to 6.6 times faster, merging 1.5 to 3.7, editing
+  and rewriting 1.3 to 2.0, repairing the three other damaged files 1.5 to 2.2, opening the four other documents 1.24 to
+  9.9, splitting the form and the journal 1.3 and 2.1, and the incremental update 1.06 to 1.6 — its two shortest cases
+  within this run's noise.
+
+Our times come from the Native AOT run, the others' from the in-process run. Our JIT times agree between the two runs
+within 11 %, except the invoice's opening (23 %, at 42 µs). Scaling our in-process times by each case's Native AOT ratio
+instead gives the same six cases.
 
 ## On the command line
 

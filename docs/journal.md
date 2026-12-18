@@ -21,7 +21,8 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   faster than the three libraries in every case but splitting the one-page invoice (PDFsharp, 0.78×) and repairing the
   damaged Word file (iText, 0.61×), and allocates the least nearly everywhere; it alone keeps a merged form. Native AOT is
   1.2 to 1.7 times slower than the JIT once warm, and a run without the JIT's dynamic PGO lands where Native AOT is: the
-  gap is the profile, not the instruction set. On the command line the Native AOT binary is level with qpdf and pdfcpu,
+  gap is the profile, not the instruction set. Under Native AOT it stays ahead of the others under the JIT in 34 cases of
+  40, behind on splitting the three short documents, opening the journal and the Word repair. On the command line the Native AOT binary is level with qpdf and pdfcpu,
   `mutool` is two to five times faster and keeps the least, and the dotnet tool pays the JIT on every command.
 - **Deviation.** BenchmarkDotNet's `Medium` job was shortened (6 warm-ups of 250 ms, 2 × 15 iterations) after the full
   job took 65 s a case; the 99.9 % margin is within 5 % for 99 of 131 cases.
