@@ -292,7 +292,8 @@ public interface IPdfDocument : IDisposable
     /// </exception>
     /// <exception cref="ObjectDisposedException">
     /// The document was disposed; or the change set holds a stream taken from another document, whose data is copied from
-    /// that document's source, and that document was disposed. Importing from another document is M06's.
+    /// that document's source, and that document was disposed: one whose pages were inserted into this one
+    /// (<see cref="IPdfPageCollection.Insert"/>), or into one of those.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Another save or a validation runs on the document, or it is reading an object or rebuilding its index: the save was started while a
@@ -416,8 +417,9 @@ public interface IPdfDocument : IDisposable
     /// </param>
     /// <returns>What the save wrote, and what it reports.</returns>
     /// <exception cref="ArgumentException">
-    /// <paramref name="path"/> is empty, or names the file the document reads, which it holds open — spelled alike, or by case alone
-    /// on a volume that ignores case, which the file system is asked, not guessed by OS; a link is not seen —;
+    /// <paramref name="path"/> is empty, or names the file the document reads, which it holds open, or one a document whose pages
+    /// were inserted into it reads — spelled alike, or by case alone on a volume that ignores case, which the file system is
+    /// asked, not guessed by OS; a link is not seen —;
     /// or <paramref name="options"/> ask for what the save cannot write, as <see cref="PdfSaveOptions.CrossReference"/> and
     /// <see cref="PdfSaveOptions.ObjectStreams"/> say.
     /// </exception>
@@ -491,8 +493,9 @@ public interface IPdfDocument : IDisposable
     /// </param>
     /// <returns>What the save wrote, and what it reports.</returns>
     /// <exception cref="ArgumentException">
-    /// <paramref name="path"/> is empty, or names the file the document reads, which it holds open — spelled alike, or by case alone
-    /// on a volume that ignores case, which the file system is asked, not guessed by OS; a link is not seen —;
+    /// <paramref name="path"/> is empty, or names the file the document reads, which it holds open, or one a document whose pages
+    /// were inserted into it reads — spelled alike, or by case alone on a volume that ignores case, which the file system is
+    /// asked, not guessed by OS; a link is not seen —;
     /// or <paramref name="options"/> ask for what the save cannot write, as <see cref="PdfSaveOptions.CrossReference"/> and
     /// <see cref="PdfSaveOptions.ObjectStreams"/> say.
     /// </exception>

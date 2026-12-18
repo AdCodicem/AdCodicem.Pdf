@@ -22,8 +22,8 @@ namespace AdCodicem.Pdf.Documents;
 /// <para>
 /// The values are held until <see cref="Commit"/>, so that the document reads as it was while the merges read it, and an
 /// insertion refused leaves it untouched. A stream's data stays where it is: the change set holds the source's data, which
-/// the save reads, a piece at a time, from the document it came from. That document must then be open, and its file
-/// unchanged, until the save (<see cref="PdfChangeSet.Sources"/>).
+/// the save reads, a piece at a time, from the document it came from. That document must then stay open, and its file
+/// unchanged, while the document is used (<see cref="PdfChangeSet.Sources"/>).
 /// </para>
 /// </remarks>
 internal sealed class ChangeSetOutput(PdfDocument document, int maxDepth) : IObjectOutput

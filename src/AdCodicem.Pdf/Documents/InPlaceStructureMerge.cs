@@ -43,6 +43,19 @@ internal sealed class InPlaceStructureMerge : CatalogMerge
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// The pages inserted carry no structure: a key into a parent tree they kept from a structure their document no longer has
+    /// would name one of this document's elements, and is left out, as an untagged part's are in an assembly.
+    /// </remarks>
+    public override void Prepare(in CatalogPart part, CatalogOutput output)
+    {
+        if (!part.Source.InPlace)
+        {
+            part.Copier.UseStructureKeys(StructureMerge.NoKeys.Instance);
+        }
+    }
+
+    /// <inheritdoc/>
     public override void Collect(in CatalogPart part, CatalogOutput output)
     {
         var source = part.Source;

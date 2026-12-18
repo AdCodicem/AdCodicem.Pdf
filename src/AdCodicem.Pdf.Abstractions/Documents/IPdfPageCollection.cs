@@ -151,8 +151,8 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// </para>
     /// <para>
     /// The content of the pages is not read: the change set holds their streams as <paramref name="source"/> holds them, and
-    /// the save reads them from it. Keep <paramref name="source"/> open, and its file unchanged, until this document is saved;
-    /// a save refuses once it is disposed.
+    /// the save, as any read of the pages inserted, reads them from it. Keep <paramref name="source"/> open, and its file
+    /// unchanged, for as long as this document is used; a save refuses once it is disposed.
     /// </para>
     /// <para>
     /// Pages of a tagged document, or of a document whose form has fields, are refused for now: assemble the documents into a
@@ -171,7 +171,8 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// <paramref name="source"/> lacks.
     /// </exception>
     /// <exception cref="ArgumentException">
-    /// <paramref name="source"/> is this document, or one another library opened, or <paramref name="part"/> names a page twice.
+    /// <paramref name="source"/> is this document, or one another library opened, or has no page, or <paramref name="part"/>
+    /// names a page twice.
     /// </exception>
     /// <exception cref="Diagnostics.PdfEncryptedException">Either document is encrypted.</exception>
     /// <exception cref="Diagnostics.PdfSignatureInvalidationException">
@@ -180,11 +181,16 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// <exception cref="NotSupportedException">The pages come from a tagged document, or one whose form has fields.</exception>
     /// <exception cref="InvalidOperationException">
     /// The document has no page tree, or one an edit cannot change in place, its trailer names no catalog to write back, no
-    /// object number is left, or either document cannot change or be read now. Nothing has changed then.
+    /// object number is left, either document cannot change or be read now, or the document was edited while it was read,
+    /// from a callback. Nothing has changed then.
     /// </exception>
     /// <exception cref="Diagnostics.PdfLimitExceededException">
     /// A guard was reached and a document was opened with <see cref="PdfReaderOptions.ThrowOnLimit"/>, or a walk of either was
     /// cut. Nothing has changed then.
+    /// </exception>
+    /// <exception cref="Diagnostics.PdfWriteException">
+    /// A value the pages bring nests deeper than this document's <see cref="PdfReaderLimits.MaxNestingDepth"/>, past which it
+    /// would read as null, or a signed part's original to attach is larger than 2 GiB. Nothing has changed then.
     /// </exception>
     /// <exception cref="ObjectDisposedException">Either document was disposed.</exception>
     void Insert(PdfPageIndex index, IPdfDocument source, PdfAssemblyPartOptions? part = null, PdfPageInsertOptions? options = null);

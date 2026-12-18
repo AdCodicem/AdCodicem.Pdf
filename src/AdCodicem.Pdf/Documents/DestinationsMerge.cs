@@ -57,6 +57,9 @@ internal sealed class DestinationsMerge : CatalogMerge
     /// <summary>The catalog's <c>/Dests</c> of the document pages are inserted into, kept as it is; null for none.</summary>
     private PdfObject? _keptDests;
 
+    /// <summary>The text of each key of <see cref="_keptDests"/>, which no destination of the pages inserted is given.</summary>
+    private readonly List<string> _keptKeys = [];
+
     /// <inheritdoc/>
     public override bool Owns(PdfName key) => key == PdfName.Dests || key == PdfName.Outlines || key == OpenAction;
 
@@ -92,8 +95,8 @@ internal sealed class DestinationsMerge : CatalogMerge
 
         if (part.IsOrigin && part.Catalog.GetDictionary(PdfName.Dests) is { } dests)
         {
-            // The document pages are inserted into keeps its /Dests, which its links name as they are: its destinations are
-            // named in the tree too, for what the merge writes, and one going nowhere stays there, unreported.
+            // The document pages are inserted into keeps its /Dests as it is, which its links name as they did: its keys are
+            // taken, so that a destination of the pages inserted is renamed rather than shadow one, and written nowhere else.
             if (part.InPlace)
             {
                 _keptDests = part.Catalog.GetRaw(PdfName.Dests);
@@ -102,7 +105,7 @@ internal sealed class DestinationsMerge : CatalogMerge
             foreach (var (key, value) in dests)
             {
                 document.Reader.Monitor.Check();
-                Consider(part, map, key, key.Value, value, considered, output, quiet: part.InPlace);
+                Consider(part, map, key, key.Value, value, considered, output, keptAsIs: part.InPlace);
             }
         }
 
@@ -346,7 +349,9 @@ internal sealed class DestinationsMerge : CatalogMerge
     /// <summary>
     /// Takes in a named destination of a part, <paramref name="name"/> its key as the source holds it and
     /// <paramref name="key"/> its bytes: kept where it lands, left out and reported where it does not. A value the source
-    /// holds as an object of its own, which many keys may name, is looked at once (<paramref name="considered"/>).
+    /// holds as an object of its own, which many keys may name, is looked at once (<paramref name="considered"/>). An entry
+    /// <paramref name="keptAsIs"/>, of the <c>/Dests</c> of the document pages are inserted into, stays where it is: its key
+    /// taken, neither written in the tree nor reported.
     /// </summary>
     private void Consider(
         in CatalogSource part,
@@ -356,7 +361,7 @@ internal sealed class DestinationsMerge : CatalogMerge
         PdfObject value,
         Dictionary<PdfObjectId, (bool Explicitly, Landing Landing)> considered,
         CatalogOutput output,
-        bool quiet = false)
+        bool keptAsIs = false)
     {
         var nameObject = name is PdfName;
 
@@ -382,19 +387,29 @@ internal sealed class DestinationsMerge : CatalogMerge
 
         var (explicitly, landing) = looked;
 
+        if (keptAsIs)
+        {
+            // An entry of a /Dests kept as it is: what names it finds it where it did, whether it goes somewhere or not.
+            _keptKeys.Add(text);
+            map.Name(nameObject, key, null, null, landing.Target, asItIs: true);
+            return;
+        }
+
         if (landing.Fate == DestinationFate.Kept)
         {
             map.Name(nameObject, key, written, null, landing.Target);
             // A part opened again for its copy reads its value again then: this one leads into a document closed.
-            _candidates.Add(new Candidate(part.Index, part.Reported, name, key, text, written, part.Reopened ? null : value));
+            _candidates.Add(new Candidate(part.Index, part.Reported, name, key, text, written, part.Reopened ? null : value, part.InPlace));
             return;
         }
 
         map.Name(nameObject, key, null, landing.Page);
 
-        if (quiet)
+        // A key of the document pages are inserted into that goes nowhere is left out, and given to none of the pages': what
+        // names it goes nowhere still.
+        if (part.InPlace)
         {
-            return;
+            _keptKeys.Add(text);
         }
 
         output.Report(
@@ -410,8 +425,20 @@ internal sealed class DestinationsMerge : CatalogMerge
     {
         var keys = new NameKeys(_held);
 
+        // The keys of the document pages are inserted into stay its own: what it holds names them as they are.
+        foreach (var text in _keptKeys)
+        {
+            keys.Claim(text);
+        }
+
         foreach (var candidate in _candidates)
         {
+            if (candidate.Own)
+            {
+                keys.Claim(candidate.Read);
+                continue;
+            }
+
             var renamed = keys.Give(candidate.Key, candidate.Read);
 
             if (!ReferenceEquals(renamed, candidate.Key))
@@ -482,7 +509,8 @@ internal sealed class DestinationsMerge : CatalogMerge
     /// <param name="Read">The text the key reads as: <paramref name="Text"/> itself where its bytes read as themselves.</param>
     /// <param name="Key">The key as the name tree holds it, a string.</param>
     /// <param name="Value">The value, as its part holds it; null where the part is opened again for its copy, and read again then.</param>
-    private sealed record Candidate(int Part, int? Reported, PdfObject Name, string Text, string Read, PdfString Key, PdfObject? Value)
+    /// <param name="Own">Whether the key is one of the document pages are inserted into, never renamed.</param>
+    private sealed record Candidate(int Part, int? Reported, PdfObject Name, string Text, string Read, PdfString Key, PdfObject? Value, bool Own = false)
     {
         /// <summary>Gets or sets the key the destination is renamed to, where it collides; null where it keeps its own.</summary>
         public PdfString? WrittenKey { get; set; }

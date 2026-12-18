@@ -310,9 +310,13 @@ public sealed class PdfPageCollection : IPdfPageCollection
 
         part ??= PdfAssemblyPartOptions.Default;
         options ??= PdfPageInsertOptions.Default;
-        var list = Editable();
-        ArgumentOutOfRangeException.ThrowIfGreaterThan((int)index, list.Count, nameof(index));
         var pages = PdfAssembler.Select(part.Pages, from.Pages.Count, 1, nameof(part));
+
+        // The pages listed from here on are the ones the insertion goes into: an edit made while it reads, from a callback,
+        // refuses it (PageInsertion.Insert).
+        var list = Editable();
+        var state = _document.ChangeState;
+        ArgumentOutOfRangeException.ThrowIfGreaterThan((int)index, list.Count, nameof(index));
         var editor = new PageTreeEditor(_document, list);
 
         if (index < list.Count)
@@ -331,7 +335,7 @@ public sealed class PdfPageCollection : IPdfPageCollection
             CertifiedParts = options.CertifiedParts,
         };
 
-        var slots = PageInsertion.Insert(_document, list, editor, index, from, pages, part, settings);
+        var slots = PageInsertion.Insert(_document, list, state, editor, index, from, pages, part, settings);
         list.InsertSlots(index, slots);
         Moved();
     }

@@ -17,6 +17,11 @@ public sealed record PdfPageInsertOptions
     /// Gets what becomes of pages that hold signatures; <see cref="PdfSignedPartPolicy.CarryUnsigned"/> by default. The
     /// document's own signatures stay where they are: an incremental save keeps them.
     /// </summary>
+    /// <remarks>
+    /// A document whose form holds its signature fields is refused for now, whatever the policy but
+    /// <see cref="PdfSignedPartPolicy.Refuse"/>, which refuses it first (<see cref="IPdfPageCollection.Insert"/>): the policy
+    /// applies to signature widgets no field of the form reaches.
+    /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="PdfSignedPartPolicy"/>'s.</exception>
     public PdfSignedPartPolicy SignedParts
     {

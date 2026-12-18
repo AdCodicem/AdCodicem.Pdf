@@ -418,15 +418,43 @@ public sealed partial class PdfDocument : IPdfDocument
     internal void RecordWritten(PdfObjectId id, PdfObject value, bool added)
     {
         var changes = StartEdit();
+
+        if (added)
+        {
+            changes.Copied(id.Number);
+        }
+
         added |= changes.TryGet(id.Number, out var held) && held.Kind == PdfChangeKind.Added && held.Id == id;
         Record(changes, new PdfChange(id, added ? PdfChangeKind.Added : PdfChangeKind.Changed, value));
     }
+
+    /// <summary>Records that what an edit copied in needs <paramref name="version"/>, for <paramref name="cause"/>: the save raises to it.</summary>
+    internal void Require(int version, string cause) => StartEdit().Require(version, cause);
+
+    /// <summary>
+    /// Forgets the objects insertions of pages added that the document no longer reaches (<see cref="PdfChangeSet.ForgetUnreached"/>),
+    /// each value walked as deep as <paramref name="depth"/>.
+    /// </summary>
+    internal void ForgetUnreached(int depth) => _changes?.ForgetUnreached(depth);
 
     /// <summary>
     /// Records that the change set holds stream data <paramref name="source"/> reads when this document is saved: the
     /// pages inserted from it (#1038). A save refuses once it is disposed.
     /// </summary>
-    internal void ReadFrom(PdfDocument source) => StartEdit().ReadFrom(source);
+    internal void ReadFrom(PdfDocument source)
+    {
+        var changes = StartEdit();
+        changes.ReadFrom(source);
+
+        // What its own edits read from, the pages inserted carry too.
+        if (source._changes is { } held)
+        {
+            foreach (var further in held.Sources)
+            {
+                changes.ReadFrom(further);
+            }
+        }
+    }
 
     /// <summary>
     /// Refuses a save once a document whose stream data the change set holds — one whose pages were inserted — is disposed:

@@ -27,6 +27,15 @@ internal sealed class PdfChangeSet
     /// <summary>The documents whose stream data the edits hold, each once.</summary>
     private List<PdfDocument> _sources = [];
 
+    /// <summary>
+    /// Gets the version the objects the edits copied in need, and what needs it: the pages inserted from a document of a later
+    /// version (#1038), which the save raises the version it writes to; null for none.
+    /// </summary>
+    public (int Version, string Cause)? Required { get; private set; }
+
+    /// <summary>The numbers of the objects insertions of pages added (#1038), which a later one may leave unreached; null for none.</summary>
+    private HashSet<int>? _copied;
+
     /// <summary>Gets the number of object numbers changed, added or removed, but for the pages <see cref="Reattachment"/> holds.</summary>
     public int Count => _changes.Count;
 
@@ -103,7 +112,7 @@ internal sealed class PdfChangeSet
     /// <summary>Gives a change set that holds what this one holds, which neither shares an edit made after with the other.</summary>
     internal PdfChangeSet Clone()
     {
-        var copy = new PdfChangeSet { HighestNumber = HighestNumber, PagesMoved = PagesMoved, InfoChanged = InfoChanged, Info = Info, Reattachment = Reattachment, Restated = Restated, ContentsLeftOut = ContentsLeftOut, _reported = [.. _reported], _sources = [.. _sources] };
+        var copy = new PdfChangeSet { HighestNumber = HighestNumber, PagesMoved = PagesMoved, InfoChanged = InfoChanged, Info = Info, Reattachment = Reattachment, Restated = Restated, ContentsLeftOut = ContentsLeftOut, _reported = [.. _reported], _sources = [.. _sources], _copied = _copied is null ? null : new(_copied, SeededComparer.Instance), Required = Required };
 
         foreach (var (number, change) in _changes)
         {
@@ -121,7 +130,7 @@ internal sealed class PdfChangeSet
 
     /// <summary>
     /// Gets the documents whose stream data the edits hold, read when the document is saved: the sources of the pages
-    /// inserted into it (#1038), which must stay open until then.
+    /// inserted into it (#1038), and those their own edits read from, which must stay open while the document is used.
     /// </summary>
     internal IReadOnlyList<PdfDocument> Sources => _sources;
 
@@ -131,6 +140,99 @@ internal sealed class PdfChangeSet
         if (!_sources.Contains(source))
         {
             _sources.Add(source);
+        }
+    }
+
+    /// <summary>Records that what the edits copied in needs <paramref name="version"/>, for <paramref name="cause"/> (<see cref="Required"/>).</summary>
+    internal void Require(int version, string cause)
+    {
+        if (Required is not { } required || version > required.Version)
+        {
+            Required = (version, cause);
+        }
+    }
+
+    /// <summary>Records that an insertion of pages added object <paramref name="number"/> (<see cref="ForgetUnreached"/>).</summary>
+    internal void Copied(int number) => _ = (_copied ??= new HashSet<int>(SeededComparer.Instance)).Add(number);
+
+    /// <summary>
+    /// Forgets the objects insertions of pages added that nothing the change set holds reaches any longer: each insertion
+    /// writes the document's outline and its name and number trees anew, under numbers of its own, and what an earlier one
+    /// wrote, held and saved for every later one, would make the edits grow as the square of the insertions (#1038).
+    /// </summary>
+    /// <remarks>
+    /// The values recorded for any other number, and the trailer's new <c>/Info</c>, are walked, and every object added by an
+    /// insertion that they reach, through each other or not; a file's object names no number above the file's, and none of
+    /// them. A value is walked as deep as <paramref name="depth"/>, past which no save writes it.
+    /// </remarks>
+    internal void ForgetUnreached(int depth)
+    {
+        if (_copied is not { } copied)
+        {
+            return;
+        }
+
+        var reached = new HashSet<int>(SeededComparer.Instance);
+        var pending = new Stack<(PdfObject Value, int Depth)>();
+
+        foreach (var (number, change) in _changes)
+        {
+            if (change.Value is { } value && !copied.Contains(number))
+            {
+                pending.Push((value, 0));
+            }
+        }
+
+        if (InfoChanged && Info is { } info)
+        {
+            pending.Push((info, 0));
+        }
+
+        while (pending.TryPop(out var item))
+        {
+            switch (item.Value)
+            {
+                case PdfReference reference:
+                    var target = reference.Id.Number;
+
+                    if (copied.Contains(target) && reached.Add(target) && _changes.TryGetValue(target, out var held) && held.Value is { } value)
+                    {
+                        pending.Push((value, 0));
+                    }
+
+                    break;
+                case PdfStream stream:
+                    pending.Push((stream.Dictionary, item.Depth));
+                    break;
+                case PdfDictionary dictionary when item.Depth < depth:
+                    foreach (var (_, entry) in dictionary)
+                    {
+                        pending.Push((entry, item.Depth + 1));
+                    }
+
+                    break;
+                case PdfArray array when item.Depth < depth:
+                    for (var i = 0; i < array.Count; i++)
+                    {
+                        pending.Push((array[i], item.Depth + 1));
+                    }
+
+                    break;
+            }
+        }
+
+        if (reached.Count == copied.Count)
+        {
+            return;
+        }
+
+        foreach (var number in (int[])[.. copied])
+        {
+            if (!reached.Contains(number))
+            {
+                _ = _changes.Remove(number);
+                _ = copied.Remove(number);
+            }
         }
     }
 

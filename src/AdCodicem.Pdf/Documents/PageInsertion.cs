@@ -27,7 +27,13 @@ namespace AdCodicem.Pdf.Documents;
 /// </para>
 /// <para>
 /// <b>The data stays in the source.</b> A stream copied keeps its data where the source holds it, read when the document is
-/// saved: the source must stay open, and its file unchanged, until then (<see cref="PdfChangeSet.Sources"/>).
+/// saved or read: the source must stay open, and its file unchanged, while the document is used
+/// (<see cref="PdfChangeSet.Sources"/>).
+/// </para>
+/// <para>
+/// <b>Nothing left behind.</b> Each insertion writes the document's outline and its name and number trees anew: what an
+/// earlier one wrote that nothing reaches any longer is forgotten (<see cref="PdfChangeSet.ForgetUnreached"/>), so that the
+/// edits grow with the pages inserted, not with the insertions made.
 /// </para>
 /// </remarks>
 internal static class PageInsertion
@@ -38,6 +44,7 @@ internal static class PageInsertion
     /// </summary>
     /// <param name="document">The document, its page tree one an edit can change (<paramref name="list"/>).</param>
     /// <param name="list">The document's pages as its tree lists them.</param>
+    /// <param name="state">The document's state of edits when <paramref name="list"/> was listed (<see cref="PdfDocument.ChangeState"/>).</param>
     /// <param name="editor">The editor of the document's page tree, its place for the pages checked.</param>
     /// <param name="index">Where the first page inserted goes.</param>
     /// <param name="source">The document the pages come from.</param>
@@ -48,9 +55,11 @@ internal static class PageInsertion
     /// <exception cref="PdfEncryptedException">Either document is encrypted.</exception>
     /// <exception cref="PdfSignatureInvalidationException">The policy for signed or certified parts refuses the pages.</exception>
     /// <exception cref="NotSupportedException">The pages carry a structure or a form, which an insertion does not merge yet.</exception>
+    /// <exception cref="InvalidOperationException">The document was edited while it was read, from a callback.</exception>
     public static PageList.Slot[] Insert(
         PdfDocument document,
         PageList list,
+        long state,
         PageTreeEditor editor,
         int index,
         PdfDocument source,
@@ -70,7 +79,8 @@ internal static class PageInsertion
         }
 
         var monitor = new OperationMonitor(null, default);
-        var sink = new ChangeSetOutput(document, Math.Max(2, document.Reader.Guard.Bound(PdfLimit.NestingDepth)));
+        var depth = Math.Max(2, document.Reader.Guard.Bound(PdfLimit.NestingDepth));
+        var sink = new ChangeSetOutput(document, depth);
 
         // The numbers the file names are scanned before any walk: the pages' numbers, taken first, start above them.
         var targets = new PdfObjectId[pages.Length];
@@ -82,6 +92,7 @@ internal static class PageInsertion
 
         var node = editor.Target(index);
         var entries = new List<PdfOperationEntry>();
+        (int Version, string Cause) need;
         var output = new Pages(list, targets, index);
         var started = 0;
         var walked = 0;
@@ -104,7 +115,7 @@ internal static class PageInsertion
             source.Reader.EndWalk();
             source.Reader.BeginWalk("insert");
 
-            Write(document, source, catalog, catalogId, list.NodeAt(node), pages, part, settings, sink, output, entries, PartSignaturePolicy.Inserting(found, settings));
+            need = Write(document, source, catalog, catalogId, list.NodeAt(node), pages, part, settings, sink, output, entries, PartSignaturePolicy.Inserting(found, settings));
         }
         finally
         {
@@ -115,6 +126,14 @@ internal static class PageInsertion
                 document.Reader.EndWalk();
                 document.Reader.EndOperation();
             }
+        }
+
+        // A caller's callback that edited the document while it was read, as a source of its own reading a file can, changed
+        // what the copy was made against: nothing is recorded.
+        if (document.ChangeState != state)
+        {
+            throw new InvalidOperationException(
+                "The document changed while pages were inserted into it: the edit was made while it was read, from a callback. Nothing was inserted.");
         }
 
         // Every part written: the objects recorded at once, the pages put in the tree, what the merges found reported.
@@ -130,17 +149,20 @@ internal static class PageInsertion
 
         _ = editor.PutIn(index, kids);
         document.ReadFrom(source);
+        document.Require(need.Version, $"in the pages inserted, {need.Cause}");
+        document.ForgetUnreached(depth);
 
         foreach (var entry in entries)
         {
-            document.Report(entry.PageIndex is { } page ? entry with { PageIndex = (PdfPageIndex)output.Position(page) } : entry);
+            document.Report(entry);
         }
 
         return slots;
     }
 
     /// <summary>Writes the two parts into <paramref name="sink"/>, the merges of the catalog with them.</summary>
-    private static void Write(
+    /// <returns>The version the pages inserted need, and what needs it: the save raises the version it writes to it.</returns>
+    private static (int Version, string Cause) Write(
         PdfDocument document,
         PdfDocument source,
         PdfDictionary catalog,
@@ -162,11 +184,11 @@ internal static class PageInsertion
             own[i] = i;
         }
 
-        // The version the document is saved at rises to the one the pages need, as the catalog's /Version says.
+        // The version the document is saved at rises to the one the pages need: the save raises it, and says so.
         var declared = PdfVersionRequirements.Resolve(document, null, crossReferenceStreams: false, new PdfDiagnostics());
-        var needed = VersionNeed.Of(source).Plain;
+        var need = VersionNeed.Of(source);
         var merges = CatalogAssembly.Table(settings, inPlace: true);
-        var built = new CatalogOutput(sink, objectStreams: false, output, entries, settings, Math.Max(declared, needed))
+        var built = new CatalogOutput(sink, objectStreams: false, output, entries, settings, Math.Max(declared, need.Plain))
         {
             Layout = [new CatalogLayout(0, own, 0), new CatalogLayout(1, pages, count)],
             InPlace = true,
@@ -233,16 +255,13 @@ internal static class PageInsertion
         written.Set(PdfName.Type, PdfName.Catalog);
         written.Set(PdfName.Pages, catalog.GetRaw(PdfName.Pages)!);
 
-        if (needed > declared)
-        {
-            written.Set(PdfName.Version, PdfName.Get(PdfVersionRequirements.Format(needed)));
-        }
-        else if (catalog.GetRaw(PdfName.Version) is { } version)
+        if (catalog.GetRaw(PdfName.Version) is { } version)
         {
             written.Set(PdfName.Version, version);
         }
 
         sink.WriteObject(catalogId, written, BalancedPageTree.OwnNumbers.Instance);
+        return (need.Plain, need.PlainCause);
     }
 
     /// <summary>Copies the pages inserted, the second part, under node <paramref name="node"/> of the document's tree.</summary>
@@ -317,13 +336,14 @@ internal static class PageInsertion
                 entries.Add(new PdfOperationEntry(
                     PdfOperationCode.BlankPageWritten,
                     string.Create(CultureInfo.InvariantCulture, $"Page {pages[i]} is a kid the page tree names that the file lacks, or that is no page: page {output.Position(written)} was written blank, of US Letter size."),
-                    (PdfPageIndex)written,
+                    (PdfPageIndex)output.Position(written),
                     null,
                     1));
             }
             else
             {
-                copier.WritePage(output.Page(written), page, node.Id, written, buffer, file);
+                // A link left out is reported on the page as the document lists it.
+                copier.WritePage(output.Page(written), page, node.Id, output.Position(written), buffer, file);
             }
 
             Settle(copier, buffer);

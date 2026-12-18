@@ -121,10 +121,6 @@ internal sealed class PartSignaturePolicy
     }
 
     /// <summary>
-    /// Gives each part the place of the first part of its document: a document held gives several parts one document, and a
-    /// part opened again for each pass is a document of its own.
-    /// </summary>
-    /// <summary>
     /// Gives the policy of pages inserted into a document (#1038): the document, the first part, kept in place with its
     /// signatures; the pages inserted, the second, carried under <paramref name="settings"/> as
     /// <paramref name="inserted"/>, their signatures, found and checked against them, say.
@@ -132,6 +128,10 @@ internal sealed class PartSignaturePolicy
     public static PartSignaturePolicy Inserting(PartSignatures inserted, AssemblySettings settings) =>
         new(settings, [PartSignatures.None, inserted], [0, 1]);
 
+    /// <summary>
+    /// Gives each part the place of the first part of its document: a document held gives several parts one document, and a
+    /// part opened again for each pass is a document of its own.
+    /// </summary>
     private static int[] First(IReadOnlyList<PageAssemblyWriter.Part> parts)
     {
         var first = new int[parts.Count];
