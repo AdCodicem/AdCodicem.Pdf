@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using AdCodicem.Pdf.IO;
@@ -8,7 +9,7 @@ namespace AdCodicem.Pdf.Documents;
 /// <summary>
 /// The merge of what leads into the pages (M06, *Destinations and outlines*): the named destinations of the catalog's
 /// <c>/Dests</c> and of its <c>/Dests</c> name tree, merged into one name tree; the outline, each part's placed as its options
-/// say (<see cref="OutlineAssembly"/>); and the base's open action.
+/// say (<see cref="OutlineAssembly"/>); and the base's open action, or the caller's (<see cref="AssemblySettings.OpenAction"/>).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -267,13 +268,13 @@ internal sealed class DestinationsMerge : CatalogMerge
 
     /// <summary>
     /// Carries the base's open action, its destination remapped; another document's is left out and reported once, at its first
-    /// part.
+    /// part. Where the caller gives one, no part's is carried, and none is reported.
     /// </summary>
     private void OpenActionOf(in CatalogPart part, DestinationMap map, CatalogOutput output)
     {
         var source = part.Source;
 
-        if (source.Catalog.GetRaw(OpenAction) is not { } openAction)
+        if (output.Settings.OpenAction is not null || source.Catalog.GetRaw(OpenAction) is not { } openAction)
         {
             return;
         }
@@ -322,7 +323,13 @@ internal sealed class DestinationsMerge : CatalogMerge
             output.Catalog.Set(PdfName.Outlines, PdfObjectCopier.Own(outline));
         }
 
-        if (_openAction is { } openAction and not PdfNull)
+        if (output.Settings.OpenAction?.Destination is { } given)
+        {
+            // The assembler refused a page past the last before the write began (PdfAssembler.Own).
+            Debug.Assert((int)given.Page < output.Tree.Count, "The caller's open action names a page written.");
+            output.Catalog.Set(OpenAction, OpenActionReader.Written(given, PdfObjectCopier.Own(output.Tree.Page(given.Page))));
+        }
+        else if (_openAction is { } openAction and not PdfNull)
         {
             output.Catalog.Set(OpenAction, openAction);
         }

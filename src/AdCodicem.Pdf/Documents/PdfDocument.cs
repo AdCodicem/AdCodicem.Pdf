@@ -135,6 +135,9 @@ public sealed partial class PdfDocument : IPdfDocument
         Catalog.GetName(ViewerPreferencesEntries.PageLayoutKey) is { } name && PdfPageLayout.TryCreate(name.Value, out var layout) ? layout : null;
 
     /// <inheritdoc/>
+    public PdfOpenAction? OpenAction => OpenActionReader.Read(this);
+
+    /// <inheritdoc/>
     public PdfVersion? Version
     {
         get

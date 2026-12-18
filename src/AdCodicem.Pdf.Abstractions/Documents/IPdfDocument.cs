@@ -702,6 +702,35 @@ public interface IPdfDocument : IDisposable
     PdfPageLayout? PageLayout { get; }
 
     /// <summary>
+    /// Gets what the document does as it opens: its catalog's <c>/OpenAction</c>, a destination with its page found among the
+    /// document's, or an action; null when it gives none, a destination that lands on no page the document lists, or a value
+    /// that is neither, a viewer then opening at the first page.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Read from the <see cref="Catalog"/> given now, at each call. A destination is read as <see cref="PdfDestination"/> says:
+    /// it names its page by a reference to the page object, or by its index, as a destination into another document does and
+    /// some producers write. A named destination — a go-to action's <c>/D</c> may be one — is looked up as an assembly lands
+    /// it, in the catalog's <c>/Dests</c> and its <c>/Dests</c> name tree: by its bytes among the keys of its kind (names in
+    /// <c>/Dests</c>, strings in the tree), then of the other kind; then by the text it reads as, a string's key before a
+    /// name's, and among keys of one kind the one whose bytes come first.
+    /// </para>
+    /// <para>
+    /// A name tree walked to look a name up reports what it left out once, as
+    /// <see cref="Diagnostics.PdfDiagnosticCode.NameTreeEntriesIgnored"/>.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// A save is under way, and the read came before its <c>SaveAsync</c>'s task completed (<see cref="SaveAsync(Stream, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/>).
+    /// </exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// Reading an object reached one of <see cref="PdfReaderOptions.Limits"/>, and <see cref="PdfReaderOptions.ThrowOnLimit"/>
+    /// is set.
+    /// </exception>
+    PdfOpenAction? OpenAction { get; }
+
+    /// <summary>
     /// Gets the version of PDF the document declares, such as <c>1.7</c>: its header's, or its catalog's
     /// <c>/Version</c> when that is later, as ISO 32000-1 (7.5.2, 7.7.2) has it; null when its header names none.
     /// </summary>
