@@ -7,6 +7,37 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-18 — M06's open action ([#1032])
+
+- **The issue.** The review found `PdfOpenAction` specified and absent: an assembly carried the base's open action, and
+  nothing read one or set one. Paid alone ([#1042]); [#1037] follows in this thread.
+- **Reading.** `IPdfDocument.OpenAction` reads the catalog's `/OpenAction` at each call (`OpenActionReader`): an explicit
+  destination as a `PdfDestination` — a page index, a `PdfDestinationFit`, the numbers it takes —, or an action as the
+  document holds it, with its `/S`, a go-to's `/D` giving its destination too. A page is found among those the page tree
+  lists, by its object or by its index. A named destination is looked up as `DestinationMap` lands it: by its bytes among
+  the keys of its kind, then of the other kind, then by its text, a string's key before a name's and the smallest bytes
+  first; the `/Dests` tree is walked once a lookup, for a name only where `/Dests` lacks its bytes.
+- **As pdf.js opens it.** A destination is read only where pdf.js's `isValidExplicitDest` would open it: one of the eight
+  fits, which `PdfDestinationFit` now holds alone, and the operands each takes, numbers or null, a FitR's four numbers.
+  The real-damage lens found a reference that lost its `R` (`[7 0 /XYZ …]`) opening the page whose index is the object
+  number; it reads as none, as in pdf.js.
+- **Setting.** `PdfAssemblyOptions.OpenAction` takes a destination of the document written; an action is refused, one
+  read being the first part's to carry, and so is a FitR that lacks a number. `Write` and `WriteAsync` refuse a page past
+  the last the plan writes before anything is written. `DestinationsMerge` writes the destination with the numbers its
+  fit takes, and no part's open action is read or reported. `adpdf merge --plan` gains `openAction` with [#1037].
+- **Referee.** The pdf.js referee's `openaction` command: 8 corpus documents, 19 hand-made shapes (7 that neither opens,
+  a named action), 4 volumes; 26 shapes checked by hand against pdf.js 6.5 besides.
+- **Review** (ADR 54), one round of four lenses: no blocker, no major. Minors fixed: the tolerant read of shapes pdf.js
+  refuses, the lost `R` among them; the tie between keys of one text taken in walk order rather than as an assembly
+  takes it; the page check moved from the merge to `Write` (`ArgumentOutOfRangeException` on the plan); the open
+  action's equality and sharing with an action held. The damage lens read 198 corpus files, 3,606 damaged reads and
+  13,500 fuzzed ones: no exception, no hang, nothing quadratic.
+- **Mutation** (ADR 53): 93 mutants over the read's shape checks, page lookup, numbers, named lookup and tie order, the
+  option's refusals, `Write`'s page check, the merge's two branches, the destination's and fit's validation: 91 killed,
+  two by tests written for them (a key held by its bytes over one whose bytes come first, the smallest key
+  given first); two equivalent, checked by a second agent.
+- **Left**: [#1037] and [#1038] under M06, then a green `Remote corpus` run.
+
 ## 2026-12-18 — M06's review issues on the tool, the profiles, the registration and the acceptance ([#1029], [#1030], [#1031], [#1033], [#1034])
 
 - **The lots.** Five of the eight issues the review filed under M06, in one pull request ([#1040]); [#1032] and [#1037]
@@ -6113,3 +6144,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1037]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1037
 [#1038]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1038
 [#1040]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1040
+[#1042]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1042

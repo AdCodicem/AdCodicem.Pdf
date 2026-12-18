@@ -164,6 +164,7 @@ public class OpenActionTests
     [InlineData("/D (chapter) >> /Dests << /chapter [5 0 R /Fit] >> /Names << /Dests << /Names [<FEFF0063006800610070007400650072> [3 0 R /Fit]] >> >>", "a name holding the bytes before a string holding the text")]
     [InlineData("/D <FEFF0063006800610070007400650072> >> /Dests << /chapter [3 0 R /Fit] >> /Names << /Dests << /Names [<EFBBBF63686170746572> [5 0 R /Fit]] >> >>", "a string holding the text before a name holding it")]
     [InlineData("/D /chapter >> /Names << /Dests << /Names [<FEFF0063006800610070007400650072> [3 0 R /Fit] <EFBBBF63686170746572> [5 0 R /Fit]] >> >>", "the key whose bytes come first among those holding the text")]
+    [InlineData("/D /chapter >> /Names << /Dests << /Names [<EFBBBF63686170746572> [5 0 R /Fit] <FEFF0063006800610070007400650072> [3 0 R /Fit]] >> >>", "the key whose bytes come first, given first")]
     public void A_go_to_action_s_named_destination_is_looked_up_as_viewers_look_it_up(string entries, string because)
     {
         using var document = Document($"/OpenAction << /S /GoTo {entries}", "[5 0 R /Fit]");
@@ -201,8 +202,12 @@ public class OpenActionTests
         using var document = Document(
             "/OpenAction << /S /GoTo /D (chapter) >> /Names << /Dests << /Names " +
             "[<FEFF0063006800610070007400650072> [3 0 R /Fit] (chapter) [5 0 R /Fit]] >> >>");
+        using var encoded = Document(
+            "/OpenAction << /S /GoTo /D <FEFF0063006800610070007400650072> >> /Names << /Dests << /Names " +
+            "[<FEFF0063006800610070007400650072> [3 0 R /Fit] (chapter) [5 0 R /Fit]] >> >>");
 
         document.OpenAction!.Destination!.Page.Should().Be((PdfPageIndex)2);
+        encoded.OpenAction!.Destination!.Page.Should().Be((PdfPageIndex)0, "its bytes win over a key whose bytes come first");
     }
 
     [Fact]
@@ -404,6 +409,11 @@ public class OpenActionTests
     [InlineData("xyz", false)]
     [InlineData("Zoomed", false)]
     [InlineData("FitBHV", false)]
+    [InlineData("Fix", false)]
+    [InlineData("FitX", false)]
+    [InlineData("FixH", false)]
+    [InlineData("FitBX", false)]
+    [InlineData("FixBH", false)]
     public void A_fit_is_one_of_the_eight_ISO_32000_defines(string value, bool accepted)
     {
         PdfDestinationFit.TryCreate(value, out var fit).Should().Be(accepted);
