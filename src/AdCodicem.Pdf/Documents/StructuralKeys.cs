@@ -26,9 +26,9 @@ namespace AdCodicem.Pdf.Documents;
 /// (<see cref="PdfObjectCopier.Shareable"/>), when it is missing, when it holds a stream as a direct value, a reference
 /// that reads no object of the source — one of the caller's with no source, or into another document —, or a dictionary
 /// with a key into a parent tree, which an invalid file may write direct (#939), or when its
-/// closure holds one that has no key, a cycle included: a cycle falls back to identity. A color profile of at most
-/// <see cref="MaxProfileLength"/> bytes encoded is decoded to be keyed through the operation's <see cref="ProfileDecoding"/>,
-/// each encoding once and all within one budget, and only the digest of its bytes is kept. Keys are worked out with an explicit stack, never recursion, each object once:
+/// closure holds one that has no key, a cycle included: a cycle falls back to identity. A color profile is decoded to be keyed
+/// through the operation's <see cref="ProfileDecoding"/>, each encoding once and each document's within its bound, and only the
+/// digest of its bytes is kept. Keys are worked out with an explicit stack, never recursion, each object once:
 /// what is kept is a key, or its absence, per object met.
 /// </para>
 /// </remarks>
@@ -47,13 +47,6 @@ internal sealed class StructuralKeys(PdfObjectCopier copier) : IDisposable
     private readonly Stack<PdfObject> _walk = new();
     private readonly List<PdfObjectId> _references = [];
     private readonly IncrementalHash _hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-
-    /// <summary>
-    /// The longest encoded data of a color profile keyed on its decoded bytes: 1 MB. An internal bound, as the key's choice
-    /// changes no output a valid file gives beyond sharing: ICC profiles run from a few kilobytes to about 1 MB, and one past
-    /// it is keyed as encoded, still shared with an equal encoding.
-    /// </summary>
-    internal const int MaxProfileLength = 1024 * 1024;
 
     /// <summary>The objects keyed, for the tests.</summary>
     internal int Count => _keys.Count;

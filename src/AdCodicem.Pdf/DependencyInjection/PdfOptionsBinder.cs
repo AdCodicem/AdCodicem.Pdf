@@ -35,6 +35,7 @@ internal static class PdfOptionsBinder
         new(nameof(PdfReaderLimits.MaxContentCheckLength), static (limits, section) => limits with { MaxContentCheckLength = Int32(section) }),
         new(nameof(PdfReaderLimits.MaxSignatureClassifications), static (limits, section) => limits with { MaxSignatureClassifications = Int32(section) }),
         new(nameof(PdfReaderLimits.MaxPageLabelLength), static (limits, section) => limits with { MaxPageLabelLength = Int32(section) }),
+        new(nameof(PdfReaderLimits.MaxProfileDecodeLength), static (limits, section) => limits with { MaxProfileDecodeLength = Int32(section) }),
     ];
 
     private static readonly OptionBinding<PdfReaderOptions>[] ReaderBindings =
@@ -59,8 +60,21 @@ internal static class PdfOptionsBinder
     /// </summary>
     private static readonly OptionBinding<PdfRepairOptions>[] RepairBindings =
     [
-        new(nameof(PdfRepairOptions.Mode), static (options, section) => options with { Mode = Mode(section) }),
+        new(nameof(PdfRepairOptions.Mode), static (options, section) => options with { Mode = Named<PdfRepairMode>(section) }),
         new(nameof(PdfRepairOptions.AllowInvalidatingSignatures), static (options, section) => options with { AllowInvalidatingSignatures = Boolean(section) }),
+    ];
+
+    /// <summary>
+    /// The assembler's options configuration sets: the reader's, and the policies. The save options, the page labels, the
+    /// viewer preferences, the page mode and layout describe the documents an application makes, which code sets.
+    /// </summary>
+    private static readonly OptionBinding<PdfAssemblyOptions>[] AssemblerBindings =
+    [
+        new(nameof(PdfAssemblyOptions.ReaderOptions), static (options, section) => options with { ReaderOptions = Bind(section, options.ReaderOptions, ReaderBindings) }),
+        new(nameof(PdfAssemblyOptions.SignedParts), static (options, section) => options with { SignedParts = Named<PdfSignedPartPolicy>(section) }),
+        new(nameof(PdfAssemblyOptions.CertifiedParts), static (options, section) => options with { CertifiedParts = Named<PdfCertifiedPartPolicy>(section) }),
+        new(nameof(PdfAssemblyOptions.FieldCollisions), static (options, section) => options with { FieldCollisions = Named<PdfFieldCollisionPolicy>(section) }),
+        new(nameof(PdfAssemblyOptions.Structure), static (options, section) => options with { Structure = Named<PdfStructurePolicy>(section) }),
     ];
 
     /// <summary>What a value of an <see cref="int"/> option is, a number past its range included.</summary>
@@ -89,6 +103,13 @@ internal static class PdfOptionsBinder
     /// <returns>The options with the section's values.</returns>
     /// <exception cref="InvalidOperationException">A key is not an option, or a value is refused.</exception>
     public static PdfRepairOptions Bind(IConfiguration configuration, PdfRepairOptions options) => Bind(configuration, options, RepairBindings);
+
+    /// <summary>Sets assembler options from a configuration section.</summary>
+    /// <param name="configuration">The section whose keys name the options.</param>
+    /// <param name="options">The options so far.</param>
+    /// <returns>The options with the section's values.</returns>
+    /// <exception cref="InvalidOperationException">A key is not an option, or a value is refused.</exception>
+    public static PdfAssemblyOptions Bind(IConfiguration configuration, PdfAssemblyOptions options) => Bind(configuration, options, AssemblerBindings);
 
     private static TOptions Bind<TOptions>(IConfiguration configuration, TOptions options, OptionBinding<TOptions>[] bindings)
     {
@@ -143,19 +164,20 @@ internal static class PdfOptionsBinder
     private static bool Boolean(IConfigurationSection section) =>
         bool.TryParse(Value(section), out var value) ? value : throw Refused(section, "true or false");
 
-    /// <summary>A mode by its name alone: <see cref="Enum.TryParse{TEnum}(string?, bool, out TEnum)"/> takes numbers and lists of names too.</summary>
-    private static PdfRepairMode Mode(IConfigurationSection section)
+    /// <summary>A value by its name alone: <see cref="Enum.TryParse{TEnum}(string?, bool, out TEnum)"/> takes numbers and lists of names too.</summary>
+    private static TEnum Named<TEnum>(IConfigurationSection section)
+        where TEnum : struct, Enum
     {
         var name = Value(section);
-        foreach (var mode in Enum.GetValues<PdfRepairMode>())
+        foreach (var value in Enum.GetValues<TEnum>())
         {
-            if (string.Equals(mode.ToString(), name, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(value.ToString(), name, StringComparison.OrdinalIgnoreCase))
             {
-                return mode;
+                return value;
             }
         }
 
-        throw Refused(section, $"one of {string.Join(", ", Enum.GetNames<PdfRepairMode>())}");
+        throw Refused(section, $"one of {string.Join(", ", Enum.GetNames<TEnum>())}");
     }
 
     private static ValidationProfile Profile(IConfigurationSection section)

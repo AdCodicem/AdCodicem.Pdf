@@ -230,7 +230,8 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
 
     /// <summary>
     /// Two parts of a merge give an output intent of one subtype — <c>/GTS_PDFA1</c>, <c>/GTS_PDFX</c> — with different
-    /// destination profiles, compared on their decoded bytes, or with different condition identifiers where neither names a
+    /// destination profiles, compared on their decoded bytes as far as the reader's guards let them decode
+    /// (<see cref="PdfReaderLimits.MaxProfileDecodeLength"/>), or with different condition identifiers where neither names a
     /// profile: the intent met first, the base's, is kept, the other left out. A conformance claim the output intents
     /// conflict on is not kept. One entry for each intent left out, naming its subtype and its part.
     /// </summary>

@@ -52,7 +52,7 @@ internal static class TextWriterExtensions
         {
             foreach (var diagnostic in diagnostics)
             {
-                writer.WriteLine($"  {diagnostic.Severity.ToCamelCase(),-17}{diagnostic.Code}  {diagnostic.Message.Printable()}");
+                writer.WriteLine($"  {diagnostic.Severity.ToCamelCase(),-17}{diagnostic.Code}  {ToolApplication.ForTheTool(diagnostic).Printable()}");
             }
         }
     }

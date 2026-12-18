@@ -42,7 +42,7 @@ internal static class Utf8JsonWriterExtensions
                     writer.WriteNumber("position", diagnostic.Position);
                 }
 
-                writer.WriteString("message", diagnostic.Message);
+                writer.WriteString("message", ToolApplication.ForTheTool(diagnostic));
                 writer.WriteEndObject();
             }
 
@@ -108,7 +108,7 @@ internal static class Utf8JsonWriterExtensions
                     writer.WriteNumber("position", diagnostic.Position);
                 }
 
-                writer.WriteString("message", diagnostic.Message);
+                writer.WriteString("message", ToolApplication.ForTheTool(diagnostic));
                 writer.WriteEndObject();
             }
 

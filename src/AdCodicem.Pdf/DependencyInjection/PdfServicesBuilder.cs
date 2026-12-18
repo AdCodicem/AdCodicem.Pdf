@@ -60,4 +60,14 @@ public sealed class PdfServicesBuilder
         PdfServiceRegistration.AddStep(Services, configure);
         return this;
     }
+
+    /// <summary>Changes the options of the registered <see cref="IPdfAssembler"/>.</summary>
+    /// <param name="configure">Returns the options to use from the options so far.</param>
+    /// <returns>This builder, to chain another call.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="configure"/> is null.</exception>
+    public PdfServicesBuilder ConfigureAssembler(Func<PdfAssemblyOptions, PdfAssemblyOptions> configure)
+    {
+        PdfServiceRegistration.AddStep(Services, configure);
+        return this;
+    }
 }

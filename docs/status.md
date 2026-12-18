@@ -264,6 +264,13 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     (`PdfOpenAction`), [#1033] (the size row), [#1034] (the determinism property), and by the maintainer's choice
     [#1037] (the base part, the caller's metadata and dates, deduplication off) and [#1038] (pages from another
     document inserted in place). Under M23: [#1035] (fuzzing three new readers), [#1036] (attested binaries).
+  - **The review's first five issues** are paid together ([#1040], 2026-12-18): `AddPdfAssembler` and an `Assembler`
+    configuration section register the assembler ([#1031]); `adpdf` ends a run the library cannot go on with exit code 3
+    and one line, every verb taking `--no-limits`, which a guard's message names ([#1029]); a color profile is compared
+    by its decoded bytes whatever its size, a lone Flate profile inflated and hashed 64 KB at a time, under a new guard,
+    `MaxProfileDecodeLength` (256 MB a document, `limit.profile-decode`, [#1030]); the size row holds its three sets
+    ([#1033]); the determinism property draws 24 plans from the corpus ([#1034]). Left under M06: [#1032], [#1037] and
+    [#1038].
 - **Nightly fuzzing** (2026-12-12): night 90 found a crash of the change classification on a form whose `/Fields` names a
   field under a generation it does not carry, fixed in `ChangeClassifier.CompareField` ([#906]). Nights 88 to 90 took 43
   to 47 minutes where earlier nights took 7 to 26, and night 89 was canceled at the job's 60-minute bound: the Flate
@@ -1379,9 +1386,10 @@ bytes (`NameTreeOrderBenchmarks`, 10,000 keys: 2.3 ms against 2.1 by bytes in PD
 in UTF-16BE, 5 to 7.5 ms for mixed encodings or keys starting with Ü, nothing allocated); [#996] is left, the validator
 still finding a name by its bytes.
 
-The review of M06 is done (`docs/reviews/M06.md`): M06 waits on the eight issues it filed under it, [#1029] to [#1034],
-[#1037] and [#1038], the last two features ADR 63 decided and the maintainer chose to deliver in M06; then its exit
-criteria, three of them reopened by the review, and a green `Remote corpus` run close it.
+The review of M06 is done (`docs/reviews/M06.md`): of the eight issues it filed under M06, [#1029], [#1030], [#1031],
+[#1033] and [#1034] are paid ([#1040]), which ticks the three exit criteria the review reopened on them; M06 waits on
+[#1032] (`PdfOpenAction`), [#1037] (the base part, the caller's metadata and dates, deduplication off) and [#1038] (pages
+from another document inserted in place), then on a green `Remote corpus` run.
 
 M05 — repair (`docs/milestones/M05.md`), closed on 2026-12-12: the twelve issues its review filed under it, [#817] to
 [#828], paid in [#831], [#834], [#836], [#843] and [#845], and the debts their reviews and the referees found, [#832] to
@@ -2542,3 +2550,4 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1036]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1036
 [#1037]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1037
 [#1038]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1038
+[#1040]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1040

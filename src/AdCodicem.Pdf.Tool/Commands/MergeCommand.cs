@@ -33,7 +33,7 @@ internal sealed class MergeCommand(IDocumentOpener opener, Func<PdfAssemblyOptio
     public string Synopsis => "merge -o OUT [--plan PLAN] IN[:PAGES]...";
 
     /// <inheritdoc/>
-    public IReadOnlyList<ToolOption> Options { get; } = [Output, Plan, AllowInvalidating, ToolOption.Json];
+    public IReadOnlyList<ToolOption> Options { get; } = [Output, Plan, AllowInvalidating, ToolOption.NoLimits, ToolOption.Json];
 
     /// <inheritdoc/>
     public ToolExitCode Run(ToolArguments arguments, ToolConsole console, CancellationToken cancellationToken)
@@ -51,18 +51,20 @@ internal sealed class MergeCommand(IDocumentOpener opener, Func<PdfAssemblyOptio
         }
 
         var output = arguments.Required(Output);
+        var unbounded = arguments.Has(ToolOption.NoLimits.Name);
         var inputs = plan?.Parts ?? ArgumentParts(arguments.Positionals);
         var parts = new List<PdfAssemblyPart>(inputs.Count);
 
         foreach (var (path, pages, options) in inputs)
         {
-            var given = pages is null ? options : options with { Pages = RangesOf(path, pages) };
+            var given = pages is null ? options : options with { Pages = RangesOf(path, pages, unbounded) };
             parts.Add(PdfAssemblyPart.FromFile(path, given == PdfAssemblyPartOptions.Default ? null : given));
         }
 
         var allowInvalidating = arguments.Has(AllowInvalidating.Name) || plan?.AllowInvalidatingSignatures == true;
         var assembler = assemblers((plan?.Options ?? new PdfAssemblyOptions()) with
         {
+            ReaderOptions = DocumentOpener.ReaderOptions(unbounded),
             SaveOptions = new PdfSaveOptions { AllowInvalidatingSignatures = allowInvalidating },
         });
         var analyzed = Analyze(assembler, parts, cancellationToken);
@@ -142,12 +144,12 @@ internal sealed class MergeCommand(IDocumentOpener opener, Func<PdfAssemblyOptio
     /// its pages: each run of pages that follow one another is one range, so that a range written backward gives one range a
     /// page.
     /// </summary>
-    private List<PdfPageRange> RangesOf(string path, PageRanges pages)
+    private List<PdfPageRange> RangesOf(string path, PageRanges pages, bool unbounded)
     {
         int count;
 
         // The file is opened for its page count alone, and closed before the next: one part open at a time.
-        using (var document = opener.Open(path, allowEncrypted: false))
+        using (var document = opener.Open(path, allowEncrypted: false, unbounded))
         {
             count = document.Pages.Count;
         }
@@ -204,7 +206,7 @@ internal sealed class MergeCommand(IDocumentOpener opener, Func<PdfAssemblyOptio
         // A part its signature policy refuses is refused by the plan, before a byte is written: the refusal's own exit code.
         catch (Exception exception) when (exception is (PdfException and not PdfSignatureInvalidationException) or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            throw new ToolInputException(exception.Message, exception);
+            throw new ToolInputException(exception is PdfException library ? ToolApplication.ForTheTool(library) : exception.Message, exception);
         }
     }
 

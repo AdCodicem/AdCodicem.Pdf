@@ -427,7 +427,7 @@ public class ToolCommandTests
     /// <summary>Opens every file, an encrypted one included, whatever the verb asks.</summary>
     private sealed class EncryptedOpener : IDocumentOpener
     {
-        public IPdfDocument Open(string path, bool allowEncrypted) =>
+        public IPdfDocument Open(string path, bool allowEncrypted, bool unbounded) =>
             new PdfReader(PdfReaderOptions.Default with { ThrowOnEncrypted = false }).Open(path);
     }
 }

@@ -346,6 +346,7 @@
               "limit.nesting-depth",
               "limit.nested-loads",
               "limit.page-label",
+              "limit.profile-decode",
               "limit.content-check",
               "limit.signature-classification",
               "write.catalog-version-dropped",
@@ -721,6 +722,12 @@
           "type": "integer",
           "description": "The most characters a page label is given.",
           "exclusiveMinimum": 4096,
+          "maximum": 2147483647
+        },
+        "maxProfileDecodeLength": {
+          "type": "integer",
+          "description": "How many bytes the document's color profiles may decode to while an operation compares them.",
+          "exclusiveMinimum": 268435456,
           "maximum": 2147483647
         }
       }

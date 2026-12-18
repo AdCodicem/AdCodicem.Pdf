@@ -621,8 +621,9 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     /// <summary>
     /// A filter of a stream decodes to more than <see cref="Documents.PdfReaderLimits.MaxDecodedStreamLength"/>, or the
     /// filters before the last pass along more than it together, and decoding stopped there: the data comes back as the
-    /// filters after the cut decode what was kept within the bound. Like every <c>limit.*</c> code, the guard is the
-    /// reader's, not damage in the file.
+    /// filters after the cut decode what was kept within the bound. A color profile an operation that copies pages compares
+    /// by its decoded bytes is compared as encoded instead, reported once for its data. Like every <c>limit.*</c> code, the
+    /// guard is the reader's, not damage in the file.
     /// </summary>
     [KnownValue]
     public static readonly PdfDiagnosticCode LimitDecodedStream = Known(PdfDiagnosticCodes.LimitDecodedStream);
@@ -802,6 +803,16 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     /// </summary>
     [KnownValue]
     public static readonly PdfDiagnosticCode LimitPageLabel = Known(PdfDiagnosticCodes.LimitPageLabel);
+
+    /// <summary>
+    /// The color profiles of one document decode, while an operation compares them by their decoded bytes, past
+    /// <see cref="Documents.PdfReaderLimits.MaxProfileDecodeLength"/> in all: each profile of the document left to compare
+    /// whose encoding the operation has not decoded yet is compared as encoded, so that two encodings of one profile no longer compare equal, and a merge of output intents may
+    /// report a conflict it would otherwise not. Reported once a document an operation reads, where the data of the first
+    /// profile left lies.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode LimitProfileDecode = Known(PdfDiagnosticCodes.LimitProfileDecode);
 
     /// <summary>
     /// A full rewrite removed the catalog's <c>/Version</c>, which named a version lower than the one the header it wrote

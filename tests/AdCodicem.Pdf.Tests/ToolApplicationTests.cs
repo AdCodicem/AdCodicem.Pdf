@@ -1,4 +1,5 @@
 using AdCodicem.Pdf.Cli;
+using AdCodicem.Pdf.Diagnostics;
 
 namespace AdCodicem.Pdf.Tests;
 
@@ -159,6 +160,17 @@ public class ToolApplicationTests
         application.Commands.Should().Equal(command);
     }
 
+    [Fact]
+    public void A_write_the_library_could_not_make_ends_with_the_output_code()
+    {
+        var application = new ToolApplication([new FixedCommand(() => throw new PdfWriteException("The disk is full."))]);
+
+        var run = ToolRun.Of(application, "only", "x");
+
+        run.ExitCode.Should().Be(ToolExitCode.OutputFailed);
+        run.Error.Should().Be("adpdf: The disk is full.\n");
+    }
+
     [Theory]
     [InlineData("plain", "plain")]
     [InlineData("tab\there", "tab\\u0009here")]
@@ -176,7 +188,7 @@ public class ToolApplicationTests
         ((ToolExitCode)42).ToCamelCase().Should().Be("42");
     }
 
-    private sealed class FixedCommand : IToolCommand
+    private sealed class FixedCommand(Action? run = null) : IToolCommand
     {
         public string Name => "only";
 
@@ -191,6 +203,7 @@ public class ToolApplicationTests
         public ToolExitCode Run(ToolArguments arguments, ToolConsole console, CancellationToken cancellationToken)
         {
             Received = arguments;
+            run?.Invoke();
             return ToolExitCode.Undecided;
         }
     }
