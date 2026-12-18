@@ -147,7 +147,7 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
         }
         catch (ToolUsageException exception)
         {
-            throw new ToolUsageException($"{from}: {exception.Message}");
+            throw new ToolUsageException($"{from.Printable()}: {exception.Message}");
         }
 
         var place = PlaceOf(to, pages.Count);
@@ -171,6 +171,12 @@ internal sealed class PagesCommand(IDocumentOpener opener) : IToolCommand
         catch (InvalidOperationException exception)
         {
             throw new ToolInputException($"{input}: {exception.Message} Run adpdf repair first.", exception);
+        }
+        // What the other file holds that no copy can take — a page its tree lists twice, a value nesting past what the
+        // document reads back —: its fault, before anything is written.
+        catch (Exception exception) when (exception is ArgumentException or PdfWriteException)
+        {
+            throw new ToolInputException($"{from}: {exception.Message}", exception);
         }
 
         return named.Count;

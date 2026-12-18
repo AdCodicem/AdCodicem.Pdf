@@ -87,8 +87,8 @@ document.Pages.Insert((PdfPageIndex)3, annex, new PdfAssemblyPartOptions
 var result = document.Save("contract-with-annex.pdf");
 ```
 
-Keep the other document open, and its file as it is, until the save: the insertion copies no content, and the save reads
-the pages' streams from it.
+Keep the other document open, and its file as it is, for as long as the document is used: the insertion copies no
+content, and every save reads the pages' streams from it.
 
 The insertion is a merge of two parts, the document kept in place ([Assemble documents](assemble-documents.md)): the pages
 are copied with everything they lead to, what they share written once, and they bring their outline, named destinations,

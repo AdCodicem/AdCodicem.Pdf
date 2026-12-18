@@ -369,6 +369,42 @@ public class ToolPagesTests
         File.Exists(output).Should().BeFalse();
     }
 
+    [Theory]
+    [InlineData("<< /Type /Pages /Kids [3 0 R 3 0 R] /Count 2 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 610 800] >>", "", "Page 1 is a page object the tree lists twice")]
+    [InlineData("<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 610 800] >>", "/OutputIntents 4 0 R", "The object nests containers deeper than ")]
+    public void Insert_from_a_file_whose_pages_no_copy_can_take_ends_with_the_unreadable_code_and_names_that_file(string tree, string page, string catalog, string message)
+    {
+        using var directory = new TempDirectory();
+        var (input, output) = Files(directory);
+        // An output intent whose value nests as deep as the reader reads: copied into the document's catalog, one level deeper.
+        var source = Write(
+            directory,
+            "source.pdf",
+            $"<< /Type /Catalog /Pages 2 0 R {catalog} >>",
+            tree,
+            page,
+            $"[<< /Type /OutputIntent /S /GTS_PDFA1 /OutputConditionIdentifier (sRGB) /X {new string('[', 126)}1{new string(']', 126)} >>]");
+
+        var run = ToolRun.Of("pages", input, "-o", output, "insert", "1-z", "--from", source, "--to", "1");
+
+        run.ExitCode.Should().Be(ToolExitCode.Unreadable, run.Error);
+        run.Error.Should().StartWith($"adpdf: {source}: {message}");
+        File.Exists(output).Should().BeFalse("nothing is written");
+    }
+
+    [Fact]
+    public void Insert_escapes_the_control_characters_of_the_file_it_names_in_a_refusal()
+    {
+        using var directory = new TempDirectory();
+        var (input, output) = Files(directory);
+        var source = Write(directory, "x\u001b[31mred.pdf", ThreePages);
+
+        var run = ToolRun.Of("pages", input, "-o", output, "insert", "9", "--from", source, "--to", "1");
+
+        run.ExitCode.Should().Be(ToolExitCode.Usage);
+        run.Error.Should().NotContain("\u001b").And.Contain("x\\u001b[31mred.pdf: Invalid pages '9'");
+    }
+
     [Fact]
     public void Insert_into_a_tree_an_edit_cannot_change_ends_with_the_unreadable_code_and_names_the_repair()
     {
