@@ -38,6 +38,19 @@ public sealed record PdfPageInsertOptions
         init => field = Defined(value, nameof(FieldCollisions));
     }
 
+    /// <summary>
+    /// Gets what becomes of the logical structure of the pages inserted; <see cref="PdfStructurePolicy.Nest"/> by default, their
+    /// elements going under a <c>Part</c> element of their own. The document's own structure stays where it is, whatever the
+    /// policy: <see cref="PdfStructurePolicy.Drop"/> leaves out the pages' alone, and the pages' elements go under the
+    /// document's one <c>Document</c> element where its structure root lists only that one, otherwise under the root.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="PdfStructurePolicy"/>'s.</exception>
+    public PdfStructurePolicy Structure
+    {
+        get;
+        init => field = Defined(value, nameof(Structure));
+    }
+
     /// <summary>Gets what becomes of pages of a certified document; <see cref="PdfCertifiedPartPolicy.Refuse"/> by default.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="PdfCertifiedPartPolicy"/>'s.</exception>
     public PdfCertifiedPartPolicy CertifiedParts

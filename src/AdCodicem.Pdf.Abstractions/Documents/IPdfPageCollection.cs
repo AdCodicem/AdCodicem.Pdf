@@ -150,17 +150,18 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// names and their numbers — but a field merged with its widget that a join parts from it: the widget keeps the number,
     /// the field is written apart —. Where a field of the pages is kept, the document's form is written again, and an XFA form
     /// it holds is removed and reported (<see cref="PdfOperationCode.XfaRemoved"/>): a dynamic one leaves its placeholder pages
-    /// as they are. The conformance the document claims stays claimed only while the pages keep it, and a claim lost is
-    /// reported. A page that lands under a node giving a crop box or a rotation keeps its own.
+    /// as they are. Their logical structure goes into the document's, as <see cref="PdfPageInsertOptions.Structure"/> says:
+    /// the document's elements, its pages' keys into its parent tree and its identifiers stay, its structure root — and its
+    /// one <c>Document</c> element where the root lists only that one — written again with the pages' elements among its
+    /// kids, after the element that holds the content of the page before them, a type, class or identifier of the pages that
+    /// the document means otherwise renamed and reported. The conformance the document claims stays claimed only while the
+    /// pages keep it, and a claim lost is reported. A page that lands under a node giving a crop box or a rotation keeps its
+    /// own.
     /// </para>
     /// <para>
     /// The content of the pages is not read: the change set holds their streams as <paramref name="source"/> holds them, and
     /// the save, as any read of the pages inserted, reads them from it. Keep <paramref name="source"/> open, and its file
     /// unchanged, for as long as this document is used; a save refuses once it is disposed.
-    /// </para>
-    /// <para>
-    /// Pages of a tagged document are refused for now: assemble the documents into a new one instead
-    /// (<see cref="IPdfAssembler"/>), which merges their structure.
     /// </para>
     /// </remarks>
     /// <param name="index">The index the first page inserted has: up to <see cref="IReadOnlyCollection{T}.Count"/>.</param>
@@ -183,10 +184,10 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// <exception cref="Diagnostics.PdfSignatureInvalidationException">
     /// The policy for signed or certified parts refuses the pages.
     /// </exception>
-    /// <exception cref="NotSupportedException">The pages come from a tagged document.</exception>
     /// <exception cref="InvalidOperationException">
     /// A field of the pages inserted collides with one of the document's and <see cref="PdfPageInsertOptions.FieldCollisions"/>
-    /// refuses it, or cannot join it; the document has no page tree, or one an edit cannot change in place, its trailer names no
+    /// refuses it, or cannot join it; the document's structure holds keys into its parent tree up to the greatest a key can be,
+    /// which leaves none for the pages' structure; the document has no page tree, or one an edit cannot change in place, its trailer names no
     /// catalog to write back, no
     /// object number is left, either document cannot change or be read now, or the document was edited while it was read,
     /// from a callback. Nothing has changed then.

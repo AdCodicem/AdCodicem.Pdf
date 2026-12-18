@@ -27,10 +27,7 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
     /// keys, in the table's order.
     /// </summary>
     /// <param name="settings">The assembly's settings.</param>
-    /// <param name="inPlace">
-    /// Whether the output is a document pages are inserted into (#1038), which keeps its structure as it is.
-    /// </param>
-    public static CatalogMerge[] Table(AssemblySettings settings, bool inPlace = false)
+    public static CatalogMerge[] Table(AssemblySettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
         var layers = new OptionalContentMerge();
@@ -40,7 +37,7 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
         // so that no other family's copy climbs an element's /P into the tree.
         return
         [
-            inPlace ? new InPlaceStructureMerge() : new StructureMerge(settings.Structure),
+            new StructureMerge(settings.Structure),
             new ExtensionsMerge(),
             new PageLabelsMerge(settings.PageLabels, settings.PageLabelPrefixes),
             new AcroFormMerge(settings),

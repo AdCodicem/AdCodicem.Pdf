@@ -722,7 +722,7 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys, PdfObjectC
     {
         foreach (var identifier in _identifiers)
         {
-            if (_merge.Identifiers.ContainsKey(identifier))
+            if (_merge.Identifiers.ContainsKey(identifier) || _merge.DocumentHolds(identifier))
             {
                 var fresh = StructureMerge.Fresh(identifier, _merge.IdentifierSuffixes, _identifierTaken);
                 _ = _chosenIdentifiers.Add(fresh);
@@ -733,7 +733,8 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys, PdfObjectC
     }
 
     private bool IdentifierTaken(string candidate) =>
-        _merge.Identifiers.ContainsKey(candidate) || _ownIdentifiers.Contains(candidate) || _chosenIdentifiers.Contains(candidate);
+        _merge.Identifiers.ContainsKey(candidate) || _merge.DocumentHolds(candidate) || _ownIdentifiers.Contains(candidate) ||
+        _chosenIdentifiers.Contains(candidate);
 
     private void ReportIdentifier(string identifier, string fresh, string why) =>
         _output.Report(
@@ -1019,7 +1020,7 @@ internal sealed class StructurePart : PdfObjectCopier.IStructureKeys, PdfObjectC
         var renamed = _idRenames.TryGetValue(identifier, out var final);
         final ??= identifier;
 
-        if (!_merge.Identifiers.TryAdd(final, target))
+        if (_merge.DocumentHolds(final) || !_merge.Identifiers.TryAdd(final, target))
         {
             LoseIdentifier(written);
             return;

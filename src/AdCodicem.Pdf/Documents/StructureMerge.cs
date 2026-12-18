@@ -1,4 +1,5 @@
 using System.Globalization;
+using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
 
@@ -39,9 +40,26 @@ namespace AdCodicem.Pdf.Documents;
 /// stays marked, and the part is reported (<see cref="PdfOperationCode.UntaggedPart"/>); its keys into a parent tree are left
 /// out, as there is none for them. Under <see cref="PdfStructurePolicy.Drop"/> nothing of the structure is written.
 /// </para>
+/// <para>
+/// <b>In place</b> (#1038). The document pages are inserted into is the first part, whose objects stay where they are: none
+/// of its structure is copied or indexed, and its pages keep their keys. Where the pages inserted bring no structure, or
+/// the policy drops theirs, its <c>/StructTreeRoot</c>, <c>/MarkInfo</c> and <c>/Lang</c> stay as they are, unread. Where
+/// they bring one, it goes into the document's tree: its root is written again under its own number — another where that
+/// number is a page's, a node's of the page tree, the catalog's, the form's or a stream's —, every entry it holds kept but
+/// those the merge extends; its role map, class map, identifiers, namespaces, lexicons and associated files are the first
+/// part's, which the pages' names are renamed against; its parent tree's entries are read, each key once, and written again
+/// with the pages' after them, whose keys start past every key the tree and the document's pages hold. The pages' elements
+/// go under the root's one <c>Document</c> element where it lists only that one — written again under its number, as the
+/// root is —, or under the root, among its kids right after the one that holds the last content of the last page before
+/// them that holds any, found through that page's entry of the parent tree and the elements' <c>/P</c>; first where no
+/// page before them holds any, last where they go after every page. The identifier tree is read and written again only
+/// where the pages' elements hold identifiers. A document with no structure gets one for the pages' alone, its own content
+/// outside it, reported as an untagged part's.
+/// </para>
 /// </remarks>
 internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
 {
+    private static readonly PdfName AcroForm = PdfName.Get("AcroForm");
     private static readonly PdfName AF = PdfName.Get("AF");
     private static readonly PdfName ClassMap = PdfName.Get("ClassMap");
     private static readonly PdfName DocumentType = PdfName.Get("Document");
@@ -56,6 +74,7 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
     private static readonly PdfName RoleMap = PdfName.Get("RoleMap");
     private static readonly PdfName S = PdfName.Get("S");
     private static readonly PdfName StructElem = PdfName.Get("StructElem");
+    private static readonly PdfName StructParents = PdfName.Get("StructParents");
     private static readonly PdfName Suspects = PdfName.Get("Suspects");
     private static readonly PdfName UserProperties = PdfName.Get("UserProperties");
 
@@ -68,6 +87,26 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
 
     private int _parts;
     private bool _anyTagged;
+
+    /// <summary>Whether the first part is the document pages are inserted into, and whether the pages' structure goes into it.</summary>
+    private bool _inPlace;
+    private bool _merging;
+
+    /// <summary>
+    /// In place, the document's structure root, and the element the pages' elements go under — the root, or its one
+    /// <c>Document</c> element —, as the document holds them; null where it has none, or nothing goes into it.
+    /// </summary>
+    private PdfDictionary? _own;
+    private PdfDictionary? _container;
+
+    /// <summary>In place, where the pages' elements go among the kids of <see cref="_container"/>.</summary>
+    private int _insertAt;
+
+    /// <summary>In place, the document's identifier tree as its root holds it, and its pairs and keys once a part looked one up.</summary>
+    private PdfDocument? _ownDocument;
+    private PdfObject? _ownIdTree;
+    private List<(PdfString Key, PdfObject Value)>? _ownIdPairs;
+    private HashSet<string>? _ownIdKeys;
     private PdfObjectId _root;
     private PdfObjectId _document;
     private StructurePart? _current;
@@ -145,9 +184,15 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
         var tagged = Tagged(part.Catalog);
         _anyTagged |= tagged;
 
-        if (tagged && policy != PdfStructurePolicy.Drop)
+        // The document pages are inserted into keeps its structure where it is: none of it is copied, nor indexed.
+        if (part.InPlace)
+        {
+            _inPlace = true;
+        }
+        else if (tagged && policy != PdfStructurePolicy.Drop)
         {
             _left[part.Origin] = _left.GetValueOrDefault(part.Origin) + 1;
+            _merging |= _inPlace;
         }
 
         if (part.IsBase)
@@ -160,6 +205,17 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
     public override void Prepare(in CatalogPart part, CatalogOutput output)
     {
         _current = null;
+
+        // In place, the document's objects keep their keys into its parent tree: its copier maps none.
+        if (part.Source.InPlace)
+        {
+            if (_merging)
+            {
+                ReadOwn(part.Source, output);
+            }
+
+            return;
+        }
 
         if (policy == PdfStructurePolicy.Drop || !Tagged(part.Source.Catalog))
         {
@@ -199,6 +255,27 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
     {
         var source = part.Source;
         var catalog = source.Catalog;
+
+        if (source.InPlace)
+        {
+            // The document keeps its language, and its structure and marks where the pages' structure does not go into it.
+            output.Keep(catalog, PdfName.Lang);
+
+            if (!_merging)
+            {
+                output.Keep(catalog, PdfName.StructTreeRoot);
+                output.Keep(catalog, PdfName.MarkInfo);
+            }
+            else if (_own is null)
+            {
+                output.Report(
+                    PdfOperationCode.UntaggedPart,
+                    "The document has no logical structure: its content is outside the structure the pages inserted bring.",
+                    source.Reported);
+            }
+
+            yield break;
+        }
 
         if (source.IsBase && catalog.GetRaw(PdfName.Lang) is { } lang)
         {
@@ -316,10 +393,30 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
 
         var writer = output.Writer;
         var own = BalancedPageTree.OwnNumbers.Instance;
-        var root = new PdfDictionary(10);
+        var root = new PdfDictionary(10 + (_own?.Count ?? 0));
+
+        if (_own is not null)
+        {
+            // In place, every entry of the document's root stays, as it holds it, but those the merge extends.
+            Copy(_own, root);
+        }
+
         root.Set(PdfName.Type, PdfName.StructTreeRoot);
 
-        if (Single)
+        if (_own is not null)
+        {
+            if (_container != _own)
+            {
+                var container = Copy(_container!, new PdfDictionary(_container!.Count));
+                container.Set(K, Merged(_container!.GetRaw(K)));
+                writer.WriteObject(_document, container, own, output.ObjectStreams);
+            }
+            else
+            {
+                root.Set(K, Merged(_own.GetRaw(K)));
+            }
+        }
+        else if (Single)
         {
             if (TopElements.Count > 0)
             {
@@ -365,6 +462,10 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
 
             root.Set(RoleMap, roleMap);
         }
+        else
+        {
+            _ = root.Remove(RoleMap);
+        }
 
         if (ClassMapWritten.Count > 0)
         {
@@ -377,7 +478,12 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
 
             root.Set(ClassMap, classMap);
         }
+        else
+        {
+            _ = root.Remove(ClassMap);
+        }
 
+        // In place, the document's identifier tree stays as it is where the pages' elements hold no identifier.
         if (Identifiers.Count > 0)
         {
             var identifiers = new NameTreeWriter.Written();
@@ -413,7 +519,37 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
     }
 
     /// <summary>Gives the parent tree the next key.</summary>
-    internal int TakeKey() => NextKey++;
+    /// <exception cref="InvalidOperationException">
+    /// In place, the document's parent tree or pages hold keys up to the greatest an integer key can be: none is left.
+    /// </exception>
+    internal int TakeKey() =>
+        NextKey < int.MaxValue
+            ? NextKey++
+            : throw new InvalidOperationException("The document's structure holds keys into its parent tree up to the greatest a key can be: none is left for the pages inserted, which cannot be inserted with their structure. Drop their structure (PdfPageInsertOptions.Structure).");
+
+    /// <summary>
+    /// Determines whether an element of the document pages are inserted into holds <paramref name="identifier"/>, its bytes a
+    /// character each: its identifier tree read the first time a part asks.
+    /// </summary>
+    internal bool DocumentHolds(string identifier) => _ownDocument is { } document && OwnIdentifiers(document).Contains(identifier);
+
+    /// <summary>Gives the identifiers the document pages are inserted into holds, its tree read the first time.</summary>
+    private HashSet<string> OwnIdentifiers(PdfDocument document)
+    {
+        if (_ownIdKeys is null)
+        {
+            _ownIdPairs = NameTreeReader.Read(document, _ownIdTree, out var faults);
+            NameTreeReader.Report(document, IDTree, faults, PdfDiagnosticCode.NameTreeEntriesIgnored, "The structure tree's identifier tree", "the identifier tree written again holds the value each key was met with first.");
+            _ownIdKeys = new HashSet<string>(_ownIdPairs.Count, StringComparer.Ordinal);
+
+            foreach (var (key, _) in _ownIdPairs)
+            {
+                _ = _ownIdKeys.Add(System.Text.Encoding.Latin1.GetString(key.Bytes.Span));
+            }
+        }
+
+        return _ownIdKeys;
+    }
 
     /// <summary>Gets a value indicating whether <paramref name="catalog"/> names a structure tree.</summary>
     internal static bool Tagged(PdfDictionary catalog) => catalog.GetDictionary(PdfName.StructTreeRoot) is not null;
@@ -439,6 +575,282 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
         }
     }
 
+    /// <summary>
+    /// Reads, in place, what the document pages are inserted into holds that the pages' structure goes into: its root, the
+    /// element their elements go under and where, its maps, its parent tree, and the keys its pages hold.
+    /// </summary>
+    private void ReadOwn(in CatalogSource part, CatalogOutput output)
+    {
+        var document = part.Document;
+        var pages = output.Tree;
+        var count = part.Pages.Length;
+        var catalog = part.Catalog;
+        var marks = catalog.GetDictionary(PdfName.MarkInfo);
+        _suspects |= marks.GetBoolean(Suspects, false);
+        _userProperties |= marks.GetBoolean(UserProperties, false);
+
+        // A key a page holds that no parent tree does still names nothing of the pages inserted.
+        var next = 0L;
+
+        for (var written = 0; written < count; written++)
+        {
+            document.Reader.Monitor.Check();
+
+            if (pages.Page(written) is { Number: > 0 } page && document.GetObject(page).AsDictionary().GetInteger(StructParents) is { } key)
+            {
+                next = Math.Max(next, key + 1);
+            }
+        }
+
+        var raw = catalog.GetRaw(PdfName.StructTreeRoot);
+
+        if (raw.AsDictionary() is { } own)
+        {
+            next = Math.Max(next, ReadTree(document, catalog, raw, own, output, count));
+        }
+
+        NextKey = (int)Math.Clamp(next, 0, int.MaxValue);
+    }
+
+    /// <summary>Reads, in place, the document's structure root <paramref name="own"/>, as <paramref name="catalog"/> writes it, <paramref name="raw"/>.</summary>
+    /// <returns>The key past every key its parent tree holds and its root says next.</returns>
+    private long ReadTree(PdfDocument document, PdfDictionary catalog, PdfObject? raw, PdfDictionary own, CatalogOutput output, int count)
+    {
+        // Written again under its number, as its elements name it — unless that number is no root of its own to write again.
+        var excluded = FormFieldTree.Excluded(document, catalog.GetRaw(AcroForm) ?? PdfNull.Instance);
+        _root = Own(raw, excluded) ?? output.Writer.Reserve();
+        _own = own;
+        _ownDocument = document;
+        _ownIdTree = own.GetRaw(IDTree);
+        Read(own.GetRaw(Namespaces), NamespacesWritten);
+        Read(own.GetRaw(PronunciationLexicon), Lexicons);
+        Read(own.GetRaw(AF), AssociatedFiles);
+
+        if (own.GetDictionary(RoleMap) is { } roles)
+        {
+            foreach (var (type, value) in roles)
+            {
+                if (value.AsName() is { } mapped)
+                {
+                    _ = RoleMapWritten.TryAdd(type.Value, mapped.Value);
+                }
+            }
+        }
+
+        // A class of the document's is compared by no key: a part's class of the same name is renamed, as one that differs.
+        if (own.GetDictionary(ClassMap) is { } classes)
+        {
+            foreach (var (name, value) in classes)
+            {
+                _ = ClassMapWritten.TryAdd(name.Value, (null, value));
+            }
+        }
+
+        // The parent tree's entries in order of their keys, each key once with the value it was met with first.
+        var entries = new Entries([]);
+        NumberTree.Read(own.GetRaw(ParentTree), ref entries);
+        entries.Met.Sort(static (a, b) => a.Key != b.Key ? a.Key.CompareTo(b.Key) : a.Order.CompareTo(b.Order));
+        var next = own.GetInteger(ParentTreeNextKey) ?? 0;
+
+        foreach (var (key, value, _) in entries.Met)
+        {
+            if (ParentTreeEntries.Count == 0 || ParentTreeEntries[^1].Key != key)
+            {
+                ParentTreeEntries.Add(new NumberTree.Entry(key, value));
+                next = Math.Max(next, key + 1);
+            }
+        }
+
+        // The root's one Document element takes the pages' elements, where it is an element of its own to write again.
+        _document = _root;
+        _container = own;
+        var kids = own.GetRaw(K);
+        var lone = kids?.Resolve() is PdfArray { Count: 1 } single ? single[0] : kids;
+
+        if (lone is PdfReference reference && reference.Resolve().AsDictionary() is { } element && IsDocument(element) &&
+            Own(reference, excluded) is { } id)
+        {
+            _document = id;
+            _container = element;
+        }
+
+        _insertAt = Place(document, output.Tree, count, Items(_container.GetRaw(K)));
+        return next;
+    }
+
+    /// <summary>
+    /// Gives the number <paramref name="raw"/> names, where it is an object of its own to write again as a structure root or
+    /// element: not one of <paramref name="excluded"/>, which it joins, nor a stream; null otherwise.
+    /// </summary>
+    private static PdfObjectId? Own(PdfObject? raw, HashSet<PdfObjectId> excluded) =>
+        raw is PdfReference reference && reference.Resolve() is PdfDictionary && excluded.Add(reference.Target()) ? reference.Target() : null;
+
+    /// <summary>Determines whether <paramref name="element"/>'s type is <c>Document</c>, as the document's role map maps it.</summary>
+    private bool IsDocument(PdfDictionary element)
+    {
+        var type = element.GetRaw(S).AsName()?.Value;
+        var met = new HashSet<string>(StringComparer.Ordinal);
+
+        while (type is not null && type != "Document" && met.Add(type))
+        {
+            type = RoleMapWritten.GetValueOrDefault(type);
+        }
+
+        return type == "Document";
+    }
+
+    /// <summary>
+    /// Gives where, among <paramref name="items"/>, the kids of the element the pages' elements go under, they go: right after
+    /// the kid that holds the last content of the last page before them that holds any; first where none does, last where they
+    /// go after the document's <paramref name="count"/> pages.
+    /// </summary>
+    private int Place(PdfDocument document, IOutputPages pages, int count, List<PdfObject> items)
+    {
+        var at = pages.Position(count);
+
+        if (at >= count)
+        {
+            return items.Count;
+        }
+
+        var places = new Dictionary<PdfObjectId, int>();
+
+        for (var i = 0; i < items.Count; i++)
+        {
+            if (items[i] is PdfReference kid)
+            {
+                _ = places.TryAdd(kid.Target(), i);
+            }
+        }
+
+        // Each element climbed once, whatever the pages that lead to it: what it led to, or -1 for no kid.
+        var climbed = new Dictionary<PdfObjectId, int>();
+
+        for (var page = at - 1; page >= 0; page--)
+        {
+            document.Reader.Monitor.Check();
+
+            if (Last(document, pages.Page(page)) is { } element && Climb(document, element, places, climbed) is var place and >= 0)
+            {
+                return place + 1;
+            }
+        }
+
+        return 0;
+    }
+
+    /// <summary>Gives the element that holds the last content of <paramref name="page"/>, through its entry of the parent tree; null for none.</summary>
+    private PdfObjectId? Last(PdfDocument document, PdfObjectId page)
+    {
+        if (page.Number <= 0 || document.GetObject(page).AsDictionary().GetInteger(StructParents) is not { } key)
+        {
+            return null;
+        }
+
+        var found = ParentTreeEntries.BinarySearch(new NumberTree.Entry(key, PdfNull.Instance), EntryKeys.Instance);
+
+        if (found < 0 || ParentTreeEntries[found].Value.Resolve() is not PdfArray elements)
+        {
+            return null;
+        }
+
+        for (var i = elements.Count - 1; i >= 0; i--)
+        {
+            if (elements[i] is PdfReference element && element.Resolve() is PdfDictionary)
+            {
+                return element.Target();
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Climbs from <paramref name="element"/> up the <c>/P</c> of each element to a kid of the element the pages' elements go
+    /// under, and gives its place among them; -1 where the climb meets none — it ends, loops, or reaches that element first.
+    /// </summary>
+    private int Climb(PdfDocument document, PdfObjectId element, Dictionary<PdfObjectId, int> places, Dictionary<PdfObjectId, int> climbed)
+    {
+        var path = new List<PdfObjectId>();
+        var current = element;
+        int place;
+
+        while (!places.TryGetValue(current, out place) && !climbed.TryGetValue(current, out place))
+        {
+            // Marked as leading nowhere while it is climbed, so that a loop of /P ends there.
+            climbed.Add(current, -1);
+            path.Add(current);
+            document.Reader.Monitor.Check();
+
+            if (current == _document || document.GetObject(current).AsDictionary()?.GetRaw(P) is not PdfReference parent)
+            {
+                place = -1;
+                break;
+            }
+
+            current = parent.Target();
+        }
+
+        foreach (var id in path)
+        {
+            climbed[id] = place;
+        }
+
+        return place;
+    }
+
+    /// <summary>Gives the kids <paramref name="raw"/>, an element's <c>/K</c>, lists: its array's items, the one kid it names, or none.</summary>
+    private static List<PdfObject> Items(PdfObject? raw) =>
+        raw is null ? [] : raw.Resolve() is PdfArray array ? [.. array] : [raw];
+
+    /// <summary>Gives the kids of an element of the document, <paramref name="raw"/>, with the pages' top-level elements among them.</summary>
+    private PdfArray Merged(PdfObject? raw)
+    {
+        var items = Items(raw);
+        var at = Math.Min(_insertAt, items.Count);
+        var merged = new PdfArray(items.Count + TopElements.Count);
+
+        for (var i = 0; i < at; i++)
+        {
+            merged.Add(items[i]);
+        }
+
+        foreach (var id in TopElements)
+        {
+            merged.Add(PdfObjectCopier.Own(id));
+        }
+
+        for (var i = at; i < items.Count; i++)
+        {
+            merged.Add(items[i]);
+        }
+
+        return merged;
+    }
+
+    /// <summary>Adds the items of the array <paramref name="raw"/> names to <paramref name="into"/>, as they are.</summary>
+    private static void Read(PdfObject? raw, PdfArray into)
+    {
+        if (raw?.Resolve() is PdfArray array)
+        {
+            foreach (var item in array)
+            {
+                into.Add(item);
+            }
+        }
+    }
+
+    /// <summary>Copies the entries of <paramref name="from"/> into <paramref name="into"/>, as they are.</summary>
+    private static PdfDictionary Copy(PdfDictionary from, PdfDictionary into)
+    {
+        foreach (var (key, value) in from)
+        {
+            into.Set(key, value);
+        }
+
+        return into;
+    }
+
     private static PdfArray References(List<PdfObjectId> ids)
     {
         var array = new PdfArray(ids.Count);
@@ -457,20 +869,51 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
         {
             root.Set(key, values);
         }
+        else
+        {
+            _ = root.Remove(key);
+        }
     }
 
     /// <summary>Gives the identifiers' pairs in the order a name tree holds them, each key once: the keys are a character a byte.</summary>
     private List<(PdfString Key, PdfObject Value)> SortedIdentifiers()
     {
-        var sorted = new List<(PdfString Key, PdfObject Value)>(Identifiers.Count);
+        var sorted = new List<(PdfString Key, PdfObject Value)>(Identifiers.Count + (_ownIdPairs?.Count ?? 0));
 
         foreach (var (key, id) in Identifiers)
         {
             sorted.Add((new PdfString(System.Text.Encoding.Latin1.GetBytes(key)), PdfObjectCopier.Own(id)));
         }
 
+        // In place, the document's pairs as it holds them: no part's identifier is one of theirs.
+        if (_ownDocument is { } document)
+        {
+            _ = OwnIdentifiers(document);
+            sorted.AddRange(_ownIdPairs!);
+        }
+
         NameTreeWriter.Sort(sorted);
         return sorted;
+    }
+
+    /// <summary>Collects the entries of a parent tree as the walk meets them, each with the order it was met in.</summary>
+    private readonly struct Entries(List<(long Key, PdfObject Value, int Order)> met) : NumberTree.IVisitor
+    {
+        public List<(long Key, PdfObject Value, int Order)> Met { get; } = met;
+
+        public bool Visit(long key, PdfObject value)
+        {
+            Met.Add((key, value, Met.Count));
+            return true;
+        }
+    }
+
+    /// <summary>Compares the entries of a parent tree by their keys.</summary>
+    private sealed class EntryKeys : IComparer<NumberTree.Entry>
+    {
+        public static readonly EntryKeys Instance = new();
+
+        public int Compare(NumberTree.Entry x, NumberTree.Entry y) => x.Key.CompareTo(y.Key);
     }
 
     /// <summary>Places the nodes of the parent tree as objects of the output.</summary>
