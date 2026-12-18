@@ -378,7 +378,9 @@ namespace AdCodicem.Pdf.Documents
     public sealed record PdfAssemblyOptions : System.IEquatable<AdCodicem.Pdf.Documents.PdfAssemblyOptions>
     {
         public PdfAssemblyOptions() { }
+        public int BasePart { get; init; }
         public AdCodicem.Pdf.Documents.PdfCertifiedPartPolicy CertifiedParts { get; init; }
+        public bool Deduplicate { get; init; }
         public AdCodicem.Pdf.Documents.PdfFieldCollisionPolicy FieldCollisions { get; init; }
         public AdCodicem.Pdf.Documents.PdfOpenAction? OpenAction { get; init; }
         public AdCodicem.Pdf.Documents.PdfPageLabelPlan PageLabels { get; init; }

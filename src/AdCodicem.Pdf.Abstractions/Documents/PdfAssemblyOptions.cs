@@ -105,13 +105,14 @@ public sealed record PdfAssemblyOptions
     } = PdfPageLabelPlan.Keep;
 
     /// <summary>
-    /// Gets the viewer preferences set on the document over the first part's, each one given replacing its own, or null to keep
-    /// the first part's as they are. By default the window shows the document's title, as PDF/UA-1 requires.
+    /// Gets the viewer preferences set on the document over the base part's (<see cref="BasePart"/>), each one given
+    /// replacing its own, or null to keep the base part's as they are. By default the window shows the document's title, as
+    /// PDF/UA-1 requires.
     /// </summary>
     public PdfViewerPreferences? ViewerPreferences { get; init; } = new() { DisplayDocTitle = true };
 
     /// <summary>
-    /// Gets the page mode the document opens in, or null to keep the first part's; <see cref="PdfPageMode.UseOutlines"/> by
+    /// Gets the page mode the document opens in, or null to keep the base part's; <see cref="PdfPageMode.UseOutlines"/> by
     /// default, as a case file opens on its bookmarks — the bookmarks pane then shows empty where no part brings an outline
     /// nor a title: give <see cref="PdfPageMode.UseNone"/> for such a document.
     /// </summary>
@@ -130,7 +131,7 @@ public sealed record PdfAssemblyOptions
         }
     } = PdfPageMode.UseOutlines;
 
-    /// <summary>Gets the page layout the document opens in, or null — the default — to keep the first part's.</summary>
+    /// <summary>Gets the page layout the document opens in, or null — the default — to keep the base part's.</summary>
     /// <exception cref="ArgumentException">The value is the default of <see cref="PdfPageLayout"/>, which names no layout.</exception>
     public PdfPageLayout? PageLayout
     {
@@ -147,17 +148,17 @@ public sealed record PdfAssemblyOptions
     }
 
     /// <summary>
-    /// Gets where the document opens, or null — the default — to keep the first part's open action, its destination following
+    /// Gets where the document opens, or null — the default — to keep the base part's open action, its destination following
     /// its page. The destination given names a page of the document written, by its index there, counted from 0.
     /// </summary>
     /// <remarks>
     /// The value is a <see cref="PdfOpenAction"/>, what <see cref="IPdfDocument.OpenAction"/> reads, so that a document's
-    /// destination can be given again; an action it reads is the first part's alone, carried as it is. The page is checked
+    /// destination can be given again; an action it reads is the base part's alone, carried as it is. The page is checked
     /// against the plan given to <see cref="IPdfAssembler.Write"/> or <see cref="IPdfAssembler.WriteAsync"/>, which refuse a
     /// page past the last before anything is read or written.
     /// </remarks>
     /// <exception cref="ArgumentException">
-    /// The value runs an action, which is the first part's to carry, not one a caller sets; or it opens at a
+    /// The value runs an action, which is the base part's to carry, not one a caller sets; or it opens at a
     /// <see cref="PdfDestinationFit.FitR"/> that lacks one of its four numbers.
     /// </exception>
     public PdfOpenAction? OpenAction
@@ -167,7 +168,7 @@ public sealed record PdfAssemblyOptions
         {
             if (value is { Action: not null })
             {
-                throw new ArgumentException("The open action runs an action read from a document: an action is the first part's, carried as it is; give a destination.", nameof(OpenAction));
+                throw new ArgumentException("The open action runs an action read from a document: an action is the base part's, carried as it is; give a destination.", nameof(OpenAction));
             }
 
             if (value?.Destination is { } destination && destination.Fit == PdfDestinationFit.FitR
@@ -179,6 +180,36 @@ public sealed record PdfAssemblyOptions
             field = value;
         }
     }
+
+    /// <summary>
+    /// Gets the part whose catalog is the base, by its index among the parts, counted from 0; 0, the first part, by default.
+    /// Where only one part's entry can stand — the metadata and its conformance claims, the document information, the
+    /// output intent of a subtype, the open action, the viewer preferences, the language, the base URI, the document
+    /// actions —, it is the base's; the version and the cross-reference format a save would keep are the base's too.
+    /// </summary>
+    /// <remarks>
+    /// The pages stay in the order the parts give them: the base decides what the catalog carries, not where its pages go.
+    /// The index is checked against the plan given to <see cref="IPdfAssembler.Write"/> or
+    /// <see cref="IPdfAssembler.WriteAsync"/>, which refuse one past the last part before anything is read or written. A
+    /// base other than the first part is opened once more, as the write begins, for what its file decides.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+    public int BasePart
+    {
+        get;
+        init => field = value >= 0 ? value : throw new ArgumentOutOfRangeException(nameof(BasePart), value, "A part's index is counted from 0.");
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether a resource equal to one written already — a font, an image, a color profile two parts
+    /// share — is written once; true by default. False copies each part's objects as its own, two parts of one document
+    /// included: the document written is larger, and written without hashing what it copies.
+    /// </summary>
+    /// <remarks>
+    /// PDF/A asks that the output intents that name a profile name one object: where two parts' intents of two subtypes named
+    /// one profile, the document written without deduplication names two, and its PDF/A claim is taken out, reported.
+    /// </remarks>
+    public bool Deduplicate { get; init; } = true;
 
     private static T Defined<T>(T value, string name)
         where T : struct, Enum =>

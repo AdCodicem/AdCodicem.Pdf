@@ -71,15 +71,25 @@ PdfAssemblyPart.FromFile("contract.pdf", new PdfAssemblyPartOptions { Title = "C
 | `Structure` | `Nest` | The tagged structure: each part's under a `Part` element, kept at the root, or dropped |
 | `SignedParts` | `CarryUnsigned` | A signed part: its signatures left out, its original attached as well, or refused |
 | `CertifiedParts` | `Refuse` | A certified part: refused before a byte is written, unless `Insist` (or `SaveOptions.AllowInvalidatingSignatures`) |
-| `PageMode`, `PageLayout` | `UseOutlines`, null | How the document opens; null keeps the first part's |
-| `ViewerPreferences` | `DisplayDocTitle` | The viewer preferences written; null keeps the first part's |
-| `OpenAction` | null | Where the document opens: a page of the document written and how it is shown; null keeps the first part's open action |
+| `PageMode`, `PageLayout` | `UseOutlines`, null | How the document opens; null keeps the base part's |
+| `ViewerPreferences` | `DisplayDocTitle` | The viewer preferences written; null keeps the base part's |
+| `OpenAction` | null | Where the document opens: a page of the document written and how it is shown; null keeps the base part's open action |
+| `BasePart` | 0 | The part whose catalog is the base: its metadata, document information, open action, preferences and language stand alone |
+| `Deduplicate` | true | Whether what parts share — a font, an image, a profile — is written once, or copied for each part |
 
 A case file opens on its bookmarks and shows its title by default; set `PageMode` and `ViewerPreferences` to null to keep
-what the first part had, or `PageMode` to `PdfPageMode.UseNone` where no part brings an outline nor a title.
+what the base part had, or `PageMode` to `PdfPageMode.UseNone` where no part brings an outline nor a title.
 
-The first part's open action is carried, its destination following its page. To open the document elsewhere — or to drop
-an action the first part runs, a script among them —, give a destination, which names a page by its index in the
+The base part is the first unless `BasePart` names another, by its index among the parts: a cover page generated first
+can then leave the catalog to the contract that follows it, its metadata and its PDF/A claim. The pages keep the parts'
+order, and `Write` refuses a base past the last part before it writes anything:
+
+```csharp
+var options = new PdfAssemblyOptions { BasePart = 1 };
+```
+
+The base part's open action is carried, its destination following its page. To open the document elsewhere — or to drop
+an action the base part runs, a script among them —, give a destination, which names a page by its index in the
 document written, counted from 0; `Write` refuses a page past the last the plan writes before it writes anything:
 
 ```csharp
@@ -89,7 +99,7 @@ var options = new PdfAssemblyOptions
 };
 ```
 
-`IPdfDocument.OpenAction` reads where a document opens, or the action it runs: an action is carried from the first part,
+`IPdfDocument.OpenAction` reads where a document opens, or the action it runs: an action is carried from the base part,
 never one an assembly is given. [`PdfAssemblyOptions.OpenAction`](../reference/api/AdCodicem.Pdf.Documents.PdfAssemblyOptions.md)
 and [`PdfOpenAction`](../reference/api/AdCodicem.Pdf.Documents.PdfOpenAction.md) say which destinations are read and
 written.

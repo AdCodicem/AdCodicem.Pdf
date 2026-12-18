@@ -7,6 +7,27 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-18 — The base part and deduplication off, the first of two pull requests of [#1037]
+
+- **The split.** [#1037] in two pull requests: this one, the base part, deduplication off and the plan's members
+  (`basePart`, `deduplicate`, `openAction`, which [#1032] left); the second, the caller's metadata and dates, in the
+  shape the maintainer chooses, which closes the issue.
+- **The base part.** `PdfAssemblyOptions.BasePart`, 0 by default, checked by `Write` against the plan's parts before
+  anything is read. The writer opens a base other than the first once more as the write begins, for the version and the
+  cross-reference format its file decides, and marks it `CatalogSource.IsBase`. Every merge was audited for the first
+  part standing for the base: those that settle at `Collect`, after every part's `Analyze`, needed nothing; two decided
+  in plan order. `MetadataMerge` holds the claims of the parts before the base as values — a part's claims, whether it is
+  tagged, its number and name — and checks them once the base's packet is read; `OutputIntentsMerge` learns the base's
+  subtypes at `Analyze` and holds the intents of earlier parts under those subtypes until the base's are collected, a
+  conflict reported under the earliest part that loses. The trailer's `/Info` is the base's.
+- **Deduplication off.** `PdfObjectCopier.Deduplicate`, false skipping the shared index: each part's objects copied as
+  its own, a part of a document given twice too. A PDF/A claim may then fall, two intents naming one profile now two.
+- **The plan.** `openAction` takes a `pageIndex` counted from 0, as `startIndex` counts, a fit and the numbers it takes,
+  any other refused rather than dropped; the schema says the same with `if`/`then` per fit. The tool refuses an opening
+  past the last page and a base past the last part with exit code 2, before writing.
+- **Corpus.** veraPDF's PDF/A-1b and PDF/A-2b files, the second the base: its intent, information and claim decide; the
+  contract and a Distiller report given twice, their fonts doubled with deduplication off.
+
 ## 2026-12-18 — Pages of another document inserted in place, the first of three pull requests ([#1038], [#1041])
 
 - **The plan.** [#1038] in three pull requests, each under ADR 54's thousand lines of `src/`: this one, the core and the

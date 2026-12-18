@@ -274,8 +274,16 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     `PdfOpenAction` — a `PdfDestination` (a page index, one of ISO 32000's eight `PdfDestinationFit`s and the numbers it
     takes), or the action as the document holds it, a go-to's named destination looked up as an assembly lands it —, a
     destination read only where pdf.js opens one; `PdfAssemblyOptions.OpenAction` sets where a volume opens, a page past
-    the last the plan writes refused before anything is written. `adpdf merge --plan` does not take it yet ([#1037]).
+    the last the plan writes refused before anything is written; `adpdf merge --plan` takes it as `openAction` ([#1037]).
     Left under M06: [#1037] and [#1038].
+  - **The base part and deduplication off, the first of two pull requests of [#1037]** (2026-12-18):
+    `PdfAssemblyOptions.BasePart` names the part whose catalog is the base — its metadata and claims, document
+    information, an intent's subtype, open action, preferences, language, base URI and document actions, the version
+    and cross-reference format a save keeps —, the pages keeping the plan's order and a base past the last part refused
+    before anything is written; the claims and intent subtypes of the parts before it are held as values until its
+    catalog is read, a base other than the first opened once more as the write begins. `Deduplicate = false` copies each
+    part's objects as its own. `adpdf merge --plan` takes `basePart`, `deduplicate` and `openAction`. The second pull
+    request, the caller's metadata and dates, closes [#1037].
   - **Pages of another document inserted in place, the first of three pull requests** ([#1041], 2026-12-18):
     `IPdfPageCollection.Insert(index, source, part, options)` writes a two-part assembly into the change set, the
     document itself in place through an identity copier, the source copied, deduplicated and put through every policy
@@ -1403,7 +1411,8 @@ still finding a name by its bytes.
 
 The review of M06 is done (`docs/reviews/M06.md`): of the eight issues it filed under M06, [#1029], [#1030], [#1031],
 [#1033] and [#1034] are paid ([#1040]), which ticks the three exit criteria the review reopened on them, and [#1032]
-(`PdfOpenAction`, [#1042]); M06 waits on [#1037] (the base part, the caller's metadata and dates, deduplication off) and
+(`PdfOpenAction`, [#1042]); M06 waits on [#1037] (the caller's metadata and dates, its base part and deduplication
+switch delivered first) and
 [#1038] (pages from another document inserted in place: the first of its three pull requests, [#1041], refuses tagged
 sources and sources with form fields), then on a green `Remote corpus` run.
 

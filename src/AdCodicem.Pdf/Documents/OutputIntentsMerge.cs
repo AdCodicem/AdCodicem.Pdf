@@ -9,11 +9,14 @@ namespace AdCodicem.Pdf.Documents;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The intent met first for a subtype — <c>/GTS_PDFA1</c>, <c>/GTS_PDFX</c>, <c>/ISO_PDFE1</c> — is kept: the base's, which
-/// comes first. A later part's intent of that subtype is left out: silently where its destination profile is the kept one's
+/// The base's intent for a subtype — <c>/GTS_PDFA1</c>, <c>/GTS_PDFX</c>, <c>/ISO_PDFE1</c> — is kept, and for a subtype the
+/// base gives none of, the intent met first. Another part's intent of that subtype is left out: silently where its
+/// destination profile is the kept one's
 /// — compared on its decoded bytes alone, so one profile under two encodings, with or without a <c>/Range</c>, is one —, or
 /// where neither names a profile and their condition identifiers are equal; as a conflict otherwise
-/// (<see cref="PdfOperationCode.OutputIntentConflict"/>), which <see cref="Conflicted"/> tells the conformance claims.
+/// (<see cref="PdfOperationCode.OutputIntentConflict"/>), which <see cref="Conflicted"/> tells the conformance claims. A part
+/// before the base, where the options name a later one, has an intent of a subtype the base gives — its subtypes read as the
+/// base is analyzed — held, as its profile's key, until the base's is kept, and compared then.
 /// </para>
 /// <para>
 /// An intent kept is carried in the shared context, so that its profile is written once, with any page's color space that
@@ -37,6 +40,15 @@ internal sealed class OutputIntentsMerge : CatalogMerge
     private readonly PdfArray _kept = new();
     private readonly Dictionary<PdfName, (ObjectKey? Profile, bool HasProfile, string? Identifier)> _subtypes = [];
 
+    /// <summary>The subtypes the base's intents give, read as it is analyzed; empty where the base gives none.</summary>
+    private readonly HashSet<PdfName> _baseSubtypes = [];
+
+    /// <summary>The intents of parts before the base whose subtype the base gives, held until the base's are kept.</summary>
+    private readonly List<(PdfName Subtype, ObjectKey? Profile, bool HasProfile, string? Identifier, int? Part)> _waiting = [];
+
+    /// <summary>Whether the base's intents have been collected.</summary>
+    private bool _baseCollected;
+
     /// <summary>The first profile a kept intent names, as the output numbers it, and the part it came from.</summary>
     private (PdfObject Profile, int Part)? _profile;
 
@@ -56,7 +68,37 @@ internal sealed class OutputIntentsMerge : CatalogMerge
     public override bool Owns(PdfName key) => key == PdfName.OutputIntents;
 
     /// <inheritdoc/>
+    /// <remarks>Reads the subtypes of the base's intents, so that a part before it leaves those to the base's.</remarks>
+    public override void Analyze(in CatalogSource part, CatalogOutput output)
+    {
+        if (!part.IsBase || part.Catalog.GetArray(PdfName.OutputIntents) is not { } intents)
+        {
+            return;
+        }
+
+        for (var i = 0; i < intents.Count; i++)
+        {
+            if (intents.Resolved(i) is PdfDictionary intent)
+            {
+                _ = _baseSubtypes.Add(intent.GetName(S) ?? NoSubtype);
+            }
+        }
+    }
+
+    /// <inheritdoc/>
     public override void Collect(in CatalogPart part, CatalogOutput output)
+    {
+        CollectIntents(part, output);
+
+        if (part.Source.IsBase)
+        {
+            _baseCollected = true;
+            Settle(output);
+        }
+    }
+
+    /// <summary>Keeps or leaves out each of a part's intents, as the class says.</summary>
+    private void CollectIntents(in CatalogPart part, CatalogOutput output)
     {
         if (part.Source.Catalog.GetArray(PdfName.OutputIntents) is not { } intents)
         {
@@ -75,24 +117,15 @@ internal sealed class OutputIntentsMerge : CatalogMerge
             var key = profile is PdfReference reference ? part.Copier.ProfileKeyOf(reference) : null;
             var identifier = intent.GetText(OutputConditionIdentifier);
 
+            if (!part.Source.IsBase && !_baseCollected && _baseSubtypes.Contains(subtype))
+            {
+                _waiting.Add((subtype, key, profile is not null, identifier, part.Source.Reported));
+                continue;
+            }
+
             if (_subtypes.TryGetValue(subtype, out var kept))
             {
-                var same = kept.HasProfile || profile is not null
-                    ? kept.Profile is { } a && key is { } b && a == b
-                    : string.Equals(kept.Identifier, identifier, StringComparison.Ordinal);
-
-                if (!same)
-                {
-                    ConflictPart = Conflicted ? ConflictPart : part.Source.Reported;
-                    Conflicted = true;
-                    output.Report(
-                        PdfOperationCode.OutputIntentConflict,
-                        string.Create(
-                            CultureInfo.InvariantCulture,
-                            $"The output intent {subtype} ({identifier ?? "no condition identifier"}) differs from the one kept for that subtype: it was left out."),
-                        part.Source.Reported);
-                }
-
+                Compare(kept, subtype, key, profile is not null, identifier, part.Source.Reported, output);
                 continue;
             }
 
@@ -108,6 +141,48 @@ internal sealed class OutputIntentsMerge : CatalogMerge
                 Compare(written, part.Source);
             }
         }
+    }
+
+    /// <summary>Compares the intents of parts before the base, held, with the base's kept for their subtypes.</summary>
+    private void Settle(CatalogOutput output)
+    {
+        foreach (var (subtype, key, hasProfile, identifier, part) in _waiting)
+        {
+            // The base keeps an intent for every subtype it gives: its intents were read as it was analyzed.
+            if (_subtypes.TryGetValue(subtype, out var kept))
+            {
+                Compare(kept, subtype, key, hasProfile, identifier, part, output);
+            }
+        }
+
+        _waiting.Clear();
+    }
+
+    /// <summary>
+    /// Compares an intent left out with the one kept for its subtype: the same where both name one decoded profile, or where
+    /// neither names one and their condition identifiers are equal; a conflict, reported, otherwise.
+    /// </summary>
+    private void Compare(
+        (ObjectKey? Profile, bool HasProfile, string? Identifier) kept, PdfName subtype, ObjectKey? key, bool hasProfile, string? identifier, int? part, CatalogOutput output)
+    {
+        var same = kept.HasProfile || hasProfile
+            ? kept.Profile is { } a && key is { } b && a == b
+            : string.Equals(kept.Identifier, identifier, StringComparison.Ordinal);
+
+        if (same)
+        {
+            return;
+        }
+
+        // The first part in plan order, held parts being compared once the base, a later one, is kept.
+        ConflictPart = !Conflicted || part < ConflictPart ? part : ConflictPart;
+        Conflicted = true;
+        output.Report(
+            PdfOperationCode.OutputIntentConflict,
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"The output intent {subtype} ({identifier ?? "no condition identifier"}) differs from the one kept for that subtype: it was left out."),
+            part);
     }
 
     /// <summary>Compares the profile a kept intent names, as the output holds it, with the first a part's intent named.</summary>

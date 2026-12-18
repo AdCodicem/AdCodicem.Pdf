@@ -237,6 +237,15 @@ internal sealed class MergePlan
                 case "viewerPreferences":
                     options = options with { ViewerPreferences = value.ValueKind == JsonValueKind.Null ? null : Preferences(reader, value) };
                     break;
+                case "openAction":
+                    options = options with { OpenAction = value.ValueKind == JsonValueKind.Null ? null : Opening(reader, value) };
+                    break;
+                case "basePart":
+                    options = options with { BasePart = (int)reader.Integer(value, member.Name, 0, int.MaxValue) };
+                    break;
+                case "deduplicate":
+                    options = options with { Deduplicate = reader.Boolean(value, member.Name) };
+                    break;
                 case "allowInvalidatingSignatures":
                     allow = reader.Boolean(value, member.Name);
                     break;
@@ -428,6 +437,88 @@ internal sealed class MergePlan
         return preferences;
     }
 
+    /// <summary>
+    /// Reads where the document opens: <c>pageIndex</c>, the page's index in the document written, counted from 0 as
+    /// <see cref="PdfDestination.Page"/> counts it, and the fit with the numbers it takes. A <c>FitR</c> takes its four;
+    /// a number another fit does not take is refused rather than dropped, as the plan would not say what it writes.
+    /// </summary>
+    private static PdfOpenAction Opening(Reader reader, JsonElement value)
+    {
+        const string Where = "openAction";
+        reader.Expect(value, JsonValueKind.Object, Where);
+        int? page = null;
+        var fit = PdfDestinationFit.Fit;
+        double? left = null, top = null, right = null, bottom = null, zoom = null;
+
+        foreach (var member in value.EnumerateObject())
+        {
+            var name = $"{Where}.{member.Name}";
+            var element = member.Value;
+
+            switch (member.Name)
+            {
+                case "pageIndex":
+                    page = (int)reader.Integer(element, name, 0, int.MaxValue);
+                    break;
+                case "fit":
+                    fit = reader.Choice(element, name, FitChoices);
+                    break;
+                case "left":
+                    left = reader.Number(element, name);
+                    break;
+                case "top":
+                    top = reader.Number(element, name);
+                    break;
+                case "right":
+                    right = reader.Number(element, name);
+                    break;
+                case "bottom":
+                    bottom = reader.Number(element, name);
+                    break;
+                case "zoom":
+                    zoom = reader.Number(element, name);
+                    break;
+                default:
+                    throw reader.Unknown(member.Name, Where);
+            }
+        }
+
+        if (page is null)
+        {
+            throw reader.Invalid(Where, "needs its pageIndex.");
+        }
+
+        var (takesLeft, takesTop, takesRect, takesZoom) = fit.Value switch
+        {
+            "XYZ" => (true, true, false, true),
+            "FitH" or "FitBH" => (false, true, false, false),
+            "FitV" or "FitBV" => (true, false, false, false),
+            "FitR" => (true, true, true, false),
+            _ => (false, false, false, false),
+        };
+
+        if ((left is not null && !takesLeft) || (top is not null && !takesTop) || ((right ?? bottom) is not null && !takesRect)
+            || (zoom is not null && !takesZoom))
+        {
+            throw reader.Invalid(Where, $"gives a number its fit {fit.Value} does not take.");
+        }
+
+        if (takesRect && (left is null || top is null || right is null || bottom is null))
+        {
+            throw reader.Invalid(Where, "is a FitR that lacks one of left, top, right and bottom: the rectangle needs its four.");
+        }
+
+        if (zoom is < 0)
+        {
+            throw reader.Invalid($"{Where}.zoom", "is negative: give 0 or leave it out to keep the viewer's magnification.");
+        }
+
+        return new PdfOpenAction(new PdfDestination((PdfPageIndex)page.Value)
+        {
+            Fit = fit, Left = left, Top = top, Right = right, Bottom = bottom, Zoom = zoom,
+        });
+    }
+
     /// <summary>Reads <c>[[first, last], …]</c>, page numbers counted from 1 as <c>/PrintPageRange</c> counts them.</summary>
     private static List<PdfPageRange> PrintRanges(Reader reader, JsonElement value, string where)
     {
@@ -506,6 +597,12 @@ internal sealed class MergePlan
     private static readonly (string Name, PdfPageLabelPlan Value)[] LabelChoices =
         [("keep", PdfPageLabelPlan.Keep), ("continuous", PdfPageLabelPlan.Continuous), ("perPart", PdfPageLabelPlan.PerPart)];
 
+    private static readonly (string Name, PdfDestinationFit Value)[] FitChoices =
+    [
+        ("XYZ", PdfDestinationFit.XYZ), ("Fit", PdfDestinationFit.Fit), ("FitH", PdfDestinationFit.FitH), ("FitV", PdfDestinationFit.FitV),
+        ("FitR", PdfDestinationFit.FitR), ("FitB", PdfDestinationFit.FitB), ("FitBH", PdfDestinationFit.FitBH), ("FitBV", PdfDestinationFit.FitBV),
+    ];
+
     private static readonly (string Name, PdfPageLabelStyle Value)[] StyleChoices =
     [
         ("none", PdfPageLabelStyle.None), ("decimal", PdfPageLabelStyle.Decimal), ("upperRoman", PdfPageLabelStyle.UpperRoman),
@@ -563,6 +660,17 @@ internal sealed class MergePlan
 
                 return false;
             }
+        }
+
+        /// <summary>Reads a number a PDF real can write: finite, as JSON gives one.</summary>
+        public double Number(JsonElement value, string where)
+        {
+            if (value.ValueKind != JsonValueKind.Number || !value.TryGetDouble(out var number) || !double.IsFinite(number))
+            {
+                throw Invalid(where, "is not a finite number.");
+            }
+
+            return number;
         }
 
         /// <summary>Reads a PDF name's text: 127 bytes at most, each a character from U+0001 to U+00FF.</summary>

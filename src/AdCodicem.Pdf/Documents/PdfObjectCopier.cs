@@ -290,6 +290,13 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     /// </summary>
     public ProfileDecoding Profiles { get; init; } = new();
 
+    /// <summary>
+    /// Gets a value indicating whether an object of the shared context is looked up in the output's deduplication index by its
+    /// structural key, and one equal to an object written already maps to it: true by default; false copies every object as
+    /// its own, its key never computed.
+    /// </summary>
+    public bool Deduplicate { get; init; } = true;
+
     /// <summary>Gets a value indicating whether object <paramref name="source"/> is a page of the source, copied or not.</summary>
     public bool IsPage(PdfObjectId source) => _allPages.Contains(source);
 
@@ -724,7 +731,7 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
             return false;
         }
 
-        if (_shared && _keys.KeyOf(id) is { } key)
+        if (_shared && Deduplicate && _keys.KeyOf(id) is { } key)
         {
             if (_index.TryGetValue(key, out mapped))
             {

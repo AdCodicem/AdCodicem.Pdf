@@ -17,14 +17,17 @@ namespace AdCodicem.Pdf.Documents;
 /// then the pages in order —, so that a reference to a later page needs no second pass. Each part is then copied forward, a
 /// page at a time, through a copier of its own (<see cref="PdfObjectCopier"/>): its page, then every object the page leads to
 /// that no earlier page did. The copiers share one deduplication index, so that a resource equal to one written already —
-/// a font program, an image, a color profile — is written once. Memory follows the heaviest page's closure, plus a number per
-/// object copied, plus a key per object shared.
+/// a font program, an image, a color profile — is written once, unless the settings turn it off
+/// (<see cref="AssemblySettings.Deduplicate"/>). Memory follows the heaviest page's closure, plus a number per object copied,
+/// plus a key per object shared.
 /// </para>
 /// <para>
 /// The catalog written names the page tree, and what the merges of the parts' catalogs carry (<see cref="CatalogAssembly"/>):
 /// each part is analyzed before a page is copied, readied once its copier is built, and collected once its pages are copied,
 /// its copier still open; the catalog is written last. A key no merge owns is left out and reported, under
-/// <see cref="PdfOperationCode.CatalogEntryDropped"/>. The document information dictionary is the first part's.
+/// <see cref="PdfOperationCode.CatalogEntryDropped"/>. The document information dictionary is the base's
+/// (<see cref="AssemblySettings.BasePart"/>), and so are the cross-reference format and the version a save of it keeps: a
+/// base other than the first part is taken once before the others are analyzed, for those.
 /// </para>
 /// <para>
 /// No signature survives into the document written (<see cref="PartSignaturePolicy"/>): the parts' signatures are found
@@ -588,9 +591,26 @@ internal static class PageAssemblyWriter
         var version = string.Empty;
         var start = 0;
         var layout = Layout(parts);
+        var basePart = settings.BasePart;
 
         try
         {
+            // A base other than the first part decides what the file is written as before any part is analyzed: it is taken
+            // once more for that.
+            if (basePart != 0)
+            {
+                var taken = Take(parts[basePart], monitor);
+
+                try
+                {
+                    Begin(taken.Document);
+                }
+                finally
+                {
+                    Release(taken);
+                }
+            }
+
             // Analysis: each part taken in turn — a part opened again for each pass closed once every merge analyzed it.
             for (var p = 0; p < parts.Count; p++)
             {
@@ -600,28 +620,13 @@ internal static class PageAssemblyWriter
                 {
                     var document = taken.Document;
 
-                    if (p == 0)
+                    if (p == 0 && basePart == 0)
                     {
-                        plan = CrossReferencePlan.For(document, document.Catalog ?? new PdfDictionary(0), options, diagnostics);
-                        var number = Version(prelude.Versions, options, plan, diagnostics);
-                        version = PdfVersionRequirements.Format(number);
-                        writer = new PdfWriter(
-                            output,
-                            version,
-                            Math.Max(2, document.Reader.Guard.Bound(PdfLimit.NestingDepth)),
-                            deferred: async,
-                            crossReferenceStream: plan.Stream,
-                            objectStreams: plan.ObjectStreams);
-                        catalogId = writer.Reserve();
-                        tree = BalancedPageTree.Reserve(writer, total);
-                        built = new CatalogOutput(writer, plan.ObjectStreams, tree, entries, settings, number) { Layout = layout };
-                        built.Catalog.Set(PdfName.Type, PdfName.Catalog);
-                        built.Catalog.Set(PdfName.Pages, PdfObjectCopier.Own(tree.Root));
-                        catalog = new CatalogAssembly(built, merges);
+                        Begin(document);
                     }
 
                     var (_, pages, title, outline, open, _) = parts[p];
-                    sources[p] = new CatalogSource(p, several ? p : null, p == 0, document, document.Catalog ?? new PdfDictionary(0), pages, start, title, outline, open is not null, layout[p].Origin);
+                    sources[p] = new CatalogSource(p, several ? p : null, p == basePart, document, document.Catalog ?? new PdfDictionary(0), pages, start, title, outline, open is not null, layout[p].Origin);
                     start += pages.Length;
                     catalog!.Analyze(sources[p]);
                 }
@@ -638,6 +643,28 @@ internal static class PageAssemblyWriter
         finally
         {
             writer?.Dispose();
+        }
+
+        // Starts the output from the base's document: the cross-reference plan and the version it keeps, the writer, the
+        // catalog's merges.
+        void Begin(PdfDocument document)
+        {
+            plan = CrossReferencePlan.For(document, document.Catalog ?? new PdfDictionary(0), options, diagnostics);
+            var number = Version(prelude.Versions, basePart, options, plan, diagnostics);
+            version = PdfVersionRequirements.Format(number);
+            writer = new PdfWriter(
+                output,
+                version,
+                Math.Max(2, document.Reader.Guard.Bound(PdfLimit.NestingDepth)),
+                deferred: async,
+                crossReferenceStream: plan.Stream,
+                objectStreams: plan.ObjectStreams);
+            catalogId = writer.Reserve();
+            tree = BalancedPageTree.Reserve(writer, total);
+            built = new CatalogOutput(writer, plan.ObjectStreams, tree, entries, settings, number) { Layout = layout };
+            built.Catalog.Set(PdfName.Type, PdfName.Catalog);
+            built.Catalog.Set(PdfName.Pages, PdfObjectCopier.Own(tree.Root));
+            catalog = new CatalogAssembly(built, merges);
         }
     }
 
@@ -715,6 +742,7 @@ internal static class PageAssemblyWriter
                     {
                         Elsewhere = Elsewhere(built.Layout, next, p, list, tree, shared),
                         Profiles = profiles,
+                        Deduplicate = built.Settings.Deduplicate,
                     };
                     var associated = signatures.Prepare(p, copier, writer);
                     var firstPage = written;
@@ -723,7 +751,7 @@ internal static class PageAssemblyWriter
 
                     // After the merges prepared the part, which map the objects a value must not lead the copy to — a structure
                     // element, which an /Info that names one would otherwise copy with the tree above it.
-                    if (p == 0 && document.Info is { } info)
+                    if (p == built.Settings.BasePart && document.Info is { } info)
                     {
                         infoId = copier.WriteDirect(info, buffer);
                     }
@@ -824,11 +852,11 @@ internal static class PageAssemblyWriter
         async ? writer.FlushAsync(cancellationToken) : ValueTask.CompletedTask;
 
     /// <summary>
-    /// Gives the version written (ADR 40): the caller's choice, or else what the base — the first part — needs, raised to the
-    /// highest any part needs — the version it declares, its developer extensions, what the cross-reference plan asks — where
-    /// that is later, and the raise reported, naming the part and what needs it.
+    /// Gives the version written (ADR 40): the caller's choice, or else what the base, part <paramref name="basePart"/>, needs,
+    /// raised to the highest any part needs — the version it declares, its developer extensions, what the cross-reference plan
+    /// asks — where that is later, and the raise reported, naming the part and what needs it.
     /// </summary>
-    private static int Version(VersionNeed[] needs, PdfSaveOptions options, CrossReferencePlan plan, PdfDiagnostics diagnostics)
+    private static int Version(VersionNeed[] needs, int basePart, PdfSaveOptions options, CrossReferencePlan plan, PdfDiagnostics diagnostics)
     {
         var minimum = 10;
         var needing = 0;
@@ -839,7 +867,7 @@ internal static class PageAssemblyWriter
         {
             var (version, why) = needs[p].Under(plan.NeedsPdf15);
 
-            if (p == 0)
+            if (p == basePart)
             {
                 baseNeeds = version;
             }

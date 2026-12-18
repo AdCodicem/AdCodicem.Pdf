@@ -33,7 +33,8 @@ into the document written. Three choices keep that copy faithful and small.
   producer compressed it, as far as `PdfReaderLimits.MaxProfileDecodeLength` lets a document's profiles decode
   ([Reader limits](../reference/reader-limits.md)). Pages, their content streams and what belongs to a document's
   logical structure are never shared: changing one page must never change another, and a structure key belongs to one
-  document's structure.
+  document's structure. `PdfAssemblyOptions.Deduplicate` turns the sharing off, each part's objects then copied as its
+  own — a larger file, for a caller who will edit one part's resources without touching another's.
 - **What leads out of a page is rewritten, not followed.** A page points at the node above it, an annotation at its page,
   a link at another page. A copy never follows those: they would drag a whole page tree, or another document's pages, in
   with it. Every page of the document written is numbered before any is copied, so that each reference to a page leads to
@@ -43,8 +44,9 @@ into the document written. Three choices keep that copy faithful and small.
 ## The catalog, one policy per entry
 
 Each entry a document's catalog can hold has a written policy for what an assembly does with it, chosen by what the entry
-means once its document is a part of another. The first part is the base: where only one document's entry can stand, it
-is the base's. [M06](/project/milestones/M06) gives the policy of every entry; they fall into five kinds.
+means once its document is a part of another. One part is the base — the first, unless the caller names another —: where
+only one document's entry can stand, it is the base's, and so are the version and cross-reference format a save would
+keep. [M06](/project/milestones/M06) gives the policy of every entry; they fall into five kinds.
 
 | Kind | Entries | Why |
 |---|---|---|
