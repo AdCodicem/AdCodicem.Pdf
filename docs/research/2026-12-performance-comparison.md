@@ -15,7 +15,7 @@ workflow instead, cited by run number; this run is the analysis.
   a damaged file. Each library does each job with its own natural call; one that has none takes no part rather than
   being made to. The merge runs twice, as each library does it by default and doing pages only — no outline, no
   structure, no deduplication on our side, iText without its outline and tag merging — as near equal work as each
-  allows: ours still keeps the form and the named destinations, which the others drop.
+  allows: ours still keeps the form, which the others drop, and its 43 named destinations, of which iText keeps 23.
 - **AdCodicem.Pdf under the JIT and Native AOT**, the same benchmarks compiled both ways in one run, our rows alone:
   iText and PDFsharp declare no support for Native AOT.
 - **On the command line**, `adpdf` against qpdf 11.9.0, MuPDF's `mutool` 1.23.10, pdfcpu 0.16.4, pdftk-java 3.3.3 and
@@ -163,8 +163,9 @@ writes an incremental update; qpdf and pdftk refuse the invoice without its inde
   ReadyToRun only halves it. On the merges and the repairs it is the slowest of all, behind pdftk. Most users install `adpdf` as a dotnet tool, which runs the first way.
 - **The Native AOT binary is level with qpdf and pdfcpu on small files**, within a few milliseconds of qpdf, and ahead of
   both on the larger ones: the form's split in 59 ms against qpdf's 118, the journal's in 34 against 167, the 1,035-page
-  merge in 186 against 424 and 366. It is behind qpdf on the journal's page count (25 ms against 14) and the Word
-  document's repair (39 against 22). pdftk, on the JVM, is the slowest of the native tools.
+  merge in 186 against 424 and 366. It is behind qpdf on the page counts — the form's 17 ms against 9.5, the journal's
+  25 against 14 — and on two repairs, the CFR's (17 against 15) and the Word document's (39 against 22). pdftk, on the
+  JVM, is the slowest of the other tools.
 - **MuPDF's `mutool` is the fastest tool**, 1.4 to 5 times faster than the Native AOT binary, in a third of its memory —
   and it keeps the least: its split and merge drop the form fields, the widgets, the links and the structure tree, keeping
   the outline. `pdfunite` drops the form and the outline, qpdf the outline and the structure when it merges. Of all the
@@ -177,7 +178,7 @@ writes an incremental update; qpdf and pdftk refuse the invoice without its inde
 Every output passes `qpdf --check` but four kinds: the repairs of the two damaged files of the Open Preservation
 Foundation, whose page content every tool leaves as damaged as it found it; PdfPig's rebuild of the CFR, whose stream
 lengths qpdf has to recover; iText's incremental update of the form, whose new cross-reference entries qpdf finds of
-an unexpected type; and `pdfunite`'s two merges, which it checks with warnings. Beyond that:
+an unexpected type; and `pdfunite`'s two merges, which qpdf checks with warnings. Beyond that:
 
 - **Merging**, only AdCodicem.Pdf keeps the form: 406 fields in the merged file, against none for the three others,
   which keep the widgets but drop the `/AcroForm` that makes them fields. The outline (48 items) and the structure tree

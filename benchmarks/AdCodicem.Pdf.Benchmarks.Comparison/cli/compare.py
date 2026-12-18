@@ -28,6 +28,7 @@ import argparse
 import json
 import os
 import shutil
+import signal
 import statistics
 import subprocess
 import sys
@@ -144,12 +145,15 @@ def run_once(command: list[str], report: Path) -> tuple[float, int | None, int |
     report.unlink(missing_ok=True)
     start = time.perf_counter()
 
+    # A session of its own, so that a run that hangs is killed with the tool GNU time started, not GNU time alone.
+    process = subprocess.Popen([GNU_TIME, "-f", "%M", "-o", str(report), *command], stdin=subprocess.DEVNULL,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
     try:
-        status: int | str = subprocess.run([GNU_TIME, "-f", "%M", "-o", str(report), *command],
-                                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                           stderr=subprocess.DEVNULL, check=False,
-                                           timeout=RUN_TIMEOUT_SECONDS).returncode
+        status: int | str = process.wait(timeout=RUN_TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired:
+        os.killpg(process.pid, signal.SIGKILL)
+        process.wait()
         return time.perf_counter() - start, None, "timeout"
 
     elapsed = time.perf_counter() - start
@@ -157,8 +161,11 @@ def run_once(command: list[str], report: Path) -> tuple[float, int | None, int |
     return elapsed, int(lines[-1]) if lines and lines[-1].isdigit() else None, status
 
 
-def timing(adpdf: dict[str, list[str]], runs: int, outputs: Path) -> list[dict]:
-    """Runs every job whose tool is present, a warm-up then the measured runs, and keeps the last output of each."""
+def timing(adpdf: dict[str, list[str]], runs: int, outputs: Path, partial: Path) -> list[dict]:
+    """
+    Runs every job whose tool is present, a warm-up then the measured runs, and keeps the last output of each. The rows
+    measured so far are written to `partial` after each job, so that a job stopped by its time limit keeps them.
+    """
     results: list[dict] = []
 
     for job in jobs(adpdf):
@@ -209,6 +216,7 @@ def timing(adpdf: dict[str, list[str]], runs: int, outputs: Path) -> list[dict]:
                 entry["bytes"] = out.stat().st_size
 
         results.append(entry)
+        partial.write_text(json.dumps({"timing": results, "fidelity": []}, indent=2), encoding="utf-8")
         print(f"{job['scenario']:<20} {job['input']:<20} {job['tool']:<12} "
               + (entry.get("failed") or f"{entry['median_ms']:>10.1f} ms {entry['peak_rss_mib']:>8.1f} MiB"), flush=True)
 
@@ -415,7 +423,7 @@ def main() -> int:
         if not Path(GNU_TIME).exists():
             sys.exit(f"{GNU_TIME} does not exist: install GNU time (the `time` package), which measures each run's peak memory.")
 
-        timed = timing(adpdf, arguments.runs, arguments.out / "outputs")
+        timed = timing(adpdf, arguments.runs, arguments.out / "outputs", arguments.out / "results.json")
 
     rows = fidelity_rows(timed, arguments.export)
     (arguments.out / "results.json").write_text(json.dumps({"timing": timed, "fidelity": rows}, indent=2), encoding="utf-8")

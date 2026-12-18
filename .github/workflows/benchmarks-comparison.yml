@@ -34,8 +34,9 @@ permissions: {}
 # on push, like the Benchmarks workflow: the figures the comparison page publishes cite one run of this workflow, by
 # number, with its runner, its date and the versions it measured, so anyone can run it again.
 jobs:
-  # BenchmarkDotNet's Medium job takes about a minute a case, and the comparison has 131: a run near the limit GitHub sets a
-  # hosted job, six hours. The step stops short of it, so that the results measured until then are uploaded all the same.
+  # BenchmarkDotNet's Medium job takes about a minute a case, and the comparison has 131: over two hours, and the Native AOT
+  # run below about as long again, so each has a job of its own and they run at once. The step stops short of the job's
+  # limit, so that the results measured until then, which BenchmarkDotNet writes class by class, are uploaded all the same.
   compare:
     name: Run comparison benchmarks
     runs-on: ubuntu-latest
@@ -72,7 +73,7 @@ jobs:
 
   # AdCodicem.Pdf's rows alone, compiled both ways in one run so that their ratio is measured on the same machine at the
   # same time. The other libraries are not run under Native AOT: iText and PDFsharp declare no support for it. A job of
-  # its own, on a runner of its own: its 84 cases and the Native AOT compilations would not fit beside the 131 above.
+  # its own, on a runner of its own, beside the one above rather than after it.
   aot:
     name: Run AdCodicem.Pdf under JIT and Native AOT
     if: inputs.aot
@@ -113,7 +114,7 @@ jobs:
     name: Compare the command-line tools
     if: inputs.cli
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     permissions:
       contents: read
 
@@ -154,7 +155,10 @@ jobs:
       - name: Export the in-process outputs
         run: dotnet run -c Release --project benchmarks/AdCodicem.Pdf.Benchmarks.Comparison -- --export artifacts/export
 
+      # compare.py writes the rows measured after each job; the step stops short of the job's limit, so that they are
+      # uploaded.
       - name: Run
+        timeout-minutes: 90
         run: |
           python3 benchmarks/AdCodicem.Pdf.Benchmarks.Comparison/cli/compare.py --out artifacts/cli \
             --adpdf-jit artifacts/adpdf-jit --adpdf-r2r artifacts/adpdf-r2r --adpdf-aot artifacts/adpdf-aot \

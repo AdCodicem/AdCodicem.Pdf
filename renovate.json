@@ -85,8 +85,9 @@
       "semanticCommitType": "test"
     },
     {
-      "description": "pdfcpu, which the comparison's command-line job installs by its Go module version: test(deps), which releases nothing.",
+      "description": "pdfcpu, which the comparison's command-line job installs by its Go module version, apart from the GitHub Actions group the workflow's file would put it in: test(deps), which releases nothing.",
       "matchDepNames": ["github.com/pdfcpu/pdfcpu"],
+      "groupName": "pdfcpu",
       "semanticCommitType": "test"
     },
     {
