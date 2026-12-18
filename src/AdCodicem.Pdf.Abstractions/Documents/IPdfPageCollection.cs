@@ -147,9 +147,11 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// after the document's; their named destinations, attachments, layers, output intents and name trees, a name that
     /// collides renamed; their labels, as <see cref="PdfPageInsertOptions.PageLabels"/> says; their form fields, into the
     /// document's form, as <see cref="PdfPageInsertOptions.FieldCollisions"/> says, the document's own fields keeping their
-    /// names and their numbers. The conformance the document
-    /// claims stays claimed only while the pages keep it, and a claim lost is reported. A page that lands under a node giving
-    /// a crop box or a rotation keeps its own.
+    /// names and their numbers — but a field merged with its widget that a join parts from it: the widget keeps the number,
+    /// the field is written apart —. Where a field of the pages is kept, the document's form is written again, and an XFA form
+    /// it holds is removed and reported (<see cref="PdfOperationCode.XfaRemoved"/>): a dynamic one leaves its placeholder pages
+    /// as they are. The conformance the document claims stays claimed only while the pages keep it, and a claim lost is
+    /// reported. A page that lands under a node giving a crop box or a rotation keeps its own.
     /// </para>
     /// <para>
     /// The content of the pages is not read: the change set holds their streams as <paramref name="source"/> holds them, and

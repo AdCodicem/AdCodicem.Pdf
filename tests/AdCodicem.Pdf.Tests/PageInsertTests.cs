@@ -730,6 +730,8 @@ public class PageInsertTests
             .Should().Throw<ArgumentOutOfRangeException>().WithParameterName(nameof(PdfPageInsertOptions.CertifiedParts));
         FluentActions.Invoking(() => new PdfPageInsertOptions { SignedParts = (PdfSignedPartPolicy)99 })
             .Should().Throw<ArgumentOutOfRangeException>().WithParameterName(nameof(PdfPageInsertOptions.SignedParts));
+        FluentActions.Invoking(() => new PdfPageInsertOptions { FieldCollisions = (PdfFieldCollisionPolicy)99 })
+            .Should().Throw<ArgumentOutOfRangeException>().WithParameterName(nameof(PdfPageInsertOptions.FieldCollisions));
     }
 
     [Fact]

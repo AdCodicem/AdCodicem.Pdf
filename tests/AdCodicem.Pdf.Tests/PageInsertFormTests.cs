@@ -87,6 +87,55 @@ public class PageInsertFormTests
         var widget = (PdfDictionary)saved.GetObject(4);
         widget.ContainsKey(T).Should().BeFalse();
         ((PdfReference)widget.GetRaw(PdfName.Parent)!).Id.Should().Be(((PdfReference)fields[0]).Id);
+        var inserted = (PdfDictionary)kids[1].Resolve()!;
+        ((PdfReference)inserted.GetRaw(PdfName.Parent)!).Id.Should().Be(((PdfReference)fields[0]).Id, "the widget inserted goes under the document's field");
+        inserted.ContainsKey(T).Should().BeFalse();
+        inserted.ContainsKey(V).Should().BeFalse("it shares the document's value");
+    }
+
+    [Fact]
+    public void A_join_with_a_field_of_no_widget_parts_the_documents_field_and_names_it()
+    {
+        using var document = Form("name", value: "Ann");
+        using var source = Open(
+            "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /FT /Tx /T (name) /V (Bob) >>");
+
+        document.Pages.Insert((PdfPageIndex)1, source, options: new PdfPageInsertOptions { FieldCollisions = PdfFieldCollisionPolicy.Join });
+
+        using var saved = Reopen(document, PdfSaveMode.Incremental);
+        var entry = (PdfReference)FormOf(saved).GetArray(Fields).Should().ContainSingle().Subject;
+        var field = (PdfDictionary)saved.GetObject(entry.Id);
+        field.GetText(T).Should().Be("name");
+        field.GetText(V).Should().Be("Ann");
+        ((PdfReference)field.GetArray(PdfName.Kids).Should().ContainSingle().Subject).Id.Number.Should().Be(4);
+        ((PdfReference)((PdfDictionary)saved.GetObject(4)).GetRaw(PdfName.Parent)!).Id.Should().Be(entry.Id);
+    }
+
+    [Fact]
+    public void A_field_of_the_documents_a_join_rewrites_keeps_its_kids_as_it_holds_them()
+    {
+        // The widget, listed by /Fields before its field, is no kid the walk enters under it; a direct kid is none either.
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [5 0 R 4 0 R 6 0 R] >> >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>",
+            "<< /Type /Page /Parent 2 0 R /Annots [5 0 R] >>",
+            "<< /FT /Tx /T (person) /Kids [5 0 R << /Type /Annot /Subtype /Widget /Rect [0 0 1 1] >>] >>",
+            "<< /Type /Annot /Subtype /Widget /Parent 4 0 R /Rect [0 0 10 10] /P 3 0 R >>",
+            "<< /FT /Tx /T (other) >>");
+        using var source = Form("person");
+
+        document.Pages.Insert((PdfPageIndex)1, source, options: new PdfPageInsertOptions { FieldCollisions = PdfFieldCollisionPolicy.Join });
+
+        var kids = ((PdfDictionary)document.GetObject(4)).GetArray(PdfName.Kids)!;
+        kids.Should().HaveCount(3);
+        ((PdfReference)kids[0]).Id.Number.Should().Be(5);
+        kids[1].Should().BeOfType<PdfDictionary>();
+        ((PdfReference)((PdfDictionary)kids[2].Resolve()!).GetRaw(PdfName.Parent)!).Id.Number.Should().Be(4);
+        document.Changes!.TryGet(5, out _).Should().BeFalse();
+        document.Changes.TryGet(6, out _).Should().BeFalse("no join reaches the field");
     }
 
     [Fact]
@@ -164,9 +213,12 @@ public class PageInsertFormTests
         using var document = Form("name");
         using var source = Form("name");
 
+        var version = document.ChangeVersion;
+
         var insert = () => document.Pages.Insert((PdfPageIndex)1, source, options: new PdfPageInsertOptions { FieldCollisions = PdfFieldCollisionPolicy.Refuse });
 
-        insert.Should().Throw<InvalidOperationException>().WithMessage("*name*refuse*");
+        insert.Should().Throw<InvalidOperationException>().WithMessage("The field “name” of the pages inserted collides with the document's field*refuse*");
+        document.ChangeVersion.Should().Be(version);
         document.Pages.Count.Should().Be(1);
         Names(document).Should().Equal("name");
     }
@@ -201,7 +253,8 @@ public class PageInsertFormTests
 
         var result = document.Save(new MemoryStream(), cancellationToken: TestContext.Current.CancellationToken);
         Names(document).Should().Equal("part-2", "part-2_2");
-        result.Report.Entries.Should().Contain(entry => entry.Code == PdfOperationCode.FieldRenamed);
+        result.Report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.FieldRenamed)
+            .Which.Message.Should().Be("The name “part-2” of the group of the fields of the pages inserted is a field's of the document: the group was named “part-2_2”.");
     }
 
     [Fact]
@@ -266,11 +319,13 @@ public class PageInsertFormTests
 
         if (fields)
         {
-            result.Report.Entries.Should().Contain(entry => entry.Code == PdfOperationCode.CatalogEntryDropped && entry.Message.Contains("/AcroForm", StringComparison.Ordinal));
+            result.Report.Entries.Should().ContainSingle(entry => entry.Code == PdfOperationCode.CatalogEntryDropped)
+                .Which.Message.Should().Contain("/AcroForm");
             Names(document).Should().Equal("city");
         }
         else
         {
+            result.Report.Entries.Should().NotContain(entry => entry.Code == PdfOperationCode.CatalogEntryDropped);
             document.Catalog!.GetRaw(AcroForm).Should().BeOfType<PdfInteger>().Which.Value.Should().Be(7);
         }
     }
@@ -388,6 +443,55 @@ public class PageInsertFormTests
         form.GetRaw(SigFlags).Should().BeOfType<PdfInteger>().Which.Value.Should().Be(1, "the document's form had no flags; a signature field now exists");
     }
 
+    [Fact]
+    public void A_signature_field_of_the_documents_sets_the_flag_its_form_lacks()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>",
+            "<< /Type /Page /Parent 2 0 R /Annots [4 0 R] >>",
+            "<< /Type /Annot /Subtype /Widget /FT /Sig /T (sig) /Rect [0 0 10 10] /P 3 0 R >>");
+        using var source = Form("city");
+
+        document.Pages.Insert((PdfPageIndex)1, source);
+
+        FormOf(document).GetRaw(SigFlags).Should().BeOfType<PdfInteger>().Which.Value.Should().Be(1);
+    }
+
+    [Fact]
+    public void Pages_inserted_with_no_field_kept_leave_the_documents_form_unread()
+    {
+        ChecksOfAnInsertion(fields: 64, sourceFields: false).Should().Be(ChecksOfAnInsertion(fields: 1, sourceFields: false));
+        ChecksOfAnInsertion(fields: 64, sourceFields: true).Should().BeGreaterThan(ChecksOfAnInsertion(fields: 1, sourceFields: true));
+    }
+
+    [Theory]
+    [InlineData("catalog")]
+    [InlineData("pages")]
+    [InlineData("page")]
+    [InlineData("stream")]
+    public void A_form_whose_number_another_object_holds_is_written_under_one_of_its_own(string holder)
+    {
+        var builder = new TestPdfBuilder()
+            .WithObject(1, $"<< /Type /Catalog /Pages 2 0 R /AcroForm {(holder == "catalog" ? "1 0 R /Fields [4 0 R]" : holder == "pages" ? "2 0 R" : holder == "page" ? "3 0 R" : "5 0 R")} >>")
+            .WithObject(2, $"<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] {(holder == "pages" ? "/Fields [4 0 R]" : string.Empty)} >>")
+            .WithObject(3, $"<< /Type /Page /Parent 2 0 R /Annots [4 0 R] /Contents 5 0 R {(holder == "page" ? "/Fields [4 0 R]" : string.Empty)} >>")
+            .WithObject(4, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /Rect [0 0 10 10] /P 3 0 R >>")
+            .Stream(5, holder == "stream" ? "/Fields [4 0 R]" : string.Empty, "0 0 m 10 10 l S");
+        using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1), cancellationToken: TestContext.Current.CancellationToken);
+        using var source = Form("city");
+
+        document.Pages.Insert((PdfPageIndex)1, source);
+
+        var form = ((PdfReference)document.Catalog!.GetRaw(AcroForm)!).Id.Number;
+        form.Should().NotBe(holder switch { "catalog" => 1, "pages" => 2, "page" => 3, _ => 5 });
+        using var saved = Reopen(document, PdfSaveMode.FullRewrite);
+        saved.Pages.Count.Should().Be(2);
+        saved.Catalog!.GetName(PdfName.Type).Should().Be(PdfName.Get("Catalog"));
+        saved.Pages[(PdfPageIndex)0].Dictionary.GetRaw(PdfName.Contents)!.Resolve().Should().BeOfType<PdfStream>();
+        Names(saved).Should().Equal("name", "city");
+    }
+
     /// <summary>
     /// A document of one page whose widget, object 4, is a field named <paramref name="name"/>, its form object 5:
     /// <paramref name="form"/>, or one that lists the field alone.
@@ -398,6 +502,29 @@ public class PageInsertFormTests
         "<< /Type /Page /Parent 2 0 R /Annots [4 0 R] >>",
         $"<< /Type /Annot /Subtype /Widget /FT /Tx /T ({name}) {(value is null ? string.Empty : $"/V ({value})")} {field} /Rect [0 0 10 10] /P 3 0 R >>",
         form ?? "<< /Fields [4 0 R] >>");
+
+    /// <summary>
+    /// Gives the checks of the reader's monitor that an insertion makes into a document of <paramref name="fields"/> fields,
+    /// the second into it: the first scans its numbers. Each field a walk of the document's form enters is one.
+    /// </summary>
+    private static long ChecksOfAnInsertion(int fields, bool sourceFields)
+    {
+        string[] bodies =
+        [
+            $"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [{string.Join(' ', Enumerable.Range(4, fields).Select(number => $"{number} 0 R"))}] >> >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            .. Enumerable.Range(0, fields).Select(field => $"<< /FT /Tx /T (f{field}) >>"),
+        ];
+        using var document = Open(bodies);
+        using var first = Document("x");
+        using var source = sourceFields ? Form("city") : Document("y");
+        document.Pages.Insert((PdfPageIndex)1, first);
+
+        document.Pages.Insert((PdfPageIndex)2, source);
+
+        return document.Reader.LastOperationChecks;
+    }
 
     private static PdfDictionary FormOf(PdfDocument document) =>
         document.Catalog!.GetRaw(AcroForm) is PdfReference reference

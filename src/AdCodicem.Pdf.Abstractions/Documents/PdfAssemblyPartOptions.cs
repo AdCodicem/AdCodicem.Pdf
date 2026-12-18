@@ -70,9 +70,10 @@ public sealed record PdfAssemblyPartOptions
     public string? LabelPrefix { get; init; }
 
     /// <summary>
-    /// Gets the name of the field the part's fields go under where <see cref="PdfAssemblyOptions.FieldCollisions"/> is
-    /// <see cref="PdfFieldCollisionPolicy.Nest"/>, or null — the default — for <c>part-1</c>, <c>part-2</c>… by the part's
-    /// place, counted from 1.
+    /// Gets the name of the field the part's fields go under where <see cref="PdfAssemblyOptions.FieldCollisions"/> — or, for
+    /// pages inserted, <see cref="PdfPageInsertOptions.FieldCollisions"/> — is <see cref="PdfFieldCollisionPolicy.Nest"/>, or
+    /// null — the default — for <c>part-1</c>, <c>part-2</c>… by the part's place, counted from 1, pages inserted the second.
+    /// A name another part's fields hold already takes a suffix, reported.
     /// </summary>
     /// <exception cref="ArgumentException">
     /// The value is empty or holds a period, which a partial field name cannot (ISO 32000-2, 12.7.4.2): it would split the
