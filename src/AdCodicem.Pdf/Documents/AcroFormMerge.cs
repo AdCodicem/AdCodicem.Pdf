@@ -48,6 +48,18 @@ namespace AdCodicem.Pdf.Documents;
 /// removed and reported. The first part that gives a field gives the form's <c>/DA</c>, <c>/Q</c> and the keys the merge does not
 /// know; another part's unknown keys are reported. Values are carried untouched, and no appearance is made.
 /// </para>
+/// <para>
+/// <b>In place</b> (#1038). The document pages are inserted into is the first part, and gives the form where it has one,
+/// fields or not: every field it holds stays, under its number and its name, and only one a join changes — kids put under
+/// it, its widget parted from it, or a kid's — is written again, its <c>/Kids</c> as it holds them followed by what the
+/// join gives, its <c>/Parent</c> as it holds it: nothing of its tree is repaired. A widget-field a join parts keeps its
+/// number, the widget's, and the field is written apart. Its <c>/Fields</c> and <c>/CO</c> are kept as it holds them, a
+/// field parted from its widget named by the field written, its <c>/SigFlags</c> kept with their own bits, its form written
+/// again under its number where that is an object of its own and no stream, page, node of the page tree or catalog; under
+/// <see cref="PdfFieldCollisionPolicy.Nest"/> only the pages inserted have their fields put under a group, named apart from
+/// the document's fields. Where no field of the pages inserted is kept, the document's form stays as it is, whatever it
+/// is, and its field tree is not read.
+/// </para>
 /// </remarks>
 /// <param name="settings">The policies the document is written under.</param>
 internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
@@ -128,6 +140,28 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
     private Part? _base;
     private int _signatureFlags;
 
+    /// <summary>The <c>/SigFlags</c> of the form of the document pages are inserted into, kept with every bit it sets.</summary>
+    private long _ownFlags;
+
+    /// <summary>
+    /// The number of the form of the document pages are inserted into, written again under it; default where it has none of
+    /// its own, or where that number is a page, a node of the page tree, the catalog or a stream's, which the form must not
+    /// replace.
+    /// </summary>
+    private PdfObjectId _ownForm;
+
+    /// <summary>The document pages are inserted into, where it has a form: its field tree is read only once the pages inserted keep a field.</summary>
+    private PdfDocument? _ownDocument;
+
+    /// <summary>The catalog's <c>/AcroForm</c> of <see cref="_ownDocument"/>, as it writes it.</summary>
+    private PdfObject? _ownRaw;
+
+    /// <summary>The field each widget-field of the document pages are inserted into that a join parts is written as, by the widget; built once.</summary>
+    private Dictionary<PdfObjectId, PdfObjectId>? _parted;
+
+    /// <summary>Whether the document pages are inserted into keeps its form as it is: no field of the pages inserted is kept.</summary>
+    private bool _keptAsIs;
+
     /// <inheritdoc/>
     public override bool Owns(PdfName key) => key == AcroForm;
 
@@ -135,7 +169,7 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
     public override void Analyze(in CatalogSource part, CatalogOutput output)
     {
         var document = part.Document;
-        var analyzed = new Part(part.Index, part.Reported) { Origin = part.Origin };
+        var analyzed = new Part(part.Index, part.Reported) { Origin = part.Origin, InPlace = part.InPlace, Inserted = _parts is [{ InPlace: true }, ..] };
         _parts.Add(analyzed);
         var several = Several(part, output, out var last);
 
@@ -143,7 +177,8 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
 
         if (raw.AsDictionary() is not { } form)
         {
-            if (raw.Resolved() is not null and not PdfNull && (!several || part.IsOrigin))
+            // The document pages are inserted into says so where its form is replaced (Collect).
+            if (raw.Resolved() is not null and not PdfNull && (!several || part.IsOrigin) && !part.InPlace)
             {
                 output.Report(PdfOperationCode.CatalogEntryDropped, "The catalog's /AcroForm is no dictionary: it was left out.", part.Reported);
             }
@@ -158,6 +193,15 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
         analyzed.HasForm = true;
         analyzed.NeedsAppearances = form.GetRaw(NeedAppearances).AsBoolean() == true;
         analyzed.Dynamic = part.Catalog.GetRaw(NeedsRendering).AsBoolean() == true;
+
+        if (part.InPlace)
+        {
+            // Its field tree is read once the pages inserted keep a field (Resolve): pages inserted with none leave it unread.
+            _ownFlags = form.GetRaw(SigFlags).Resolved() is PdfInteger flags ? flags.Value : 0;
+            _ownForm = raw is PdfReference reference ? reference.Id : default;
+            (_ownDocument, _ownRaw) = (document, raw);
+            return;
+        }
 
         // The objects that are no field and where the annotations lie are the document's: read at its first part, shared.
         if (!_shared.TryGetValue(part.Origin, out var shared))
@@ -254,6 +298,13 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
                 continue;
             }
 
+            // In place, a field stays as the document holds it, unless a join changes it: a document whose form is kept as it
+            // is has no tree read.
+            if (analyzed.InPlace && !JoinChanges(tree, node))
+            {
+                continue;
+            }
+
             copier.Reserve(node.Id, node.Target);
 
             // The tree's links are the output's: the parent the walk found, or the one the merge gives; the kids kept.
@@ -267,6 +318,15 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
                 }
 
                 parent = node.Role == FormFieldRole.Parted ? node.Split : parent;
+            }
+            else if (analyzed.InPlace)
+            {
+                // Its /Kids as it holds them, then those a join gives it; its /Parent as it holds it: nothing repaired.
+                // Read again, null where a guard cut the read: the assembly refuses the insertion for the cut once this returns.
+                var held = part.Source.Document.GetObject(node.Id).AsDictionary();
+                copier.Replace(node.Id, PdfName.Kids, HeldKids(tree, node, held, part));
+                copier.Replace(node.Id, PdfName.Parent, held?.GetRaw(PdfName.Parent) is { } own ? copier.Carry(own, part.Buffer) : null);
+                continue;
             }
             else if (node.HasKids || node.Joined is not null)
             {
@@ -287,8 +347,23 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
     {
         var analyzed = _parts[part.Source.Index];
 
+        if (analyzed.InPlace && _keptAsIs)
+        {
+            // No field of the pages inserted is kept: the document's form stays as it is, whatever it is.
+            output.Keep(part.Source.Catalog, AcroForm);
+            return;
+        }
+
         if (!analyzed.HasForm)
         {
+            if (analyzed.InPlace && part.Source.Catalog.GetRaw(AcroForm).Resolved() is not null and not PdfNull)
+            {
+                output.Report(
+                    PdfOperationCode.CatalogEntryDropped,
+                    "The catalog's /AcroForm is no dictionary: the form of the fields the pages inserted bring replaces it.",
+                    part.Source.Reported);
+            }
+
             return;
         }
 
@@ -307,9 +382,13 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
                 reported);
         }
 
-        // Analyze walked the tree of every form it kept.
+        // Analyze walked the tree of every form it kept, ReadOwn the document's in place, where nothing is left out or repaired.
         var tree = analyzed.Tree!;
-        ReportChanges(analyzed, tree, output, _keptByDocument.GetValueOrDefault(analyzed.Origin));
+
+        if (!analyzed.InPlace)
+        {
+            ReportChanges(analyzed, tree, output, _keptByDocument.GetValueOrDefault(analyzed.Origin));
+        }
 
         if (!analyzed.Gives)
         {
@@ -333,6 +412,16 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
             var node = tree.Nodes[i];
 
             if (!node.Kept || node.Role == FormFieldRole.Dropped)
+            {
+                continue;
+            }
+
+            if (node.Type == Sig)
+            {
+                _signatureFlags |= SignaturesExist;
+            }
+
+            if (analyzed.InPlace && !JoinChanges(tree, node))
             {
                 continue;
             }
@@ -403,11 +492,6 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
             {
                 WriteParted(tree, node, part, output, givenAppearance, givenAlignment, fieldActions, inherited.Field);
             }
-
-            if (node.Type == Sig)
-            {
-                _signatureFlags |= SignaturesExist;
-            }
         }
 
         ReportJoins(analyzed, tree, taken, triggers, copier, output);
@@ -416,6 +500,10 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
         {
             WriteGroup(tree, analyzed, appearance, alignment, output);
             _fields.Add(PdfObjectCopier.Own(analyzed.Group));
+        }
+        else if (analyzed.InPlace)
+        {
+            Kept(form.GetRaw(Fields).AsArray(), _fields, tree, part);
         }
         else
         {
@@ -430,7 +518,15 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
             }
         }
 
-        Calculation(form, tree);
+        if (analyzed.InPlace)
+        {
+            Kept(form.GetRaw(CO).AsArray(), _calculation, tree, part);
+        }
+        else
+        {
+            Calculation(form, tree);
+        }
+
         Others(form, part, analyzed, output);
     }
 
@@ -445,9 +541,10 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
         var asked = 0;
         var given = 0;
 
+        // A part counts where it gives fields: the document pages are inserted into gives its form even with none.
         foreach (var part in _parts)
         {
-            if (part.Gives)
+            if (part.Gives && part.Tree is { Nodes.Count: > 0 })
             {
                 given++;
                 asked += part.NeedsAppearances ? 1 : 0;
@@ -465,7 +562,7 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
             {
                 foreach (var part in _parts)
                 {
-                    if (part.Gives && part.NeedsAppearances)
+                    if (part.Gives && part.NeedsAppearances && part.Tree is { Nodes.Count: > 0 })
                     {
                         output.Report(
                             PdfOperationCode.NeedAppearancesSet,
@@ -476,9 +573,11 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
             }
         }
 
-        if (_signatureFlags != 0)
+        var flags = _ownFlags | (uint)_signatureFlags;
+
+        if (flags != 0)
         {
-            form.Set(SigFlags, PdfInteger.Create(_signatureFlags));
+            form.Set(SigFlags, PdfInteger.Create(flags));
         }
 
         if (_calculation.Count > 0)
@@ -506,9 +605,93 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
             form.Set(key, value);
         }
 
-        var id = output.Writer.Reserve();
+        var id = _ownForm.Number > 0 ? _ownForm : output.Writer.Reserve();
         output.Writer.WriteObject(id, form, BalancedPageTree.OwnNumbers.Instance, output.ObjectStreams);
         output.Catalog.Set(AcroForm, PdfObjectCopier.Own(id));
+    }
+
+    /// <summary>
+    /// Appends to <paramref name="into"/> the entries of <paramref name="entries"/>, an array of the document pages are inserted
+    /// into, as it holds them: a widget-field parted by a join named by the field written, a null left out.
+    /// </summary>
+    private void Kept(PdfArray? entries, PdfArray into, FormFieldTree tree, in CatalogPart part)
+    {
+        if (entries is null)
+        {
+            return;
+        }
+
+        if (_parted is null)
+        {
+            _parted = [];
+
+            foreach (var node in tree.Nodes)
+            {
+                if (node.Role == FormFieldRole.Parted)
+                {
+                    _parted[node.Id] = node.Split;
+                }
+            }
+        }
+
+        foreach (var entry in entries)
+        {
+            if (entry is PdfReference reference && _parted.TryGetValue(reference.Id, out var field))
+            {
+                into.Add(PdfObjectCopier.Own(field));
+            }
+            else if (part.Copier.Carry(entry, part.Buffer) is not PdfNull and var carried)
+            {
+                into.Add(carried);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The kids the output writes under <paramref name="node"/>, a field of the document pages are inserted into that a join
+    /// changes: its <c>/Kids</c> as it holds them (<see cref="Kept"/>), then those the join gives it. An entry the walk did not
+    /// enter under it — a direct value, a kid another field lists first — stays where the document has it.
+    /// </summary>
+    private PdfArray HeldKids(FormFieldTree tree, FormField node, PdfDictionary? field, in CatalogPart part)
+    {
+        var held = field?.GetRaw(PdfName.Kids).AsArray();
+        var kids = new PdfArray((held?.Count ?? 0) + (node.Joined?.Count ?? 0));
+        Kept(held, kids, tree, part);
+
+        if (node.Joined is not null)
+        {
+            foreach (var joined in node.Joined)
+            {
+                kids.Add(PdfObjectCopier.Own(joined.FieldTarget));
+            }
+        }
+
+        return kids;
+    }
+
+    /// <summary>
+    /// Whether a join changes <paramref name="node"/>, of the document pages are inserted into: kids put under it, its widget
+    /// parted from it, or one of its kids'. No other field of that document is written again.
+    /// </summary>
+    private static bool JoinChanges(FormFieldTree tree, FormField node)
+    {
+        if (node.Joined is not null || node.Role == FormFieldRole.Parted)
+        {
+            return true;
+        }
+
+        if (node.Kids is { } kids)
+        {
+            foreach (var kid in kids)
+            {
+                if (tree.Nodes[kid].Role == FormFieldRole.Parted)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -643,6 +826,24 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
             }
         }
 
+        // The document pages are inserted into gives its form whatever it holds; kept as it is where nothing else gives one.
+        var inPlace = false;
+        var others = false;
+
+        foreach (var part in _parts)
+        {
+            inPlace |= part.InPlace;
+            others |= part.Gives && !part.InPlace;
+            part.Gives |= part.InPlace && part.HasForm;
+        }
+
+        _keptAsIs = inPlace && !others;
+
+        if (inPlace && others && _ownDocument is not null)
+        {
+            ReadOwn(_parts[0], everything, added);
+        }
+
         if (policy == PdfFieldCollisionPolicy.Nest)
         {
             Group(output, everything);
@@ -664,11 +865,53 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
             {
                 if (node.Kept && node.Role != FormFieldRole.Dropped)
                 {
-                    node.Target = output.Writer.Reserve();
+                    // In place, a field keeps its number: the pages and the fields that name it still do.
+                    node.Target = part.InPlace ? node.Id : output.Writer.Reserve();
                     node.Split = node.Role == FormFieldRole.Parted ? output.Writer.Reserve() : default;
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Reads the field tree of the document pages are inserted into, <paramref name="part"/>, once the pages inserted keep a
+    /// field: every field it holds is kept, none lying on a page left out, and its topmost names join
+    /// <paramref name="everything"/>.
+    /// </summary>
+    private void ReadOwn(Part part, NameSet everything, HashSet<string> added)
+    {
+        var document = _ownDocument!;
+        var reader = document.Reader;
+        var cuts = reader.WalkCuts;
+
+        // What is no field, the form apart: a form whose number is one of them, or a stream's, is written under a number of its own.
+        var excluded = FormFieldTree.Excluded(document, PdfNull.Instance);
+
+        if (_ownRaw is PdfReference reference)
+        {
+            if (!excluded.Add(reference.Target()) || reference.Resolve() is PdfStream)
+            {
+                _ownForm = default;
+            }
+        }
+
+        var tree = FormFieldTree.Read(document, part.Form!, excluded, reader);
+        part.Tree = tree;
+
+        foreach (var node in tree.Nodes)
+        {
+            node.Kept = true;
+        }
+
+        foreach (var root in Roots(tree))
+        {
+            if (added.Add(tree.Nodes[root].Name!))
+            {
+                everything.Add(tree.Nodes[root].Name!);
+            }
+        }
+
+        DocumentRewriter.ThrowIfCut(reader, cuts);
     }
 
     /// <summary>Applies a policy other than nesting to the topmost named fields of every part that collide with an earlier part's.</summary>
@@ -735,7 +978,7 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
                     case PdfFieldCollisionPolicy.Refuse:
                         throw new InvalidOperationException(string.Create(
                             CultureInfo.InvariantCulture,
-                            $"The field {Quote(name)} of part {part.Index} collides with a field of an earlier part, and the fields' collision policy is to refuse."));
+                            $"The field {Quote(name)} {part.Named} collides with {part.Earlier} field, and the fields' collision policy is to refuse."));
                     case PdfFieldCollisionPolicy.Join:
                         Join(part, root, decision.Owner, kids, ref monitor);
                         break;
@@ -769,9 +1012,21 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
     {
         var groups = new NameSet();
 
+        // In place, the document's fields stay where they are, beside the groups: a group is named apart from them.
         foreach (var part in _parts)
         {
-            if (!part.Gives)
+            if (part.InPlace && part.Tree is { } own)
+            {
+                foreach (var root in Roots(own))
+                {
+                    groups.Add(own.Nodes[root].Name!);
+                }
+            }
+        }
+
+        foreach (var part in _parts)
+        {
+            if (!part.Gives || part.InPlace)
             {
                 continue;
             }
@@ -832,7 +1087,7 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
         {
             throw new InvalidOperationException(string.Create(
                 CultureInfo.InvariantCulture,
-                $"The field {Quote(name)} of part {part.Index} collides with a field of an earlier part that it cannot join: only fields of equal names that the forms' /Fields both name join."));
+                $"The field {Quote(name)} {part.Named} collides with {part.Earlier} field that it cannot join: only fields of equal names that the forms' /Fields both name join."));
         }
 
         var pending = new Stack<(FormFieldTree Earlier, FormField Kept, int Later)>();
@@ -849,7 +1104,7 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
             {
                 throw new InvalidOperationException(string.Create(
                     CultureInfo.InvariantCulture,
-                    $"The field {Quote(tree.FullName(later))} of part {part.Index} is a group of fields where an earlier part's of that name is a field, or the reverse: the two cannot share one value."));
+                    $"The field {Quote(tree.FullName(later))} {part.Named} is a group of fields where {part.Earlier} of that name is a field, or the reverse: the two cannot share one value."));
             }
 
             if (!terminal)
@@ -890,7 +1145,7 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
             {
                 throw new InvalidOperationException(string.Create(
                     CultureInfo.InvariantCulture,
-                    $"The field {Quote(tree.FullName(later))} of part {part.Index} is of another type than an earlier part's of that name: the two cannot share one value."));
+                    $"The field {Quote(tree.FullName(later))} {part.Named} is of another type than {part.Earlier} of that name: the two cannot share one value."));
             }
 
             // A field merged with its widget is parted from it: the field takes the other part's widgets beside its own.
@@ -1131,8 +1386,10 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
             output.Report(
                 PdfOperationCode.FieldRenamed,
                 node < 0
-                    ? $"The name {Quote(old)} asked for the group of the part's fields is another part's: the group was named {Quote(name)}."
-                    : $"The field {Quote(old)} collides with a field of an earlier part: it was renamed {Quote(name)}.",
+                    ? part.Inserted
+                        ? $"The name {Quote(old)} of the group of the fields of the pages inserted is a field's of the document: the group was named {Quote(name)}."
+                        : $"The name {Quote(old)} asked for the group of the part's fields is another part's: the group was named {Quote(name)}."
+                    : $"The field {Quote(old)} collides with {part.Earlier} field: it was renamed {Quote(name)}.",
                 part.Reported,
                 id: node < 0 ? null : tree.Nodes[node].Id);
         }
@@ -1154,8 +1411,8 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
             output.Report(
                 PdfOperationCode.FieldJoined,
                 lost
-                    ? $"The field {Quote(tree.FullName(index))} was joined to an earlier part's field of that name: its widgets share that field's value and field actions, its own value and its field actions (/K, /F, /V, /C) lost."
-                    : $"The field {Quote(tree.FullName(index))} was joined to an earlier part's field of that name: its widgets share that field's value, its own value lost.",
+                    ? $"The field {Quote(tree.FullName(index))} was joined to {part.Earlier} field of that name: its widgets share that field's value and field actions, its own value and its field actions (/K, /F, /V, /C) lost."
+                    : $"The field {Quote(tree.FullName(index))} was joined to {part.Earlier} field of that name: its widgets share that field's value, its own value lost.",
                 part.Reported,
                 id: node.Id);
         }
@@ -1746,6 +2003,18 @@ internal sealed class AcroFormMerge(AssemblySettings settings) : CatalogMerge
         public int Origin { get; init; }
 
         public int? Reported { get; } = reported;
+
+        /// <summary>Gets a value indicating whether the part is the document pages are inserted into, in place (#1038).</summary>
+        public bool InPlace { get; init; }
+
+        /// <summary>Gets a value indicating whether the part is the pages inserted into a document in place, as messages name it.</summary>
+        public bool Inserted { get; init; }
+
+        /// <summary>Gets how a message names the part.</summary>
+        public string Named => Inserted ? "of the pages inserted" : string.Create(CultureInfo.InvariantCulture, $"of part {Index}");
+
+        /// <summary>Gets how a message names an earlier part's field or group, the document's for the pages inserted.</summary>
+        public string Earlier => Inserted ? "the document's" : "an earlier part's";
 
         /// <summary>Gets or sets the part's form, as analyzed: null where the part has none, or is opened again for its copy.</summary>
         public PdfDictionary? Form { get; set; }

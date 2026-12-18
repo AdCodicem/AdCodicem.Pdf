@@ -28,7 +28,7 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
     /// </summary>
     /// <param name="settings">The assembly's settings.</param>
     /// <param name="inPlace">
-    /// Whether the output is a document pages are inserted into (#1038), which keeps its structure and its form as they are.
+    /// Whether the output is a document pages are inserted into (#1038), which keeps its structure as it is.
     /// </param>
     public static CatalogMerge[] Table(AssemblySettings settings, bool inPlace = false)
     {
@@ -43,7 +43,7 @@ internal sealed class CatalogAssembly(CatalogOutput output, CatalogMerge[] merge
             inPlace ? new InPlaceStructureMerge() : new StructureMerge(settings.Structure),
             new ExtensionsMerge(),
             new PageLabelsMerge(settings.PageLabels, settings.PageLabelPrefixes),
-            inPlace ? new InPlaceFormMerge() : new AcroFormMerge(settings),
+            new AcroFormMerge(settings),
             layers,
             intents,
             new ViewerPreferencesMerge(),

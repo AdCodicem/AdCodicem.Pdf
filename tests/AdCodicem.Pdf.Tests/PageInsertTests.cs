@@ -395,22 +395,6 @@ public class PageInsertTests
     }
 
     [Fact]
-    public void A_source_whose_form_has_fields_is_refused()
-    {
-        using var document = Document("A");
-        using var source = Open(
-            "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>",
-            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 200] >>",
-            "<< /Type /Page /Parent 2 0 R /Annots [4 0 R] >>",
-            "<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /Rect [0 0 10 10] /P 3 0 R >>");
-
-        var insert = () => document.Pages.Insert((PdfPageIndex)1, source);
-
-        insert.Should().Throw<NotSupportedException>().WithMessage("*form*");
-        document.Pages.Count.Should().Be(1);
-    }
-
-    [Fact]
     public void The_documents_form_and_structure_stay_and_the_untagged_pages_are_reported()
     {
         using var document = Open(
@@ -619,6 +603,7 @@ public class PageInsertTests
         saved.Attachments.Select(file => file.FileName).Should().Equal("part-1.pdf", "part-1.pdf");
         var original = saved.Attachments.Should().ContainSingle(file => file.Page != null, "the tree and the page name the same file").Which;
         original.Page.Should().Be((PdfPageIndex)1);
+        original.Description.Should().Be("The original file of the pages inserted, whose signatures cover its bytes.");
         using var data = original.OpenRead();
         using var copy = new MemoryStream();
         data.CopyTo(copy);
@@ -745,6 +730,8 @@ public class PageInsertTests
             .Should().Throw<ArgumentOutOfRangeException>().WithParameterName(nameof(PdfPageInsertOptions.CertifiedParts));
         FluentActions.Invoking(() => new PdfPageInsertOptions { SignedParts = (PdfSignedPartPolicy)99 })
             .Should().Throw<ArgumentOutOfRangeException>().WithParameterName(nameof(PdfPageInsertOptions.SignedParts));
+        FluentActions.Invoking(() => new PdfPageInsertOptions { FieldCollisions = (PdfFieldCollisionPolicy)99 })
+            .Should().Throw<ArgumentOutOfRangeException>().WithParameterName(nameof(PdfPageInsertOptions.FieldCollisions));
     }
 
     [Fact]

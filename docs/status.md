@@ -276,22 +276,25 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     destination read only where pdf.js opens one; `PdfAssemblyOptions.OpenAction` sets where a volume opens, a page past
     the last the plan writes refused before anything is written; `adpdf merge --plan` takes it as `openAction` ([#1037]).
     Left under M06: [#1037] and [#1038].
-  - **The base part and deduplication off, the first of two pull requests of [#1037]** (2026-12-18):
+  - **The base part and deduplication off, the first of two pull requests of [#1037]** ([#1048], 2026-12-18):
     `PdfAssemblyOptions.BasePart` names the part whose catalog is the base — its metadata and claims, document
     information, an intent's subtype, open action, preferences, language, base URI and document actions, the version
     and cross-reference format a save keeps —, the pages keeping the plan's order and a base past the last part refused
     before anything is written; the claims and intent subtypes of the parts before it are held as values until its
     catalog is read, a base other than the first opened once more as the write begins. `Deduplicate = false` copies each
-    part's objects as its own. `adpdf merge --plan` takes `basePart`, `deduplicate` and `openAction`. The second pull
-    request, the caller's metadata and dates, closes [#1037].
-  - **Pages of another document inserted in place, the first of three pull requests** ([#1041], 2026-12-18):
+    part's objects as its own. `adpdf merge --plan` takes `basePart`, `deduplicate` and `openAction`. The base's
+    `/PrintPageRange` names the pages its pages are written as, an insertion's too. The second pull request, the
+    caller's metadata and dates, closes [#1037].
+  - **Pages of another document inserted in place, the first two of three pull requests** ([#1041], [#1047], 2026-12-18):
     `IPdfPageCollection.Insert(index, source, part, options)` writes a two-part assembly into the change set, the
     document itself in place through an identity copier, the source copied, deduplicated and put through every policy
     of the assembler; `ChangeSetOutput` holds the writes and records them only once the insertion succeeded, and the
-    source's streams are read at the save, which refuses once a source is disposed. A tagged source and a source whose
-    form has fields are refused (`NotSupportedException`) until the second pull request (forms in place) and the third
-    (structure in place, the corpus acceptance case and its referee, the tool's `pages` verb, the user documentation),
-    which closes [#1038]. Filed under M23: [#1043] (an insertion held in memory until the save), [#1044] (no
+    source's streams are read at the save, which refuses once a source is disposed. The second merges the fields of the
+    pages inserted into the document's form, its own fields kept under their numbers and names and written again only
+    where a join changes them, collisions under `PdfPageInsertOptions.FieldCollisions` (renamed by default), its field
+    tree read only once a field is kept. A tagged source is refused (`NotSupportedException`) until the third (structure
+    in place, the corpus acceptance case and its referee, the tool's `pages` verb, the user documentation), which closes
+    [#1038]. Filed under M23: [#1043] (an insertion held in memory until the save), [#1044] (no
     cancellation), [#1045] (a source whose pages all left still binds the save), [#1046] (a direct thread dictionary
     dropped unreported in place).
 - **Nightly fuzzing** (2026-12-12): night 90 found a crash of the change classification on a form whose `/Fields` names a
@@ -1412,9 +1415,8 @@ still finding a name by its bytes.
 The review of M06 is done (`docs/reviews/M06.md`): of the eight issues it filed under M06, [#1029], [#1030], [#1031],
 [#1033] and [#1034] are paid ([#1040]), which ticks the three exit criteria the review reopened on them, and [#1032]
 (`PdfOpenAction`, [#1042]); M06 waits on [#1037] (the caller's metadata and dates, its base part and deduplication
-switch delivered first) and
-[#1038] (pages from another document inserted in place: the first of its three pull requests, [#1041], refuses tagged
-sources and sources with form fields), then on a green `Remote corpus` run.
+switch delivered first, [#1048]) and [#1038] (pages from another document inserted in place: the first two of its three
+pull requests, [#1041] and [#1047], refuse tagged sources), then on a green `Remote corpus` run.
 
 M05 — repair (`docs/milestones/M05.md`), closed on 2026-12-12: the twelve issues its review filed under it, [#817] to
 [#828], paid in [#831], [#834], [#836], [#843] and [#845], and the debts their reviews and the referees found, [#832] to
@@ -2582,3 +2584,5 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1044]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1044
 [#1045]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1045
 [#1046]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1046
+[#1047]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1047
+[#1048]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1048

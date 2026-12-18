@@ -353,7 +353,7 @@ internal sealed class PartSignaturePolicy
             {
                 throw new PdfWriteException(string.Create(
                     CultureInfo.InvariantCulture,
-                    $"The original file of part {index} holds {length} bytes: pages inserted into a document carry a stream of at most 2147483647 bytes. Assemble the documents instead (IPdfAssembler), whose output writes the original as it goes."));
+                    $"The original file of the pages inserted holds {length} bytes: pages inserted into a document carry a stream of at most 2147483647 bytes. Assemble the documents instead (IPdfAssembler), whose output writes the original as it goes."));
             }
 
             changes.WriteStream(file, stream, ((IPdfStreamDataProvider)reader).Create(0, (int)length, cutByGuard: false, endHidden: false, afterKeywordWhiteSpace: false), null);
@@ -405,8 +405,9 @@ internal sealed class PartSignaturePolicy
         specificationDictionary.Set(UF, PdfString.FromText(name));
         specificationDictionary.Set(EF, files);
         specificationDictionary.Set(AFRelationship, SourceRelationship);
-        specificationDictionary.Set(Desc, PdfString.FromText(reported is null
-            ? "The original file of the document these pages were copied from, whose signatures cover its bytes."
+        specificationDictionary.Set(Desc, PdfString.FromText(
+            writer is ChangeSetOutput ? "The original file of the pages inserted, whose signatures cover its bytes."
+            : reported is null ? "The original file of the document these pages were copied from, whose signatures cover its bytes."
             : string.Create(CultureInfo.InvariantCulture, $"The original file of part {index}, whose signatures cover its bytes.")));
         writer.WriteObject(specification, specificationDictionary, BalancedPageTree.OwnNumbers.Instance, output.ObjectStreams);
         return name;

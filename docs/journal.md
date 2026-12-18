@@ -28,6 +28,32 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Corpus.** veraPDF's PDF/A-1b and PDF/A-2b files, the second the base: its intent, information and claim decide; the
   contract and a Distiller report given twice, their fonts doubled with deduplication off.
 
+## 2026-12-18 — Form fields of the pages inserted in place, the second of three pull requests ([#1038], [#1047])
+
+- **The change.** An insertion no longer refuses a source whose form has fields: `AcroFormMerge`, the assembler's own
+  form merge, learned the part in place, and `InPlaceFormMerge` is gone. The document's fields are the first part, each
+  its own target: nothing of its form is pruned, renamed or written again unless a join changes it — kids put under a
+  field, a widget-field parted, whose widget keeps the number. Its `/Fields` and `/CO` are kept as it holds them, its
+  `/SigFlags` keep their bits, its form is written again under its number where that number is a dictionary of its own.
+  `PdfPageInsertOptions.FieldCollisions` (Rename by default) decides collisions; Nest groups only the pages inserted,
+  named apart from the document's fields. Where no field of the pages is kept, the form stays as it is, unread.
+- **Review** (ADR 54), one round of two lenses: no blocker, no major. Minors fixed: the document's field tree read on
+  every insertion (now only once a field of the pages is kept, measured by the operation's checks); a field a join
+  rewrites losing kids the walk did not enter under it (its `/Kids` and `/Parent` now kept as it holds them); the
+  form's number reused where it named the catalog, a page, a node or a stream; messages naming parts; documentation
+  that every field keeps its number and silent on the XFA form removed.
+- **Mutation** (ADR 53): 34 mutants over the form number's guard, the reports kept from the document, the entries kept,
+  the join's changes, the skips in place, the flags, the laziness, the group naming and the copier's signature values:
+  32 killed, 7 of them by tests written for them; the one on the skip of `/Parent` found a bug the review's fix had
+  brought, a field under a group losing its link up, fixed (29f9fdc). One equivalent, checked by a second agent: the
+  copier's path without replaced entries, which no merge takes in place. One condition removed, which no input reached
+  once the tree is read lazily. The second agent refuted two equivalences first claimed — the form walk's own cut check,
+  which a refused collision outruns, and the skip before a reservation, whose reads again a streamed form spends its
+  guard on —: tests kill both.
+- **Left as it is**, by choice: under `Join`, a field of the pages may join a signed field of the document, whose
+  signature bytes and `/V` stay; a validator lists the widget added as it lists the pages.
+- **Left**: the third pull request of [#1038], then [#1037] and a green `Remote corpus` run.
+
 ## 2026-12-18 — Pages of another document inserted in place, the first of three pull requests ([#1038], [#1041])
 
 - **The plan.** [#1038] in three pull requests, each under ADR 54's thousand lines of `src/`: this one, the core and the
@@ -6200,3 +6226,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1044]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1044
 [#1045]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1045
 [#1046]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1046
+[#1047]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1047
+[#1048]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1048
