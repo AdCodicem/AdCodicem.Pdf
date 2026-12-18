@@ -30,7 +30,8 @@ namespace AdCodicem.Pdf.Documents;
 /// </para>
 /// <para>
 /// A part whose catalog has a <c>/Collection</c> is a portfolio, whose files are its members: they are the portfolio's
-/// merge's to report, and its tree is not carried here.
+/// merge's to report, and its tree is not carried here — but for the document pages are inserted into (#1038), which keeps
+/// its portfolio, members included.
 /// </para>
 /// </remarks>
 internal sealed class AttachmentsMerge : CatalogMerge
@@ -68,7 +69,8 @@ internal sealed class AttachmentsMerge : CatalogMerge
             _associatedParts++;
         }
 
-        if (part.Catalog.ContainsKey(Collection))
+        // A portfolio's members stay where they are in the document pages are inserted into, which keeps its /Collection.
+        if (part.Catalog.ContainsKey(Collection) && !part.InPlace)
         {
             return;
         }

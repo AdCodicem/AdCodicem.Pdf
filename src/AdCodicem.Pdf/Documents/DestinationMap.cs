@@ -157,9 +157,13 @@ internal sealed class DestinationMap : ICopyRewriter
     /// <param name="written">The key in the merged name tree; null when the destination is left out.</param>
     /// <param name="page">The page, not copied, the destination left out went to.</param>
     /// <param name="target">The page of the document written a destination kept lands on; none where it lands on no page.</param>
-    public void Name(bool nameObject, string key, PdfString? written, int? page, PdfObjectId target = default)
+    /// <param name="asItIs">
+    /// Whether the key stays where its document holds it, outside the merged tree: an entry of the catalog's <c>/Dests</c> of
+    /// the document pages are inserted into (#1038), which what names it finds as it did.
+    /// </param>
+    public void Name(bool nameObject, string key, PdfString? written, int? page, PdfObjectId target = default, bool asItIs = false)
     {
-        if (!(nameObject ? _names : _strings).TryAdd(key, new Named(written, page, target)))
+        if (!(nameObject ? _names : _strings).TryAdd(key, new Named(written, page, target, asItIs)))
         {
             return;
         }
@@ -560,6 +564,11 @@ internal sealed class DestinationMap : ICopyRewriter
     /// <summary>Gives where the named destination <paramref name="name"/>, found as <paramref name="named"/>, lands.</summary>
     private static Landing LandingOf(Named named, PdfObject name)
     {
+        if (named.AsItIs)
+        {
+            return Landing.AsItIs with { Target = named.Target };
+        }
+
         if (named.Written is not { } written)
         {
             return new Landing(DestinationFate.PageLeftOut, null, named.Page, name);
@@ -745,8 +754,11 @@ internal sealed class DestinationMap : ICopyRewriter
         return changed;
     }
 
-    /// <summary>Where a named destination of the part lands: its key in the merged tree, or nowhere, its page not copied.</summary>
-    internal readonly record struct Named(PdfString? Written, int? Page, PdfObjectId Target);
+    /// <summary>
+    /// Where a named destination of the part lands: its key in the merged tree, or nowhere, its page not copied, or where its
+    /// document holds it (<see cref="Name"/>).
+    /// </summary>
+    internal readonly record struct Named(PdfString? Written, int? Page, PdfObjectId Target, bool AsItIs = false);
 
     /// <summary>
     /// What the parts of one document share: each page copied and the page of the document written it lands on — the first

@@ -230,6 +230,9 @@ internal sealed class PageList
     /// <summary>Puts <paramref name="slot"/> at <paramref name="index"/>, as a page edit inserts its page.</summary>
     public void InsertSlot(int index, Slot slot) => _slots.Insert(index, slot);
 
+    /// <summary>Puts <paramref name="slots"/> at <paramref name="index"/>, in their order, as an insertion of pages puts them (#1038).</summary>
+    public void InsertSlots(int index, Slot[] slots) => _slots.InsertRange(index, slots);
+
     /// <summary>Records a page with nothing on it, counted at <paramref name="index"/>.</summary>
     public void Blank(long index)
     {

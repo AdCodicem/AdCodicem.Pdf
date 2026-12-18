@@ -139,6 +139,40 @@ internal sealed class PageTreeEditor(PdfDocument document, PageList list)
         return node;
     }
 
+    /// <summary>
+    /// Puts <paramref name="kids"/>, pages added, in the tree at <paramref name="index"/>, in their order: in the node
+    /// <see cref="Target"/> names, beside the page they go before — or after the last page —, the node and every node above it
+    /// counting them. The kids are moved up once, however many come.
+    /// </summary>
+    /// <returns>The node, by its place in the list.</returns>
+    /// <exception cref="InvalidOperationException">The node no longer lists the page the kids go beside.</exception>
+    public int PutIn(int index, ReadOnlySpan<PdfReference> kids)
+    {
+        var (node, beside, after) = Place(index);
+        var (array, write) = Kids(node);
+        var at = beside == 0 ? array.Count : Find(array, beside, node) + (after ? 1 : 0);
+        var count = array.Count;
+
+        for (var k = 0; k < kids.Length; k++)
+        {
+            array.Add(PdfNull.Instance);
+        }
+
+        for (var from = count - 1; from >= at; from--)
+        {
+            array.Set(from + kids.Length, array[from]);
+        }
+
+        for (var k = 0; k < kids.Length; k++)
+        {
+            array.Set(at + k, kids[k]);
+        }
+
+        write();
+        Recount(node, kids.Length);
+        return node;
+    }
+
     /// <summary>Gives the index of the node that lists the page put in at <paramref name="index"/>.</summary>
     public int Target(int index) => Place(index).Node;
 

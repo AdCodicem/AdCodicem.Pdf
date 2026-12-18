@@ -121,6 +121,14 @@ internal sealed class PartSignaturePolicy
     }
 
     /// <summary>
+    /// Gives the policy of pages inserted into a document (#1038): the document, the first part, kept in place with its
+    /// signatures; the pages inserted, the second, carried under <paramref name="settings"/> as
+    /// <paramref name="inserted"/>, their signatures, found and checked against them, say.
+    /// </summary>
+    public static PartSignaturePolicy Inserting(PartSignatures inserted, AssemblySettings settings) =>
+        new(settings, [PartSignatures.None, inserted], [0, 1]);
+
+    /// <summary>
     /// Gives each part the place of the first part of its document: a document held gives several parts one document, and a
     /// part opened again for each pass is a document of its own.
     /// </summary>
@@ -180,7 +188,7 @@ internal sealed class PartSignaturePolicy
     /// and, where the part's original is attached, the number of its file specification reserved.
     /// </summary>
     /// <returns>The file specification the part's first page names as an associated file; default for none.</returns>
-    public PdfObjectId Prepare(int index, PdfObjectCopier copier, PdfWriter writer)
+    public PdfObjectId Prepare(int index, PdfObjectCopier copier, IObjectOutput writer)
     {
         var signatures = _found[index];
 
@@ -336,38 +344,56 @@ internal sealed class PartSignaturePolicy
         stream.Set(PdfName.Type, EmbeddedFile);
         stream.Set(PdfName.Subtype, ApplicationPdf);
         stream.Set(Params, parameters);
-        var data = writer.BeginStream(file, stream, length, compress: false);
 
-        for (var copied = 0L; copied < length;)
+        if (writer is ChangeSetOutput changes)
         {
-            reader.Monitor.Check();
-            var count = (int)Math.Min(buffer.Length, length - copied);
-            var read = source.Fill(copied, buffer.AsSpan(0, count));
-
-            if (read < count)
+            // Pages inserted into a document: the original is read when that document is saved, as the streams copied with
+            // them are, from the file the source reads.
+            if (length > int.MaxValue)
             {
-                throw new IOException(string.Create(
+                throw new PdfWriteException(string.Create(
                     CultureInfo.InvariantCulture,
-                    $"The source ended at byte {copied + read}, {length - copied - read} bytes short of the {length} it held when the document was read: the file changed since."));
+                    $"The original file of part {index} holds {length} bytes: pages inserted into a document carry a stream of at most 2147483647 bytes. Assemble the documents instead (IPdfAssembler), whose output writes the original as it goes."));
             }
 
-            // Asynchronous, the piece goes as much as the buffer has room for at a time, given to the stream in between.
-            for (var at = 0; at < read;)
+            changes.WriteStream(file, stream, ((IPdfStreamDataProvider)reader).Create(0, (int)length, cutByGuard: false, endHidden: false, afterKeywordWhiteSpace: false), null);
+        }
+        else
+        {
+            var bytes = (PdfWriter)writer;
+            var data = bytes.BeginStream(file, stream, length, compress: false);
+
+            for (var copied = 0L; copied < length;)
             {
-                if (flush)
+                reader.Monitor.Check();
+                var count = (int)Math.Min(buffer.Length, length - copied);
+                var read = source.Fill(copied, buffer.AsSpan(0, count));
+
+                if (read < count)
                 {
-                    await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
+                    throw new IOException(string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"The source ended at byte {copied + read}, {length - copied - read} bytes short of the {length} it held when the document was read: the file changed since."));
                 }
 
-                var room = flush ? Math.Min(read - at, writer.Room) : read - at;
-                data.Write(buffer, at, room);
-                at += room;
+                // Asynchronous, the piece goes as much as the buffer has room for at a time, given to the stream in between.
+                for (var at = 0; at < read;)
+                {
+                    if (flush)
+                    {
+                        await bytes.FlushAsync(cancellationToken).ConfigureAwait(false);
+                    }
+
+                    var room = flush ? Math.Min(read - at, bytes.Room) : read - at;
+                    data.Write(buffer, at, room);
+                    at += room;
+                }
+
+                copied += read;
             }
 
-            copied += read;
+            bytes.EndStream();
         }
-
-        writer.EndStream();
 
         var name = NameOf(source, index);
         var files = new PdfDictionary(2);

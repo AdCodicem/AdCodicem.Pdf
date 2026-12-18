@@ -8,7 +8,7 @@ namespace AdCodicem.Pdf.Documents;
 /// <see cref="FanOut"/> kids, its numbers reserved ahead — the root first, then each level from the top, then the pages —, so
 /// that a page written before its node knows its <c>/Parent</c>.
 /// </summary>
-internal sealed class BalancedPageTree
+internal sealed class BalancedPageTree : IOutputPages
 {
     /// <summary>The most kids a node holds.</summary>
     public const int FanOut = 32;
@@ -36,6 +36,10 @@ internal sealed class BalancedPageTree
 
     /// <summary>Gets how many pages the tree holds.</summary>
     public int Count => _ids[0].Length;
+
+    /// <inheritdoc/>
+    /// <remarks>The pages are listed in the order the parts give them.</remarks>
+    public int Position(int written) => written;
 
     /// <summary>Gets the node that holds page <paramref name="index"/>.</summary>
     public PdfObjectId ParentOf(int index) => _ids[1][index / FanOut];

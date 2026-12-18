@@ -474,7 +474,7 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
     }
 
     /// <summary>Places the nodes of the parent tree as objects of the output.</summary>
-    private sealed class Sink(PdfWriter writer, bool objectStreams) : NumberTree.ISink
+    private sealed class Sink(IObjectOutput writer, bool objectStreams) : NumberTree.ISink
     {
         public PdfReference Add(PdfObject value)
         {
@@ -485,7 +485,7 @@ internal sealed class StructureMerge(PdfStructurePolicy policy) : CatalogMerge
     }
 
     /// <summary>Leaves out every key into a parent tree: a part whose structure is not written.</summary>
-    private sealed class NoKeys : PdfObjectCopier.IStructureKeys
+    internal sealed class NoKeys : PdfObjectCopier.IStructureKeys
     {
         public static readonly NoKeys Instance = new();
 

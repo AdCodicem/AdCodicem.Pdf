@@ -396,6 +396,91 @@ public sealed partial class PdfDocument : IPdfDocument
         return ids;
     }
 
+    /// <summary>
+    /// Gives what new objects are numbered from for an edit that numbers them one at a time and records them only once all
+    /// are made (<see cref="ChangeSetOutput"/>): the first number to try, and the numbers the file names, which
+    /// <see cref="NamedNumbers.Next"/> skips. Nothing is recorded: the edit records each number it gives with
+    /// <see cref="RecordWritten"/>, and no other edit may come between.
+    /// </summary>
+    /// <exception cref="PdfLimitExceededException">
+    /// <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/> cut a read of the scan for the numbers the file names.
+    /// </exception>
+    internal (long Next, NamedNumbers Named) NewNumbers()
+    {
+        var changes = StartEdit();
+        var named = GetNamedNumbers();
+        return (_nextNumber == 0 ? Math.Max(changes.HighestNumber, named.Highest) + 1L : _nextNumber, named);
+    }
+
+    /// <summary>
+    /// Records <paramref name="value"/> as object <paramref name="id"/>'s, written by a copy into the document
+    /// (<see cref="ChangeSetOutput"/>): an object <paramref name="added"/> by the copy, numbered from
+    /// <see cref="NewNumbers"/>, or one of the document's it writes again. The value is the copy's own, built for the
+    /// document, and a reference to nothing may stand for an object, as a writer would write it.
+    /// </summary>
+    internal void RecordWritten(PdfObjectId id, PdfObject value, bool added)
+    {
+        var changes = StartEdit();
+
+        if (added)
+        {
+            changes.Copied(id.Number);
+        }
+
+        added |= changes.TryGet(id.Number, out var held) && held.Kind == PdfChangeKind.Added && held.Id == id;
+        Record(changes, new PdfChange(id, added ? PdfChangeKind.Added : PdfChangeKind.Changed, value));
+    }
+
+    /// <summary>Records that what an edit copied in needs <paramref name="version"/>, for <paramref name="cause"/>: the save raises to it.</summary>
+    internal void Require(int version, string cause) => StartEdit().Require(version, cause);
+
+    /// <summary>
+    /// Forgets the objects insertions of pages added that the document no longer reaches (<see cref="PdfChangeSet.ForgetUnreached"/>).
+    /// </summary>
+    internal void ForgetUnreached() => _changes?.ForgetUnreached();
+
+    /// <summary>
+    /// Records that the change set holds stream data <paramref name="source"/> reads when this document is saved: the
+    /// pages inserted from it (#1038). A save refuses once it is disposed.
+    /// </summary>
+    internal void ReadFrom(PdfDocument source)
+    {
+        var changes = StartEdit();
+        changes.ReadFrom(source);
+
+        // What its own edits read from, the pages inserted carry too.
+        if (source._changes is { } held)
+        {
+            foreach (var further in held.Sources)
+            {
+                changes.ReadFrom(further);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Refuses a save once a document whose stream data the change set holds — one whose pages were inserted — is disposed:
+    /// the save would fail at its first read of it, part of the output written.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">A document the change set reads from was disposed.</exception>
+    internal void ThrowIfSourceDisposed()
+    {
+        if (_changes is not { } changes)
+        {
+            return;
+        }
+
+        foreach (var source in changes.Sources)
+        {
+            if (source._disposed)
+            {
+                throw new ObjectDisposedException(
+                    nameof(PdfDocument),
+                    "A document whose pages were inserted into this one was disposed: the save reads their content from it. Keep it open until this document is saved.");
+            }
+        }
+    }
+
     /// <inheritdoc/>
     public void RemoveObject(PdfObjectId id)
     {

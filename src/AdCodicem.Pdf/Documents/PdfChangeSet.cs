@@ -24,6 +24,18 @@ internal sealed class PdfChangeSet
     /// <summary>What the edits reported beyond what was asked of them, in the order they were made.</summary>
     private List<PdfOperationEntry> _reported = [];
 
+    /// <summary>The documents whose stream data the edits hold, each once.</summary>
+    private List<PdfDocument> _sources = [];
+
+    /// <summary>
+    /// Gets the version the objects the edits copied in need, and what needs it: the pages inserted from a document of a later
+    /// version (#1038), which the save raises the version it writes to; null for none.
+    /// </summary>
+    public (int Version, string Cause)? Required { get; private set; }
+
+    /// <summary>The numbers of the objects insertions of pages added (#1038), which a later one may leave unreached; null for none.</summary>
+    private HashSet<int>? _copied;
+
     /// <summary>Gets the number of object numbers changed, added or removed, but for the pages <see cref="Reattachment"/> holds.</summary>
     public int Count => _changes.Count;
 
@@ -100,7 +112,7 @@ internal sealed class PdfChangeSet
     /// <summary>Gives a change set that holds what this one holds, which neither shares an edit made after with the other.</summary>
     internal PdfChangeSet Clone()
     {
-        var copy = new PdfChangeSet { HighestNumber = HighestNumber, PagesMoved = PagesMoved, InfoChanged = InfoChanged, Info = Info, Reattachment = Reattachment, Restated = Restated, ContentsLeftOut = ContentsLeftOut, _reported = [.. _reported] };
+        var copy = new PdfChangeSet { HighestNumber = HighestNumber, PagesMoved = PagesMoved, InfoChanged = InfoChanged, Info = Info, Reattachment = Reattachment, Restated = Restated, ContentsLeftOut = ContentsLeftOut, _reported = [.. _reported], _sources = [.. _sources], _copied = _copied is null ? null : new(_copied, SeededComparer.Instance), Required = Required };
 
         foreach (var (number, change) in _changes)
         {
@@ -115,6 +127,105 @@ internal sealed class PdfChangeSet
 
     /// <summary>Records what an edit reported beyond what was asked of it.</summary>
     internal void Report(PdfOperationEntry entry) => _reported.Add(entry);
+
+    /// <summary>
+    /// Gets the documents whose stream data the edits hold, read when the document is saved: the sources of the pages
+    /// inserted into it (#1038), and those their own edits read from, which must stay open while the document is used.
+    /// </summary>
+    internal IReadOnlyList<PdfDocument> Sources => _sources;
+
+    /// <summary>Records that the edits hold stream data of <paramref name="source"/>.</summary>
+    internal void ReadFrom(PdfDocument source)
+    {
+        if (!_sources.Contains(source))
+        {
+            _sources.Add(source);
+        }
+    }
+
+    /// <summary>Records that what the edits copied in needs <paramref name="version"/>, for <paramref name="cause"/> (<see cref="Required"/>).</summary>
+    internal void Require(int version, string cause)
+    {
+        if (Required is not { } required || version > required.Version)
+        {
+            Required = (version, cause);
+        }
+    }
+
+    /// <summary>Records that an insertion of pages added object <paramref name="number"/> (<see cref="ForgetUnreached"/>).</summary>
+    internal void Copied(int number) => _ = (_copied ??= new HashSet<int>(SeededComparer.Instance)).Add(number);
+
+    /// <summary>
+    /// Forgets the objects insertions of pages added that nothing the change set holds reaches any longer: each insertion
+    /// writes the document's outline and its name and number trees anew, under numbers of its own, and what an earlier one
+    /// wrote, held and saved for every later one, would make the edits grow as the square of the insertions (#1038).
+    /// </summary>
+    /// <remarks>
+    /// The values recorded for any other number, and the trailer's new <c>/Info</c>, are walked, and every object added by an
+    /// insertion that they reach, through each other or not; a file's object names no number above the file's, and none of
+    /// them. Each object and each direct container is walked once: a value of the caller's that holds itself, or one held
+    /// many times, ends the walk in what the change set holds.
+    /// </remarks>
+    internal void ForgetUnreached()
+    {
+        if (_copied is not { } copied)
+        {
+            return;
+        }
+
+        var reached = new HashSet<int>(SeededComparer.Instance);
+        var walked = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
+        var pending = new Stack<PdfObject>();
+
+        foreach (var (number, change) in _changes)
+        {
+            if (change.Value is { } value && !copied.Contains(number))
+            {
+                pending.Push(value);
+            }
+        }
+
+        if (InfoChanged && Info is { } info)
+        {
+            pending.Push(info);
+        }
+
+        while (pending.TryPop(out var item))
+        {
+            switch (item)
+            {
+                case PdfReference reference:
+                    var target = reference.Id.Number;
+
+                    if (copied.Contains(target) && reached.Add(target) && _changes.TryGetValue(target, out var held) && held.Value is { } value)
+                    {
+                        pending.Push(value);
+                    }
+
+                    break;
+                case PdfStream stream when walked.Add(stream):
+                    pending.Push(stream.Dictionary);
+                    break;
+                case PdfDictionary dictionary when walked.Add(dictionary):
+                    foreach (var (_, entry) in dictionary)
+                    {
+                        pending.Push(entry);
+                    }
+
+                    break;
+                case PdfArray array when walked.Add(array):
+                    for (var i = 0; i < array.Count; i++)
+                    {
+                        pending.Push(array[i]);
+                    }
+
+                    break;
+            }
+        }
+
+        // Each number an insertion gave that nothing reached is forgotten, and no other.
+        _ = copied.RemoveWhere(number => !reached.Contains(number) && _changes.Remove(number));
+    }
 
     /// <summary>Records <paramref name="change"/> in place of what its number held.</summary>
     internal void Record(PdfChange change)

@@ -44,6 +44,20 @@ internal sealed class ThreadsMerge : CatalogMerge
             return;
         }
 
+        if (part.Source.InPlace)
+        {
+            // The document pages are inserted into: its articles stay as they are, their beads named by its pages.
+            for (var at = 0; at < threads.Count; at++)
+            {
+                if (threads[at] is PdfReference kept)
+                {
+                    _threads.Add(kept);
+                }
+            }
+
+            return;
+        }
+
         var copier = part.Copier;
         var visited = new HashSet<PdfObjectId>();
 

@@ -90,6 +90,12 @@ internal sealed class NameKeys(HashSet<string> held)
     }
 
     /// <summary>
+    /// Takes <paramref name="text"/> for a key written as it is, given before or not: a key of the document pages are inserted
+    /// into, which what it holds names as it is (#1038), is never renamed.
+    /// </summary>
+    public void Claim(string text) => _ = _given.Add(text);
+
+    /// <summary>
     /// Gives <paramref name="key"/>, whose text is <paramref name="text"/>, followed by <c>~</c> and <paramref name="suffix"/>,
     /// written in the key's encoding.
     /// </summary>

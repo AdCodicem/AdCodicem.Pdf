@@ -297,6 +297,50 @@ public sealed class PdfPageCollection : IPdfPageCollection
     }
 
     /// <inheritdoc/>
+    public void Insert(PdfPageIndex index, IPdfDocument source, PdfAssemblyPartOptions? part = null, PdfPageInsertOptions? options = null)
+    {
+        var from = PdfDocument.Of(source);
+        _document.ThrowIfDisposed();
+        from.ThrowIfDisposed();
+
+        if (ReferenceEquals(from, _document))
+        {
+            throw new ArgumentException("The pages come from this document: move them (Move), or insert them from another one.", nameof(source));
+        }
+
+        part ??= PdfAssemblyPartOptions.Default;
+        options ??= PdfPageInsertOptions.Default;
+        var pages = PdfAssembler.Select(part.Pages, from.Pages.Count, 1, nameof(part));
+
+        // The pages listed from here on are the ones the insertion goes into: an edit made while it reads, from a callback,
+        // refuses it (PageInsertion.Insert).
+        var list = Editable();
+        var state = _document.ChangeState;
+        ArgumentOutOfRangeException.ThrowIfGreaterThan((int)index, list.Count, nameof(index));
+        var editor = new PageTreeEditor(_document, list);
+
+        if (index < list.Count)
+        {
+            editor.Check(list[index]);
+        }
+        else if (list.Count > 0)
+        {
+            editor.Check(list[list.Count - 1]);
+        }
+
+        var settings = new AssemblySettings
+        {
+            PageLabels = options.PageLabels,
+            SignedParts = options.SignedParts,
+            CertifiedParts = options.CertifiedParts,
+        };
+
+        var slots = PageInsertion.Insert(_document, list, state, editor, index, from, pages, part, settings);
+        list.InsertSlots(index, slots);
+        Moved();
+    }
+
+    /// <inheritdoc/>
     public void AddBlank(PdfRectangle size) => InsertBlank(PdfPageIndex.Create(Count), size);
 
     /// <summary>

@@ -115,7 +115,8 @@ internal sealed class NamesMerge : CatalogMerge
                 }
             }
 
-            if (name == JavaScript && carried > 0)
+            // The scripts of the document pages are inserted into stay its own: nothing carried them anywhere.
+            if (name == JavaScript && carried > 0 && !part.Source.InPlace)
             {
                 output.Report(
                     PdfOperationCode.ActiveContentCarried,

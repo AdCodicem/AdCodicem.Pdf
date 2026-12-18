@@ -133,6 +133,68 @@ public interface IPdfPageCollection : IReadOnlyCollection<PdfPage>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     void InsertBlank(PdfPageIndex index, PdfRectangle size);
 
+    /// <summary>
+    /// Inserts pages of <paramref name="source"/> at <paramref name="index"/>, as an assembly of two parts — this document,
+    /// kept in place, and the pages inserted — writes them: the pages copied with everything they reach, what two pages share
+    /// written once, and every policy an assembler applies carried with them (<paramref name="options"/>). The edit waits in
+    /// the document's change set for the save, in either mode, its report carried by the save's result
+    /// (<see cref="PdfSaveResult.Report"/>).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// This document is the base: its objects stay where they are, its catalog keeps what it holds, and the merges add what the
+    /// pages bring — their outline, under <see cref="PdfAssemblyPartOptions.Title"/> where <paramref name="part"/> gives one,
+    /// after the document's; their named destinations, attachments, layers, output intents and name trees, a name that
+    /// collides renamed; their labels, as <see cref="PdfPageInsertOptions.PageLabels"/> says. The conformance the document
+    /// claims stays claimed only while the pages keep it, and a claim lost is reported. A page that lands under a node giving
+    /// a crop box or a rotation keeps its own.
+    /// </para>
+    /// <para>
+    /// The content of the pages is not read: the change set holds their streams as <paramref name="source"/> holds them, and
+    /// the save, as any read of the pages inserted, reads them from it. Keep <paramref name="source"/> open, and its file
+    /// unchanged, for as long as this document is used; a save refuses once it is disposed.
+    /// </para>
+    /// <para>
+    /// Pages of a tagged document, or of a document whose form has fields, are refused for now: assemble the documents into a
+    /// new one instead (<see cref="IPdfAssembler"/>), which merges their structure and their forms.
+    /// </para>
+    /// </remarks>
+    /// <param name="index">The index the first page inserted has: up to <see cref="IReadOnlyCollection{T}.Count"/>.</param>
+    /// <param name="source">The document the pages come from: another document than this one, opened by the same library.</param>
+    /// <param name="part">
+    /// Which pages of <paramref name="source"/> are inserted — all by default —, and the title their outline goes under;
+    /// <see cref="PdfAssemblyPartOptions.LabelPrefix"/> and <see cref="PdfAssemblyPartOptions.FieldGroupName"/> are not read.
+    /// </param>
+    /// <param name="options">The policies; <see cref="PdfPageInsertOptions.Default"/> when null.</param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="index"/> is past <see cref="IReadOnlyCollection{T}.Count"/>, or <paramref name="part"/> names a page
+    /// <paramref name="source"/> lacks.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="source"/> is this document, or one another library opened, or has no page, or <paramref name="part"/>
+    /// names a page twice.
+    /// </exception>
+    /// <exception cref="Diagnostics.PdfEncryptedException">Either document is encrypted.</exception>
+    /// <exception cref="Diagnostics.PdfSignatureInvalidationException">
+    /// The policy for signed or certified parts refuses the pages.
+    /// </exception>
+    /// <exception cref="NotSupportedException">The pages come from a tagged document, or one whose form has fields.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The document has no page tree, or one an edit cannot change in place, its trailer names no catalog to write back, no
+    /// object number is left, either document cannot change or be read now, or the document was edited while it was read,
+    /// from a callback. Nothing has changed then.
+    /// </exception>
+    /// <exception cref="Diagnostics.PdfLimitExceededException">
+    /// A guard was reached and a document was opened with <see cref="PdfReaderOptions.ThrowOnLimit"/>, or a walk of either was
+    /// cut. Nothing has changed then.
+    /// </exception>
+    /// <exception cref="Diagnostics.PdfWriteException">
+    /// A value the pages bring nests deeper than this document's <see cref="PdfReaderLimits.MaxNestingDepth"/>, past which it
+    /// would read as null, or a signed part's original to attach is larger than 2 GiB. Nothing has changed then.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">Either document was disposed.</exception>
+    void Insert(PdfPageIndex index, IPdfDocument source, PdfAssemblyPartOptions? part = null, PdfPageInsertOptions? options = null);
+
     /// <summary>Adds a blank page of <paramref name="size"/> after the last (<see cref="InsertBlank"/>).</summary>
     /// <param name="size">The page's media box.</param>
     /// <exception cref="InvalidOperationException">
