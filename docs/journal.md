@@ -10,18 +10,20 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 ## 2026-12-19 — A thread with a larger stack, said where a caller reads ([#1076], [#1082])
 
 - **The question.** [#1076], found in [#1075]'s review: under Native AOT on musl the runtime takes the main thread's
-  stack to be the pages it has touched, so `TryEnsureSufficientExecutionStack` fails before the first nested object
-  and every document read on that thread reads as nested too deep. `adpdf` runs its commands on a thread of 8 MiB since
+  stack to be the part musl reports mapped, about 128 KB, so `TryEnsureSufficientExecutionStack` fails at the first array
+  or dictionary, and every document read on that thread reads as nested too deep. `adpdf` runs its commands on a thread of 8 MiB since
   [#1075]; a library caller was not told.
 - **The documentation.** `PdfDiagnosticCode.LimitNestingDepth` says, once, that the stack's case names itself in the
-  message, that no limit lifts it, and that a Native AOT application for `linux-musl` meets it on its main thread whatever
-  `ulimit -s` or `DOTNET_DefaultStackSize` say. *Read or refuse a document that reaches a limit* gains *Read on a thread
-  with a larger stack*, with the thread to start and a link to that reference.
-- **Upstream.** The closest issues are dotnet/runtime#72920, closed by dotnet/runtime#92465, which gives the threads musl
-  starts for a Native AOT program 1.5 MiB through `PT_GNU_STACK`, and dotnet/runtime#76523, Mono's. Neither covers the main thread's bounds. This
-  session cannot open an issue there; the pull request carries a draft for the maintainer.
-- **Not done.** A code of its own for a stack that fails before any nesting: the message already names the stack and its
-  remedy, and no test can make a thread's stack fail at depth 0, so the branch would stay untested.
+  message, that no limit lifts it — nor the one `PdfLimitExceededException.LimitName` names, whose remarks now say
+  so —, and that a Native AOT application for `linux-musl` meets it on its main thread. *Read or refuse a document that reaches
+  a limit* gains *Read on a thread with a larger stack*: the thread to start, what it throws handled on it.
+- **Upstream.** None found for Native AOT's main thread: dotnet/runtime#72920, closed by dotnet/runtime#92465, gives the
+  threads musl starts for a Native AOT program 1.5 MiB; CoreCLR touches its main thread's stack at startup
+  (`ENSURE_PRIMARY_STACK_SIZE`), and Mono took the same fix. This session cannot open an issue there: [#1083] carries the
+  draft for the maintainer.
+- **Not done.** A message of its own for a cut at the first level: tried, and the reader's own test of nested loads
+  showed a load with none in flight deep in the stack, inside object streams' decodes, so the first level cannot tell a
+  thread short of stack from the start from a long chain. The message names the stack and its remedy either way.
 
 ## 2026-12-19 — PDFsharp's license corrected in the feature comparison ([#1068], [#1081])
 
@@ -6556,3 +6558,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1080]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1080
 [#1081]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1081
 [#1082]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1082
+[#1083]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1083

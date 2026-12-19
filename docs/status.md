@@ -43,9 +43,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   PDFsharp's license from 6.5, the AGPL or a commercial one, loaded in code, checked by two independent passes. [#1076]
   is paid in [#1082] (2026-12-19): `limit.nesting-depth`'s reference and *Read or refuse a document that reaches a limit*
   say that the stack's case is lifted by a thread started with an explicit stack size, which a Native AOT application
-  for `linux-musl` needs on its main thread; no dotnet/runtime issue covers that main thread, and reporting it is the
-  maintainer's. Left of the comparison's debt: [#1074], a certificate or a signing service the maintainer chooses, and
-  [#1078], until `dotnet-pgo` ships.
+  for `linux-musl` needs on its main thread; no dotnet/runtime issue was found for that main thread, and [#1083] holds
+  the report for the maintainer to file. Left of the comparison's debt: [#1074], a certificate or a signing service the
+  maintainer chooses, [#1078], until `dotnet-pgo` ships, and [#1083]. Next: the maintainer's choice for [#1074].
 - **Last milestone closed**: **M06 — Pages and case-file assembly** (`docs/milestones/M06.md`), on 2026-12-18: its exit
   criteria ticked, the remote rows on `Remote corpus` run 258, green on [#1063]'s branch at `8234303`, the tree `main`
   holds at `525aeef` once it merged, with all 242 remote documents, and every issue filed under the
@@ -2696,3 +2696,4 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1080]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1080
 [#1081]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1081
 [#1082]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1082
+[#1083]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1083

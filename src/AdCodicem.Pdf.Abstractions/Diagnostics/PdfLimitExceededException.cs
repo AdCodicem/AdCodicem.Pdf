@@ -6,8 +6,10 @@ namespace AdCodicem.Pdf.Diagnostics;
 /// </summary>
 /// <remarks>
 /// The guard is the reader's, not a fault of the file: the document may be valid. Raising the property
-/// <see cref="LimitName"/> names on <see cref="Documents.PdfReaderLimits"/> reads it further. A limit reached has no
-/// cause of its own to carry, which is why it takes no inner exception (#191).
+/// <see cref="LimitName"/> names on <see cref="Documents.PdfReaderLimits"/> reads it further, but where the message says
+/// the thread's stack cut the read first: a thread with a larger stack does then
+/// (<see cref="PdfDiagnosticCode.LimitNestingDepth"/>). A limit reached has no cause of its own to carry, which is why it
+/// takes no inner exception (#191).
 /// </remarks>
 public sealed class PdfLimitExceededException : PdfException
 {

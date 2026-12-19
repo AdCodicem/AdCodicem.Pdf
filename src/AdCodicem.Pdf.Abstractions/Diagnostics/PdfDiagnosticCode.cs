@@ -781,11 +781,12 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     /// element, or a dictionary's key dropped — and the object is one a guard cut. Reported once for each place.
     /// </summary>
     /// <remarks>
-    /// The stack's case says so in its message, and no limit lifts it: the remedy is a thread with a larger stack, started
-    /// with an explicit size. An application published with Native AOT for <c>linux-musl</c> meets it on the process's main
-    /// thread with any document: the runtime takes that stack to be the few pages it has touched, so its check of the room
-    /// left fails before the first nested object, whatever <c>ulimit -s</c> or <c>DOTNET_DefaultStackSize</c> say. A thread
-    /// the application starts, and the pool's threads, have the size they were given.
+    /// The stack's case says so in its message, and no limit lifts it, nor the one
+    /// <see cref="PdfLimitExceededException.LimitName"/> names under <see cref="Documents.PdfReaderOptions.ThrowOnLimit"/>:
+    /// the remedy is a thread with a larger stack, started with an explicit size. An application published with Native AOT
+    /// for <c>linux-musl</c> meets it on the process's main thread with any document: the runtime takes that stack to be the
+    /// part musl reports mapped, about 128 KB, so its check of the room left fails at the first array or dictionary. A thread
+    /// the application starts, and the pool's threads, have the size they were given. So does <see cref="LimitNestedLoads"/>.
     /// </remarks>
     [KnownValue]
     public static readonly PdfDiagnosticCode LimitNestingDepth = Known(PdfDiagnosticCodes.LimitNestingDepth);
@@ -797,7 +798,7 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     /// reads as null there, and is read whole from a shallower place. So does an object a read past that bound would load
     /// again from where it loaded it before, the cache having let go of what it gave there. Reported once a document, where
     /// the first object it cut lies, as the same chain is met again from each of its objects; once more for the validator's
-    /// walk.
+    /// walk. The stack's case is lifted as <see cref="LimitNestingDepth"/>'s is.
     /// </summary>
     [KnownValue]
     public static readonly PdfDiagnosticCode LimitNestedLoads = Known(PdfDiagnosticCodes.LimitNestedLoads);
