@@ -69,6 +69,7 @@ written out in [`docs/architecture.md`](docs/architecture.md).
 | `ci.yml`, `lint.yml`, `commits.yml`, `codeql.yml` | Build, test, lint and analyze every pull request and every push to `main`; `gate` sums up `ci.yml` | A read-only token; Codecov's upload by OIDC |
 | `preview.yml` | Publishes a preview to nuget.org weekly, when a package input changed, tags it `preview/<version>` with a GitHub prerelease carrying its notes and `adpdf`'s executables, then redeploys the site | Its publish job alone, in the `nuget` environment, gets a one-hour nuget.org key by trusted publishing; its prerelease job alone, after the push, gets the workflow's token with `contents: write`, and runs only `gh` |
 | `release.yml` | Publishes a stable release when the maintainer dispatches it and approves it | Its release job, in `nuget-stable`, after approval: the release App's token and a one-hour nuget.org key |
+| `pack-native.yml` | Packs `adpdf`'s Native AOT packages, one runner per platform the packed commit lists, the Linux ones in a pinned container; in `ci.yml`, also checks each executable against the .NET tool. Called by `ci.yml`, `preview.yml` and `release.yml` | A read-only token; no secret |
 | `docs.yml` | Builds and deploys the documentation site, called by the two above | The `github-pages` environment |
 | `scorecards.yml`, `fuzz.yml`, `remote-corpus.yml`, `benchmarks*.yml`, `tracking.yml`, `stale.yml` | Measure the supply chain, fuzz the reader, test the remote corpus and, on a dispatch that asks for it, record the referees' verdicts on it, run benchmarks, mirror the roadmap's milestones and labels and, on every issue a collaborator opens or edits, bring GitHub's dependencies between issues in line with the bodies' `Blocked by` and `Blocks` lines, mark stale issues and pull requests | No permission at the top (`scorecards.yml`: `read-all`), apart from those each job names; `tracking.yml`'s jobs `issues: write` |
 | The release GitHub App | Commits the changelog and the frozen documentation, tags the release, drafts the GitHub Release | On the `main` ruleset's bypass list |
@@ -106,9 +107,9 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   tests' referees and for the remote corpus's referee verdicts `remote-corpus.yml` records on demand, Docker Hub (the
   `alpine` and `verapdf/cli` images), Alpine's package mirrors, PyPI and npm. To link `adpdf`'s Linux executables,
   `pack-native.yml` pulls AlmaLinux 8's image from quay.io and installs its compiler from AlmaLinux's mirrors, and pulls
-  the .NET SDK's Alpine image for Native AOT from mcr.microsoft.com, with packages from Alpine's mirrors. The comparison benchmarks, run on demand,
-  also reach Ubuntu's package archive (qpdf, MuPDF, pdftk-java, poppler) and the Go module proxy and checksum database
-  (pdfcpu, and the Go toolchain its module asks for when the runner's is older).
+  the .NET SDK's Alpine image for Native AOT from mcr.microsoft.com, with packages from Alpine's mirrors. The comparison
+  benchmarks, run on demand, also reach Ubuntu's package archive (qpdf, MuPDF, pdftk-java, poppler) and the Go module
+  proxy and checksum database (pdfcpu, and the Go toolchain its module asks for when the runner's is older).
 
 ## Related repositories
 
@@ -174,9 +175,11 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   or the maintainer's system.
 - **`adpdf`'s Native AOT executables**, in the tool's platform packages and attached to each release, compile in the
   .NET runtime and libraries (MIT), with the third-party software they include, whose notices each such package carries
-  under `licenses/dotnet/`, beside `NOTICE`. They link the system's C library dynamically, never ship it: the Linux ones
-  are linked in pinned images, by digest, which Renovate moves and never their tags — AlmaLinux 8 (glibc 2.28, clang
-  and zlib from its repositories) and the .NET SDK's Alpine image for Native AOT (musl) —, `pack-native.yml`.
+  under `licenses/dotnet/`, beside `NOTICE`, and each release attaches beside the executables. They link the system's C
+  library and OpenSSL's `libssl` dynamically, never ship them: the Linux ones are linked in pinned images, by digest,
+  which Renovate moves — AlmaLinux 8 (glibc 2.28, clang and zlib from its repositories), its tag never, and the .NET
+  SDK's Alpine 3.24 image for Native AOT (musl), its tag by the SDK's patch within the band `global.json` pins —,
+  `pack-native.yml`.
 - **The release tooling and the documentation site** are npm packages pinned by `package-lock.json` and installed
   with `npm ci --ignore-scripts`. GitHub Actions are pinned by commit SHA.
 - **Updates come from Renovate**, self-hosted, configured in `renovate.json`: a version is proposed once it has been

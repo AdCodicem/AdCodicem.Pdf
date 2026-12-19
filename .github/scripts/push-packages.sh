@@ -18,7 +18,8 @@
 # every satellite that depends on it, and a tool's platform packages before the pointer package that names
 # them, which `dotnet tool install` reads first -- and a pass stops at the first package that fails, so that
 # whatever a partial push leaves on nuget.org can be restored: no package is ever published before one it
-# depends on.
+# depends on. Published, not listed: nuget.org lists a package once it has validated it, minutes later, and a
+# pass does not wait for a dependency to be listed before pushing what depends on it (docs/releasing.md).
 # Each pass asks nuget.org which packages already carry the version and pushes only the others, so the same
 # script, run again in the same job, by "Re-run failed jobs", or by preview.yml's next run (repair), completes
 # the set at the same version. release.yml runs it in a step of its own after semantic-release, which a re-run

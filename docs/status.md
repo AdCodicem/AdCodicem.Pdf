@@ -24,9 +24,12 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   [#1071] is paid with [#1036] in [#1075] (2026-12-19, the maintainer's choice, ADR 66): `AdCodicem.Pdf.Tool` points to a
   Native AOT package for `linux-x64` (glibc 2.28, linked on AlmaLinux 8), `linux-musl-x64`, `win-x64` and `osx-arm64`,
   each packed on its system by `pack-native.yml`, and to the framework-dependent `AdCodicem.Pdf.Tool.any` elsewhere;
-  every release and prerelease attaches the four executables, attested with the packages. Every tool package but the
-  pointer carries `NOTICE` and the licenses of what it compiles in. Filed under M23: [#1074] (the Windows and macOS
-  executables are not code-signed). Next: [#1072], then [#1069], then [#1068].
+  every release and prerelease attaches the four executables with their notices, attested with the packages. Every tool
+  package but the pointer carries `NOTICE` and the licenses of what it compiles in. The tool runs on a thread with an
+  8 MiB stack, without which the musl executable read every document as nested too deep, and CI holds every executable
+  to the .NET tool over the corpus on its system. Filed under M23: [#1074] (the Windows and macOS executables are not
+  code-signed), [#1076] (a library caller on the main thread under Native AOT on musl meets the same stack misread).
+  Next: [#1072], then [#1069], then [#1068].
 - **Last milestone closed**: **M06 — Pages and case-file assembly** (`docs/milestones/M06.md`), on 2026-12-18: its exit
   criteria ticked, the remote rows on `Remote corpus` run 258, green on [#1063]'s branch at `8234303`, the tree `main`
   holds at `525aeef` once it merged, with all 242 remote documents, and every issue filed under the
@@ -2671,3 +2674,4 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1073]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1073
 [#1074]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1074
 [#1075]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1075
+[#1076]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1076

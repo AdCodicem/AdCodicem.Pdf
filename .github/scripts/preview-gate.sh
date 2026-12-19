@@ -86,14 +86,17 @@ fail() {
 
 # What can change the bytes or the metadata of a package, apart from Directory.Packages.props, which is
 # filtered below. src/ holds the code, the generated Arlington tables and the solution filter the pack goes
-# through. README.md, assets/icon.png, NOTICE and the Arlington model's LICENSE are packed into the core
-# (Directory.Build.props, src/AdCodicem.Pdf/AdCodicem.Pdf.csproj). release-pack.sh holds the pack command
-# line. Not docs/ or the site, which no package carries; not tests/, samples/, benchmarks/ or the rest of
-# tools/, which the pack never builds (the Arlington tables it generates are committed under src/); not
-# LICENSE, which PackageLicenseExpression replaces; not .editorconfig, which changes diagnostics only; not the
-# solution, which selects projects and changes nothing in them; not the workflows. The SDK is not an input
-# either: the workflows install the latest 10.0 patch, and a new one publishes nothing by itself. A file that
-# comes to change what a package carries has to join this list.
+# through. README.md, assets/icon.png, NOTICE and the Arlington model's LICENSE are packed into the core and
+# the tool's packages (Directory.Build.props, src/AdCodicem.Pdf/AdCodicem.Pdf.csproj,
+# src/AdCodicem.Pdf.Tool/AdCodicem.Pdf.Tool.csproj). release-pack.sh holds the pack command line, and
+# native-pack.sh the container and the toolchain the Linux Native AOT packages are packed with. Not docs/ or
+# the site, which no package carries; not tests/, samples/, benchmarks/ or the rest of tools/, which the pack
+# never builds (the Arlington tables it generates are committed under src/); not LICENSE, which
+# PackageLicenseExpression replaces; not .editorconfig, which changes diagnostics only; not the solution, which
+# selects projects and changes nothing in them; not the workflows. The SDK is not an input either: the
+# workflows install the latest patch of the feature band global.json pins, and a new one publishes nothing by
+# itself; nor, for the same reason, are the digests of the images pack-native.yml packs in. A file that comes
+# to change what a package carries has to join this list.
 inputs=(
   src
   README.md
@@ -107,6 +110,7 @@ inputs=(
   ':(icase)nuget.config'
   .gitattributes
   .github/scripts/release-pack.sh
+  .github/scripts/native-pack.sh
 )
 
 # --- nuget.org ----------------------------------------------------------------------------------------

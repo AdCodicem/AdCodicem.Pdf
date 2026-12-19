@@ -92,8 +92,8 @@ gh attestation verify adpdf-<version>-linux-x64 \
   --source-ref refs/heads/main
 ```
 
-with `preview.yml` as the signer for a preview's. The executables the CI runs keep as artifacts, from pull
-requests among them, carry no attestation and are not releases.
+with `preview.yml` as the signer for a preview's. The notices attached beside them are attested too. The
+executables the CI runs keep as artifacts, from pull requests among them, carry no attestation and are not releases.
 
 A preview is built and signed by `preview.yml`:
 

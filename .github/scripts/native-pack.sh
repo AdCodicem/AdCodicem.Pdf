@@ -5,11 +5,13 @@
 # Usage: native-pack.sh <rid> <version> [image]
 #   image  a Linux container image to pack in, the repository mounted at /work. On an image of glibc, packages come
 #          from dnf and the .NET SDK is the one this runner set up, mounted; an image of musl brings its own SDK and
-#          native toolchain (Microsoft's SDK images for Native AOT), and packages come from apk.
+#          native toolchain (Microsoft's SDK images for Native AOT), and packages come from apk. Its tag names the SDK,
+#          of the feature band global.json pins, which Renovate moves patch by patch (renovate.json).
 #
 # A Native AOT binary needs the C library it was linked against, at the version of the machine that linked it or
 # later: linked on AlmaLinux 8, the linux-x64 binary needs glibc 2.28, where linked on ubuntu-latest it would need
-# 2.34, which RHEL 8 lacks. The musl binary is linked on Alpine, musl being another C library.
+# 2.34, which RHEL 8 lacks. The musl binary is linked on Alpine 3.24, musl being another C library; it ran on Alpine
+# 3.17 and later when this was set up.
 #
 # The container runs as root, over a checkout another user owns: SourceLink, which writes the commit into each nuspec
 # for preview-gate.sh, reads the repository only once it is declared safe, as git does; and what the pack writes is

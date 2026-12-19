@@ -199,7 +199,6 @@ jobs:
       contents: read
     outputs:
       ids: ${{ steps.pack.outputs.ids }}
-      native-rids: ${{ steps.pack.outputs.native-rids }}
       artifact-id: ${{ steps.upload.outputs.artifact-id }}
       sha256: ${{ steps.pack.outputs.sha256 }}
     steps:
@@ -229,15 +228,13 @@ jobs:
           set -euo pipefail
           .github/scripts/release-pack.sh "$VERSION" "$RELEASE_TYPE" "$LAST_RELEASE"
           # Computed before they are written: a failure inside "$( )" in an echo would not stop the step. Every
-          # package, the Native AOT ones the native job packs among them, and the platforms of those.
+          # package, the Native AOT ones the native job packs among them.
           ids="$(.github/scripts/package-ids.sh | paste -sd ' ' -)"
-          rids="$(.github/scripts/package-ids.sh --native | awk '{ print $2 }' | paste -sd ' ' -)"
           # The digests travel as a job output, which only this job writes: the publish job checks the
           # artifact against them before attesting it.
           sha256="$(cd artifacts/packages && sha256sum -- *.*nupkg | base64 -w0)"
           {
             echo "ids=$ids"
-            echo "native-rids=$rids"
             echo "sha256=$sha256"
           } >> "$GITHUB_OUTPUT"
 
@@ -255,7 +252,7 @@ jobs:
 
   # adpdf's Native AOT packages (#1071), at the commit and the version the pack job packs, each on a runner of its
   # system (pack-native.yml). The publish job downloads them by the artifact ids returned, and checks them against
-  # the digests beside them.
+  # the digests beside them. A repair of a commit older than them packs none, and the run publishes without them.
   native:
     name: pack native
     needs: plan
@@ -300,7 +297,9 @@ jobs:
           artifact-ids: ${{ needs.pack.outputs.artifact-id }}
           path: packages
 
+      # Only with ids: with none, the action would download every artifact of the run.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.native.outputs.rids != ''
         with:
           artifact-ids: ${{ needs.native.outputs.artifact-ids }}
           path: packages
@@ -314,13 +313,14 @@ jobs:
           VERSION: ${{ needs.plan.outputs.version }}
           IDS: ${{ needs.pack.outputs.ids }}
           SHA256: ${{ needs.pack.outputs.sha256 }}
+          RIDS: ${{ needs.native.outputs.rids }}
           NATIVE_SHA256: ${{ needs.native.outputs.sha256 }}
         run: |
           set -euo pipefail
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-preview\.[0-9]+$ ]] ||
             { echo "::error::'$VERSION' is not a preview version." >&2; exit 1; }
           base64 -d <<<"$SHA256" | (cd packages && sha256sum --check --strict)
-          base64 -d <<<"$NATIVE_SHA256" | (cd packages && sha256sum --check --strict)
+          [[ -z "$RIDS" ]] || base64 -d <<<"$NATIVE_SHA256" | (cd packages && sha256sum --check --strict)
           .github/scripts/verify-packages.sh packages "$VERSION" "$IDS"
 
       # "Re-run failed jobs" on an old run reuses its plan. If nuget.org has moved on since -- a later run
@@ -336,11 +336,15 @@ jobs:
       - name: Extract the assemblies
         run: .github/scripts/package-assemblies.sh packages assemblies
 
-      # adpdf's Native AOT executables, under the names the prerelease attaches them by (#1036).
+      # adpdf's Native AOT executables and their notices, under the names the prerelease attaches them by (#1036).
       - name: Extract the executables
         env:
           VERSION: ${{ needs.plan.outputs.version }}
-        run: .github/scripts/release-binaries.sh packages "$VERSION" "$RUNNER_TEMP/release"
+          RIDS: ${{ needs.native.outputs.rids }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/release"
+          [[ -z "$RIDS" ]] || .github/scripts/release-binaries.sh packages "$VERSION" "$RUNNER_TEMP/release"
 
       # Before the push, so that nothing reaches nuget.org unattested. The assemblies are subjects too:
       # nuget.org re-signs a .nupkg, which changes its digest, but leaves the files inside as they were packed.
@@ -410,7 +414,7 @@ jobs:
   # it: a red notes job stops the run before anything reaches nuget.org.
   notes:
     name: write the release notes
-    needs: [plan, pack]
+    needs: [plan, pack, native]
     if: github.event_name != 'push' && needs.plan.outputs.mode != 'none'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -452,7 +456,7 @@ jobs:
           VERSION: ${{ needs.plan.outputs.version }}
           REF: ${{ needs.plan.outputs.ref }}
           IDS: ${{ needs.pack.outputs.ids }}
-          RIDS: ${{ needs.pack.outputs.native-rids }}
+          RIDS: ${{ needs.native.outputs.rids }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/notes"
@@ -461,7 +465,6 @@ jobs:
           read -ra ids <<<"$IDS"
           (( ${#ids[@]} > 0 )) || { echo "::error::The pack job named no package." >&2; exit 1; }
           read -ra rids <<<"$RIDS"
-          (( ${#rids[@]} > 0 )) || { echo "::error::The pack job named no Native AOT platform." >&2; exit 1; }
           {
             echo
             echo "### NuGet packages"
@@ -473,25 +476,36 @@ jobs:
               echo "| \`$id\` | [$VERSION](https://www.nuget.org/packages/$id/$VERSION) |"
             done
             echo
-            echo "### adpdf executables"
-            echo
-            echo "\`dotnet tool install AdCodicem.Pdf.Tool\` installs the Native AOT build of its platform, or the framework-dependent one elsewhere. The same executables are attached, to run without .NET:"
-            echo
-            for rid in "${rids[@]}"; do
-              [[ "$rid" =~ ^[a-z0-9.-]+$ ]] || { echo "::error::'$rid' is not a runtime identifier." >&2; exit 1; }
-              extension=""
-              [[ "$rid" == win-* ]] && extension=.exe
-              echo "- \`adpdf-$VERSION-$rid$extension\`"
-            done
-            echo
-            echo "Each executable compiles in the .NET runtime and libraries (MIT, Copyright (c) .NET Foundation and Contributors) with the third-party software they include: the package of its platform holds their notices, \`licenses/dotnet/\`, beside this project's \`NOTICE\`."
-            echo
+            if (( ${#rids[@]} > 0 )); then
+              echo "### adpdf executables"
+              echo
+              echo "\`dotnet tool install AdCodicem.Pdf.Tool\` installs the Native AOT build of its platform, or the framework-dependent one elsewhere. The same executables are attached, to run without .NET:"
+              echo
+              for rid in "${rids[@]}"; do
+                [[ "$rid" =~ ^[a-z0-9.-]+$ ]] || { echo "::error::'$rid' is not a runtime identifier." >&2; exit 1; }
+                extension=""
+                [[ "$rid" == win-* ]] && extension=.exe
+                echo "- \`adpdf-$VERSION-$rid$extension\`"
+              done
+              echo
+              echo "Each executable compiles in the .NET runtime and libraries (MIT, Copyright (c) .NET Foundation and Contributors) with the third-party software they include. Their notices are attached beside the executables, with this project's: \`NOTICE\`, \`LICENSE-arlington-pdf-model\`, \`LICENSE-dotnet.txt\` and \`THIRD-PARTY-NOTICES-dotnet.txt\`."
+              echo
+            fi
             echo "A preview carries no guarantee: its API may change or disappear in the next one ([docs/releasing.md](https://github.com/AdCodicem/AdCodicem.Pdf/blob/main/docs/releasing.md#what-a-preview-promises-nothing))."
-            echo "Every package, every assembly inside it and every executable carries a signed build provenance attestation (\`AdCodicem.Pdf.$VERSION.sigstore.json\`, attached). nuget.org re-signs each \`.nupkg\`, which changes its digest, but leaves the assemblies as they were packed, so a package restored from nuget.org is checked through one of them; an executable is checked as it is:"
+            if (( ${#rids[@]} > 0 )); then
+              # The most common platform as the example, whatever order the list has.
+              example="${rids[0]}"
+              for rid in "${rids[@]}"; do [[ "$rid" == linux-x64 ]] && example=linux-x64; done
+              echo "Every package, every assembly inside it and every executable carries a signed build provenance attestation (\`AdCodicem.Pdf.$VERSION.sigstore.json\`, attached). nuget.org re-signs each \`.nupkg\`, which changes its digest, but leaves the assemblies as they were packed, so a package restored from nuget.org is checked through one of them; an executable is checked as it is:"
+            else
+              echo "Every package and every assembly inside it carries a signed build provenance attestation (\`AdCodicem.Pdf.$VERSION.sigstore.json\`, attached). nuget.org re-signs each \`.nupkg\`, which changes its digest, but leaves the assemblies as they were packed, so a package restored from nuget.org is checked through one of them:"
+            fi
             echo
             echo '```sh'
             echo "gh attestation verify ~/.nuget/packages/adcodicem.pdf/$VERSION/lib/net11.0/AdCodicem.Pdf.dll --repo AdCodicem/AdCodicem.Pdf --signer-workflow AdCodicem/AdCodicem.Pdf/.github/workflows/preview.yml"
-            echo "gh attestation verify adpdf-$VERSION-${rids[0]} --repo AdCodicem/AdCodicem.Pdf --signer-workflow AdCodicem/AdCodicem.Pdf/.github/workflows/preview.yml"
+            if (( ${#rids[@]} > 0 )); then
+              echo "gh attestation verify adpdf-$VERSION-$example --repo AdCodicem/AdCodicem.Pdf --signer-workflow AdCodicem/AdCodicem.Pdf/.github/workflows/preview.yml"
+            fi
             echo '```'
           } >> "$notes"
           cat "$notes" >> "$GITHUB_STEP_SUMMARY"
@@ -515,12 +529,13 @@ jobs:
   #
   # The one job of this workflow that writes to the repository, with the workflow's own token: no App, no
   # secret. It runs no npm package and no project code, and checks nothing out: an action that downloads the
-  # notes, and the attestation bundle with the executables, each checked against its digest, then gh. Every write is idempotent, for
-  # "Re-run failed jobs" and for a repair, which completes a version at the commit that first packed it: a tag
-  # already on that commit and a prerelease already published are left as they are, never edited, since releases
-  # are immutable once published here. gh creates a release that carries files as a draft, attaches them,
-  # then publishes it; a draft left by a run stopped in between is completed. A tag on another commit fails the
-  # run. When this job stays red, the next preview's notes start from the previous tag, so no commit is left out.
+  # notes, and the attestation bundle with the executables and their notices, each checked against its digest,
+  # then gh. Every write is idempotent, for "Re-run failed jobs" and for a repair, which completes a version at
+  # the commit that first packed it: a tag already on that commit and a prerelease already published are left
+  # as they are, never edited, since releases are immutable once published here. gh creates a release that
+  # carries files as a draft, attaches them, then publishes it; a draft left by a run stopped in between is
+  # completed. A tag on another commit fails the run. When this job stays red, the next preview's notes start
+  # from the previous tag, so no commit is left out.
   prerelease:
     name: tag and publish the prerelease
     needs: [plan, notes, publish]

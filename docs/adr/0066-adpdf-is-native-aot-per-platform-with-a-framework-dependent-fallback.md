@@ -31,7 +31,8 @@ We will pack `adpdf` Native AOT for `linux-x64`, `linux-musl-x64`, `win-x64` and
 - `ci.yml`, `preview.yml` and `release.yml` all call that workflow; the whole set is checked once it is together, every
   pointer with every platform package it names, and the platform packages are pushed before their pointer.
 - Every release and prerelease attaches the four executables, `adpdf-<version>-<rid>`, copied byte for byte out of
-  their packages, and attests them with the packages.
+  their packages, with their notices, and attests them with the packages.
+- The platforms packed are those the packed commit lists, so that a repair of an older commit packs what it packed.
 
 ## Rejected alternatives
 
@@ -45,11 +46,14 @@ We will pack `adpdf` Native AOT for `linux-x64`, `linux-musl-x64`, `win-x64` and
 
 ## Consequences
 
-- `dotnet tool install AdCodicem.Pdf.Tool` needs the .NET 10 SDK or later, and gives the four platforms an executable
-  that needs no .NET runtime. `AdCodicem.Pdf.Tool.any` installs the framework-dependent tool by name anywhere.
+- `dotnet tool install AdCodicem.Pdf.Tool` gives the four platforms an executable that needs no .NET runtime, and
+  `AdCodicem.Pdf.Tool.any` installs the framework-dependent tool by name anywhere; which SDK installs which, and what
+  each needs to run, is the guide's that says how to install it (`docs/website/docs/guides/installing-the-tool.md`).
 - A release takes four more runners and five more packages; one leg red stops it, before anything is pushed.
 - The executables carry the .NET runtime and the Arlington PDF Model's tables compiled in: their packages carry
-  `NOTICE`, the model's license and .NET's notices.
+  `NOTICE`, the model's license and .NET's notices, and each release attaches them beside the executables.
+- The tool runs on a thread of its own, with an 8 MiB stack: under Native AOT on musl, the main thread's stack is
+  misread, and every document read as nested too deep.
 - The glibc executable's compiler comes from AlmaLinux's mirrors, by branch (`docs/security-assessment.md`, *Residual
-  risks*). Moving the floor past glibc 2.28, or the SDK's image to another release line, is a person's change to a
-  tag, never Renovate's.
+  risks*). Moving the floor past glibc 2.28, or the SDK's image to another Alpine release or feature band, is a
+  person's change to a tag, never Renovate's, which moves the SDK image by its patch alone.

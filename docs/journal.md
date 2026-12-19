@@ -15,19 +15,25 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **The packages.** `ToolPackageRuntimeIdentifiers` makes `AdCodicem.Pdf.Tool` a pointer to `linux-x64`,
   `linux-musl-x64`, `win-x64`, `osx-arm64`, Native AOT, and `any`, framework-dependent. `PublishAot` is set for a real
   platform only: unconditionally, every restore would fetch the AOT packs. Two SDK traps, each answered in the project:
-  the pointer's pack also packs the host's platform, whose restore it leaves out (NETSDK1047), and `--no-build` cannot
-  pack `any`.
-- **Where each is packed.** `pack-native.yml`, one runner per system, called by `ci.yml`, `preview.yml` and
-  `release.yml`. Two install regressions found on the way and closed: linked on `ubuntu-latest` the executable needed
-  glibc 2.34, so it is linked on AlmaLinux 8 (2.28); and without a musl package the SDK's graph handed Alpine the glibc
-  executable, so `linux-musl-x64` is packed in the SDK's Alpine image for Native AOT. Both images are pinned by digest,
-  Renovate moving digests only. Windows and macOS lack `unzip -Z1` and `grep -P`: a leg checks only its file's name, and
-  the set is checked whole on Linux, where every job's packages meet.
+  left to its default, the pointer's pack packs every platform, whose restore it leaves out (NETSDK1047), and
+  `--no-build` cannot pack `any`.
+- **Where each is packed.** `pack-native.yml`, one runner per platform the packed commit lists, so that a repair of an
+  older commit packs what it packed; called by `ci.yml`, `preview.yml` and `release.yml`. Two install regressions found
+  on the way and closed: linked on `ubuntu-latest` the executable needed glibc 2.34, so it is linked on AlmaLinux 8
+  (2.28); and without a musl package the SDK's graph handed Alpine the glibc executable, so `linux-musl-x64` is packed
+  in the SDK's Alpine image for Native AOT, its tag following the SDK's patch within `global.json`'s band. Windows and
+  macOS lack `unzip -Z1` and `grep -P`: a leg checks only its file's name, and the set is checked whole on Linux.
+- **The musl executable misread every document.** Under Native AOT on musl the main thread's stack is taken to be the
+  pages it has touched, so the runtime's check of the room left failed at once and every object read as nested too
+  deep; CI ran the binary and checked its exit code only. The tool now runs on a thread of its own with 8 MiB, and every
+  leg holds its executable to the .NET tool over the corpus (`native-check.sh`). A library caller on that main thread
+  meets the same ([#1076]).
 - **Checked.** Installed from a local feed: the pointer gives Ubuntu the glibc executable and Alpine the musl one, and
   `AdCodicem.Pdf.Tool.any` installs by name. `ci.yml`'s new `packages` job does the same on every pull request.
   `push-packages.sh` pushes a pointer after its platforms, which `push-scenarios.sh` now holds.
 - **Releases.** `release-binaries.sh` copies the executables out of their packages by what the pointer names, never by
-  MSBuild, which the attesting jobs lack; they are attested with the packages, and attached as `adpdf-<version>-<rid>`.
+  MSBuild, which the attesting jobs lack, with their notices beside them; they are attested with the packages, and
+  attached as `adpdf-<version>-<rid>`. On Linux they need OpenSSL's `libssl`, which the guide says.
 - **Licenses.** The executables compile in the .NET runtime and AdCodicem.Pdf's Arlington-derived tables, and a tool
   package carries its dependencies: every tool package but the pointer now carries `NOTICE` and the model's license, the
   Native AOT ones .NET's license and notices too — the framework-dependent tool shipped without them before.
@@ -6460,3 +6466,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1073]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1073
 [#1074]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1074
 [#1075]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1075
+[#1076]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1076

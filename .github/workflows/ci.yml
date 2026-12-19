@@ -410,9 +410,9 @@ jobs:
 
   # adpdf's Native AOT packages (#1071), packed as preview.yml and release.yml pack them, on a runner of each system and
   # the Linux ones in the container whose C library they link against: a trimming or AOT warning fails the pack, as
-  # every warning fails the build. Each binary is run on its system, the Linux one over every committed document beside
-  # the dotnet tool, and must answer the same bytes and exit codes (M06, slice 12); the binaries are kept as the run's
-  # artifacts.
+  # every warning fails the build. Each binary is run on its system over every committed document beside the dotnet
+  # tool, and must answer the same bytes and exit codes (M06, slice 12; native-check.sh); the binaries are kept as the
+  # run's artifacts.
   native:
     name: native
     uses: ./.github/workflows/pack-native.yml
@@ -426,7 +426,7 @@ jobs:
   # The whole set, where the jobs' packages meet, as preview.yml and release.yml check it before they push: every
   # package the projects make, each pointer package with every platform package it names. Then installed as a user
   # would: on this runner the pointer resolves to the linux-x64 Native AOT package, and the framework-dependent one
-  # installs under its own ID.
+  # installs under its own ID. Last, what a release attaches is copied out of it.
   packages:
     name: packages
     needs: [build, native]
@@ -475,6 +475,24 @@ jobs:
           "$RUNNER_TEMP/native/adpdf" --version
           dotnet tool install AdCodicem.Pdf.Tool.any --version 0.1.0-alpha --configfile "$RUNNER_TEMP/nuget.config" --tool-path "$RUNNER_TEMP/any"
           "$RUNNER_TEMP/any/adpdf" --version
+
+      # What the jobs that publish copy out of the set before attesting it, run here on every pull request rather than
+      # first in a release: the assemblies, and an executable for every platform the pointer names, with its notices.
+      - name: The assemblies and the executables a release attaches
+        run: |
+          set -euo pipefail
+          .github/scripts/package-assemblies.sh artifacts/packages "$RUNNER_TEMP/assemblies"
+          .github/scripts/release-binaries.sh artifacts/packages 0.1.0-alpha "$RUNNER_TEMP/release"
+          rids="$(.github/scripts/package-ids.sh --native | awk '{ print $2 }')"
+          for rid in $rids; do
+            extension=""
+            [[ "$rid" == win-* ]] && extension=.exe
+            cmp "$RUNNER_TEMP/release/adpdf-0.1.0-alpha-$rid$extension" \
+              <(unzip -p "artifacts/packages/AdCodicem.Pdf.Tool.$rid.0.1.0-alpha.nupkg" "tools/any/$rid/adpdf$extension")
+          done
+          expected=$(( $(wc -w <<<"$rids") + 4 ))
+          found="$(find "$RUNNER_TEMP/release" -type f | wc -l)"
+          (( found == expected )) || { echo "::error::$found files to attach, not $expected." >&2; exit 1; }
 
   # The one check of this workflow the ruleset requires. Every job above is in needs.
   gate:

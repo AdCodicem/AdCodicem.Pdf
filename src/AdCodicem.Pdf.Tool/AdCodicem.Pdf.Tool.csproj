@@ -57,15 +57,19 @@
   </ItemGroup>
 
   <!-- A Native AOT executable compiles in the .NET runtime and libraries (MIT), with the third-party software they include:
-       their license and notices, as the runtime pack the executable is compiled from ships them. A runtime pack of another
-       version than the SDK's bundled one would fail the pack (NU5019), never ship the executable without them. -->
+       their license and notices, as the runtime pack the executable is compiled from ships them, at the SDK's bundled
+       runtime version, which Native AOT compiles against. Were the files not where this says, the pack would fail on the
+       missing path rather than ship the executable without them. -->
+  <PropertyGroup Condition="'$(PublishAot)' == 'true'">
+    <DotNetNoticesDirectory>$([MSBuild]::EnsureTrailingSlash('$(NuGetPackageRoot)'))microsoft.netcore.app.runtime.nativeaot.$(RuntimeIdentifier)/$(BundledNETCoreAppPackageVersion)/</DotNetNoticesDirectory>
+  </PropertyGroup>
   <ItemGroup Condition="'$(PublishAot)' == 'true'">
-    <None Include="$(NuGetPackageRoot)microsoft.netcore.app.runtime.nativeaot.$(RuntimeIdentifier)/$(BundledNETCoreAppPackageVersion)/LICENSE.TXT" Pack="true" PackagePath="licenses/dotnet/" Visible="false" />
-    <None Include="$(NuGetPackageRoot)microsoft.netcore.app.runtime.nativeaot.$(RuntimeIdentifier)/$(BundledNETCoreAppPackageVersion)/THIRD-PARTY-NOTICES.TXT" Pack="true" PackagePath="licenses/dotnet/" Visible="false" />
+    <None Include="$(DotNetNoticesDirectory)LICENSE.TXT" Pack="true" PackagePath="licenses/dotnet/" Visible="false" />
+    <None Include="$(DotNetNoticesDirectory)THIRD-PARTY-NOTICES.TXT" Pack="true" PackagePath="licenses/dotnet/" Visible="false" />
   </ItemGroup>
 
   <!-- The SDK's hook for the platform packages `dotnet pack` makes beside the pointer: the `any` package alone. Left to its
-       default, it would make none, or with Native AOT on, the host's, whose restore `dotnet pack` leaves out. -->
+       default, `dotnet pack` would pack every platform listed, whose restore it leaves out, and fail (NETSDK1047). -->
   <Target Name="PackTheFrameworkDependentPackageWithThePointer"
           BeforeTargets="ComputeToolPackageRuntimeIdentifiersToPack"
           Condition="'$(RuntimeIdentifier)' == ''">
