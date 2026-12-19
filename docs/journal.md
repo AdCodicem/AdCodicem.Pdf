@@ -7,27 +7,31 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
-## 2026-12-19 — How adpdf's executables are signed and distributed, decided ([#1074], [#1084], [#1085])
+## 2026-12-19 — How adpdf's executables are signed and distributed, decided ([#1074], [#1084], [#1085], [#1086])
 
-- **The question.** [#1074]: the Windows and macOS executables every release attaches since [#1075] carry a provenance
-  attestation but no signature the operating system checks. Each way to sign costs money or an identity, so the
-  maintainer chose.
+- **The question.** [#1074]: the Windows and macOS executables that every release attaches from the first after
+  [#1075] carry a provenance attestation, but no signature naming a publisher the system trusts (Authenticode on
+  Windows, Developer ID and notarization on macOS). Each way to get one costs money or an identity, so the maintainer
+  chose.
 - **What the policies say** (checked on 2026-12-19). Winget does not require a signature: its
-  [repository policy](https://learn.microsoft.com/en-us/windows/package-manager/package/repository) runs a
-  submission through antivirus programs, Defender's dynamic test and a moderator's review. homebrew/core builds from
-  source and wants, for a self-submission, 90 forks, 90 watchers or 225 stars
-  ([policy](https://docs.brew.sh/Package-Acceptance-Policy)). homebrew/cask has disabled casks that fail Gatekeeper
-  since September 2026 ([Homebrew 5.0.0](https://brew.sh/2025/11/12/homebrew-5.0.0/)). Homebrew's quarantine code is
-  its casks' (`Cask::Quarantine`); no page says that a formula's install escapes it, so the tap's first install on a Mac
-  is to confirm it.
+  [submission process](https://learn.microsoft.com/en-us/windows/package-manager/package/repository) runs a submission
+  through antivirus programs, Defender's dynamic test and a moderator's review. homebrew/core builds from source
+  ([Acceptable Formulae](https://docs.brew.sh/Acceptable-Formulae)) and wants, for a self-submission, 90 forks,
+  90 watchers or 225 stars ([Package Acceptance Policy](https://docs.brew.sh/Package-Acceptance-Policy)). homebrew/cask
+  requires what Gatekeeper can assess to pass it ([Acceptable Casks](https://docs.brew.sh/Acceptable-Casks)), and
+  [Homebrew 5.0.0](https://brew.sh/2025/11/12/homebrew-5.0.0/) announced that casks failing it would be disabled in
+  September 2026. Homebrew applies quarantine only in its casks' download code (`Cask::Quarantine`); no page says that
+  a formula's install escapes it, so the tap's first install on a Mac is to confirm it.
 - **Decided.**
   - Windows: signed through SignPath Foundation's offer for open-source projects, whose certificate names the
-    foundation as publisher. The maintainer applies, then a pull request wires it in `pack-native.yml`'s `win-x64` leg.
+    foundation as publisher. SignPath asks for an executable already released and a verifiable reputation, so the
+    application waits on the first preview that carries the executables, and may be refused; then [#1074] goes back to
+    the maintainer. Once accepted, a pull request wires it in `pack-native.yml`'s `win-x64` leg.
   - macOS: not signed. It is offered through a tap of the project's own, [#1084], once the maintainer has created it
-    and its deploy key and a preview carries the executables.
+    and its deploy key, a preview carries the executables, and an install on a Mac runs without `xattr`.
   - Winget: once the signature is wired, [#1085].
-- **Not done.** No wiring, since each part waits on an account or a repository the maintainer creates. [#1074] says
-  what each step needs.
+- **Not done.** No wiring, since each part waits on an account or a repository the maintainer creates. [#1074] and
+  [#1084] say what each step needs.
 
 ## 2026-12-19 — A thread with a larger stack, said where a caller reads ([#1076], [#1082])
 
@@ -6583,3 +6587,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1083]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1083
 [#1084]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1084
 [#1085]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1085
+[#1086]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1086

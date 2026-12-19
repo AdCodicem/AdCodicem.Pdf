@@ -27,8 +27,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   every release and prerelease attaches the four executables with their notices, attested with the packages. Every tool
   package but the pointer carries `NOTICE` and the licenses of what it compiles in. The tool runs on a thread with an
   8 MiB stack, without which the musl executable read every document as nested too deep, and CI holds every executable
-  to the .NET tool over the corpus on its system. Filed under M23: [#1074] (the Windows and macOS executables are not
-  code-signed), [#1076] (a library caller on the main thread under Native AOT on musl meets the same stack misread).
+  to the .NET tool over the corpus on its system. Filed under M23: [#1074] (the Windows executable is not code-signed),
+  [#1076] (a library caller on the main thread under Native AOT on musl meets the same stack misread).
   [#1072] is paid in [#1079] (2026-12-19, the maintainer's choice: the code, then static PGO measured and left): the
   lexer tests a byte's class in a 256-entry table rather than a `SearchValues<byte>`, which Native AOT left a virtual
   call, walks locals rather than its fields, and inlines the number parser and the comment skipper; Native AOT goes from
@@ -44,14 +44,14 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   is paid in [#1082] (2026-12-19): `limit.nesting-depth`'s reference and *Read or refuse a document that reaches a limit*
   say that the stack's case is lifted by a thread started with an explicit stack size, which a Native AOT application
   for `linux-musl` needs on its main thread; no dotnet/runtime issue was found for that main thread, and [#1083] holds
-  the report for the maintainer to file. [#1074] is decided (2026-12-19, the maintainer's choice): the Windows executable
-  signed through SignPath Foundation, once the maintainer's application is accepted; the macOS one left unsigned and
-  offered through a Homebrew tap of the project's own, [#1084], whose formula should install it without quarantine, to
-  be confirmed on a Mac; winget
-  once the signature is wired, [#1085]. Left of the comparison's debt: [#1074] and [#1084], each waiting on what the
-  maintainer sets up (the SignPath project, then the tap repository and its deploy key), [#1085] after [#1074], [#1078]
-  until `dotnet-pgo` ships, and [#1083]. Next: the wiring of [#1074] or [#1084], whichever the maintainer's setup
-  unblocks first.
+  the report for the maintainer to file. [#1074] is decided in [#1086] (2026-12-19, the maintainer's choice): the
+  Windows executable signed through SignPath Foundation, whose application asks for an executable already released and
+  a verifiable reputation, so it waits on the first preview that carries the executables and may be refused; the macOS
+  one left unsigned and offered through a Homebrew tap of the project's own, [#1084], whose formula should install it
+  without quarantine, to be confirmed on a Mac; winget once the signature is wired, [#1085]. Left of the comparison's
+  debt: [#1074], waiting on that preview and the maintainer's SignPath project; [#1084], on the tap repository and its
+  deploy key, that preview and a check on a Mac; [#1085] after [#1074]; [#1078] until `dotnet-pgo` ships; and [#1083].
+  Next: the wiring of [#1074] or [#1084], whichever the maintainer's setup unblocks first.
 - **Last milestone closed**: **M06 — Pages and case-file assembly** (`docs/milestones/M06.md`), on 2026-12-18: its exit
   criteria ticked, the remote rows on `Remote corpus` run 258, green on [#1063]'s branch at `8234303`, the tree `main`
   holds at `525aeef` once it merged, with all 242 remote documents, and every issue filed under the
@@ -2705,3 +2705,4 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1083]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1083
 [#1084]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1084
 [#1085]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1085
+[#1086]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1086
