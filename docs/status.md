@@ -19,7 +19,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   its runs. One local run is analyzed in [How AdCodicem.Pdf compares](research/2026-12-performance-comparison.md):
   faster than the three libraries in nearly every case, and the only one to keep a merged form; behind PDFsharp on
   splitting a one-page document and iText on repairing a damaged Word file; Native AOT up to 1.7 times slower than the
-  JIT once warm, still ahead of the others under the JIT in 34 cases of 40. Filed under M23: [#1067] (structural keys hashed a few bytes at a time, paid in [#1073]: the invoice's
+  JIT once warm before [#1079], still ahead of the others under the JIT in 34 cases of 40. Filed under M23: [#1067] (structural keys hashed a few bytes at a time, paid in [#1073]: the invoice's
   split 14 % faster, the default merges 10 to 14 %), [#1069], [#1071], [#1072]; [#1068] corrects the feature comparison's PDFsharp license.
   [#1071] is paid with [#1036] in [#1075] (2026-12-19, the maintainer's choice, ADR 66): `AdCodicem.Pdf.Tool` points to a
   Native AOT package for `linux-x64` (glibc 2.28, linked on AlmaLinux 8), `linux-musl-x64`, `win-x64` and `osx-arm64`,
@@ -33,7 +33,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   lexer tests a byte's class in a 256-entry table rather than a `SearchValues<byte>`, which Native AOT left a virtual
   call, walks locals rather than its fields, and inlines the number parser and the comment skipper; Native AOT goes from
   1.05–1.67 times the JIT to 1.01–1.33 (opening the form 1.46), the JIT gains up to 21 %, and `adpdf`, compiled for
-  speed as well, 14 to 19 % on the command line. A static profile would close the rest but on the decoding; `dotnet-pgo`,
+  speed as well, 14 to 19 % on the command line. A static profile would close the rest except on the decoding; `dotnet-pgo`,
   which writes it, is not published: [#1078], under M23. Next: [#1069], then [#1068].
 - **Last milestone closed**: **M06 — Pages and case-file assembly** (`docs/milestones/M06.md`), on 2026-12-18: its exit
   criteria ticked, the remote rows on `Remote corpus` run 258, green on [#1063]'s branch at `8234303`, the tree `main`

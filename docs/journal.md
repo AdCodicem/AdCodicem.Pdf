@@ -16,7 +16,7 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   profile. Most of the gap was in the lexer: `SearchValues<byte>.Contains` per byte stayed a virtual call behind a check
   that `PdfCharacters` was initialized, and `IsRegular` was not inlined; the loops read and wrote the lexer's fields
   through `this` at every byte; `PdfNumberParser.TryParse`, `Accumulate` and `SkipWhitespaceAndComments` stayed calls.
-  Without a profile, ILC inlines no small method across an assembly unless it is marked.
+  Without a profile, ILC left these a call; marked, it inlines them.
 - **The code.** `PdfCharacters` classifies a byte in a 256-entry table, its three tests marked `AggressiveInlining`;
   `Whitespace` stays a `SearchValues<byte>` for span searches, and the two sets only per-byte tests used are gone.
   The lexer's loops walk locals and write the position once; the number parser, its accumulator and the comment skipper
@@ -24,10 +24,10 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   `PdfLexer.Read` (the inlining check of [#374]).
 - **Measured** (short job, one machine, allocations unchanged). Native AOT against the JIT, before 1.05 to 1.67, after
   1.01 to 1.33, opening the form 1.46; Native AOT up to 40 % faster, the JIT up to 21 %. Opening the journal under Native
-  AOT comes level with iText. `adpdf` is compiled for speed (`OptimizationPreference=Speed`), 0 to 4 % on its own for
+  AOT comes level with iText, by an estimate from the report's figures. `adpdf` is compiled for speed (`OptimizationPreference=Speed`), 0 to 4 % on its own for
   6 % more size: with the code, 14 to 19 % faster on the command line.
 - **Static PGO.** `dotnet-pgo` is published neither on nuget.org nor on the .NET tools feed; built from the runtime's
-  `release/11.0`, a profile over the corpus brought Native AOT level with the JIT or ahead but on the decoding. Left
+  `release/11.0`, a profile over the corpus brought Native AOT level with the JIT or ahead except on the decoding. Left
   with its recipe and figures in [#1078], under M23, until the tool ships.
 - **Coverage.** The one line the patch leaves uncovered is the lexer's defensive branch for a run that consumes nothing,
   which no input reaches and which stays.
