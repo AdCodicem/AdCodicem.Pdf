@@ -19,6 +19,9 @@ internal sealed class RepairCommand(IDocumentOpener opener) : IToolCommand
     private static readonly ToolOption AllowInvalidating =
         new("--allow-invalidating-signatures", null, null, "Write the repair even where it voids a signature.");
 
+    private static readonly ToolOption NoContent =
+        new("--no-content", null, null, "Leave out the content rules, which decode the streams and check the changes made after a signature: faster, but neither is reported.");
+
     /// <inheritdoc/>
     public string Name => "repair";
 
@@ -29,7 +32,7 @@ internal sealed class RepairCommand(IDocumentOpener opener) : IToolCommand
     public string Synopsis => "repair IN -o OUT";
 
     /// <inheritdoc/>
-    public IReadOnlyList<ToolOption> Options { get; } = [Output, Mode, AllowInvalidating, ToolOption.NoLimits, ToolOption.Json];
+    public IReadOnlyList<ToolOption> Options { get; } = [Output, Mode, AllowInvalidating, NoContent, ToolOption.NoLimits, ToolOption.Json];
 
     /// <inheritdoc/>
     public ToolExitCode Run(ToolArguments arguments, ToolConsole console, CancellationToken cancellationToken)
@@ -40,6 +43,7 @@ internal sealed class RepairCommand(IDocumentOpener opener) : IToolCommand
         {
             Mode = ModeOf(arguments.Value(Mode.Name)),
             AllowInvalidatingSignatures = arguments.Has(AllowInvalidating.Name),
+            IncludeContentRules = !arguments.Has(NoContent.Name),
         };
 
         var file = new OutputFile(input, output);
@@ -158,6 +162,12 @@ internal sealed class RepairCommand(IDocumentOpener opener) : IToolCommand
             writer.WriteLine();
             writer.WriteLine("The file still has faults the repair could not mend.");
         }
+
+        if (report.SkippedRuleIds.Count > 0)
+        {
+            writer.WriteLine();
+            writer.WriteLine($"Content not checked: {string.Join(", ", report.SkippedRuleIds)} left out; a stream whose data does not decode, and a change made after a signature, are not reported.");
+        }
     }
 
     private static void WriteJson(Utf8JsonWriter writer, PdfRepairReport report)
@@ -239,6 +249,15 @@ internal sealed class RepairCommand(IDocumentOpener opener) : IToolCommand
 
             writer.WriteString("description", loss.Description);
             writer.WriteEndObject();
+        }
+
+        writer.WriteEndArray();
+
+        writer.WriteStartArray("skippedRules");
+
+        foreach (var ruleId in report.SkippedRuleIds)
+        {
+            writer.WriteStringValue(ruleId.Value);
         }
 
         writer.WriteEndArray();

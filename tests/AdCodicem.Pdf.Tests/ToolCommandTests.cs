@@ -262,7 +262,28 @@ public class ToolCommandTests
             .Should().Equal("streamData", "reference", "reference");
         root.GetProperty("losses")[0].GetProperty("position").GetInt64().Should().BePositive();
         root.GetProperty("losses")[1].GetProperty("pageIndex").GetInt32().Should().Be(0);
+        root.GetProperty("skippedRules").GetArrayLength().Should().Be(0, "the analysis decoded the streams");
         run.Output.Should().EndWith("}\n");
+    }
+
+    [Fact]
+    public void Repair_without_the_content_rules_says_it_did_not_check_the_streams()
+    {
+        using var directory = new TempDirectory();
+        var output = Path.Combine(directory.Path, "repaired.pdf");
+        var input = Corpus.PathOf("documents/damaged/invoice-truncated-tail.pdf");
+
+        var text = ToolRun.Of("repair", input, "-o", output, "--no-content");
+        var json = ToolRun.Of("repair", input, "-o", output, "--no-content", "--json");
+
+        text.ExitCode.Should().Be(ToolExitCode.Success);
+        text.Output.Should().Contain("\nLost:\n  streamData              ", "the stream the file cut short is a fault of its structure, which the analysis still reads")
+            .And.EndWith("\nContent not checked: stream.data-lost, stream.data-malformed, stream.checked-in-part, signature.forbidden-change, "
+                + "signature.unexplained-change, signature.checked-in-part left out; a stream whose data does not decode, and a change made after a signature, "
+                + "are not reported.\n");
+        using var document = JsonDocument.Parse(json.Output);
+        document.RootElement.GetProperty("skippedRules").EnumerateArray().Select(rule => rule.GetString())
+            .Should().Equal(ValidationProfile.Structural.ContentRuleIds.Select(rule => rule.Value));
     }
 
     [Fact]

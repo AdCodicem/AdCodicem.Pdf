@@ -193,6 +193,12 @@ pages share — a content stream, or an array of them stored as an object of its
 A page whose content could not be recovered is reported as such, never quietly written blank. A repair cannot bring back
 what the damage took; it can say exactly what that was.
 
+A stream the file cuts short shows in its structure; one the file holds whole whose data does not decode is known only by
+decoding it, which the analysis does by default with the structural profile's content rules. A caller who leaves them out
+([`IncludeContentRules`](../reference/api/AdCodicem.Pdf.Repair.PdfRepairOptions.md#AdCodicem_Pdf_Repair_PdfRepairOptions_IncludeContentRules))
+gets a faster repair whose plan answers the findings it keeps as it would, and a report that names the rules it left out
+rather than one that lists no lost stream, nor any change made after a signature, as though it had looked.
+
 A loss is what a repair did lose, not what the mode might: a conservative repair copies the file's bytes, so a duplicate
 definition the reader set aside is still in them, and is not reported as lost. What was lost is reckoned from the file
 before anything is written, so that a repair that fails or is canceled while reckoning it leaves the output untouched, and

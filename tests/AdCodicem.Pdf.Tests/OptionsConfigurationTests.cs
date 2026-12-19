@@ -90,15 +90,15 @@ public class OptionsConfigurationTests
     public void Every_repair_option_but_the_file_identifier_is_set_by_the_key_that_names_it()
     {
         using var provider = new ServiceCollection()
-            .AddPdfRepairer(Configuration(new() { ["mode"] = "rebuild", ["ALLOWINVALIDATINGSIGNATURES"] = "True" }))
+            .AddPdfRepairer(Configuration(new() { ["mode"] = "rebuild", ["ALLOWINVALIDATINGSIGNATURES"] = "True", ["includeContentRules"] = "false" }))
             .BuildServiceProvider();
 
         provider.GetRequiredService<IPdfRepairer>().Options.Should().Be(
-            new PdfRepairOptions { Mode = PdfRepairMode.Rebuild, AllowInvalidatingSignatures = true });
-        InitProperties(typeof(PdfRepairOptions)).Select(property => property.Name)
-            .Should().BeEquivalentTo(nameof(PdfRepairOptions.Mode), nameof(PdfRepairOptions.AllowInvalidatingSignatures), nameof(PdfRepairOptions.DocumentId));
+            new PdfRepairOptions { Mode = PdfRepairMode.Rebuild, AllowInvalidatingSignatures = true, IncludeContentRules = false });
+        InitProperties(typeof(PdfRepairOptions)).Select(property => property.Name).Should().BeEquivalentTo(
+            nameof(PdfRepairOptions.Mode), nameof(PdfRepairOptions.AllowInvalidatingSignatures), nameof(PdfRepairOptions.DocumentId), nameof(PdfRepairOptions.IncludeContentRules));
         Refusal(services => services.AddPdfRepairer(Configuration(new() { ["DocumentId"] = "00" })))
-            .Should().Contain("'DocumentId' is not an option of PdfRepairOptions").And.Contain("Mode, AllowInvalidatingSignatures");
+            .Should().Contain("'DocumentId' is not an option of PdfRepairOptions").And.Contain("Mode, AllowInvalidatingSignatures, IncludeContentRules");
     }
 
     [Fact]

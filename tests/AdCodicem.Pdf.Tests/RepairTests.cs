@@ -1708,6 +1708,7 @@ public sealed class RepairTests
     {
         new PdfRepairer().Options.Should().BeSameAs(PdfRepairOptions.Default);
         PdfRepairOptions.Default.Mode.Should().Be(PdfRepairMode.Conservative);
+        PdfRepairOptions.Default.IncludeContentRules.Should().BeTrue("the analysis checks the streams unless told not to");
         Rebuild.Options.Mode.Should().Be(PdfRepairMode.Rebuild);
     }
 
@@ -2321,6 +2322,51 @@ public sealed class RepairTests
 
         report.Losses.Should().Contain(loss => loss.Kind == PdfRepairLossKind.StreamData && loss.PageIndex == 1, "the second page's content stream lost its end");
         report.Losses.Should().NotContain(loss => loss.PageIndex == 0, "the first page lost nothing");
+        report.SkippedRuleIds.Should().BeEmpty("the analysis decoded the streams");
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void A_repair_whose_analysis_leaves_the_content_rules_out_answers_the_same_findings_and_says_it_did_not_check_the_streams(PdfRepairMode mode)
+    {
+        // The second page's content stream is whole and ends where its /Length says, but its Flate data turns corrupt half
+        // way: only decoding it tells, which the content rules do. The file has lost its index besides.
+        var data = Flate(string.Concat(Enumerable.Repeat("BT /F1 12 Tf (A page whose data is lost) Tj ET\n", 80)));
+        data[data.Length / 2] ^= 0xFF;
+        data[(data.Length / 2) + 1] ^= 0xFF;
+        var bytes = TwoPages("8 0 R").Stream(8, "/Filter /FlateDecode", data).BuildClassic(1, includeXRef: false);
+        using var checkedDocument = new PdfReader().Open(bytes);
+        using var quickDocument = new PdfReader().Open(bytes);
+        var checking = new PdfRepairer(new PdfRepairOptions { Mode = mode });
+        var quick = new PdfRepairer(new PdfRepairOptions { Mode = mode, IncludeContentRules = false });
+        var content = ValidationProfile.Structural.ContentRuleIds;
+
+        var full = checking.Analyze(checkedDocument, cancellationToken: Token);
+        var plan = quick.Analyze(quickDocument, cancellationToken: Token);
+        var report = quick.Apply(plan, new MemoryStream(), cancellationToken: Token);
+
+        plan.Remedies.Select(remedy => (remedy.Kind, remedy.Finding.RuleId, remedy.Finding.Location))
+            .Should().Equal(full.Remedies.Select(remedy => (remedy.Kind, remedy.Finding.RuleId, remedy.Finding.Location)))
+            .And.NotBeEmpty("the file lost its index");
+        full.LeftAlone.Should().Contain(exclusion => exclusion.Finding.RuleId == PdfValidationRuleId.StreamDataLost, "the full analysis decodes the stream");
+        checking.Apply(full, new MemoryStream(), cancellationToken: Token).Losses
+            .Should().Contain(loss => loss.Kind == PdfRepairLossKind.StreamData && loss.PageIndex == 1, "the second page's data is lost");
+        plan.LeftAlone.Should().NotContain(exclusion => content.Contains(exclusion.Finding.RuleId), "no content rule ran");
+        plan.Validation.SkippedRuleIds.Should().Equal(content);
+        report.SkippedRuleIds.Should().Equal(content);
+        report.Losses.Should().NotContain(loss => loss.Kind == PdfRepairLossKind.StreamData, "no stream was decoded");
+    }
+
+    private static byte[] Flate(string text)
+    {
+        using var output = new MemoryStream();
+
+        using (var zlib = new System.IO.Compression.ZLibStream(output, System.IO.Compression.CompressionLevel.Optimal))
+        {
+            zlib.Write(Encoding.Latin1.GetBytes(text));
+        }
+
+        return output.ToArray();
     }
 
     [Theory]

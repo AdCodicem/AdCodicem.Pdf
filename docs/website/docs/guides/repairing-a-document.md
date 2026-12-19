@@ -153,6 +153,23 @@ foreach (var exclusion in report.LeftAlone)
 }
 ```
 
+## Repair faster, without checking the streams
+
+The analysis decodes every stream it reaches, so that a stream whose data does not decode is reported with the page it draws,
+and checks what changed after each signature. Where time counts more than that report — a batch that only needs the files
+readable again —, leave the content rules out
+([`IncludeContentRules`](../reference/api/AdCodicem.Pdf.Repair.PdfRepairOptions.md#AdCodicem_Pdf_Repair_PdfRepairOptions_IncludeContentRules)):
+
+```csharp
+var quick = new PdfRepairer(new PdfRepairOptions { IncludeContentRules = false });
+var report = quick.Apply(quick.Analyze(document), "repaired.pdf");
+```
+
+The plan answers the findings it keeps as it would, the content rules having no remedy. What changes is the report: a
+stream whose data does not decode — its Flate data turned corrupt — is no longer among the losses, though one the file
+cuts short still is, the structure telling; a change made after a signature is no longer left alone; and
+`report.SkippedRuleIds` names the rules left out, so that a report read later says the content was not checked.
+
 ## Tell whether faults remain
 
 `report.IsEmpty` says the repair changed nothing and lost nothing; it does not say the file is sound. `report.LeavesFaults`

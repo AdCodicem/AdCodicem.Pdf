@@ -60,7 +60,8 @@ Each cell is the other library's mean time divided by ours: above 1, AdCodicem.P
 3. PdfPig has no repair: it rebuilds the document page by page into a new one, and refuses the invoice without its index.
 4. PDFsharp opens none of the four damaged files; iText and PdfPig refuse the invoice without its index, which only
    AdCodicem.Pdf repairs.
-5. The Word document of 33 pages: 22.4 ms against iText's 13.7 ms (below).
+5. The Word document of 33 pages: 22.4 ms against iText's 13.7 ms (below); about 2.4 ms with the content rules left out
+   of the analysis, which [#1080](https://github.com/AdCodicem/AdCodicem.Pdf/pull/1080) allows.
 
 **Memory follows**: AdCodicem.Pdf allocates the least managed memory in every case, usually by a factor of 2 to 10 —
 opening the thousand-page journal, 2.4 MB against PdfPig's 7.4, PDFsharp's 9.1 and iText's 6.2; the closest is decoding
@@ -226,6 +227,24 @@ cannot mend. Two axes, which add up:
   maintainer's decision.
 
 The command line shows the same file behind qpdf (39 ms against 22) and `mutool` (8 ms), for the same reason.
+
+**Since.** The maintainer kept the content rules in a repair's analysis by default, and
+[#1080](https://github.com/AdCodicem/AdCodicem.Pdf/pull/1080) adds `PdfRepairOptions.IncludeContentRules`, and
+`adpdf repair --no-content`, to leave them out; the report names the rules left out. On this file they only add five
+warnings that a stream's data is malformed, which the repair leaves alone: the plan, its remedies and the losses are the
+same either way. Measured on one machine, in a run of its own (BenchmarkDotNet's short job, confirmed by its default
+job):
+
+| Document | Rebuild | Content not checked | Ratio | Allocated |
+|---|---:|---:|---:|---:|
+| Word document (33 pages) | 20.1 ms | 2.39 ms | 0.12 | 948 → 700 KB |
+| CFR (19 pages) | 3.05 ms | 0.88 ms | 0.29 | 345 → 275 KB |
+| Invoice without its index | 1.55 ms | 1.12 ms | 0.72 | 395 → 386 KB |
+| Report with its offsets shifted | 2.09 ms | 1.64 ms | 0.79 | 641 → 635 KB |
+
+Left out, the Word document's repair is about five times faster than iText's 13.7 ms, by an estimate across the two runs;
+by default it stays where it was, and [#810](https://github.com/AdCodicem/AdCodicem.Pdf/issues/810) remains the axis that
+would bring the checked repair down.
 
 ### The dotnet tool
 

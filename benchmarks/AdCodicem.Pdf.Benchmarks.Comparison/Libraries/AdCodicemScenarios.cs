@@ -30,6 +30,8 @@ internal static class AdCodicemScenarios
 
     private static readonly PdfRepairer Conservative = new(new PdfRepairOptions { Mode = PdfRepairMode.Conservative });
 
+    private static readonly PdfRepairer QuickRebuilder = new(new PdfRepairOptions { Mode = PdfRepairMode.Rebuild, IncludeContentRules = false });
+
     private static readonly PdfSaveOptions Incremental = new() { Mode = PdfSaveMode.Incremental };
 
     public static int PageCount(byte[] bytes)
@@ -120,10 +122,10 @@ internal static class AdCodicemScenarios
         return document.Save(output).BytesWritten;
     }
 
-    public static long Repair(byte[] bytes, Stream output, bool rebuild)
+    public static long Repair(byte[] bytes, Stream output, bool rebuild, bool checkContent = true)
     {
         using var document = Reader.Open(bytes);
-        var repairer = rebuild ? Rebuilder : Conservative;
+        var repairer = !rebuild ? Conservative : checkContent ? Rebuilder : QuickRebuilder;
         return repairer.Apply(repairer.Analyze(document), output).BytesWritten;
     }
 }

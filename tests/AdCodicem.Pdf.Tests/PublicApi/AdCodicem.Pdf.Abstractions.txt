@@ -1993,6 +1993,7 @@ namespace AdCodicem.Pdf.Repair
         public PdfRepairOptions() { }
         public bool AllowInvalidatingSignatures { get; init; }
         public AdCodicem.Pdf.Documents.PdfDocumentId? DocumentId { get; init; }
+        public bool IncludeContentRules { get; init; }
         public AdCodicem.Pdf.Repair.PdfRepairMode Mode { get; init; }
         public static AdCodicem.Pdf.Repair.PdfRepairOptions Default { get; }
     }
@@ -2024,7 +2025,7 @@ namespace AdCodicem.Pdf.Repair
     }
     public sealed class PdfRepairReport
     {
-        public PdfRepairReport(AdCodicem.Pdf.Repair.PdfRepairMode mode, System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Repair.PdfRepairRemedy> applied, System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Repair.PdfRepairExclusion> leftAlone, System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Repair.PdfRepairLoss> losses, AdCodicem.Pdf.Diagnostics.PdfDiagnostics? diagnostics = null, int? revision = default, long bytesWritten = 0) { }
+        public PdfRepairReport(AdCodicem.Pdf.Repair.PdfRepairMode mode, System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Repair.PdfRepairRemedy> applied, System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Repair.PdfRepairExclusion> leftAlone, System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Repair.PdfRepairLoss> losses, AdCodicem.Pdf.Diagnostics.PdfDiagnostics? diagnostics = null, int? revision = default, long bytesWritten = 0, System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Validation.PdfValidationRuleId>? skippedRuleIds = null) { }
         public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Repair.PdfRepairRemedy> Applied { get; }
         public long BytesWritten { get; }
         public AdCodicem.Pdf.Diagnostics.PdfDiagnostics Diagnostics { get; }
@@ -2034,6 +2035,7 @@ namespace AdCodicem.Pdf.Repair
         public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Repair.PdfRepairLoss> Losses { get; }
         public AdCodicem.Pdf.Repair.PdfRepairMode Mode { get; }
         public int? Revision { get; }
+        public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Validation.PdfValidationRuleId> SkippedRuleIds { get; }
     }
 }
 namespace AdCodicem.Pdf.Validation
