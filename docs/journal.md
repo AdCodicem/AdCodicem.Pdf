@@ -7,6 +7,21 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-19 — PDFsharp's license corrected in the feature comparison ([#1068], [#1081])
+
+- **The question.** [#1068]: the comparison, gathered on 2026-09-26, gave PDFsharp as MIT; the 6.5 the comparison
+  benchmarks reference is AGPL-3.0, and refuses to work until a license is loaded.
+- **The facts**, from two independent passes over nuget.org's registration and nuspecs, docs.pdfsharp.net, pdfsharp.com
+  and the repository: every 6.x up to 6.2.4, and 7.0 Preview 1, MIT; 6.5.0 and 7.0 Preview 2 (2026-10-14) onward, and
+  MigraDoc with them, `AGPL-3.0-only` on nuget.org, a dual license with a commercial one in empira's own words.
+  `PdfSharpLicense.SetAgplLicense()` or `LoadLicense()` must run first: the `PdfDocument`, `PdfReader` and `PdfWriter`
+  constructors throw `PdfSharpLicenseException` otherwise. The commercial license is perpetual, for unlimited developers
+  and deployments, sold to businesses only; support plans and PsX add-ons are sold apart. Latest: 6.5.1 and 7.0 Preview 3,
+  2026-12-14.
+- **The change.** PDFsharp's entry gets its license, pricing model, maintenance, best use and sources, without a price,
+  as the page asks; *When to choose something else* no longer calls it permissive; *How this page is kept honest* says
+  when its entry was brought up to date; the tables are regenerated. The other products' facts keep their date.
+
 ## 2026-12-19 — A repair's analysis may leave the content rules out ([#1069], [#1080])
 
 - **The question.** [#1069]: the damaged Word document's repair took 20 ms against iText's 13.7, most of it in the
@@ -6520,3 +6535,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1078]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1078
 [#1079]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1079
 [#1080]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1080
+[#1081]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1081
