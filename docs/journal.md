@@ -7,6 +7,33 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-19 — adpdf Native AOT per platform, its executables on every release ([#1071], [#1036], [#1075])
+
+- **The question.** [#1071]: `dotnet tool install` gave every machine the framework-dependent tool, which pays the JIT,
+  100 to 250 ms, on every command; [#1036]: the Native AOT executables CI built were attached to no release. The
+  maintainer chose Native AOT per platform with a framework-dependent fallback, and both in one change (ADR 66).
+- **The packages.** `ToolPackageRuntimeIdentifiers` makes `AdCodicem.Pdf.Tool` a pointer to `linux-x64`,
+  `linux-musl-x64`, `win-x64`, `osx-arm64`, Native AOT, and `any`, framework-dependent. `PublishAot` is set for a real
+  platform only: unconditionally, every restore would fetch the AOT packs. Two SDK traps, each answered in the project:
+  the pointer's pack also packs the host's platform, whose restore it leaves out (NETSDK1047), and `--no-build` cannot
+  pack `any`.
+- **Where each is packed.** `pack-native.yml`, one runner per system, called by `ci.yml`, `preview.yml` and
+  `release.yml`. Two install regressions found on the way and closed: linked on `ubuntu-latest` the executable needed
+  glibc 2.34, so it is linked on AlmaLinux 8 (2.28); and without a musl package the SDK's graph handed Alpine the glibc
+  executable, so `linux-musl-x64` is packed in the SDK's Alpine image for Native AOT. Both images are pinned by digest,
+  Renovate moving digests only. Windows and macOS lack `unzip -Z1` and `grep -P`: a leg checks only its file's name, and
+  the set is checked whole on Linux, where every job's packages meet.
+- **Checked.** Installed from a local feed: the pointer gives Ubuntu the glibc executable and Alpine the musl one, and
+  `AdCodicem.Pdf.Tool.any` installs by name. `ci.yml`'s new `packages` job does the same on every pull request.
+  `push-packages.sh` pushes a pointer after its platforms, which `push-scenarios.sh` now holds.
+- **Releases.** `release-binaries.sh` copies the executables out of their packages by what the pointer names, never by
+  MSBuild, which the attesting jobs lack; they are attested with the packages, and attached as `adpdf-<version>-<rid>`.
+- **Licenses.** The executables compile in the .NET runtime and AdCodicem.Pdf's Arlington-derived tables, and a tool
+  package carries its dependencies: every tool package but the pointer now carries `NOTICE` and the model's license, the
+  Native AOT ones .NET's license and notices too — the framework-dependent tool shipped without them before.
+- **Left.** The Windows and macOS executables are not code-signed ([#1074]); the glibc executable's compiler comes from
+  AlmaLinux's mirrors, by branch (`docs/security-assessment.md`, *Residual risks*).
+
 ## 2026-12-18 — How the library compares: libraries, command-line tools, JIT and Native AOT ([#1066], [#1070])
 
 - **The question.** The maintainer asked for a comparison of what is comparable, managed against Native AOT, and for axes
@@ -6431,3 +6458,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1071]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1071
 [#1072]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1072
 [#1073]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1073
+[#1074]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1074
+[#1075]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1075

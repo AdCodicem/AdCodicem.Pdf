@@ -1122,7 +1122,8 @@ Known gaps:
   `src/`. The publish job, alone in the `nuget` environment, runs no project code: it checks the artifact against the
   pack's digests, the set and that the plan is still current, attests every package and assembly, and pushes. The
   release tooling's npm packages run in a job of their own, whose only outputs the plan computes again. An assembly
-  restored from nuget.org verifies with `gh attestation verify`.
+  restored from nuget.org verifies with `gh attestation verify`, and so does an executable of `adpdf`, downloaded from a
+  release or installed as a tool.
 - **A stable release is built where nothing can publish, and approved before anything does.** `release.yml` tests and
   packs in jobs with no credential. Its release job, in `nuget-stable`, waits for the reviewer, builds nothing, checks
   the pack's files against their digests, and runs semantic-release from the committed lock without install scripts,

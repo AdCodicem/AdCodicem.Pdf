@@ -1,13 +1,13 @@
 ---
 title: Install the tool
-description: Install adpdf as a .NET tool, or take its Native AOT binary where no .NET runtime is installed.
+description: Install adpdf as a .NET tool, Native AOT on the platforms that have a build, or take its executable from a release.
 ---
 
 # Install the tool
 
-`adpdf`, the command-line tool, comes two ways: as a .NET tool, which needs the .NET 11 runtime, and as a Native AOT
-binary, which needs nothing. [The adpdf command](../reference/tool/index.md) describes it;
-[Use the command-line tool](use-the-command-line-tool.md) puts it to work.
+`adpdf`, the command-line tool, comes two ways: as a .NET tool, installed with `dotnet tool install`, and as an
+executable attached to every release, which needs nothing installed. [The adpdf command](../reference/tool/index.md)
+describes it; [Use the command-line tool](use-the-command-line-tool.md) puts it to work.
 
 ## As a .NET tool
 
@@ -28,20 +28,55 @@ dotnet adpdf --version
 
 `dotnet tool update --global AdCodicem.Pdf.Tool --prerelease` takes the latest preview.
 
-## As a Native AOT binary
+Installing it takes the .NET SDK 10 or later, which picks the build made for the machine:
 
-Where no .NET runtime is installed, the same program is built as one file with nothing to install beside it: `adpdf`
-for Linux (x64) and macOS (Arm64), `adpdf.exe` for Windows (x64). CI builds the three on every change and keeps them
-with the run for 14 days, as the artifacts `adpdf-linux-x64`, `adpdf-win-x64` and `adpdf-osx-arm64`; releases do not
-attach them yet. Take them only from a run of `main` in this repository's Actions: a run of a pull request builds what
-its author pushed, a fork's included. Unlike the packages, no attestation proves where an artifact was built
-([`SECURITY.md`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/main/SECURITY.md)). Put the file on your `PATH`, and
-on Linux and macOS make it executable:
+| Machine | Build installed | Needs to run |
+|---|---|---|
+| Linux x64, glibc 2.28 or later (RHEL 8, Debian 10, Ubuntu 20.04 and later) | Native AOT | Nothing |
+| Linux x64, musl (Alpine) | Native AOT | Nothing |
+| Windows x64 | Native AOT | Nothing |
+| macOS Arm64 | Native AOT | Nothing |
+| Any other: Linux Arm64, Windows Arm64, macOS x64… | Framework-dependent | The .NET 11 runtime |
+
+The framework-dependent build answers exactly as the Native AOT one does, and runs wherever the .NET 11 runtime
+does. To install it on a machine that has a Native AOT build, name it instead of `AdCodicem.Pdf.Tool`:
 
 ```bash
+dotnet tool install --global AdCodicem.Pdf.Tool.any --prerelease
+```
+
+## As an executable from a release
+
+Every [release](https://github.com/AdCodicem/AdCodicem.Pdf/releases), stable or preview, attaches the Native AOT
+executables, one file each with nothing to install beside it:
+
+| File | Platform |
+|---|---|
+| `adpdf-<version>-linux-x64` | Linux x64, glibc 2.28 or later |
+| `adpdf-<version>-linux-musl-x64` | Linux x64, musl (Alpine) |
+| `adpdf-<version>-win-x64.exe` | Windows x64 |
+| `adpdf-<version>-osx-arm64` | macOS Arm64 |
+
+Each is the same file the .NET tool installs on that platform, and carries the release's signed build provenance
+attestation. Check it before running it, with the [GitHub CLI](https://cli.github.com/):
+
+```bash
+gh attestation verify adpdf-<version>-linux-x64 --repo AdCodicem/AdCodicem.Pdf
+```
+
+The command fails if the file changed after the build, or was not built by this repository's workflows
+([`SECURITY.md`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/main/SECURITY.md)). Then name it `adpdf` (`adpdf.exe`
+on Windows), put it on your `PATH`, and on Linux and macOS make it executable:
+
+```bash
+mv adpdf-<version>-linux-x64 adpdf
 chmod +x adpdf
 ./adpdf --version
 ```
 
-The binary answers every command exactly as the .NET tool does: CI runs both over every document of the corpus and
-compares their output byte for byte.
+On macOS, a file a browser downloaded is quarantined, and the executable is not notarized by Apple: once the
+attestation is verified, `xattr -d com.apple.quarantine adpdf` lets it run. A file `gh release download` or `curl`
+fetched is not quarantined.
+
+The executables answer every command exactly as the .NET tool does: CI runs the Linux one and the .NET tool over every
+document of the corpus and compares their output byte for byte.

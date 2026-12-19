@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Holds push-packages.sh to what ADR 49 says of it, against fake_feed.py: three packages packed here, one depending
-# on the next, pushed through answers nuget.org gives (201, 409, 500, a listing that comes late or never).
+# on the next, and a tool packed per platform, pushed through answers nuget.org gives (201, 409, 500, a listing that
+# comes late or never).
 #
 # Usage: push-scenarios.sh        (needs dotnet, python3, jq, unzip; ci.yml's release scripts job runs it)
 set -uo pipefail
@@ -31,6 +32,18 @@ project Base AdCodicem.Base Tool
 for name in Core Tool Base; do
   dotnet pack "$work/src/$name" -c Release -p:Version="$version" -o "$work/packages" --nologo -v q >/dev/null ||
     { echo "::error::Could not pack the $name test package." >&2; exit 1; }
+done
+# A tool packed per platform as AdCodicem.Pdf.Tool.csproj is (#1071): a pointer package, AdCodicem.Cli, first by
+# name, which declares no dependency and names AdCodicem.Cli.any and AdCodicem.Cli.linux-x64 in its settings file.
+# Framework-dependent here, where the real one is Native AOT: the order does not depend on what the packages hold.
+mkdir -p "$work/src/Cli"
+cat >"$work/src/Cli/Cli.csproj" <<'EOF'
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net11.0</TargetFramework><OutputType>Exe</OutputType><PackAsTool>true</PackAsTool><PackageId>AdCodicem.Cli</PackageId><ToolPackageRuntimeIdentifiers>linux-x64;any</ToolPackageRuntimeIdentifiers><RuntimeIdentifiers>any</RuntimeIdentifiers><UseAppHost>false</UseAppHost></PropertyGroup><Target Name="PackAnyWithThePointer" BeforeTargets="ComputeToolPackageRuntimeIdentifiersToPack" Condition="'$(RuntimeIdentifier)' == ''"><ItemGroup><ToolPackageRuntimeIdentifiersToPack Include="any" /></ItemGroup></Target></Project>
+EOF
+echo 'System.Console.WriteLine();' >"$work/src/Cli/Program.cs"
+for rid in "" linux-x64; do
+  dotnet pack "$work/src/Cli" -c Release ${rid:+-r "$rid" -p:SelfContained=false} -p:Version="$version" \
+    -o "$work/packages" --nologo -v q >/dev/null || { echo "::error::Could not pack the test tool ${rid:-pointer}." >&2; exit 1; }
 done
 
 state="$work/feed"
@@ -76,9 +89,13 @@ many() { printf '500, %.0s' $(seq 1 "$1") | sed 's/, $//'; }
 
 start '{}'; push
 order="$(grep '^nupkg' "$state/log.txt" | cut -d' ' -f2 | paste -sd' ' -)"
-[[ "$order" == "adcodicem.pdf adcodicem.pdf.tool adcodicem.base" ]] || code=99
-check "every package after the ones it depends on, whatever the file order ($order)" 0 'Pushed 3 packages' \
+position() { local i=0 id; for id in $order; do [[ "$id" == "$1" ]] && { echo "$i"; return; }; i=$(( i + 1 )); done; echo -1; }
+before() { local a b; a="$(position "$1")" b="$(position "$2")"; (( a >= 0 && b >= 0 && a < b )); }
+{ before adcodicem.pdf adcodicem.pdf.tool && before adcodicem.pdf.tool adcodicem.base; } || code=99
+check "every package after the ones it depends on, whatever the file order ($order)" 0 'Pushed 6 packages' \
   '^snupkg adcodicem.pdf '"$version"' 201' '^snupkg adcodicem.base '"$version"' 201'
+{ before adcodicem.cli.any adcodicem.cli && before adcodicem.cli.linux-x64 adcodicem.cli; } || code=99
+check "a tool's pointer package after every platform package it names ($order)" 0 'Pushed 6 packages'
 
 # dotnet nuget push tries a 5xx three times itself: thirty outlast three passes.
 start '{"fail": {"adcodicem.pdf.tool.nupkg": ['"$(many 30)"']}}'; push
@@ -101,7 +118,7 @@ start '{"fail": {"adcodicem.pdf.snupkg": ['"$(many 3)"']}}'; push
 check "a symbol package that failed a pass is pushed on its own by the next" 0 'completed the symbols of 1'
 
 start '{}'; push; push
-check "run again, it pushes nothing nuget.org has" 0 'Pushed 0 packages, completed the symbols of 0, found 3 already published'
+check "run again, it pushes nothing nuget.org has" 0 'Pushed 0 packages, completed the symbols of 0, found 6 already published'
 
 start '{"list_after": 2}'; push 90
 check "it waits until nuget.org lists every package and serves every symbol package" 0 "lists $version for every package"

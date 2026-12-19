@@ -26,6 +26,13 @@
       ],
       "datasourceTemplate": "docker",
       "versioningTemplate": "regex:^v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "The images pack-native.yml links adpdf's Linux Native AOT executables in, by tag and digest (#1071).",
+      "managerFilePatterns": ["/^\\.github/workflows/pack-native\\.yml$/"],
+      "matchStrings": ["image: (?<depName>[a-z0-9./-]+):(?<currentValue>[A-Za-z0-9._-]+)@(?<currentDigest>sha256:[0-9a-f]{64})"],
+      "datasourceTemplate": "docker"
     }
   ],
   "packageRules": [
@@ -102,6 +109,20 @@
       "matchPackageNames": ["verapdf/cli"],
       "groupName": "veraPDF image",
       "semanticCommitType": "test"
+    },
+    {
+      "description": "The images adpdf's Linux executables are linked in move by digest only: their tags are the C library each executable needs (AlmaLinux 8, glibc 2.28) and the SDK's release line, changed by a person. One pull request, apart from the GitHub Actions group: build(deps), which releases nothing.",
+      "matchFileNames": [".github/workflows/pack-native.yml"],
+      "matchDatasources": ["docker"],
+      "groupName": "Native AOT images",
+      "semanticCommitType": "build"
+    },
+    {
+      "description": "A new tag of an image adpdf's Linux executables are linked in would change the C library they need, or the SDK's release line.",
+      "matchFileNames": [".github/workflows/pack-native.yml"],
+      "matchDatasources": ["docker"],
+      "matchUpdateTypes": ["major", "minor", "patch"],
+      "enabled": false
     },
     {
       "description": "Non-major updates of the documentation site come as one pull request.",

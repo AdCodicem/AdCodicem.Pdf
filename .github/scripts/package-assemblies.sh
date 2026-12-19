@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Extracts every assembly the packages ship, so that the provenance attestation can name them as subjects
-# next to the .nupkg and .snupkg files.
+# Extracts every assembly and every native executable the packages ship, so that the provenance attestation can name
+# them as subjects next to the .nupkg and .snupkg files.
 #
 # Usage: package-assemblies.sh <packages-dir> <output-dir>
 #
@@ -12,6 +12,11 @@
 #     --repo AdCodicem/AdCodicem.Pdf
 # Each package is extracted into a directory of its own, so that two packages shipping an assembly of the
 # same name never overwrite each other.
+#
+# A tool's Native AOT package ships one native executable, which has no extension on Linux and macOS: it is the
+# entry point its DotnetToolSettings.xml names for the executable runner, extracted too, and the binary the
+# workflows attach to the GitHub Release (#1036). A tool's pointer package ships nothing to run: it only names the
+# platform packages.
 set -euo pipefail
 
 packages_dir="${1:?packages directory required}"
@@ -26,14 +31,30 @@ mkdir -p "$output_dir"
 total=0
 for package in "${packages[@]}"; do
   name="$(basename "$package" .nupkg)"
-  mapfile -t entries < <(unzip -Z1 "$package" | grep -iE '\.(dll|exe)$' || true)
-  # Every package of this repository ships an assembly; one that does not means the pack went wrong.
+  listing="$(unzip -Z1 "$package")"
+  mapfile -t entries < <(grep -iE '\.(dll|exe)$' <<<"$listing" || true)
+  # A settings file whose command runs an executable: the native entry point sits beside it.
+  while read -r settings; do
+    entry_point="$(unzip -p "$package" "$settings" |
+      grep -oP '<Command\b(?=[^>]*\bRunner="executable")[^>]*\bEntryPoint="\K[^"]+' || true)"
+    [[ -n "$entry_point" ]] || continue
+    entry="$(dirname "$settings")/$entry_point"
+    grep -qxF -- "$entry" <<<"$listing" ||
+      { echo "::error::$name names $entry_point as its entry point, which it does not ship." >&2; exit 1; }
+    [[ "$entry" =~ \.exe$ ]] || entries+=("$entry")
+  done < <(grep -E '^tools/.*/DotnetToolSettings\.xml$' <<<"$listing" || true)
   if (( ${#entries[@]} == 0 )); then
-    echo "::error::$name ships no assembly." >&2
+    # Every other package of this repository ships an assembly; one that does not means the pack went wrong.
+    pointer="$(unzip -p "$package" 'tools/*/any/DotnetToolSettings.xml' 2>/dev/null || true)"
+    if grep -q '<RuntimeIdentifierPackage\b' <<<"$pointer"; then
+      echo "$name: a tool's pointer package, nothing to extract."
+      continue
+    fi
+    echo "::error::$name ships no assembly and no executable." >&2
     exit 1
   fi
   unzip -q "$package" "${entries[@]}" -d "$output_dir/$name"
   printf '%s\n' "${entries[@]/#/$name: }"
   total=$(( total + ${#entries[@]} ))
 done
-echo "Extracted $total assemblies from ${#packages[@]} packages."
+echo "Extracted $total assemblies and executables from ${#packages[@]} packages."

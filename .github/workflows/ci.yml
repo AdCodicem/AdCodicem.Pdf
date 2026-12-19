@@ -118,9 +118,11 @@ jobs:
             >> "$GITHUB_STEP_SUMMARY"
 
       # The packable projects under src/ only, through the solution filter preview.yml and release.yml pack
-      # with, at the version a build nobody handed one to gets (0.1.0-alpha).
+      # with, at the version a build nobody handed one to gets (0.1.0-alpha). Not --no-build: the tool's
+      # framework-dependent `any` package is packed inside the pack, from a build of its own (#1071). Its Native AOT
+      # packages are packed by `native`, below.
       - name: Pack
-        run: dotnet pack src/AdCodicem.Pdf.Packages.slnf -c Release --no-build -o artifacts/packages
+        run: dotnet pack src/AdCodicem.Pdf.Packages.slnf -c Release -o artifacts/packages
 
       # A solution filter cannot glob: a project added under src/ and left out of it would be missing from
       # every preview and release. Caught here, on the pull request that adds it.
@@ -132,7 +134,9 @@ jobs:
           (( ${#core[@]} == 1 )) || { echo "::error::Expected one AdCodicem.Pdf package, found ${#core[@]}." >&2; exit 1; }
           version="$(basename "${core[0]}" .nupkg)"
           version="${version#AdCodicem.Pdf.}"
-          ALLOW_ANY_VERSION=true .github/scripts/verify-packages.sh artifacts/packages "$version" "$(.github/scripts/package-ids.sh)"
+          elsewhere="$(.github/scripts/package-ids.sh --native | awk '{ print $1 "." $2 }')"
+          ALLOW_ANY_VERSION=true PACKED_ELSEWHERE="$elsewhere" \
+            .github/scripts/verify-packages.sh artifacts/packages "$version" "$(.github/scripts/package-ids.sh --portable)"
 
       # Invariant 1: the core has no dependency, NuGet or native, but the runtime contracts of AdCodicem.ValueObjects
       # (ADR 65). The core is two packages (ADR 64): the abstractions declare those contracts alone, at the version
@@ -404,24 +408,30 @@ jobs:
             exit 1
           fi
 
-  # adpdf as a Native AOT binary on each platform it is offered for (M06, slice 12): a trimming or AOT warning fails the
-  # publish, as every warning fails the build. On Linux the binary is then run over every committed document beside the
-  # dotnet tool, and must answer the same bytes and exit codes. The binaries are kept as the run's artifacts; no release
-  # attaches them yet. A first job: its bound is three times what the Linux leg is expected to take.
-  tool:
-    name: adpdf (${{ matrix.rid }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-latest
-            rid: linux-x64
-          - os: windows-latest
-            rid: win-x64
-          - os: macos-latest
-            rid: osx-arm64
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+  # adpdf's Native AOT packages (#1071), packed as preview.yml and release.yml pack them, on a runner of each system and
+  # the Linux ones in the container whose C library they link against: a trimming or AOT warning fails the pack, as
+  # every warning fails the build. Each binary is run on its system, the Linux one over every committed document beside
+  # the dotnet tool, and must answer the same bytes and exit codes (M06, slice 12); the binaries are kept as the run's
+  # artifacts.
+  native:
+    name: native
+    uses: ./.github/workflows/pack-native.yml
+    permissions:
+      contents: read
+    with:
+      ref: ${{ github.sha }}
+      version: 0.1.0-alpha
+      ci: true
+
+  # The whole set, where the jobs' packages meet, as preview.yml and release.yml check it before they push: every
+  # package the projects make, each pointer package with every platform package it names. Then installed as a user
+  # would: on this runner the pointer resolves to the linux-x64 Native AOT package, and the framework-dependent one
+  # installs under its own ID.
+  packages:
+    name: packages
+    needs: [build, native]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -433,43 +443,44 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: Publish the Native AOT binary
-        shell: bash
-        run: |
-          set -euo pipefail
-          dotnet publish src/AdCodicem.Pdf.Tool/AdCodicem.Pdf.Tool.csproj -c Release -r "${{ matrix.rid }}" \
-            -p:PublishAot=true -o "artifacts/adpdf-${{ matrix.rid }}"
-          ls -l "artifacts/adpdf-${{ matrix.rid }}"
-
-      - name: Run it
-        shell: bash
-        run: |
-          set -euo pipefail
-          "artifacts/adpdf-${{ matrix.rid }}/adpdf" --version
-          "artifacts/adpdf-${{ matrix.rid }}/adpdf" info tests/corpus/documents/contract/chromium-contract-fr.pdf
-
-      - name: The AOT binary answers as the dotnet tool does
-        if: runner.os == 'Linux'
-        run: |
-          set -euo pipefail
-          dotnet build src/AdCodicem.Pdf.Tool/AdCodicem.Pdf.Tool.csproj -c Release
-          .github/scripts/compare-tool.sh "artifacts/adpdf-${{ matrix.rid }}/adpdf" src/AdCodicem.Pdf.Tool/bin/Release/net11.0/adpdf.dll
-
-      - name: Keep the binary
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: adpdf-${{ matrix.rid }}
-          path: |
-            artifacts/adpdf-${{ matrix.rid }}/adpdf
-            artifacts/adpdf-${{ matrix.rid }}/adpdf.exe
-          if-no-files-found: error
-          retention-days: 14
+          name: packages
+          path: artifacts/packages
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.native.outputs.artifact-ids }}
+          path: artifacts/packages
+          merge-multiple: true
+
+      - name: Every package, each pointer with its platforms
+        run: |
+          set -euo pipefail
+          (cd artifacts/packages && base64 -d <<<"$NATIVE_SHA256" | sha256sum --check --strict)
+          ALLOW_ANY_VERSION=true .github/scripts/verify-packages.sh artifacts/packages 0.1.0-alpha "$(.github/scripts/package-ids.sh)"
+        env:
+          NATIVE_SHA256: ${{ needs.native.outputs.sha256 }}
+
+      - name: Install the tool as a user would
+        run: |
+          set -euo pipefail
+          printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' \
+            "<configuration><packageSources><clear /><add key=\"set\" value=\"$PWD/artifacts/packages\" /></packageSources></configuration>" \
+            > "$RUNNER_TEMP/nuget.config"
+          dotnet tool install AdCodicem.Pdf.Tool --version 0.1.0-alpha --configfile "$RUNNER_TEMP/nuget.config" --tool-path "$RUNNER_TEMP/native"
+          target="$(readlink -f "$RUNNER_TEMP/native/adpdf")"
+          [[ "$target" == */adcodicem.pdf.tool.linux-x64/0.1.0-alpha/tools/any/linux-x64/adpdf ]] ||
+            { echo "::error::AdCodicem.Pdf.Tool installed $target, not the linux-x64 Native AOT binary." >&2; exit 1; }
+          "$RUNNER_TEMP/native/adpdf" --version
+          dotnet tool install AdCodicem.Pdf.Tool.any --version 0.1.0-alpha --configfile "$RUNNER_TEMP/nuget.config" --tool-path "$RUNNER_TEMP/any"
+          "$RUNNER_TEMP/any/adpdf" --version
 
   # The one check of this workflow the ruleset requires. Every job above is in needs.
   gate:
     name: gate
     if: always()
-    needs: [build, timing, integration, docs, workflows, release-scripts, dco, tool]
+    needs: [build, timing, integration, docs, workflows, release-scripts, dco, native, packages]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}

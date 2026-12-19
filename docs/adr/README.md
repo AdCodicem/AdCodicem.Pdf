@@ -72,6 +72,7 @@ A settled decision is not reopened without new evidence — that is what writing
 | [63](0063-an-assembly-is-a-plan-of-parts-behind-a-service.md) | An assembly is a plan of parts, behind a service; page edits wait for the save | — |
 | [64](0064-every-service-is-an-interface-and-an-implementation.md) | Every service is an interface and an implementation | — |
 | [65](0065-a-value-with-a-rule-of-its-own-is-a-value-object.md) | A value with a rule of its own is a value object | — |
+| [66](0066-adpdf-is-native-aot-per-platform-with-a-framework-dependent-fallback.md) | adpdf is Native AOT per platform, with a framework-dependent fallback | — |
 
 ## Decisions too small for a record of their own
 

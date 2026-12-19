@@ -80,6 +80,21 @@ gh attestation verify ~/.nuget/packages/adcodicem.pdf/<version>/lib/net11.0/AdCo
 The `.nupkg` and `.snupkg` files attached to the GitHub Release verify the same way, and the release carries the
 bundle itself, `AdCodicem.Pdf.<version>.sigstore.json`.
 
+`adpdf`'s Native AOT executables, which every release and prerelease attaches since
+[#1036](https://github.com/AdCodicem/AdCodicem.Pdf/issues/1036), `adpdf-<version>-<rid>` (`.exe` on Windows), carry the
+same attestation, and so does the executable `dotnet tool install AdCodicem.Pdf.Tool` installs on those platforms:
+the two are the same bytes. Each is checked as it is, before it is run:
+
+```sh
+gh attestation verify adpdf-<version>-linux-x64 \
+  --repo AdCodicem/AdCodicem.Pdf \
+  --signer-workflow AdCodicem/AdCodicem.Pdf/.github/workflows/release.yml \
+  --source-ref refs/heads/main
+```
+
+with `preview.yml` as the signer for a preview's. The executables the CI runs keep as artifacts, from pull
+requests among them, carry no attestation and are not releases.
+
 A preview is built and signed by `preview.yml`:
 
 ```sh
@@ -93,7 +108,8 @@ instance, or if the signer is not that workflow. Earlier previews, `0.1.1-previe
 
 Every preview published after `0.2.0-preview.831` is also tagged `preview/<version>`, on the commit it was built
 from, and has a GitHub prerelease of that name whose notes list what changed since the previous preview, the
-security advisories it fixes included, and carrying the attestation bundle, `AdCodicem.Pdf.<version>.sigstore.json`;
+security advisories it fixes included, and carrying the attestation bundle, `AdCodicem.Pdf.<version>.sigstore.json`,
+with `adpdf`'s executables;
 each package's `releaseNotes` links to it. The tag, the commit named by
 the package's nuspec (`<repository commit="…">`) and the commit in the attestation are the same. Earlier previews
 have none of these, and are not given them after the fact.

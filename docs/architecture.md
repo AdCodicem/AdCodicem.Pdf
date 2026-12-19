@@ -46,7 +46,8 @@ memory profile and its reuse on a server as much as in a serverless function. An
 AngleSharp or a native dependency into it is a sign the split is wrong.
 
 The command-line tool, `AdCodicem.Pdf.Tool`, sits above the core: a .NET tool installing
-`adpdf`, and a Native AOT binary per platform that `ci.yml` builds with trimming and AOT warnings as errors. Each verb is
+`adpdf`, Native AOT on the platforms `pack-native.yml` packs, with trimming and AOT warnings as errors, and
+framework-dependent elsewhere (ADR 66). Each verb is
 an `IToolCommand` over the core's services — `info`, `validate`, `repair`, `pages`, `merge` and `attachments` —, read by
 an argument parser of its own, which kept the binary 0.7 MB smaller than System.CommandLine (M06). Every verb writes text
 or, with `--json`, a document under a schema published with the site (`docs/website/static/schemas`), and ends with a

@@ -5,8 +5,9 @@ description: Every verb, option, exit code and JSON document of adpdf, the comma
 
 # The `adpdf` command
 
-`adpdf` is the command-line tool of AdCodicem.Pdf: the package `AdCodicem.Pdf.Tool`, a .NET tool, and the same program
-as a Native AOT binary for Linux (x64), Windows (x64) and macOS (Arm64). It makes no network call, sends no telemetry and
+`adpdf` is the command-line tool of AdCodicem.Pdf: the package `AdCodicem.Pdf.Tool`, a .NET tool, Native AOT for Linux
+x64 (glibc and musl), Windows x64 and macOS Arm64 and framework-dependent elsewhere, whose executables every release
+attaches too. It makes no network call, sends no telemetry and
 writes no clock time: the same file gives the same output. [Install the tool](../../guides/installing-the-tool.md) installs it; [Use the command-line tool](../../guides/use-the-command-line-tool.md)
 shows it at work.
 

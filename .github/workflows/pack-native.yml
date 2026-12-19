@@ -1,0 +1,215 @@
+name: Native packages
+
+# adpdf's Native AOT packages, one per platform the tool lists (AdCodicem.Pdf.Tool.csproj, #1071), each packed by
+# native-pack.sh on a machine of its system, since Native AOT does not compile across systems, and the Linux ones in a
+# container, for the C library each binary is linked against (native-pack.sh says which and why).
+#
+# Called only. preview.yml and release.yml call it with the commit and the version their pack job packs: the job that
+# pushes downloads the packages by the artifact ids this workflow returns, and checks them against the digests beside
+# them, which only the leg that packed a package writes. ci.yml calls it on every pull request with `ci`, which also
+# runs each binary on its system -- the Linux ones in the image that linked them, so on the oldest C library they
+# need --, holds the Linux binary to the dotnet tool over the corpus, and keeps the binaries.
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: "What to pack: the full SHA of the commit the caller's run was started on, or of one of its ancestors."
+        type: string
+        required: true
+      version:
+        description: "The version to pack: the one the caller's pack job packs."
+        type: string
+        required: true
+      ci:
+        description: "ci.yml's call: any version, each binary run, the Linux one compared with the dotnet tool, the binaries kept."
+        type: boolean
+        default: false
+    outputs:
+      artifact-ids:
+        description: "The artifacts holding the packages, comma-separated, as actions/download-artifact takes them."
+        value: ${{ jobs.collect.outputs.artifact-ids }}
+      sha256:
+        description: "The packages' digests, sha256sum lines, base64-encoded."
+        value: ${{ jobs.collect.outputs.sha256 }}
+
+permissions: {}
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  pack:
+    name: ${{ matrix.rid }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # The images are pinned by digest, which Renovate updates (renovate.json). Each Linux leg runs on
+        # ubuntu-latest and starts its container itself: no action runs inside it.
+        include:
+          - rid: linux-x64
+            os: ubuntu-latest
+            image: quay.io/almalinuxorg/almalinux:8@sha256:e85b75cd6ce05cd1e7616d4b2590077e0acc395e7ee73a9f887b17d1591b6ef3
+          - rid: linux-musl-x64
+            os: ubuntu-latest
+            image: mcr.microsoft.com/dotnet/sdk:11.0-alpine-aot@sha256:1de1c702b0960cb44c0272137d2b8856ca1aff207f1b345be1f06d9cd38e650d
+          - rid: win-x64
+            os: windows-latest
+          - rid: osx-arm64
+            os: macos-latest
+    runs-on: ${{ matrix.os }}
+    # A Native AOT compile takes two to four minutes, and ci.yml's linux-x64 leg then runs the binary and the dotnet
+    # tool over the corpus: three times the longest expected.
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    # One pair of outputs per leg, each written by its leg alone: GitHub merges the outputs of a matrix's legs.
+    outputs:
+      artifact-id-linux-x64: ${{ steps.record.outputs.artifact-id-linux-x64 }}
+      sha256-linux-x64: ${{ steps.record.outputs.sha256-linux-x64 }}
+      artifact-id-linux-musl-x64: ${{ steps.record.outputs.artifact-id-linux-musl-x64 }}
+      sha256-linux-musl-x64: ${{ steps.record.outputs.sha256-linux-musl-x64 }}
+      artifact-id-win-x64: ${{ steps.record.outputs.artifact-id-win-x64 }}
+      sha256-win-x64: ${{ steps.record.outputs.sha256-win-x64 }}
+      artifact-id-osx-arm64: ${{ steps.record.outputs.artifact-id-osx-arm64 }}
+      sha256-osx-arm64: ${{ steps.record.outputs.sha256-osx-arm64 }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # The commit the caller's run was started on, then the one asked for, once it is known to be that commit or
+      # one of its ancestors, as docs.yml does: a ref input passed to the checkout is what CodeQL reports as cache
+      # poisoning, whatever checks it first.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Switch to the commit to pack
+        env:
+          REF: ${{ inputs.ref }}
+        run: |
+          set -euo pipefail
+          if [[ "$REF" =~ ^[0-9a-f]{40}$ ]] && commit="$(git rev-parse --verify --quiet "$REF^{commit}")" &&
+            git merge-base --is-ancestor "$commit" "$GITHUB_SHA"; then
+            git checkout --quiet --detach "$commit"
+          else
+            echo "::error::'$REF' is not $GITHUB_SHA or one of its ancestors." >&2
+            exit 1
+          fi
+
+      # The musl leg packs with the SDK of its image, which global.json holds to the same feature band.
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        if: matrix.rid != 'linux-musl-x64'
+        with:
+          global-json-file: global.json
+
+      - name: Pack
+        env:
+          RID: ${{ matrix.rid }}
+          VERSION: ${{ inputs.version }}
+          IMAGE: ${{ matrix.image }}
+          ALLOW_ANY_VERSION: ${{ inputs.ci }}
+        run: .github/scripts/native-pack.sh "$RID" "$VERSION" ${IMAGE:+"$IMAGE"}
+
+      # macOS has shasum where Linux and Git Bash have sha256sum; both write the lines sha256sum --check reads.
+      - name: Digest
+        id: digest
+        run: |
+          set -euo pipefail
+          cd artifacts/packages
+          if command -v sha256sum > /dev/null; then sums="$(sha256sum -- *.nupkg)"; else sums="$(shasum -a 256 -- *.nupkg)"; fi
+          # Computed before it is written: a failure inside "$( )" in an echo would not stop the step.
+          encoded="$(base64 <<<"$sums" | tr -d '\r\n')"
+          echo "sha256=$encoded" >> "$GITHUB_OUTPUT"
+
+      # Downloaded by the id this step returns, not by name: any job of the run can delete an artifact by name and
+      # upload another. overwrite, for "Re-run all jobs", which uploads the same name again in the same run.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        with:
+          name: native-${{ inputs.version }}-${{ matrix.rid }}
+          path: artifacts/packages/*.nupkg
+          if-no-files-found: error
+          overwrite: true
+
+      - name: Record the package
+        id: record
+        env:
+          RID: ${{ matrix.rid }}
+          ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
+          SHA256: ${{ steps.digest.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          echo "artifact-id-$RID=$ARTIFACT_ID" >> "$GITHUB_OUTPUT"
+          echo "sha256-$RID=$SHA256" >> "$GITHUB_OUTPUT"
+
+      # The binary the package holds, as the pack published it, run on its system: the Linux ones in the image that
+      # linked them, whose C library is the oldest they need.
+      - name: Run the binary
+        if: inputs.ci
+        env:
+          RID: ${{ matrix.rid }}
+          IMAGE: ${{ matrix.image }}
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/adpdf
+          cp src/AdCodicem.Pdf.Tool/bin/Release/net11.0/"$RID"/publish/* artifacts/adpdf/
+          ls -l artifacts/adpdf
+          run=(sh -c 'artifacts/adpdf/adpdf --version && artifacts/adpdf/adpdf info tests/corpus/documents/contract/chromium-contract-fr.pdf')
+          if [[ -n "$IMAGE" ]]; then
+            docker run --rm -v "$PWD:/work" -w /work "$IMAGE" "${run[@]}"
+          else
+            "${run[@]}"
+          fi
+
+      # Over every committed document, the same bytes and exit codes as the dotnet tool (M06, slice 12).
+      - name: The AOT binary answers as the dotnet tool does
+        if: inputs.ci && matrix.rid == 'linux-x64'
+        run: |
+          set -euo pipefail
+          dotnet build src/AdCodicem.Pdf.Tool/AdCodicem.Pdf.Tool.csproj -c Release
+          .github/scripts/compare-tool.sh artifacts/adpdf/adpdf src/AdCodicem.Pdf.Tool/bin/Release/net11.0/adpdf.dll
+
+      - name: Keep the binary
+        if: inputs.ci
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: adpdf-${{ matrix.rid }}
+          path: artifacts/adpdf/*
+          if-no-files-found: error
+          retention-days: 14
+
+  # One list of artifacts and one of digests for the caller, whatever the platforms: every leg succeeded, or this
+  # job does not run.
+  collect:
+    name: collect
+    needs: pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      artifact-ids: ${{ steps.collect.outputs.artifact-ids }}
+      sha256: ${{ steps.collect.outputs.sha256 }}
+    steps:
+      - name: Collect the legs' packages
+        id: collect
+        env:
+          LEGS: ${{ toJSON(needs.pack.outputs) }}
+        run: |
+          set -euo pipefail
+          ids=() sums=""
+          while read -r rid; do
+            id="$(jq -r --arg k "artifact-id-$rid" '.[$k] // empty' <<<"$LEGS")"
+            sha="$(jq -r --arg k "sha256-$rid" '.[$k] // empty' <<<"$LEGS")"
+            [[ "$id" =~ ^[0-9]+$ && -n "$sha" ]] || { echo "::error::The $rid leg returned no package." >&2; exit 1; }
+            ids+=("$id")
+            sums+="$(base64 -d <<<"$sha")"$'\n'
+            echo "$rid: artifact $id"
+          done < <(jq -r 'keys[] | select(startswith("artifact-id-")) | ltrimstr("artifact-id-")' <<<"$LEGS")
+          (( ${#ids[@]} > 0 )) || { echo "::error::No leg returned a package." >&2; exit 1; }
+          joined="$(IFS=,; echo "${ids[*]}")"
+          encoded="$(printf '%s' "$sums" | base64 -w0)"
+          echo "artifact-ids=$joined" >> "$GITHUB_OUTPUT"
+          echo "sha256=$encoded" >> "$GITHUB_OUTPUT"
