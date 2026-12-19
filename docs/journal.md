@@ -32,6 +32,11 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   - Winget: once the signature is wired, [#1085].
 - **Not done.** No wiring, since each part waits on an account or a repository the maintainer creates. [#1074] and
   [#1084] say what each step needs.
+- **Later that day.** The maintainer created [AdCodicem/homebrew-tap](https://github.com/AdCodicem/homebrew-tap). It
+  updates itself instead of receiving pushes from this repository, so no deploy key or secret is needed here. Its daily
+  `update` workflow checks the release's executables and notices against the attestation, renders the formula,
+  installs and tests it on macOS Arm64 and Linux x64, checks for quarantine on macOS, and commits it. Its first run
+  found no release with the executables yet.
 
 ## 2026-12-19 — A thread with a larger stack, said where a caller reads ([#1076], [#1082])
 

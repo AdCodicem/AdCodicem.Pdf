@@ -48,10 +48,15 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   Windows executable signed through SignPath Foundation, whose application asks for an executable already released and
   a verifiable reputation, so it waits on the first preview that carries the executables and may be refused; the macOS
   one left unsigned and offered through a Homebrew tap of the project's own, [#1084], whose formula should install it
-  without quarantine, to be confirmed on a Mac; winget once the signature is wired, [#1085]. Left of the comparison's
-  debt: [#1074], waiting on that preview and the maintainer's SignPath project; [#1084], on the tap repository and its
-  deploy key, that preview and a check on a Mac; [#1085] after [#1074]; [#1078] until `dotnet-pgo` ships; and [#1083].
-  Next: the wiring of [#1074] or [#1084], whichever the maintainer's setup unblocks first.
+  without quarantine, to be confirmed on a Mac; winget once the signature is wired, [#1085]. The tap,
+  [AdCodicem/homebrew-tap](https://github.com/AdCodicem/homebrew-tap), exists since 2026-12-19 and updates itself: its
+  daily `update` workflow checks the executables of the release it follows against the release's attestation, renders
+  the formula, installs and tests it on macOS Arm64 and Linux x64, checks that Homebrew left the macOS executable
+  unquarantined, and commits it; no release attaches the executables yet, so it holds no formula. Left of the
+  comparison's debt: [#1074], waiting on that preview and the maintainer's SignPath project; [#1084], on that preview,
+  the tap's first formula with its macOS check green, and this repository's documentation of the tap; [#1085] after
+  [#1074]; [#1078] until `dotnet-pgo` ships; and [#1083]. Next: [#1084]'s documentation once the tap has published,
+  then [#1074]'s wiring once the maintainer's SignPath project exists.
 - **Last milestone closed**: **M06 — Pages and case-file assembly** (`docs/milestones/M06.md`), on 2026-12-18: its exit
   criteria ticked, the remote rows on `Remote corpus` run 258, green on [#1063]'s branch at `8234303`, the tree `main`
   holds at `525aeef` once it merged, with all 242 remote documents, and every issue filed under the
