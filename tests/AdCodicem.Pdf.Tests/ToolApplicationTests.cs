@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using AdCodicem.Pdf.Cli;
 using AdCodicem.Pdf.Diagnostics;
 
@@ -171,6 +172,36 @@ public class ToolApplicationTests
         run.Error.Should().Be("adpdf: The disk is full.\n");
     }
 
+    [Fact]
+    public void A_command_runs_on_a_thread_of_its_own_with_room_for_deep_nesting()
+    {
+        var caller = Environment.CurrentManagedThreadId;
+        var thread = caller;
+        var blocks = 0;
+        var application = new ToolApplication([new FixedCommand(() =>
+        {
+            thread = Environment.CurrentManagedThreadId;
+            blocks = StackBlocks(0);
+        })]);
+
+        ToolRun.Of(application, "only", "x").ExitCode.Should().Be(ToolExitCode.Undecided);
+
+        // Room for 4 MiB of frames at the least: a thread given no size has 1.5 MiB on Windows, as its main thread does,
+        // and 512 KiB on macOS; on Linux, glibc gives it the 8 MiB of the main thread's limit.
+        thread.Should().NotBe(caller);
+        blocks.Should().BeGreaterThanOrEqualTo(4 * 1024 / 64);
+    }
+
+    [Fact]
+    public void What_a_command_throws_past_the_errors_the_tool_reports_reaches_the_caller()
+    {
+        var application = new ToolApplication([new FixedCommand(() => throw new InvalidOperationException("A bug."))]);
+
+        var run = () => ToolRun.Of(application, "only", "x");
+
+        run.Should().Throw<InvalidOperationException>().WithMessage("A bug.");
+    }
+
     [Theory]
     [InlineData("plain", "plain")]
     [InlineData("tab\there", "tab\\u0009here")]
@@ -186,6 +217,23 @@ public class ToolApplicationTests
     {
         ToolExitCode.OutputFailed.ToCamelCase().Should().Be("outputFailed");
         ((ToolExitCode)42).ToCamelCase().Should().Be("42");
+    }
+
+    /// <summary>
+    /// Counts the frames of 64 KiB the thread's stack has room for, stopping where the runtime says it would have no more
+    /// room, or at 256, past what any test asks.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int StackBlocks(int depth)
+    {
+        if (depth == 256 || !RuntimeHelpers.TryEnsureSufficientExecutionStack())
+        {
+            return depth;
+        }
+
+        Span<byte> block = stackalloc byte[64 * 1024];
+        block[^1] = 1;
+        return StackBlocks(depth + 1) + block[^1] - 1;
     }
 
     private sealed class FixedCommand(Action? run = null) : IToolCommand

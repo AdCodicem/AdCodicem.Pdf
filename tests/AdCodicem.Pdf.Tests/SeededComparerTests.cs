@@ -294,6 +294,7 @@ public class SeededComparerTests
     [InlineData("var path = Path.Join(root, name);")]
     [InlineData("var path = System.IO.Path.Join(root, name);")]
     [InlineData("var joined = global::System.String.Join(\", \", parts);")]
+    [InlineData("tool.Start();\ntool.Join();")]
     [InlineData("var m = $\"{x:N0}\"; var seen = new HashSet<int>(SeededComparer.Instance);")]
     [InlineData("var m = $\"{global::System.Math.Abs(x)}\"; var seen = new HashSet<int>(SeededComparer.Instance);")]
     [InlineData("var seen = new HashSet<(string Name, bool Double)>(StringComparer.Ordinal);")]
@@ -3406,18 +3407,18 @@ public class SeededComparerTests
             // An operator's key is not written where it is called: one that hashes names its comparer among its own
             // arguments, which the compiled reading holds to the seeded one where the key is a number, and refuses whatever
             // it is for a frozen or immutable operator, which enumerates by hash. Text that string.Join or Path.Join joins
-            // is not hashed.
+            // is not hashed, and a Join given nothing is a thread's wait: a LINQ join takes four arguments.
             foreach (Match call in Hashing.Matches(text))
             {
-                if (call.Value == ".Join(" && Regex.IsMatch(
+                var open = call.Index + call.Length - 1;
+                var close = Matching(text, open, '(', ')');
+
+                if (call.Value == ".Join(" && (close == open + 1 || Regex.IsMatch(
                     text.AsSpan(Math.Max(0, call.Index - 40), Math.Min(40, call.Index)).ToString(),
-                    @"(?<![\w@.])(?:(?:global::)?System\.(?:IO\.)?)?(?:string|String|Path)\s*$"))
+                    @"(?<![\w@.])(?:(?:global::)?System\.(?:IO\.)?)?(?:string|String|Path)\s*$")))
                 {
                     continue;
                 }
-
-                var open = call.Index + call.Length - 1;
-                var close = Matching(text, open, '(', ')');
 
                 if (!text.AsSpan(open, (close < 0 ? text.Length : close + 1) - open).Contains("Comparer", StringComparison.Ordinal))
                 {

@@ -1,17 +1,18 @@
 ---
 title: Install the tool
-description: Install adpdf as a .NET tool, or take its Native AOT binary where no .NET runtime is installed.
+description: Install adpdf as a .NET tool, Native AOT on the platforms that have a build, or take its executable from a release.
 ---
 
 # Install the tool
 
-`adpdf`, the command-line tool, comes two ways: as a .NET tool, which needs the .NET 11 runtime, and as a Native AOT
-binary, which needs nothing. [The adpdf command](../reference/tool/index.md) describes it;
+`adpdf`, the command-line tool, comes two ways: as a .NET tool, installed with `dotnet tool install`, and as an
+executable attached to every release since [#1036](https://github.com/AdCodicem/AdCodicem.Pdf/issues/1036), which
+runs without .NET. [The adpdf command](../reference/tool/index.md) describes it;
 [Use the command-line tool](use-the-command-line-tool.md) puts it to work.
 
 ## As a .NET tool
 
-From nuget.org, for every user of the machine (a preview, while the library has no stable release):
+From nuget.org, for your user on the machine (a preview, while the library has no stable release):
 
 ```bash
 dotnet tool install --global AdCodicem.Pdf.Tool --prerelease
@@ -28,20 +29,63 @@ dotnet adpdf --version
 
 `dotnet tool update --global AdCodicem.Pdf.Tool --prerelease` takes the latest preview.
 
-## As a Native AOT binary
+The .NET SDK picks the build made for the machine:
 
-Where no .NET runtime is installed, the same program is built as one file with nothing to install beside it: `adpdf`
-for Linux (x64) and macOS (Arm64), `adpdf.exe` for Windows (x64). CI builds the three on every change and keeps them
-with the run for 14 days, as the artifacts `adpdf-linux-x64`, `adpdf-win-x64` and `adpdf-osx-arm64`; releases do not
-attach them yet. Take them only from a run of `main` in this repository's Actions: a run of a pull request builds what
-its author pushed, a fork's included. Unlike the packages, no attestation proves where an artifact was built
-([`SECURITY.md`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/main/SECURITY.md)). Put the file on your `PATH`, and
-on Linux and macOS make it executable:
+| Machine | Build installed | SDK to install it | Needs to run |
+|---|---|---|---|
+| Linux x64, glibc 2.28 or later | Native AOT | 10 or later | OpenSSL's `libssl`, 1.1 or 3 |
+| Linux x64, musl (Alpine 3.15 and later) | Native AOT | 10 or later | OpenSSL's `libssl`, 1.1 or 3 |
+| Windows x64 | Native AOT | 10 or later | Nothing |
+| macOS Arm64, macOS 14 or later | Native AOT | 10 or later | Nothing |
+| Any other: Linux Arm64, Windows Arm64, macOS x64… | Framework-dependent | 11 or later | The .NET 11 runtime |
+
+An SDK older than 11 refuses the framework-dependent build, which is built for .NET 11, with `The settings file in
+the tool's NuGet package is invalid: Settings file 'DotnetToolSettings.xml' was not found in the package`. On Linux,
+most distributions install `libssl`; a minimal container image may lack it (`apt-get install libssl3`,
+`dnf install openssl-libs`, `apk add libssl3`), and then every command that writes a PDF — `repair`, `merge`, `pages`,
+`attachments add` and `remove` — aborts with `No usable version of libssl was found` and exit code 134.
+
+The framework-dependent build answers as the Native AOT one does, and runs wherever the .NET 11 runtime does. To
+install it on a machine that has a Native AOT build, name it instead of `AdCodicem.Pdf.Tool`:
 
 ```bash
+dotnet tool install --global AdCodicem.Pdf.Tool.any --prerelease
+```
+
+## As an executable from a release
+
+Every [release](https://github.com/AdCodicem/AdCodicem.Pdf/releases) since
+[#1036](https://github.com/AdCodicem/AdCodicem.Pdf/issues/1036), stable or preview, attaches the Native AOT executables,
+one file each, needing only what the table above says:
+
+| File | Platform |
+|---|---|
+| `adpdf-<version>-linux-x64` | Linux x64, glibc 2.28 or later (RHEL 8, Debian 10, Ubuntu 20.04 and later) |
+| `adpdf-<version>-linux-musl-x64` | Linux x64, musl (Alpine 3.15 and later) |
+| `adpdf-<version>-win-x64.exe` | Windows x64 |
+| `adpdf-<version>-osx-arm64` | macOS Arm64, macOS 14 or later |
+
+Each is the same file the .NET tool installs on that platform, and carries the release's signed build provenance
+attestation. Check it before running it, with the [GitHub CLI](https://cli.github.com/), as
+[`SECURITY.md`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/main/SECURITY.md#verifying-a-release) says: the
+command it gives fails if the file changed after the build, or was not built from `main` by the release's workflow.
+Then name it `adpdf` (`adpdf.exe` on Windows), put it on your `PATH`, and on Linux and macOS make it executable:
+
+```bash
+mv adpdf-<version>-linux-x64 adpdf
 chmod +x adpdf
 ./adpdf --version
 ```
 
-The binary answers every command exactly as the .NET tool does: CI runs both over every document of the corpus and
-compares their output byte for byte.
+The executables are not code-signed. On macOS, a file a browser downloaded is quarantined, and the executable is not
+notarized by Apple: once the attestation is verified, `xattr -d com.apple.quarantine adpdf` lets it run. A file
+`gh release download` or `curl` fetched is not quarantined. On Windows, SmartScreen may warn about a downloaded
+executable it does not know: once the attestation is verified, *More info*, then *Run anyway*, lets it run.
+
+Beside the executables, each release attaches the notices of what they contain: `NOTICE`, this project's,
+`LICENSE-arlington-pdf-model`, and the license and third-party notices of the .NET runtime each executable compiles in,
+`LICENSE-dotnet.txt` and `THIRD-PARTY-NOTICES-dotnet.txt`.
+
+The executables answer every command as the .NET tool does: CI runs each one and the .NET tool, on its system, over
+every document of the corpus, and compares their output byte for byte. Only a document nested deeper than the limits
+allow, read with `--no-limits`, is cut at another depth, each build's stack holding a different number of levels.

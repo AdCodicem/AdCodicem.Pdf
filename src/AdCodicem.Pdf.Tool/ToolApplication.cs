@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.ExceptionServices;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 
@@ -24,11 +25,49 @@ internal sealed class ToolApplication(IReadOnlyList<IToolCommand> commands)
     /// <summary>The verbs.</summary>
     public IReadOnlyList<IToolCommand> Commands { get; } = commands;
 
+    /// <summary>
+    /// The stack of the thread a command runs on: a main thread's on Linux and macOS, where Windows gives its main thread
+    /// 1.5 MiB.
+    /// </summary>
+    private const int StackSize = 8 * 1024 * 1024;
+
     /// <summary>Runs the command line <paramref name="arguments"/>, writing to <paramref name="console"/>.</summary>
+    /// <remarks>
+    /// The command runs on a thread of its own, with the stack of <see cref="StackSize"/>. Under Native AOT on musl the
+    /// main thread's stack is taken to be the few pages it has touched so far, so the runtime's check of the room left
+    /// fails from the first nested object and every document reads as nested too deep (#1075); and one size gives the
+    /// same room on every system. What the command throws past the errors it reports is thrown again here.
+    /// </remarks>
     public ToolExitCode Run(ReadOnlySpan<string> arguments, ToolConsole console, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(console);
 
+        var copied = arguments.ToArray();
+        var exitCode = ToolExitCode.Success;
+        ExceptionDispatchInfo? failure = null;
+        var command = new Thread(
+            () =>
+            {
+                try
+                {
+                    exitCode = RunHere(copied, console, cancellationToken);
+                }
+#pragma warning disable CA1031 // Carried to the caller's thread and thrown there: no exception is swallowed.
+                catch (Exception exception)
+#pragma warning restore CA1031
+                {
+                    failure = ExceptionDispatchInfo.Capture(exception);
+                }
+            },
+            StackSize);
+        command.Start();
+        command.Join();
+        failure?.Throw();
+        return exitCode;
+    }
+
+    private ToolExitCode RunHere(ReadOnlySpan<string> arguments, ToolConsole console, CancellationToken cancellationToken)
+    {
         try
         {
             return Dispatch(arguments, console, cancellationToken);

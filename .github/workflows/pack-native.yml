@@ -1,0 +1,275 @@
+name: Native packages
+
+# adpdf's Native AOT packages, one per platform the tool lists (AdCodicem.Pdf.Tool.csproj, #1071), each packed by
+# native-pack.sh on a machine of its system, since Native AOT does not compile across systems, and the Linux ones in a
+# container, for the C library each binary is linked against (native-pack.sh says which and why).
+#
+# Called only. preview.yml and release.yml call it with the commit and the version their pack job packs: the job that
+# pushes downloads the packages by the artifact ids this workflow returns, and checks them against the digests beside
+# them, which only the leg that packed a package writes. ci.yml calls it on every pull request with `ci`, which also
+# checks each binary on its system (native-check.sh) and keeps the binaries.
+#
+# The platforms are those the commit to pack lists, not a fixed list: a repair completes a version at the commit that
+# first packed it (preview-gate.sh), which may list fewer, or none.
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: "What to pack: the full SHA of the commit the caller's run was started on, or of one of its ancestors."
+        type: string
+        required: true
+      version:
+        description: "The version to pack: the one the caller's pack job packs."
+        type: string
+        required: true
+      ci:
+        description: "ci.yml's call: any version, each binary checked on its system, the binaries kept."
+        type: boolean
+        default: false
+    outputs:
+      rids:
+        description: "The platforms packed, space-separated; empty when the commit lists none, and then so are the others."
+        value: ${{ jobs.platforms.outputs.rids }}
+      artifact-ids:
+        description: "The artifacts holding the packages, comma-separated, as actions/download-artifact takes them."
+        value: ${{ jobs.collect.outputs.artifact-ids }}
+      sha256:
+        description: "The packages' digests, sha256sum lines, base64-encoded."
+        value: ${{ jobs.collect.outputs.sha256 }}
+
+permissions: {}
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  # The runtime identifiers the commit's tool lists (package-ids.sh --native, at the commit the run started on, over the
+  # commit to pack, as preview-gate.sh reads an older tree), each with the runner and the image that pack it. A listed
+  # platform this table lacks fails the run rather than going unpacked; a commit that lists none packs nothing here.
+  platforms:
+    name: platforms
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      rids: ${{ steps.platforms.outputs.rids }}
+      matrix: ${{ steps.platforms.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The scripts of the commit the run started on, then that commit's ancestor to pack, checked as the pack job
+      # checks it below.
+      - name: Switch to the commit to pack
+        env:
+          REF: ${{ inputs.ref }}
+        run: |
+          set -euo pipefail
+          cp -R .github/scripts "$RUNNER_TEMP/scripts"
+          if [[ "$REF" =~ ^[0-9a-f]{40}$ ]] && commit="$(git rev-parse --verify --quiet "$REF^{commit}")" &&
+            git merge-base --is-ancestor "$commit" "$GITHUB_SHA"; then
+            git checkout --quiet --detach "$commit"
+          else
+            echo "::error::'$REF' is not $GITHUB_SHA or one of its ancestors." >&2
+            exit 1
+          fi
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: The platforms the commit lists
+        id: platforms
+        env:
+          # Runtime identifier, runner, and for Linux the image the leg packs in: native-pack.sh says why each. The
+          # images are pinned by digest, which Renovate updates (renovate.json); the SDK image's tag by its patch too,
+          # within the feature band global.json pins. A platform added here adds its pair of outputs to the pack job.
+          PLATFORMS: |
+            linux-x64 ubuntu-latest quay.io/almalinuxorg/almalinux:8@sha256:e85b75cd6ce05cd1e7616d4b2590077e0acc395e7ee73a9f887b17d1591b6ef3
+            linux-musl-x64 ubuntu-latest mcr.microsoft.com/dotnet/sdk:11.0.101-alpine3.24-aot@sha256:1de1c702b0960cb44c0272137d2b8856ca1aff207f1b345be1f06d9cd38e650d
+            win-x64 windows-latest
+            osx-arm64 macos-latest
+        run: |
+          set -euo pipefail
+          # Computed before they are written: a failure inside "$( )" in an echo would not stop the step.
+          listed="$("$RUNNER_TEMP/scripts/package-ids.sh" --native . | awk '{ print $2 }')"
+          pinned="$(jq -r '.sdk.version' global.json)"
+          rids=() include='[]'
+          for rid in $listed; do
+            [[ "$rid" =~ ^[a-z0-9.-]+$ ]] || { echo "::error::'$rid' is not a runtime identifier." >&2; exit 1; }
+            line="$(awk -v rid="$rid" '$1 == rid' <<<"$PLATFORMS")"
+            [[ -n "$line" ]] || { echo "::error::The commit's tool lists $rid, which pack-native.yml has no runner for." >&2; exit 1; }
+            read -r _ os image <<<"$line"
+            # The SDK image brings its own SDK, which builds the commit only within the feature band it pins: a repair
+            # of a commit older than a change of band stops here, rather than in the pack (docs/releasing.md).
+            if [[ "${image:-}" == mcr.microsoft.com/dotnet/sdk:* ]]; then
+              tag="${image#*:}" && sdk="${tag%%-*}"
+              [[ "${sdk%??}" == "${pinned%??}" ]] ||
+                { echo "::error::$rid packs in the SDK $sdk, not of the band of the $pinned the commit pins." >&2; exit 1; }
+            fi
+            include="$(jq -c --arg rid "$rid" --arg os "$os" --arg image "${image:-}" '. + [{rid: $rid, os: $os, image: $image}]' <<<"$include")"
+            rids+=("$rid")
+          done
+          echo "Platforms: ${rids[*]:-none}"
+          {
+            echo "rids=${rids[*]:-}"
+            echo "matrix={\"include\":$include}"
+          } >> "$GITHUB_OUTPUT"
+
+  pack:
+    name: ${{ matrix.rid }}
+    needs: platforms
+    if: needs.platforms.outputs.rids != ''
+    strategy:
+      fail-fast: false
+      # Each Linux leg runs on ubuntu-latest and starts its container itself: no action runs inside it.
+      matrix: ${{ fromJSON(needs.platforms.outputs.matrix) }}
+    runs-on: ${{ matrix.os }}
+    # A Native AOT compile takes two to four minutes, and ci.yml's legs then run the binary and the dotnet tool over the
+    # corpus, six minutes on Linux, longer where starting a process costs more: three times the longest expected.
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    # One pair of outputs per platform of the table above, each written by its leg alone: GitHub merges the outputs of
+    # a matrix's legs.
+    outputs:
+      artifact-id-linux-x64: ${{ steps.record.outputs.artifact-id-linux-x64 }}
+      sha256-linux-x64: ${{ steps.record.outputs.sha256-linux-x64 }}
+      artifact-id-linux-musl-x64: ${{ steps.record.outputs.artifact-id-linux-musl-x64 }}
+      sha256-linux-musl-x64: ${{ steps.record.outputs.sha256-linux-musl-x64 }}
+      artifact-id-win-x64: ${{ steps.record.outputs.artifact-id-win-x64 }}
+      sha256-win-x64: ${{ steps.record.outputs.sha256-win-x64 }}
+      artifact-id-osx-arm64: ${{ steps.record.outputs.artifact-id-osx-arm64 }}
+      sha256-osx-arm64: ${{ steps.record.outputs.sha256-osx-arm64 }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # The commit the caller's run was started on, then the one asked for, once it is known to be that commit or
+      # one of its ancestors, as docs.yml does: a ref input passed to the checkout is what CodeQL reports as cache
+      # poisoning, whatever checks it first.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Switch to the commit to pack
+        env:
+          REF: ${{ inputs.ref }}
+        run: |
+          set -euo pipefail
+          if [[ "$REF" =~ ^[0-9a-f]{40}$ ]] && commit="$(git rev-parse --verify --quiet "$REF^{commit}")" &&
+            git merge-base --is-ancestor "$commit" "$GITHUB_SHA"; then
+            git checkout --quiet --detach "$commit"
+          else
+            echo "::error::'$REF' is not $GITHUB_SHA or one of its ancestors." >&2
+            exit 1
+          fi
+
+      # The musl leg packs with the SDK of its image, whose tag names an SDK of the feature band global.json pins.
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        if: matrix.rid != 'linux-musl-x64'
+        with:
+          global-json-file: global.json
+
+      - name: Pack
+        env:
+          RID: ${{ matrix.rid }}
+          VERSION: ${{ inputs.version }}
+          IMAGE: ${{ matrix.image }}
+          ALLOW_ANY_VERSION: ${{ inputs.ci }}
+        run: .github/scripts/native-pack.sh "$RID" "$VERSION" ${IMAGE:+"$IMAGE"}
+
+      # macOS has shasum where Linux and Git Bash have sha256sum; both write the lines sha256sum --check reads.
+      - name: Digest
+        id: digest
+        run: |
+          set -euo pipefail
+          cd artifacts/packages
+          if command -v sha256sum > /dev/null; then sums="$(sha256sum -- *.nupkg)"; else sums="$(shasum -a 256 -- *.nupkg)"; fi
+          # Computed before it is written: a failure inside "$( )" in an echo would not stop the step.
+          encoded="$(base64 <<<"$sums" | tr -d '\r\n')"
+          echo "sha256=$encoded" >> "$GITHUB_OUTPUT"
+
+      # Downloaded by the id this step returns, not by name: any job of the run can delete an artifact by name and
+      # upload another. overwrite, for "Re-run all jobs", which uploads the same name again in the same run.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        with:
+          name: native-${{ inputs.version }}-${{ matrix.rid }}
+          path: artifacts/packages/*.nupkg
+          if-no-files-found: error
+          overwrite: true
+
+      - name: Record the package
+        id: record
+        env:
+          RID: ${{ matrix.rid }}
+          ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
+          SHA256: ${{ steps.digest.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          echo "artifact-id-$RID=$ARTIFACT_ID" >> "$GITHUB_OUTPUT"
+          echo "sha256-$RID=$SHA256" >> "$GITHUB_OUTPUT"
+
+      # Over the corpus in CI; where the binary ships, that it starts and reads a contract as written.
+      - name: Check the binary
+        env:
+          RID: ${{ matrix.rid }}
+          IMAGE: ${{ matrix.image }}
+          FULL: ${{ inputs.ci }}
+        run: |
+          set -euo pipefail
+          scope=()
+          [[ "$FULL" == true ]] || scope=(--start-only)
+          .github/scripts/native-check.sh ${scope[@]+"${scope[@]}"} "$RID" ${IMAGE:+"$IMAGE"}
+
+      # overwrite, for "Re-run all jobs", as above.
+      - name: Keep the binary
+        if: inputs.ci
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: adpdf-${{ matrix.rid }}
+          path: artifacts/adpdf/*
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
+
+  # One list of artifacts and one of digests for the caller, whatever the platforms: every leg succeeded, or this
+  # job does not run, and every platform listed returned its package.
+  collect:
+    name: collect
+    needs: [platforms, pack]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      artifact-ids: ${{ steps.collect.outputs.artifact-ids }}
+      sha256: ${{ steps.collect.outputs.sha256 }}
+    steps:
+      - name: Collect the legs' packages
+        id: collect
+        env:
+          RIDS: ${{ needs.platforms.outputs.rids }}
+          LEGS: ${{ toJSON(needs.pack.outputs) }}
+        run: |
+          set -euo pipefail
+          ids=() sums=""
+          for rid in $RIDS; do
+            id="$(jq -r --arg k "artifact-id-$rid" '.[$k] // empty' <<<"$LEGS")"
+            sha="$(jq -r --arg k "sha256-$rid" '.[$k] // empty' <<<"$LEGS")"
+            [[ "$id" =~ ^[0-9]+$ && -n "$sha" ]] || { echo "::error::The $rid leg returned no package." >&2; exit 1; }
+            ids+=("$id")
+            sums+="$(base64 -d <<<"$sha")"$'\n'
+            echo "$rid: artifact $id"
+          done
+          (( ${#ids[@]} > 0 )) || { echo "::error::No leg returned a package." >&2; exit 1; }
+          joined="$(IFS=,; echo "${ids[*]}")"
+          encoded="$(printf '%s' "$sums" | base64 -w0)"
+          echo "artifact-ids=$joined" >> "$GITHUB_OUTPUT"
+          echo "sha256=$encoded" >> "$GITHUB_OUTPUT"

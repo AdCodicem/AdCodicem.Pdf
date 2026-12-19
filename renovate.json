@@ -26,6 +26,13 @@
       ],
       "datasourceTemplate": "docker",
       "versioningTemplate": "regex:^v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "The images pack-native.yml links adpdf's Linux Native AOT executables in, by tag and digest, in its table of platforms (#1071).",
+      "managerFilePatterns": ["/^\\.github/workflows/pack-native\\.yml$/"],
+      "matchStrings": ["(?<depName>[a-z0-9][a-z0-9./-]*):(?<currentValue>[A-Za-z0-9._-]+)@(?<currentDigest>sha256:[0-9a-f]{64})"],
+      "datasourceTemplate": "docker"
     }
   ],
   "packageRules": [
@@ -102,6 +109,28 @@
       "matchPackageNames": ["verapdf/cli"],
       "groupName": "veraPDF image",
       "semanticCommitType": "test"
+    },
+    {
+      "description": "The images adpdf's Linux executables are linked in: one pull request, apart from the GitHub Actions group, build(deps), which releases nothing. Their tags are the C library each executable needs (AlmaLinux 8, glibc 2.28; Alpine 3.24, musl) and the SDK, changed by a person but for the SDK's patch, below.",
+      "matchFileNames": [".github/workflows/pack-native.yml"],
+      "matchDatasources": ["docker"],
+      "groupName": "Native AOT images",
+      "semanticCommitType": "build"
+    },
+    {
+      "description": "AlmaLinux 8 moves by digest only: a new tag would change the glibc the linux-x64 executable needs.",
+      "matchFileNames": [".github/workflows/pack-native.yml"],
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["quay.io/almalinuxorg/almalinux"],
+      "matchUpdateTypes": ["major", "minor", "patch"],
+      "enabled": false
+    },
+    {
+      "description": "The musl leg's SDK image follows the SDK's patches within the feature band global.json pins, so that it packs with the SDK the other legs set up; Renovate keeps the Alpine release of its tag. A new band is a person's change, with global.json's.",
+      "matchFileNames": [".github/workflows/pack-native.yml"],
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["mcr.microsoft.com/dotnet/sdk"],
+      "allowedVersions": "/^11\\.0\\.1[0-9]{2}-/"
     },
     {
       "description": "Non-major updates of the documentation site come as one pull request.",

@@ -10,17 +10,73 @@
     <PackageId>AdCodicem.Pdf.Tool</PackageId>
     <Description>adpdf, the command-line tool of AdCodicem.Pdf: inspect, validate and repair PDF files, merge them, edit their pages and attachments, with JSON output and stable exit codes. Fully managed, no external process, no network. Previews carry no compatibility guarantee.</Description>
     <PackageTags>pdf;pdf-validation;pdf-repair;cli;dotnet-tool</PackageTags>
-    <!-- The same program is published as a Native AOT binary per platform (ci.yml): every trimming and AOT warning is
-         an error here already, where the analyzers run on each build, rather than only in the publish job. -->
+    <!-- The same program is packed Native AOT per platform (below): every trimming and AOT warning is an error here
+         already, where the analyzers run on each build, rather than only in the Native AOT pack. -->
     <IsAotCompatible>true</IsAotCompatible>
     <InvariantGlobalization>true</InvariantGlobalization>
     <!-- A command-line tool has no public API: the analyzers' documentation rules apply to the library, not here. -->
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- One tool package per platform (#1071): `dotnet tool install` takes the Native AOT package of linux-x64,
+         linux-musl-x64, win-x64 or osx-arm64, and the framework-dependent `any` package elsewhere. linux-musl-x64 is listed
+         for Alpine: without it, the SDK's graph of runtime identifiers would give musl the glibc binary, which does not
+         start there. `dotnet pack` makes the pointer package, which lists them, and the `any` package; `dotnet pack -r <rid>`
+         makes one Native AOT package, on a machine of that system, since Native AOT does not compile across systems
+         (.github/workflows/pack-native.yml). docs/releasing.md has the order they are pushed in. -->
+    <ToolPackageRuntimeIdentifiers>linux-x64;linux-musl-x64;win-x64;osx-arm64;any</ToolPackageRuntimeIdentifiers>
+    <!-- The `any` package is packed inside `dotnet pack`, which restores for it only if it is listed here. -->
+    <RuntimeIdentifiers>any</RuntimeIdentifiers>
+  </PropertyGroup>
+
+  <!-- Native AOT for a platform only, rather than for the whole project: set unconditionally, it would make every restore,
+       every build's included, download the host's AOT compiler and runtime packs. -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' != '' and '$(RuntimeIdentifier)' != 'any'">
+    <PublishAot>true</PublishAot>
+    <!-- A native binary: neither its debug symbols, nor the libraries' managed symbols and XML documentation, which it does
+         not read, go into its package. NuGet's symbol server takes portable PDBs only, so it carries no symbol package. -->
+    <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
+    <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
+    <PublishReferencesSymbols>false</PublishReferencesSymbols>
+    <IncludeSymbols>false</IncludeSymbols>
+  </PropertyGroup>
+
+  <!-- The pointer package holds no assembly, so no symbol package goes with it either. -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' == ''">
+    <IncludeSymbols>false</IncludeSymbols>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="../AdCodicem.Pdf/AdCodicem.Pdf.csproj" />
   </ItemGroup>
+
+  <!-- A tool package carries its dependencies inside, AdCodicem.Pdf's tables derived from the Arlington PDF Model
+       (Apache-2.0) among them, as AdCodicem.Pdf's package does: the notice and the license's text go with every package but
+       the pointer, which carries no code. -->
+  <ItemGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <None Include="$(MSBuildThisFileDirectory)../../NOTICE" Pack="true" PackagePath="\" Visible="false" />
+    <None Include="$(MSBuildThisFileDirectory)../../tools/AdCodicem.Pdf.Arlington/model/LICENSE" Pack="true" PackagePath="licenses/arlington-pdf-model/" Visible="false" />
+  </ItemGroup>
+
+  <!-- A Native AOT executable compiles in the .NET runtime and libraries (MIT), with the third-party software they include:
+       their license and notices, as the runtime pack the executable is compiled from ships them, at the SDK's bundled
+       runtime version, which Native AOT compiles against. Were the files not where this says, the pack would fail on the
+       missing path rather than ship the executable without them. -->
+  <PropertyGroup Condition="'$(PublishAot)' == 'true'">
+    <DotNetNoticesDirectory>$([MSBuild]::EnsureTrailingSlash('$(NuGetPackageRoot)'))microsoft.netcore.app.runtime.nativeaot.$(RuntimeIdentifier)/$(BundledNETCoreAppPackageVersion)/</DotNetNoticesDirectory>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(PublishAot)' == 'true'">
+    <None Include="$(DotNetNoticesDirectory)LICENSE.TXT" Pack="true" PackagePath="licenses/dotnet/" Visible="false" />
+    <None Include="$(DotNetNoticesDirectory)THIRD-PARTY-NOTICES.TXT" Pack="true" PackagePath="licenses/dotnet/" Visible="false" />
+  </ItemGroup>
+
+  <!-- The SDK's hook for the platform packages `dotnet pack` makes beside the pointer: the `any` package alone. Left to its
+       default, `dotnet pack` would pack every platform listed, whose restore it leaves out, and fail (NETSDK1047). -->
+  <Target Name="PackTheFrameworkDependentPackageWithThePointer"
+          BeforeTargets="ComputeToolPackageRuntimeIdentifiersToPack"
+          Condition="'$(RuntimeIdentifier)' == ''">
+    <ItemGroup>
+      <ToolPackageRuntimeIdentifiersToPack Include="any" />
+    </ItemGroup>
+  </Target>
 
   <ItemGroup>
     <InternalsVisibleTo Include="AdCodicem.Pdf.Tests" />

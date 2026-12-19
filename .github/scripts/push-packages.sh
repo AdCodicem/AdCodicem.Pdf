@@ -15,8 +15,11 @@
 #
 # nuget.org has no transaction: a push of several packages is several requests, and a run that stops
 # halfway leaves some of them published. So the set is pushed in dependency order -- AdCodicem.Pdf before
-# every satellite that depends on it -- and a pass stops at the first package that fails, so that whatever a
-# partial push leaves on nuget.org can be restored: no package is ever published before one it depends on.
+# every satellite that depends on it, and a tool's platform packages before the pointer package that names
+# them, which `dotnet tool install` reads first -- and a pass stops at the first package that fails, so that
+# whatever a partial push leaves on nuget.org can be restored: no package is ever published before one it
+# depends on. Published, not listed: nuget.org lists a package once it has validated it, minutes later, and a
+# pass does not wait for a dependency to be listed before pushing what depends on it (docs/releasing.md).
 # Each pass asks nuget.org which packages already carry the version and pushes only the others, so the same
 # script, run again in the same job, by "Re-run failed jobs", or by preview.yml's next run (repair), completes
 # the set at the same version. release.yml runs it in a step of its own after semantic-release, which a re-run
@@ -64,7 +67,8 @@ packages=("$packages_dir"/*."$version".nupkg)
 # A dependency is looked up in an array keyed by the lowercased ID, since NuGet IDs ignore case, and
 # its edge names the package as its file does, so that tsort sees one node per package. Not a
 # `printf | grep -q` per dependency: under pipefail, grep leaving at its first match can fail printf
-# with SIGPIPE, and the edge would be dropped without a word.
+# with SIGPIPE, and the edge would be dropped without a word. A tool's pointer package declares no
+# dependency: the platform packages it depends on are the ones its DotnetToolSettings.xml names.
 ids=()
 declare -A in_set=()
 for package in "${packages[@]}"; do
@@ -75,8 +79,12 @@ done
 for id in "${ids[@]}"; do
   echo "$id $id"
   unzip -p "$packages_dir/$id.$version.nupkg" '*.nuspec' >"$work/nuspec"
-  # grep finds nothing in a package with no dependency, which is not an error.
-  { grep -oP '<dependency\b[^>]*\bid="\K[^"]+' "$work/nuspec" || true; } | sort -u >"$work/dependencies"
+  # grep finds nothing in a package with no dependency, and unzip no settings file in a package that is no
+  # tool's pointer, neither of which is an error.
+  unzip -p "$packages_dir/$id.$version.nupkg" 'tools/*/any/DotnetToolSettings.xml' >"$work/settings" 2>/dev/null || true
+  { grep -oP '<dependency\b[^>]*\bid="\K[^"]+' "$work/nuspec" || true
+    grep -oP '<RuntimeIdentifierPackage\b[^>]*\bId="\K[^"]+' "$work/settings" || true
+  } | sort -u >"$work/dependencies"
   while read -r dependency; do
     if [[ -v in_set[${dependency,,}] ]]; then echo "${in_set[${dependency,,}]} $id"; fi
   done <"$work/dependencies"

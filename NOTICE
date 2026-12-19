@@ -7,10 +7,11 @@ This product includes data derived from the Arlington PDF Model
 (https://github.com/pdf-association/arlington-pdf-model), commit
 c48b363e9b78902deea03e958693c09339248a3a: the object tables of
 src/AdCodicem.Pdf/Validation/Arlington/ArlingtonModel.g.cs, compiled into the
-AdCodicem.Pdf assembly. They were generated from the model's TSV files, and
-changed: reduced to lookup tables and overridden as
-tools/AdCodicem.Pdf.Arlington/overrides.tsv records. The model's own files are
-vendored unmodified in tools/AdCodicem.Pdf.Arlington/model/.
+AdCodicem.Pdf assembly, and with it into adpdf's Native AOT executables. They
+were generated from the model's TSV files, and changed: reduced to lookup
+tables and overridden as tools/AdCodicem.Pdf.Arlington/overrides.tsv records.
+The model's own files are vendored unmodified in
+tools/AdCodicem.Pdf.Arlington/model/.
 
 The Arlington PDF Model, Copyright 2020 PDF Association, Inc., is licensed
 under the Apache License, Version 2.0. Its NOTICE.txt opens with the following
@@ -28,5 +29,16 @@ tools/AdCodicem.Pdf.Arlington/model/NOTICE.txt in the source repository:
   (DARPA). Approved for public release.
 
 The Apache License's text is licenses/arlington-pdf-model/LICENSE in the NuGet
-package, and tools/AdCodicem.Pdf.Arlington/model/LICENSE in the source
+packages, LICENSE-arlington-pdf-model beside the executables a GitHub Release
+attaches, and tools/AdCodicem.Pdf.Arlington/model/LICENSE in the source
 repository.
+
+adpdf's Native AOT executables, in the AdCodicem.Pdf.Tool packages of each
+platform and attached to each GitHub Release, compile in the .NET runtime and
+libraries, Copyright (c) .NET Foundation and Contributors, licensed under the
+MIT License, with the third-party software they include. The license's text
+and those notices are licenses/dotnet/LICENSE.TXT and
+licenses/dotnet/THIRD-PARTY-NOTICES.TXT in each of those packages, as the .NET
+runtime pack the executable was compiled from ships them, and LICENSE-dotnet.txt
+and THIRD-PARTY-NOTICES-dotnet.txt beside the executables a GitHub Release
+attaches.

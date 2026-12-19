@@ -12,7 +12,9 @@ prefix; the font set's package followed on 2026-09-27, unclaimed that day too.
 |---|---|---|
 | `AdCodicem.Pdf.Abstractions` | The core's contracts: service interfaces, `IPdfDocument`, object model, options, reports and diagnostics ([ADR 64](adr/0064-every-service-is-an-interface-and-an-implementation.md)) | M06 |
 | `AdCodicem.Pdf` | The core's implementation: reader, validation and its structural profile, repair; then writer, revisions, pages, fonts, logical structure | M01 |
-| `AdCodicem.Pdf.Tool` | The command-line tool | M06 |
+| `AdCodicem.Pdf.Tool` | The command-line tool: the package `dotnet tool install` names, which points to one package per platform below | M06 |
+| `AdCodicem.Pdf.Tool.linux-x64`, `.linux-musl-x64`, `.win-x64`, `.osx-arm64` | The tool, Native AOT, for one platform ([#1071](https://github.com/AdCodicem/AdCodicem.Pdf/issues/1071)) | M06 |
+| `AdCodicem.Pdf.Tool.any` | The tool, framework-dependent, for every other platform | M06 |
 | `AdCodicem.Pdf.Fonts` | The OFL font set — Liberation Sans, Serif and Mono — as WOFF2 | M08 |
 | `AdCodicem.Pdf.Barcodes` | Vector barcodes and payment codes | M10 |
 | `AdCodicem.Pdf.Html` | HTML parsing, CSS engine, layout, painting | M12 |
@@ -124,16 +126,38 @@ abstractions, at exactly its own version, and the same contracts. Each package s
 reference is marked `ExactVersion`, which a target of its project turns into a bracketed version in the nuspec: NuGet
 writes a project reference as a minimum otherwise.
 
-The command-line tool, `AdCodicem.Pdf.Tool` (M06), is one of them: `PackAsTool` makes its package a .NET tool, which
-installs the command `adpdf` and depends on the core it was packed with. Its Native AOT binaries — `linux-x64`,
-`win-x64`, `osx-arm64` — are not packages: `ci.yml`'s `tool` job publishes each on every pull request and push, a
-trimming or AOT warning failing it, runs the Linux one over the committed corpus beside the .NET tool
-(`.github/scripts/compare-tool.sh`), and keeps the three as the run's artifacts for fourteen days. No release attaches
-them yet; attaching them, with their attestations, is a change to `release.yml` and to `SECURITY.md`'s verification.
+The command-line tool, `AdCodicem.Pdf.Tool` (M06), is one of them, and makes six packages (#1071). `PackAsTool` with
+`ToolPackageRuntimeIdentifiers` makes `AdCodicem.Pdf.Tool` a pointer: it holds no program, only the list of the
+platform packages, from which `dotnet tool install` takes the one that fits the machine (which SDK installs which,
+and what each needs to run, is the guide's: `docs/website/docs/guides/installing-the-tool.md`). Four are
+Native AOT, one executable each — `linux-x64`, `linux-musl-x64`, `win-x64`, `osx-arm64` —, and `AdCodicem.Pdf.Tool.any`
+is the framework-dependent tool, as the package was before, for every other platform and for whoever installs it by
+name. The pointer and `any` are packed with the other packages; Native AOT does not compile across systems, so each
+platform package is packed on a machine of its own, by `.github/workflows/pack-native.yml`, which `ci.yml`,
+`preview.yml` and `release.yml` all call (`release-pack.sh --rid`, through `native-pack.sh`). It packs the platforms
+the packed commit lists, read at that commit, so that a repair of an older commit packs what that commit packed, none
+before #1071. The Linux ones are packed in a container, for the C library the executable links against: `linux-x64`
+on AlmaLinux 8, so that it needs glibc 2.28 and runs on RHEL 8 and its kin, where linked on `ubuntu-latest` it would
+need 2.34; `linux-musl-x64` in the .NET SDK's Alpine 3.24 image for Native AOT, without which the CLI would hand
+Alpine the glibc executable, `linux-musl-x64` falling back to `linux-x64` in the runtime identifier graph. Both images
+are pinned by digest, which Renovate moves; their tags are a person's change, but for the SDK image's patch, which
+Renovate moves within the feature band `global.json` pins, so that the musl leg packs with the SDK the others set up.
+In `ci.yml`, `pack-native.yml` checks each executable on its system (`.github/scripts/native-check.sh`): it starts,
+a glibc one in the image that linked it, reads a contract as written, and answers as the .NET tool does over the
+committed corpus (`.github/scripts/compare-tool.sh`); the four are kept as the run's artifacts for fourteen days. In a
+preview or a release, whose executables ship, each leg checks that its executable starts and reads the contract.
+`ci.yml`'s `packages` job then installs the tool from the whole set, as a user would, checks that the pointer gives
+`ubuntu-latest` the Native AOT executable, and copies out what a release attaches.
 
 `release-pack.sh` packs every release, preview or stable, and `verify-packages.sh` checks the set before
-anything is pushed: one package per packable project, all at the version asked for, in the file name and in
-the nuspec, each with its `.snupkg`, and nothing else.
+anything is pushed, once every job's packages are together: one package per packable project and per platform of
+the tool, all at the version asked for, in the file name and in the nuspec, each package that ships an assembly with
+its `.snupkg` — the pointer and the Native AOT packages ship none —, each pointer with every platform package it
+names, and nothing else. `push-packages.sh` pushes the platform packages before their pointer, as it pushes a
+dependency before what depends on it, so that no pointer reaches nuget.org before its platforms. It does not wait
+for them to be listed: nuget.org validates each push before listing it, and for the minutes that takes, an install
+that resolves the pointer to a platform package not yet listed fails, as one that resolves the core to abstractions
+not yet listed does. The script then waits until every package is listed.
 
 Every package targets `net11.0` ([ADR 56](adr/0056-net110-only-c-15.md)) and is compiled by the SDK band
 `global.json` pins, 11.0.1xx (`rollForward: latestPatch`, `allowPrerelease: false`), which every workflow installs
@@ -230,7 +254,10 @@ the reason and the package inputs that changed:
 - **repair**: a previous push stopped midway, so nuget.org has the base version for some packages only. The
   run packs that commit again at that version, tests included, pushes only the missing packages, and tags and
   publishes the prerelease of that version if the stopped run had not.
-  Whatever `HEAD` changed since waits for the next run: dispatch again once the repair is green.
+  Whatever `HEAD` changed since waits for the next run: dispatch again once the repair is green. The musl leg packs
+  in the SDK image `HEAD`'s `pack-native.yml` names: if `HEAD` moved it to a feature band other than the one the
+  repaired commit's `global.json` pins, `pack-native.yml`'s `platforms` job stops and says so. Point the image back
+  to that band in a pull request, let the repair run, then move it again.
 - **none**: nothing that ships changed. The tests, the pack, the notes and the push are skipped.
 
 Whatever it decided, a run whose jobs all succeeded redeploys the site, labeled with the version on nuget.org
@@ -262,25 +289,29 @@ its notes, its `v` tag and its GitHub Release (#485):
   names the advisory (`GHSA-…`) in its subject, so the notes of the preview that ships it name it too. GitHub
   holds a release body to 125,000 characters: notes longer than that are cut at a line, and end with a link to
   the comparison that lists every commit. Below the notes, a table links each package to nuget.org, and the
-  `gh attestation verify` command checks an assembly restored from it.
+  `gh attestation verify` command checks an assembly restored from it; the list of `adpdf`'s executables follows,
+  with the command that checks one.
 - **The tag** is `preview/<version>`, lightweight, on the commit the packages were built from: `HEAD`, or for a
   repair the commit it completes. semantic-release's `tagFormat` is `v${version}`, and it reads a tag as a
   release only when it matches that format from its first character, so a `preview/` tag is never taken for
   the last release; `next-version.mjs` reads the tags the same way, and `preview-gate.sh` lists `v*` only.
   The stable baseline, and with it the preview number, stays the last `v` tag.
 - **The prerelease** is a GitHub Release named after the tag, marked *pre-release* and never *latest*, whose
-  body is the notes. It carries one file, the attestation bundle the publish job made,
+  body is the notes. It carries the attestation bundle the publish job made,
   `AdCodicem.Pdf.<version>.sigstore.json`, as the stable release does: the OpenSSF Scorecard's Signed-Releases
-  check reads the latest releases, prereleases among them, and would otherwise find a run of unsigned ones.
-  Releases are immutable on this repository once published, so `gh` creates it as a draft, attaches the bundle,
-  then publishes it, and nothing edits it afterwards.
+  check reads the latest releases, prereleases among them, and would otherwise find a run of unsigned ones. Beside it
+  are `adpdf`'s Native AOT executables, `adpdf-<version>-<rid>` (`.exe` on Windows), copied byte for byte out of
+  their packages by `release-binaries.sh` and attested with them (#1036), and the notices those packages hold beside
+  them: `NOTICE`, `LICENSE-arlington-pdf-model`, `LICENSE-dotnet.txt` and `THIRD-PARTY-NOTICES-dotnet.txt`. Releases are immutable on this repository
+  once published, so `gh` creates it as a draft, attaches the files, then publishes it, and nothing edits it
+  afterwards.
 
 The notes are written in a job of their own, **write the release notes**, which holds a read-only token: the
 generator and its preset are npm packages, installed with `npm ci --ignore-scripts` and no cache. It runs
 beside the tests, and the push waits for it, so no preview reaches nuget.org without notes; the job's summary
-shows them. The file goes to the next job as an artifact, with its SHA-256 digest as a job output, and so does
-the publish job's attestation bundle. **tag and publish the prerelease**, the one job of the workflow that
-writes to the repository (`contents: write`, the workflow's own token; no App, no secret), runs only once the
+shows them. The file goes to the next job as an artifact, with its SHA-256 digest as a job output, and so do
+the publish job's attestation bundle, executables and notices. **tag and publish the prerelease**, the one job of the
+workflow that writes to the repository (`contents: write`, the workflow's own token; no App, no secret), runs only once the
 push has succeeded, checks both files against their digests, then runs nothing but `gh`: it creates the tag and
 the prerelease. Every step tolerates what is already there, for **Re-run failed jobs** and for a repair: a tag
 already on that commit, and a prerelease already published, are left as they are, and a draft left by a run
@@ -369,7 +400,7 @@ package, so a release started earlier would compare against a nuget.org that has
 summary gives the version and the commits since the last stable release. Then dispatch it again with **dry run**
 unticked to release.
 
-The run has five jobs:
+The run has seven jobs:
 
 1. **build and test** runs both suites on the dispatched commit, without any credential.
 2. **pack**, without any credential either, computes the version with `next-version.mjs`, writes the summary —
@@ -377,11 +408,13 @@ The run has five jobs:
    `release-pack.sh`, freezes the user documentation for the release's line (`npm run snapshot`,
    [the documentation site](#the-documentation-site) below), and uploads both, with their SHA-256 digests as job
    outputs. It packs on every run, the dry run included.
-3. **was it previewed** warns on the run page, without ever blocking, when the release ships package inputs
-   that no version on nuget.org carries, or when the version it compares with reached only some packages.
+3. **pack native** packs the tool's Native AOT packages at the same version, one runner per system
+   (`pack-native.yml`), on the dry run too.
+4. **was it previewed**, beside them, warns on the run page, without ever blocking, when the release ships package
+   inputs that no version on nuget.org carries, or when the version it compares with reached only some packages.
    It runs before the release job, so that its warning is there when the reviewer approves.
-4. **publish**, in `nuget-stable`, runs only when dry run is unticked and a commit releases something. It waits
-   for the approval, then builds nothing: it checks the pack job's files against their digests and the set, puts
+5. **publish**, in `nuget-stable`, runs only when dry run is unticked and a commit releases something. It waits
+   for the approval, then builds nothing: it checks the pack jobs' files against their digests and the set, puts
    the frozen documentation in place, and runs semantic-release, unless the version's tag exists already.
    semantic-release checks that the version it computes is the one packed, writes `CHANGELOG.md`, commits it with
    the frozen documentation, tags `vX.Y.Z`, and drafts the GitHub Release with the packages attached and a table
@@ -389,9 +422,10 @@ The run has five jobs:
    pushes the packages through `push-packages.sh` — dependencies first, only what nuget.org lacks, waiting until
    nuget.org lists them. Every write to the repository goes through the release App's token; the job's own token
    only reads.
-5. **attest provenance** attests every package and the assemblies inside them, attaches the bundle
-   (`AdCodicem.Pdf.<version>.sigstore.json`) to the draft, and publishes it; then **publish documentation**
-   redeploys the site from the release's tag, so its root is the version just released.
+6. **attest provenance** attests every package, the assemblies inside them and `adpdf`'s executables, attaches the
+   bundle (`AdCodicem.Pdf.<version>.sigstore.json`), the executables (`adpdf-<version>-<rid>`) and their notices to
+   the draft, and publishes it.
+7. **publish documentation** redeploys the site from the release's tag, so its root is the version just released.
 
 A **dry run** stops after the pack: the publish job is skipped, so it asks for no approval, mints no App token and
 requests no publishing key, and nothing is tagged, pushed or deployed.
@@ -418,8 +452,9 @@ completes the release semantic-release made.
   `release-packages` artifact through nuget.org's upload page.
 - **The tag exists but the draft does not** ("release not found" in the step that checks the tag and the draft).
   The run stopped between the two. Create a draft GitHub Release from the tag by hand, with that version's section
-  of `CHANGELOG.md` as its notes and the files of the run's `release-packages` artifact as its assets, then **Re-run
-  failed jobs**: it pushes, attests and publishes the draft.
+  of `CHANGELOG.md` as its notes and the files of the run's `release-packages` artifact and of its
+  `native-<version>-<rid>` artifacts, one a platform, as its assets, then **Re-run failed jobs**: it pushes, attests
+  and publishes the draft.
 - **The attest provenance or publish documentation job failed.** Use **Re-run failed jobs**: dispatching
   the release again would find nothing to release and skip both. Do not publish the draft by hand, or the
   release goes public without its bundle.

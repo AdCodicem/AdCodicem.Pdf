@@ -5,6 +5,9 @@
 # that trimming or AOT compilation cannot change what a verb answers (M06, slice 12).
 #
 # Usage: compare-tool.sh <aot-binary> <adpdf.dll> [corpus-dir]
+#
+# Run on every system pack-native.yml packs for (native-check.sh): an empty array is expanded through ${a[@]+...},
+# which the bash 3.2 of macOS reads as unset under set -u otherwise.
 set -euo pipefail
 
 aot="${1:?AOT binary required}"
@@ -22,12 +25,12 @@ while IFS= read -r -d '' file; do
     [[ "$verb" == merge ]] && extra=(-o "$work/aot.pdf" "$file:1")
     [[ "$verb" == attachments ]] && extra=(list)
     set +e
-    "$aot" "$verb" "$file" --json "${extra[@]}" >"$work/aot.out" 2>"$work/aot.err"; aot_code=$?
+    "$aot" "$verb" "$file" --json ${extra[@]+"${extra[@]}"} >"$work/aot.out" 2>"$work/aot.err"; aot_code=$?
     [[ "$verb" == repair ]] && extra=(-o "$work/dll.pdf")
     [[ "$verb" == pages ]] && extra=(-o "$work/dll.pdf" select "z,1" --incremental)
     [[ "$verb" == merge ]] && extra=(-o "$work/dll.pdf" "$file:1")
     [[ "$verb" == attachments ]] && extra=(list)
-    dotnet "$dll" "$verb" "$file" --json "${extra[@]}" >"$work/dll.out" 2>"$work/dll.err"; dll_code=$?
+    dotnet "$dll" "$verb" "$file" --json ${extra[@]+"${extra[@]}"} >"$work/dll.out" 2>"$work/dll.err"; dll_code=$?
     set -e
     if [[ "$aot_code" != "$dll_code" ]] || ! cmp -s "$work/aot.out" "$work/dll.out" || ! cmp -s "$work/aot.err" "$work/dll.err"; then
       echo "::error::adpdf $verb $file: the AOT binary answered $aot_code, the dotnet tool $dll_code." >&2
