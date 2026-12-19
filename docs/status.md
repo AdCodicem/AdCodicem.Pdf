@@ -44,8 +44,14 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   is paid in [#1082] (2026-12-19): `limit.nesting-depth`'s reference and *Read or refuse a document that reaches a limit*
   say that the stack's case is lifted by a thread started with an explicit stack size, which a Native AOT application
   for `linux-musl` needs on its main thread; no dotnet/runtime issue was found for that main thread, and [#1083] holds
-  the report for the maintainer to file. Left of the comparison's debt: [#1074], a certificate or a signing service the
-  maintainer chooses, [#1078], until `dotnet-pgo` ships, and [#1083]. Next: the maintainer's choice for [#1074].
+  the report for the maintainer to file. [#1074] is decided (2026-12-19, the maintainer's choice): the Windows executable
+  signed through SignPath Foundation, once the maintainer's application is accepted; the macOS one left unsigned and
+  offered through a Homebrew tap of the project's own, [#1084], whose formula should install it without quarantine, to
+  be confirmed on a Mac; winget
+  once the signature is wired, [#1085]. Left of the comparison's debt: [#1074] and [#1084], each waiting on what the
+  maintainer sets up (the SignPath project, then the tap repository and its deploy key), [#1085] after [#1074], [#1078]
+  until `dotnet-pgo` ships, and [#1083]. Next: the wiring of [#1074] or [#1084], whichever the maintainer's setup
+  unblocks first.
 - **Last milestone closed**: **M06 — Pages and case-file assembly** (`docs/milestones/M06.md`), on 2026-12-18: its exit
   criteria ticked, the remote rows on `Remote corpus` run 258, green on [#1063]'s branch at `8234303`, the tree `main`
   holds at `525aeef` once it merged, with all 242 remote documents, and every issue filed under the
@@ -2697,3 +2703,5 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1081]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1081
 [#1082]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1082
 [#1083]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1083
+[#1084]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1084
+[#1085]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1085

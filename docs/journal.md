@@ -7,6 +7,28 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-19 — How adpdf's executables are signed and distributed, decided ([#1074], [#1084], [#1085])
+
+- **The question.** [#1074]: the Windows and macOS executables every release attaches since [#1075] carry a provenance
+  attestation but no signature the operating system checks. Each way to sign costs money or an identity, so the
+  maintainer chose.
+- **What the policies say** (checked on 2026-12-19). Winget does not require a signature: its
+  [repository policy](https://learn.microsoft.com/en-us/windows/package-manager/package/repository) runs a
+  submission through antivirus programs, Defender's dynamic test and a moderator's review. homebrew/core builds from
+  source and wants, for a self-submission, 90 forks, 90 watchers or 225 stars
+  ([policy](https://docs.brew.sh/Package-Acceptance-Policy)). homebrew/cask has disabled casks that fail Gatekeeper
+  since September 2026 ([Homebrew 5.0.0](https://brew.sh/2025/11/12/homebrew-5.0.0/)). Homebrew's quarantine code is
+  its casks' (`Cask::Quarantine`); no page says that a formula's install escapes it, so the tap's first install on a Mac
+  is to confirm it.
+- **Decided.**
+  - Windows: signed through SignPath Foundation's offer for open-source projects, whose certificate names the
+    foundation as publisher. The maintainer applies, then a pull request wires it in `pack-native.yml`'s `win-x64` leg.
+  - macOS: not signed. It is offered through a tap of the project's own, [#1084], once the maintainer has created it
+    and its deploy key and a preview carries the executables.
+  - Winget: once the signature is wired, [#1085].
+- **Not done.** No wiring, since each part waits on an account or a repository the maintainer creates. [#1074] says
+  what each step needs.
+
 ## 2026-12-19 — A thread with a larger stack, said where a caller reads ([#1076], [#1082])
 
 - **The question.** [#1076], found in [#1075]'s review: under Native AOT on musl the runtime takes the main thread's
@@ -6559,3 +6581,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1081]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1081
 [#1082]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1082
 [#1083]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1083
+[#1084]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1084
+[#1085]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1085
